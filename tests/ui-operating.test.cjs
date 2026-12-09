@@ -5110,7 +5110,7 @@ test('CQ retries a stale_revision refusal with the reloaded snapshot',{timeout:4
 // at 360 px Band Activity shows compact rows, at least six on screen.
 // Proves: TC-007-003
 test('TC-007-003 the QSO pane has a fixed height with a QSO section and a Calling me section, and Band Activity has compact rows at 360 px',{timeout:90000},async t=>{
-  const layout=openModel(),qsoRows=layout.number('WstxQsoPane::PaneLayout::qsoRows'),narrowQsoRows=layout.number('WstxQsoPane::PaneLayout::narrowQsoRows'),callingRows=layout.number('WstxQsoPane::PaneLayout::callingRows');
+  const layout=openModel(),qsoRows=layout.number('WstxQsoPane::PaneLayout::qsoRows'),narrowQsoRows=layout.number('WstxQsoPane::PaneLayout::narrowQSORows'),callingRows=layout.number('WstxQsoPane::PaneLayout::callingRows');
   let state,contact=null,transmit={},records=[];const period='2026-10-27T12:00:15.0000000Z';
   const fields=(to,from,grid)=>({type:'standard',to:{kind:to==='CQ'?'token':'call',text:to,hash_bits:null,hash_value:null},from:{kind:'call',text:from,hash_bits:null,hash_value:null},ack:false,exchange:grid?{kind:'grid',value:grid}:{kind:'report',value:-5}});
   const record=(sequence,text,hz,snr,dxcc)=>{const [to,from,grid]=text.split(' ');return {sequence,start_frame:6000,frequency_hz:hz,snr_db:snr,dt_seconds:0.1,payload77:'0'.repeat(77),i3:1,n3:null,status:'decoded',text,fields:fields(to,from,/^[A-R]{2}\d{2}$/.test(grid??'')?grid:null),period_start_utc:period,...(dxcc?{dxcc}:{})};};

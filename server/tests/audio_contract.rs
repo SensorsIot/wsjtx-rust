@@ -8,7 +8,7 @@ use audio::*;
 use source::*;
 use std::sync::Arc;
 // The test-only model-value reader
-// (harness/project/docs/specifics/local-windows-development.md, "Model values read by tests").
+// (tools/sysml/README.md, TR-20 and TR-27).
 use wstx_test_tools::model_values;
 
 /// A number of WstxCapture::CaptureStream, read from the model.

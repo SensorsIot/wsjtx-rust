@@ -1,6 +1,6 @@
 'use strict';
 // The page of a candidate bench (tools/test/powershell/candidate-bench.ps1) for a tester's live test
-// on the simulator (harness/project/docs/specifics/deployment-authority.md, Candidate bench): a
+// on the simulator (harness/project/docs/Skills.md, equipment-testing): a
 // headless Chromium (Playwright, the repository's node_modules) on http://127.0.0.1:<port> only, so
 // it never reaches the installed station or anything off this machine. A tester's script in its run
 // folder requires this module by its absolute path:

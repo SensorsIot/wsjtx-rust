@@ -1,7 +1,7 @@
 # Model tools
 
 The contract of the model tools (`tools/sysml.py`, `tools/sysml/Validate.java`): the pinned
-toolchain, the commands, the rules `TR-01` to `TR-26` they check and the tests `TV-nnn`
+toolchain, the commands, the rules `TR-01` to `TR-27` they check and the tests `TV-nnn`
 that prove them; TR-03 to TR-08 and TR-17 are not used. Each rule below is stated whole
 here; the model has no other rule text. `TR` and `TV` are identities of the tool: no
 `Proves:` tag names one, and each tool test names its `TV` in its docstring.
@@ -44,8 +44,8 @@ python -m unittest discover -s tools/sysml/tests -q
 ```
 
 - `traces`: the authority (TR-01), the catalog (TR-10, TR-19, TR-20), the tags (TR-14),
-  the code links (TR-13), model and code (TR-16) and the history in comments, names and
-  test strings (TR-22). No Java. It is the
+  the code links (TR-13), model and code (TR-16), the model names read by tests and code
+  (TR-27) and the history in comments, names and test strings (TR-22). No Java. It is the
   check a code change selects. A pass ends with `Canonical source/model trace checks passed:
   <n> identities; <f> files read for history, <e> comment exceptions used; ...`.
 - `check`: everything `traces` checks, then the Pilot validation of every model file
@@ -355,6 +355,18 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   text but its own declaration, docs included; a definition that specializes another (`:>`,
   `specializes`) is named through its supertype; a `metadata def` waits for its first use.
 
+- **TR-27 Model names read.** Each model name a code or test file of the source roots
+  (`client/`, `server/`, `tests/`) that names a reader of TR-20 reads resolves by the
+  readers' rules: the one model file whose package is the first segment, then each segment
+  declared once in the body before it (`model name the readers cannot resolve: <name>
+  (<reason>)`, the reason in the readers' words). A name is a string literal that is a whole
+  qualified name. A literal `Package::Element::` that a placeholder of a parameter of its
+  enclosing helper ends (a Rust `{feature}`, a JavaScript `${name}`) is a prefix, joined to
+  each literal a call of the helper passes in that parameter, a literal compared with `==`
+  or `!=` left out; a helper its own file never calls is looked for in the other files of its
+  language. A name built at run time (a call passing no literal, a placeholder inside a name,
+  a helper nobody calls) is a note on stderr, `model name built at run time: <text>`.
+
 ## Meaning and limits of semantic validation
 
 `tools/sysml/Validate.java` calls the pinned Pilot's `SysMLInteractive` API, including its
@@ -543,3 +555,6 @@ run them are those of `harness/project/suites/`.
 | TV-263 | TR-26 | `test_named_definitions.py` DeadDefinitionTests.test_real_model_has_no_dead_definition | the real model `docs/sysml` holds no dead definition. |
 | TV-264 | TR-16 | `test_values.py` ValuesTest.test_unbuilt_value_is_not_compared | an unequal value whose own element states `@BuildStatus` partial, or whose definition states it target, is a known difference and gives no fault. |
 | TV-265 | TR-16 | `test_values.py` ValuesTest.test_built_or_unrelated_status_lets_no_difference_stand | an unequal value whose element states `@BuildStatus` implemented, or whose sibling element alone states partial, is refused. |
+| TV-266 | TR-27 | `test_model_names.py` ModelNameTests.test_every_read_form_resolves | a whole literal, a Rust format prefix joined to each literal its helper is passed (an if/else included, a compared literal left out), a helper called only in another file, a JavaScript template prefix, a quoted segment and a redefined name all resolve; a file without a reader is not read. |
+| TV-267 | TR-27 | `test_model_names.py` ModelNameTests.test_each_unresolved_name_is_listed_in_one_run | a missing package, a missing element, a missing feature joined through a Rust or a JavaScript helper or through a helper of another file, and a name declared twice are each refused with file and line; all of one run are listed at once. |
+| TV-268 | TR-27 | `test_model_names.py` ModelNameTests.test_a_name_built_at_run_time_is_a_note | a helper passed a variable, a placeholder inside a name and a helper nobody calls are notes with file and line, not faults and not hidden. |

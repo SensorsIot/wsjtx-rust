@@ -3402,12 +3402,12 @@ def model_keys(directory: Path) -> tuple[list[str], list[Path]]:
 
 
 def trace_faults(entries: dict, model: Model, root: Path, origins: dict | None = None) -> tuple[dict, list[tuple]]:
-    """The checks of `traces` after the catalog and the tags: code links (TR-13) and model
-    and code (TR-16), whose notes go to stderr as `note: <line>`. `origins` as `code_links`
-    fills it."""
+    """The checks of `traces` after the catalog and the tags: code links (TR-13), model and
+    code (TR-16) and the model names read by tests and code (TR-27), whose notes go to stderr
+    as `note: <line>`. `origins` as `code_links` fills it."""
     links, faults = code_links(model, entries, origins)
     notes = []
-    faults += value_faults(model, entries, links, root, notes)
+    faults += value_faults(model, entries, links, root, notes) + reader_faults(model, root, notes)
     for line in fault_lines(notes):
         print("note: " + line, file=sys.stderr)
     return links, faults
@@ -3928,6 +3928,229 @@ def dead_faults(model: Model) -> list[tuple]:
             if uses <= 1 and not SPECIALIZES.search(element.head):
                 faults.append(("TR-26", key, element.line, f"definition named nowhere: {element.name}"))
     return faults
+
+
+# TR-27: the model names the code and tests read through the model-value readers
+# tools/test/node/model-values.cjs and tools/test/rust/src/model_values.rs, found by the
+# reader's name in a file of the source roots, and the readers' declaration words.
+VALUE_READERS = {".rs": "model_values", ".js": "model-values.cjs", ".cjs": "model-values.cjs"}
+READER_KINDS = {"package", "library", "standard", "part", "attribute", "enum", "item", "port", "action", "state",
+                "requirement", "verification", "constraint", "calc", "interface", "connection", "metadata",
+                "occurrence", "flow", "view", "viewpoint", "use", "case", "analysis", "concern", "allocation",
+                "rendering", "def", "actor", "stakeholder", "subject", "objective", "exhibit", "perform", "snapshot",
+                "timeslice", "event", "message"}
+READ_SEGMENT = r"(?:[A-Za-z_]\w*|'[^'\r\n]+')"
+READ_NAME = re.compile(rf"[A-Z]\w*(?:::{READ_SEGMENT})+")
+READ_PREFIX = re.compile(rf"([A-Z]\w*(?:::{READ_SEGMENT})*)::(?:\{{(\w+)\}})?")
+REDEFINED_NAME = re.compile(r"\s*(?::>>|redefines\b)\s*('(?:[^'\\]|\\.)*'|[A-Za-z_]\w*)")
+# A helper: its name and parameters (Rust `fn`; JavaScript arrow function or `function`).
+VALUE_HELPER = {".rs": re.compile(r"\bfn\s+(\w+)\s*(?:<[^>()]*>)?\s*\(([^)]*)\)"),
+                ".js": re.compile(r"\b(?:(?:const|let|var)\s+(\w+)\s*=\s*(?:\(([^)]*)\)|(\w+))\s*=>|"
+                                  r"function\s+(\w+)\s*\(([^)]*)\))")}
+COMPARED_BEFORE = re.compile(r"(?:==|!=)=?\s*$")
+COMPARED_AFTER = re.compile(r"^\s*(?:==|!=)")
+
+
+def read_segments(name: str) -> list[str]:
+    """The segments of a qualified name, split at `::` outside quoted names, as the readers
+    split them."""
+    parts, quoted, index = [""], False, 0
+    while index < len(name):
+        if name[index] == "'":
+            quoted = not quoted
+        elif name.startswith("::", index) and not quoted:
+            parts.append("")
+            index += 2
+            continue
+        parts[-1] += name[index]
+        index += 1
+    return parts
+
+
+def reader_name(element: Element):
+    """The name the readers give an element: the name after declaration words of their
+    list, a redefined one included; None for any other statement."""
+    kind = KIND.match(element.head)
+    if not kind or not all(word in READER_KINDS for word in element.kind.split()):
+        return None
+    if element.name:
+        return element.name
+    redefined = REDEFINED_NAME.match(element.head, kind.end())
+    return redefined[1] if redefined else None
+
+
+def reader_reason(model: Model, name: str):
+    """Why the readers cannot resolve `name` in `model`, in their words; None when they can:
+    the one file whose package is the first segment, then each segment declared once in the
+    body before it."""
+    parts = read_segments(name)
+    if len(parts) < 2 or not all(parts):
+        return "not a qualified name Package::Element"
+    holding = sorted(key for key, package in model.packages.items() if package == parts[0])
+    if not holding:
+        return f"no model file has the package {parts[0]}"
+    if len(holding) > 1:
+        return f"more than one model file has the package {parts[0]}: {', '.join(holding)}"
+    element = next((child for child in model.trees[holding[0]].children
+                    if child.kind == "package" and child.name == parts[0]), None)
+    for count in range(2, len(parts) + 1):
+        found = [child for child in (element.children if element else []) if reader_name(child) == parts[count - 1]]
+        if len(found) > 1:
+            return "declared twice in one body: " + "::".join(parts[:count])
+        if not found:
+            return "not declared: " + "::".join(parts[:count])
+        element = found[0]
+    return None
+
+
+def call_arguments(blank: str, opening: int) -> list[tuple[int, int]]:
+    """The spans of the arguments of the call whose `(` stands at `opening` in `blank`, the
+    code with its strings and comments blanked; [] for a call that does not close."""
+    spans, depth, begin = [], 0, opening + 1
+    for index in range(opening, len(blank)):
+        character = blank[index]
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+            if depth == 0:
+                return spans + [(begin, index)]
+        elif character == "," and depth == 1:
+            spans.append((begin, index))
+            begin = index + 1
+    return []
+
+
+def placeholder(source: str, suffix: str, begin: int, end: int) -> bool:
+    """Whether the string literal source[begin:end] is built at run time: a Rust format
+    placeholder in it, or a JavaScript template continued by `${`."""
+    return source.startswith("${", end) if suffix == ".js" else bool(re.search(r"\{\w*\}", source[begin:end]))
+
+
+def code_view(key: str, source: str) -> tuple[str, list[tuple[int, int]]]:
+    """The code `source` with its strings and comments blanked, and the spans of its string
+    literals' contents."""
+    segments = source_segments(key, source)[0]
+    blank = list(source)
+    for _kind, begin, end in segments:
+        blank[begin:end] = " " * (end - begin)
+    return "".join(blank), [(begin, end) for kind, begin, end in segments if kind == "string"]
+
+
+def helper_reads(key: str, source: str, view: tuple, helper: tuple) -> tuple[list, list, set, int]:
+    """The reads through the calls of a helper in one file: ([(offset, name)], [(offset,
+    note)], the offsets of the literals joined, the number of calls). `helper` is (prefix,
+    name, parameter position, offset of its definition in this file or -1)."""
+    suffix = ".rs" if key.endswith(".rs") else ".js"
+    blank, strings = view
+    prefix, name, position, defined = helper
+    names, notes, joined, calls = [], [], set(), 0
+    for call in re.finditer(rf"(?<![\w.$]){re.escape(name)}\b", blank):
+        opening = re.match(r"\s*\(", blank[call.end():])
+        if call.start() == defined or not opening and not re.match(r"\s*[,)]", blank[call.end():]):
+            continue
+        calls += 1
+        arguments = call_arguments(blank, call.end() + opening.end() - 1) if opening else []
+        if len(arguments) <= position:
+            notes.append((call.start(), f"{prefix}:: through {name}"))
+            continue
+        low, high = arguments[position]
+        passed = [(b, e) for b, e in strings if low <= b < high and not COMPARED_BEFORE.search(blank[low:b - 1])
+                  and not COMPARED_AFTER.match(blank[e + 1:high])]
+        if not passed or any(placeholder(source, suffix, b, e) for b, e in passed):
+            notes.append((call.start(), f"{prefix}::{source[low:high]}"))
+        for b, e in passed:
+            joined.add(b)
+            if not placeholder(source, suffix, b, e):
+                names.append((b, f"{prefix}::{source[b:e]}"))
+    return names, notes, joined, calls
+
+
+def read_names(key: str, source: str) -> tuple[list, list, list]:
+    """TR-27 in the code or test file `source` ("\\n" line ends): ([(offset, name)] of the
+    model names it reads, [(offset, text)] of the reads whose name it builds at run time,
+    [(offset, helper)] of the helpers it never calls). A name is a string literal that is a
+    whole qualified name. A literal `Package::Element::` that a placeholder of a parameter of
+    its enclosing helper ends is a prefix; it is joined to each literal a call of the helper
+    passes in that parameter, a literal compared with `==` or `!=` left out; a call that
+    passes no literal there is a note."""
+    suffix = ".rs" if key.endswith(".rs") else ".js"
+    view = code_view(key, source)
+    blank, strings = view
+    names, notes, joined, unused = [], [], set(), []
+    for begin, end in strings:
+        content = source[begin:end]
+        prefix = READ_PREFIX.fullmatch(content)
+        variable = prefix and (prefix[2] if suffix == ".rs" else not prefix[2] and
+                               (re.match(r"\$\{\s*(\w+)\s*\}", source[end:]) or [None, None])[1])
+        if not variable:
+            if re.match(r"[A-Z]\w*::", content) and placeholder(source, suffix, begin, end):
+                notes.append((begin, content))
+            continue
+        found = None
+        for match in VALUE_HELPER[suffix].finditer(blank, 0, begin):
+            found = match
+        if found is None:
+            name, parameters, defined = None, "", -1
+        elif suffix == ".rs" or found[1]:
+            name, defined = found[1], found.start(1)
+            parameters = found[2] if found[2] is not None else found[3]
+        else:
+            name, parameters, defined = found[4], found[5], found.start(4)
+        parameters = [re.sub(r"^mut\s+", "", part.split(":")[0].split("=")[0].strip()) for part in parameters.split(",")]
+        if variable not in parameters:
+            notes.append((begin, f"{prefix[1]}::{{{variable}}}"))
+            continue
+        helper = (prefix[1], name, parameters.index(variable), defined)
+        read, built, used, calls = helper_reads(key, source, view, helper)
+        names += read
+        notes += built
+        joined |= used
+        if not calls:
+            unused.append((begin, helper))
+    names += [(begin, source[begin:end]) for begin, end in strings if begin not in joined
+              and READ_NAME.fullmatch(source[begin:end]) and not placeholder(source, suffix, begin, end)]
+    return sorted(names), sorted(notes), unused
+
+
+def reader_faults(model: Model, root: Path, notes: list | None = None) -> list[tuple]:
+    """TR-27: each model name a code or test file of the source roots reads through a
+    model-value reader resolves in `model` by the readers' rules. A helper its own file never
+    calls is looked for in the other files of its language; a name built at run time is a
+    note."""
+    files = {key: path for key, path in source_files(root)}
+    texts = {}
+
+    def text(key: str) -> str:
+        if key not in texts:
+            texts[key] = files[key].read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+        return texts[key]
+
+    reads, built = [], []
+    for key in files:
+        if VALUE_READERS[Path(key).suffix] not in text(key):
+            continue
+        names, runtime, unused = read_names(key, text(key))
+        reads += [(key, offset, name) for offset, name in names]
+        built += [(key, offset, line) for offset, line in runtime]
+        for offset, (prefix, name, position, _defined) in unused:
+            calls = 0
+            for other in files:
+                if other == key or other.endswith(".rs") != key.endswith(".rs") or name + "(" not in text(other):
+                    continue
+                names, runtime, _joined, count = helper_reads(other, text(other), code_view(other, text(other)),
+                                                              (prefix, name, position, -1))
+                reads += [(other, at, found) for at, found in names]
+                built += [(other, at, line) for at, line in runtime]
+                calls += count
+            if not calls:
+                built.append((key, offset, f"{prefix}:: (no call of {name})"))
+    line = lambda key, offset: text(key).count("\n", 0, offset) + 1
+    if notes is not None:
+        notes += [("TR-27", key, line(key, offset), "model name built at run time: " + " ".join(what.split()))
+                  for key, offset, what in built]
+    return [("TR-27", key, line(key, offset), f"model name the readers cannot resolve: {name} ({reason})")
+            for key, offset, name in reads if (reason := reader_reason(model, name))]
 
 
 def model_faults(model: Model, entries: dict, directory: Path) -> list[tuple]:

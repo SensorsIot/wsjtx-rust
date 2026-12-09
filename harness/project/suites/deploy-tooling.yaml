@@ -1,5 +1,4 @@
-# The deploy mechanism (harness/project/docs/specifics/deployment-authority.md,
-# Deployment authority): its pins, the station drill
+# The deploy mechanism (harness/project/docs/2-factory.project.md, 2.4): its pins, the station drill
 # and the mocked install flow. -v names every test and every skip in the gate log.
 - suite: deploy-tooling
   run: python -m unittest discover -s tools/deploy/tests -v

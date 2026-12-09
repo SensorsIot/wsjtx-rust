@@ -770,8 +770,8 @@ class ReaderRecognitionTests(unittest.TestCase):
         text = subprocess.run(["git", "-C", str(ROOT), "show", f"HEAD:{path}"], capture_output=True, text=True,
                               encoding="utf-8", check=True).stdout
         expected = {}
-        for literal, name in (("access('ProfileDocument::schemaVersion')", "WstxProfileAccess::ProfileDocument::schemaVersion"),
-                              ("access(\"Endpoint::'bind'\")", "WstxProfileAccess::Endpoint::'bind'")):
+        for literal, name in (("access('Profile::schemaVersion')", "WstxProfileAccess::Profile::schemaVersion"),
+                              ("access('ShackConfig::grid')", "WstxProfileAccess::ShackConfig::grid")):
             numbers = [number for number, line in enumerate(text.splitlines(), 1) if literal in line]
             self.assertEqual(len(numbers), 1, literal)
             expected[(path, numbers[0], "joined", name)] = name

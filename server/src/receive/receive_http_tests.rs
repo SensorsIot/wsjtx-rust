@@ -7,7 +7,7 @@ use wstx_test_tools::native_ft8_fixture::{
     NATIVE_FRAMES, NativeFt8Fixture, TRAILING_SILENT_FRAMES,
 };
 // The test-only model-value reader
-// (harness/project/docs/specifics/local-windows-development.md, "Model values read by tests").
+// (tools/sysml/README.md, TR-20 and TR-27).
 #[cfg(all(windows, not(debug_assertions)))]
 use wstx_test_tools::model_values;
 

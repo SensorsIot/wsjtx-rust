@@ -1,9 +1,10 @@
 'use strict';
-// The model-value reader of the JavaScript tests
-// (harness/project/docs/specifics/local-windows-development.md,
-// "Model values read by tests"). A contract test names a value the model holds as data by its qualified
+// The model-value reader of the JavaScript tests (tools/sysml/README.md, TR-20 and
+// TR-27). A contract test names a value the model holds as data by its qualified
 // name `Package::Element(::Feature)*`, and this module finds it in the `.sysml` text at run
-// time. It reads only the subset of that section and throws on anything else; the pinned
+// time. It reads only the subset of SysML its fixture tools/test/fixtures/model-values holds
+// (named declarations, one literal per attribute, enumeration members, tables) and throws on
+// anything else; the pinned
 // Pilot of `tools/sysml.py check` validates the SysML itself. The Rust reader
 // tools/test/rust/src/model_values.rs gives the same values and the same reasons. Node built-ins only.
 const fs=require('node:fs'),path=require('node:path');

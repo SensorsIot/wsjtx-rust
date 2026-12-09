@@ -601,8 +601,7 @@ PIN_CASES = [
     ("dry run with the radio closed does not read it", nothing, {"DRILL_RADIO": "closed"}, "dry run: nothing changed", "dry-run accepted"),
 ]
 
-# With the deploy authority on, station-update.ps1 carries the amendment of
-# harness/project/docs/specifics/deployment-authority.md and asks the protected verifier first. The
+# With the deploy authority on, station-update.ps1 asks the protected verifier first. The
 # verifier's own refusals are tested in tests/test_authority.py; here the mock answers for it.
 PROTECTED_TASK = {"DRILL_TASK_ARGS": r'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\ProgramData\WstxRust\deploy-authority\protected-launcher.ps1"'}
 APPROVAL_CASES = [

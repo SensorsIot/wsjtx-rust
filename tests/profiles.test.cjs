@@ -28,7 +28,7 @@ const readinessMs = () => 10000;
 const wireName = name => name.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
 // The wire names of the members of the model's refusal enumerations: naming one the model does
 // not list throws, so the test fails when the model does not have it.
-const OUTCOMES = {StartupOutcome: ['WstxStartup::StartupOutcome'], HttpOutcome: ['WstxStationLink::WireRefusal', 'WstxStationCommands::StationRefusal', 'WstxProfileAccess::SaveRefusal']};
+const OUTCOMES = {StartupOutcome: ['WstxStartup::StartupOutcome'], HttpOutcome: ['WstxStationLink::WireRefusalReason', 'WstxStationCommands::StationRefusalReason', 'WstxProfileAccess::SaveRefusalReason', 'WstxProfileAccess::SaveFailureReason']};
 function outcomes(definition) {
   const qualified = OUTCOMES[definition].join(', ');
   const members = OUTCOMES[definition].flatMap(name => openModel().enumMembers(name)).map(wireName);
@@ -37,8 +37,8 @@ function outcomes(definition) {
     return name;
   }});
 }
-// The document --create-profile writes: the defaults of ProfileDocument, ProfileConfig,
-// ShackConfig, Endpoint, AudioConfig and ControlSelection, read from the model (an enumeration
+// The document --create-profile writes: the defaults of Profile, ProfileConfig,
+// ShackConfig, ListenEndpoint, AudioConfig and ControlSelection, read from the model (an enumeration
 // value by its member, a quoted member without its quotes, a name as the wire writes it). The
 // JSON keys and their nesting, the revision and the absent control endpoint stay the test's.
 function defaultDocument() {
@@ -50,7 +50,7 @@ function defaultDocument() {
     return literal.value;
   };
   const access = name => value(`WstxProfileAccess::${name}`);
-  return {schema_version: access('ProfileDocument::schemaVersion'), revision: 0, display_name: access('ProfileConfig::displayName'), callsign: access('ShackConfig::callsign'), locator: access('ShackConfig::locator'), endpoint: {bind: access("Endpoint::'bind'"), origin: access('Endpoint::origin')}, connection_type: access('ProfileConfig::connectionType'), audio: {input_device: value('WstxAudioControl::AudioConfig::inputDevice'), output_device: value('WstxAudioControl::AudioConfig::outputDevice')}, control: {mode: value('WstxRadioControl::ControlSelection::mode'), endpoint: null, ptt: value('WstxRadioControl::ControlSelection::ptt')}};
+  return {schema_version: access('Profile::schemaVersion'), revision: 0, display_name: access('ProfileConfig::displayName'), callsign: access('ShackConfig::callsign'), locator: access('ShackConfig::grid'), endpoint: {bind: value("WstxWebControl::ListenEndpoint::'bind'"), origin: value('WstxWebControl::ListenEndpoint::origin')}, connection_type: access('ProfileConfig::connectionType'), audio: {input_device: value('WstxAudioControl::AudioConfig::inputAudioEndpoint'), output_device: value('WstxAudioControl::AudioConfig::outputAudioEndpoint')}, control: {mode: value('WstxRadioControl::ControlSelection::controlMode'), endpoint: null, ptt: value('WstxRadioControl::ControlSelection::ptt')}};
 }
 const exe = process.env.WSTX_TEST_EXE || path.resolve(process.env.CARGO_TARGET_DIR || 'target', 'debug', 'wstx-rust.exe');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));

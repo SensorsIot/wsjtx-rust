@@ -1,5 +1,5 @@
 # Starts and stops the candidate bench of one issue for the function test of a live test on the
-# simulator (harness/project/docs/specifics/deployment-authority.md, Candidate bench): the
+# simulator (harness/project/docs/Skills.md, equipment-testing): the
 # candidate's own build from the issue's worktree, on a free 127.0.0.1 port, with a scratch copy of
 # the simulator profile SIM-IC7300 and its own station data, never the installed station. The bench
 # owns the IC-7300 emulator (emulator.ps1, COM5; the candidate's CAT is COM4) for its life. Exactly one of:

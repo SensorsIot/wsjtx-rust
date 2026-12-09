@@ -16,8 +16,7 @@
     cargo test --workspace --locked --lib -- --skip decoder:: --skip realtime_bound_
   # Both steps of run and of the form skip the realtime_bound_ tests: they run alone in
   # radio-bounds.
-  # The filter form (gate.py --suite --filter; harness/project/docs/specifics/local-windows-development.md,
-  # Functional test selection):
+  # The filter form (harness/general/core/tools/gate.py --suite --filter):
   # the steps of run, each narrowed to the filter words by harness/project/tools/filter_run.py.
   filter: >-
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/unit" &&

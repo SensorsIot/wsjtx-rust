@@ -18,7 +18,7 @@ use wstx_test_tools::resource_harness::{
     resource_metrics_source_identity, resource_qualify_round, resource_sample, resource_source,
 };
 // The test-only model-value reader
-// (harness/project/docs/specifics/local-windows-development.md, "Model values read by tests").
+// (tools/sysml/README.md, TR-20 and TR-27).
 use wstx_test_tools::model_values;
 
 /// A value of WstxDecode, read from the model: with its unit
@@ -39,13 +39,15 @@ fn model_value(name: &str) -> f64 {
 fn quality(feature: &str) -> f64 {
     model_value(&format!("WstxDecode::DecodeQuality::{feature}"))
 }
-/// The start tolerance of a decoded frame in frames (WstxDecode::DecodeQuality).
+/// The start tolerance of a decoded frame in frames: its DT tolerance
+/// (WstxDecode::DecodeQuality) at 12 kHz.
 fn start_tolerance(mode: Mode) -> u64 {
-    quality(if mode == Mode::Ft8 {
-        "ft8StartToleranceFrames"
+    (quality(if mode == Mode::Ft8 {
+        "ft8DTToleranceS"
     } else {
-        "ft4StartToleranceFrames"
-    }) as u64
+        "ft4DTToleranceS"
+    }) * 12000.)
+        .round() as u64
 }
 /// The lowest-tone frequency tolerance of a decoded frame in Hz
 /// (WstxDecode::DecodeQuality).
@@ -63,6 +65,11 @@ fn budget(feature: &str) -> f64 {
 /// A value of WstxDecode::Repeatability.
 fn repeatability(feature: &str) -> f64 {
     model_value(&format!("WstxDecode::Repeatability::{feature}"))
+}
+/// The start tolerance of a repeated decode in frames: its DT tolerance
+/// (WstxDecode::Repeatability) at 12 kHz.
+fn repeat_start_tolerance() -> u64 {
+    (repeatability("dtToleranceS") * 12000.).round() as u64
 }
 /// The longest cooperative quantum of a decode: the decoder looks for a cancellation at
 /// least this often.
@@ -1376,7 +1383,7 @@ fn resource_repeat(
     actual: &[wstx_rust::decoder::Decode],
     mode: Mode,
 ) {
-    let start = repeatability("startToleranceFrames") as u64;
+    let start = repeat_start_tolerance();
     let frequency = repeatability(if mode == Mode::Ft8 {
         "ft8RepeatToleranceHz"
     } else {
@@ -1455,7 +1462,7 @@ fn resource_repeatability_check(
 ) -> Result<(), String> {
     let expected = expected.as_array().unwrap().iter().collect::<Vec<_>>();
     let actual = actual.as_array().unwrap().iter().collect::<Vec<_>>();
-    let start = repeatability("startToleranceFrames") as u64;
+    let start = repeat_start_tolerance();
     let frequency = repeatability(if mode == "ft8" {
         "ft8RepeatToleranceHz"
     } else {
@@ -1510,7 +1517,7 @@ fn resource_repeat_frequency(mode: &str) -> f64 {
 }
 #[test]
 fn resource_repeatability_check_accepts_tolerance_edges() {
-    let start = repeatability("startToleranceFrames") as u64;
+    let start = repeat_start_tolerance();
     for mode in ["ft8", "ft4"] {
         let frequency = resource_repeat_frequency(mode);
         let expected = resource_synthetic_baseline(&[("a", 1000, 0.0), ("b", 5000, 0.0)]);
@@ -1532,7 +1539,7 @@ fn resource_repeatability_check_accepts_tolerance_edges() {
 }
 #[test]
 fn resource_repeatability_check_rejects_each_break() {
-    let start = repeatability("startToleranceFrames") as u64;
+    let start = repeat_start_tolerance();
     for mode in ["ft8", "ft4"] {
         let frequency = resource_repeat_frequency(mode);
         let expected = resource_synthetic_baseline(&[("a", 1000, 0.0), ("b", 5000, 0.0)]);

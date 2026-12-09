@@ -1,5 +1,5 @@
 # QSO test driver
-# (harness/project/docs/specifics/deployment-authority.md, QSO tests): one QSO test on the
+# (harness/project/docs/Skills.md, equipment-testing): one QSO test on the
 # simulator profile SIM-IC7300 that answers a CQ under the operator's bounds, and its verdict.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools/test/powershell/qso-test.ps1 -Holder <run> -Issue <n> -Item <k> [-Bench]
 # Without -Bench it tests the installed station. With -Bench it tests the candidate bench of issue

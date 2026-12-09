@@ -34,7 +34,7 @@ The first release targets Windows desktop.
 | `.claude/`, `AGENTS.md`, `CLAUDE.md` | The agent setup. |
 | `.gitignore`, `.gitattributes`, `.gitmodules` | The Git settings. |
 
-Build, test and packaging instructions are in the [project-specific harness](harness/project/docs/Project-Specifics.md).
+Build, test and packaging instructions are in the [project-specific harness](harness/project/docs/Skills.md).
 
 The upstream WSJT-X source (Fortran, C, C++, Qt, CMake) is this repository's history up to
 commit `967c85a61`; read a file of it with `git show 967c85a61:<path>`.

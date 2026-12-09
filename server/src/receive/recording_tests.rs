@@ -367,7 +367,7 @@ fn selection_released(r: &Recording) {
 }
 
 // The test-only model-value reader
-// (harness/project/docs/specifics/local-windows-development.md, "Model values read by tests").
+// (tools/sysml/README.md, TR-20 and TR-27).
 use wstx_test_tools::model_values::{Model, Number};
 
 // The preferred FT8 and FT4 dial frequency of each band in WSJT-X's default
