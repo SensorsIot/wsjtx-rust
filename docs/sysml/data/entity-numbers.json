@@ -1,0 +1,1398 @@
+[
+ {
+  "name": "Afghanistan",
+  "dxccNumber": 3
+ },
+ {
+  "name": "African Italy",
+  "dxccNumber": 248
+ },
+ {
+  "name": "Agalega & St. Brandon",
+  "dxccNumber": 4
+ },
+ {
+  "name": "Aland Islands",
+  "dxccNumber": 5
+ },
+ {
+  "name": "Alaska",
+  "dxccNumber": 6
+ },
+ {
+  "name": "Albania",
+  "dxccNumber": 7
+ },
+ {
+  "name": "Algeria",
+  "dxccNumber": 400
+ },
+ {
+  "name": "American Samoa",
+  "dxccNumber": 9
+ },
+ {
+  "name": "Amsterdam & St. Paul Is.",
+  "dxccNumber": 10
+ },
+ {
+  "name": "Andaman & Nicobar Is.",
+  "dxccNumber": 11
+ },
+ {
+  "name": "Andorra",
+  "dxccNumber": 203
+ },
+ {
+  "name": "Angola",
+  "dxccNumber": 401
+ },
+ {
+  "name": "Anguilla",
+  "dxccNumber": 12
+ },
+ {
+  "name": "Annobon Island",
+  "dxccNumber": 195
+ },
+ {
+  "name": "Antarctica",
+  "dxccNumber": 13
+ },
+ {
+  "name": "Antigua & Barbuda",
+  "dxccNumber": 94
+ },
+ {
+  "name": "Argentina",
+  "dxccNumber": 100
+ },
+ {
+  "name": "Armenia",
+  "dxccNumber": 14
+ },
+ {
+  "name": "Aruba",
+  "dxccNumber": 91
+ },
+ {
+  "name": "Ascension Island",
+  "dxccNumber": 205
+ },
+ {
+  "name": "Asiatic Russia",
+  "dxccNumber": 15
+ },
+ {
+  "name": "Asiatic Turkey",
+  "dxccNumber": 390
+ },
+ {
+  "name": "Austral Islands",
+  "dxccNumber": 508
+ },
+ {
+  "name": "Australia",
+  "dxccNumber": 150
+ },
+ {
+  "name": "Austria",
+  "dxccNumber": 206
+ },
+ {
+  "name": "Aves Island",
+  "dxccNumber": 17
+ },
+ {
+  "name": "Azerbaijan",
+  "dxccNumber": 18
+ },
+ {
+  "name": "Azores",
+  "dxccNumber": 149
+ },
+ {
+  "name": "Bahamas",
+  "dxccNumber": 60
+ },
+ {
+  "name": "Bahrain",
+  "dxccNumber": 304
+ },
+ {
+  "name": "Baker & Howland Islands",
+  "dxccNumber": 20
+ },
+ {
+  "name": "Balearic Islands",
+  "dxccNumber": 21
+ },
+ {
+  "name": "Banaba Island",
+  "dxccNumber": 490
+ },
+ {
+  "name": "Bangladesh",
+  "dxccNumber": 305
+ },
+ {
+  "name": "Barbados",
+  "dxccNumber": 62
+ },
+ {
+  "name": "Bear Island",
+  "dxccNumber": 259
+ },
+ {
+  "name": "Belarus",
+  "dxccNumber": 27
+ },
+ {
+  "name": "Belgium",
+  "dxccNumber": 209
+ },
+ {
+  "name": "Belize",
+  "dxccNumber": 66
+ },
+ {
+  "name": "Benin",
+  "dxccNumber": 416
+ },
+ {
+  "name": "Bermuda",
+  "dxccNumber": 64
+ },
+ {
+  "name": "Bhutan",
+  "dxccNumber": 306
+ },
+ {
+  "name": "Bolivia",
+  "dxccNumber": 104
+ },
+ {
+  "name": "Bonaire",
+  "dxccNumber": 520
+ },
+ {
+  "name": "Bosnia-Herzegovina",
+  "dxccNumber": 501
+ },
+ {
+  "name": "Botswana",
+  "dxccNumber": 402
+ },
+ {
+  "name": "Bouvet",
+  "dxccNumber": 24
+ },
+ {
+  "name": "Brazil",
+  "dxccNumber": 108
+ },
+ {
+  "name": "British Virgin Islands",
+  "dxccNumber": 65
+ },
+ {
+  "name": "Brunei Darussalam",
+  "dxccNumber": 345
+ },
+ {
+  "name": "Bulgaria",
+  "dxccNumber": 212
+ },
+ {
+  "name": "Burkina Faso",
+  "dxccNumber": 480
+ },
+ {
+  "name": "Burundi",
+  "dxccNumber": 404
+ },
+ {
+  "name": "Cabo Verde",
+  "dxccNumber": 409
+ },
+ {
+  "name": "Cambodia",
+  "dxccNumber": 312
+ },
+ {
+  "name": "Cameroon",
+  "dxccNumber": 406
+ },
+ {
+  "name": "Canada",
+  "dxccNumber": 1
+ },
+ {
+  "name": "Canary Islands",
+  "dxccNumber": 29
+ },
+ {
+  "name": "Cape Verde",
+  "dxccNumber": 409
+ },
+ {
+  "name": "Cayman Islands",
+  "dxccNumber": 69
+ },
+ {
+  "name": "Central African Republic",
+  "dxccNumber": 408
+ },
+ {
+  "name": "Central Kiribati",
+  "dxccNumber": 31
+ },
+ {
+  "name": "Ceuta & Melilla",
+  "dxccNumber": 32
+ },
+ {
+  "name": "Chad",
+  "dxccNumber": 410
+ },
+ {
+  "name": "Chagos Islands",
+  "dxccNumber": 33
+ },
+ {
+  "name": "Chatham Islands",
+  "dxccNumber": 34
+ },
+ {
+  "name": "Chesterfield Islands",
+  "dxccNumber": 512
+ },
+ {
+  "name": "Chile",
+  "dxccNumber": 112
+ },
+ {
+  "name": "China",
+  "dxccNumber": 318
+ },
+ {
+  "name": "Christmas Island",
+  "dxccNumber": 35
+ },
+ {
+  "name": "Clipperton Island",
+  "dxccNumber": 36
+ },
+ {
+  "name": "Cocos (Keeling) Islands",
+  "dxccNumber": 38
+ },
+ {
+  "name": "Cocos Island",
+  "dxccNumber": 37
+ },
+ {
+  "name": "Colombia",
+  "dxccNumber": 116
+ },
+ {
+  "name": "Comoros",
+  "dxccNumber": 411
+ },
+ {
+  "name": "Conway Reef",
+  "dxccNumber": 489
+ },
+ {
+  "name": "Corsica",
+  "dxccNumber": 214
+ },
+ {
+  "name": "Costa Rica",
+  "dxccNumber": 308
+ },
+ {
+  "name": "Cote d'Ivoire",
+  "dxccNumber": 428
+ },
+ {
+  "name": "Crete",
+  "dxccNumber": 40
+ },
+ {
+  "name": "Croatia",
+  "dxccNumber": 497
+ },
+ {
+  "name": "Crozet Island",
+  "dxccNumber": 41
+ },
+ {
+  "name": "Cuba",
+  "dxccNumber": 70
+ },
+ {
+  "name": "Curacao",
+  "dxccNumber": 517
+ },
+ {
+  "name": "Cyprus",
+  "dxccNumber": 215
+ },
+ {
+  "name": "Czech Republic",
+  "dxccNumber": 503
+ },
+ {
+  "name": "DPR of Korea",
+  "dxccNumber": 344
+ },
+ {
+  "name": "Dem. Rep. of the Congo",
+  "dxccNumber": 414
+ },
+ {
+  "name": "Denmark",
+  "dxccNumber": 221
+ },
+ {
+  "name": "Desecheo Island",
+  "dxccNumber": 43
+ },
+ {
+  "name": "Djibouti",
+  "dxccNumber": 382
+ },
+ {
+  "name": "Dodecanese",
+  "dxccNumber": 45
+ },
+ {
+  "name": "Dominica",
+  "dxccNumber": 95
+ },
+ {
+  "name": "Dominican Republic",
+  "dxccNumber": 72
+ },
+ {
+  "name": "Ducie Island",
+  "dxccNumber": 513
+ },
+ {
+  "name": "East Malaysia",
+  "dxccNumber": 46
+ },
+ {
+  "name": "Easter Island",
+  "dxccNumber": 47
+ },
+ {
+  "name": "Eastern Kiribati",
+  "dxccNumber": 48
+ },
+ {
+  "name": "Ecuador",
+  "dxccNumber": 120
+ },
+ {
+  "name": "Egypt",
+  "dxccNumber": 478
+ },
+ {
+  "name": "El Salvador",
+  "dxccNumber": 74
+ },
+ {
+  "name": "England",
+  "dxccNumber": 223
+ },
+ {
+  "name": "Equatorial Guinea",
+  "dxccNumber": 49
+ },
+ {
+  "name": "Eritrea",
+  "dxccNumber": 51
+ },
+ {
+  "name": "Estonia",
+  "dxccNumber": 52
+ },
+ {
+  "name": "Ethiopia",
+  "dxccNumber": 53
+ },
+ {
+  "name": "European Russia",
+  "dxccNumber": 54
+ },
+ {
+  "name": "European Turkey",
+  "dxccNumber": 390
+ },
+ {
+  "name": "Falkland Islands",
+  "dxccNumber": 141
+ },
+ {
+  "name": "Faroe Islands",
+  "dxccNumber": 222
+ },
+ {
+  "name": "Fed. Rep. of Germany",
+  "dxccNumber": 230
+ },
+ {
+  "name": "Fernando de Noronha",
+  "dxccNumber": 56
+ },
+ {
+  "name": "Fiji",
+  "dxccNumber": 176
+ },
+ {
+  "name": "Finland",
+  "dxccNumber": 224
+ },
+ {
+  "name": "France",
+  "dxccNumber": 227
+ },
+ {
+  "name": "Franz Josef Land",
+  "dxccNumber": 61
+ },
+ {
+  "name": "French Guiana",
+  "dxccNumber": 63
+ },
+ {
+  "name": "French Polynesia",
+  "dxccNumber": 175
+ },
+ {
+  "name": "Gabon",
+  "dxccNumber": 420
+ },
+ {
+  "name": "Galapagos Islands",
+  "dxccNumber": 71
+ },
+ {
+  "name": "Georgia",
+  "dxccNumber": 75
+ },
+ {
+  "name": "Ghana",
+  "dxccNumber": 424
+ },
+ {
+  "name": "Gibraltar",
+  "dxccNumber": 233
+ },
+ {
+  "name": "Glorioso Islands",
+  "dxccNumber": 99
+ },
+ {
+  "name": "Greece",
+  "dxccNumber": 236
+ },
+ {
+  "name": "Greenland",
+  "dxccNumber": 237
+ },
+ {
+  "name": "Grenada",
+  "dxccNumber": 77
+ },
+ {
+  "name": "Guadeloupe",
+  "dxccNumber": 79
+ },
+ {
+  "name": "Guam",
+  "dxccNumber": 103
+ },
+ {
+  "name": "Guantanamo Bay",
+  "dxccNumber": 105
+ },
+ {
+  "name": "Guatemala",
+  "dxccNumber": 76
+ },
+ {
+  "name": "Guernsey",
+  "dxccNumber": 106
+ },
+ {
+  "name": "Guinea",
+  "dxccNumber": 107
+ },
+ {
+  "name": "Guinea-Bissau",
+  "dxccNumber": 109
+ },
+ {
+  "name": "Guyana",
+  "dxccNumber": 129
+ },
+ {
+  "name": "Haiti",
+  "dxccNumber": 78
+ },
+ {
+  "name": "Hawaii",
+  "dxccNumber": 110
+ },
+ {
+  "name": "Heard Island",
+  "dxccNumber": 111
+ },
+ {
+  "name": "Honduras",
+  "dxccNumber": 80
+ },
+ {
+  "name": "Hong Kong",
+  "dxccNumber": 321
+ },
+ {
+  "name": "Hungary",
+  "dxccNumber": 239
+ },
+ {
+  "name": "ITU HQ",
+  "dxccNumber": 117
+ },
+ {
+  "name": "Iceland",
+  "dxccNumber": 242
+ },
+ {
+  "name": "India",
+  "dxccNumber": 324
+ },
+ {
+  "name": "Indonesia",
+  "dxccNumber": 327
+ },
+ {
+  "name": "Iran",
+  "dxccNumber": 330
+ },
+ {
+  "name": "Iraq",
+  "dxccNumber": 333
+ },
+ {
+  "name": "Ireland",
+  "dxccNumber": 245
+ },
+ {
+  "name": "Isle of Man",
+  "dxccNumber": 114
+ },
+ {
+  "name": "Israel",
+  "dxccNumber": 336
+ },
+ {
+  "name": "Italy",
+  "dxccNumber": 248
+ },
+ {
+  "name": "Jamaica",
+  "dxccNumber": 82
+ },
+ {
+  "name": "Jan Mayen",
+  "dxccNumber": 118
+ },
+ {
+  "name": "Japan",
+  "dxccNumber": 339
+ },
+ {
+  "name": "Jersey",
+  "dxccNumber": 122
+ },
+ {
+  "name": "Johnston Island",
+  "dxccNumber": 123
+ },
+ {
+  "name": "Jordan",
+  "dxccNumber": 342
+ },
+ {
+  "name": "Juan Fernandez Islands",
+  "dxccNumber": 125
+ },
+ {
+  "name": "Juan de Nova & Europa",
+  "dxccNumber": 124
+ },
+ {
+  "name": "Juan de Nova, Europa",
+  "dxccNumber": 124
+ },
+ {
+  "name": "Kaliningrad",
+  "dxccNumber": 126
+ },
+ {
+  "name": "Kazakhstan",
+  "dxccNumber": 130
+ },
+ {
+  "name": "Kenya",
+  "dxccNumber": 430
+ },
+ {
+  "name": "Kerguelen Islands",
+  "dxccNumber": 131
+ },
+ {
+  "name": "Kermadec Islands",
+  "dxccNumber": 133
+ },
+ {
+  "name": "Kingdom of Eswatini",
+  "dxccNumber": 468
+ },
+ {
+  "name": "Kure Island",
+  "dxccNumber": 138
+ },
+ {
+  "name": "Kuwait",
+  "dxccNumber": 348
+ },
+ {
+  "name": "Kyrgyzstan",
+  "dxccNumber": 135
+ },
+ {
+  "name": "Lakshadweep Islands",
+  "dxccNumber": 142
+ },
+ {
+  "name": "Laos",
+  "dxccNumber": 143
+ },
+ {
+  "name": "Latvia",
+  "dxccNumber": 145
+ },
+ {
+  "name": "Lebanon",
+  "dxccNumber": 354
+ },
+ {
+  "name": "Lesotho",
+  "dxccNumber": 432
+ },
+ {
+  "name": "Liberia",
+  "dxccNumber": 434
+ },
+ {
+  "name": "Libya",
+  "dxccNumber": 436
+ },
+ {
+  "name": "Liechtenstein",
+  "dxccNumber": 251
+ },
+ {
+  "name": "Lithuania",
+  "dxccNumber": 146
+ },
+ {
+  "name": "Lord Howe Island",
+  "dxccNumber": 147
+ },
+ {
+  "name": "Luxembourg",
+  "dxccNumber": 254
+ },
+ {
+  "name": "Macao",
+  "dxccNumber": 152
+ },
+ {
+  "name": "Macquarie Island",
+  "dxccNumber": 153
+ },
+ {
+  "name": "Madagascar",
+  "dxccNumber": 438
+ },
+ {
+  "name": "Madeira Islands",
+  "dxccNumber": 256
+ },
+ {
+  "name": "Malawi",
+  "dxccNumber": 440
+ },
+ {
+  "name": "Maldives",
+  "dxccNumber": 159
+ },
+ {
+  "name": "Mali",
+  "dxccNumber": 442
+ },
+ {
+  "name": "Malpelo Island",
+  "dxccNumber": 161
+ },
+ {
+  "name": "Malta",
+  "dxccNumber": 257
+ },
+ {
+  "name": "Mariana Islands",
+  "dxccNumber": 166
+ },
+ {
+  "name": "Market Reef",
+  "dxccNumber": 167
+ },
+ {
+  "name": "Marquesas Islands",
+  "dxccNumber": 509
+ },
+ {
+  "name": "Marshall Islands",
+  "dxccNumber": 168
+ },
+ {
+  "name": "Martinique",
+  "dxccNumber": 84
+ },
+ {
+  "name": "Mauritania",
+  "dxccNumber": 444
+ },
+ {
+  "name": "Mauritius",
+  "dxccNumber": 165
+ },
+ {
+  "name": "Mayotte",
+  "dxccNumber": 169
+ },
+ {
+  "name": "Mellish Reef",
+  "dxccNumber": 171
+ },
+ {
+  "name": "Mexico",
+  "dxccNumber": 50
+ },
+ {
+  "name": "Micronesia",
+  "dxccNumber": 173
+ },
+ {
+  "name": "Midway Island",
+  "dxccNumber": 174
+ },
+ {
+  "name": "Minami Torishima",
+  "dxccNumber": 177
+ },
+ {
+  "name": "Moldova",
+  "dxccNumber": 179
+ },
+ {
+  "name": "Monaco",
+  "dxccNumber": 260
+ },
+ {
+  "name": "Mongolia",
+  "dxccNumber": 363
+ },
+ {
+  "name": "Montenegro",
+  "dxccNumber": 514
+ },
+ {
+  "name": "Montserrat",
+  "dxccNumber": 96
+ },
+ {
+  "name": "Morocco",
+  "dxccNumber": 446
+ },
+ {
+  "name": "Mount Athos",
+  "dxccNumber": 180
+ },
+ {
+  "name": "Mozambique",
+  "dxccNumber": 181
+ },
+ {
+  "name": "Myanmar",
+  "dxccNumber": 309
+ },
+ {
+  "name": "N.Z. Subantarctic Is.",
+  "dxccNumber": 16
+ },
+ {
+  "name": "Namibia",
+  "dxccNumber": 464
+ },
+ {
+  "name": "Nauru",
+  "dxccNumber": 157
+ },
+ {
+  "name": "Navassa Island",
+  "dxccNumber": 182
+ },
+ {
+  "name": "Nepal",
+  "dxccNumber": 369
+ },
+ {
+  "name": "Netherlands",
+  "dxccNumber": 263
+ },
+ {
+  "name": "New Caledonia",
+  "dxccNumber": 162
+ },
+ {
+  "name": "New Zealand",
+  "dxccNumber": 170
+ },
+ {
+  "name": "Nicaragua",
+  "dxccNumber": 86
+ },
+ {
+  "name": "Niger",
+  "dxccNumber": 187
+ },
+ {
+  "name": "Nigeria",
+  "dxccNumber": 450
+ },
+ {
+  "name": "Niue",
+  "dxccNumber": 188
+ },
+ {
+  "name": "Norfolk Island",
+  "dxccNumber": 189
+ },
+ {
+  "name": "North Cook Islands",
+  "dxccNumber": 191
+ },
+ {
+  "name": "North Macedonia",
+  "dxccNumber": 502
+ },
+ {
+  "name": "Northern Ireland",
+  "dxccNumber": 265
+ },
+ {
+  "name": "Norway",
+  "dxccNumber": 266
+ },
+ {
+  "name": "Ogasawara",
+  "dxccNumber": 192
+ },
+ {
+  "name": "Oman",
+  "dxccNumber": 370
+ },
+ {
+  "name": "Pakistan",
+  "dxccNumber": 372
+ },
+ {
+  "name": "Palau",
+  "dxccNumber": 22
+ },
+ {
+  "name": "Palestine",
+  "dxccNumber": 510
+ },
+ {
+  "name": "Palmyra & Jarvis Islands",
+  "dxccNumber": 197
+ },
+ {
+  "name": "Panama",
+  "dxccNumber": 88
+ },
+ {
+  "name": "Papua New Guinea",
+  "dxccNumber": 163
+ },
+ {
+  "name": "Paraguay",
+  "dxccNumber": 132
+ },
+ {
+  "name": "Peru",
+  "dxccNumber": 136
+ },
+ {
+  "name": "Peter 1 Island",
+  "dxccNumber": 199
+ },
+ {
+  "name": "Philippines",
+  "dxccNumber": 375
+ },
+ {
+  "name": "Pitcairn Island",
+  "dxccNumber": 172
+ },
+ {
+  "name": "Poland",
+  "dxccNumber": 269
+ },
+ {
+  "name": "Portugal",
+  "dxccNumber": 272
+ },
+ {
+  "name": "Pr. Edward & Marion Is.",
+  "dxccNumber": 201
+ },
+ {
+  "name": "Pratas Island",
+  "dxccNumber": 505
+ },
+ {
+  "name": "Puerto Rico",
+  "dxccNumber": 202
+ },
+ {
+  "name": "Qatar",
+  "dxccNumber": 376
+ },
+ {
+  "name": "Republic of Korea",
+  "dxccNumber": 137
+ },
+ {
+  "name": "Republic of Kosovo",
+  "dxccNumber": 522
+ },
+ {
+  "name": "Republic of South Sudan",
+  "dxccNumber": 521
+ },
+ {
+  "name": "Republic of the Congo",
+  "dxccNumber": 412
+ },
+ {
+  "name": "Reunion Island",
+  "dxccNumber": 453
+ },
+ {
+  "name": "Revillagigedo",
+  "dxccNumber": 204
+ },
+ {
+  "name": "Rodriguez Island",
+  "dxccNumber": 207
+ },
+ {
+  "name": "Romania",
+  "dxccNumber": 275
+ },
+ {
+  "name": "Rotuma Island",
+  "dxccNumber": 460
+ },
+ {
+  "name": "Rwanda",
+  "dxccNumber": 454
+ },
+ {
+  "name": "Saba & St. Eustatius",
+  "dxccNumber": 519
+ },
+ {
+  "name": "Sable Island",
+  "dxccNumber": 211
+ },
+ {
+  "name": "Samoa",
+  "dxccNumber": 190
+ },
+ {
+  "name": "San Andres & Providencia",
+  "dxccNumber": 216
+ },
+ {
+  "name": "San Felix & San Ambrosio",
+  "dxccNumber": 217
+ },
+ {
+  "name": "San Marino",
+  "dxccNumber": 278
+ },
+ {
+  "name": "Sao Tome & Principe",
+  "dxccNumber": 219
+ },
+ {
+  "name": "Sardinia",
+  "dxccNumber": 225
+ },
+ {
+  "name": "Saudi Arabia",
+  "dxccNumber": 378
+ },
+ {
+  "name": "Scarborough Reef",
+  "dxccNumber": 506
+ },
+ {
+  "name": "Scotland",
+  "dxccNumber": 279
+ },
+ {
+  "name": "Senegal",
+  "dxccNumber": 456
+ },
+ {
+  "name": "Serbia",
+  "dxccNumber": 296
+ },
+ {
+  "name": "Seychelles",
+  "dxccNumber": 379
+ },
+ {
+  "name": "Shetland Islands",
+  "dxccNumber": 279
+ },
+ {
+  "name": "Sicily",
+  "dxccNumber": 248
+ },
+ {
+  "name": "Sierra Leone",
+  "dxccNumber": 458
+ },
+ {
+  "name": "Singapore",
+  "dxccNumber": 381
+ },
+ {
+  "name": "Sint Maarten",
+  "dxccNumber": 518
+ },
+ {
+  "name": "Slovak Republic",
+  "dxccNumber": 504
+ },
+ {
+  "name": "Slovenia",
+  "dxccNumber": 499
+ },
+ {
+  "name": "Solomon Islands",
+  "dxccNumber": 185
+ },
+ {
+  "name": "Somalia",
+  "dxccNumber": 232
+ },
+ {
+  "name": "South Africa",
+  "dxccNumber": 462
+ },
+ {
+  "name": "South Cook Islands",
+  "dxccNumber": 234
+ },
+ {
+  "name": "South Georgia Island",
+  "dxccNumber": 235
+ },
+ {
+  "name": "South Orkney Islands",
+  "dxccNumber": 238
+ },
+ {
+  "name": "South Sandwich Islands",
+  "dxccNumber": 240
+ },
+ {
+  "name": "South Shetland Islands",
+  "dxccNumber": 241
+ },
+ {
+  "name": "Sov Mil Order of Malta",
+  "dxccNumber": 246
+ },
+ {
+  "name": "Spain",
+  "dxccNumber": 281
+ },
+ {
+  "name": "Spratly Islands",
+  "dxccNumber": 247
+ },
+ {
+  "name": "Sri Lanka",
+  "dxccNumber": 315
+ },
+ {
+  "name": "St. Barthelemy",
+  "dxccNumber": 516
+ },
+ {
+  "name": "St. Helena",
+  "dxccNumber": 250
+ },
+ {
+  "name": "St. Kitts & Nevis",
+  "dxccNumber": 249
+ },
+ {
+  "name": "St. Lucia",
+  "dxccNumber": 97
+ },
+ {
+  "name": "St. Martin",
+  "dxccNumber": 213
+ },
+ {
+  "name": "St. Paul Island",
+  "dxccNumber": 252
+ },
+ {
+  "name": "St. Peter & St. Paul",
+  "dxccNumber": 253
+ },
+ {
+  "name": "St. Pierre & Miquelon",
+  "dxccNumber": 277
+ },
+ {
+  "name": "St. Vincent",
+  "dxccNumber": 98
+ },
+ {
+  "name": "Sudan",
+  "dxccNumber": 466
+ },
+ {
+  "name": "Suriname",
+  "dxccNumber": 140
+ },
+ {
+  "name": "Svalbard",
+  "dxccNumber": 259
+ },
+ {
+  "name": "Swains Island",
+  "dxccNumber": 515
+ },
+ {
+  "name": "Sweden",
+  "dxccNumber": 284
+ },
+ {
+  "name": "Switzerland",
+  "dxccNumber": 287
+ },
+ {
+  "name": "Syria",
+  "dxccNumber": 384
+ },
+ {
+  "name": "Taiwan",
+  "dxccNumber": 386
+ },
+ {
+  "name": "Tajikistan",
+  "dxccNumber": 262
+ },
+ {
+  "name": "Tanzania",
+  "dxccNumber": 470
+ },
+ {
+  "name": "Temotu Province",
+  "dxccNumber": 507
+ },
+ {
+  "name": "Thailand",
+  "dxccNumber": 387
+ },
+ {
+  "name": "The Gambia",
+  "dxccNumber": 422
+ },
+ {
+  "name": "Timor - Leste",
+  "dxccNumber": 511
+ },
+ {
+  "name": "Togo",
+  "dxccNumber": 483
+ },
+ {
+  "name": "Tokelau Islands",
+  "dxccNumber": 270
+ },
+ {
+  "name": "Tonga",
+  "dxccNumber": 160
+ },
+ {
+  "name": "Trindade & Martim Vaz",
+  "dxccNumber": 273
+ },
+ {
+  "name": "Trinidad & Tobago",
+  "dxccNumber": 90
+ },
+ {
+  "name": "Tristan da Cunha & Gough",
+  "dxccNumber": 274
+ },
+ {
+  "name": "Tristan da Cunha & Gough Islands",
+  "dxccNumber": 274
+ },
+ {
+  "name": "Tromelin Island",
+  "dxccNumber": 276
+ },
+ {
+  "name": "Tunisia",
+  "dxccNumber": 474
+ },
+ {
+  "name": "Turkmenistan",
+  "dxccNumber": 280
+ },
+ {
+  "name": "Turks & Caicos Islands",
+  "dxccNumber": 89
+ },
+ {
+  "name": "Tuvalu",
+  "dxccNumber": 282
+ },
+ {
+  "name": "UK Base Areas on Cyprus",
+  "dxccNumber": 283
+ },
+ {
+  "name": "US Virgin Islands",
+  "dxccNumber": 285
+ },
+ {
+  "name": "Uganda",
+  "dxccNumber": 286
+ },
+ {
+  "name": "Ukraine",
+  "dxccNumber": 288
+ },
+ {
+  "name": "United Arab Emirates",
+  "dxccNumber": 391
+ },
+ {
+  "name": "United Nations HQ",
+  "dxccNumber": 289
+ },
+ {
+  "name": "United States",
+  "dxccNumber": 291
+ },
+ {
+  "name": "Uruguay",
+  "dxccNumber": 144
+ },
+ {
+  "name": "Uzbekistan",
+  "dxccNumber": 292
+ },
+ {
+  "name": "Vanuatu",
+  "dxccNumber": 158
+ },
+ {
+  "name": "Vatican City",
+  "dxccNumber": 295
+ },
+ {
+  "name": "Venezuela",
+  "dxccNumber": 148
+ },
+ {
+  "name": "Vienna Intl Ctr",
+  "dxccNumber": 206
+ },
+ {
+  "name": "Vietnam",
+  "dxccNumber": 293
+ },
+ {
+  "name": "Wake Island",
+  "dxccNumber": 297
+ },
+ {
+  "name": "Wales",
+  "dxccNumber": 294
+ },
+ {
+  "name": "Wallis & Futuna Islands",
+  "dxccNumber": 298
+ },
+ {
+  "name": "West Malaysia",
+  "dxccNumber": 299
+ },
+ {
+  "name": "Western Kiribati",
+  "dxccNumber": 301
+ },
+ {
+  "name": "Western Sahara",
+  "dxccNumber": 302
+ },
+ {
+  "name": "Willis Island",
+  "dxccNumber": 303
+ },
+ {
+  "name": "Yemen",
+  "dxccNumber": 492
+ },
+ {
+  "name": "Zambia",
+  "dxccNumber": 482
+ },
+ {
+  "name": "Zimbabwe",
+  "dxccNumber": 452
+ }
+]
