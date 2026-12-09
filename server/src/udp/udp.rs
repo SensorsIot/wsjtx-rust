@@ -4,7 +4,7 @@
 //! SaveContact send QSO Logged and Logged ADIF; the exit guard sends Close. Send-only: the
 //! station reacts to the browser and MCP, never to a UDP command; a target's Heartbeat only
 //! negotiates the header schema. Every datagram carries the server's instance name
-//! (CL-112-01). Routes: GET /udp (UdpSnapshot), PUT /udp (configuration).
+//! (CL-040-01). Routes: GET /udp (UdpSnapshot), PUT /udp (configuration).
 use crate::*;
 use axum::extract::RawQuery;
 use flex_http::NativeSession;
@@ -21,7 +21,7 @@ pub(crate) mod tests;
 pub const TARGETS_MAX: usize = 16;
 pub const BODY_MAX: usize = 8192;
 pub const FILE_NAME: &str = "udp.json";
-/// CL-112-01 the base form of the instance name without a radio.
+/// CL-040-01 the base form of the instance name without a radio.
 pub const INSTANCE_BASE: &str = "WSTX-Rust";
 /// The model of a CAT control: every CAT endpoint is icom7300:// or a plain COMn of one
 /// (WstxCatControl::RadioConnection), the IC-7300 of the radio model table.
@@ -226,7 +226,7 @@ pub(crate) fn parse_config(v: &Value) -> Result<Config, String> {
     Ok(Config { targets })
 }
 
-/// CL-112-01 the base form of the instance name of a CAT or no-radio profile.
+/// CL-040-01 the base form of the instance name of a CAT or no-radio profile.
 pub(crate) fn base_name(document: &profile::ProfileDocument) -> String {
     let c = &document.control;
     let cat = c.mode == "cat"
@@ -239,7 +239,7 @@ pub(crate) fn base_name(document: &profile::ProfileDocument) -> String {
         INSTANCE_BASE.into()
     }
 }
-/// CL-112-01 the base form of a native Flex profile once its session is ready with the
+/// CL-040-01 the base form of a native Flex profile once its session is ready with the
 /// radio's model and the slice letter.
 fn flex_name(session: &dyn NativeSession) -> Option<String> {
     let s = session.snapshot();
@@ -264,7 +264,7 @@ fn lock_file(name: &str) -> String {
         .collect();
     format!("{stem}.lock")
 }
-/// CL-112-01: the first of the base form, then "base 2", "base 3", ... whose lock no live
+/// CL-040-01: the first of the base form, then "base 2", "base 3", ... whose lock no live
 /// server holds; the lock stays in `held` for the life of the process. Without a usable
 /// lock folder the base form, unchecked.
 fn claim(root: &std::path::Path, base: &str, held: &Mutex<Option<std::fs::File>>) -> String {
@@ -296,7 +296,7 @@ fn claim(root: &std::path::Path, base: &str, held: &Mutex<Option<std::fs::File>>
     }
     base.into()
 }
-/// CL-112-03 the delta time of a Decode: dt rounded to one decimal as Band Activity shows it
+/// CL-040-04 the delta time of a Decode: dt rounded to one decimal as Band Activity shows it
 /// (decimal rounding of the exact value, a tie away from zero), as single precision.
 pub(crate) fn delta_time(dt: Option<f64>) -> f32 {
     let Some(dt) = dt.filter(|d| d.is_finite()) else {
@@ -377,9 +377,9 @@ struct Inner {
     runtimes: Vec<Runtime>,
     /// The live job whose decodes were sent and its next unsent sequence.
     cursor: Option<(Identity, u64)>,
-    /// CL-112-01 the instance name; None until a native Flex session is first ready.
+    /// CL-040-01 the instance name; None until a native Flex session is first ready.
     name: Option<String>,
-    /// The last operating selection band seen (CL-112-04: a change sends Clear).
+    /// The last operating selection band seen (CL-040-10: a change sends Clear).
     band: Option<&'static str>,
 }
 /// The UDP interface of one station.
@@ -628,7 +628,7 @@ pub(crate) fn status_of(state: &ProfileState, r: &recording::Recording) -> nm::S
         "FT8"
     };
     nm::Status {
-        // CL-112-02 WSJT-X m_operatingFrequency: the radio's dial, else the chosen band's.
+        // CL-040-07 WSJT-X m_operatingFrequency: the radio's dial, else the chosen band's.
         dial_hz: contact_http::confirmed_dial(r)
             .or_else(|| r.operating_nominal_hz())
             .unwrap_or(0),
@@ -637,7 +637,7 @@ pub(crate) fn status_of(state: &ProfileState, r: &recording::Recording) -> nm::S
             .as_ref()
             .and_then(|f| f.dx_call.clone())
             .unwrap_or_default(),
-        // CL-112-02 WSJT-X QString::number: "-9", "3", "0".
+        // CL-040-07 WSJT-X QString::number: "-9", "3", "0".
         report: facts
             .as_ref()
             .map_or(String::new(), |f| f.report.to_string()),
@@ -670,7 +670,7 @@ impl Owner {
         self.inner.lock().unwrap_or_else(|p| p.into_inner())
     }
     /// Loads udp.json of the selected profile (missing: the default list), fixes the
-    /// instance name of a CAT or no-radio profile in `lock_root` (CL-112-01; a native Flex
+    /// instance name of a CAT or no-radio profile in `lock_root` (CL-040-01; a native Flex
     /// profile fixes it at its first ready session) and opens the sockets of the enabled
     /// targets through `sockets`. Called after radio discovery (CL-044-15), before the server
     /// serves.
@@ -748,7 +748,7 @@ impl Owner {
     fn claim(&self, base: &str) -> String {
         claim(&self.lock_root, base, &self.held)
     }
-    /// A native Flex profile fixes its name when its session is first ready (CL-112-01).
+    /// A native Flex profile fixes its name when its session is first ready (CL-040-01).
     fn name_flex(&self, inner: &mut Inner, r: &recording::Recording) {
         if inner.name.is_none()
             && let Some(base) = r.flex.get().and_then(|s| flex_name(&**s))
@@ -908,7 +908,7 @@ impl Owner {
                 }
             }
         }
-        // CL-112-04 Clear when the operating selection's band changes to another band (as
+        // CL-040-10 Clear when the operating selection's band changes to another band (as
         // WSJT-X band_activity_cleared, whether or not a Decode was sent since).
         if let Some(band) = r.operating_band() {
             if inner.band.is_some_and(|previous| previous != band) {
@@ -1003,7 +1003,7 @@ impl Owner {
             }
         }
     }
-    /// CL-112-06 one Close under the instance name to each active target that selects
+    /// CL-040-01 one Close under the instance name to each active target that selects
     /// close: one non-blocking send each, no wait.
     pub(crate) fn close_all(&self) {
         let mut inner = self.lock();
@@ -1019,7 +1019,7 @@ impl Owner {
         }
     }
 }
-/// CL-112-06 the exit guard (Ctrl+C, Ctrl+Break, console close, logoff, shutdown): the
+/// CL-040-01 the exit guard (Ctrl+C, Ctrl+Break, console close, logoff, shutdown): the
 /// transmit release (WstxTransmitState::SafetyReleases) first, then Close to the UDP targets.
 pub(crate) fn exit(recording: &recording::Recording, release: impl FnOnce()) {
     release();

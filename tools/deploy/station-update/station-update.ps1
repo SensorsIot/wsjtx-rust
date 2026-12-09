@@ -1,14 +1,13 @@
 # User-level update of the HB9BLA station (no administrator rights; setup-once.ps1 has set the
-# scheduled task up once). It carries out the standing deploy policy of
-# harness/project/docs/Project-Specifics.md (Deployment authority); every step is in this file or in
-# another pinned mechanism file of the package.
+# scheduled task up once); every step is in this file or in another pinned mechanism file of the
+# package.
 #   <package>\deploy\tools\deploy\station-update\station-update.ps1 -Manifest <package>\manifest.json [-DryRun]
 #   station-update.ps1 -Rollback
 #  1. Package: only a package whose gate receipt says the push gate passed for exactly this
 #     commit and executable, and whose commit is on GitHub master.
 #  2. Pins: it runs only as the package's own copy. Each mechanism file of the package must
-#     equal its pin in the commit's own Project-Specifics.md (git show, never a working folder),
-#     and the pins must name the mechanism files in their order; otherwise it refuses before any
+#     equal its pin in the commit's own deploy-pins.sha256 beside this script (git show, never a
+#     working folder), and the pins must name the mechanism files in their order; otherwise it refuses before any
 #     write (exit 1). A difference to the running commit's pins, a running commit without pins or
 #     a station launcher that differs from its pin is logged as a step, no refusal.
 #  3. Idle: inside update.lock, which it then holds until the station has stopped: no live radio
@@ -34,9 +33,9 @@
 #     stop whose PTT release was not confirmed there is no return (NO RETURN, record head
 #     not returned, the new version stays running). Page check BUSY or NOT-EXERCISED: no
 #     return; the result is recorded.
-#  6. Record: posted on each CR issue the install moves to installed (cr_state.py installed),
-#     or, after a return or NO RETURN, on each issue the installed commits name that is open at
-#     cr:landed or cr:installed. It has one Station stop line per stop.
+#  6. Record: posted on each open issue whose ProductChangeRequest the FactoryRecord shows
+#     shipped with a commit of previous..commit (record.py show --kind shipped), after an
+#     install, a return and a NO RETURN alike. It has one Station stop line per stop.
 # -Rollback returns to the previous version and never asks. Every step is logged to
 # logs\update-<ts>.log in the station folder.
 # Exit 0: installed, or the dry run passed. 1: refused, failed or returned, or a forced stop
@@ -51,7 +50,7 @@ $RuleName='WSTX-Station-HB9BLA-18081'
 $Url='https://192.168.0.37:18081'
 $GitHubRepo='SensorsIot/wsjtx-rust'
 $Shared=Join-Path $Repo '.git\harness-parallel'
-# The mechanism files in pin order (Project-Specifics.md, Deploy pins).
+# The mechanism files in pin order (deploy-pins.sha256).
 $MechanismPaths=@('tools/deploy/station-update/station-update.ps1','tools/deploy/station-update/make_package.py','tools/deploy/station-update/launcher.ps1','tools/deploy/agent-client.ps1','tools/deploy/station-probe.ps1','tools/deploy/live-page-check.ps1','tools/deploy/station-process.ps1')
 $LauncherPin='tools/deploy/station-update/launcher.ps1'
 $BusyWaitSeconds=300; $BusyPollSeconds=10
@@ -217,26 +216,25 @@ function Switch-Back($from,$to,[bool]$restoreProfile) {
     throw
   }
 }
-# The pins a commit states (Project-Specifics.md, section Deploy pins, read with git show), in
-# their order, or $null when it states none. The file is harness/project/docs/Project-Specifics.md;
-# a commit without it has no pins. Whether it exists is asked with git ls-tree, which writes
-# nothing to stderr for an absent path: a git show of a missing file would, and a caller
-# capturing stderr under Stop would end here.
-function Specifics-Path([string]$Commit) {
-  $p='harness/project/docs/Project-Specifics.md'
+# The pins a commit states (its tools/deploy/station-update/deploy-pins.sha256, one line
+# `<sha256>  <path>` per mechanism file, read with git show), in their order, or $null when it
+# states none; a commit without the file has no pins. Whether it exists is asked with git
+# ls-tree, which writes nothing to stderr for an absent path: a git show of a missing file
+# would, and a caller capturing stderr under Stop would end here.
+function Pins-Path([string]$Commit) {
+  $p='tools/deploy/station-update/deploy-pins.sha256'
   $found=@(& git -C $Repo ls-tree --name-only $Commit -- $p)
   if ($LASTEXITCODE -eq 0 -and $found -contains $p) { return $p }
   return $null
 }
 function Read-Pins([string]$Commit) {
-  $path=Specifics-Path $Commit
+  $path=Pins-Path $Commit
   if (-not $path) { return $null }
   $text=@(& git -C $Repo show "${Commit}:$path")
   if ($LASTEXITCODE -ne 0) { return $null }
-  $pins=@(); $in=$false
+  $pins=@()
   foreach ($line in $text) {
-    if ($line -match '^#{1,6} ') { $in=($line -match '^#{1,6} Deploy pins\s*$'); continue }
-    if ($in -and $line -match '^([0-9a-f]{64})  (\S+)\s*$') { $pins+=[pscustomobject]@{ sha256=$Matches[1]; path=$Matches[2] } }
+    if ($line -match '^([0-9a-f]{64})  (\S+)\s*$') { $pins+=[pscustomobject]@{ sha256=$Matches[1]; path=$Matches[2] } }
   }
   if ($pins.Count -eq 0) { return $null }
   return ,$pins
@@ -292,29 +290,30 @@ function Last-Line($lines,[string]$prefix) {
   if ($m.Count) { return [string]$m[-1] }
   return "no $($prefix.Trim()) line"
 }
-# The issues the install moves to installed (their state change is cr_state.py's).
-function Move-Installed($commit,$previous) {
-  $tool=Join-Path $Repo 'harness\general\core\tools\cr_state.py'
-  Push-Location -LiteralPath $Repo
-  try { $out=@(& python $tool installed $commit --since $previous) } finally { Pop-Location }
-  return ,$out
-}
-# Why issue $n gets no return record, or $null when it is open at cr:landed or cr:installed.
+# Why issue $n gets no record, or $null when it is open.
 function Issue-Skip([int]$n) {
-  $raw=@(& gh issue view $n --repo $GitHubRepo --json state,labels)
+  $raw=@(& gh issue view $n --repo $GitHubRepo --json state)
   if ($LASTEXITCODE -ne 0 -or $raw.Count -eq 0) { return 'state cannot be read' }
-  try { $i=($raw -join "`n") | ConvertFrom-Json; $state=[string]$i.state; $labels=@($i.labels | ForEach-Object { [string]$_.name } | Where-Object { $_ -like 'cr:*' }) }
-  catch { return 'state cannot be read' }
+  try { $state=[string](($raw -join "`n") | ConvertFrom-Json).state } catch { return 'state cannot be read' }
   if ($state -ne 'OPEN') { return 'closed' }
-  if (@($labels | Where-Object { $_ -in @('cr:landed','cr:installed') }).Count) { return $null }
-  if ($labels.Count) { return "at $($labels -join ', ')" }
-  return 'no cr state'
+  return $null
 }
-# The issues the subjects of previous..commit name (this repository's #N only).
-function Issues-Named($commit,$previous) {
-  $subjects=@(& git -C $Repo log --format=%s "$previous..$commit")
-  $n=@(); foreach ($s in $subjects) { foreach ($m in [regex]::Matches([string]$s,'(?<![\w/.-])#([0-9]+)\b')) { $n+=[int]$m.Groups[1].Value } }
-  return ,@($n | Sort-Object -Unique)
+# The issues of the ProductChangeRequests the FactoryRecord shows shipped (record.py show --kind
+# shipped) with a commit of previous..commit, and each reason one cannot be read (notes, for steps).
+function Issues-Shipped($commit,$previous) {
+  $range=@(& git -C $Repo rev-list "$previous..$commit")
+  if ($LASTEXITCODE -ne 0) { return [pscustomobject]@{ issues=@(); notes=@("FactoryRecord not read: git rev-list exit $LASTEXITCODE") } }
+  $tool=Join-Path $Repo 'harness\general\core\tools\record.py'
+  Push-Location -LiteralPath $Repo
+  try { $out=@(& python $tool show --kind shipped); $rc=$LASTEXITCODE } finally { Pop-Location }
+  if ($rc -ne 0) { return [pscustomobject]@{ issues=@(); notes=@("FactoryRecord not read: record.py exit $rc") } }
+  $n=@(); $notes=@()
+  foreach ($line in $out) {
+    try { $e=[string]$line | ConvertFrom-Json } catch { $notes+="FactoryRecord line not read: $line"; continue }
+    if ($e -and $e.PSObject.Properties['commit'] -and $e.PSObject.Properties['issue'] -and [string]$e.issue -match '^[0-9]+$' -and
+        $range -contains [string]$e.commit) { $n+=[int]$e.issue }
+  }
+  [pscustomobject]@{ issues=@($n | Sort-Object -Unique); notes=$notes }
 }
 
 $null=New-Item -ItemType Directory -Force -Path (Join-Path $Station 'logs')
@@ -505,7 +504,7 @@ elseif ($returned) {
 # A forced stop whose PTT release was not confirmed ends the update with exit 1.
 if ($script:Unconfirmed) { $exit=1 }
 
-# The install record, on each CR issue the install moves (or, after a return or NO RETURN, names).
+# The install record, after an install, a return or a NO RETURN.
 $lines=@("Install record: $commit $(if ($noReturn) { 'not returned' } elseif ($returned) { 'returned' } else { 'installed' })",
   "Previous version: $current")
 $lines+=@($script:StopLines)
@@ -513,23 +512,18 @@ $lines+=@("Package executable SHA-256: $exeHash",
   'Mechanism files (SHA-256 and path):')
 $lines+=@($computed | ForEach-Object { "$($_.sha256) $($_.path)" })
 $lines+=@("Probe: $probeLine", "Page check: $pageLine",
-  "Return to the previous version: $(if ($noReturn) { "none ($returned, PTT release not confirmed, no second stop)" } elseif ($returned) { "to $current ($returned); each CR of this install goes back to step 2" } else { 'none' })")
+  "Return to the previous version: $(if ($noReturn) { "none ($returned, PTT release not confirmed, no second stop)" } elseif ($returned) { "to $current ($returned)" } else { 'none' })")
 $record=Clean ($lines -join "`n")
 foreach ($l in ($record -split "`n")) { Step "record: $l" }
-if ($returned) {
-  # Only an open issue at cr:landed or cr:installed gets the record of a return.
-  $issues=@()
-  foreach ($n in (Issues-Named $commit $current)) {
-    $skip=Issue-Skip $n
-    if ($skip) { Step "record not posted on #${n}: $skip" } else { $issues+=$n }
-  }
+# The record goes on each open issue this install brings.
+$issues=@()
+$shipped=Issues-Shipped $commit $current
+foreach ($note in $shipped.notes) { Step $note }
+foreach ($n in $shipped.issues) {
+  $skip=Issue-Skip $n
+  if ($skip) { Step "record not posted on #${n}: $skip" } else { $issues+=$n }
 }
-else {
-  $moved=Move-Installed $commit $current
-  foreach ($l in $moved) { Step "cr_state: $l" }
-  $issues=@($moved | ForEach-Object { if ([string]$_ -match '^(?:cr state: )?#([0-9]+)(?:: already| .* ->) installed$') { [int]$Matches[1] } } | Sort-Object -Unique)
-}
-if (-not @($issues).Count) { Step 'record not posted: no CR issue found for this install' }
+if (-not @($issues).Count) { Step 'record not posted: no open issue of this install in the FactoryRecord' }
 foreach ($n in @($issues)) {
   & gh issue comment $n --repo $GitHubRepo --body $record
   if ($LASTEXITCODE -eq 0) { Step "record posted on #$n" } else { Step "record NOT posted on #$n (gh exit $LASTEXITCODE)" }

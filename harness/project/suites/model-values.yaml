@@ -1,5 +1,4 @@
 - suite: model-values
-  cost: 2
   run: node --test --test-concurrency=1 tools/test/node/model-values.test.cjs
   filter: >-
     python harness/project/tools/filter_run.py model-values {filter}

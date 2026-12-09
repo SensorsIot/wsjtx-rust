@@ -125,7 +125,8 @@ package WstxMcpEndpoint {
         attribute bodyBytesMax : Integer = 89511256 {
             doc /* The largest body taken: a tools/call whose command carries a file of
                  WstxStationLink::WebLimits::uploadBytesMax bytes as base64 text (89478488
-                 bytes), with WebLimits::settingsBytes beside it. */ }
+                 bytes), with WebLimits::settingsBytes beside it. */
+            @BuildStatus { build = ImplementationStatus::partial; } }
     }
 
     enum def EndpointRefusalReason {

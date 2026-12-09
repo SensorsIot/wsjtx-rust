@@ -3,7 +3,6 @@
 # tools/test/node/; the model-value reader's tests run in model-values. The Rust test tools'
 # tests run in wstx-rust (the workspace) and, release only, in decoder-correctness.
 - suite: test-tools
-  cost: 2
   run: "cargo build --workspace --locked && node --test --test-concurrency=1 --test-skip-pattern=\"^model values: \" \"tools/test/node/*.test.cjs\""
   filter: >-
     python harness/project/tools/filter_run.py test-tools {filter}

@@ -130,7 +130,7 @@ pub async fn connect(
     if b.boot_id != r.boot {
         return error("state_conflict");
     }
-    // CL-022-03/04: the automatic lifecycle alone opens CAT. This deprecated route
+    // CL-008-04/04: the automatic lifecycle alone opens CAT. This deprecated route
     // keeps its strict validation and refuses with zero CAT I/O.
     let _ = (b.profile_revision, b.receive_only_verified);
     error("automatic_lifecycle")

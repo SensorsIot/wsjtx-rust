@@ -197,7 +197,7 @@ async fn auto_off(f: &Mcp) {
         r.json
     );
 }
-/// The started QSO of TC-081-001 with "New calls" selected and Auto on.
+/// The started QSO of TC-039-033 with "New calls" selected and Auto on.
 async fn new_calls_answered(limit: Option<u64>) -> Station81 {
     let t = station81(limit).await;
     select(&t.f, config(Some("New calls"))).await;
@@ -209,7 +209,7 @@ async fn new_calls_answered(limit: Option<u64>) -> Station81 {
 // (one strategy.state) and the run stopped, reason stopped; Enable Tx stays on, our R-report goes out
 // in the next own period and 73 after his RR73; the contact completes with Enable Tx off and logs
 // itself once; afterwards nothing is armed, selected or keyed for DL1XYZ's CQ or W1AW's calls.
-// Proves: TC-081-001
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_001_auto_off_in_a_started_qso_finishes_it_and_logs_it_once() {
     let t = new_calls_answered(None).await;
@@ -278,7 +278,7 @@ async fn w1aw_answered(f: &Mcp, e: i64) {
 // He called us and our reply is on the air: a started QSO. Auto off
 // 2 s into the period of our report to W1AW: the report's period ends normally (no abort, no halt),
 // then his R-05 is answered with RR73 and the contact completes and logs W1AW once.
-// Proves: TC-081-002
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_002_a_reply_on_the_air_is_a_started_qso() {
     let t = casual_cq().await;
@@ -319,7 +319,7 @@ async fn tc_081_002_a_reply_on_the_air_is_a_started_qso() {
 // to my call: Auto off 2 s into our second Tx1 lets it finish its period, then nothing is keyed, the
 // contact is cancelled and his late answer is not replied to. (d) The run's CQ on the air finishes its
 // period, nothing is keyed after it and no CQ contact is left behind.
-// Proves: TC-081-002
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_002_b_c_d_no_started_qso_ends_at_once_and_its_period_on_the_air_finishes() {
     // (b)
@@ -385,7 +385,7 @@ async fn tc_081_002_b_c_d_no_started_qso_ends_at_once_and_its_period_on_the_air_
 // let the started QSO finish: (a) the run stopped, Auto off; (b) the old run stopped, Auto on, the new
 // run manual until the completion, then waiting, JA1XYZ (CQ during the QSO) selected only from a
 // publication after the completion; (h) the second Auto off changes no revision and no contact.
-// Proves: TC-081-003
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_003_none_another_strategy_and_auto_off_twice_finish_the_qso() {
     // (a)
@@ -495,7 +495,7 @@ async fn contest_finished(f: &Mcp, own: i64, e: i64) {
 // A contest deselected in a started QSO: the run stopped, Auto
 // off, the QSO finished. The end of the contest period in a started QSO: the run manual while it
 // finishes, then waiting outside_period.
-// Proves: TC-081-003
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_003_a_contest_deselected_or_its_period_end_finishes_the_qso() {
     // (c)
@@ -584,7 +584,7 @@ async fn tc_081_003_an_mcp_stop_and_the_time_limit_finish_the_qso() {
     finished(f, e, &[]).await;
 }
 
-/// TC-081-004: "Test calls" with repetitions 4 and the Tx watchdog at 2 (the browser's), a spot of my
+/// TC-039-033: "Test calls" with repetitions 4 and the Tx watchdog at 2 (the browser's), a spot of my
 /// call at K1ABC 60 s old (he hears us: the leave rule would double x to 8), Tx 1500 held (K1ABC at
 /// 1800); the feed follows K1ABC.
 async fn watched() -> (Station81, crate::strategy::tests::BrokerFeed) {
@@ -629,7 +629,7 @@ async fn rules_ended(f: &Mcp, feed: &crate::pskr::Feed, slot_check: &Value, rema
 // out (the limit not passed), then 73, completed, one log entry. (b) He repeats his report: the
 // R-report is keyed a 2nd time, never a 3rd; Enable Tx goes off with cause tx_watchdog, no halt,
 // nothing logged.
-// Proves: TC-081-004
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_004_a_b_the_finishing_qso_keeps_the_tx_watchdog_limit() {
     // (a)
@@ -681,7 +681,7 @@ async fn tc_081_004_a_b_the_finishing_qso_keeps_the_tx_watchdog_limit() {
 // With Auto on the run's exemption sends the R-report a 3rd time
 // (past the limit 2, StrategyWatchdog); after the Auto off it is not sent again: Enable Tx goes off
 // with cause tx_watchdog in the next due period.
-// Proves: TC-081-004
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_004_c_a_message_past_the_limit_is_not_sent_again_after_the_auto_off() {
     let (t, feed) = watched().await;
@@ -707,7 +707,7 @@ async fn tc_081_004_c_a_message_past_the_limit_is_not_sent_again_after_the_auto_
     assert_eq!(logged(f, e), vec![]);
 }
 
-/// TC-081-005: Auto off in the started QSO and the R-report keyed once after it: the QSO finishing.
+/// TC-039-033: Auto off in the started QSO and the R-report keyed once after it: the QSO finishing.
 async fn finishing() -> Station81 {
     let t = new_calls_answered(None).await;
     let (f, e) = (&t.f, t.e);
@@ -723,7 +723,7 @@ async fn finishing() -> Station81 {
 // nothing is keyed after it and nothing logged, also after his RR73; (b) Abort
 // QSO likewise, the contact cancelled, no halt; (c) a double-click of W1AW calling my call replaces
 // K1ABC's contact and calls W1AW; K1ABC is never logged.
-// Proves: TC-081-005
+// Proves: TC-039-033
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_005_halt_abort_and_a_double_click_end_a_finishing_qso_at_once() {
@@ -832,7 +832,7 @@ async fn ended_at_once(t: &Station81) {
 // After the run's end the finishing guard still ends the
 // QSO at once on (d) the radio's dial to 7.074 MHz, (e) the operating mode to FT4 and (f) the browser
 // grant revoked.
-// Proves: TC-081-005
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_005_band_mode_and_grant_end_a_finishing_qso_at_once() {
     // (d)
@@ -913,7 +913,7 @@ async fn tc_081_005_g_a_safety_edit_ends_a_finishing_qso_at_once() {
 // still on, the run's own leaving ends a started QSO at once: K1ABC silent after his report for 4
 // repetitions (no spot) is left {K1ABC, repetitions} at the 4th, disarmed and cancelled, the run
 // waiting.
-// Proves: TC-081-005
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_081_005_h_the_runs_leaving_ends_a_started_qso_at_once() {
     let t = new_calls_answered(None).await;

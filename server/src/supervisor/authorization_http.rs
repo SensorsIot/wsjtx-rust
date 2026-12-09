@@ -90,7 +90,7 @@ impl Service {
     }
 }
 
-/// CL-022-03 precondition for the station's automatic read-only CAT lifecycle.
+/// CL-008-04 precondition for the station's automatic read-only CAT lifecycle.
 /// Plaintext profiles have no grant authority and therefore never open CAT.
 pub(crate) fn cat_gate(
     store: &profile::Store,
@@ -141,7 +141,7 @@ pub(crate) fn cat_tick(state: &ProfileState, now: Instant) {
     };
     let gate = cat_gate(&store, owner.as_ref());
     state.recording.cat_maintain(&gate, now);
-    // FR-023: like automatic CAT, the native session reaches a radio only under a grant.
+    // FR-030: like automatic CAT, the native session reaches a radio only under a grant.
     if let Some(session) = state.recording.flex.get() {
         session.set_allowed(owner.as_ref().is_some_and(|service| {
             service

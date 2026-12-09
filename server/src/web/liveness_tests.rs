@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-// TC-021-008 dead peer removal: the actual router in the test process on a plaintext loopback
+// TC-007-005 dead peer removal: the actual router in the test process on a plaintext loopback
 // profile (no authorization), served over transports the test holds (in-process duplex streams
 // with a 1 MiB buffer, so a peer that stops reading keeps accepting writes like a vanished
 // browser behind a kernel buffer). The runtime clock is paused and driven by the runtime itself:
@@ -237,7 +237,7 @@ pub(crate) fn plaintext_station(name: &str) -> (App, std::path::PathBuf) {
 // for 15 s" at the first heartbeat tick more than 15 s after its last Pong (driven time in
 // (15 s, 20 s], never earlier); another peer's station.get every 5 s is answered within 2 s
 // throughout and after; a peer answering every Ping stays open through 60 s.
-// Proves: TC-021-008
+// Proves: TC-007-005
 // Timing: display
 #[tokio::test(start_paused = true)]
 async fn silent_peer_is_removed_at_the_next_heartbeat_after_15_s() {
@@ -357,7 +357,7 @@ async fn station_records_each_ended_socket_on_the_one_utc_clock() {
     let service = tokio::spawn(axum::serve(Held(accepted), router(app)).into_future());
     let start = Driven::now();
 
-    // (a) Peer A of TC-021-008: subscribes Thin and never answers Ping.
+    // (a) Peer A of TC-007-005: subscribes Thin and never answers Ping.
     let mut a = Peer::open(&listener, &origin, false).await;
     a.send(json!({"v":1,"type":"spectrum.thin","id":1})).await;
     assert_eq!(

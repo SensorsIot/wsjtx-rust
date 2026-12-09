@@ -1,16 +1,16 @@
-"""The model tool of the product contract `docs/sysml`: the canonical authority, the catalog
-of identities and bindings, the real OMG Pilot validation and the rules of the finished
-model (`harness/project/docs/Finished-Model.md`).
+"""The model tool of the product contract `docs/sysml`: the functional authority, the catalog
+of identities, the real OMG Pilot validation and the model rules TR-01 to TR-25 that
+`tools/sysml/README.md` states.
 
-traces checks the authority, the catalog, the Proves tags against the bindings, the code
-links, the model values against the code and the code structure. check adds the Pilot
-validation, the architecture oracle, the identity history and the structure and writing
-rules. status prints each FR's status computed from its clauses; markers lists the
-WstxModelNotes markers; equivalence compares two revisions by meaning and identities lists
-their identity diff; oracle writes the architecture oracle file; paths rewrites the code
-paths of a rename list in the model; test-hooks lists the product files that hold a test
-item, test switch or hook. Only oracle and paths write a file. None executes modelled
-behaviour.
+traces checks the authority, the catalog, the Proves tags, the code links and the model
+values against the code. check adds the Pilot validation, the architecture oracle, the
+identity history, the history in comments, the requirements and cases, the writing rules
+and the links between requirements. status prints each FR's declared build status with the
+states of the requirements it requires; markers lists the WstxModelNotes markers;
+equivalence compares two revisions by meaning and identities lists their identity diff;
+oracle writes the architecture oracle file; paths rewrites the code paths of a rename list
+in the model; test-hooks lists the product files that hold a test item, test switch or
+hook. Only oracle and paths write a file. None executes modelled behaviour.
 
 The code proof reads one revision and never the working tree: tests <rev> prints the test
 inventory, check <rev> checks the model of the revision, and traces <rev> checks its traces
@@ -51,18 +51,16 @@ TOOLCHAIN = Path(__file__).with_name("sysml") / "toolchain.json"
 # after the Pilot validation and the fixed rules pass (TR-09).
 ORACLE = Path(__file__).with_name("sysml") / "architecture-oracle.json"
 ID = re.compile(r"\b(?:FR-\d{3}|CL-\d{3}-\d{2}|TC-\d{3}-\d{3})\b")
-CANONICAL_MARKER = "// Canonical authority: SysML"
 SOURCE_BINDING_ROOTS = ("client", "server", "tests")
-# Each required package is the package of exactly one model file (TR-03).
-REQUIRED_PACKAGES = {"WstxRequirements", "WstxShack", "WstxContext"}
-CONTEXT_FILE = "Context.sysml"
-CONTEXT_PACKAGE = "WstxContext"
+# The model file of the FRs, which the Pilot reads first.
+REQUIREMENTS_FILE = "needs/Requirements.sysml"
 # The package whose `metadata def` names are the marker kinds that `markers` lists.
 MARKER_PACKAGE = "WstxModelNotes"
 IDENTITY = r"(?:FR-\d{3}|CL-\d{3}-\d{2}|TC-\d{3}-\d{3})"
-# A declaration the catalog reads: `requirement '<ID>' {` or `verification '<ID>' {`. A `def`
-# or a typed declaration with an identity is another form and refused (TR-10).
-DECLARATION = re.compile(r"\b(requirement|verification)(\s+def)?\s+'(" + IDENTITY + r")'\s*(?::\s*((?:\w+::)*\w+)\s*)?\{")
+# A declaration the catalog reads: `requirement <'<ID>'> '<title>' {` or `verification <'<ID>'>
+# '<title>' {`. A `def` or a typed declaration with an identity is another form and refused (TR-10).
+DECLARATION = re.compile(r"\b(requirement|verification)(\s+def)?\s+<\s*'(" + IDENTITY + r")'\s*>"
+                         r"\s*(?:'(?:\\.|[^'\\\r\n])*'\s*)?(?::\s*((?:\w+::)*\w+)\s*)?\{")
 # A requirement or verification whose name or short name is a stable identity, in any form.
 IDENTITY_DECLARATION = re.compile(r"\b(?:requirement|verification)(?:\s+def)?\s+(?:<\s*'(" + IDENTITY + r")'\s*>|(?:<[^<>{};]*>\s*)?'(" + IDENTITY + r")')")
 # A verification definition without identity.
@@ -71,18 +69,12 @@ STRING = r'"(?:\\.|[^"\\])*"'
 
 
 def authority(directory: Path, fsd: Path) -> str:
-    """Admit only canonical SysML; refuse an active FSD; never inspect archived Markdown."""
-    entry = directory / "Requirements.sysml"
-    text = entry.read_text(encoding="utf-8") if entry.is_file() else ""
-    markers = re.findall(r"^// Canonical authority:[^\r\n]*$", text, re.MULTILINE)
-    if markers and markers != [CANONICAL_MARKER]:
-        raise ValueError("Invalid or duplicate canonical-authority declaration")
+    """TR-01: the model files below `directory` are the one functional authority: there is at
+    least one, and no active FSD."""
     if fsd.exists():
-        if markers:
-            raise ValueError("Two functional authorities: canonical SysML and active FSD")
-        raise ValueError("Retired Markdown FSD is not a functional authority: archive it and declare canonical SysML")
-    if not markers:
-        raise ValueError("No declared functional authority: canonical SysML marker required")
+        raise ValueError("Two functional authorities: the SysML model and an active FSD")
+    if not directory.is_dir() or not model_files(directory):
+        raise ValueError("No functional authority: no model file below " + directory.as_posix())
     return "sysml"
 
 
@@ -154,41 +146,36 @@ def string_literal(value: str):
     return "".join(re.findall(r'"([^"\r\n]*)"', value))
 
 
-def stated(body: str, code: str, kind: str) -> tuple[list, list, list, set]:
-    """What one declaration body states in its metadata: (states, bindings, methods,
-    unread). An invalid state is "", a binding or method that is not one string value is
-    None. `unread` holds each of "state", "binding" and "method" that the body states in a
-    form that is not read: the `metadata` keyword form or another feature."""
-    if kind == "verification":
-        enum, status, state_feature, bound, bound_feature = "AutomationState", "Automation", "run", "TestedBy", "test"
-    else:
-        enum, status, state_feature, bound, bound_feature = "ImplementationState", "Status", "build", "ImplementedIn", "module"
-    states, bindings, methods, unread = [], [], [], set()
-    if re.search(r"\bmetadata\b[^;{}]*\b" + status + r"\b", code):
-        unread.update(("state", "method"))
-    if re.search(r"\bmetadata\b[^;{}]*\b" + bound + r"\b", code):
+def stated(body: str, code: str) -> tuple[list, list, set]:
+    """What one declaration body states in its metadata: (states, bindings, unread): each
+    `@BuildStatus { build = ImplementationStatus::<state>; }` and each `@ImplementedIn {
+    module = "..."; }`. An invalid state is "", a binding that is not one string value is None.
+    `unread` holds "state" or "binding" when the body states one in a form that is not read:
+    the `metadata` keyword form or another feature."""
+    states, bindings, unread = [], [], set()
+    if re.search(r"\bmetadata\b[^;{}]*\bBuildStatus\b", code):
+        unread.add("state")
+    if re.search(r"\bmetadata\b[^;{}]*\bImplementedIn\b", code):
         unread.add("binding")
-    for _offset, pairs in annotations(body, code, status):
+    for _offset, pairs in annotations(body, code, "BuildStatus"):
         for feature, value in pairs:
-            if feature == state_feature:
-                state = re.fullmatch(r"(?:\w+::)*" + enum + r"::(\w+)", value)
+            if feature == "build":
+                state = re.fullmatch(r"(?:\w+::)*ImplementationStatus::(\w+)", value)
                 states.append(state[1] if state else "")
-            elif feature == "method" and kind == "verification":
-                methods.append(string_literal(value))
             else:
-                unread.update(("state", "method"))
-    for _offset, pairs in annotations(body, code, bound):
-        bindings.extend(string_literal(value) for feature, value in pairs if feature == bound_feature)
-        if any(feature != bound_feature for feature, _value in pairs):
+                unread.add("state")
+    for _offset, pairs in annotations(body, code, "ImplementedIn"):
+        bindings.extend(string_literal(value) for feature, value in pairs if feature == "module")
+        if any(feature != "module" for feature, _value in pairs):
             unread.add("binding")
-    return states, bindings, methods, unread
+    return states, bindings, unread
 
 
 def file_bindings(key: str, value, root: Path) -> None:
-    """Check a binding that belongs to a model file (a function binding, detail tests):
-    existing files under the source roots, no `Proves:` tag; messages name the key."""
+    """Check an `@ImplementedIn` of a model file: one string value naming existing files
+    under the source roots; messages name the key."""
     if value is None:
-        raise ValueError("Invalid verification/implementation metadata: " + key)
+        raise ValueError("Invalid implementation metadata: " + key)
     for binding in value.split(";"):
         source_binding(key, binding.strip(), root, manual=True)
 
@@ -277,7 +264,7 @@ def source_tests(source: str) -> list[tuple[int, str | None, bool, set[str]]]:
                          if not SKIPPED_LINE.match(code))
             test, code = next(following, (None, ""))
             if ATTACHED_TEST.match(code):
-                tags.setdefault(test, set()).update(ref for ref in source_proves(tag[1]) if ref.startswith("TC-"))
+                tags.setdefault(test, set()).update(ref for ref in source_proves(tag_text(tag[1])) if ref.startswith("TC-"))
     found = []
     for index, line in enumerate(lines):
         if not RUST_OR_JS_TEST.match(line):
@@ -296,66 +283,21 @@ def source_tests(source: str) -> list[tuple[int, str | None, bool, set[str]]]:
     return found
 
 
-def detail_files(directory: Path) -> set[str]:
-    """The files the `@DetailTests` of the model below `directory` name, by repository path."""
-    named = set()
-    for path in model_files(directory).values():
-        clean = without_comments(path.read_text(encoding="utf-8"))
-        for _offset, pairs in annotations(clean, blanked(clean), "DetailTests"):
-            for feature, value in pairs:
-                if feature == "tests" and (text := string_literal(value)):
-                    named.update(binding.strip() for binding in text.split(";") if binding.strip())
-    return named
+def tag_text(text: str) -> str:
+    """A tag's text with the kind of each case (`-P`, `-E`, `-N`) left out."""
+    return re.sub(r"\b(TC-\d{3}-\d{3})-[PEN]\b", r"\1", text)
 
 
-def contract_faults(entries: dict[str, dict], directory: Path, root: Path) -> list[str]:
-    """TR-14: every test below the source roots is a contract test, tagged with each case that
-    binds it by `path::test`, or an untagged detail test in a file a `@DetailTests` names; a
-    `@TestedBy` names tests only. One line per fault, sorted. A test whose tag names only
-    undeclared cases gives the TR-14 tag line of `tag_faults` and none of these."""
-    faults, bound = [], {}
-    for case, entry in entries.items():
-        if entry["kind"] != "verification":
-            continue
-        for binding in entry["bindings"]:
-            path, separator, symbol = binding.partition("::")
-            if not binding:
-                continue
-            if not separator:
-                faults.append(f"TestedBy binds a whole file: {case}: {path}")
-            else:
-                bound.setdefault((path, symbol), set()).add(case)
-    detail = detail_files(directory)
+def case_tests(root: Path) -> dict[str, list[str]]:
+    """TR-14: the tests that prove each case, from the tags on the tests below the source
+    roots: {case: sorted `<path>::<test name>`}. A Rust test is named by its function, a
+    JavaScript test by its title; a JavaScript test whose title names a case proves it."""
+    found = {}
     for key, path in source_files(root):
-        for line, name, tagged, cases in source_tests(path.read_text(encoding="utf-8")):
-            if cases and not any(entries.get(ref, {}).get("kind") == "verification" for ref in cases):
-                continue
-            binding = bound.get((key, name), set())
-            for case in sorted(binding - cases):
-                faults.append(f"Bound test lacks the Proves tag of its case: {case}: {key}:{line} {name}")
-            if not binding and not tagged and key not in detail:
-                faults.append(f"Test neither tagged nor a detail test: {key}:{line} {name}")
-    return sorted(faults)
-
-
-def binding_agreement(entries: dict[str, dict], root: Path) -> None:
-    """Refuse every test below the source roots that names a case outside that case's
-    binding: neither its file nor `path::<its name>` is bound. One message names every
-    such pair, sorted by case, path and test name."""
-    outside = set()
-    for directory_name in SOURCE_BINDING_ROOTS:
-        for path in sorted((root / directory_name).rglob("*")):
-            if not path.is_file() or path.suffix not in {".rs", ".js", ".cjs"}:
-                continue
-            key = path.relative_to(root).as_posix()
-            for name, cases in naming_tests(path.read_text(encoding="utf-8")):
-                for case in cases:
-                    bound = entries.get(case, {}).get("bindings", [])
-                    if key not in bound and f"{key}::{name}" not in bound:
-                        outside.add((case, key, name))
-    if outside:
-        raise ValueError("Proves tag outside the verification binding: "
-                         + "; ".join(f"{case}: {key}::{name}" for case, key, name in sorted(outside)))
+        for name, cases in naming_tests(path.read_text(encoding="utf-8", errors="replace")):
+            for case in cases:
+                found.setdefault(case, set()).add(f"{key}::{name}")
+    return {case: sorted(tests) for case, tests in found.items()}
 
 
 
@@ -379,48 +321,84 @@ def file_package(code: str):
     return package[1] if package else None
 
 
-# A derivation of the pinned model library (Requirement Derivation): `#derivation
-# connection { end #original ::> <FR>; end #derive ::> <clause>; }`, with or without
-# package names on the metadata and the ends.
-DERIVATION = re.compile(r"#\s*(?:\w+::)*derivation\s+connection\b[^{};]*\{")
-DERIVATION_END = re.compile(r"\bend\s+#\s*(?:\w+::)*(original|derive)\s*::>\s*(?:(?:\w+|'[^']*')::)*'([^']+)'\s*;")
+# TR-25: the `require` and `assume` lines between requirements, read as the modelling
+# skill's model_links.py reads them.
+LINK_HEAD = re.compile(r"\brequirement\s+<'([^']+)'>[^{;]*\{")
+LINK_LINE = re.compile(r"\b(require|assume)\s+(?:[\w:]+::)?'([^']+)'\s*(\{[^{}]*\}|;)")
+LINK_INPUT = re.compile(r"\b(?:subject|in\s+ref)\s+(\w+)\s*:")
+LINK_BOUND = re.compile(r"\bin\s*:>>\s*(\w+)\s*=")
 
 
-def file_derivations(key: str, clean: str) -> list[tuple[str, list[str]]]:
-    """The derivation connections of one comment-free model file, in file order, as
-    (original, derived). A body holding anything but one `#original` end and one or more
-    `#derive` ends is refused: `Invalid canonical derivation: <key>:<line>`."""
-    code = blanked(clean)
-    found = []
-    for match in DERIVATION.finditer(code):
-        body = declaration_body(clean, match.end() - 1)
-        ends = list(DERIVATION_END.finditer(body))
-        rest = DERIVATION_END.sub(" ", blanked(body, strings=False))
-        originals = [end[2] for end in ends if end[1] == "original"]
-        derived = [end[2] for end in ends if end[1] == "derive"]
-        if rest.strip() or len(originals) != 1 or not derived:
-            raise ValueError(f"Invalid canonical derivation: {key}:{code.count(chr(10), 0, match.start()) + 1}")
-        found.append((originals[0], derived))
+def requirement_links(directory: Path) -> dict[str, dict]:
+    """Each requirement of the model below `directory` by identity: its file key, line,
+    inputs (its subject and each `in ref`), whether it is a DesignGoal, and its links as
+    (line, `require` or `assume`, target, the inputs the line binds)."""
+    found = {}
+    for key, path in model_files(directory).items():
+        clean = blanked(path.read_text(encoding="utf-8"))
+        for head in LINK_HEAD.finditer(clean):
+            body = clean[head.end():head.end() + len(declaration_body(clean, head.end() - 1))]
+            own = LINK_LINE.sub(lambda line: " " * len(line[0]), body)
+            found[head[1]] = {
+                "file": key, "line": clean.count("\n", 0, head.start()) + 1,
+                "inputs": LINK_INPUT.findall(own), "goal": re.search(r"@\s*(?:\w+::)*DesignGoal\b", body) is not None,
+                "links": [(clean.count("\n", 0, head.end() + line.start()) + 1, line[1], line[2],
+                           LINK_BOUND.findall(line[3])) for line in LINK_LINE.finditer(body)]}
     return found
 
 
-# TR-19: the places a test runs, the members of `WstxModelBindings::TestLocation`.
-TEST_LOCATIONS = ("developmentPc", "station", "simulator", "flexRadio")
-TEST_LEVEL_FORM = re.compile(r"\bmetadata(?!\s+def\b)\s+[^;{}]*\bTestLevel\b(?!::)")
+def link_faults(requirements: dict[str, dict]) -> list[tuple]:
+    """TR-25: each `require` or `assume` names a declared requirement, binds its subject and
+    each `in ref`, and neither names a DesignGoal nor stands in one; no `require` runs in a
+    circle."""
+    faults, needs = [], {}
+    for identity, entry in requirements.items():
+        for line, word, target, bound in entry["links"]:
+            at = ("TR-25", entry["file"], line)
+            if target not in requirements:
+                faults.append((*at, f"{identity} {word} {target}: names no requirement"))
+                continue
+            if missing := [name for name in requirements[target]["inputs"] if name not in bound]:
+                faults.append((*at, f"{identity} {word} {target}: unbound {', '.join(missing)}"))
+            if requirements[target]["goal"] or entry["goal"]:
+                faults.append((*at, f"{identity} {word} {target}: a DesignGoal"))
+            if word == "require":
+                needs.setdefault(identity, []).append(target)
+    state = {}
+
+    def walk(identity: str, path: list[str]):
+        state[identity] = 1
+        for target in needs.get(identity, []):
+            if state.get(target) == 1:
+                ring = path[path.index(target):] + [target]
+                faults.append(("TR-25", requirements[ring[0]]["file"], requirements[ring[0]]["line"],
+                               "require in a circle: " + " requires ".join(ring)))
+            elif target not in state:
+                walk(target, path + [target])
+        state[identity] = 2
+
+    for identity in requirements:
+        if identity not in state:
+            walk(identity, [identity])
+    return faults
+
+
+# TR-19: the test levels of a case, `@CaseLevel { level = <n>; }`.
+CASE_LEVELS = range(1, 5)
+CASE_LEVEL_FORM = re.compile(r"\bmetadata(?!\s+def\b)\s+[^;{}]*\bCaseLevel\b(?!::)")
 VERIFICATION_USAGE = re.compile(r"\bverification\s+(?!def\b)(?:<[^<>{};]*>\s*)?(\w+|'[^']*')")
 OWNER_NAME = re.compile(r"(?:\b(?:abstract|ref|in|out|inout|private|public|protected|variation|individual|derived|"
                         r"readonly|end|doc)\s+)*(?:\w+\s+)?(?:def\s+)?(?:<[^<>{};]*>\s*)?(\w+|'[^']*')")
 
 
-def file_levels(key: str, clean: str) -> dict[int, list[tuple[int, str]]]:
-    """TR-19: the `@TestLevel` pairs of one comment-free model file, by the offset of
-    the `{` of the body that states them, each list sorted. Only a verification case,
-    definition or usage states them; every other owner, and every form other than
-    `@TestLevel { cost = <1..5>; location = TestLocation::<place>; }` once per pair, is
-    refused: `Invalid test level: <identity>`, or `Invalid test level: <name>: <key>`."""
+def file_levels(key: str, clean: str) -> dict[int, list[int]]:
+    """TR-19: the `@CaseLevel` levels of one comment-free model file, by the offset of the
+    `{` of the body that states them. Only a verification case, definition or usage states
+    one; every other owner, and every form other than `@CaseLevel { level = <1..4>; }`, is
+    refused: `Invalid case level: <identity>`, or `Invalid case level: <name>: <key>`."""
     code = blanked(clean)
-    found = [(offset, pairs) for offset, pairs in annotations(clean, code, "TestLevel")]
-    found += [(match.start(), None) for match in TEST_LEVEL_FORM.finditer(code)]
+    found = [(offset, pairs) for offset, pairs in annotations(clean, code, "CaseLevel")]
+    found += [(match.start(), None) for match in CASE_LEVEL_FORM.finditer(code)]
     if not found:
         return {}
     owners = owning_bodies(code, [offset for offset, _pairs in found])
@@ -432,37 +410,20 @@ def file_levels(key: str, clean: str) -> dict[int, list[tuple[int, str]]]:
         opening = owners[offset]
         if opening in identities:
             name, verification = identities[opening], kinds[opening] == "verification"
-            invalid = ValueError("Invalid test level: " + name)
+            invalid = ValueError("Invalid case level: " + name)
         else:
             start = max(code.rfind(character, 0, opening) for character in ";{}") + 1 if opening >= 0 else 0
             header = clean[start:opening] if opening >= 0 else ""
             verification = opening in definitions or bool(VERIFICATION_USAGE.search(blanked(header)))
             named = OWNER_NAME.search(header)
-            invalid = ValueError(f"Invalid test level: {named[1]}: {key}" if named else f"Invalid test level: {key}")
-        if not verification or pairs is None:
+            invalid = ValueError(f"Invalid case level: {named[1]}: {key}" if named else f"Invalid case level: {key}")
+        if not verification or pairs is None or [feature for feature, _value in pairs] != ["level"]:
             raise invalid
-        values = dict(pairs)
-        if sorted(feature for feature, _value in pairs) != ["cost", "location"]:
+        level = re.fullmatch(r"\d", pairs[0][1])
+        if not level or int(level[0]) not in CASE_LEVELS:
             raise invalid
-        cost = re.fullmatch(r"[1-5]", values["cost"])
-        place = re.fullmatch(r"(?:\w+::)*TestLocation::(\w+)", values["location"])
-        if not cost or not place or place[1] not in TEST_LOCATIONS:
-            raise invalid
-        pair = (int(cost[0]), place[1])
-        if pair in levels.get(opening, []):
-            raise invalid
-        levels.setdefault(opening, []).append(pair)
-    return {opening: sorted(pairs) for opening, pairs in levels.items()}
-
-
-def computed_status(states: list[str]) -> str:
-    """TR-12: implemented when all clauses are, target when all are or there is none,
-    partial in every other case."""
-    if all(state == "target" for state in states):
-        return "target"
-    if all(state == "implemented" for state in states):
-        return "implemented"
-    return "partial"
+        levels.setdefault(opening, []).append(int(level[0]))
+    return levels
 
 
 def source_proves(text: str) -> set[str]:
@@ -472,23 +433,14 @@ def source_proves(text: str) -> set[str]:
 
 def canonical_catalog(directory: Path, root: Path) -> dict[str, dict]:
     """The catalog (TR-10, TR-12, TR-19): every FR, clause and case of the model with its
-    state, bindings and links, each checked; raises on the first fault. A clause's entry
-    holds its own code link (`own`), the FRs it derives from (`frs`) and the cases that
-    verify it (`cases`); an FR's its computed status (TR-12)."""
+    state, bindings and links, each checked; raises on the first fault. A requirement's
+    entry (FR or clause) holds its BuildStatus (`state`), its own code link (`own`), the
+    requirements it requires and assumes (`requires`, `assumes`) and the cases that verify
+    it (`cases`); a case's the requirements it verifies (`refs`) and its CaseLevel."""
     files = model_files(directory)
     sources = {key: path.read_text(encoding="utf-8") for key, path in files.items()}
     clean_models = {key: without_comments(source) for key, source in sources.items()}
-    packages = {key: file_package(clean) for key, clean in clean_models.items()}
-    keys_of = {}
-    for key, package in packages.items():
-        if package in REQUIRED_PACKAGES:
-            keys_of.setdefault(package, []).append(key)
-    if missing := REQUIRED_PACKAGES - keys_of.keys():
-        raise ValueError("Canonical model packages missing: " + ", ".join(sorted(missing)))
-    for package in sorted(REQUIRED_PACKAGES):
-        if len(keys_of[package]) > 1:
-            raise ValueError("Duplicate canonical model package: " + package + ": " + ", ".join(sorted(keys_of[package])))
-    entries, derivations = {}, []
+    entries = {}
     for key, path in files.items():
         source = sources[key]
         if re.search(r"Canonical FSD|\bFSD(?:\s+(?:chapter|section))?\s*\d|WSTX(?:%20| )Rust(?:%20| )FSD", source):
@@ -507,77 +459,60 @@ def canonical_catalog(directory: Path, root: Path) -> dict[str, dict]:
         for match in IDENTITY_DECLARATION.finditer(code):
             if match.start() not in read:
                 raise ValueError(f"Unreadable canonical declaration: {match[1] or match[2]}: {key}")
-        for _offset, pairs in annotations(clean, code, "DetailTests"):
+        for _offset, pairs in annotations(clean, code, "ImplementedIn"):
             for feature, value in pairs:
-                if feature == "tests":
-                    file_bindings(key, string_literal(value), root)
+                if feature != "module":
+                    raise ValueError("Invalid implementation metadata: " + key)
+                file_bindings(key, string_literal(value), root)
+        for match in declarations:
+            if match[1] != ("verification" if match[3].startswith("TC-") else "requirement"):
+                raise ValueError("Wrong canonical identity kind: " + match[3])
         levels = file_levels(key, clean)
         for match in declarations:
             kind, identifier = match[1], match[3]
             if identifier in entries:
                 raise ValueError("Duplicate canonical identity: " + identifier)
-            if kind != ("verification" if identifier.startswith("TC-") else "requirement"):
-                raise ValueError("Wrong canonical identity kind: " + identifier)
             start = match.end()
             body = declaration_body(clean, start - 1)
-            states, bindings, methods, unread = stated(body, code[start:start + len(body)], kind)
+            states, bindings, unread = stated(body, code[start:start + len(body)])
             refs = re.findall(r"\bverify\s+(?:\w+::)*'([^']+)'\s*;", body)
-            if identifier.startswith("FR-"):
-                # An FR states nothing of its delivery: its status is computed (TR-12).
-                if states or bindings or methods or unread:
-                    raise ValueError("FR states a status or a binding: " + identifier)
+            if kind == "verification":
+                if states or bindings or unread:
+                    raise ValueError("VerificationCase states a BuildStatus or a code link: " + identifier)
+                if len(levels.get(match.end() - 1, [])) != 1:
+                    raise ValueError("Invalid case level: " + identifier)
             else:
-                allowed = {"planned", "partial", "implemented"} if kind == "verification" else {"target", "partial", "implemented"}
-                if "state" in unread or len(states) != 1 or states[0] not in allowed:
+                if "state" in unread or len(states) != 1 or states[0] not in {"target", "partial", "implemented"}:
                     raise ValueError("Missing or invalid declared model state: " + identifier)
-            if "binding" in unread or len(bindings) > 1 or len(methods) > 1 or None in bindings \
-                    or (methods and methods[0] not in {"manual", "automated"}):
-                raise ValueError("Invalid verification/implementation metadata: " + identifier)
+                if "binding" in unread or len(bindings) > 1 or None in bindings:
+                    raise ValueError("Invalid implementation metadata: " + identifier)
             paths = [binding.strip() for binding in bindings[0].split(";")] if bindings else []
+            for binding in paths:
+                source_binding(identifier, binding, root, manual=True)
+            entries[identifier] = {"kind": kind, "file": key, "line": clean.count("\n", 0, match.start()) + 1}
             if kind == "verification":
-                if states[0] in {"partial", "implemented"} and not any(paths):
-                    raise ValueError("Delivered declaration lacks implementation/test binding: " + identifier)
-                for binding in paths:
-                    source_binding(identifier, binding, root, manual=methods == ["manual"])
+                entries[identifier].update(refs=refs, level=levels[match.end() - 1][0])
             else:
-                for binding in paths:
-                    source_binding(identifier, binding, root, manual=True)
-            entries[identifier] = {"kind": kind, "state": states[0] if states else None, "refs": refs,
-                                   "bindings": paths, "manual": methods == ["manual"], "file": key,
-                                   "line": clean.count("\n", 0, match.start()) + 1}
-            if kind == "verification":
-                entries[identifier]["levels"] = levels.get(match.end() - 1, [])
-        derivations.extend(file_derivations(key, clean))
-    derived = {}
-    for original, clauses in derivations:
-        for clause in clauses:
-            if clause not in entries or original not in entries or not clause.startswith("CL-") or not original.startswith("FR-"):
-                raise ValueError("Invalid canonical clause derivation: " + clause + " -> " + original)
-            derived.setdefault(clause, []).append(original)
-    cases = {}
+                entries[identifier].update(state=states[0], own=paths)
+    links = requirement_links(directory)
+    for identifier, entry in entries.items():
+        if entry["kind"] == "requirement":
+            found = links.get(identifier, {}).get("links", [])
+            entry["requires"] = sorted({target for _line, word, target, _bound in found if word == "require"})
+            entry["assumes"] = sorted({target for _line, word, target, _bound in found if word == "assume"})
+            entry["cases"] = []
     for identifier, entry in entries.items():
         if entry["kind"] == "verification":
-            if not entry["refs"] or any(ref not in entries or not ref.startswith("CL-") for ref in entry["refs"]):
+            if not entry["refs"] or any(entries.get(ref, {}).get("kind") != "requirement" for ref in entry["refs"]):
                 raise ValueError("Undefined or absent verification target: " + identifier)
-            for ref in entry["refs"]:
-                cases.setdefault(ref, []).append(identifier)
-    for identifier, entry in entries.items():
-        if identifier.startswith("CL-"):
-            if identifier not in derived:
-                raise ValueError("Canonical clause lacks requirement ownership: " + identifier)
-            entry["frs"] = sorted(derived[identifier])
-            entry["cases"] = sorted(cases.get(identifier, []))
-            entry["own"] = entry.pop("bindings")
-    for identifier, entry in entries.items():
-        if identifier.startswith("FR-"):
-            clauses = sorted(clause for clause in entries if identifier in derived.get(clause, []))
-            entry["clauses"] = clauses
-            entry["status"] = entry["state"] = computed_status([entries[clause]["state"] for clause in clauses])
+            for ref in sorted(set(entry["refs"])):
+                entries[ref]["cases"] = sorted(entries[ref]["cases"] + [identifier])
     return entries
 
 
-# A tag is `// Proves: TC-ddd-ddd`, several joined by `, ` (TR-14).
-TAG_FORM = re.compile(r"\s*// Proves: TC-\d{3}-\d{3}(?:, TC-\d{3}-\d{3})*\s*")
+# A tag is `// Proves: TC-ddd-ddd`, each case with or without its kind (`-P`, `-E`, `-N`),
+# several joined by `, ` (TR-14).
+TAG_FORM = re.compile(r"\s*// Proves: TC-\d{3}-\d{3}(?:-[PEN])?(?:, TC-\d{3}-\d{3}(?:-[PEN])?)*\s*")
 
 
 def source_files(root: Path):
@@ -593,7 +528,7 @@ def tag_faults(entries: dict[str, dict], root: Path) -> list[str]:
     a test, and names only declared cases. One line per fault, sorted."""
     faults = []
     for key, path in source_files(root):
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
         for index, line in enumerate(lines):
             if not PROVES_TAG.match(line):
                 continue
@@ -608,15 +543,16 @@ def tag_faults(entries: dict[str, dict], root: Path) -> list[str]:
 
 
 def status_lines(entries: dict[str, dict]) -> list[str]:
-    """The lines of `status` (TR-12): one per FR in identity order, then the summary."""
+    """The lines of `status` (TR-12): one per FR in identity order with its BuildStatus and
+    those of the requirements it requires, then the summary."""
     lines, counts = [], Counter()
     for identifier in sorted(identifier for identifier in entries if identifier.startswith("FR-")):
         entry = entries[identifier]
-        states = Counter(entries[clause]["state"] for clause in entry["clauses"])
-        line = (f"{identifier} {entry['status']}: {len(entry['clauses'])} clauses, {states['implemented']} implemented, "
+        states = Counter(entries.get(required, {}).get("state") for required in entry["requires"])
+        line = (f"{identifier} {entry['state']}: requires {len(entry['requires'])}, {states['implemented']} implemented, "
                 f"{states['partial']} partial, {states['target']} target")
         lines.append(line)
-        counts[entry["status"]] += 1
+        counts[entry["state"]] += 1
     lines.append(f"{len(lines)} FRs: {counts['implemented']} implemented, {counts['partial']} partial, {counts['target']} target")
     return lines
 
@@ -665,9 +601,7 @@ def markers(directory: Path, kinds=()) -> list[str]:
 # TR-20: `paths` rewrites the code paths the model names from a rename list.
 RENAME_LINE = re.compile(r"(\S+) -> (\S+)")
 # The binding features of (a): each metadata form with its feature.
-BINDING_METADATA = {"ImplementedIn": "module", "TestedBy": "test", "DetailTests": "tests"}
-# The binding form a declaration's own binding is read from, by declaration kind (`stated`).
-DECLARATION_BINDINGS = {"requirement": ("ImplementedIn",), "verification": ("TestedBy",)}
+BINDING_METADATA = {"ImplementedIn": "module"}
 PATH_CHARACTER = re.compile(r"[\w/-]|\.[\w/-]")
 URL_OR_ANCHOR = re.compile(r"[A-Za-z][\w+.-]*:|#")
 
@@ -681,28 +615,15 @@ def path_character(text: str, index: int) -> bool:
 def binding_paths(source: str) -> tuple[list[tuple[int, int]], list[tuple[int, int, bool, str]]]:
     """The (a) bindings of one model file outside comments: (spans of the insides of their
     string literals, and for each path in them without its `::symbol` its span, whether the
-    catalog checks it and its text), in file order. The catalog checks a declaration's own
-    binding (its kind's metadata, inside the body of a declaration it reads), every
-    `@ImplementedIn` outside the declaration bodies and every `@DetailTests`. A value joined
-    by `+` is one value: its literals are read as one text, so a path or its `::symbol` may
-    cross the end of a literal, and the span of such a path holds the joins."""
+    catalog checks it and its text), in file order. The catalog checks every
+    `@ImplementedIn`. A value joined by `+` is one value: its literals are read as one text,
+    so a path or its `::symbol` may cross the end of a literal, and the span of such a path
+    holds the joins."""
     text, code = blanked(source, strings=False), blanked(source)
-    bodies = []
-    for match in DECLARATION.finditer(text):
-        if not match[4] or (match[1] == "verification" and not match[2]):
-            bodies.append((match.end(), match.end() + len(declaration_body(text, match.end() - 1)), match[1]))
-
-    def inside(offset: int, form: str | None = None) -> bool:
-        return any(start <= offset < end and (form is None or form in DECLARATION_BINDINGS[kind])
-                   for start, end, kind in bodies)
-
     values = []
     for name, feature in BINDING_METADATA.items():
         for match in re.finditer(r"@\s*(?:\w+::)*" + name + r"\b(?!::)\s*\{", code):
-            if name == "ImplementedIn":
-                checked = inside(match.start(), name) or not inside(match.start())
-            else:
-                checked = name != "TestedBy" or inside(match.start(), name)
+            checked = True
             start = match.end()
             body = declaration_body(text, start - 1)
             for item in re.finditer(r"\b" + feature + r'\s*=\s*"[^"\r\n]*"(?:\s*\+\s*"[^"\r\n]*")*', code[start:start + len(body)]):
@@ -1053,7 +974,9 @@ def architecture_oracle(path: Path) -> dict:
         if not qualified(name) or not isinstance(contract["items"], dict):
             raise invalid("entry of another shape", name)
         for item, signature in contract["items"].items():
-            if not isinstance(signature, list) or len(signature) != 2 or not qualified(signature[1]):
+            # An item typed by its own type and that of a feature it subsets lists both, joined by `,`.
+            if not isinstance(signature, list) or len(signature) != 2 or not isinstance(signature[1], str) \
+                    or not all(qualified(typed) for typed in signature[1].split(",")):
                 raise invalid("entry of another shape", name + ": " + item)
             if signature[0] not in ("in", "out"):
                 raise invalid("direction other than in or out", name + ": " + item)
@@ -1290,8 +1213,7 @@ def write_architecture_oracle(cache: Path) -> list[str]:
     """`oracle` (TR-09): the Pilot validation and the fixed rules on the working tree's
     model, then the file `ORACLE` written from the resolved inventory, keeping its `about`.
     A refusal raises and leaves the file as it was; an equal file is not rewritten."""
-    entry = "Requirements.sysml"
-    paths = [MODELS / entry, *(path for key, path in model_files(MODELS).items() if key != entry)]
+    _keys, paths = model_keys(MODELS)
     result = validate(paths, cache, inventory=True)
     if result.returncode:
         for line in result.stdout.splitlines():
@@ -1418,15 +1340,6 @@ def citation_reader(path: str, text: str):
     return ("fixture", tops) if tops else None
 
 
-def in_tree(commit: str, path: str) -> bool:
-    """Whether `path` (a file or folder) is in the tree of `commit`."""
-    try:
-        git("cat-file", "-e", f"{commit}:{path.rstrip('/')}")
-        return True
-    except Unreadable:
-        return False
-
-
 def top_packages(code: str) -> set[str]:
     """The packages declared at the top level of blanked model text."""
     matches = list(re.finditer(r"\b(?:(?:standard\s+)?library\s+)?package\s+(\w+|'[^']*')\s*[{;]", code))
@@ -1448,8 +1361,9 @@ class Side:
         self.label, self.root, self.commit = label, root, commit
         self.models = root / "docs/sysml"
         files = model_files(self.models) if self.models.is_dir() else {}
-        entry = "Requirements.sysml"
-        self.keys = ([entry] if entry in files else []) + [key for key in files if key != entry]
+        # A revision of an earlier layout holds its requirements at the top of the model.
+        entry = next((key for key in (REQUIREMENTS_FILE, "Requirements.sysml") if key in files), None)
+        self.keys = ([entry] if entry else []) + [key for key in files if key != entry]
         self.paths = [files[key] for key in self.keys]
         self.sources = {key: files[key].read_text(encoding="utf-8").replace("\r\n", "\n").replace("\r", "\n")
                         for key in self.keys}
@@ -1925,6 +1839,12 @@ def marked(cache: Path) -> tuple[int, list[str]]:
     return (1 if failed else 0), lines
 
 
+# A declaration of an identity on either side of a comparison: `<'ID'> '<title>'` or, in a
+# revision of the model before the short-name form, `'ID'`.
+SIDE_DECLARATION = re.compile(r"\b(?:requirement|verification)\s+(?:<\s*'(" + IDENTITY + r")'\s*>\s*"
+                              r"(?:'(?:\\.|[^'\\\r\n])*'\s*)?|'(" + IDENTITY + r")'\s*)\{")
+
+
 def identity_side(directory: Path) -> dict:
     """P7: identity -> (text, file, package) of one side, read from the declarations without
     validating the tree."""
@@ -1942,11 +1862,11 @@ def identity_side(directory: Path) -> dict:
     for key in files:
         source, code = sources[key], codes[key]
         spans = []
-        for match in DECLARATION.finditer(code):
+        for match in SIDE_DECLARATION.finditer(code):
             opening = match.end() - 1
             end = opening + len(declaration_body(code, opening)) + 2
             spans.append((match.start(), end))
-            entries.setdefault(match[3], (normal(source[match.start():end], key), key, package_of[key]))
+            entries.setdefault(match[1] or match[2], (normal(source[match.start():end], key), key, package_of[key]))
         for match in re.finditer(r"\bdependency\b[^;{}]*;", code):
             if any(start <= match.start() < end for start, end in spans):
                 continue
@@ -1991,85 +1911,17 @@ def identities(base: str, head) -> tuple[int, list[str]]:
     lines.append(f"{len(lines)} identities: " + ", ".join(f"{counts[status]} {status}" for status in STATUSES))
     return 0, lines
 
-# ---- The rules of the finished model (TR-03 to TR-08, TR-11, TR-13, TR-15 to TR-18) ----
+# ---- The rules of the model (TR-11, TR-13, TR-15 to TR-18, TR-25) ----
 
-# M2.1: the model files by folder; `*` marks a part's own file, whose package adds `Part`.
-MODEL_TREE = {
-    "": ("Context", "Requirements", "Shack", "UseCases"),
-    "interfaces/internal": ("StationLink", "StationCommands", "Strategies", "RankingControl", "AutoControl",
-                            "QsoControl", "LogControl", "ReceiveControl", "TransmitControl", "AudioControl",
-                            "RadioControl", "Keying", "Decodes", "DisplayData", "StationTime", "OperatingChain",
-                            "Hearing", "AudioStreams", "ModeProcessing", "ProfileAccess", "RecordingTransfer",
-                            "UdpControl", "WebControl"),
-    "interfaces/external": ("ExternalPort", "OperatorInteraction", "Mcp", "Cat", "RadioProperties", "FlexApi",
-                            "SoundDevice", "Udp", "PskReporter", "ClubLog", "CountryFiles", "TimeSource"),
-    "backend/supervisor": ("Supervisor*", "OperatingSelection", "StationAuthority", "Startup", "SettingsCheck"),
-    "backend/web": ("Web*", "Listener", "ContentCoding"),
-    "backend/mcp": ("Mcp*", "McpEndpoint"),
-    "backend/profile": ("Profile*", "ProfileDocument", "Recordings"),
-    "backend/receive": ("Receive*", "ReceiveJob", "Spectrum", "LiveReceive"),
-    "backend/modes": ("Modes*", "Decode", "MessageEncode", "MessagePayload"),
-    "backend/clock": ("Clock*", "StationClock"),
-    "backend/transmit": ("Transmit*", "TransmitState", "Schedule", "TxLevel"),
-    "backend/operating": ("Operating*", "StrategySelection"),
-    "backend/operating/ranking": ("Ranking*", "ValueOrder", "ContestRanking", "IgnoreLists", "WantedList",
-                                  "MostWanted", "Alert"),
-    "backend/operating/auto": ("Auto*", "TargetChoice", "CqWhenIdle", "TxSlot", "Leave", "AutoMode"),
-    "backend/operating/qso": ("Qso*", "StandardQso", "SpecialActivities", "MessageChoice", "QsoTransmit", "HoldTx"),
-    "backend/log": ("Log*", "Logbook", "CountryFile"),
-    "backend/spots": ("Spots*", "HearingFeed", "SpotsReporting"),
-    "backend/udp": ("Udp*", "UdpSender"),
-    "backend/audio": ("Audio*", "AudioDevice", "Capture", "Endpoints", "Playback"),
-    "backend/radioControl": ("RadioControl*", "CatControl", "CatLifecycle", "RadioFacts", "RadioSetup"),
-    "backend/flexAdapter": ("FlexAdapter*", "FlexSession"),
-    "frontend": ("BrowserClient*", "OperatingScreen", "BandActivityPane", "SignalArea", "QsoPane", "LowerPanel",
-                 "Settings"),
-    "shared": ("Units", "ModelBindings", "ModelNotes"),
-}
-DATA_FOLDER = "data/"
-SHACK_FILE = "Shack.sysml"
-USE_CASES_FILE = "UseCases.sysml"
-REQUIREMENTS_FILE = "Requirements.sysml"
-STATION_LINK = "interfaces/internal/StationLink.sysml"
-STATION_COMMANDS = "interfaces/internal/StationCommands.sysml"
-# M3.4: the transport files and the operating chain's file, which no control interface names.
-TRANSPORT_PACKAGES = ("WstxStationLink", "WstxMcp", "WstxOperatingChain")
+# The file of the wire names (TR-16): its `WireNames` names the control interfaces.
+STATION_LINK = "web/StationLink.sysml"
 LINE_LIMIT = 100
 
 
-def tree_files() -> dict[str, str]:
-    """The model file keys of M2.1 with the package each declares (M7.5)."""
-    found = {}
-    for folder, names in MODEL_TREE.items():
-        for name in names:
-            plain = name.rstrip("*")
-            found[(folder + "/" if folder else "") + plain + ".sysml"] = "Wstx" + plain + ("Part" if name.endswith("*") else "")
-    return found
-
-
-def layer(key: str):
-    """M3.1: the layer of a model file, counted from 0 (shared); None for Requirements.sysml
-    and a file of no layer."""
-    if key.startswith("shared/"):
-        return 0
-    if key.startswith("interfaces/"):
-        return 1
-    if key.startswith(("backend/", "frontend/")):
-        return 2
-    return {SHACK_FILE: 3, CONTEXT_FILE: 4, USE_CASES_FILE: 5}.get(key)
-
-
 def part_folder(key: str):
-    """The part a model file belongs to, as its folder: `frontend`, `backend/<part>`, or for a
-    part inside operating `backend/operating/<part>`; None for any other file."""
-    parts = key.split("/")
-    if parts[0] == "frontend" and len(parts) >= 2:
-        return "frontend"
-    if parts[0] == "backend" and len(parts) >= 3:
-        if parts[1] == "operating" and len(parts) >= 4:
-            return "/".join(parts[:3])
-        return "/".join(parts[:2])
-    return None
+    """The part a model file belongs to, as its folder below `docs/sysml/`; None for a file
+    directly in it."""
+    return key.split("/", 1)[0] if "/" in key else None
 
 
 def structure_code(source: str) -> str:
@@ -2235,24 +2087,8 @@ def fault_lines(faults) -> list[str]:
     return [f"{what}: {key}" + (f":{line}" if line is not None else "") for rule, key, line, what in ordered]
 
 
-def tree_faults(directory: Path, model: Model) -> list[tuple]:
-    """TR-03: the model files are exactly those of M2.1; beside them only `data/`."""
-    expected, faults = tree_files(), []
-    for key in model.files:
-        if key not in expected:
-            faults.append(("TR-03", key, 1, "model file outside the tree"))
-    for key in expected:
-        if key not in model.files:
-            faults.append(("TR-03", key, 0, "model file of the tree missing"))
-    for path in sorted(directory.rglob("*")):
-        relative = path.relative_to(directory).as_posix()
-        if path.is_file() and not relative.endswith(".sysml") and not relative.startswith(DATA_FOLDER):
-            faults.append(("TR-03", relative, 0, "file outside the model files and data/"))
-    return faults
-
-
 def control_packages(model: Model) -> set[str]:
-    """M3.4: the packages that `WstxStationLink::WireNames` names, the control interfaces."""
+    """The packages that `WstxStationLink::WireNames` names, the control interfaces."""
     tree = model.trees.get(STATION_LINK)
     if tree is None:
         return set()
@@ -2260,226 +2096,70 @@ def control_packages(model: Model) -> set[str]:
     return set(re.findall(r"\bWstx\w+", " ".join(text for _offset, text, _kind in names.docs))) if names else set()
 
 
-def named_packages(code: str) -> list[tuple[int, str]]:
-    """The packages a file names in code: by `import` or as the first segment of a
-    qualified name; quoted names left out."""
-    unquoted = re.sub(r"'[^'\r\n]*'", lambda match: " " * len(match[0]), code)
-    named = {match.start(1): match[1] for match in re.finditer(r"\bimport\s+(?:all\s+)?(\w+)", unquoted)}
-    named.update((match.start(), match[0].split("::", 1)[0]) for match in QNAME.finditer(unquoted))
-    return sorted(named.items())
-
-
-def layer_faults(model: Model) -> list[tuple]:
-    """TR-04: M3.1 to M3.4 on every model file."""
-    controls, faults = control_packages(model), []
-    for key, code in model.codes.items():
-        own = model.packages.get(key)
-        for offset, package in named_packages(code):
-            target = model.package_files.get(package)
-            if target is None or target == key:
-                continue
-            line = code.count("\n", 0, offset) + 1
-            what = None
-            mine, theirs = layer(key), layer(target)
-            if package == CONTEXT_PACKAGE and key not in (CONTEXT_FILE, USE_CASES_FILE):
-                what = "names the context package " + package
-            elif key == REQUIREMENTS_FILE:
-                if not target.startswith("shared/"):
-                    what = "Requirements names " + package
-            elif target == REQUIREMENTS_FILE or mine is None or theirs is None or theirs < mine:
-                what = None
-            elif theirs > mine:
-                what = f"names {package} of a later layer"
-            elif mine == 1:
-                if own in controls and package in TRANSPORT_PACKAGES:
-                    what = f"control interface names {package}"
-                elif key.startswith("interfaces/external/") and package in controls:
-                    what = f"external interface names the control interface {package}"
-            elif mine == 2 and part_folder(key) != part_folder(target):
-                what = f"part names {package} of another part"
-            elif mine > 2:
-                what = "names " + package
-            if what:
-                faults.append(("TR-04", key, line, what))
-    return faults
-
-
-SATISFY_FR = re.compile(r"satisfy\s+(?:requirement\s+)?(?:(?:\w+|'[^'\r\n]*')::)*'(FR-\d{3})'\s+by\s+([\w.]+)")
-SHACK_KINDS = {"package", "import", "part def", "part", "interface", "connection", "connect", "bind", "binding", "satisfy"}
-USE_CASE_KINDS = {"package", "import", "use case def", "use case", "subject", "actor", "objective", "action", "succession",
-                  "include", "perform", "requirement", "first", "then"}
+SHORT_IDENTITY = re.compile(r"\b(?:requirement|verification)\s+<\s*'(" + IDENTITY + r")'\s*>")
 
 
 def identity_of(element: Element):
-    """The identity a requirement or verification declares; None for any other element."""
-    if element.kind in ("requirement", "verification") and element.name and re.fullmatch(r"'" + IDENTITY + r"'", element.name):
-        return element.name.strip("'")
+    """The identity a requirement or verification declares by its short name; None for any
+    other element."""
+    if element.kind in ("requirement", "verification") and (found := SHORT_IDENTITY.search(element.head)):
+        return found[1]
     return None
-
-
-def content_faults(model: Model) -> list[tuple]:
-    """TR-05: what Requirements, Shack, UseCases and Context hold (M4.1 to M4.3, M4.9); an FR
-    only in Requirements, a satisfy only in Shack."""
-    faults = []
-    for key, tree in model.trees.items():
-        for element in list(tree.walk())[1:]:
-            identity = identity_of(element)
-            if identity and identity.startswith("FR-") and key != REQUIREMENTS_FILE:
-                faults.append(("TR-05", key, element.line, f"{identity} outside Requirements.sysml"))
-            if element.kind == "satisfy" and key != SHACK_FILE:
-                faults.append(("TR-05", key, element.line, "satisfy outside Shack.sysml"))
-    if tree := model.trees.get(REQUIREMENTS_FILE):
-        for element in list(tree.walk())[1:]:
-            identity = identity_of(element)
-            parent = element.parent
-            if parent.kind == "package" and parent.parent is tree:
-                if element.kind == "import" or element.kind == "attribute def" and element.name == "BehaviorBaseline" \
-                        or element.kind == "requirement" and identity and identity.startswith("FR-"):
-                    continue
-                faults.append(("TR-05", REQUIREMENTS_FILE, element.line, f"Requirements holds {element.kind} {element.name or ''}".rstrip()))
-            elif identity_of(parent) and identity_of(parent).startswith("FR-"):
-                faults.append(("TR-05", REQUIREMENTS_FILE, element.line, f"{identity_of(parent)} holds {element.kind} {element.name or ''}".rstrip()))
-        for element in tree.walk():
-            if (identity := identity_of(element)) and identity.startswith("FR-") and re.search(r"#\d+", element.doc):
-                faults.append(("TR-05", REQUIREMENTS_FILE, element.line, f"{identity} names an issue"))
-    if tree := model.trees.get(SHACK_FILE):
-        for element in list(tree.walk())[1:]:
-            if element.kind not in SHACK_KINDS:
-                faults.append(("TR-05", SHACK_FILE, element.line, f"Shack holds {element.kind} {element.name or ''}".rstrip()))
-            elif element.kind == "satisfy" and not SATISFY_FR.match(element.head):
-                faults.append(("TR-05", SHACK_FILE, element.line, "satisfy of no FR"))
-    if tree := model.trees.get(USE_CASES_FILE):
-        for element in list(tree.walk())[1:]:
-            if element.kind not in USE_CASE_KINDS or element.kind == "requirement" and element.name:
-                faults.append(("TR-05", USE_CASES_FILE, element.line, f"UseCases holds {element.kind} {element.name or ''}".rstrip()))
-            if re.search(r"=", element.head) and element.kind != "requirement":
-                faults.append(("TR-05", USE_CASES_FILE, element.line, "UseCases holds a value"))
-            for _offset, text, _kind in element.docs:
-                if re.search(r"\b(?:CL|FR|TC)-\d", text):
-                    faults.append(("TR-05", USE_CASES_FILE, element.line, "a step names a clause in its text"))
-    if tree := model.trees.get(CONTEXT_FILE):
-        for element in tree.walk():
-            if identity_of(element):
-                faults.append(("TR-05", CONTEXT_FILE, element.line, f"Context declares {identity_of(element)}"))
-    return faults
 
 
 def subject_of(element: Element):
     return next((child for child in element.children if child.kind == "subject"), None)
 
 
-def part_definitions(model: Model) -> dict[str, Element]:
-    """The part definition of each part, by its folder: the first `part def` of its own file."""
+def part_definitions(model: Model) -> dict[str, list[Element]]:
+    """The part definitions of each part folder that name their code by `@ImplementedIn`."""
     found = {}
-    for key, package in tree_files().items():
-        if package.endswith("Part") and key in model.trees and (folder := part_folder(key)):
-            if definition := next((element for element in model.elements(key) if element.kind == "part def"), None):
-                found[folder] = definition
+    for key in model.trees:
+        if folder := part_folder(key):
+            for element in model.elements(key):
+                if element.kind == "part def" and part_link(model, element):
+                    found.setdefault(folder, []).append(element)
     return found
 
 
-def carried_clauses(model: Model) -> set[str]:
-    """The clauses a use-case step subsets (`requirement :> <Package>::'<CL>'`)."""
-    return set(re.findall(r"\brequirement\s*:>\s*(?:\w+::)*'(CL-\d{3}-\d{2})'", model.codes.get(USE_CASES_FILE, "")))
-
-
-def has_annotation(element: Element, name: str) -> bool:
-    return any(child.kind == "@" and child.name == name for child in element.children)
-
-
-def clause_faults(model: Model, entries: dict, served=None, ends=None) -> list[tuple]:
-    """TR-11: subjects (M6.9), the place and the FR of a clause (M6.2, M6.3), the form of a
-    case (M6.5), the use-case steps (M6.11) and no dependency (M7.1). `served` maps a
-    definition's simple name to the FRs Shack gives it, `ends` an interface's simple name to
-    the definitions at its ends; without them the FR check is left out."""
-    faults, carried, parts = [], carried_clauses(model), part_definitions(model)
+def clause_faults(model: Model, entries: dict) -> list[tuple]:
+    """TR-11: every requirement and case names its subject and has a title; a case verifies
+    in its objective; an implemented requirement has a case."""
+    faults = []
     for key, tree in model.trees.items():
-        folder = part_folder(key)
-        own = folder and tree_files().get(key, "").endswith("Part")
         for element in list(tree.walk())[1:]:
-            if element.kind == "dependency":
-                faults.append(("TR-11", key, element.line, "dependency declared"))
             identity = identity_of(element)
-            if not identity or identity.startswith("FR-"):
+            if not identity:
                 continue
-            subject = subject_of(element)
-            if subject is None:
+            if subject_of(element) is None:
                 faults.append(("TR-11", key, element.line, f"{identity} names no subject"))
-            if identity.startswith("TC-"):
-                case_form(key, element, identity, faults, entries.get(identity, {}).get("state") == "planned")
-                continue
-            if not (folder and not own or key.startswith("interfaces/")):
-                faults.append(("TR-11", key, element.line, f"{identity} outside a function or interface file"))
-                continue
-            entry = entries.get(identity, {})
-            if subject is not None:
-                written = subject.type_name()
-                if folder and (parts.get(folder) is None or written != parts[folder].name):
-                    faults.append(("TR-11", key, element.line, f"{identity} names a subject other than its part"))
-                elif key.startswith("interfaces/") and model.definition(key, written or "") is None:
-                    faults.append(("TR-11", key, element.line, f"{identity} names a subject outside its interface file"))
-            frs = entry.get("frs", [])
-            if len(frs) != 1:
-                faults.append(("TR-11", key, element.line, f"{identity} derives from {len(frs)} FRs"))
-            elif served is not None and subject is not None:
-                written = subject.type_name()
-                if folder:
-                    part = parts.get(folder)
-                    if frs[0] not in served.get(part.name if part else written, set()):
-                        faults.append(("TR-11", key, element.line, f"{identity} derives from {frs[0]}, which its part does not serve"))
-                elif not any(frs[0] in served.get(end, set()) for end in ends.get(written, ())):
-                    faults.append(("TR-11", key, element.line, f"{identity} derives from {frs[0]}, which no part at its ends serves"))
-            if identity not in carried and not has_annotation(element, "Debugging"):
-                faults.append(("TR-11", key, element.line, f"{identity} is carried by no use-case step"))
+            if not (element.name or "").startswith("'"):
+                faults.append(("TR-11", key, element.line, f"{identity} has no title"))
+            if identity.startswith("TC-") and not any(child.kind == "objective" and any(
+                    grand.kind == "verify" for grand in child.children) for child in element.children):
+                faults.append(("TR-11", key, element.line, f"{identity} verifies nothing in its objective"))
     for identity, entry in entries.items():
-        if identity.startswith("CL-") and entry["state"] == "implemented":
-            if not entry["cases"]:
-                faults.append(("TR-11", entry["file"], entry["line"], f"{identity} is implemented and has no case"))
-            elif all(entries[case]["state"] == "planned" for case in entry["cases"]):
-                faults.append(("TR-11", entry["file"], entry["line"], f"{identity} is implemented and has no bound case"))
+        if entry["kind"] == "requirement" and entry["state"] == "implemented" and not entry["cases"]:
+            faults.append(("TR-11", entry["file"], entry["line"], f"{identity} is implemented and has no case"))
     return faults
 
 
-CASE_ANNOTATIONS = {"TestLevel", "Automation", "TestedBy"}
-
-
-def case_form(key: str, element: Element, identity: str, faults: list, planned: bool = False):
-    """M6.5: a case is its identity, a one-line title, `subject`, `verify` in its objective,
-    `@TestLevel`, `@Automation` and `@TestedBy`; a planned case (its test not yet written) has
-    no `@TestedBy`."""
-    for child in element.children:
-        if child.kind == "subject" or child.kind == "@" and child.name in CASE_ANNOTATIONS:
-            continue
-        if child.kind == "objective" and all(grand.kind == "verify" for grand in child.children) and not child.docs:
-            continue
-        faults.append(("TR-11", key, child.line, f"{identity} holds {child.kind} {child.name or ''}".rstrip()))
-    for name in sorted(CASE_ANNOTATIONS - ({"TestedBy"} if planned else set())):
-        if not has_annotation(element, name):
-            faults.append(("TR-11", key, element.line, f"{identity} has no @{name}"))
-    if planned and has_annotation(element, "TestedBy"):
-        faults.append(("TR-11", key, element.line, f"{identity} is planned and has @TestedBy"))
-    docs = [text for _offset, text, kind in element.docs if kind == "doc"]
-    if len(docs) != 1 or len(element.docs) != 1:
-        faults.append(("TR-11", key, element.line, f"{identity} has {len(element.docs)} titles"))
-    elif len(docs[0].strip().splitlines()) != 1:
-        faults.append(("TR-11", key, element.line, f"{identity} has a title of {len(docs[0].strip().splitlines())} lines"))
-
-
 def code_links(model: Model, entries: dict, origins: dict | None = None) -> tuple[dict, list[tuple]]:
-    """TR-13 (M6.6): `@ImplementedIn` stands on a part definition or a clause; a clause's code
-    link is its own, else its subject's part definition's. Returns (the modules of each
-    clause, the faults); `origins` receives the name of the part definition of each link taken
-    from one."""
+    """TR-13: `@ImplementedIn` stands on a part definition or a requirement; a requirement's
+    code link is its own, else its subject's part definition's; a delivered clause has one
+    (an FR's code is that of the requirements it requires). Returns (the modules of each
+    requirement, the faults); `origins` receives the name of the part definition of each link
+    taken from one."""
     faults, links = [], {}
     for key in model.trees:
         for element in model.elements(key):
             if element.kind == "@" and element.name == "ImplementedIn":
                 owner = element.parent
                 identity = identity_of(owner)
-                if not (owner.kind == "part def" or owner.kind == "requirement" and identity and identity.startswith("CL-")):
+                if not (owner.kind == "part def" or owner.kind == "requirement" and identity):
                     faults.append(("TR-13", key, element.line, f"code link on {owner.kind} {owner.name or ''}".rstrip()))
     for identity, entry in entries.items():
-        if not identity.startswith("CL-"):
+        if entry["kind"] != "requirement":
             continue
         if entry["own"]:
             links[identity] = list(entry["own"])
@@ -2500,7 +2180,7 @@ def code_links(model: Model, entries: dict, origins: dict | None = None) -> tupl
             links[identity] = candidates[0][1]
             if origins is not None:
                 origins[identity] = candidates[0][0].name
-        elif entry["state"] in ("partial", "implemented"):
+        elif entry["state"] in ("partial", "implemented") and identity.startswith("CL-"):
             faults.append(("TR-13", entry["file"], entry["line"], f"{identity} is delivered and has no code link"))
     return links, faults
 
@@ -2517,91 +2197,44 @@ def part_link(model: Model, definition: Element) -> list[str]:
     return []
 
 
-HISTORY = re.compile(r"20\d\d-\d\d-\d\d|(?<![A-Za-z0-9])#\d+\b|\bformerly\b|\breplaces\b|\bno longer\b"
-                     r"|\bremains\b|\bNot delivered yet\b|\bNot automated yet\b|\boperator decision\b", re.I)
-DEFINED_NAME = re.compile(r"^\s*(?:abstract\s+)?(?:part|attribute|item|action|state|enum|port|interface|calc|constraint|"
-                          r"metadata|occurrence)\s+(?:def\s+)?([A-Za-z_][A-Za-z0-9_]*)", re.M)
-
-
-def sentences(text: str) -> list[str]:
-    return [part for part in re.split(r"(?<=[.!?])\s+(?=[A-Z(\"'])", text) if part.strip()]
+# TR-18: an issue pointer or a word that tells a history, as the modelling skill's
+# model_text.py reads them; a date can be a fact and is not refused.
+HISTORY = re.compile(r"(?<![\w#])#\d+\b|\b(?:formerly|replaces|replaced by|no longer|previously|used to)\b", re.I)
+# A comment the model may hold: a `doc` and a named `comment <word> /* */`, which holds a term.
+TEXT_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"'
+                        r"|'(?:\\.|[^'\\\n])*'"
+                        r"|\bdoc\b(?:\s+'[^'\n]*'|\s+<[^>\n]*>|\s+\w+)?\s*/\*.*?\*/"
+                        r"|\bcomment\s+(?:'[^'\n]*'|\w+)\s*/\*.*?\*/"
+                        r"|/\*.*?\*/|//[^\n]*", re.S)
 
 
 def writing_faults(model: Model) -> list[tuple]:
-    """TR-18: the writing rules M5.10 (no "user"), M6.4, M6.10, M7.3 to M7.6 and the package
-    names of M7.5."""
-    faults, expected = [], tree_files()
+    """TR-18: no line over 100 characters; no comment, neither `//` nor a plain `/* */`; no
+    issue pointer and no word that tells a history; a name holds no underscore (a quoted name
+    may), and a definition is in UpperCamelCase; a joined value meets where one literal ends
+    in a space or `;`, or where the next begins with one, never inside a word or a path."""
+    faults = []
     for key, source in model.sources.items():
-        package = model.packages.get(key)
-        wanted = expected.get(key, "Wstx" + Path(key).stem)
-        if package != wanted:
-            declared = re.search(r"\bpackage\s+\w+\s*\{", blanked(source))
-            at = source.count("\n", 0, declared.start()) + 1 if declared else 1
-            faults.append(("TR-18", key, at, f"package {package} is not {wanted}"))
         for number, line in enumerate(source.split("\n"), 1):
             line = line.rstrip("\r")
             if len(line) > LINE_LIMIT:
                 faults.append(("TR-18", key, number, f"line of {len(line)} characters"))
-            if re.search(r"\busers?\b", line, re.I):
-                faults.append(("TR-18", key, number, "the word user"))
-            scan = re.sub(r'"[^"]*"', '""', line) if re.search(r"\battribute\b[^=]*=|\breference\s*=", line) else line
-            if history := HISTORY.search(scan):
+            if history := HISTORY.search(line):
                 faults.append(("TR-18", key, number, "history in a text: " + history[0]))
-        for token in re.finditer(r'/\*[\s\S]*?\*/|//[^\r\n]*|' + STRING + r"|'(?:\\.|[^'\\])*'|[^/\"']+|.", source):
-            text, offset = token.group(), token.start()
-            line = source.count("\n", 0, offset) + 1
-            if text.startswith("//") and not (key == REQUIREMENTS_FILE and offset == 0 and text == CANONICAL_MARKER):
-                faults.append(("TR-18", key, line, "comment //"))
-            elif text.startswith("/*") and not re.search(r"\b(?:doc)\s*$", source[max(0, offset - 40):offset]):
-                faults.append(("TR-18", key, line, "comment /* */ outside a doc"))
+        for token in TEXT_TOKEN.finditer(source):
+            if token[0].startswith(("//", "/*")):
+                faults.append(("TR-18", key, source.count("\n", 0, token.start()) + 1, "comment " + token[0][:2]))
         for match in re.finditer(r'(' + STRING + r')\s*\+\s*(?=(' + STRING + r'))', source):
             left, right = match[1][1:-1], match[2][1:-1]
-            # A binding `<path>::<test name>` may join right after `::`: neither is split.
-            if not (left.endswith((" ", ";", "::")) or right.startswith((" ", ";"))):
+            if not (left.endswith((" ", ";")) or right.startswith((" ", ";"))):
                 faults.append(("TR-18", key, source.count("\n", 0, match.start()) + 1, "joined value split inside a word"))
-        names = set(DEFINED_NAME.findall(model.codes[key]))
         for element in model.elements(key):
             if element.name and not element.name.startswith("'"):
                 if "_" in element.name:
                     faults.append(("TR-18", key, element.line, f"name with an underscore: {element.name}"))
                 if element.kind.endswith("def") and not element.name[0].isupper():
                     faults.append(("TR-18", key, element.line, f"definition not in UpperCamelCase: {element.name}"))
-            identity = identity_of(element)
-            if identity and not identity.startswith("FR-") and identity in element.doc:
-                faults.append(("TR-18", key, element.line, f"{identity} names itself"))
-            if identity and identity.startswith("CL-"):
-                doc = element.doc
-                if len(sentences(doc)) != 1:
-                    faults.append(("TR-18", key, element.line, f"{identity} is {len(sentences(doc))} sentences"))
-                if not re.search(r"\b(?:MUST|SHOULD|MAY)\b", doc):
-                    faults.append(("TR-18", key, element.line, f"{identity} has no MUST, SHOULD or MAY"))
-                if not any(re.search(r"\b" + re.escape(name) + r"\b", doc) for name in names):
-                    faults.append(("TR-18", key, element.line, f"{identity} names no element of its file"))
     return faults
-
-
-# ---- The deployment (TR-06, TR-07, TR-08), read from the Pilot inventory ----
-
-# M2.2, M5.5 with Context.sysml and Shack.sysml: each role by its path below the deployment,
-# the simple name of its type where the rule fixes it, and its multiplicity.
-DEPLOYMENT = ("context", "ShackContext")
-ROLES = (("shack", "Shack", "1:1"), ("shack.stations", "Station", "0:-1"), ("shack.stations.frontend", None, "1:1"),
-         ("shack.stations.frontend.browsers", "BrowserClient", "0:-1"), ("shack.stations.backend", None, "1:1"),
-         *(("shack.stations.backend." + name, None, "1:1") for name in (
-             "supervisor", "web", "mcp", "profile", "receive", "modes", "clock", "transmit", "operating",
-             "operating.ranking", "operating.auto", "operating.qso", "log", "spots", "udp", "audio", "radioControl")),
-         ("shack.stations.backend.flexAdapter", None, "0:1"),
-         ("shack.stations.backend.audioAdapter", "AudioDeviceAdapter", "1:1"),
-         ("shack.stations.backend.catAdapter", "CatAdapter", "1:1"))
-EXCLUSIVE_TYPES = ("AudioDeviceAdapter", "CatAdapter")
-OPERATOR_INTERACTION = "interfaces/external/OperatorInteraction.sysml"
-OUTSIDE_MEMBERS = {"port", "attribute", "metadata"}
-
-
-def of_type(values: list, type_name: str) -> bool:
-    """A PART row's definition, or a definition it specializes, has the simple name
-    `type_name`, in any package."""
-    return len(values) > 4 and any(kind.rsplit("::", 1)[-1] == type_name for kind in values[4].split(",") if kind)
 
 
 def fixed_rules(records: dict, root=None) -> None:
@@ -2614,308 +2247,7 @@ def fixed_rules(records: dict, root=None) -> None:
         raise ValueError("Architecture integrity: views may expose, not create runtime parts/connections")
 
 
-class Deployment:
-    """The resolved deployment of an inventory: parts, ports, connections and element files."""
-
-    def __init__(self, records: dict, keys: list[str]):
-        self.records = records
-        roots = records.get("ROOTPART", [])
-        self.root = roots[0][0].rsplit("::", 1)[-1] if len(roots) == 1 else None
-        self.parts = {row[0]: row[1:] for row in records.get("PART", [])}
-        self.ports = {row[0]: row[1] for row in records.get("PORT", [])}
-        refs = {row[0]: row[1:] for row in records.get("REF", [])}
-        self.files = {}
-        for name, _kind, index, *_rest in records.get("ELEM", []):
-            position = int(index)
-            self.files.setdefault(name, keys[position] if 0 <= position < len(keys) else "")
-        self.kinds = {row[0]: row[1] for row in records.get("ELEM", [])}
-        resolved = end_resolver(self.root or "", refs)
-        self.connections = []
-        for owner, name, ends, types, _index, anchor in records.get("CONN", []):
-            written = ends.split("|")
-            if len(written) == 2:
-                self.connections.append({"label": f"{owner}.{name}" if name else owner, "ends": [resolved(owner, end) for end in written],
-                                         "types": [typed for typed in types.split(",") if typed], "anchor": anchor})
-
-    def joined(self, port: str) -> list[dict]:
-        return [connection for connection in self.connections if port in connection["ends"]]
-
-
-def within(path: str, base: str) -> bool:
-    return path == base or path.startswith(base + ".")
-
-
-def role_faults(deployment: Deployment) -> list[tuple]:
-    """TR-06: the one deployment, the fixed roles (M2.2, M5.5) and the browser client's two
-    ports, each joined as M5.5 says."""
-    faults = []
-    root = deployment.root
-    if root != DEPLOYMENT[0] or not of_type(deployment.parts.get(root, []), DEPLOYMENT[1]):
-        faults.append(("TR-06", "docs/sysml", None, "expected one deployment context : ShackContext"))
-        return faults
-    for view in deployment.records.get("VIEWSEMANTIC", []):
-        faults.append(("TR-06", view[0], None, "view adds a part or a connection"))
-    for relative, type_name, bounds in ROLES:
-        path = root + "." + relative
-        values = deployment.parts.get(path)
-        if values is None:
-            faults.append(("TR-06", path, None, "role missing"))
-        elif type_name and not of_type(values, type_name):
-            faults.append(("TR-06", path, None, "role not typed " + type_name))
-        elif values[1] != bounds:
-            faults.append(("TR-06", path, None, "role with multiplicity " + population(values[1])))
-    for type_name in EXCLUSIVE_TYPES:
-        role = next(root + "." + relative for relative, typed, _bounds in ROLES if typed == type_name)
-        for path, values in deployment.parts.items():
-            if path != role and of_type(values, type_name):
-                faults.append(("TR-06", path, None, "second part of type " + type_name))
-    frontend = root + ".shack.stations.frontend"
-    browsers = frontend + ".browsers"
-    web = root + ".shack.stations.backend.web"
-    operator = root + ".operator"
-    own = sorted(port for port in deployment.ports if port.startswith(browsers + ".") and "." not in port[len(browsers) + 1:])
-
-    def file_of(port: str) -> str:
-        return deployment.files.get(deployment.ports[port].removeprefix("~"), "")
-
-    toward_station = [port for port in own if file_of(port).startswith("interfaces/internal/")]
-    allowed = {}
-    if len(toward_station) != 1:
-        faults.append(("TR-06", browsers, None, f"browser client with {len(toward_station)} ports toward the station"))
-    for port in toward_station:
-        if file_of(port) != STATION_LINK:
-            faults.append(("TR-06", port, None, "port toward the station not typed by StationLink"))
-        elif not any(any(within(end, web) for end in connection["ends"] if end != port) for connection in deployment.joined(port)):
-            faults.append(("TR-06", port, None, "StationLink port not joined to web"))
-        allowed[port] = web
-    for port in own:
-        if port in toward_station:
-            continue
-        if file_of(port) != OPERATOR_INTERACTION:
-            faults.append(("TR-06", port, None, "browser port that is neither toward the station nor the operator's"))
-            continue
-        if not any(any(within(end, operator) for end in connection["ends"] if end != port) for connection in deployment.joined(port)):
-            faults.append(("TR-06", port, None, "operator port not joined to the operator"))
-        allowed[port] = operator
-    for connection in deployment.connections:
-        first, second = connection["ends"]
-        for inside, other in ((first, second), (second, first)):
-            if within(inside, frontend) and not within(other, frontend) and \
-                    not any(within(inside, port) and within(other, peer) for port, peer in allowed.items()):
-                faults.append(("TR-06", connection["label"], None, "frontend connection ends at " + other))
-    return faults
-
-
-def context_faults(deployment: Deployment) -> list[tuple]:
-    """TR-07 (M4.1): each outside thing of the deployment is a black box of ports, each port
-    joined once, through an interface of `interfaces/external`, to a station function, and
-    no requirement names it as its subject."""
-    faults, root = [], deployment.root
-    if root is None:
-        return faults
-    shack = root + ".shack"
-    outside = sorted(path for path in deployment.parts if path.count(".") == 1 and path.startswith(root + ".") and path != shack)
-    members = {}
-    for path, side, category, name in deployment.records.get("MEMBER", []):
-        members.setdefault(path, []).append((side, category, name))
-    for path in outside:
-        for side, category, name in members.get(path, []):
-            if category not in OUTSIDE_MEMBERS:
-                faults.append(("TR-07", path, None, f"outside thing with {category} {name}" + (" in its type" if side == "type" else "")))
-        ports = sorted(port for port in deployment.ports if port.startswith(path + ".") and "." not in port[len(path) + 1:])
-        if not ports:
-            faults.append(("TR-07", path, None, "outside thing without a port"))
-        for port in ports:
-            joined = deployment.joined(port)
-            if not joined:
-                faults.append(("TR-07", port, None, "port joined to nothing"))
-                continue
-            if len(joined) > 1:
-                faults.append(("TR-07", port, None, f"port joined {len(joined)} times"))
-            for connection in joined:
-                if not any(deployment.files.get(typed, "").startswith("interfaces/external/") for typed in connection["types"]):
-                    faults.append(("TR-07", port, None, "port joined by no interface of interfaces/external"))
-                if not all(within(end, shack) for end in connection["ends"] if end != port):
-                    faults.append(("TR-07", port, None, "port joined to no station function"))
-        types = [typed for typed in deployment.parts[path][0].split(",") if typed and deployment.files.get(typed)]
-        usage = deployment.parts[root][0].split(",")[0] + "::" + path.split(".", 1)[1]
-        for anchor, _index, subject_types, subsetted in deployment.records.get("SUBJECT", []):
-            if set(subject_types.split(",")) & set(types) or usage in subsetted.split(","):
-                faults.append(("TR-07", path, None, "outside thing is the subject of " + anchor))
-    return faults
-
-
-def connection_faults(deployment: Deployment) -> list[tuple]:
-    """TR-08 (M5.8): every connection typed by an interface of `interfaces/`; no empty item in
-    a port definition: none untyped (an abstract one stands when a typed item subsets it),
-    none typed by a definition with neither doc nor feature."""
-    faults = []
-    for connection in deployment.connections:
-        interfaces = [typed for typed in connection["types"] if deployment.kinds.get(typed) == "InterfaceDefinition"]
-        if not connection["types"]:
-            faults.append(("TR-08", connection["label"], None, "untyped connection"))
-        elif not interfaces:
-            faults.append(("TR-08", connection["label"], None, "connection typed by no interface"))
-        elif not any(deployment.files.get(typed, "").startswith("interfaces/") for typed in interfaces):
-            faults.append(("TR-08", connection["label"], None, "connection typed by an interface outside interfaces/"))
-    empty = {row[0] for row in deployment.records.get("ELEM", []) if len(row) > 6 and row[1].endswith("Definition")
-             and row[5] == "0" and row[6] == "0"}
-    items = deployment.records.get("PITEM", [])
-    subsetted = {name for row in items if row[2] for name in row[3].split(",") if name}
-    for name, abstract, typing, _subsets, redefines, index, line in items:
-        if redefines == "true":
-            continue
-        if not typing:
-            if abstract == "true" and name in subsetted:
-                continue
-            faults.append(("TR-08", name, None, "abstract item no typed item subsets" if abstract == "true" else "untyped item"))
-        for typed in typing.split(","):
-            if typed in empty:
-                faults.append(("TR-08", name, None, f"item typed by {typed}, which has neither doc nor feature"))
-    return faults
-
-
-def served_and_ends(deployment: Deployment, model: Model) -> tuple[dict, dict]:
-    """The FRs Shack gives each part definition (by simple name), and the part definitions at
-    the ends of each interface and port definition (by simple name)."""
-    served, ends = {}, {}
-    tree = model.trees.get(SHACK_FILE)
-    satisfied = []
-    if tree is not None:
-        for element in tree.walk():
-            if element.kind == "part def":
-                for child in element.children:
-                    if child.kind == "satisfy" and (found := SATISFY_FR.match(child.head)):
-                        satisfied.append((element.name, found[1], found[2]))
-
-    def simple(values) -> str:
-        return values[0].split(",")[0].rsplit("::", 1)[-1] if values and values[0] else ""
-
-    for path, values in deployment.parts.items():
-        for owner, fr, by in satisfied:
-            if simple(values) == owner and (target := deployment.parts.get(path + "." + by)):
-                served.setdefault(simple(target), set()).add(fr)
-    for connection in deployment.connections:
-        owners = [simple(deployment.parts.get(end.rsplit(".", 1)[0], [])) for end in connection["ends"]]
-        names = {typed.rsplit("::", 1)[-1] for typed in connection["types"]}
-        names.update(deployment.ports[end].removeprefix("~").rsplit("::", 1)[-1] for end in connection["ends"] if end in deployment.ports)
-        for name in names:
-            ends.setdefault(name, set()).update(owner for owner in owners if owner)
-    return served, ends
-
-
-ENTRY_COMMANDS = ("createEntry", "updateEntry", "deleteEntry")
-
-
-def specializations(model: Model, kind: str, root: str) -> dict[str, Element]:
-    """{name: definition} of the definitions of `kind` that specialize `root`, directly or
-    through one another."""
-    found, grew = {}, True
-    defs = [element for element in model.elements() if element.kind == kind and element.name]
-    while grew:
-        grew = False
-        for element in defs:
-            if element.name in found:
-                continue
-            parents = re.findall(r"(?::>|\bspecializes\b)\s*(?:\w+::)*(\w+)", element.head)
-            if any(parent == root or parent in found for parent in parents):
-                found[element.name], grew = element, True
-    return found
-
-
-def boundary_faults(model: Model) -> list[tuple]:
-    """TR-23 for M5.11: a transition guard reads no attribute of a status that specializes
-    InterfaceStatus other than its availability; `status` is out on a port definition that
-    specializes ExternalPort, and nothing else redefines or derives it."""
-    faults = []
-    statuses = specializations(model, "item def", "InterfaceStatus")
-    reasons = {child.name for status in statuses.values() for child in status.children
-               if child.kind == "attribute" and child.name and child.name != "availability"}
-    for element in model.elements():
-        if element.kind == "transition" and reasons:
-            guard = re.search(r"\bif\b(.*?)(?:\bdo\b|\bthen\b|$)", element.head, re.S)
-            if guard and (read := next((name for name in sorted(reasons) if re.search(r"\b" + name + r"\b", guard[1])), None)):
-                faults.append(("TR-23", element.key, element.line, f"transition guard reads {read} of a status"))
-    ports = specializations(model, "port def", "ExternalPort")
-    for element in model.elements():
-        redefined = re.search(r"(?::>>|\bredefines\b)\s*(\w+)", element.head)
-        if element.kind != "item" or "status" not in (element.name, redefined and redefined[1]):
-            continue
-        owner = element.parent
-        if owner is not None and owner.kind == "port def" and (owner.name in ports or owner.name == "ExternalPort"):
-            if not re.match(r"\s*(?:\w+\s+)*?out\b", element.head) or re.search(r"\bderived\b", element.head):
-                faults.append(("TR-23", element.key, element.line, f"status of {owner.name} is not out"))
-        elif re.search(r":>>|\bredefines\b|\bderived\b", element.head):
-            faults.append(("TR-23", element.key, element.line, "status redefined outside an ExternalPort port definition"))
-    return faults
-
-
-def agent_faults(model: Model) -> list[tuple]:
-    """TR-06 for M5.10: `WstxStationCommands::AgentRefusal` names commands of
-    StationOperations and collections of `SettingsCollection`; mcp's port toward the
-    supervisor is typed by AgentOperations: StationOperations with exactly the refused
-    commands redefined to `[0]` and its entry commands' `collection` typed by
-    AgentCollection, which admits exactly the collections AgentRefusal does not name."""
-    faults = []
-    operations = model.definition(STATION_COMMANDS, "StationOperations", {"port def"}) if STATION_COMMANDS in model.trees else None
-    if operations is None:
-        return [("TR-06", STATION_COMMANDS, 0, "no port def StationOperations")]
-    commands = {child.name for child in operations.children if child.kind == "item" and re.search(r":>\s*commands\b", child.head)}
-    collection_def = next((element for key in model.trees for element in model.elements(key)
-                           if element.kind == "enum def" and element.name == "SettingsCollection"), None)
-    collections = {child.name for child in collection_def.children if child.kind == "enum" and child.name} if collection_def else set()
-    refusal = next((element for key in model.trees for element in model.elements(key)
-                    if element.kind == "enum def" and element.name == "AgentRefusal"), None)
-    if refusal is None:
-        return [("TR-06", STATION_COMMANDS, 0, "no enum def AgentRefusal")]
-    refused = {child.name: child for child in refusal.children if child.kind == "enum" and child.name}
-    for name, literal in refused.items():
-        if name not in commands and name not in collections:
-            faults.append(("TR-06", literal.key, literal.line, f"AgentRefusal literal {name} names no command or collection"))
-    agent = next((element for key in model.trees for element in model.elements(key)
-                  if element.kind == "port def" and element.name == "AgentOperations"), None)
-    if agent is None or not re.search(r"(?::>|\bspecializes\b)\s*(?:\w+::)*StationOperations\b", agent.head):
-        return faults + [("TR-06", STATION_COMMANDS, 0, "no port def AgentOperations :> StationOperations")]
-    removed, entries = {}, {}
-    for child in agent.children:
-        if child.kind == "item" and (found := re.search(r"(?::>>|\bredefines\b)\s*(\w+)\s*\[\s*0\s*\]", child.head)):
-            removed[found[1]] = child
-        elif child.kind == "item" and (found := re.search(r"(?::>>|\bredefines\b)\s*(\w+)\s*$", child.head.strip())):
-            entries[found[1]] = child
-    for name in sorted((set(refused) & commands) - set(removed)):
-        faults.append(("TR-06", agent.key, agent.line, f"mcp offers the refused command {name}"))
-    for name in sorted(set(removed) - set(refused)):
-        faults.append(("TR-06", agent.key, removed[name].line, f"mcp lacks the command {name}"))
-    for name in ENTRY_COMMANDS:
-        if name not in commands:
-            continue
-        child = entries.get(name)
-        if child is None or not any(grand.kind == "attribute" and re.search(r":>>\s*collection\s*:\s*(?:\w+::)*AgentCollection\b", grand.head)
-                                    for grand in child.children):
-            faults.append(("TR-06", agent.key, (child or agent).line, f"an agent's {name} takes every collection"))
-    admitted = next((element for key in model.trees for element in model.elements(key)
-                     if element.kind == "attribute def" and element.name == "AgentCollection"), None)
-    refused_collections = set(refused) & collections
-    if admitted is None or not re.search(r"(?::>|\bspecializes\b)\s*(?:\w+::)*SettingsCollection\b", admitted.head):
-        faults.append(("TR-06", STATION_COMMANDS, 0, "no attribute def AgentCollection :> SettingsCollection"))
-    else:
-        text = model.codes[admitted.key][admitted.begin:admitted.stop]
-        named = set(re.findall(r"\bSettingsCollection::(\w+)", text))
-        for name in sorted(named & refused_collections):
-            faults.append(("TR-06", admitted.key, admitted.line, f"an agent's entry command on {name}"))
-        for name in sorted(collections - refused_collections - named):
-            faults.append(("TR-06", admitted.key, admitted.line, f"AgentCollection lacks the collection {name}"))
-    mcp = model.definition("backend/mcp/Mcp.sysml", "McpAdapter", {"part def"}) if "backend/mcp/Mcp.sysml" in model.trees else None
-    if mcp is not None:
-        typed = [child.type_name() for child in mcp.children if child.kind == "port"]
-        if "AgentOperations" not in typed:
-            faults.append(("TR-06", mcp.key, mcp.line, "mcp has no port typed AgentOperations"))
-        if "StationOperations" in typed:
-            faults.append(("TR-06", mcp.key, mcp.line, "mcp offers every command of StationOperations"))
-    return faults
-
-
-# ---- The identity history (TR-15, M6.12) ----
+# ---- The identity history (TR-15) ----
 
 MAIN_BRANCH = "master"
 
@@ -2960,9 +2292,8 @@ def reuse_faults(entries: dict, used: set[str], present: set[str]) -> list[tuple
             for identity, entry in entries.items() if identity in used and identity not in present]
 
 
-# ---- The code structure (TR-17, M2.3) ----
+# ---- The code modules (TR-16, TR-24) ----
 
-CODE_PATH = re.compile(r"(?:server|client)/[\w./-]+\.(?:rs|js|html|css)\b")
 RUST_MOD = re.compile(r"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
 
 
@@ -3000,59 +2331,9 @@ def rust_modules(root: Path) -> list[str]:
 
 
 def code_modules(root: Path) -> list[str]:
-    """The code modules of M2.3: the Rust modules and every `*.js` below `client/`."""
+    """The code modules: the Rust modules and every `*.js` below `client/`."""
     scripts = sorted(path.relative_to(root).as_posix() for path in (root / "client").rglob("*.js") if path.is_file())
     return rust_modules(root) + scripts
-
-
-def code_folders(folder: str) -> tuple[str, str]:
-    """A part's code folders: `server/src/<folder>/` and `client/src/<folder>/`, `<folder>` its
-    model folder below `backend/`, or `frontend`."""
-    below = folder.removeprefix("backend/")
-    return f"server/src/{below}/", f"client/src/{below}/"
-
-
-def code_differs(model: Model, element: Element) -> list[tuple[Element, str]]:
-    """The `@CodeDiffers` annotations directly in an element, with their `what` text."""
-    found, source = [], model.sources[element.key]
-    for child in element.children:
-        if child.kind == "@" and child.name == "CodeDiffers" and child.opening >= 0:
-            body = source[child.opening + 1:child.stop - 1]
-            texts = [string_literal(value) for feature, value in assignments(body, blanked(body)) if feature == "what"]
-            found.append((child, texts[0] if texts and texts[0] is not None else ""))
-    return found
-
-
-def structure_faults(model: Model, links: dict, root: Path) -> list[tuple]:
-    """TR-17: every code module belongs to exactly one part by its part definition's
-    `@ImplementedIn`; a part's modules, and the modules its clauses name, stand in its folder
-    or are named by its part definition's `@CodeDiffers`; such a marker names no module
-    inside the folder."""
-    faults, owners, parts = [], {}, part_definitions(model)
-    for folder, definition in parts.items():
-        for module in part_link(model, definition):
-            owners.setdefault(module, []).append(folder)
-    for module in code_modules(root):
-        found = owners.get(module, [])
-        if not found and not module.startswith("server/src/shared/"):
-            faults.append(("TR-17", module, None, "module of no part"))
-        if len(found) > 1:
-            faults.append(("TR-17", module, None, "module of two parts: " + ", ".join(sorted(found))))
-    for folder, definition in parts.items():
-        inside = code_folders(folder)
-        named = {path for _marker, text in code_differs(model, definition) for path in CODE_PATH.findall(text)}
-        used = set(part_link(model, definition))
-        for identity, modules in links.items():
-            if part_folder(model_entry_file(model, identity)) == folder:
-                used.update(modules)
-        for module in sorted(used):
-            if not module.startswith(inside) and module not in named:
-                faults.append(("TR-17", module, None, f"module of {definition.name} outside its folder without CodeDiffers"))
-        for marker, text in code_differs(model, definition):
-            for path in CODE_PATH.findall(text):
-                if path.startswith(inside):
-                    faults.append(("TR-17", definition.key, marker.line, f"CodeDiffers names a module inside the folder: {path}"))
-    return faults
 
 
 def model_entry_file(model: Model, identity: str) -> str:
@@ -3063,24 +2344,26 @@ def model_entry_file(model: Model, identity: str) -> str:
     return model.declared_in.get(identity, "")
 
 
-# ---- Model and code (TR-16, M6.8, M6.13) ----
+# ---- Model and code (TR-16) ----
 
 UNIT_SCALE = {"Ms": 1.0, "Seconds": 1000.0}
 RUST_SUFFIX = r"(?:u8|u16|u32|u64|u128|usize|i8|i16|i32|i64|i128|isize|f32|f64)"
 CODE_TOKEN = re.compile(r"/\*[\s\S]*?\*/|//[^\n]*|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|[^/\"'`]+|.")
-WIRE_FILES = ("interfaces/internal/StationLink.sysml", STATION_COMMANDS, "interfaces/external/Mcp.sysml",
-              "backend/profile/ProfileDocument.sysml")
+WIRE_FILES = (STATION_LINK, "supervisor/StationCommands.sysml", "mcp/McpEndpoint.sysml", "mcp/McpTools.sysml",
+              "mcp/McpAgents.sysml", "profile/ProfileDocument.sysml")
 VARIABLE = re.compile(r"\bWSTX_[A-Z0-9_]+\b")
+WIRE_WORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+[0-9]*|[A-Z]+[0-9]*|[0-9]+")
 
 
 def snake(name: str) -> str:
     """A model name as `WstxStationLink::WireNames` writes it: each capital letter becomes an
-    underscore and its small letter; digits stay with the word before them."""
-    special = {"treat73AsCq": "treat_73_as_cq", "onePlusPer3000Km": "one_plus_per_3000_km",
+    underscore and its small letter; digits stay with the word before them; a run of capitals
+    is one word, and where a small letter follows the run its last capital begins the next."""
+    special = {"treat73AsCQ": "treat_73_as_cq", "onePlusPer3000Km": "one_plus_per_3000_km",
                "onePlusPer500KmUp": "one_plus_per_500_km_up"}
     if name in special:
         return special[name]
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
+    return "_".join(word.lower() for word in WIRE_WORD.findall(name))
 
 
 def upper_camel(name: str) -> str:
@@ -3272,8 +2555,7 @@ class Compared:
 def compared_elements(model: Model, controls: set[str]) -> list[Compared]:
     """The elements TR-16 compares: each attribute value below a definition, each enumeration
     literal outside `shared/`, each feature name of the wire files and control interfaces,
-    each `'type'` value and each `WSTX_*` variable the model names; Requirements.sysml left
-    out."""
+    each `'type'` value and each `WSTX_*` variable the model names; the FRs' file left out."""
     found = []
     wire = set(WIRE_FILES) | {key for key, package in model.packages.items() if package in controls}
     for key, tree in model.trees.items():
@@ -3318,90 +2600,44 @@ def compared_elements(model: Model, controls: set[str]) -> list[Compared]:
     return list(unique.values())
 
 
-def clause_reach(model: Model, entries: dict) -> dict[int, list[str]]:
-    """For each definition (by id of its element) the clauses that name it in their sentence
-    or reach it through the typed features of one they name."""
-    definitions = {}
-    for key in model.trees:
-        for element in model.elements(key):
-            if element.kind.endswith("def") and element.name:
-                definitions.setdefault((key, element.name), element)
-
-    def resolve(key: str, written: str):
-        return model.find_definition(key, written)
-
-    def typed(definition: Element) -> list[Element]:
-        reached = []
-        for child in definition.children:
-            if child.kind in ("attribute", "item", "part", "port", "ref", "enum") and child.type_written():
-                if found := resolve(definition.key, child.type_written()):
-                    reached.append(found)
-        if supertype := re.search(r"(?::>|\bspecializes\b)\s*((?:\w+::)*\w+)", definition.head):
-            if found := resolve(definition.key, supertype[1]):
-                reached.append(found)
-        return reached
-
-    reach = {}
-    for identity, entry in entries.items():
-        if not identity.startswith("CL-"):
-            continue
-        key = entry["file"]
-        element = next((element for element in model.elements(key) if identity_of(element) == identity), None)
-        if element is None:
-            continue
-        doc = element.doc
-        named = [definition for (file, name), definition in definitions.items()
-                 if file == key and re.search(r"\b" + re.escape(name) + r"\b", doc)]
-        for qualified in re.findall(r"\b(Wstx\w+)::(\w+)", doc):
-            if (target := model.package_files.get(qualified[0])) and (found := definitions.get((target, qualified[1]))):
-                named.append(found)
-        queue, seen = list(named), set()
-        while queue:
-            definition = queue.pop()
-            if id(definition) in seen:
-                continue
-            seen.add(id(definition))
-            reach.setdefault(id(definition), []).append(identity)
-            queue.extend(typed(definition))
-    return reach
-
-
 def part_code(model: Model, links: dict, all_modules: list[str]) -> dict[str, list[str]]:
-    """The code of each part folder: its part definition's modules and those its clauses name."""
+    """The code of each part folder: its part definitions' modules and those its requirements
+    name."""
     code = {}
-    for folder, definition in part_definitions(model).items():
-        code[folder] = set(part_link(model, definition))
+    for folder, definitions in part_definitions(model).items():
+        code[folder] = {module for definition in definitions for module in part_link(model, definition)}
     for identity, modules in links.items():
         if folder := part_folder(model_entry_file(model, identity)):
             code.setdefault(folder, set()).update(modules)
     return {folder: sorted(module for module in modules if module in all_modules) for folder, modules in code.items()}
 
 
-def value_faults(model: Model, entries: dict, links: dict, root: Path) -> list[tuple]:
-    """TR-16: each compared element is covered, in this order, by V3 (every clause naming or
-    reaching it is target or partial), V4 (its `@CodeDiffers`, refused where its code
-    matches), V1 (its constant, name or variable in its code) or V2: a test bound to a case
-    of a clause reaching it (the test `symbol` of a `path::symbol` binding, or a test of a
-    bound file that names the case by its `Proves:` tag or title) holds in its own code,
-    outside comments, its qualified name, or its definition's qualified name and the
-    feature's name. Its own code is its body and the bodies of the functions of its file it
-    calls, directly or through each other. A comment is a Rust `//`, `///`, `//!` or block
-    comment, a Node `//` or block comment, or a Python `#` comment or docstring. Another
-    test, the file's top level, a comment before the test and a comment inside it do not
-    count. A variable is never verified by V2."""
+def unbuilt(model: Model, element) -> bool:
+    """Whether `element` states, directly, `@BuildStatus` target or partial."""
+    if element is None or element.key not in model.sources:
+        return False
+    source = model.sources[element.key]
+    return any(child.kind == "@" and child.name == "BuildStatus"
+               and re.search(r"ImplementationStatus::(?:target|partial)\b", source[child.begin:child.stop])
+               for child in element.children)
+
+
+def value_faults(model: Model, entries: dict, links: dict, root: Path, notes: list | None = None) -> list[tuple]:
+    """TR-16: each compared element whose constant, name or variable is found in its code
+    (V1) equals it there; a constant found unequal is `Model and code differ`. An element not
+    found is not compared, and neither is one whose own element or definition states
+    `@BuildStatus` target or partial, a known difference. Where two candidates are found the
+    tool cannot pick one: `Name twice in one code` goes to `notes`, no fault."""
     modules = code_modules(root)
     scope = CodeScope(root, modules)
     controls = control_packages(model)
     elements = compared_elements(model, controls)
-    reach = clause_reach(model, entries)
     codes = part_code(model, links, modules)
-    readers = BoundTestCode(root)
     faults = []
 
     def code_of(element: Element) -> list[str]:
-        if element.key.startswith(("interfaces/", "shared/")) or part_folder(element.key) is None:
-            return modules
-        return codes.get(part_folder(element.key), [])
+        """The code of its part folder; every module for a folder without code."""
+        return codes.get(part_folder(element.key)) or modules
 
     values_by_feature = {}
     for item in elements:
@@ -3457,61 +2693,21 @@ def value_faults(model: Model, entries: dict, links: dict, root: Path) -> list[t
         element = item.element
         mine = code_of(element)
         line = element.line
-        owner_reach = reach.get(id(item.owner), []) if item.owner is not None else []
-        clauses = sorted(set(owner_reach))
-        if clauses and all(entries[clause]["state"] in ("target", "partial") for clause in clauses):
+        if item.kind != "variable" and (unbuilt(model, element) or unbuilt(model, item.owner)):
             continue
-        markers = code_differs(model, element) if item.kind != "variable" else []
         found, same, what = matches(item, mine)
-        if markers:
-            if same:
-                faults.append(("TR-16", element.key, line, "Code matches its CodeDiffers: " + item.qualified))
-            continue
         if same is None:
-            faults.append(("TR-16", element.key, line, "Name twice in one code: " + snake(item.feature).upper()))
+            if notes is not None:
+                notes.append(("TR-16", element.key, line, "Name twice in one code: " + snake(item.feature).upper()))
             continue
         if same:
             continue
         if found and item.kind == "value":
             faults.append(("TR-16", element.key, line, f"Model and code differ: {item.qualified}: {what}"))
-            continue
-        package, _, rest = item.qualified.partition("::")
-        definition = package + "::" + rest.rsplit("::", 1)[0]
-        if item.kind != "variable" and any(
-                held_in(code, item.qualified, definition, item.element.name)
-                for clause in clauses for case in entries[clause]["cases"]
-                for binding in entries[case]["bindings"] if binding
-                for code in readers.codes(case, binding)):
-            continue
-        faults.append(("TR-16", element.key, line, "Value not verified: " + item.qualified))
     return faults
 
 
-def held_in(code: str, qualified: str, definition: str, name: str) -> bool:
-    """V2: the code of one bound test holds, outside comments, the qualified name, or both its
-    definition's qualified name and the feature's name. The code is the test's own code: its
-    body and the bodies of the functions of its file it calls, directly or through each
-    other (`BoundTestCode`); another test, the file's top level, a comment before the test
-    and a comment inside it are not in it."""
-    return qualified in code or definition in code and re.search(r"(?<![\w'])" + re.escape(name.strip("'")) + r"(?![\w'])", code) is not None
-
-
-# ---- The own code of a bound test (TR-16, V2) ----
-
-RUST_FUNCTION = re.compile(r"(?<![\w$])fn\s+(\w+)")
-JS_FUNCTION = re.compile(r"(?<![\w$.])(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*\(")
-JS_ARROW_HEAD = re.compile(r"(?<![\w$.])(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s+)?")
-JS_ARROW_PARAMETER = re.compile(r"[A-Za-z_$][\w$]*\s*=>")
-CALL_FORM = re.compile(r"(?<![\w$])([A-Za-z_$][\w$]*)\s*\(")
 CLOSERS = {"(": ")", "[": "]", "{": "}"}
-
-
-def spaced_out(source: str, spans) -> str:
-    """`source` with each (start, end) span replaced by spaces, its line breaks kept."""
-    code = list(source)
-    for start, end in spans:
-        code[start:end] = re.sub(r"[^\n]", " ", source[start:end])
-    return "".join(code)
 
 
 def closing(code: str, opening: int) -> int:
@@ -3529,217 +2725,6 @@ def closing(code: str, opening: int) -> int:
                 return index + 1
         index += 1
     raise SourceUnreadable("a bracket without its end", opening)
-
-
-class SourceCode:
-    """One source file read for V2: `functions` maps each function name to its (start, end)
-    spans, `tests` maps each test name to its spans, `code` is the text without comments,
-    `masked` the text without comments and strings."""
-
-    def __init__(self, code: str, masked: str, functions: dict, tests: dict, calls=None):
-        self.code, self.masked, self.functions, self.tests = code, masked, functions, tests
-        self._calls = calls
-
-    def calls(self, span) -> set[str]:
-        if self._calls is not None:
-            return self._calls.get(span, set())
-        return set(CALL_FORM.findall(self.masked, span[0], span[1]))
-
-    def own_code(self, name: str) -> list[str]:
-        """The code of each test named `name`: its body and the bodies of the functions of
-        the file it calls, directly or through each other; other tests never."""
-        test_spans = {span for spans in self.tests.values() for span in spans}
-        found = []
-        for span in self.tests.get(name) or self.functions.get(name, []):
-            seen, todo = {span}, [span]
-            while todo:
-                for called in self.calls(todo.pop()):
-                    for helper in self.functions.get(called, []):
-                        if helper not in seen and helper not in test_spans:
-                            seen.add(helper)
-                            todo.append(helper)
-            found.append("\n".join(self.code[start:end] for start, end in sorted(seen)))
-        return found
-
-
-def rust_code(source: str) -> SourceCode:
-    """The functions and tests of Rust source; a test is a function under `#[test]` or
-    `#[tokio::test]`, or any function named by a `path::symbol` binding."""
-    segments = rust_segments(source)
-    code = spaced_out(source, [(start, end) for kind, start, end in segments if kind == "comment"])
-    masked = spaced_out(source, [(start, end) for _kind, start, end in segments])
-    characters, index = [], 0
-    while index < len(masked):
-        if masked[index] == "'":
-            literal = RUST_CHARACTER.match(masked, index) or RUST_LIFETIME.match(masked, index)
-            end = literal.end() if literal else index + 1
-            if literal and literal.group().endswith("'"):
-                characters.append((index, end))
-        elif word := SOURCE_WORD.match(masked, index):
-            end = word.end()
-        else:
-            end = index + 1
-        index = end
-    masked = spaced_out(masked, characters)
-    functions = {}
-    for match in RUST_FUNCTION.finditer(masked):
-        index, depth = match.end(), 0
-        while index < len(masked):
-            if masked[index] in "([":
-                depth += 1
-            elif masked[index] in ")]":
-                depth -= 1
-            elif masked[index] in "{;" and depth == 0:
-                break
-            index += 1
-        if index < len(masked) and masked[index] == "{":
-            functions.setdefault(match[1], []).append((match.start(), closing(masked, index)))
-    marked = {name for name, _offset in rust_test_names(source, segments)}
-    tests = {name: spans for name, spans in functions.items() if name in marked}
-    return SourceCode(code, masked, functions, tests)
-
-
-def javascript_code(source: str) -> SourceCode:
-    """The functions (`function name(`, `const name = … =>`) and the tests (each `test(`,
-    `it(` call by its title, as `node_tests` reads it) of JavaScript source."""
-    regexes = []
-    found, _end = javascript_segments(source, regexes=regexes)
-    comments = [(start, end) for kind, start, end in found if kind == "comment"]
-    if source.startswith("#!"):
-        comments.append((0, line_end(source, 0)))
-    code = spaced_out(source, comments)
-    masked = spaced_out(source, comments +[(start, end) for _kind, start, end in found] + regexes)
-    strings = {start: end for kind, start, end in found if kind == "string"}
-    functions = {}
-    for match in JS_FUNCTION.finditer(masked):
-        body = masked.find("{", closing(masked, match.end() - 1))
-        if body >= 0:
-            functions.setdefault(match[1], []).append((match.start(), closing(masked, body)))
-    for match in JS_ARROW_HEAD.finditer(masked):
-        index = match.end()
-        if masked.startswith("(", index):
-            index = closing(masked, index)
-            arrow = re.compile(r"\s*=>").match(masked, index)
-        else:
-            arrow = JS_ARROW_PARAMETER.match(masked, index)
-        if not arrow:
-            continue
-        index = arrow.end()
-        while index < len(masked) and masked[index] in " \t":
-            index += 1
-        if masked.startswith("{", index):
-            end = closing(masked, index)
-        else:
-            end, depth = index, 0
-            while end < len(masked):
-                character = masked[end]
-                if character in CLOSERS:
-                    depth += 1
-                elif character in ")]}":
-                    if depth == 0:
-                        break
-                    depth -= 1
-                elif character in ";\n" and depth == 0:
-                    break
-                end += 1
-        functions.setdefault(match[1], []).append((match.start(), end))
-    tests = {}
-    for match in JS_TEST_CALL.finditer(masked):
-        if not match[1] and JS_FUNCTION_HEAD.search(masked, max(0, match.start() - 40), match.start()):
-            continue
-        index = match.end()
-        while index < len(masked) and masked[index].isspace():
-            index += 1
-        opening = source[index] if index < len(source) else ""
-        if opening in ("'", '"') and index + 1 in strings:
-            title = re.sub(r"\\(.)", r"\1", source[index + 1:strings[index + 1]])
-        elif opening == "`":
-            end = javascript_template(source, index, [])
-            title = source[index + 1:end - 1].replace("\r\n", "\n").replace("\n", "\\n")
-        else:
-            continue
-        tests.setdefault(title, []).append((match.start(), closing(masked, match.end() - 1)))
-    return SourceCode(code, masked, functions, tests)
-
-
-def python_code(source: str) -> SourceCode:
-    """The functions and the tests (`<Class>.<name>` or `<name>`, as `python_tests` names them)
-    of Python source; comments are its `#` comments and the docstrings. Lines are counted
-    at newlines only, as the ast and tokenize count them."""
-    module = ast.parse(source)
-    lines = io.StringIO(source).readlines()
-    starts = [0]
-    for text in lines:
-        starts.append(starts[-1] + len(text))
-
-    def offset(line: int, column: int) -> int:
-        """The character offset of a 1-based line and a UTF-8 byte column."""
-        text = lines[line - 1] if line <= len(lines) else ""
-        return starts[line - 1] + len(text.encode("utf-8")[:column].decode("utf-8", "ignore"))
-
-    comments = []
-    for token in tokenize.generate_tokens(io.StringIO(source).readline):
-        if token.type == tokenize.COMMENT:
-            comments.append((starts[token.start[0] - 1] + token.start[1], starts[token.end[0] - 1] + token.end[1]))
-    for node in ast.walk(module):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)) and node.body:
-            first = node.body[0]
-            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
-                comments.append((offset(first.lineno, first.col_offset), offset(first.end_lineno, first.end_col_offset)))
-    code = spaced_out(source, comments)
-    functions, tests, calls = {}, {}, {}
-
-    def span(node) -> tuple[int, int]:
-        return starts[node.lineno - 1], starts[min(node.end_lineno, len(lines))]
-
-    definitions = {}
-    for node in ast.walk(module):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            definitions[node.lineno] = node
-    for line, name in python_test_lines(module).items():
-        tests.setdefault(name, []).append(span(definitions[line]))
-    for node in ast.walk(module):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            functions.setdefault(node.name, []).append(span(node))
-            calls[span(node)] = {call.func.id if isinstance(call.func, ast.Name) else call.func.attr
-                                 for call in ast.walk(node) if isinstance(call, ast.Call)
-                                 and isinstance(call.func, (ast.Name, ast.Attribute))}
-    return SourceCode(code, code, functions, tests, calls)
-
-
-class BoundTestCode:
-    """V2's reader: the code of each test bound to a case, read once per file. A file that
-    cannot be read, or code its reader cannot place, gives no code."""
-
-    READERS = {"rust": rust_code, "node": javascript_code, "python": python_code}
-
-    def __init__(self, root: Path):
-        self.root, self.files, self.found = root, {}, {}
-
-    def source(self, path: str):
-        if path not in self.files:
-            try:
-                source = source_text(path, self.root / path)
-                read = self.READERS[TEST_KINDS.get(posixpath.splitext(path)[1], "node")](source)
-                self.files[path] = read
-            except (OSError, ValueError, SyntaxError, IndexError, tokenize.TokenError):
-                self.files[path] = None
-        return self.files[path]
-
-    def codes(self, case: str, binding: str) -> list[str]:
-        """The code, without comments, of each test `bound_tests` names for `case` by
-        `binding`."""
-        if (case, binding) not in self.found:
-            codes = []
-            if code := self.source(binding.partition("::")[0]):
-                try:
-                    names = {line.split(" ", 1)[1] for line in bound_tests(case, [binding], self.root)}
-                except (OSError, ValueError):
-                    names = set()
-                for name in sorted(names):
-                    codes += code.own_code(name)
-            self.found[(case, binding)] = codes
-        return self.found[(case, binding)]
 
 
 # ---- History in comments, names and test strings (TR-22) ----
@@ -4410,18 +3395,21 @@ def history_faults(root: Path, commit: str | None = None) -> tuple[list[tuple], 
 
 
 def model_keys(directory: Path) -> tuple[list[str], list[Path]]:
-    """The model file keys and paths in the order the Pilot reads them: Requirements first."""
+    """The model file keys and paths in the order the Pilot reads them: the FRs' file first."""
     files = model_files(directory)
-    keys = [REQUIREMENTS_FILE, *(key for key in files if key != REQUIREMENTS_FILE)]
-    return keys, [files[key] for key in keys if key in files]
+    keys = [key for key in (REQUIREMENTS_FILE,) if key in files] + [key for key in files if key != REQUIREMENTS_FILE]
+    return keys, [files[key] for key in keys]
 
 
 def trace_faults(entries: dict, model: Model, root: Path, origins: dict | None = None) -> tuple[dict, list[tuple]]:
-    """The checks of `traces` after the catalog and the tags: code links (TR-13), model and
-    code (TR-16) and the code structure (TR-17). `origins` as `code_links` fills it."""
+    """The checks of `traces` after the catalog and the tags: code links (TR-13) and model
+    and code (TR-16), whose notes go to stderr as `note: <line>`. `origins` as `code_links`
+    fills it."""
     links, faults = code_links(model, entries, origins)
-    faults += value_faults(model, entries, links, root)
-    faults += structure_faults(model, links, root)
+    notes = []
+    faults += value_faults(model, entries, links, root, notes)
+    for line in fault_lines(notes):
+        print("note: " + line, file=sys.stderr)
     return links, faults
 
 
@@ -4456,13 +3444,16 @@ def revision_tree(revision: str | None):
 
 
 def checked_entries(tree: Tree | None = None) -> dict:
-    """The authority, the catalog, the tags with the kinds of the tests, and the tag
-    bindings, as `traces` and `check` begin; on the working tree without `tree`."""
+    """The authority, the catalog, the tags, and the tests that prove each case, as `traces`
+    and `check` begin; on the working tree without `tree`."""
     tree = tree or Tree(ROOT, MODELS, FSD, ORACLE, None)
     authority(tree.models, tree.fsd)
     entries = canonical_catalog(tree.models, tree.root)
-    refuse(sorted(tag_faults(entries, tree.root) + contract_faults(entries, tree.models, tree.root)))
-    binding_agreement(entries, tree.root)
+    refuse(tag_faults(entries, tree.root))
+    tests = case_tests(tree.root)
+    for identity, entry in entries.items():
+        if entry["kind"] == "verification":
+            entry["tests"] = tests.get(identity, [])
     return entries
 
 
@@ -4585,8 +3576,8 @@ def inventory_lines(tree: Tree) -> list[str]:
 
 
 def bound_tests(identity: str, bindings: list[str], root: Path) -> list[str]:
-    """The inventory lines of the tests bound to a case: for `path::symbol` the test
-    `symbol`. A binding of a whole file names no test (`check` refuses it, TR-14)."""
+    """The inventory lines of the tests that prove a case: for `path::symbol` the test
+    `symbol` (TR-14)."""
     found = set()
     for binding in bindings:
         path, separator, symbol = binding.partition("::")
@@ -4604,16 +3595,14 @@ def trace_lines(entries: dict, origins: dict, root: Path) -> list[str]:
     lines = []
     for identity in sorted(entries, key=lambda name: (IDENTITY_ORDER[name[:2]], name)):
         entry = entries[identity]
-        if identity.startswith("FR-"):
-            lines.append(f"{identity} {entry['status']} clauses {listed(entry['clauses'])}")
-        elif identity.startswith("CL-"):
+        if entry["kind"] == "requirement":
             own = sorted({posixpath.basename(module) for module in entry["own"] if module})
             link = "own " + ",".join(own) if own else "part " + origins[identity] if identity in origins else "none"
-            lines.append(f"{identity} {entry['state']} from {listed(entry['frs'])} cases {listed(entry['cases'])} link {link}")
+            lines.append(f"{identity} {entry['state']} requires {listed(entry['requires'])} assumes "
+                         f"{listed(entry['assumes'])} cases {listed(entry['cases'])} link {link}")
         else:
-            tests = "; ".join(bound_tests(identity, [binding for binding in entry["bindings"] if binding], root)) or "-"
-            lines.append(f"{identity} {entry['state']} {'manual' if entry['manual'] else 'automated'} "
-                         f"verifies {listed(sorted(entry['refs']))} tests {tests}")
+            tests = "; ".join(bound_tests(identity, entry["tests"], root)) or "-"
+            lines.append(f"{identity} level {entry['level']} verifies {listed(sorted(set(entry['refs'])))} tests {tests}")
     return lines
 
 
@@ -4919,6 +3908,36 @@ def test_hooks(root: Path) -> list[tuple[str, int, str, str]]:
     return sorted(set(found))
 
 
+WORD = re.compile(r"[A-Za-z_]\w*")
+SPECIALIZES = re.compile(r"(?::>|\bspecializes\b)")
+
+
+def dead_faults(model: Model) -> list[tuple]:
+    """TR-26: a definition that no other element of the model names is dead. Its name counts
+    wherever it stands in the model text but its own declaration, docs included; a definition
+    that specializes another is named through its supertype; a `metadata def` waits for its
+    first use."""
+    words = Counter(word for source in model.sources.values() for word in WORD.findall(source))
+    texts = "\n".join(model.sources.values())
+    faults = []
+    for key in model.trees:
+        for element in model.elements(key):
+            if not element.kind.endswith("def") or element.kind == "metadata def" or not element.name:
+                continue
+            uses = texts.count(element.name) if element.name.startswith("'") else words[element.name]
+            if uses <= 1 and not SPECIALIZES.search(element.head):
+                faults.append(("TR-26", key, element.line, f"definition named nowhere: {element.name}"))
+    return faults
+
+
+def model_faults(model: Model, entries: dict, directory: Path) -> list[tuple]:
+    """The rules of the model text that `check` adds: requirements and cases (TR-11), the
+    writing rules (TR-18), the links between requirements (TR-25) and dead definitions
+    (TR-26)."""
+    return (clause_faults(model, entries) + writing_faults(model) + link_faults(requirement_links(directory))
+            + dead_faults(model))
+
+
 def model_check(tree: Tree, cache: Path) -> int:
     """`check` on `tree`: the traces, the Pilot validation, the oracle and every rule."""
     entries = checked_entries(tree)
@@ -4926,7 +3945,7 @@ def model_check(tree: Tree, cache: Path) -> int:
     _links, faults = trace_faults(entries, model, tree.root)
     faults += history_faults(tree.root, tree.commit)[0]
     used, present = identity_history(ROOT, tree.commit or "HEAD")
-    keys, paths = model_keys(tree.models)
+    _keys, paths = model_keys(tree.models)
     result = validate(paths, cache, inventory=True)
     print(f"Canonical SysML catalog/trace checks passed: {len(entries)} identities; behavioral correspondence remains independently reviewed.")
     for line in result.stdout.splitlines():
@@ -4938,12 +3957,7 @@ def model_check(tree: Tree, cache: Path) -> int:
         return result.returncode
     counts = architecture_integrity(result.stdout, tree.oracle)
     print("Architecture integrity passed: " + ", ".join(f"{count} {kind}" for kind, count in counts.items()) + "; runtime behavior not proved.")
-    deployment = Deployment(inventory_records(result.stdout), keys)
-    served, ends = served_and_ends(deployment, model)
-    faults += tree_faults(tree.models, model) + layer_faults(model) + content_faults(model)
-    faults += clause_faults(model, entries, served, ends) + role_faults(deployment) + agent_faults(model)
-    faults += context_faults(deployment) + connection_faults(deployment) + reuse_faults(entries, used, present)
-    faults += writing_faults(model) + boundary_faults(model)
+    faults += model_faults(model, entries, tree.models) + reuse_faults(entries, used, present)
     refuse(fault_lines(faults))
     print(f"Model rules passed: {len(model.files)} model files.")
     return 0

@@ -2,7 +2,7 @@ use super::reply;
 use serde_json::{Value, json};
 
 // Controlled transport readiness, independent of OS socket buffering.
-// Proves: TC-010-002, TC-021-008
+// Proves: TC-007-005
 #[test]
 fn optional_readiness_skips_without_waiting_and_retains_at_most_one_frame() {
     use super::{Message, optional_flush, optional_write};
@@ -92,7 +92,7 @@ fn optional_readiness_skips_without_waiting_and_retains_at_most_one_frame() {
 }
 
 // Level 2: isolated tests on Windows PC/CI.
-// Proves: TC-021-005, TC-051-001
+// Proves: TC-007-005, TC-003-007
 #[test]
 fn protocol_returns_specified_response_and_errors() {
     let status = reply(r#"{"v":1,"type":"station.get","id":12}"#);
@@ -135,7 +135,7 @@ fn protocol_returns_specified_response_and_errors() {
 }
 
 // A delayed tick cannot produce an early accepted successor.
-// Proves: TC-010-005
+// Proves: TC-007-005
 // Timing: display
 #[tokio::test(start_paused = true)]
 async fn detailed_late_tick_rearms_from_actual_acceptance() {
@@ -160,7 +160,7 @@ async fn detailed_late_tick_rearms_from_actual_acceptance() {
 }
 
 // Every retained Detailed row is sent once, in order, after a stall.
-// Proves: TC-054-001
+// Proves: TC-010-003
 // Timing: display
 #[tokio::test(start_paused = true)]
 async fn detailed_rows_after_a_stall_are_sent_in_order_with_bounded_catch_up() {
@@ -202,7 +202,7 @@ async fn detailed_rows_after_a_stall_are_sent_in_order_with_bounded_catch_up() {
 }
 
 // Thin sends keep a 2 s grid instead of drifting by the tick delay.
-// Proves: TC-054-001
+// Proves: TC-010-003
 // Timing: display
 #[test]
 fn thin_sends_are_anchored_to_the_previous_deadline() {
@@ -234,7 +234,7 @@ fn thin_sends_are_anchored_to_the_previous_deadline() {
 }
 
 // The served page reports the station's own source commit.
-// Proves: TC-033-001
+// Proves: TC-003-007
 #[tokio::test]
 async fn served_page_reports_the_source_commit_of_the_build() {
     use super::{App, Arc, Instant, Mutex, Semaphore, router};
@@ -274,7 +274,7 @@ async fn served_page_reports_the_source_commit_of_the_build() {
 }
 
 // Only a 40-digit lower-case hex commit is reported.
-// Proves: TC-033-001
+// Proves: TC-003-007
 #[test]
 fn source_commit_reports_only_a_full_lower_case_commit() {
     use super::source_commit;

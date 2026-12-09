@@ -19,7 +19,7 @@ package WstxProfilePart {
         @ImplementedIn {
             module = "server/src/profile/profile.rs; server/src/main.rs; "
                 + "server/src/operating/strategy.rs; server/src/log/dxcc.rs; "
-                + "server/src/operating/ranking/most_wanted.rs; server/src/log/logbook.rs";
+                + "server/src/operating/ranking/most_wanted.rs";
         }
         attribute config : StationConfig {
             doc /* The station config, as the saved document contains it. */ }

@@ -55,7 +55,7 @@ sibling suite owns through the partition, and where `run` already selects by a n
   `protocol`, `protocol-thin`, `profiles`, `recording-storage`, `recording-display`,
   `recording-thin`, `recording-fixtures`, `model-values`, `test-tools`, `native-flex`,
   `operating-layout` and `mcp`; libtest and node `radio-selection`; unittest
-  `sysml-documentation`, `sysml-tools`, `sysml-architecture-context`, `sysml-architecture`,
+  `sysml-documentation`, `sysml-tools`, `sysml-architecture`,
   `sysml-equivalence-tests`, `deploy-tooling`, `test-bench`, `fortran-reference-tools` and
   `simulator-fixtures`.
 - Words: each word of `--filter`, split as a shell splits it, is one selection, and a test

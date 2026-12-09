@@ -55,7 +55,7 @@ function defaultDocument() {
 const exe = process.env.WSTX_TEST_EXE || path.resolve(process.env.CARGO_TARGET_DIR || 'target', 'debug', 'wstx-rust.exe');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const uuid = i => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
-// CL-044-05: saved audio devices are WASAPI endpoint IDs of their flow (capture 0.0.1, render 0.0.0).
+// CL-005-02: saved audio devices are WASAPI endpoint IDs of their flow (capture 0.0.1, render 0.0.0).
 const captureId = i => `{0.0.1.00000000}.{00000000-0000-4000-8000-${String(i).padStart(12, '0')}}`;
 const renderId = i => `{0.0.0.00000000}.{00000000-0000-4000-8000-${String(i).padStart(12, '0')}}`;
 const settings = i => ({display_name: `Station ${i}`, callsign: `TEST${i}`, locator: 'JN47AA', audio: {input_device: captureId(i), output_device: renderId(i)}, control: {mode: 'disabled', endpoint: null, ptt: 'disabled'}});
@@ -149,7 +149,7 @@ function request(origin, method = 'GET', body, headers = {}, pathname = '/profil
 const edit = (i, revision, value = settings(i), id = uuid(i)) => ({profile_id: id, revision, settings: value});
 async function browserWindows(t, profiles) {
   const context = await browser.newContext({ignoreHTTPSErrors: true}); t.after(() => context.close());
-  // CL-044-08: the audio selects offer only listed endpoints; the fixture endpoints are listed by a
+  // CL-227-01: the audio selects offer only listed endpoints; the fixture endpoints are listed by a
   // route (no audio device is read for them), in place of the station's own listing.
   const entry = (id, label) => ({id, name: label, label, present: true, radio: null});
   await routeAudioEndpoints(context, [entry(captureId(91), 'Fixture input 91')], [entry(renderId(97), 'Fixture output 97')]);
@@ -1371,7 +1371,7 @@ test('TC-073-001: Apply of a CAT change on a selected HTTPS profile reports the 
   assert.equal(await page.locator('#profile-revision').textContent(), '1');
 });
 
-// TC-073-002 (a)-(h), each from a fresh revision: a received reply is the outcome, a missing reply stays unknown.
+// TC-073-001 (a)-(h), each from a fresh revision: a received reply is the outcome, a missing reply stays unknown.
 const saveReplyCases = {
   '(a) committed 200 held across a socket reconnect': async ({p, page}) => {
     await page.locator('#display-name').fill('Saved across a reconnect');
@@ -1457,9 +1457,9 @@ const saveReplyCases = {
     await route.fulfill({response}).catch(() => {});
   },
 };
-// Proves: TC-073-002
-test('TC-073-002: received save replies are known, missing replies stay unknown', {timeout: 480000}, async t => {
-  for (const [name, run] of Object.entries(saveReplyCases)) await t.test(`TC-073-002 ${name}`, {timeout: 60000}, async c => {
+// Proves: TC-073-001
+test('TC-073-001: received save replies are known, missing replies stay unknown', {timeout: 480000}, async t => {
+  for (const [name, run] of Object.entries(saveReplyCases)) await t.test(`TC-073-001 ${name}`, {timeout: 60000}, async c => {
     await run(await selectedPage(c, {clock: name.startsWith('(h)')}));
   });
 });
@@ -1972,7 +1972,7 @@ test('TC-022-001: four real windows, independent edits and HTTP input boundaries
     for (const value of badValues) {const values = settings(1); values[field] = value; await invalid(edit(1, revision, values));}
   }
   for (const bad of [{audio: {input_device: '', output_device: null}}, {audio: {input_device: 'X'.repeat(257), output_device: null}}, {audio: {input_device: 'bad\u0085', output_device: null}}, {control: {mode: 'disabled', endpoint: null, ptt: 'cat'}}, {control: {mode: 'cat', endpoint: null, ptt: 'disabled'}}, {control: {mode: 'native_flex', endpoint: null, ptt: 'disabled'}}]) await invalid(edit(1, revision, {...settings(1), ...bad}));
-  // CL-044-05: a friendly name or an endpoint of the other flow is not saved.
+  // CL-005-02: a friendly name or an endpoint of the other flow is not saved.
   for (const audio of [{input_device: 'Microphone (USB Audio CODEC )', output_device: null}, {input_device: null, output_device: 'Speakers (USB Audio CODEC )'}, {input_device: renderId(1), output_device: null}, {input_device: null, output_device: captureId(1)}]) await invalid(edit(1, revision, {...settings(1), audio}), 400, 'audio_device_not_endpoint');
   for (const body of ['{', '[]', {...edit(1, revision), extra: true}, {revision, settings: settings(1)}, {...edit(1, revision), revision: '1'}, JSON.stringify(edit(1, revision)).replace('"revision":1', '"revision":1,"revision":1')]) await invalid(body);
   const missingAudio = edit(1, revision); delete missingAudio.settings.audio.input_device;
@@ -2006,7 +2006,7 @@ test('TC-022-001: four real windows, independent edits and HTTP input boundaries
   assert.equal(await staleWindow.locator('#settings-save').isDisabled(), true); assert.equal(await staleWindow.locator('#display-name').inputValue(), 'Unsaved concurrent edit');
   await staleWindow.locator('#settings-reload').click(); await staleWindow.locator('#settings-result').filter({hasText: 'Loaded saved settings.'}).waitFor(); assert.equal(await staleWindow.locator('#settings-save').isEnabled(), true); await staleWindow.close();
   const literal = {...settings(1), display_name: '<img src=x onerror=alert(1)>', audio: {input_device: '<script>alert(1)</script>', output_device: null}};
-  // A markup device cannot be saved (CL-044-05) but loads from a profile file that holds one.
+  // A markup device cannot be saved (CL-005-02) but loads from a profile file that holds one.
   assert.equal((await request(profiles[0].origin, 'PUT', edit(1, revision, {...literal, audio: settings(1).audio}))).status, 200); revision++;
   await profiles[0].app.close(); const literalFile = path.join(profiles[0].dir, 'profile.json');
   await fs.writeFile(literalFile, JSON.stringify({...JSON.parse(await fs.readFile(literalFile, 'utf8')), audio: literal.audio}));
@@ -2130,7 +2130,7 @@ async function storedCredential(page) {
     finally {db.close();}
   });
 }
-// Proves: TC-003-001, TC-021-005
+// Proves: TC-003-001, TC-007-005
 test('same-host four-port TLS cookies, reconnect, negatives and rotation', {timeout: 90000}, async t => {
   const {profiles, apps} = await fixture(t, true); const {context, pages} = await browserWindows(t, profiles);
   for (let i = 0; i < 4; i++) {const p = profiles[i]; assert.equal((await request(p.origin)).status, 401); assert.equal((await request(p.origin, 'PUT', edit(i + 1, 0))).status, 401); assert.equal(await upgradeStatus(p), 401); if (i === 0) {await pages[i].route('**/session', route => route.abort()); await pages[i].locator('#token').fill(p.env.WSTX_TOKEN); await pages[i].locator('#login button').click(); await pages[i].locator('#login-error').filter({hasText: 'Could not authenticate'}).waitFor(); assert.equal(await pages[i].locator('#token').inputValue(), ''); await pages[i].unroute('**/session');} await pages[i].locator('#token').fill(p.env.WSTX_TOKEN); await pages[i].locator('#login button').click(); await connected(pages[i]);}
@@ -2188,7 +2188,7 @@ test('same-host four-port TLS cookies, reconnect, negatives and rotation', {time
   for (const page of pages) {assert.deepEqual(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)]), [[], []]); assert.equal(await page.locator('#token').inputValue(), '');}
 });
 
-// Proves: TC-022-001, TC-073-002
+// Proves: TC-022-001, TC-073-001
 test('TC-022-001 review regression: Refresh cannot reopen a pending save', {timeout: 30000}, async t => {
   const {profiles} = await fixture(t), {pages} = await browserWindows(t, profiles);
   await Promise.all(pages.map(connected)); const page = pages[0];
@@ -2265,7 +2265,7 @@ test('TC-022-002 review regression: admit the complete worst-case response budge
   await fs.writeFile(file, JSON.stringify(document));
   const admitted = await start({...selected, origin: atBoundary}); apps.push(admitted);
   let result = await request(selected.origin, 'GET', undefined, {Origin: atBoundary}); assert.equal(result.status, 200); assert.equal(result.bodyBytes, httpMax);
-  // CL-044-05: PUT admits only endpoint IDs, so the longest saved device is an ID; the loaded maximum above still fits.
+  // CL-005-02: PUT admits only endpoint IDs, so the longest saved device is an ID; the loaded maximum above still fits.
   result = await request(selected.origin, 'PUT', edit(1, Number.MAX_SAFE_INTEGER - 1, maximum), {Origin: atBoundary}); assert.equal(result.status, 400); assert.equal(result.body.error.code, 'audio_device_not_endpoint');
   const saved = {...maximum, audio: {input_device: captureId(1), output_device: renderId(1)}}, shorter = 2 * (Buffer.byteLength(JSON.stringify('\\'.repeat(256))) - Buffer.byteLength(JSON.stringify(captureId(1))));
   result = await request(selected.origin, 'PUT', edit(1, Number.MAX_SAFE_INTEGER - 1, saved), {Origin: atBoundary}); assert.equal(result.status, 200); assert.equal(result.bodyBytes, httpMax - shorter);

@@ -278,7 +278,7 @@ struct Shared {
     sink: Mutex<Option<Sink>>,
     attachments: Mutex<u64>,
     shutdown: AtomicBool,
-    /// A current browser grant exists (CL-022-03): nothing reaches a radio without one.
+    /// A current browser grant exists (CL-008-04): nothing reaches a radio without one.
     allowed: AtomicBool,
     /// The last frequency the radio confirmed for the selection (0: none yet). A new
     /// session's new slice goes back there, because the selection still names it.

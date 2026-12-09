@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! CL-022-03/04 automatic read-only CAT lifecycle: one pure policy per station.
+//! CL-008-04/04 automatic read-only CAT lifecycle: one pure policy per station.
 //! It decides only; the station owner (Recording) performs the single attempt or
 //! close through the existing typed actor. Time is injected monotonic time.
 use std::time::{Duration, Instant};

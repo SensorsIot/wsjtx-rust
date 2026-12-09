@@ -1,10 +1,11 @@
 """TR-23: `check <rev>`, the model check at a revision. `check` without a revision is TV-113's.
 
 `check` needs the pinned toolchain, so these cases run in the suite that runs `check`. The
-fixture is a temporary git repository whose first `master` commit is the tree of this
-repository's HEAD; its later commits rename one target clause's identity in the model, or add
-a comment line to Shack.sysml. The tool runs as a process with the fixture as its repository,
-in the fixture's folder; this repository is read only.
+fixture is a temporary git repository whose first `master` commit is a small model that
+passes `check` (FILES, its oracle written by `oracle`), a Node test and a Rust test; its later
+commits rename one target clause's identity in the model, or add a comment line to the clock's
+file. The tool runs as a process with the fixture as its repository, in the fixture's folder;
+this repository is read only. `check HEAD` on this repository is TV-189's.
 """
 from concurrent.futures import ThreadPoolExecutor
 import importlib.util
@@ -27,7 +28,69 @@ RUNNER = ("import importlib.util, sys\nfrom pathlib import Path\n"
           "tool = importlib.util.module_from_spec(spec)\nspec.loader.exec_module(tool)\n"
           "root = tool.ROOT = Path(sys.argv[2])\ntool.MODELS, tool.FSD = root / 'docs/sysml', root / 'docs/WSTX Rust FSD.md'\n"
           "tool.ORACLE = root / 'tools/sysml/architecture-oracle.json'\nraise SystemExit(tool.main(sys.argv[3:]))\n")
-SHACK = "docs/sysml/Shack.sysml"
+CLOCK = "docs/sysml/clock/Clock.sysml"
+BINDINGS = (ROOT / "docs/sysml/shared/ModelBindings.sysml").read_bytes().decode("utf-8")
+FILES = {
+    "docs/sysml/shared/ModelBindings.sysml": BINDINGS,
+    "docs/sysml/shared/CaseLevel.sysml": """package WstxCaseLevel {
+    private import ScalarValues::*;
+
+    metadata def CaseLevel {
+        doc /* The test level of a verification case, from 1 to 4. */
+        attribute level : Integer;
+    }
+}
+""",
+    "docs/sysml/needs/Requirements.sysml": """package WstxRequirements {
+    private import WstxModelBindings::ImplementationStatus;
+    private import WstxModelBindings::BuildStatus;
+    private import WstxClock::Clock;
+
+    requirement <'FR-001'> 'Time kept' {
+        subject clock : Clock;
+        doc /* The station MUST keep time. */
+        @BuildStatus { build = ImplementationStatus::target; }
+    }
+}
+""",
+    "docs/sysml/structure/Context.sysml": """package WstxContext {
+    private import WstxClock::Clock;
+
+    part def Shack {
+        doc /* The shack with its clock. */
+        part clock : Clock;
+    }
+    part context : Shack;
+}
+""",
+    CLOCK: """package WstxClock {
+    private import WstxModelBindings::ImplementationStatus;
+    private import WstxModelBindings::BuildStatus;
+    private import WstxCaseLevel::CaseLevel;
+
+    part def Clock {
+        doc /* The station clock. */
+    }
+    requirement <'CL-001-01'> 'Station time held' {
+        subject clock : Clock;
+        doc /* The clock MUST hold station time. */
+        @BuildStatus { build = ImplementationStatus::target; }
+    }
+    requirement <'CL-001-02'> 'Station time corrected' {
+        subject clock : Clock;
+        doc /* The clock MUST correct its time from the stations heard. */
+        @BuildStatus { build = ImplementationStatus::target; }
+    }
+    verification <'TC-001-001'> 'The correction checked' {
+        subject clock : Clock;
+        objective { verify 'CL-001-02'; }
+        @CaseLevel { level = 2; }
+    }
+}
+""",
+    "tests/clock.test.cjs": "test('the clock holds time', () => {});\n",
+    "server/src/lib.rs": "#[test]\nfn clock_holds_time() {}\n",
+}
 
 
 def environment(temporary=None) -> dict:
@@ -58,9 +121,13 @@ class RevisionCheckTests(unittest.TestCase):
         cls.root = root = Path(cls.folder.name) / "repo"
         cls.temporary = Path(cls.folder.name) / "temporary"
         cls.temporary.mkdir()
-        tool.extract("HEAD", root)
+        for key, text in FILES.items():
+            (root / key).parent.mkdir(parents=True, exist_ok=True)
+            (root / key).write_bytes(text.encode("utf-8"))
         cls.git("init", "-q", "-b", "master")
-        cls.commit("this repository's HEAD")
+        (root / "tools/sysml").mkdir(parents=True)
+        cls.oracle = run(root, "oracle")
+        cls.commit("a small model")
         entries = tool.canonical_catalog(root / "docs/sysml", root)
         cls.kept = next(identity for identity, entry in sorted(entries.items())
                         if identity.startswith("CL-") and entry["state"] == "target" and not entry["cases"])
@@ -107,9 +174,8 @@ class RevisionCheckTests(unittest.TestCase):
         rust = next(path for path in sorted((cls.root / "server").rglob("*.rs"))
                     if b"#[test]" in path.read_bytes() and b"Proves:" not in path.read_bytes())
         rust.write_bytes(rust.read_bytes().replace(b"#[test]", b"#[allow(dead_code)]", 1))
-        clause = next(path for path in sorted((cls.root / "docs/sysml").rglob("*.sysml"))
-                      if b"ImplementationState::implemented" in path.read_bytes())
-        clause.write_bytes(clause.read_bytes().replace(b"ImplementationState::implemented", b"ImplementationState::target", 1))
+        clause = cls.root / CLOCK
+        clause.write_bytes(clause.read_bytes().replace(b"ImplementationStatus::target", b"ImplementationStatus::partial", 1))
         (cls.root / "tests/untracked.test.cjs").write_bytes(b"test('untracked', () => {});\n")
         (cls.root / "docs/sysml/Untracked.sysml").write_bytes(b"package WstxUntracked {\n}\n")
         cls.working_fault = cls.writing_fault()
@@ -142,13 +208,13 @@ class RevisionCheckTests(unittest.TestCase):
 
     @classmethod
     def writing_fault(cls) -> str:
-        """A `//` comment as the last line of Shack.sysml; its fault line."""
-        path = cls.root / SHACK
+        """A `//` comment as the last line of the clock's file; its fault line."""
+        path = cls.root / CLOCK
         text = path.read_bytes().decode("utf-8")
         newline = "\r\n" if "\r\n" in text else "\n"
         text = text if text.endswith("\n") else text + newline
         path.write_bytes((text + "// a note" + newline).encode("utf-8"))
-        return f"comment //: Shack.sysml:{text.count(chr(10)) + 1}"
+        return f"comment //: clock/Clock.sysml:{text.count(chr(10)) + 1}"
 
     def passed(self, result) -> list[str]:
         code, lines, errors = result
@@ -168,6 +234,7 @@ class RevisionCheckTests(unittest.TestCase):
         the revision with that fault fails while the working tree is clean; an identity `master`
         dropped and the revision declares again is refused, accepted at a revision before the
         drop."""
+        self.assertEqual(self.oracle[0], 0, self.oracle[2][-3000:])
         self.passed(self.results["clean"])
         self.refused(self.results["faulty"], self.writing)
         self.refused(self.results["again"], self.reuse)

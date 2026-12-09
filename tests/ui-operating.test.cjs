@@ -51,8 +51,8 @@ async function chooseDisplay(page,value){
   await page.locator('.op-secondary:not([hidden]) .return-operate').click();
 }
 // Browser preference fixtures, no synthesized source or decoded result.
-// Proves: TC-010-005
-test('TC-010-005 explicit display choice survives reload and browser storage restoration',{timeout:20000},async t=>{
+// Proves: TC-007-005
+test('TC-007-005 explicit display choice survives reload and browser storage restoration',{timeout:20000},async t=>{
   const {page,app,errors}=await fixture(t,{width:1440,height:900});
   const profile=(await (await fetch(app.origin+'/profile')).json()).profile_id,key=`wstx.display-profile.v1:${profile}`;
   assert.equal(await page.inputValue('#display-profile'),'detail','cleartext loopback default remains Detailed');
@@ -69,12 +69,12 @@ test('TC-010-005 explicit display choice survives reload and browser storage res
   await page.evaluate(key=>localStorage.setItem(key,'invalid-display-value'),key);await page.reload();await page.waitForFunction(()=>profileData&&snapshot&&!syncPending);
   assert.equal(await page.inputValue('#display-profile'),'detail','invalid persisted values use normal default');assert.deepEqual(errors,[]);
 });
-test('TC-010-005 display preference is isolated by origin and validated profile UUID',{timeout:20000},async t=>{
+test('TC-007-005 display preference is isolated by origin and validated profile UUID',{timeout:20000},async t=>{
   const {page,app,errors}=await fixture(t,{width:1440,height:900}),base=await (await fetch(app.origin+'/profile')).json();
   await chooseDisplay(page,'off');let current=base;
   // Profile identity wire fixtures test browser preference identity only; no decoded traffic is injected.
   await page.route('**/profile',route=>route.fulfill({json:current}));
-  // CL-074-01: a recording reply naming another boot than the profile's is discarded, so the
+  // CL-003-04: a recording reply naming another boot than the profile's is discarded, so the
   // fixture's station names the same boot in GET /recording as in GET /profile.
   await page.route('**/recording',async route=>{const real=await (await route.fetch()).json();await route.fulfill({json:{...real,boot_id:current.boot_id}});});
   current={...base,boot_id:crypto.randomUUID(),revision:base.revision+1};await page.reload();await page.waitForFunction(()=>profileData&&snapshot&&!syncPending);
@@ -91,14 +91,14 @@ test('TC-010-005 display preference is isolated by origin and validated profile 
   assert.equal(await otherPage.inputValue('#display-profile'),'detail','same profile UUID on another origin cannot inherit Off');await chooseDisplay(otherPage,'thin');
   assert.equal(await page.inputValue('#display-profile'),'off');assert.deepEqual(errors,[]);
 });
-test('TC-010-005 denied browser storage preserves in-memory display selection',{timeout:15000},async t=>{
+test('TC-007-005 denied browser storage preserves in-memory display selection',{timeout:15000},async t=>{
   const {page,errors}=await fixture(t,{width:1440,height:900},{beforeNavigate:async p=>{
     await p.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Storage disabled','SecurityError');}}));
   }});
   assert.equal(await page.inputValue('#display-profile'),'detail');await chooseDisplay(page,'off');assert.equal(await page.inputValue('#display-profile'),'off');
   await page.reload();await page.waitForFunction(()=>profileData&&snapshot&&!syncPending);assert.equal(await page.inputValue('#display-profile'),'detail');assert.deepEqual(errors,[]);
 });
-test('TC-010-005 runtime Thin fallback preserves explicit Detailed preference',{timeout:15000},async t=>{
+test('TC-007-005 runtime Thin fallback preserves explicit Detailed preference',{timeout:15000},async t=>{
   const {page,errors}=await fixture(t,{width:1440,height:900});await chooseDisplay(page,'off');await chooseDisplay(page,'detail');
   const profile=await page.evaluate(()=>profileData.profile_id),key=`wstx.display-profile.v1:${profile}`;
   await page.evaluate(()=>dispatchEvent(new CustomEvent('station-message',{detail:{current:socket,message:{v:1,type:'error',id:detailRequest,data:{code:'unknown_command',message:'fixture unsupported Detailed'}}}})));
@@ -286,7 +286,7 @@ test('pointer resize and stale link preserve read-only authority',{timeout:20000
 
 
 // Agreed design and authority-preserving regions.
-// Proves: TC-050-001
+// Proves: TC-010-008
 test('agreed workspace has the top bar, waterfall with Rx/Tx strip, Band Activity and the QSO pane with truthful state',{timeout:30000},async t=>{
  const {page,errors,sent}=await fixture(t,{width:1200,height:1200});
  assert.equal(Math.round((await page.locator('#signal').boundingBox()).height),330,'a sufficiently tall desktop starts with the taller signal height (about 2 FT8 periods at 10 px/s)');
@@ -380,7 +380,7 @@ async function contactCommands(page,commands){await page.route('**/contact/comma
 
 // With Auto Seq off the
 // QSO pane says so, and the partner's RR73 in roger_report offers 73 as one action.
-// Proves: TC-050-009
+// Proves: TC-050-005
 test('Auto Seq off is shown on the QSO pane and an RR73 offers 73 next',{timeout:40000},async t=>{
   const commands=[];let contact=null,settings={auto_seq:false};
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
@@ -516,7 +516,7 @@ test('the compact QSO pane shows only the running QSO and clears when it ends',{
   const headFit=await page.evaluate(()=>{const pane=document.querySelector('#rx-focus').getBoundingClientRect(),badge=document.querySelector('#rx-focus .op-contact-badge');badge.textContent='Transmitting';const b=badge.getBoundingClientRect();return {heard:document.querySelector('#qso-heard').getBoundingClientRect().width,inside:b.right<=pane.right+0.5&&b.right<=innerWidth};});
   assert.ok(headFit.heard>=50,`the partner's message has room: ${headFit.heard} px`);assert.equal(headFit.inside,true,'the Transmitting badge stays inside the pane');
   // The pane has a fixed height with the QSO section (12
-  // rows, here all ten entries without scrolling) and Calling me; TC-037-003 proves that nothing
+  // rows, here all ten entries without scrolling) and Calling me; TC-007-003 proves that nothing
   // below it moves. At 1920x1080 the height below the column stays free.
   await page.screenshot({path:'test-results/ui-operating/qso-pane-compact-1366x768.png'});
   const pane=await page.evaluate(()=>{const box=s=>document.querySelector(s).getBoundingClientRect();return {pane:box('#rx-focus'),activity:box('#band-activity')};});
@@ -585,8 +585,8 @@ test('the compact QSO pane shows only the running QSO and clears when it ends',{
 // the air, recipient first, with "◂" pointing to the recipient; a CQ is "CQ <call>" with its
 // grid; free text is all Exchange; Rep is ×N; on every dialogue row Rx SNR (ours) and Tx SNR
 // (the partner's report on us) are the latest received values at or before it.
-// Proves: TC-060-001
-test('TC-060-001 the QSO pane table shows UTC, Direction with the arrow to the recipient, Exchange, Rep, Rx SNR and Tx SNR',{timeout:60000},async t=>{
+// Proves: TC-007-003
+test('TC-007-003 the QSO pane table shows UTC, Direction with the arrow to the recipient, Exchange, Rep, Rx SNR and Tx SNR',{timeout:60000},async t=>{
   let state,contact=null;const period='2026-10-27T12:00:15.0000000Z';
   const call=text=>({kind:text===null?'hash':'call',text,hash_bits:text===null?22:null,hash_value:text===null?12345:null});
   const record=(sequence,text,from,hz,snr)=>({sequence,start_frame:6000,frequency_hz:hz,snr_db:snr,dt_seconds:0.1,payload77:'0'.repeat(77),i3:1,n3:null,status:'decoded',text,
@@ -666,9 +666,9 @@ const GREEN='rgb(48, 208, 80)',RED='rgb(255, 64, 64)';
 // runs on the station's clock (station.tick / snapshot utc_ms over the browser's monotonic
 // clock), not the browser's wall clock, and is red in my Tx periods and while transmitting,
 // green in receive periods.
-// Proves: TC-050-003
+// Proves: TC-010-009
 // Timing: display
-test('TC-050-003 the period bar follows the station clock and is red in my Tx periods and green otherwise',{timeout:40000},async t=>{
+test('TC-010-009 the period bar follows the station clock and is red in my Tx periods and green otherwise',{timeout:40000},async t=>{
   const clock={offset:0};
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
     const base=await (await fetch(app.origin+'/profile')).json();
@@ -935,7 +935,7 @@ test('the Settings drawer has four sections holding every control moved off the 
     assert.equal(await inViewport(page,'#halt-tx'),true,'HALT stays reachable');
   }
   assert.equal(await page.locator('#settings-drawer #transmit-details #transmit-panel').count(),1,'the raw transmit panel is an Expert section');
-  // CL-044-08: opening the drawer lists the endpoints by name; listing is not an Apply.
+  // CL-227-01: opening the drawer lists the endpoints by name; listing is not an Apply.
   assert.ok(requests.includes('GET /audio/endpoints'));assert.equal(requests.includes('GET /audio/devices'),false);assert.equal(requests.includes('PUT /profile'),false,'listing inputs is not an Apply');
   await page.keyboard.press('Escape');assert.equal(await page.locator('#settings-drawer').isVisible(),true,'Esc closes no panel');
   await page.locator('#band-activity').click({position:{x:40,y:200}});assert.equal(await page.locator('#settings-drawer').isVisible(),false,'a pointer action outside closes the drawer');
@@ -949,7 +949,6 @@ test('the Settings drawer has four sections holding every control moved off the 
 
 // Settings > Radio "Detect radio": the station's /radio routes are
 // answered by route fixtures, so no serial port is ever probed or written by this test.
-// Proves: TC-044-005
 test('TC-044-005 Detect radio confirms keying inhibit, shows the proposal and fills the Radio section',{timeout:60000},async t=>{
   const capture='{0.0.1.00000000}.{6b9f2c1e-1111-4222-8333-944444444444}',render='{0.0.0.00000000}.{f4069c8a-1111-4222-8333-944444444444}';
   const radio=[],requests=[];
@@ -1011,7 +1010,7 @@ test('TC-044-005 Detect radio confirms keying inhibit, shows the proposal and fi
 
 // The Tx level in the Audio section follows the server's radio.tx_level
 // push; Set level and the slider are commands, the slider appears only without ALC over CI-V.
-// Proves: TC-044-018, TC-044-022
+// Proves: TC-037-002
 test('Tx level in Settings > Radio > Audio',{timeout:60000},async t=>{
   const endpoint='icom7300://COM250?baud=19200&radio=94&controller=e0',posts=[];
   const {page,app,errors}=await fixture(t,{width:1366,height:768},{control:{mode:'cat',endpoint,ptt:'disabled'},beforeNavigate:async p=>{
@@ -1062,8 +1061,8 @@ test('Tx level in Settings > Radio > Audio',{timeout:60000},async t=>{
 });
 // The last pushed SWR is the Rx/Tx strip's last item, red above 2.0,
 // display only: no request, no pointer action, no extra strip line.
-// Proves: TC-068-001
-test('TC-068-001 SWR at the end of the Rx/Tx strip',{timeout:90000},async t=>{
+// Proves: TC-010-003
+test('TC-010-003 SWR at the end of the Rx/Tx strip',{timeout:90000},async t=>{
   // A profile without CAT, so the real server carries out the band change of step (f); the
   // radio.tx_level pushes are injected and carry managed themselves.
   let requests;
@@ -1144,8 +1143,8 @@ test('TC-068-001 SWR at the end of the Rx/Tx strip',{timeout:90000},async t=>{
 // for an IC-7300 CAT endpoint, the read-back line follows the server's radio.agc push (the real
 // server's first event, then injected outcomes), Apply saves settings.radio, Detect radio
 // recommends SLOW. The station is plaintext, so CAT is never authorized and no port opens.
-// Proves: TC-044-010
-test('TC-044-010 AGC field and read-back in Settings > Radio',{timeout:60000},async t=>{
+// Proves: TC-039-021
+test('TC-039-021 AGC field and read-back in Settings > Radio',{timeout:60000},async t=>{
   const endpoint='icom7300://COM250?baud=19200&radio=94&controller=e0',requests=[];
   const {page,app,errors}=await fixture(t,{width:1366,height:768},{control:{mode:'cat',endpoint,ptt:'disabled'},beforeNavigate:async p=>{
     p.on('request',r=>requests.push(`${r.method()} ${new URL(r.url()).pathname}`));
@@ -1197,7 +1196,6 @@ test('TC-044-010 AGC field and read-back in Settings > Radio',{timeout:60000},as
 
 // Before the contact client (confirmation dialog, transmit state)
 // is loaded, Apply/Undo radio settings stay disabled and send nothing, even with CAT ready.
-// Proves: TC-044-005
 test('TC-044-005 radio settings writes wait for the confirmation dialog and a known disarmed transmitter',{timeout:40000},async t=>{
   const radio=[];
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async p=>{
@@ -1245,7 +1243,7 @@ test('Monitor off at startup reads and saves the station setting without touchin
 });
 
 // The FT8 window dump is an Expert setting, off by default and read on demand.
-// Proves: TC-227-002
+// Proves: TC-039-021
 test('Save FT8 decode windows reads and saves the station setting in Settings > Expert',{timeout:60000},async t=>{
   const {page,app,errors}=await fixture(t,{width:1366,height:768},{inputDevice:'test-only-unopened-input'});
   const requests=[],posts=[];
@@ -1274,7 +1272,7 @@ test('Save FT8 decode windows reads and saves the station setting in Settings > 
 });
 
 // Restart changes ask first during a QSO.
-// Proves: TC-007-013, TC-227-002
+// Proves: TC-007-002, TC-039-021
 test('band, mode and Apply ask before restarting receive during a QSO',{timeout:40000},async t=>{
   let contact=null;const selects=[],puts=[];
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
@@ -1390,7 +1388,7 @@ async function waterfallMappingPass(page,commands,settings,label){
   {const b=(await brackets())[0],n=commands.length;await page.mouse.click((b.left+b.right)/2,b.top+b.height/2);const c=await wait(n+1);
     assert.equal(c.rx_hz,null);assert.ok(Math.abs(c.tx_hz-(b.hz+25))<=Math.max(2,3000/wf.width),`${label}: click in the Rx bracket sent Tx ${c.tx_hz}`);await confirm(settings.rx_hz,c.tx_hz);}
 }
-test('TC-050-007 the waterfall pointer, Rx/Tx lines and axis share one frequency mapping, the brackets follow the mode',{timeout:150000},async t=>{
+test('TC-010-008 the waterfall pointer, Rx/Tx lines and axis share one frequency mapping, the brackets follow the mode',{timeout:150000},async t=>{
   for(const scale of [1,2]){
     const commands=[],settings={rx_hz:1500,tx_hz:1200,hold_tx:false};
     const {page,errors}=await fixture(t,{width:1366,height:768},{deviceScaleFactor:scale,beforeNavigate:async(p,app)=>{
@@ -1412,7 +1410,7 @@ test('TC-050-007 the waterfall pointer, Rx/Tx lines and axis share one frequency
   }
 });
 
-// WstxSignalArea::OpenSlotMarks. Oracle: the CL-050-07 mapping (the waterfall
+// WstxSignalArea::OpenSlotMarks. Oracle: the CL-050-01 mapping (the waterfall
 // canvas's own box carries 0..3000 Hz), the operator's answers ("open slots are shown all the time
 // as a part of the waterfall", "nothing else on screen") and numbers (bars 8 px high, 2 px inset
 // at each end, a drawn colour difference of at least 40); the free_tx_slots values are hand-written.
@@ -1462,8 +1460,8 @@ function freeTxGap(m,low,high,label){
 // with automation never used (no run, no run_id match); the held value replaced by each event, by a
 // GET /automation reply only with a later at_utc_ms, dropped at a new boot; an event carried before
 // the operating client loaded drawn once it has; no pointer input and no request of their own.
-// Proves: TC-082-004
-test('TC-082-004 open slot marks always on the waterfall',{timeout:180000},async t=>{
+// Proves: TC-010-003
+test('TC-010-003 open slot marks always on the waterfall',{timeout:180000},async t=>{
   for(const scale of [1,2]){
     const commands=[],settings={rx_hz:1500,tx_hz:1200,hold_tx:false},requests=[];
     const automation={runRevision:0,value:null},early=freeTxValue([[300,1000],[1050,2700]],{at:1});
@@ -1566,7 +1564,7 @@ test('TC-082-004 open slot marks always on the waterfall',{timeout:180000},async
     freeTxGeometry(await freeTxMarks(page),newer,'a later reply replaces them');
     assert.equal(reads(),readsBefore+4,'one read per automation.state');
     // An Off page: its held value goes, no marks (the station sends an Off peer no value,
-    // TC-082-003); back on Detailed, the next event draws again.
+    // TC-007-005); back on Detailed, the next event draws again.
     await chooseDisplay(page,'off');
     assert.deepEqual((await freeTxMarks(page)).bars,[],'Off: no marks');
     await chooseDisplay(page,'detail');
@@ -1583,7 +1581,7 @@ test('TC-082-004 open slot marks always on the waterfall',{timeout:180000},async
 });
 
 // QSO pane, double-click to call, Band Activity history and menu.
-// Proves: TC-050-001
+// Proves: TC-010-008
 test('QSO pane buttons and a double-click start transmission, Band Activity keeps period history',{timeout:45000},async t=>{
   let state,contact=null,records=[];const commands=[],period=['2026-10-27T12:00:00.0000000Z','2026-10-27T12:00:15.0000000Z'];
   const standard=(from,to='CQ')=>({type:'standard',to:{kind:to==='CQ'?'token':'call',text:to,hash_bits:null,hash_value:null},from:{kind:'call',text:from,hash_bits:null,hash_value:null},ack:false,exchange:{kind:'grid',value:'FN42'}});
@@ -1592,7 +1590,7 @@ test('QSO pane buttons and a double-click start transmission, Band Activity keep
   // the page's 10 s abort (client request and fetchSnapshot), a command receipt within its 5 s hold.
   // A shared deadline keeps the sum below the 45 s test timeout; a wait that runs out names itself.
   const PAGE_READ_MS=10000,RECEIPT_HOLD_MS=5000,deadline=performance.now()+42000;
-  const within=async(what,ms,wait,detail)=>{const bound=Math.max(1,Math.round(Math.min(ms,deadline-performance.now())));try{return await wait({timeout:bound});}catch(e){if(e?.name!=='TimeoutError')throw e;assert.fail(`TC-050-001 wait ${what} timed out after ${bound} ms${detail?` (${await detail().catch(()=>'page closed')})`:''}`);}};
+  const within=async(what,ms,wait,detail)=>{const bound=Math.max(1,Math.round(Math.min(ms,deadline-performance.now())));try{return await wait({timeout:bound});}catch(e){if(e?.name!=='TimeoutError')throw e;assert.fail(`TC-010-008 wait ${what} timed out after ${bound} ms${detail?` (${await detail().catch(()=>'page closed')})`:''}`);}};
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
     const base=await (await fetch(app.origin+'/profile')).json();
     state=liveFixture(await (await fetch(app.origin+'/receive')).json());state.source.next_frame=720000;
@@ -1748,7 +1746,7 @@ test('an unauthorized browser sees only the token form until it is authorized',{
 });
 
 // Actual form state survives region changes.
-// Proves: TC-227-002
+// Proves: TC-039-021
 test('in-page navigation preserves unsaved profile and selected recording with no command replay',{timeout:20000},async t=>{
  const {page,errors}=await fixture(t,{width:1440,height:950});
  const mutations=[];page.on('request',r=>{if(r.method()!=='GET')mutations.push({method:r.method(),url:r.url()});});
@@ -1962,8 +1960,8 @@ test('TC-057-004 three consecutive periods leave only the latest even and odd pe
 // marker and no empty-period block, the receive period before it stays below its divider, and
 // the next receive period keeps it. A genuinely empty receive period keeps its note. No
 // station.tick says transmitting: the browser does not infer the Tx period.
-// Proves: TC-061-004
-test('TC-061-004 a Tx period shows the station Tx marker, no empty block, and keeps the receive periods',{timeout:45000},async t=>{
+// Proves: TC-057-004
+test('TC-057-004 a Tx period shows the station Tx marker, no empty block, and keeps the receive periods',{timeout:45000},async t=>{
   let state,records=[];
   const makeRecord=(sequence,period)=>({sequence,start_frame:186000+sequence,frequency_hz:1000+sequence,snr_db:-12,payload77:'0'.repeat(77),i3:0,n3:0,status:'decoded',text:`PERIOD FIXTURE ${sequence}`,fields:{},period_start_utc:period,dt_seconds:0.1});
   const publish=(id,period,count,transmitted)=>{const first=records.length;for(let i=0;i<count;i++)records.push(makeRecord(first+i,period));Object.assign(state.job,{first_sequence:0,next_sequence:records.length,available_count:records.length,latest_decode:transmitted?{id,first_sequence:first,next_sequence:first,period_start_utc:period,complete:false,transmitted:true}:{id,first_sequence:first,next_sequence:records.length,period_start_utc:period,complete:true}});};
@@ -2003,8 +2001,8 @@ test('TC-061-004 a Tx period shows the station Tx marker, no empty block, and ke
 // The station measures no Rx
 // level in its Tx period (station.tick rx_level_db null) and marks its waterfall rows (tx true);
 // the browser shows level warnings for receive periods only and paints Tx rows as Tx.
-// Proves: TC-061-006
-test('TC-061-006 Tx rows are painted as Tx and level warnings show for receive periods only',{timeout:45000},async t=>{
+// Proves: TC-010-003
+test('TC-010-003 Tx rows are painted as Tx and level warnings show for receive periods only',{timeout:45000},async t=>{
   const {page,errors}=await liveDisplayFixture(t);
   // Each tick is read in the same task (its handler redraws the meter synchronously and the
   // error field is rebuilt from it), so no other station.tick can interleave.
@@ -2030,8 +2028,8 @@ test('TC-061-006 Tx rows are painted as Tx and level warnings show for receive p
 
 // Scripted rows, computed from 0.2 s rows
 // at 10 px/s with y(s)=floor(s*10*H/C): a Tx period takes a 4 px band, the labels beyond it stay exact.
-// Proves: TC-061-008
-test('TC-061-008 a Tx period is a thin band, the time axis stays exact and nothing turns pale',{timeout:45000},async t=>{
+// Proves: TC-010-003
+test('TC-010-003 a Tx period is a thin band, the time axis stays exact and nothing turns pale',{timeout:45000},async t=>{
   // A plot that holds the 20 s the bands below need at 10 px/s; at 1366x768 the default split leaves the room to the QSO pane.
   const {page,errors}=await liveDisplayFixture(t,{width:1366,height:1200});
   await page.locator('#waterfall').evaluate(()=>{speed=1;updateSliders();paint();});
@@ -2187,7 +2185,7 @@ test('TC-007-006 selectable ordering is numeric, unknown-last and persists acros
 // shows the server's log outcome; an open Logbook page lists a newly logged record by
 // itself. The record is stored through the server's own SaveContact route, standing in
 // for the server-side DirectLog store, which contact_http/udp tests prove.
-// Proves: TC-050-009
+// Proves: TC-050-005
 test('completed QSOs log without a review and the open Logbook lists them live',{timeout:30000},async t=>{
  let snapshot={contact:null,log:null};const commands=[],posts=[];
  const {page,app,errors}=await fixture(t,{width:1200,height:900},{beforeNavigate:async(p,app)=>{
@@ -2230,7 +2228,7 @@ test('completed QSOs log without a review and the open Logbook lists them live',
 // Browser subset with the actual server
 // and Chromium; a synthetic Log4OM-shaped export (byte order mark, '#' banner, PROGRAMID
 // LOG4OM2, a UTF-8 NAME, MFSK/FT4) and hand-counted summaries.
-// Proves: TC-227-002
+// Proves: TC-039-021
 test('Update logbook from ADIF in Settings consolidates a logger export and Export downloads contacts.adi',{timeout:30000},async t=>{
  const {page,errors}=await fixture(t,{width:1200,height:900});
  await page.waitForFunction(()=>profileData&&window.wstxLogbook);
@@ -2297,7 +2295,7 @@ test('Band Activity shows the worked_status of each record with no query',{timeo
  // No text marks; the New call slots come from the flags of every sender (CL-055-04) and are on
  // by default. Only interesting stations are coloured (unlike WSJT-X): no CQ slot, so
  // the CQ of a station worked on this band and mode has no colour; rows in value order.
- // CL-050-08: a row in QSO with another station colours only its sender's call (the .ba-from span).
+ // CL-050-02: a row in QSO with another station colours only its sender's call (the .ba-from span).
  // One page task collects and reads the rows, so a redraw cannot detach them between the two.
  const rowsNow=()=>page.evaluate(()=>[...document.querySelectorAll('tr[data-result-id]')].map(r=>[r.children[4].textContent,r.dataset.worked??null,r.dataset.hl??null,getComputedStyle(r.querySelector('.ba-from')??r.children[4]).backgroundColor]));
  const [newCallBand,newCall,none]=['rgba(153, 255, 255, 0.2)','rgba(0, 255, 255, 0.24)','rgba(0, 0, 0, 0)'];
@@ -2313,7 +2311,7 @@ test('Band Activity shows the worked_status of each record with no query',{timeo
  await clickSort(page,'frequency');await page.waitForTimeout(300);
  await refreshStatus(page);await page.waitForTimeout(500);
  assert.deepEqual(queries,[],'the status comes with the record');
- assert.deepEqual(await page.locator('tr[data-worked=worked_this_band_and_mode]').evaluate(r=>[r.dataset.tip??null,r.title]),[null,''],'an uncoloured row has no reason tip (CL-050-08 BandActivityHover)');
+ assert.deepEqual(await page.locator('tr[data-worked=worked_this_band_and_mode]').evaluate(r=>[r.dataset.tip??null,r.title]),[null,''],'an uncoloured row has no reason tip (CL-050-02 BandActivityHover)');
  assert.deepEqual(errors,[]);
 });
 
@@ -2321,7 +2319,7 @@ test('Band Activity shows the worked_status of each record with no query',{timeo
 // query; receive pages, flags and the manual band selection are presentation fixtures, not RF truth.
 // The stations calling me carry the Band Activity marks: only interesting senders coloured, worked
 // before on this band and mode no colour, the status as text, and no extra query.
-// Proves: TC-037-005
+// Proves: TC-007-003
 test('QSO pane callers show worked-before status and only interesting stations are coloured',{timeout:40000},async t=>{
  let state;const queries=[],period='2026-10-27T12:00:15.0000000Z';
  const standard=(from,exchange)=>({type:'standard',to:{kind:'call',text:'HB9BLA',hash_bits:null,hash_value:null},from:{kind:'call',text:from,hash_bits:null,hash_value:null},ack:false,exchange});
@@ -2385,7 +2383,7 @@ test('TC-055-006 Band Activity colours every sender, names each reason on hover 
  const strategy={name:'Hover test',class:'award',goals:['new_call'],needed:'not_worked',region:{kind:'all'},min_snr_db:null,value:['most_wanted'],callers_first:true,cq_when_no_target:false,repetitions:4,quiet_minutes:10,treat_73_as_cq:false,window:{kind:'all'}};
  const {page,errors}=await fixture(t,{width:1440,height:900},{beforeNavigate:async(page,app)=>{
   const profile=await(await fetch(app.origin+'/profile')).json();
-  // Default (no active strategy): Ordering's value levels (a strategy's order is TC-107-002's).
+  // Default (no active strategy): Ordering's value levels (a strategy's order is TC-055-006's).
   view={v:1,profile_id:profile.profile_id,boot_id:profile.boot_id,revision:1,configuration:{continent:null,active:null,strategies:[strategy]},configuration_error:null,my_continent:'EU',derived_continent:'EU'};
   state=liveFixture(await(await fetch(app.origin+'/receive')).json());state.source.next_frame=720000;
   state.clock={basis:'system_utc',correlated:true,utc_anchor:'2026-10-27T12:00:00.0000000Z',canonical_anchor_frame:0,uncertainty_ns:500,external_accuracy:'unknown'};
@@ -2396,7 +2394,7 @@ test('TC-055-006 Band Activity colours every sender, names each reason on hover 
   await page.route('**/strategy',route=>route.fulfill({json:view}));
  }});
  await page.waitForFunction(()=>document.querySelector('tr[data-sequence="0"][data-worked]')&&document.querySelector('#strategy-name')?.disabled===false,null,{timeout:25000});
- // CL-050-08: the one-line reason tip of the colour; a row in QSO with another station colours only its sender's call.
+ // CL-050-02: the one-line reason tip of the colour; a row in QSO with another station colours only its sender's call.
  // One page task collects and reads the rows, so a redraw cannot detach them between the two.
  const shown=()=>page.evaluate(()=>[...document.querySelectorAll('#band-activity tr[data-sequence]')].map(r=>[r.children[4].textContent,r.dataset.tip??'',getComputedStyle(r.children[4]).backgroundColor,r.getAttribute('aria-description'),r.querySelector('.ba-from')?getComputedStyle(r.querySelector('.ba-from')).backgroundColor:null]));
  const none='rgba(0, 0, 0, 0)';
@@ -2431,8 +2429,8 @@ test('TC-055-006 Band Activity colours every sender, names each reason on hover 
 
 // Band Activity row density at 1366x768: the result records
 // are presentation fixtures; the layout is the actual client.
-// Proves: TC-055-007
-test('TC-055-007 Band Activity rows are dense and keep the font size',{timeout:30000},async t=>{
+// Proves: TC-007-006
+test('TC-007-006 Band Activity rows are dense and keep the font size',{timeout:30000},async t=>{
  const period='2026-10-27T12:00:15.0000000Z',n=30;
  const records=Array.from({length:n},(_,i)=>{const call=`K${i%10}A${String.fromCharCode(65+i%26)}${String.fromCharCode(65+(i*7)%26)}`;return {sequence:i,start_frame:186000+i,frequency_hz:300+i*90,snr_db:-20+i%15,payload77:'0'.repeat(77),i3:1,n3:null,status:'decoded',text:`CQ ${call} FN42`,fields:{type:'standard',to:{kind:'token',text:'CQ',hash_bits:null,hash_value:null},from:{kind:'call',text:call,hash_bits:null,hash_value:null},ack:false,exchange:{kind:'grid',value:'FN42'}},period_start_utc:period,dt_seconds:0.1};});
  let state;
@@ -2562,8 +2560,8 @@ test('TC-007-005 receive.state carries the job and the audio, only a new state, 
 // The worked-before status of a row
 // stays while it is on screen, also when the next period moves it to the kept period. The receive pages with their
 // worked_status are routed fixtures.
-// Proves: TC-050-008
-test('TC-050-008 a kept row keeps its worked-before status in the tip',{timeout:40000},async t=>{
+// Proves: TC-050-002
+test('TC-050-002 a kept row keeps its worked-before status in the tip',{timeout:40000},async t=>{
   const a='2026-11-06T10:55:30.0000000Z',b='2026-11-06T10:55:45.0000000Z';
   const record=(sequence,text,from,period)=>({sequence,start_frame:1000+sequence,frequency_hz:1000+sequence*100,snr_db:-5,payload77:'0'.repeat(77),i3:1,n3:null,status:'decoded',text,fields:{type:'standard',to:{kind:'call',text:'M7OZL',hash_bits:null,hash_value:null},from:{kind:'call',text:from,hash_bits:null,hash_value:null},ack:false,exchange:{kind:'grid',value:'KO20'}},period_start_utc:period,dt_seconds:0.1,flags:{new_call_band:true},worked_status:'worked_other_band_or_mode'});
   const records=[record(0,'M7OZL UT4PA KO20','UT4PA',a),record(1,'M7OZL DL1ABC JO62','DL1ABC',b)];
@@ -2600,8 +2598,8 @@ test('TC-050-008 a kept row keeps its worked-before status in the tip',{timeout:
 // dxcc and the station's worked_status), the contact snapshots are routed
 // fixtures; marks, colours, order and the reason tip are the served client's. Expected values come
 // from the operator's scheme, not from the candidate.
-// Proves: TC-050-008
-test('TC-050-008 Band Activity marks: partner first with the stripe, calls me, CQ of interest, sender-only colour, one-line reason tip',{timeout:60000},async t=>{
+// Proves: TC-050-002
+test('TC-050-002 Band Activity marks: partner first with the stripe, calls me, CQ of interest, sender-only colour, one-line reason tip',{timeout:60000},async t=>{
  let state,base,contact=null;const records=[],queries=[];
  const periods=['2026-10-27T12:00:00.0000000Z','2026-10-27T12:00:15.0000000Z'];
  const call=text=>({kind:'call',text,hash_bits:null,hash_value:null});
@@ -2704,7 +2702,7 @@ test('TC-050-008 Band Activity marks: partner first with the stripe, calls me, C
 // The transmit status line shows the station's SNTP clock
 // state and measurement from a GET /transmit fixture (no CAT, PTT or audio: the profile's
 // CAT PTT setting is set in the page only, the server keeps transmit unsupported).
-// Proves: TC-043-003
+// Proves: TC-039-021
 // Timing: clock
 test('transmit status shows the SNTP clock measurement',{timeout:45000},async t=>{
   let view;
@@ -2757,8 +2755,8 @@ const clockEntries=(page,ptt)=>page.evaluate(ptt=>{profileData.settings.control.
 // /clock only when Settings opens and shows the status line (no source select); the clock
 // entries come from routed clock.state with transmit configured; the Clock line names the
 // correction.
-// Proves: TC-043-003
-test('TC-043-003 the clock view in Settings and the clock entries from clock.state',{timeout:60000},async t=>{
+// Proves: TC-039-021
+test('TC-039-021 the clock view in Settings and the clock entries from clock.state',{timeout:60000},async t=>{
   const {page,app,errors}=await fixture(t,{width:1366,height:768});
   const requests=[];
   page.on('request',r=>{const p=new URL(r.url()).pathname;requests.push(`${r.method()} ${p}`);});
@@ -2783,13 +2781,13 @@ test('TC-043-003 the clock view in Settings and the clock entries from clock.sta
   assert.deepEqual(errors,[]);
 });
 // The clock entries in the error field from routed
-// clock.state (texts of CL-043-03): Clock off only with transmit configured, the yellow entries
+// clock.state (texts of CL-043-01): Clock off only with transmit configured, the yellow entries
 // on a receive-only profile too, each opening its detail; the Settings status line remedies by
 // Windows Time and the accepted wording without evidence; no GET /clock outside Settings, no
 // source select, no Clock unknown or disagreement text anywhere.
-// Proves: TC-092-005
+// Proves: TC-037-002
 // Timing: clock
-test('TC-092-005 clock entries in the error field and the clock status line',{timeout:90000},async t=>{
+test('TC-037-002 clock entries in the error field and the clock status line',{timeout:90000},async t=>{
   const {page,app,errors}=await fixture(t,{width:1366,height:768});
   const requests=[];
   page.on('request',r=>{if(new URL(r.url()).pathname==='/clock')requests.push(r.method());});
@@ -2981,8 +2979,8 @@ test('TC-039-006 Selecting only marks, marks and value order from the verdicts, 
 // The browser sends only the selection with the period,
 // lists what the station's verdicts call callable, and never evaluates. Station replies are
 // hand-written fixtures; the expected requests and rows are written here.
-// Proves: TC-063-008
-test('TC-063-008 The contest prompt, Auto off marks only, the callable list and Show all',{timeout:60000},async t=>{
+// Proves: TC-039-006
+test('TC-039-006 The contest prompt, Auto off marks only, the callable list and Show all',{timeout:60000},async t=>{
   let state,view,contact=null;const puts=[],evaluations=[],contestReads=[];
   const period='2026-10-27T12:00:00.0000000Z';
   const standard=(from,to='CQ',grid='FN42')=>({type:'standard',to:{kind:to.startsWith('CQ')?'token':'call',text:to,hash_bits:null,hash_value:null},from:{kind:'call',text:from,hash_bits:null,hash_value:null},ack:false,exchange:{kind:'grid',value:grid}});
@@ -3155,8 +3153,8 @@ const KEPT_ALL=['HB9BLA W1AA R-03','CQ JA1QQ PM95','CQ K7OLD FN42'];
 const STRATEGY_ALL=['CQ OA4DX FH17','CQ JA1ZZ PM95','K9XX YO3ABC -07','HB9BLA K2CM -05','CQ K1WB FN42','CQ NA W1AW FN31','TNX BOB 73 GL','|',...KEPT_ALL];
 const STRATEGY_LISTED=['CQ OA4DX FH17','CQ JA1ZZ PM95','HB9BLA K2CM -05','|','HB9BLA W1AA R-03','CQ JA1QQ PM95'];
 
-// Proves: TC-107-002
-test('TC-107-002 Band Activity in the strategy order: partner, the verdicts, the rest in publication sequence, per period',{timeout:90000},async t=>{
+// Proves: TC-055-006
+test('TC-055-006 Band Activity in the strategy order: partner, the verdicts, the rest in publication sequence, per period',{timeout:90000},async t=>{
   const {page,errors,s}=await orderStation(t,{width:1366,height:768});
   // (c) Default: Ordering's flag order with my call first, no evaluate request.
   await untilShown(page,['HB9BLA K2CM -05','CQ OA4DX FH17','K9XX YO3ABC -07','CQ JA1ZZ PM95','CQ K1WB FN42','CQ NA W1AW FN31','TNX BOB 73 GL','|','HB9BLA W1AA R-03','CQ JA1QQ PM95','CQ K7OLD FN42']);
@@ -3198,8 +3196,8 @@ test('TC-107-002 Band Activity in the strategy order: partner, the verdicts, the
   assert.deepEqual(errors,[]);
 });
 
-// Proves: TC-107-003
-test('TC-107-003 the tip names the reasons in the strategy order, then the verdict',{timeout:90000},async t=>{
+// Proves: TC-050-002
+test('TC-050-002 the tip names the reasons in the strategy order, then the verdict',{timeout:90000},async t=>{
   const {page,errors}=await orderStation(t,{width:1366,height:768});
   const tip=sequence=>page.locator(`#band-activity tr[data-sequence="${sequence}"]`).evaluate(r=>r.dataset.tip??null);
   // (c) Default: RowMarks' order (continent, DXCC, zone, grid, call), no verdict text.
@@ -3220,8 +3218,8 @@ test('TC-107-003 the tip names the reasons in the strategy order, then the verdi
   assert.deepEqual(errors,[]);
 });
 
-// Proves: TC-107-003
-test('TC-107-003 under a contest strategy the tip keeps RowMarks order, then the contest text',{timeout:90000},async t=>{
+// Proves: TC-050-002
+test('TC-050-002 under a contest strategy the tip keeps RowMarks order, then the contest text',{timeout:90000},async t=>{
   const contest={profile:'ww_digi',start:'2026-08-29T12:00Z',end:'2026-08-30T12:00Z'};
   const verdicts=[{sequence:3,rank:0,grey:false,dupe:false,new_multiplier:true,points:4},{sequence:7,rank:null,grey:false,dupe:false,new_multiplier:false,points:null}];
   const {page,errors}=await orderStation(t,{width:1366,height:768},{active:'WW Digi',contest,verdicts,reply:{strategy:'WW Digi',contest:{qsos:0,multipliers:0,points:0,score:0}}});
@@ -3235,8 +3233,8 @@ test('TC-107-003 under a contest strategy the tip keeps RowMarks order, then the
   assert.deepEqual(errors,[]);
 });
 
-// Proves: TC-107-004
-test('TC-107-004 the filter and Show all under every strategy other than Default',{timeout:90000},async t=>{
+// Proves: TC-039-006
+test('TC-039-006 the filter and Show all under every strategy other than Default',{timeout:90000},async t=>{
   const {page,errors}=await orderStation(t,{width:1366,height:768});
   // (d) Default: every row, no Show all.
   assert.equal((await shownOrder(page)).length,11);
@@ -3426,7 +3424,7 @@ test('TC-081-006 the Auto button says that Auto off finishes a QSO already start
 // The two PSK
 // Reporter lines while Use is on and a run's own contact has a target, with the age from
 // station.tick; hidden otherwise; no polling; the QSO pane keeps its height at 1366x768 and 360x740.
-// Proves: TC-050-009, TC-037-003
+// Proves: TC-050-005, TC-007-003
 test('the PSK Reporter lines in the QSO pane, their age formats, no polling and the fixed pane',{timeout:90000},async t=>{
   const {page,errors,s,push}=await strategydefStation(t,{width:1366,height:768});
   const T=Math.floor(Date.now()/1000);
@@ -3511,7 +3509,7 @@ test('the editor with the nine decisions and the selector with the saved contest
   assert.deepEqual([await page.inputValue('#se-name'),await page.locator('#se-class').textContent()],['DXCC all copy','Strategy']);
   assert.equal(await page.locator('#se-body [id*=class]:is(select,input)').count(),0,'the class is shown, never switchable');
   assert.deepEqual(await page.locator('#se-body h3').allTextContents(),['1 Band','2 Filters','3 Order','4 Calling stations are answered','5 Leaving a station','6 Tx frequency','7 Busy pause','8 CQ when idle','9 Retry pause']);
-  // CL-097-01: decision 4's label, decision 8 with the CQ wait, no "default" label anywhere.
+  // CL-039-01: decision 4's label, decision 8 with the CQ wait, no "default" label anywhere.
   assert.equal(await page.locator('#se-callers-first').evaluate(e=>e.closest('label').textContent),'Calling stations are answered');
   assert.equal(await page.locator('#se-cq-wait').evaluate(e=>[...e.closest('.se-options').querySelectorAll('label')].map(l=>l.textContent.trim()).join(' ').replace(/\s+/g,' ')),'CQ when idle, after periods with nothing callable');
   assert.equal(await page.inputValue('#se-cq-wait'),'2','the built-in CQ wait');
@@ -3717,8 +3715,8 @@ const strategyElement=page=>page.evaluate(()=>{const a=document.querySelector('#
 // previous boot's "Strategy Casual" and ends as a freshly opened page shows the new
 // boot, without a GET /automation. Oracles: the station's state after a restart (active None, Auto
 // off: WstxStrategies::StrategyConfiguration) and a second page opened on the restarted station.
-// Proves: TC-074-001
-test('TC-074-001 a page kept open across a station restart shows the new boot strategy line without a reload',{timeout:120000},async t=>{
+// Proves: TC-021-007
+test('TC-021-007 a page kept open across a station restart shows the new boot strategy line without a reload',{timeout:120000},async t=>{
   let requests,holdStrategy=false;const held=deferred(),release=deferred();
   const {page,app,errors,dir}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
     requests=stationRequests(p,app.origin);
@@ -3803,8 +3801,8 @@ const heldBoots=page=>page.evaluate(()=>({contact:window.wstxContact?.snapshot()
 // reply and socket message of the page names boot B (the test rewrites the boot id). Oracles: the boot
 // B replies written here, the freshly loaded form (WstxBandActivityPane::StrategyElement and the page's own
 // initial texts) and a second page on boot B.
-// Proves: TC-074-003
-test('TC-074-003 on a new boot every view drops the previous boot at once, discards its late replies and ends as a fresh page',{timeout:240000},async t=>{
+// Proves: TC-021-007
+test('TC-021-007 on a new boot every view drops the previous boot at once, discards its late replies and ends as a fresh page',{timeout:240000},async t=>{
   for(const failing of [false,true]){
     const label=failing?'boot B strategy and PSK Reporter 503':'boot B answers';
     const B=crypto.randomUUID(),T=Math.floor(Date.now()/1000),runId=crypto.randomUUID();
@@ -3937,7 +3935,7 @@ test('TC-039-006 Settings > General continent saves to the station strategy stor
 // The Most Wanted section: one button beside the date, no upload, a
 // failure's reason in one line. The update route is routed here: no network.
 // Proves: TC-039-006
-// Proves: TC-039-056
+// Proves: TC-039-021
 test('TC-039-006 Settings > General Most Wanted: one button beside the date, a failure says why',{timeout:40000},async t=>{
   const {page,errors}=await fixture(t,{width:1366,height:768});
   await page.waitForFunction(()=>document.querySelector('#strategy-edit')?.disabled===false,null,{timeout:25000});
@@ -4063,7 +4061,7 @@ test('TC-039-006 Rows arriving during an evaluation are evaluated when it ends',
 // Settings > General ignore lists send exactly the requests written here; the station
 // replies (snapshots, verdicts) are hand-written fixtures; the row loses its strategy
 // mark only through the station's new verdicts.
-// Proves: TC-037-006
+// Proves: TC-037-004
 test('Band Activity Ignore and the Settings ignore lists',{timeout:60000},async t=>{
   let state,view;const puts=[],ignores=[],evaluations=[],commands=[];let session=[];
   const period='2026-10-27T12:00:00.0000000Z';
@@ -4317,7 +4315,7 @@ test('TC-042-007 Alert history, sound and browser notification',{timeout:60000},
 // Settings > General shows the cty.dat in use (its date),
 // uploads a replacement to the actual isolated station and returns to the bundled file;
 // a file that is no cty.dat is refused with its line and changes nothing.
-// Proves: TC-227-002
+// Proves: TC-039-021
 test('Settings > General country file shows its date, uploads and restores',{timeout:40000},async t=>{
   const {page,errors}=await fixture(t,{width:1366,height:768});
   await page.locator('#open-server-settings').click();await page.locator('#tab-general').click();
@@ -4395,7 +4393,7 @@ async function updatedStation(page,app,dir,t){
   }};
 }
 // An open page reloads itself once after a station update and receives again.
-// Proves: TC-051-004
+// Proves: TC-051-002
 test('an open page reloads after the station restarts with another client build and receives again',{timeout:60000},async t=>{
   const {page,app,errors,dir}=await fixture(t,{width:1366,height:768});
   await page.evaluate(()=>{localStorage.setItem('wstx.theme.v1',JSON.stringify({theme:'day',mode:'manual',day:'07:00',night:'20:00'}));localStorage.setItem('wstx.waterfall-speed.v1','4');});
@@ -4494,7 +4492,7 @@ async function liveFrames(page,frames){
     if(thin)data.levels=levels;else data.levels_b64=btoa(String.fromCharCode(...levels));
     dispatchEvent(new CustomEvent('station-message',{detail:{current:socket,message:{v:1,type:thin?'spectrum.frame':'spectrum.detail.frame',data}}}));}},frames);
 }
-// Waterfall RGB at a native bin centre on the newest row (independent column/row mapping of TC-010-005).
+// Waterfall RGB at a native bin centre on the newest row (independent column/row mapping of TC-007-005).
 async function cell(page,bin){
   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   return page.evaluate(bin=>{const c=document.querySelector('#waterfall'),x=Math.floor((bin+.5)*c.width/1024);return [...c.getContext('2d').getImageData(x,0,1,1).data.slice(0,3)];},bin);
@@ -4509,8 +4507,8 @@ async function liveDisplayFixture(t,viewport={width:1366,height:768}){
   return {...f,newJob:async()=>{receiving={...receiving,job:{...receiving.job,id:crypto.randomUUID()}};await f.page.evaluate(()=>receiveSync());await f.page.waitForFunction(id=>live.job.id===id,receiving.job.id);}};
 }
 // A fixed level mapping with Zero/Gain sliders, Flatten and the spectrum line option.
-// Proves: TC-054-002
-test('TC-054-002 fixed dBFS colours, Sensitivity as Zero, Range as Gain, Flatten and the spectrum line option',{timeout:60000},async t=>{
+// Proves: TC-010-006
+test('TC-010-006 fixed dBFS colours, Sensitivity as Zero, Range as Gain, Flatten and the spectrum line option',{timeout:60000},async t=>{
   const {page,errors,newJob}=await liveDisplayFixture(t);
   // Independent palette anchors (CL-006-03): t=0.1 -> (0,0,57), t=0.9 -> (255,105,0), t=0.3 -> (0,60,185), t=0.5 -> (0,220,240).
   const noise=40,carrier=80,levels=Array.from({length:1024},(_,k)=>k>=498&&k<=502?carrier:noise);
@@ -4539,8 +4537,8 @@ test('TC-054-002 fixed dBFS colours, Sensitivity as Zero, Range as Gain, Flatten
   assert.deepEqual(errors,[]);
 });
 // The browser part: only real gaps are grey.
-// Proves: TC-054-001
-test('TC-054-001 one or two live Thin rows the station paced out are held, only a longer run is a gap',{timeout:60000},async t=>{
+// Proves: TC-010-003
+test('TC-010-003 one or two live Thin rows the station paced out are held, only a longer run is a gap',{timeout:60000},async t=>{
   const {page,errors}=await liveDisplayFixture(t);
   await chooseDisplay(page,'thin');
   const row=q=>Array.from({length:128},()=>q);
@@ -4552,8 +4550,8 @@ test('TC-054-001 one or two live Thin rows the station paced out are held, only 
 // Tx5 takes free text with no message yet (WSJT-X Tx5
 // free text), and Band Activity marks rows to <MYCALL> and nonstandard rows to my call as mine;
 // the QSO pane Others list them as calling me, without the partner's own rows.
-// Proves: TC-024-004
-test('TC-024-004 Tx5 free text and <MYCALL> rows in the operating screen',{timeout:45000},async t=>{
+// Proves: TC-007-006
+test('TC-007-006 Tx5 free text and <MYCALL> rows in the operating screen',{timeout:45000},async t=>{
   let state,records=[],contact,settings={};const commands=[],period='2026-10-27T12:00:00.0000000Z';
   const call=(kind,text,bits=null)=>({kind,text,hash_bits:bits,hash_value:bits===null?null:1});
   const standard=(to,from)=>({type:'standard',to,from,ack:false,exchange:{kind:'report',value:-12}});
@@ -4631,8 +4629,8 @@ test('TC-024-006 the Activity choice in the QSO fold-out',{timeout:40000},async 
 
 // Field Day / RTTY Roundup with the Exchange entry:
 // the entry and the serial show the station's setting; choosing and changing send the exchange.
-// Proves: TC-024-009
-test('TC-024-009 the contest choice and its Exchange entry',{timeout:40000},async t=>{
+// Proves: TC-024-006
+test('TC-024-006 the contest choice and its Exchange entry',{timeout:40000},async t=>{
   const commands=[];
   const settings={activity:'rtty',exchange:'DX',serial:7};
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
@@ -4664,8 +4662,8 @@ test('TC-024-009 the contest choice and its Exchange entry',{timeout:40000},asyn
 
 // The Hound choice: shown from the settings and sent
 // without an exchange.
-// Proves: TC-024-013
-test('TC-024-013 the Hound choice in the QSO fold-out',{timeout:40000},async t=>{
+// Proves: TC-024-006
+test('TC-024-006 the Hound choice in the QSO fold-out',{timeout:40000},async t=>{
   const commands=[];
   const settings={activity:'hound',exchange:null,serial:1};
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
@@ -4693,8 +4691,8 @@ test('TC-024-013 the Hound choice in the QSO fold-out',{timeout:40000},async t=>
 // The EU VHF choice: offered after NA VHF, shown with the
 // next serial, sent without an exchange; a refusal is shown and the choice returns to the
 // station's setting.
-// Proves: TC-099-003
-test('TC-099-003 the EU VHF choice in the QSO fold-out',{timeout:40000},async t=>{
+// Proves: TC-024-006
+test('TC-024-006 the EU VHF choice in the QSO fold-out',{timeout:40000},async t=>{
   const commands=[];
   const settings={activity:'eu_vhf',exchange:null,serial:12};
   let refuse=false;
@@ -4736,8 +4734,8 @@ test('TC-099-003 the EU VHF choice in the QSO fold-out',{timeout:40000},async t=
 });
 
 // Scripted receive identities, periods and waterfall rows (presentation fixtures, never modem truth).
-// Proves: TC-061-001
-test('TC-061-001 an audio loss epoch keeps the waterfall and Band Activity, a Stop/Start clears them',{timeout:45000},async t=>{
+// Proves: TC-057-004
+test('TC-057-004 an audio loss epoch keeps the waterfall and Band Activity, a Stop/Start clears them',{timeout:45000},async t=>{
   let state,records=[];const reads=[];
   const periods=['2026-10-27T12:00:00.0000000Z','2026-10-27T12:00:15.0000000Z','2026-10-27T12:00:30.0000000Z'];
   const makeRecord=(sequence,period)=>({sequence,start_frame:186000+sequence,frequency_hz:1000+sequence,snr_db:-12,payload77:'0'.repeat(77),i3:0,n3:0,status:'decoded',text:`EPOCH FIXTURE ${sequence}`,fields:{},period_start_utc:period,dt_seconds:0.1});
@@ -4806,7 +4804,7 @@ function assertStack(s,label){
 }
 // Transmit unavailable
 // disables CQ, Tune and Now with the reason beside them, and the pane follows each contact.state push.
-// Proves: TC-007-002, TC-037-003
+// Proves: TC-007-002, TC-007-003
 test('TC-007-002 the transmit controls and badge follow the pushed transmit capability',{timeout:40000},async t=>{
   let capability='available',revision=3,tune=false;const contact=partner('report',{suggested_slot:null});
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
@@ -4832,7 +4830,7 @@ test('TC-007-002 the transmit controls and badge follow the pushed transmit capa
 });
 // Without an available capability a double-click and a Calling me line select
 // the station and send no enable_tx, the menu's Reply and "Auto Seq on" are not offered; Call 1st stays a setting.
-// Proves: TC-037-003
+// Proves: TC-007-003
 test('no arming path sends enable_tx while the transmit capability is unavailable',{timeout:40000},async t=>{
   const period='2026-11-06T10:51:15.0000000Z';
   const standard=(to,from,toKind='call')=>({type:'standard',to:{kind:toKind,text:to,hash_bits:null,hash_value:null},from:{kind:'call',text:from,hash_bits:null,hash_value:null},ack:false,exchange:{kind:'grid',value:'FN42'}});
@@ -5110,8 +5108,8 @@ test('CQ retries a stale_revision refusal with the reloaded snapshot',{timeout:4
 // Calling me (callers but not the partner: call, SNR, grid, country), each with a placeholder; the
 // Control panel top does not move when a QSO starts, rows or callers are added or the QSO ends;
 // at 360 px Band Activity shows compact rows, at least six on screen.
-// Proves: TC-037-003
-test('TC-037-003 the QSO pane has a fixed height with a QSO section and a Calling me section, and Band Activity has compact rows at 360 px',{timeout:90000},async t=>{
+// Proves: TC-007-003
+test('TC-007-003 the QSO pane has a fixed height with a QSO section and a Calling me section, and Band Activity has compact rows at 360 px',{timeout:90000},async t=>{
   const layout=openModel(),qsoRows=layout.number('WstxQsoPane::PaneLayout::qsoRows'),narrowQsoRows=layout.number('WstxQsoPane::PaneLayout::narrowQsoRows'),callingRows=layout.number('WstxQsoPane::PaneLayout::callingRows');
   let state,contact=null,transmit={},records=[];const period='2026-10-27T12:00:15.0000000Z';
   const fields=(to,from,grid)=>({type:'standard',to:{kind:to==='CQ'?'token':'call',text:to,hash_bits:null,hash_value:null},from:{kind:'call',text:from,hash_bits:null,hash_value:null},ack:false,exchange:grid?{kind:'grid',value:grid}:{kind:'report',value:-5}});
@@ -5260,8 +5258,8 @@ test('TC-037-004 a contact change is offered only for a row that can start a con
 
 // GET /audio/endpoints is a route fixture (hand-written names and
 // labels), so no audio device is read; the endpoint IDs are fixture GUIDs.
-// Proves: TC-044-007
-test('TC-044-007 the Audio section shows endpoint names, keeps IDs in hover and Expert, and saves the radio audio',{timeout:60000},async t=>{
+// Proves: TC-039-021
+test('TC-039-021 the Audio section shows endpoint names, keeps IDs in hover and Expert, and saves the radio audio',{timeout:60000},async t=>{
   const codecIn='{0.0.1.00000000}.{6b9f2c1e-1111-4222-8333-944444444444}',codecOut='{0.0.0.00000000}.{f4069c8a-1111-4222-8333-944444444444}';
   const headsetA='{0.0.1.00000000}.{aaaaaaaa-0000-4000-8000-000000000000}',headsetB='{0.0.1.00000000}.{bbbbbbbb-0000-4000-8000-000000000000}';
   const saved='{0.0.1.00000000}.{0a0a0a0a-0000-4000-8000-000000000000}',headset='Headset Microphone (Sennheiser Communication Audio)';
@@ -5457,8 +5455,8 @@ test('a refused full-screen request changes nothing and reports no error',{timeo
 // The candidate server on a disposable profile directory
 // configured for transmission (CAT PTT and an output device, neither opened: nothing is armed), so
 // that Call 1st is an enabled setting. Oracle: WstxQsoControl::QsoConfig, kept per profile, not the candidate's file.
-// Proves: TC-110-005
-test('TC-110-005 Call 1st unticked in the browser stays unticked after a station restart',{timeout:120000},async t=>{
+// Proves: TC-039-021
+test('TC-039-021 Call 1st unticked in the browser stays unticked after a station restart',{timeout:120000},async t=>{
   const port=await browserPort(),dir=await fs.mkdtemp(path.join(root,'station-'));
   const doc={schema_version:1,profile_id:crypto.randomUUID(),revision:0,display_name:'HB9BLA saved settings',callsign:'HB9BLA',locator:'JN47AA',endpoint:{bind:`127.0.0.1:${port}`,origin:null},connection_type:'standard',
     audio:{input_device:null,output_device:'test-only-unopened-output'},control:{mode:'cat',endpoint:'icom7300://COM250?baud=19200&radio=94&controller=e0',ptt:'cat'},radio:{agc:'SLOW'}};
@@ -5513,8 +5511,8 @@ test('TC-110-005 Call 1st unticked in the browser stays unticked after a station
 const refuseStorage=route=>route.fulfill({status:503,json:{error:{code:'storage_unavailable',field:null}}});
 // The Auto Seq box is enabled only with an available transmit
 // capability, which no disposable station has: the snapshot is the fixture's, the refusal as in (d).
-// Proves: TC-110-005
-test('TC-110-005 (d) a refused Auto Seq change leaves the box showing the station value',{timeout:60000},async t=>{
+// Proves: TC-039-021
+test('TC-039-021 (d) a refused Auto Seq change leaves the box showing the station value',{timeout:60000},async t=>{
   const {page,errors}=await fixture(t,{width:1366,height:768},{beforeNavigate:async(p,app)=>{
     const base=await (await fetch(app.origin+'/profile')).json();
     await p.route('**/contact',route=>route.fulfill({json:contactSnapshot(base,{})}));

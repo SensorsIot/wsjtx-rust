@@ -88,7 +88,9 @@ package WstxHoldTx {
                 + "(RxFreqSpinBox and TxFreqSpinBox of widgets/mainwindow.ui, 200 to 5000 Hz)";
         }
         attribute rxMinHz : Integer = 200 { doc /* The lowest Rx offset. */ }
-        attribute rxMaxHz : Integer = 5000 { doc /* The highest Rx offset. */ }
+        attribute rxMaxHz : Integer = 5000 {
+            doc /* The highest Rx offset. */
+            @BuildStatus { build = ImplementationStatus::partial; } }
         attribute txMinHz : Integer = 200 { doc /* The lowest Tx offset. */ }
         attribute txMaxHz : Integer = 5000 { doc /* The highest Tx offset, in FT8 and FT4. */ }
     }

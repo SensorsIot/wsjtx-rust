@@ -1,7 +1,6 @@
 # TR-21 (`equivalence --marked`): a commit marked `Model-Move: pure` must not change the
 # meaning of the model. A gate check of this project only.
 - suite: sysml-equivalence
-  cost: 2
   run: python tools/sysml.py equivalence --marked
   # No filter form: the run is a model check with no tests to select.
   paths:

@@ -1,13 +1,15 @@
 """make_package.py as the one deploy command: given only the commit, it checks the
-commit and its push-gate log, builds or reuses the package and runs the package's own
+commit against the FactoryRecord, builds or reuses the package and runs the package's own
 station-update.ps1, whose exit it returns.
 
-Each case runs in a temporary git repository with a local bare origin, its own logs and
-packages folders, a stub station-update.ps1 committed there (it records its path, its
+Each case runs in a temporary git repository with a local bare origin, its own FactoryRecord
+and packages folder, a stub station-update.ps1 committed there (it records its path, its
 arguments and the SHA-256 of its own bytes and exits with STUB_EXIT) and a fake cargo and
 rustc first on PATH (the fake cargo writes FAKE_CARGO_LINES numbered lines to stderr and
 exits with FAKE_CARGO_EXIT, both 0 unless a test sets them). The command is the repository's make_package.py, committed in the
-temporary repository with REPO and BUILD_ROOT pointing inside the temporary folder.
+temporary repository with REPO and BUILD_ROOT pointing inside the temporary folder. The
+FactoryRecord is written and read by this checkout's own record.py (with machine.py and
+route.py), copied untracked to the temporary repository's harness/general/core/tools/.
 """
 import hashlib
 import io
@@ -100,31 +102,15 @@ def snapshot(folder):
     return state
 
 
-def green_log(new, old="5a5a5a5a5"):
-    return (f"$ bash -c gate\nharness gate: 4 suites, green\n$ git push origin HEAD:refs/heads/master\n"
-            f"To github.com:example/repo.git\n   {old}..{new}  HEAD -> master\n")
-
-
-def red_log():
-    return "$ bash -c gate\nRED     deploy-tooling: exit 1\nharness gate: red: deploy-tooling\n"
-
-
-def push_line(old, new):
-    return f"$ git push origin HEAD:refs/heads/master\nTo github.com:example/repo.git\n   {old}..{new}  HEAD -> master\n"
-
-
-def harness_log(old, new):
-    """A harness push: the gate's harness-change verdict line followed by the push line."""
-    return ("$ bash -c gate\nharness gate: harness change (core/docs/Harness-Changes.md): not reviewed, not gated; "
-            "only the secret scan ran, no pass recorded\n" + push_line(old, new))
-
-
+# The FactoryRecord's program and what it imports, from this checkout's harness.
+RECORD_TOOLS = ("record.py", "machine.py", "route.py")
+RECORD_DIR = ("harness", "general", "core", "tools")
 GITMODULE = '[submodule "{name}"]\n\tpath = {path}\n\turl = https://example.invalid/{name}.git\n'
 LINK_A, LINK_B, LINK_C = "a" * 40, "b" * 40, "c" * 40
 
 
 class Sandbox(unittest.TestCase):
-    """The temporary repository, its origin, logs and packages, and the command's runners."""
+    """The temporary repository, its origin, FactoryRecord and packages, and the command's runners."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -156,6 +142,12 @@ class Sandbox(unittest.TestCase):
         self.git("init", "-q", "--bare", self.origin, repo=t)
         os.makedirs(self.repo)
         self.git("init", "-q", "--initial-branch=master")
+        # The record's program stands in the working tree only, never in a commit.
+        station_drill.write(os.path.join(self.repo, ".git", "info", "exclude"), "/harness/general/core/\n")
+        self.tools = os.path.join(self.repo, *RECORD_DIR)
+        os.makedirs(self.tools)
+        for name in RECORD_TOOLS:
+            shutil.copyfile(os.path.join(ROOT, *RECORD_DIR, name), os.path.join(self.tools, name))
         shutil.copyfile(os.path.join(ROOT, ".gitattributes"), os.path.join(self.repo, ".gitattributes"))
         files = {path: f"# {path}\n" for path in station_drill.MECHANISM}
         files.update({SCRIPT: STUB, COMMAND: source, "COPYING": "licence\n",
@@ -171,7 +163,7 @@ class Sandbox(unittest.TestCase):
         self.git("remote", "add", "origin", self.origin)
         self.git("push", "-q", "origin", "master")
         common = os.path.join(self.repo, ".git", "harness-parallel")
-        self.logs = os.path.join(common, "queue", "logs")
+        self.factory_record = os.path.join(common, "factory", "record.jsonl")
         self.packages = os.path.join(common, "resources", "station-update", "packages")
         self.out = os.path.join(self.packages, self.ver)
         self.source = self.blob(COMMAND)
@@ -192,13 +184,27 @@ class Sandbox(unittest.TestCase):
         return subprocess.run(["git", "-C", self.repo, "cat-file", "blob", f"{commit or self.commit}:{path}"],
                               check=True, capture_output=True, env=self.env).stdout
 
-    def log(self, name, text):
-        station_drill.write(os.path.join(self.logs, name), text)
-        return name
-
-    def qualifying_log(self, commit=None):
+    def ship(self, commit=None, issue=5, before=None):
+        """The ShipBay's event for the commit, written by record.py; returns its line."""
         commit = commit or self.commit
-        return self.log(f"20261119T080000Z-{commit[:12]}.log", green_log(commit[:9]))
+        proc = subprocess.run([sys.executable, os.path.join(self.tools, "record.py"), "add", "shipped", f"issue={issue}",
+                               f"commit={commit}", f"before={before or self.parent}"], cwd=self.repo,
+                              capture_output=True, text=True, env=self.env)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        return proc.stdout.strip()
+
+    def receipt(self, commit=None):
+        with open(os.path.join(self.packages, (commit or self.commit)[:9], "gates.json"), encoding="utf-8") as f:
+            path = json.load(f)["gate_receipt"]["path"]
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def assert_untouched(self, out, ver=None):
+        """Nothing was created or run: no package, no build folder, no build, no station-update."""
+        self.assert_nothing_ran(out, ver)
+        self.assertFalse(os.path.exists(self.build_dir(ver)), out)
+        self.assertFalse(os.path.exists(self.cargo_record), out)
+        self.assertNotIn("Traceback", out)
 
     def plant_package(self, source_commit=None, manifest=True, out=None):
         """A package folder: the committed stub as its station-update.ps1 and a manifest."""
@@ -287,7 +293,7 @@ class Sandbox(unittest.TestCase):
 class DeployCommandTests(Sandbox):
     # Proves: TC-245-01
     def test_dry_run_passes_manifest_and_dry_run_only(self):
-        self.qualifying_log()
+        self.ship()
         self.plant_package()
         script = os.path.join(self.out, "deploy", *SCRIPT.split("/"))
         for dry_run in (True, False):
@@ -307,7 +313,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-245-02
     def test_the_exit_of_station_update_passes_through(self):
-        self.qualifying_log()
+        self.ship()
         self.plant_package()
         for code in (0, 1, 3, 6):
             with self.subTest(exit=code):
@@ -317,7 +323,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-245-03
     def test_a_package_of_the_commit_is_reused_and_an_absent_one_is_built(self):
-        self.qualifying_log()
+        self.ship()
         self.plant_package()
         rc, out = self.run_command(self.commit, "--dry-run")
         self.assertEqual(rc, 0, out)
@@ -335,34 +341,25 @@ class DeployCommandTests(Sandbox):
             self.assertEqual(json.load(f)["toolchain"], "rustc 0.0.0 (fake)")
         self.assertIsNotNone(self.stub_record(), out)
 
-    # Proves: TC-245-04
-    def test_exactly_the_qualifying_push_gate_log_is_named(self):
-        c12, other = self.commit[:12], self.parent
-        close = self.ver[:8] + ("0" if self.ver[8] != "0" else "1")
-        cases = [
-            ("a red first run and a green rerun", [(f"20261119T080000Z-{c12}.log", red_log()),
-                                                   (f"20261119T081000Z-{c12}-rerun.log", green_log(self.ver))],
-             f"20261119T081000Z-{c12}-rerun.log"),
-            ("a push line with a longer abbreviation", [(f"20261119T080000Z-{c12}.log", green_log(c12))],
-             f"20261119T080000Z-{c12}.log"),
-            ("a log of another commit", [(f"20261118T080000Z-{other[:12]}.log", green_log(other[:9])),
-                                         (f"20261119T080000Z-{c12}.log", green_log(self.ver))],
-             f"20261119T080000Z-{c12}.log"),
-            ("a push line naming another commit's prefix", [(f"20261119T070000Z-{close}000.log", green_log(close)),
-                                                            (f"20261119T080000Z-{c12}.log", green_log(self.ver))],
-             f"20261119T080000Z-{c12}.log"),
-        ]
-        self.plant_package()
-        for name, logs, expected in cases:
-            with self.subTest(name):
-                shutil.rmtree(self.logs, ignore_errors=True)
-                for log_name, text in logs:
-                    self.log(log_name, text)
-                rc, out = self.run_command(self.commit, "--dry-run")
-                self.assertEqual(rc, 0, out)
-                named = [line[len("push-gate log: "):] for line in out.splitlines() if line.startswith("push-gate log: ")]
-                self.assertEqual(len(named), 1, out)
-                self.assertTrue(same_path(named[0], os.path.join(self.logs, expected)), named)
+    def test_the_receipt_holds_the_shipped_event_of_the_commit(self):
+        self.ship(self.parent, issue=3, before="0" * 40)
+        line = self.ship(issue=5)
+        rc, out = self.run_command(self.commit, "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"shipped by the ShipBay: {self.ver} (#5)", out.splitlines())
+        self.assertEqual(self.receipt(), line + "\n")
+        with open(os.path.join(self.out, "gates.json"), encoding="utf-8") as f:
+            gates = json.load(f)
+        self.assertEqual((gates["source_commit"], gates["status"], gates["prepush_passed"]), (self.commit, "passed", True))
+        self.assertNotIn("gated_commit", gates)
+        self.assertNotIn("harness_push_logs", gates)
+
+    def test_two_shipped_events_of_the_commit_are_both_in_the_receipt(self):
+        first, second = self.ship(issue=5), self.ship(issue=6)
+        rc, out = self.run_command(self.commit, "--dry-run")
+        self.assertEqual(rc, 0, out)
+        self.assertIn(f"shipped by the ShipBay: {self.ver} (#5, #6)", out.splitlines())
+        self.assertEqual(self.receipt(), first + "\n" + second + "\n")
 
     # Proves: TC-245-05
     def test_a_commit_not_on_github_master_is_refused(self):
@@ -371,31 +368,52 @@ class DeployCommandTests(Sandbox):
         self.commit_all("side")
         side = self.git("rev-parse", "HEAD")
         self.git("checkout", "-q", "master")
-        self.qualifying_log(side)
+        self.ship(side)
         rc, out = self.run_command(side)
         self.assertEqual(rc, 1, out)
         self.assertIn(f"refused: {side[:9]} is not on GitHub master", out)
         self.assert_nothing_ran(out, side[:9])
 
-    # Proves: TC-245-06
-    def test_no_qualifying_push_gate_log_is_refused(self):
-        other = ("1" if self.ver[0] != "1" else "2") * 9
-        self.log(f"20261119T080000Z-{self.commit[:12]}.log", red_log())
-        self.log(f"20261119T090000Z-{other}000.log", green_log(other))
-        self.log(f"20261118T080000Z-{self.parent[:12]}.log", green_log(self.parent[:9]))
-        rc, out = self.run_command(self.commit)
-        self.assertEqual(rc, 1, out)
-        self.assertIn(f"refused: no push-gate log shows the push of {self.ver} to master", out)
-        self.assert_nothing_ran(out)
+    def test_no_shipped_commit_at_or_below_the_commit_is_refused(self):
+        self.git("checkout", "-q", "-b", "side")
+        station_drill.write(os.path.join(self.repo, "side.txt"), "side\n")
+        self.commit_all("side")
+        side = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "master")
+        for name, events in (("an empty FactoryRecord", []), ("a shipped commit that is no ancestor", [side])):
+            with self.subTest(name):
+                for commit in events:
+                    self.ship(commit)
+                rc, out = self.run_command(self.commit)
+                self.assertEqual(rc, 1, out)
+                self.assertIn(f"refused: the FactoryRecord shows no commit of the ShipBay at or below {self.ver}", out)
+                self.assert_untouched(out)
 
-    # Proves: TC-245-07
-    def test_two_qualifying_push_gate_logs_are_refused(self):
-        a = self.log(f"20261119T080000Z-{self.commit[:12]}.log", green_log(self.ver))
-        b = self.log(f"20261119T081000Z-{self.commit[:12]}-rerun.log", green_log(self.ver))
-        rc, out = self.run_command(self.commit)
-        self.assertEqual(rc, 1, out)
-        self.assertIn(f"refused: 2 push-gate logs show the push of {self.ver}: {a}, {b}", out)
-        self.assert_nothing_ran(out)
+    def test_an_unreadable_factory_record_is_refused(self):
+        def corrupt():
+            self.ship()
+            with open(self.factory_record, "a", encoding="utf-8") as f:
+                f.write("not an event\n")
+
+        def no_issue_number():
+            station_drill.write(self.factory_record, json.dumps(
+                {"at": "2026-12-01T00:00:00+00:00", "kind": "shipped", "issue": "5", "commit": self.commit}) + "\n")
+
+        def no_program():
+            self.ship()
+            os.remove(os.path.join(self.tools, "record.py"))
+        for name, spoil, reason in (("a corrupt line", corrupt, "record.jsonl:2: no event"),
+                                    ("an event without an issue number", no_issue_number, "no shipped event: "),
+                                    ("record.py missing", no_program, "record.py")):
+            with self.subTest(name):
+                shutil.rmtree(os.path.dirname(self.factory_record), ignore_errors=True)
+                shutil.copyfile(os.path.join(ROOT, *RECORD_DIR, "record.py"), os.path.join(self.tools, "record.py"))
+                spoil()
+                rc, out = self.run_command(self.commit)
+                self.assertEqual(rc, 1, out)
+                self.assertIn("refused: the FactoryRecord cannot be read: ", out)
+                self.assertIn(reason, out)
+                self.assert_untouched(out)
 
     # Proves: TC-245-08
     def test_the_one_line_runs_no_working_tree_bytes(self):
@@ -407,7 +425,7 @@ class DeployCommandTests(Sandbox):
             with open(full, "wb") as f:
                 f.write(line.encode() + data)
         self.assertIn("make_package.py", self.git("status", "--porcelain"))
-        self.qualifying_log()
+        self.ship()
         rc, out = self.run_line(self.commit, "--dry-run")
         self.assertEqual(rc, 0, out)
         self.assertNotIn(marker, out)
@@ -419,9 +437,9 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-245-09
     def test_any_other_argument_list_is_refused_with_the_usage_line(self):
-        log = os.path.join(self.logs, self.qualifying_log())
+        self.ship()
         c = self.commit
-        for args in ([], [c, log], [c, "--force"], [c, "-DryRun"], [c, "--dry-run", "--dry-run"], ["--dry-run"]):
+        for args in ([], [c, self.factory_record], [c, "--force"], [c, "-DryRun"], [c, "--dry-run", "--dry-run"], ["--dry-run"]):
             with self.subTest(args=args):
                 rc, out = self.run_command(*args)
                 self.assertEqual(rc, 1, out)
@@ -431,7 +449,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-245-10
     def test_a_dry_run_changes_neither_station_nor_packages(self):
-        self.qualifying_log()
+        self.ship()
         self.plant_package()
         station_drill.write(os.path.join(self.station, "ccccccccc", "wstx-rust.exe"), b"running image")
         station_drill.write(os.path.join(self.station, "launcher.ps1"), station_drill.LAUNCHER)
@@ -445,7 +463,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-245-11
     def test_a_commit_git_cannot_show_runs_nothing(self):
-        self.qualifying_log()
+        self.ship()
         missing = "0" * 40
         rc, out = self.run_line(missing, "--dry-run")
         self.assertNotIn(rc, (0, 3, 6), out)
@@ -455,7 +473,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-245-12
     def test_a_package_of_another_commit_is_refused_unchanged(self):
-        self.qualifying_log()
+        self.ship()
         neighbours = self.plant_neighbours()
         self.plant_package(source_commit=self.parent)
         station_drill.write(os.path.join(self.out, "build.log"), "an earlier build\n")
@@ -474,7 +492,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-246-01
     def test_a_package_folder_holding_only_a_build_log_is_removed_and_built(self):
-        self.qualifying_log()
+        self.ship()
         neighbours = self.plant_neighbours()
         station_drill.write(os.path.join(self.out, "build.log"), "an earlier failed build\n")
         rc, out = self.run_command(self.commit, "--dry-run")
@@ -486,7 +504,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-246-02
     def test_a_partial_package_folder_without_a_manifest_is_removed_and_built(self):
-        self.qualifying_log()
+        self.ship()
         neighbours = self.plant_neighbours()
         for name, extra in (("build.log, package and deploy", False), ("with gates.json and the gate receipt", True)):
             with self.subTest(name):
@@ -504,7 +522,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-246-03
     def test_a_manifest_that_names_no_commit_is_removed_and_built(self):
-        self.qualifying_log()
+        self.ship()
         neighbours = self.plant_neighbours()
         rc, out = self.run_command(self.commit, "--dry-run")
         self.assertEqual(rc, 0, out)
@@ -523,7 +541,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-246-04
     def test_a_leftover_build_folder_is_removed_before_the_build(self):
-        self.qualifying_log()
+        self.ship()
         neighbours = self.plant_neighbours()
         station_drill.write(os.path.join(self.build_dir(), "src", "Cargo.toml"), "[workspace]\n")
         station_drill.write(os.path.join(self.build_dir(), "src.tar"), b"half an archive")
@@ -537,7 +555,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-246-05
     def test_a_leftover_build_folder_beside_the_commits_package_is_removed_and_the_package_reused(self):
-        self.qualifying_log()
+        self.ship()
         neighbours = self.plant_neighbours()
         self.plant_package()
         station_drill.write(os.path.join(self.build_dir(), "target", "release", "wstx-rust.exe"), b"built image")
@@ -552,7 +570,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-246-06
     def test_a_failed_build_prints_its_last_lines_and_leaves_nothing_behind(self):
-        self.qualifying_log()
+        self.ship()
         neighbours = self.plant_neighbours()
         failure = "release build failed (cargo exit 101)"
         for lines, expected in ((11, [f"cargo-{n:02d}" for n in range(2, 12)]), (3, ["cargo-01", "cargo-02", "cargo-03"])):
@@ -585,7 +603,7 @@ class DeployCommandTests(Sandbox):
                 self.git("commit", "-q", "-m", f"without {path}")
                 commit = self.git("rev-parse", "HEAD")
                 self.git("push", "-q", "-f", "origin", "HEAD:master")
-                self.qualifying_log(commit)
+                self.ship(commit)
                 ver = commit[:9]
                 rc, out = self.run_command(commit, "--dry-run")
                 self.assertEqual(rc, 1, out)
@@ -597,7 +615,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-246-08
     def test_a_leftover_that_cannot_be_removed_is_refused_before_any_build(self):
-        self.qualifying_log()
+        self.ship()
         neighbours = self.plant_neighbours()
         for name, folder, held in (("in the package folder", self.out, "build.log"),
                                    ("in the build folder", self.build_dir(), os.path.join("src", "held.txt"))):
@@ -618,7 +636,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-245-14
     def test_an_unreachable_origin_is_refused(self):
-        self.qualifying_log()
+        self.ship()
         os.rename(self.origin, self.origin + "-moved")
         rc, out = self.run_command(self.commit)
         self.assertEqual(rc, 1, out)
@@ -627,7 +645,7 @@ class DeployCommandTests(Sandbox):
 
     # Proves: TC-245-15
     def test_an_abbreviated_commit_is_resolved_to_its_full_id(self):
-        self.qualifying_log()
+        self.ship()
         self.plant_package()
         rc, out = self.run_command(self.commit[:7], "--dry-run")
         self.assertEqual(rc, 0, out)
@@ -635,17 +653,9 @@ class DeployCommandTests(Sandbox):
         self.assert_args(self.stub_record(), dry_run=True)
 
 
-class HarnessChainTests(Sandbox):
-    """A commit whose push changed harness paths only rests on its newest green-gated ancestor.
-    G is a green push on top of the base commit, Hn are harness pushes on top of G."""
-
-    def setUp(self):
-        super().setUp()
-        self.minute = 0
-
-    def next_name(self, commit, suffix=""):
-        self.minute += 1
-        return f"20261120T{self.minute // 60:02d}{self.minute % 60:02d}00Z-{commit[:12]}{suffix}.log"
+class ShippedAncestorTests(Sandbox):
+    """A commit the ShipBay did not ship rests on the shipped commit nearest below it, G, when
+    only harness paths of G changed since."""
 
     def commit_files(self, files, message, links=None):
         """A commit on HEAD with exactly these file changes and gitlinks {path: sha}; returns it."""
@@ -661,21 +671,19 @@ class HarnessChainTests(Sandbox):
     def push(self):
         self.git("push", "-q", "origin", "HEAD:master")
 
-    def green(self, files=None, links=None, logs=1):
-        """G: a commit on top of HEAD, pushed, with `logs` green push-gate logs; returns G."""
-        old = self.git("rev-parse", "HEAD")
-        g = self.commit_files(files or {"README.md": "green\n"}, "green", links)
+    def shipped(self, files=None, links=None, issue=7):
+        """G: a commit on top of HEAD, pushed, that the ShipBay shipped; returns G."""
+        before = self.git("rev-parse", "HEAD")
+        g = self.commit_files(files or {"README.md": "shipped\n"}, "shipped", links)
         self.push()
-        self.g_logs = [self.log(self.next_name(g), green_log(g[:9], old[:9])) for _ in range(logs)]
+        self.g_line = self.ship(g, issue=issue, before=before)
         return g
 
-    def harness(self, files, links=None, logs=1, text=harness_log, push=True):
-        """A commit on top of HEAD, pushed, with `logs` logs showing its push; returns it."""
-        old = self.git("rev-parse", "HEAD")
+    def harness(self, files, links=None, push=True):
+        """A commit on top of HEAD, pushed, that the ShipBay did not ship; returns it."""
         h = self.commit_files(files, "harness", links)
         if push:
             self.push()
-        self.h_logs = [self.log(self.next_name(h), text(old[:9], h[:9])) for _ in range(logs)]
         return h
 
     def run_for(self, commit, *args):
@@ -686,120 +694,92 @@ class HarnessChainTests(Sandbox):
         with open(os.path.join(self.packages, commit[:9], "gates.json"), encoding="utf-8") as f:
             return json.load(f)
 
-    def read(self, path):
-        with open(path, "rb") as f:
-            return f.read()
-
     def assert_refused(self, rc, out, reason, commit):
         self.assertEqual(rc, 1, out)
         self.assertIn(reason, out)
-        self.assert_nothing_ran(out, commit[:9])
-        self.assertFalse(os.path.exists(self.build_dir(commit[:9])), out)
-        self.assertNotIn("Traceback", out)
+        self.assert_untouched(out, commit[:9])
 
-    def assert_rests_on(self, rc, out, commit, g, tips):
+    def assert_rests_on(self, rc, out, commit, g, issue=7):
         self.assertEqual(rc, 0, out)
-        lines = out.splitlines()
-        logs = [line[len("push-gate log: "):] for line in lines if line.startswith("push-gate log: ")]
-        self.assertEqual(len(logs), 1, out)
-        self.assertTrue(same_path(logs[0], os.path.join(self.logs, self.g_logs[0])), logs)
-        rests = f"rests on {g[:9]}: harness-only pushes " + " ".join(t[:9] for t in tips)
-        self.assertIn(rests, lines, out)
-        self.assertEqual(lines.index(rests), lines.index("push-gate log: " + logs[0]) + 1, out)
+        self.assertIn(f"rests on {g[:9]}, shipped by the ShipBay (#{issue}): harness paths only since", out.splitlines())
+        self.assertNotIn("shipped by the ShipBay: ", out)
         gates = self.gates(commit)
         self.assertEqual(gates["source_commit"], commit)
         self.assertEqual(gates["gated_commit"], g)
-        self.assertEqual(self.read(gates["gate_receipt"]["path"]), self.read(os.path.join(self.logs, self.g_logs[0])))
+        self.assertNotIn("harness_push_logs", gates)
+        self.assertEqual(self.receipt(commit), self.g_line + "\n")
         return gates
 
     def gitmodules(self, *paths):
         return "".join(GITMODULE.format(name=f"m{n}", path=p) for n, p in enumerate(paths))
 
     # Proves: TC-334-01
-    def test_a_harness_push_on_a_green_push_deploys_on_it(self):
-        g = self.green()
+    def test_a_harness_commit_on_a_shipped_commit_deploys_on_it(self):
+        g = self.shipped()
         h1 = self.harness({"harness/project/x.md": "x\n"})
-        h1_log = os.path.join(self.logs, self.h_logs[0])
         rc, out = self.run_for(h1)
-        gates = self.assert_rests_on(rc, out, h1, g, [h1])
+        self.assert_rests_on(rc, out, h1, g)
         self.assertIsNotNone(self.stub_record(), out)
-        entries = gates["harness_push_logs"]
-        self.assertEqual(len(entries), 1, entries)
-        self.assertTrue(same_path(entries[0]["path"], os.path.join(self.packages, h1[:9], "harness-push-1.log")))
-        self.assertEqual(self.read(entries[0]["path"]), self.read(h1_log))
-        self.assertEqual(entries[0]["sha256"], sha256(self.read(h1_log)))
         with open(self.manifest_path(h1[:9]), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["source_commit"], h1)
         with open(self.cargo_record + ".commit", encoding="utf-8") as f:
             self.assertEqual(f.read(), h1)
 
     # Proves: TC-334-02
-    def test_a_chain_of_harness_pushes_is_listed_newest_first(self):
-        g = self.green({"harness/project/config.yaml": "project: t\nharness_paths:\n  - AGENTS.md\n"})
-        h1 = self.harness({"harness/project/a.md": "a\n"})
-        h1_log = self.h_logs[0]
+    def test_several_harness_commits_rest_on_the_shipped_commit_below_them(self):
+        g = self.shipped({"harness/project/config.yaml": "project: t\nharness_paths:\n  - AGENTS.md\n"})
+        self.harness({"harness/project/a.md": "a\n"})
         h2 = self.harness({"AGENTS.md": "agents\n"})
-        h2_log = self.h_logs[0]
         rc, out = self.run_for(h2)
-        gates = self.assert_rests_on(rc, out, h2, g, [h2, h1])
-        entries = gates["harness_push_logs"]
-        self.assertEqual([os.path.basename(e["path"]) for e in entries], ["harness-push-1.log", "harness-push-2.log"])
-        self.assertEqual([self.read(e["path"]) for e in entries],
-                         [self.read(os.path.join(self.logs, n)) for n in (h2_log, h1_log)])
+        self.assert_rests_on(rc, out, h2, g)
 
     # Proves: TC-334-03
-    def test_a_green_pushed_commit_carries_no_chain(self):
-        self.qualifying_log()
+    def test_a_shipped_commit_carries_no_gated_commit(self):
+        self.ship()
         rc, out = self.run_for(self.commit)
         self.assert_built(rc, out)
-        gates = self.gates(self.commit)
-        self.assertNotIn("gated_commit", gates)
-        self.assertNotIn("harness_push_logs", gates)
+        self.assertNotIn("gated_commit", self.gates(self.commit))
         self.assertNotIn("rests on", out)
 
     # Proves: TC-334-04
-    def test_a_product_path_after_the_green_push_is_refused(self):
-        g = self.green()
+    def test_a_product_path_after_the_shipped_commit_is_refused(self):
+        g = self.shipped()
         h1 = self.harness({"harness/project/x.md": "x\n", "server/src/lib.rs": "// lib\n"})
         rc, out = self.run_for(h1)
         self.assert_refused(rc, out, f"refused: {h1[:9]} rests on {g[:9]}, but these paths are no harness paths: "
                             "server/src/lib.rs\n", h1)
-        self.assertFalse(os.path.exists(self.cargo_record), out)
 
     # Proves: TC-334-05
     def test_more_than_ten_product_paths_are_cut(self):
-        g = self.green()
+        g = self.shipped()
         paths = [f"server/src/f{n:02d}.rs" for n in range(1, 13)]
         h1 = self.harness({p: "// f\n" for p in paths})
         rc, out = self.run_for(h1)
         self.assert_refused(rc, out, f"refused: {h1[:9]} rests on {g[:9]}, but these paths are no harness paths: "
                             + ", ".join(paths[:10]) + " and 2 more\n", h1)
 
-    # Proves: TC-334-06
-    def test_a_red_push_in_the_chain_is_refused(self):
-        self.green()
-        h1 = self.harness({"harness/project/a.md": "a\n"}, text=lambda old, new: red_log() + push_line(old, new))
-        h1_log = self.h_logs[0]
-        h2 = self.harness({"harness/project/b.md": "b\n"})
-        rc, out = self.run_for(h2)
-        self.assert_refused(rc, out, f"refused: the push of {h1[:9]} shows neither a green gate nor a harness "
-                            f"change: {h1_log}", h2)
+    def test_an_older_shipped_commit_does_not_admit_a_product_change_above_it(self):
+        g = self.shipped()
+        p = self.harness({"server/src/lib.rs": "// not shipped\n"})
+        h1 = self.harness({"harness/project/a.md": "a\n"})
+        for commit in (p, h1):
+            with self.subTest(commit=commit):
+                rc, out = self.run_for(commit)
+                self.assert_refused(rc, out, f"refused: {commit[:9]} rests on {g[:9]}, but these paths are no harness "
+                                    "paths: server/src/lib.rs\n", commit)
 
-    # Proves: TC-334-07
-    def test_a_push_without_a_verdict_is_refused(self):
-        self.green()
-        h1 = self.harness({"harness/project/a.md": "a\n"}, text=push_line)
-        rc, out = self.run_for(h1)
-        self.assert_refused(rc, out, f"refused: the push of {h1[:9]} shows neither a green gate nor a harness "
-                            f"change: {self.h_logs[0]}", h1)
-
-    # Proves: TC-334-08
-    def test_a_missing_log_of_the_green_ancestor_is_refused(self):
-        g = self.green()
-        os.remove(os.path.join(self.logs, self.g_logs[0]))
+    def test_the_nearest_shipped_commit_is_the_one_used(self):
+        self.shipped(issue=7)
+        g2 = self.shipped({"server/src/lib.rs": "// shipped\n"}, issue=8)
         h1 = self.harness({"harness/project/a.md": "a\n"})
         rc, out = self.run_for(h1)
-        self.assert_refused(rc, out, f"refused: no push-gate log shows the push of {g[:9]} to master", h1)
+        self.assert_rests_on(rc, out, h1, g2, issue=8)
+
+    def test_harness_commits_without_a_shipped_commit_below_are_refused(self):
+        h1 = self.harness({"harness/project/a.md": "a\n"})
+        rc, out = self.run_for(h1)
+        self.assert_refused(rc, out, f"refused: the FactoryRecord shows no commit of the ShipBay at or below {h1[:9]}\n",
+                            h1)
 
     # Proves: TC-334-09
     def test_harness_paths_are_classified_as_the_gate_classifies_them(self):
@@ -831,79 +811,44 @@ class HarnessChainTests(Sandbox):
                     self.assertEqual(make_package.is_harness_path(path, prefixes), oracle)
 
     # Proves: TC-334-10
-    def test_a_path_declared_after_the_green_push_is_no_harness_path(self):
-        g = self.green({"harness/project/config.yaml": "project: t\nharness_paths:\n  - AGENTS.md\n"})
+    def test_a_path_declared_after_the_shipped_commit_is_no_harness_path(self):
+        g = self.shipped({"harness/project/config.yaml": "project: t\nharness_paths:\n  - AGENTS.md\n"})
         h1 = self.harness({"harness/project/config.yaml": "project: t\nharness_paths:\n  - AGENTS.md\n  - server/\n",
                            "server/src/lib.rs": "// lib\n"})
         rc, out = self.run_for(h1)
         self.assert_refused(rc, out, f"refused: {h1[:9]} rests on {g[:9]}, but these paths are no harness paths: "
                             "server/src/lib.rs\n", h1)
 
-    # Proves: TC-334-11
-    def test_a_chain_without_a_green_push_is_refused(self):
-        x = self.commit
-        h1 = self.harness({"harness/project/a.md": "a\n"})
-        rc, out = self.run_for(h1)
-        self.assert_refused(rc, out, f"refused: no push-gate log shows the push of {x[:9]} to master", h1)
-
-    # Proves: TC-334-12
-    def test_two_logs_of_a_harness_push_in_the_chain_are_refused(self):
-        self.green()
-        h1 = self.harness({"harness/project/a.md": "a\n"}, logs=2)
-        a, b = self.h_logs
-        h2 = self.harness({"harness/project/b.md": "b\n"})
-        rc, out = self.run_for(h2)
-        self.assert_refused(rc, out, f"refused: 2 push-gate logs show the push of {h1[:9]}: {a}, {b}", h2)
-
-    # Proves: TC-334-13
-    def test_two_logs_of_the_green_push_are_refused(self):
-        g = self.green(logs=2)
-        a, b = self.g_logs
-        h1 = self.harness({"harness/project/a.md": "a\n"})
-        rc, out = self.run_for(h1)
-        self.assert_refused(rc, out, f"refused: 2 push-gate logs show the push of {g[:9]}: {a}, {b}", h1)
-
     # Proves: TC-334-14
-    def test_a_green_push_that_is_no_ancestor_is_refused(self):
+    def test_a_shipped_commit_that_is_no_ancestor_admits_nothing(self):
         self.git("checkout", "-q", "-b", "side")
         side = self.commit_files({"side.txt": "side\n"}, "side")
-        self.log(self.next_name(side), green_log(side[:9], self.ver))
+        self.ship(side)
         self.git("checkout", "-q", "master")
-        h1 = self.commit_files({"harness/project/a.md": "a\n"}, "harness")
-        self.push()
-        self.log(self.next_name(h1), harness_log(side[:9], h1[:9]))
+        h1 = self.harness({"harness/project/a.md": "a\n"})
         rc, out = self.run_for(h1)
-        self.assert_refused(rc, out, f"refused: {side[:9]} is not an ancestor of {h1[:9]}", h1)
+        self.assert_refused(rc, out, f"refused: the FactoryRecord shows no commit of the ShipBay at or below {h1[:9]}",
+                            h1)
 
     # Proves: TC-334-15
-    def test_a_chain_not_on_github_master_is_refused(self):
-        self.green()
+    def test_a_commit_not_on_github_master_is_refused_before_the_record_is_read(self):
+        self.shipped()
         h1 = self.harness({"harness/project/a.md": "a\n"}, push=False)
+        os.remove(os.path.join(self.tools, "record.py"))
         rc, out = self.run_for(h1)
         self.assert_refused(rc, out, f"refused: {h1[:9]} is not on GitHub master", h1)
-        self.assertNotIn("push-gate log", out)
+        self.assertNotIn("FactoryRecord", out)
 
-    # Proves: TC-334-16
-    def test_a_commit_inside_a_harness_push_is_refused(self):
-        g = self.green()
+    def test_a_commit_between_harness_commits_rests_on_the_shipped_commit(self):
+        g = self.shipped()
         inner = self.commit_files({"harness/project/a.md": "a\n"}, "inner")
-        h1 = self.commit_files({"harness/project/b.md": "b\n"}, "tip")
-        self.push()
-        self.log(self.next_name(h1), harness_log(g[:9], h1[:9]))
+        self.harness({"harness/project/b.md": "b\n"})
         rc, out = self.run_for(inner)
-        self.assert_refused(rc, out, f"refused: no push-gate log shows the push of {inner[:9]} to master", inner)
-
-    # Proves: TC-334-17
-    def test_a_red_log_without_a_push_line_is_ignored(self):
-        g = self.green()
-        h1 = self.harness({"harness/project/a.md": "a\n"})
-        self.log(self.next_name(h1, "-rerun"), red_log())
-        rc, out = self.run_for(h1)
-        self.assert_rests_on(rc, out, h1, g, [h1])
+        self.assert_rests_on(rc, out, inner, g)
 
     # Proves: TC-334-18
-    def test_a_package_built_on_a_green_ancestor_is_reused(self):
-        self.green()
+    def test_a_package_built_on_a_shipped_ancestor_is_reused(self):
+        self.shipped()
         h1 = self.harness({"harness/project/a.md": "a\n"})
         rc, out = self.run_for(h1)
         self.assertEqual(rc, 0, out)
@@ -914,30 +859,16 @@ class HarnessChainTests(Sandbox):
         self.assertIn(f"package {h1[:9]}: reused", out)
         self.assertIsNotNone(self.stub_record(), out)
 
-    # Proves: TC-334-23
-    def test_a_walk_that_returns_to_a_commit_it_passed_is_refused(self):
-        h1 = self.commit_files({"harness/project/a.md": "a\n"}, "harness 1")
-        h2 = self.commit_files({"harness/project/b.md": "b\n"}, "harness 2")
-        self.push()
-        self.log(self.next_name(h1), harness_log(h2[:9], h1[:9]))
-        self.log(self.next_name(h2), harness_log(h1[:9], h2[:9]))
-        try:
-            rc, out = self.run_command(h1, "--dry-run", timeout=60)
-        except subprocess.TimeoutExpired:
-            self.fail("the walk did not end within 60 s")
-        out = out.replace("\r\n", "\n")
-        self.assert_refused(rc, out, f"refused: no push-gate log shows the push of {h1[:9]} to master\n", h1)
-
     # Proves: TC-334-20
     def test_a_bump_of_the_one_named_submodule_is_a_harness_path(self):
-        g = self.green({".gitmodules": self.gitmodules("harness/general")}, {"harness/general": LINK_A})
+        g = self.shipped({".gitmodules": self.gitmodules("harness/general")}, {"harness/general": LINK_A})
         h1 = self.harness({}, {"harness/general": LINK_B})
         rc, out = self.run_for(h1)
-        self.assert_rests_on(rc, out, h1, g, [h1])
+        self.assert_rests_on(rc, out, h1, g)
 
     # Proves: TC-334-21
     def test_a_gitlink_that_gitmodules_does_not_name_is_no_harness_path(self):
-        g = self.green({".gitmodules": self.gitmodules("other/mod")}, {"harness/general": LINK_A})
+        g = self.shipped({".gitmodules": self.gitmodules("other/mod")}, {"harness/general": LINK_A})
         h1 = self.harness({}, {"harness/general": LINK_B})
         rc, out = self.run_for(h1)
         self.assert_refused(rc, out, f"refused: {h1[:9]} rests on {g[:9]}, but these paths are no harness paths: "
@@ -945,8 +876,8 @@ class HarnessChainTests(Sandbox):
 
     # Proves: TC-334-22
     def test_two_named_submodules_name_no_harness_checkout(self):
-        g = self.green({".gitmodules": self.gitmodules("harness/general", "vendor/lib")},
-                       {"harness/general": LINK_A, "vendor/lib": LINK_C})
+        g = self.shipped({".gitmodules": self.gitmodules("harness/general", "vendor/lib")},
+                         {"harness/general": LINK_A, "vendor/lib": LINK_C})
         h1 = self.harness({}, {"harness/general": LINK_B})
         rc, out = self.run_for(h1)
         self.assert_refused(rc, out, f"refused: {h1[:9]} rests on {g[:9]}, but these paths are no harness paths: "

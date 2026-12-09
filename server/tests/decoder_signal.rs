@@ -146,7 +146,7 @@ fn wav(path: &Path) -> Vec<f32> {
     assert!(format);
     result.unwrap()
 }
-// Proves: TC-004-001, TC-004-002
+// Proves: TC-004-001
 #[test]
 fn independent_waveforms_decode() {
     let root = prepared("frozen");
@@ -215,7 +215,7 @@ fn independent_waveforms_decode() {
         );
     }
 }
-// Proves: TC-004-001, TC-004-002, TC-004-003
+// Proves: TC-004-001, TC-004-003
 #[test]
 fn quality_corpus() {
     let root = prepared("quality");
@@ -637,7 +637,7 @@ fn crc_valid_unsupported_and_invalid_payloads_are_retained() {
     fs::remove_dir_all(resolved).unwrap();
 }
 
-// Proves: TC-004-001, TC-004-002, TC-004-003
+// Proves: TC-004-001, TC-004-003
 #[test]
 fn phase_drift_dynamic_range_and_residual_regressions() {
     let fixtures: Value = serde_json::from_str(include_str!(
@@ -735,7 +735,7 @@ fn phase_drift_dynamic_range_and_residual_regressions() {
     assert_eq!(checked, 14);
 }
 
-// Proves: TC-004-001, TC-004-002
+// Proves: TC-004-001
 #[test]
 fn official_modern_recording_baselines() {
     let cases: Value = serde_json::from_str(include_str!(
@@ -850,7 +850,7 @@ fn official_modern_recording_baselines() {
 // On the recorded corpus the station finds at least
 // the pinned number of the complete-frame decodes of WSJT-X jt9 -8/-5 -d 3; jt9's output is a
 // lower bound, not exhaustive truth (CL-007-03).
-// Proves: TC-004-001, TC-004-002
+// Proves: TC-004-001
 #[test]
 fn recorded_corpus_reaches_jt9_deep_decodes() {
     const MINIMUM: usize = 401;
@@ -1838,7 +1838,7 @@ fn resource_official_comparison(records: &[Decode], oracle: &Value, context: &st
 }
 
 // Explicit diagnostic selection is required; no total busy-window SLA is added.
-// Proves: TC-004-002, TC-004-003
+// Proves: TC-004-001, TC-004-003
 // Timing: compute
 #[test]
 #[ignore = "explicit resource diagnostic: genuine30s public async windows; selected root CPU budget, no new total deadline"]
@@ -2119,7 +2119,7 @@ fn busy_prompt_window() -> Vec<f32> {
 // A busy recorded period presented as the
 // UTC-aligned FT8 prompt window (15 s of audio completing at period start + 13.8 s)
 // publishes every decode within the 1.0 s modem share of the 1.2 s budget to +15.0 s.
-// Proves: TC-004-002
+// Proves: TC-004-001
 // Timing: compute
 #[test]
 fn live_busy_period_publishes_every_decode_promptly() {

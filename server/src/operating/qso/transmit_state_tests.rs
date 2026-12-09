@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 // The transmit state, its start actions and its stops, at the contact engine
 // against the actual transmit owner core on a virtual UTC clock (the bench of contact_tests).
-// The oracles are the tables of CL-111-02 and CL-111-03 and the clauses CL-111-05 to -08
+// The oracles are the tables of CL-111-02 and CL-111-03 and the clauses CL-111-02 to -08
 // and -10, written below as expected values; none is engine output.
 use super::*;
 use wstx_rust::transmit::service::{ArmCause, TransmitRefusal};
@@ -161,7 +161,7 @@ fn qso_refused() -> Station {
 }
 /// The current QSO is a contact that never pauses for a busy partner (an MCP policy run's
 /// contact, CL-097-06): his message to another call on my Tx frequency stops it. A manual
-/// contact pauses and moves Tx clear instead (WstxOperatingChain::BusyPartner, TC-097-017).
+/// contact pauses and moves Tx clear instead (WstxOperatingChain::BusyPartner, TC-097-011).
 fn not_pausing(s: &mut Station) {
     s.engine.automated = Some(Automated {
         contact_id: id(s),
@@ -216,7 +216,7 @@ fn tc_111_001_a_partner_works_another_station_stops_and_keeps_the_qso() {
 
 // After each stop that keeps the QSO state nothing is sent in
 // three own periods; Reply on the partner's row then transmits again, the same contact.
-// Proves: TC-010-011, TC-111-002
+// Proves: TC-007-004, TC-111-002
 #[test]
 fn tc_111_001_d_a_kept_qso_is_silent_until_reply_on_the_partners_row_continues_it() {
     let stops: [(&str, Build, DisarmCause); 5] = [
@@ -321,7 +321,7 @@ fn tc_111_002_what_is_not_a_start_never_transmits() {
     assert!(s.sent.is_empty() && s.fake.0.keys.lock().unwrap().is_empty());
 }
 
-// ---------------------------------------------------------------- TC-111-003
+// ---------------------------------------------------------------- TC-111-002
 /// One state of the outcome table, built anew for each cell.
 struct Before {
     name: &'static str,
@@ -387,7 +387,7 @@ fn refused(s: &mut Station, command: Command, code: &'static str, label: &str) {
     }
 }
 
-// Proves: TC-111-019
+// Proves: TC-111-002
 #[test]
 fn tc_111_003_reply_in_each_state() {
     for state in &STATES {
@@ -415,7 +415,7 @@ fn tc_111_003_reply_in_each_state() {
     }
 }
 
-// Proves: TC-111-019
+// Proves: TC-111-002
 #[test]
 fn tc_111_003_call_cq_in_each_state() {
     for state in &STATES {
@@ -442,7 +442,7 @@ fn tc_111_003_call_cq_in_each_state() {
     }
 }
 
-// Proves: TC-111-019
+// Proves: TC-111-002
 #[test]
 fn tc_111_003_call_dx_in_each_state() {
     for state in &STATES {
@@ -481,7 +481,7 @@ fn tc_111_003_call_dx_in_each_state() {
     }
 }
 
-// Proves: TC-111-019
+// Proves: TC-111-002
 #[test]
 fn tc_111_003_send_next_in_each_state() {
     for state in &STATES {
@@ -513,7 +513,7 @@ fn tc_111_003_send_next_in_each_state() {
     }
 }
 
-// Proves: TC-111-012
+// Proves: TC-008-001
 #[test]
 fn tc_111_003_reset_repetitions_in_each_state() {
     for state in &STATES {
@@ -546,7 +546,7 @@ fn own_cq_radio_lost() -> Station {
 // call_cq on an own CQ kept off: with the radio back the same CQ
 // goes on (cause operator) and is sent in the next own period; with the radio still away it is
 // refused with the reason and nothing changes.
-// Proves: TC-111-003
+// Proves: TC-111-002
 #[test]
 fn tc_111_003_call_cq_on_an_own_cq_kept_off() {
     let mut s = own_cq_radio_lost();
@@ -619,7 +619,7 @@ fn tc_111_003_a_stale_safety_revision_prepares_nothing_and_a_hound_calls_no_cq()
 // a completed and a cancelled QSO and with no contact are no_contact and nothing is sent in
 // three own periods; reply and call_dx after a completed QSO call their own partner; only
 // call_cq calls CQ.
-// Proves: TC-111-020
+// Proves: TC-111-002
 #[test]
 fn tc_111_006_a_start_never_becomes_a_cq() {
     let ended: [(&str, Build); 3] = [
@@ -853,7 +853,7 @@ fn tc_111_010_g_tune_from_an_automatic_principal_needs_an_operator() {
     automatic_tune_refused(&mut s, "after the repetition limit");
 }
 
-// ---------------------------------------------------------------- TC-111-011
+// ---------------------------------------------------------------- TC-111-002
 /// The transmit owner refuses to arm: a PTT release failed and left the switch indeterminate.
 fn release_failed(s: &mut Station) {
     s.fake.0.release_fails.store(true, Ordering::SeqCst);
@@ -869,7 +869,7 @@ fn owner_fault(s: &mut Station) {
 
 // The transmit owner refuses to arm: call_cq, send_next and
 // reset_repetitions are refused with the reason and change nothing.
-// Proves: TC-111-011
+// Proves: TC-111-002
 #[test]
 fn tc_111_011_a_start_the_transmit_owner_cannot_arm_is_refused() {
     type Refuse = fn(&mut Station);
@@ -923,7 +923,7 @@ fn on_under_tune() -> Station {
 // Reset while the state is on: while transmission is
 // not possible reset_repetitions is refused with the reason and the count stays: Tune on is
 // busy, a PTT switch left indeterminate is transmit_unavailable.
-// Proves: TC-111-011
+// Proves: TC-111-002
 #[test]
 fn tc_111_011_reset_while_on_but_unable_to_transmit_is_refused() {
     let mut tune = on_under_tune();
@@ -954,7 +954,7 @@ fn tc_111_011_reset_while_on_but_unable_to_transmit_is_refused() {
 }
 // A start that cannot transmit, at the engine and in the transmit view; the operating view
 // shows the reason in the browser slice.
-// Proves: TC-111-011
+// Proves: TC-111-002
 #[test]
 fn tc_111_011_a_start_that_cannot_transmit_prepares_and_stays_off() {
     type Set = fn(&mut Station, bool);
@@ -1034,7 +1034,7 @@ fn tc_111_011_a_start_that_cannot_transmit_prepares_and_stays_off() {
     }
 }
 
-// ---------------------------------------------------------------- TC-111-012
+// ---------------------------------------------------------------- TC-008-001
 /// The transmissions of `text` so far.
 fn count_of(s: &Station, text: &str) -> usize {
     s.sent.iter().filter(|(_, t)| t == text).count()
@@ -1042,7 +1042,7 @@ fn count_of(s: &Station, text: &str) -> usize {
 
 // Limit 2. Reset while the state is on starts the count
 // anew; after the limit's stop it starts the count anew and sends the message due next.
-// Proves: TC-111-012
+// Proves: TC-008-001
 // Timing: timer
 #[test]
 fn tc_111_012_reset_starts_the_count_anew_and_continues_after_the_limit() {
@@ -1082,7 +1082,7 @@ fn tc_111_012_reset_starts_the_count_anew_and_continues_after_the_limit() {
 }
 
 // Where Reset is refused.
-// Proves: TC-111-012
+// Proves: TC-008-001
 #[test]
 fn tc_111_012_where_reset_is_refused() {
     // (c) a kept QSO after Halt, after the radio was lost and after a refused transmission.
@@ -1188,7 +1188,7 @@ fn to_the_limit(s: &mut Station) {
 
 // In one station step any stop wins over
 // any start.
-// Proves: TC-111-018
+// Proves: TC-111-002
 #[test]
 fn tc_111_013_a_stop_wins_over_a_start_in_one_step() {
     // Halt and reply.
@@ -1233,7 +1233,6 @@ fn tc_111_013_a_stop_wins_over_a_start_in_one_step() {
 
 // With two stops in one step the shown cause is the first of the
 // order of CL-111-03, whichever stop arrived first.
-// Proves: TC-111-013
 #[test]
 fn tc_111_013_of_two_stops_in_one_step_the_first_of_the_order_is_shown() {
     // Halt and radio lost: halt (in both orders of arrival).

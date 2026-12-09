@@ -18,7 +18,7 @@ fn other_at(hz: f64) -> (&'static str, f64, Option<f64>) {
 const HA7NB: (&str, f64, Option<f64>) = ("CQ HA7NB JN97", 1001.0, Some(-12.0));
 const M7HNI: (&str, f64, Option<f64>) = ("G4AAA M7HNI -10", 2340.0, Some(-8.0));
 
-/// TC-089-002 (the 12:24:29 reproduction): a station on 20 m FT8, Hold Tx
+/// TC-039-010 (the 12:24:29 reproduction): a station on 20 m FT8, Hold Tx
 /// off, Tx 2340; my odd periods P - 120 .. P - 30 s and P = e + 15 s received flat 30 (one row
 /// each); a station decoded at 2290 only in P - 120 s; `start` starts the run (a strategy run or a
 /// pounce on HA7NB); then the clock at P + 14.1 s and P's complete publication: HA7NB's CQ at
@@ -50,7 +50,7 @@ async fn newest_p(start: impl AsyncFnOnce(&Mcp)) -> (Mcp, crate::automation::Cli
 // slots 2290 and 2390 are both 50 Hz away: the lower, 2290; Rx = Tx = 2290, tx_slot {2290, 0,
 // unknown}, not 2340. The station decoded at 2290 only in P - 120 s (the 5th older odd period once
 // P counts) closes nothing, else 2390. A pounce on HA7NB chooses the same.
-// Proves: TC-089-002
+// Proves: TC-039-010
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_089_002_a_selection_on_the_newest_publication_counts_its_stations() {
     let expected = (
@@ -75,7 +75,7 @@ async fn tc_089_002_a_selection_on_the_newest_publication_counts_its_stations() 
 // period, its row flat 30, published complete at e + 44.1 s (in progress). The slot check counts it:
 // 1460..1540 closed, Tx alone to the nearest free slot clear of the station and of Rx (1800): 1450
 // and 1550 both 50 Hz away, the lower 1450; Rx stays 1800.
-// Proves: TC-089-002
+// Proves: TC-039-010
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_089_002_a_held_slot_check_counts_the_newest_period() {
     let rows = |f: &Mcp, e: i64| {
@@ -103,7 +103,7 @@ async fn tc_089_002_a_held_slot_check_counts_the_newest_period() {
 // e + 16 s: a build counting e - 15 and e - 45 s (2), [[300, 2700]]. P's complete publication at
 // P + 14.1 s with a station decoded at 1200 Hz in P: one build at once, at_utc_ms P + 14.1 s, P
 // counted (3), 1160..1240 closed: [[300, 1200], [1250, 2700]].
-// Proves: TC-089-001
+// Proves: TC-066-002
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_089_003_the_marks_count_the_publication_of_the_period_in_progress_in_a_qso() {
@@ -151,7 +151,7 @@ async fn tc_089_003_the_marks_count_the_publication_of_the_period_in_progress_in
 // rx_parity odd, P counted (3), [[300, 1200], [1250, 2700]]. At the next period start e + 30 s the
 // parity flips: even, e - 30 and e - 60 s (2), the odd decode closes nothing:
 // [[300, 2700]].
-// Proves: TC-089-001
+// Proves: TC-066-002
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_089_003_listening_counts_the_period_in_progress_once_completely_published() {
@@ -192,7 +192,7 @@ async fn tc_089_003_listening_counts_the_period_in_progress_once_completely_publ
     );
 }
 
-/// TC-089-004 (a contest strategy calls CQ only after two empty fresh
+/// TC-039-045 (a contest strategy calls CQ only after two empty fresh
 /// publications, CqWhenNoTarget): the WW Digi contest strategy on 20 m (the period in force,
 /// W1DUP a dupe), Hold Tx `hold`, Tx 1500, my Rx parity even; my even periods e - 90 .. e - 30 s
 /// and P = e flat 30, one row each; `before` runs before Auto on (it sets the clock); Auto on, then
@@ -258,7 +258,7 @@ async fn calls_from(f: &Mcp, hz: u64, name: &str) {
 // 1460..1540 closed, the nearest free 1450 (the lower of 1450 and 1550), enable_tx. (e) P published
 // before Auto on (not fresh) and Auto on at P + 20 s: waiting after the fresh empty e + 15 s, the
 // CQ from 1450 after the fresh empty e + 30 s.
-// Proves: TC-089-004
+// Proves: TC-039-045
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_089_004_a_contest_strategy_cq_counts_the_newest_rx_period() {
     let t = run_cq(false, |f, e| ended(f, e + 5_000)).await;
@@ -303,7 +303,7 @@ async fn tc_089_004_a_contest_strategy_cq_counts_the_newest_rx_period() {
 // armed. (d) Auto off, and separately Halt, at P + 20 s between the two publications:
 // stopped, and at the second no decision and no enable_tx. (f) Auto on again at P + 20 s: still
 // waiting, and on the second empty publication one decision, 1450 as (a).
-// Proves: TC-089-004
+// Proves: TC-039-045
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_089_004_hold_tx_stop_and_a_second_auto_on() {
     let t = run_cq(true, |f, e| ended(f, e + 5_000)).await;
@@ -377,7 +377,7 @@ async fn tc_089_004_hold_tx_stop_and_a_second_auto_on() {
 // to another call: the first empty publication after Esc); the odd e + 15 s published empty at
 // e + 29.1 s, the second: the CQ's slot with P counted, 1760..1840 closed (also by K1ABC in
 // e - 30 s), the nearest free 1750 (the lower of 1750 and 1850).
-// Proves: TC-089-004
+// Proves: TC-039-045
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_089_004_after_esc_on_a_manual_contact_the_cq_waits() {
     let t = run_cq(false, |f, e| {
@@ -432,7 +432,7 @@ async fn tc_089_004_after_esc_on_a_manual_contact_the_cq_waits() {
 // e + 30 s, flat, at e + 44.1 s); at the second (the odd e + 45 s at e + 59.1 s) it decides with
 // what is due (flat rows; K1ABC at 1800 in e - 30 s closes at most 1760..1840): the current Tx 1500
 // is free and kept, Rx = Tx = 1500, tx_slot {1500, 0}.
-// Proves: TC-089-004
+// Proves: TC-039-045
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_089_004_after_a_completed_manual_contact_the_cq_waits() {
     const RR73: (&str, f64, Option<f64>) = ("HB9BLA K1ABC RR73", 1800.0, Some(-5.0));

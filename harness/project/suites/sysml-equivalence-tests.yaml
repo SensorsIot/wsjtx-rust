@@ -2,7 +2,6 @@
 # sysml-tools so that only the tool, the validator and their test file select them; about
 # 9 minutes (some 30 Pilot exports, 2 at a time).
 - suite: sysml-equivalence-tests
-  cost: 2
   run: "python -m unittest discover -s tools/sysml/tests -p \"test_e*.py\" -q"
   filter: >-
     python harness/project/tools/filter_run.py sysml-equivalence-tests {filter}

@@ -1,5 +1,4 @@
 - suite: protocol-thin
-  cost: 2
   run: cargo build --workspace --locked && node --test --test-concurrency=1 --test-name-pattern="^TC-021-007|^a deferred client download that holds station messages" tests/communication.test.cjs
   filter: >-
     python harness/project/tools/filter_run.py protocol-thin {filter}

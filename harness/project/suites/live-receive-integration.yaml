@@ -1,5 +1,4 @@
 - suite: live-receive-integration
-  cost: 2
   run: cargo test --release --locked --test audio_receive live_native_provider_decodes_independent_ft8_callsign -- --exact
   # No filter form: the run is exactly one test, so the whole suite is that test.
   paths:

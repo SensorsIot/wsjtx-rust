@@ -1,23 +1,16 @@
-"""TR-01: canonical SysML is the one functional authority; an active FSD is refused.
-
-Isolated fixtures in a temporary folder; every message is written by hand from the rule.
-"""
+"""TR-01: the model is the one functional authority; a model file names no FSD and links no
+missing document. Isolated fixtures in a temporary folder; every message is written by hand
+from the rule."""
 import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
 
-spec = importlib.util.spec_from_file_location("canonical_authority_tool", Path(__file__).resolve().parents[2] / "sysml.py")
+spec = importlib.util.spec_from_file_location("authority_tool", Path(__file__).resolve().parents[2] / "sysml.py")
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
-MARKER = "// Canonical authority: SysML\n"
-REQUIREMENTS = MARKER + "package WstxRequirements {\n    requirement 'FR-006' {\n        doc /* Time */\n    }\n}\n"
-FILES = {
-    "Requirements.sysml": REQUIREMENTS,
-    "Shack.sysml": "package WstxShack {\n}\n",
-    "Context.sysml": "package WstxContext {\n}\n",
-}
+REQUIREMENTS = "package WstxRequirements {\n}\n"
 
 
 class AuthorityTests(unittest.TestCase):
@@ -26,46 +19,49 @@ class AuthorityTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.models = self.root / "docs/sysml"
-        self.models.mkdir(parents=True)
-        for name in tool.SOURCE_BINDING_ROOTS:
-            (self.root / name).mkdir()
-        for key, text in FILES.items():
-            (self.models / key).write_text(text, encoding="utf-8")
         self.fsd = self.root / "docs/WSTX Rust FSD.md"
 
-    def test_marker_and_no_fsd_make_sysml_the_authority(self):
-        """TV-035 (TR-01): the marker on the first line of Requirements.sysml and no FSD make SysML the authority."""
+    def write(self, key: str, text: str) -> None:
+        path = self.models / key
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def test_model_files_and_no_fsd_make_sysml_the_authority(self):
+        """TV-035 (TR-01): a model file below `docs/sysml` and no FSD make the model the authority."""
+        self.write("needs/Requirements.sysml", REQUIREMENTS)
         self.assertEqual(tool.authority(self.models, self.fsd), "sysml")
-        self.assertEqual(set(tool.canonical_catalog(self.models, self.root)), {"FR-006"})
 
     def test_each_fault_of_the_authority_is_refused(self):
-        """TV-036 (TR-01): no marker, two markers, and an FSD with or without the marker are each refused."""
-        faults = {
-            "no marker": (REQUIREMENTS.replace(MARKER, ""), False,
-                          "No declared functional authority: canonical SysML marker required"),
-            "two markers": (REQUIREMENTS + MARKER, False, "Invalid or duplicate canonical-authority declaration"),
-            "FSD with the marker": (REQUIREMENTS, True, "Two functional authorities: canonical SysML and active FSD"),
-            "FSD without the marker": (REQUIREMENTS.replace(MARKER, ""), True,
-                                       "Retired Markdown FSD is not a functional authority: archive it and "
-                                       "declare canonical SysML"),
-        }
-        for label, (text, fsd, message) in faults.items():
-            with self.subTest(label):
-                (self.models / "Requirements.sysml").write_text(text, encoding="utf-8")
-                if fsd:
-                    self.fsd.write_text("# WSTX Rust FSD\n", encoding="utf-8")
-                with self.assertRaises(ValueError) as refused:
-                    tool.authority(self.models, self.fsd)
-                self.assertEqual(str(refused.exception), message)
-                self.fsd.unlink(missing_ok=True)
+        """TV-036 (TR-01): no model folder, a folder without model file, and an FSD beside the
+        model are each refused with their message."""
+        with self.assertRaisesRegex(ValueError, "^No functional authority: no model file below "):
+            tool.authority(self.models, self.fsd)
+        self.write("modes/Protocol.md", "# Protocol\n")
+        with self.assertRaisesRegex(ValueError, "^No functional authority: no model file below "):
+            tool.authority(self.models, self.fsd)
+        self.write("needs/Requirements.sysml", REQUIREMENTS)
+        self.fsd.write_text("# FSD\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "^Two functional authorities: the SysML model and an active FSD$"):
+            tool.authority(self.models, self.fsd)
 
     def test_model_file_naming_the_fsd_is_refused(self):
         """TV-037 (TR-01): a model file that names the FSD as a source is refused with its key."""
-        (self.models / "Shack.sysml").write_text(
-            "package WstxShack {\n    doc /* See WSTX Rust FSD chapter 4. */\n}\n", encoding="utf-8")
-        with self.assertRaises(ValueError) as refused:
+        for text in ("doc /* See WSTX Rust FSD. */", "doc /* Canonical FSD wins. */", "doc /* FSD chapter 4 */"):
+            with self.subTest(text=text):
+                self.write("clock/Clock.sysml", "package WstxClockPart {\n    " + text + "\n}\n")
+                with self.assertRaisesRegex(ValueError, "^Canonical model retains a retired FSD dependency: clock/Clock.sysml$"):
+                    tool.canonical_catalog(self.models, self.root)
+
+    def test_dangling_documentation_link_is_refused(self):
+        """TV-254 (TR-01): a Markdown link of a model file to a missing file is refused; one to an
+        existing file or a web page stands."""
+        self.write("modes/Protocol.md", "# Protocol\n")
+        self.write("modes/Modes.sysml", "package WstxModes {\n    doc /* [protocol](Protocol.md) "
+                                        "[web](https://example.org/a) */\n}\n")
+        self.assertEqual(tool.canonical_catalog(self.models, self.root), {})
+        self.write("modes/Modes.sysml", "package WstxModes {\n    doc /* [protocol](Missing.md) */\n}\n")
+        with self.assertRaisesRegex(ValueError, "^Dangling model documentation link: modes/Modes.sysml: Missing.md$"):
             tool.canonical_catalog(self.models, self.root)
-        self.assertEqual(str(refused.exception), "Canonical model retains a retired FSD dependency: Shack.sysml")
 
 
 if __name__ == "__main__":

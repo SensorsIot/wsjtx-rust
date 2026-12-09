@@ -2,12 +2,12 @@
 # Deployment authority): its pins, the station drill
 # and the mocked install flow. -v names every test and every skip in the gate log.
 - suite: deploy-tooling
-  cost: 2
   run: python -m unittest discover -s tools/deploy/tests -v
   filter: >-
     python harness/project/tools/filter_run.py deploy-tooling {filter}
     @unittest python -m unittest discover -s tools/deploy/tests -v
-  # harness/general: the deploy's harness-path test reads gate.py from the checkout. A push
+  # harness/general: the deploy command's tests run the checkout's record.py (the FactoryRecord)
+  # and its harness-path test reads gate.py from the checkout. A push
   # that moves only the gitlink is a harness change and runs no suite; the next run of this
   # suite checks the classification again.
   paths:

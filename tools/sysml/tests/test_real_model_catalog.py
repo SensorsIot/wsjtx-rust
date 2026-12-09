@@ -16,24 +16,14 @@ spec = importlib.util.spec_from_file_location("real_catalog_tool", ROOT / "tools
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
-LINE = re.compile(r"(FR-\d{3}) (implemented|partial|target): (\d+) clauses, (\d+) implemented, (\d+) partial, (\d+) target")
+LINE = re.compile(r"(FR-\d{3}) (implemented|partial|target): requires (\d+), (\d+) implemented, (\d+) partial, (\d+) target")
 SUMMARY = re.compile(r"(\d+) FRs: (\d+) implemented, (\d+) partial, (\d+) target")
 
 
-def expected_status(states):
-    """M6.1, written here independently: implemented when all clauses are, target when
-    all are target or there is none, partial otherwise."""
-    if all(state == "target" for state in states):
-        return "target"
-    if all(state == "implemented" for state in states):
-        return "implemented"
-    return "partial"
-
-
 class RealModelStatusTests(unittest.TestCase):
-    def test_status_on_this_tree_prints_each_fr_of_the_catalog_with_its_computed_status(self):
-        """TV-111 (TR-12): `status` on this tree prints each FR of the catalog with the status its
-        clauses give it, then the counts."""
+    def test_status_on_this_tree_prints_each_fr_of_the_catalog_with_its_status(self):
+        """TV-111 (TR-12): `status` on this tree prints each FR of the catalog with its declared
+        BuildStatus and the states of the requirements it requires, then the counts."""
         output, errors = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             status = tool.main(["status"])
@@ -47,11 +37,10 @@ class RealModelStatusTests(unittest.TestCase):
         for match in parsed:
             with self.subTest(fr=match[1]):
                 entry = entries[match[1]]
-                states = [entries[clause]["state"] for clause in entry["clauses"]]
-                counts = Counter(states)
-                self.assertEqual(match[2], expected_status(states))
+                states = Counter(entries[required]["state"] for required in entry["requires"])
+                self.assertEqual(match[2], entry["state"])
                 self.assertEqual([int(value) for value in match.group(3, 4, 5, 6)],
-                                 [len(states), counts["implemented"], counts["partial"], counts["target"]])
+                                 [len(entry["requires"]), states["implemented"], states["partial"], states["target"]])
         summary = SUMMARY.fullmatch(lines[-1])
         self.assertIsNotNone(summary, lines[-1])
         per_line = Counter(match[2] for match in parsed)
@@ -61,10 +50,14 @@ class RealModelStatusTests(unittest.TestCase):
 
 class RealModelPackageTests(unittest.TestCase):
     def test_this_tree_is_accepted(self):
-        """TV-112 (TR-10): the catalog accepts this tree; Shack.sysml holds the package WstxShack."""
-        self.assertGreater(len(tool.canonical_catalog(tool.MODELS, tool.ROOT)), 0)
-        shack = tool.MODELS / "Shack.sysml"
-        self.assertEqual(tool.file_package(tool.blanked(shack.read_text(encoding="utf-8"))), "WstxShack")
+        """TV-112 (TR-10): the catalog accepts this tree; the FRs' file holds the package
+        WstxRequirements and every FR."""
+        entries = tool.canonical_catalog(tool.MODELS, tool.ROOT)
+        self.assertGreater(len(entries), 0)
+        requirements = tool.MODELS / tool.REQUIREMENTS_FILE
+        self.assertEqual(tool.file_package(tool.blanked(requirements.read_text(encoding="utf-8"))), "WstxRequirements")
+        self.assertEqual({entry["file"] for identity, entry in entries.items() if identity.startswith("FR-")},
+                         {tool.REQUIREMENTS_FILE})
 
 
 if __name__ == "__main__":

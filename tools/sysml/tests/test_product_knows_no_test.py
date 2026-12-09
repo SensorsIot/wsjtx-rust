@@ -2,7 +2,7 @@
 
 Each case builds a scratch git repository from hand-written fixtures: a passing product, one
 form added, and the files the command is expected to list, written by hand. The output and the
-refusals run the tool as a process whose repository is the fixture, as the ratchet runs it.
+refusals run the tool as a process whose repository is the fixture, as the TestSuite runs it.
 """
 import importlib.util
 import os

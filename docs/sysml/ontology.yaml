@@ -15,17 +15,17 @@ AudioAdapter:
   - EndpointAccess
   - OutputAccess
   - SoundDevicePort
-  at: model/adapter/AudioAdapter.sysml:16
+  at: docs/sysml/adapter/AudioAdapter.sysml:15
 NativeRate:
   kind: enum def
   package: WstxAudioStreams
   is: The rates of a radio connection the capture takes, in Hz.
-  at: model/adapter/AudioStreams.sysml:24
+  at: docs/sysml/adapter/AudioStreams.sysml:23
 ChannelCount:
   kind: enum def
   package: WstxAudioStreams
   is: The numbers of channels the station takes and plays to.
-  at: model/adapter/AudioStreams.sysml:29
+  at: docs/sysml/adapter/AudioStreams.sysml:28
 NativeFormat:
   kind: item def
   package: WstxAudioStreams
@@ -35,21 +35,21 @@ NativeFormat:
   has:
   - ChannelCount
   - NativeRate
-  at: model/adapter/AudioStreams.sysml:34
+  at: docs/sysml/adapter/AudioStreams.sysml:33
 NativePacket:
   kind: item def
   package: WstxAudioStreams
   is: A run of frames as the radio connection delivers them.
   specializes:
   - Directive
-  at: model/adapter/AudioStreams.sysml:43
+  at: docs/sysml/adapter/AudioStreams.sysml:42
 InputStatus:
   kind: item def
   package: WstxAudioStreams
   is: Whether the native network connection can deliver packets now.
   specializes:
   - Status
-  at: model/adapter/AudioStreams.sysml:71
+  at: docs/sysml/adapter/AudioStreams.sysml:65
 CaptureSamples:
   kind: port def
   package: WstxAudioStreams
@@ -58,21 +58,21 @@ CaptureSamples:
   - InputStatus
   - NativeFormat
   - NativePacket
-  at: model/adapter/AudioStreams.sysml:78
+  at: docs/sysml/adapter/AudioStreams.sysml:72
 CaptureSamplesLink:
   kind: interface def
   package: WstxAudioStreams
   is: The packets of a radio's native network connection to the capture.
   has:
   - CaptureSamples
-  at: model/adapter/AudioStreams.sysml:84
+  at: docs/sysml/adapter/AudioStreams.sysml:78
 OpenInputAudioEndpoint:
   kind: item def
   package: WstxAudioStreams
   is: Open the input AudioEndpoint named.
   specializes:
   - Command
-  at: model/adapter/AudioStreams.sysml:113
+  at: docs/sysml/adapter/AudioStreams.sysml:104
 CaptureOpened:
   kind: item def
   package: WstxAudioStreams
@@ -82,7 +82,7 @@ CaptureOpened:
   has:
   - NativeFormat
   - OpenInputAudioEndpoint
-  at: model/adapter/AudioStreams.sysml:117
+  at: docs/sysml/adapter/AudioStreams.sysml:108
 CaptureFailed:
   kind: item def
   package: WstxAudioStreams
@@ -92,7 +92,7 @@ CaptureFailed:
   has:
   - OpenInputAudioEndpoint
   - SourceFailureReason
-  at: model/adapter/AudioStreams.sysml:122
+  at: docs/sysml/adapter/AudioStreams.sysml:113
 InputAudioEndpointLost:
   kind: item def
   package: WstxAudioStreams
@@ -101,21 +101,21 @@ InputAudioEndpointLost:
   - Status
   has:
   - SourceFailureReason
-  at: model/adapter/AudioStreams.sysml:128
+  at: docs/sysml/adapter/AudioStreams.sysml:119
 CloseInputAudioEndpoint:
   kind: item def
   package: WstxAudioStreams
   is: Close the input AudioEndpoint opened or being opened.
   specializes:
   - Directive
-  at: model/adapter/AudioStreams.sysml:132
+  at: docs/sysml/adapter/AudioStreams.sysml:123
 OpenOutputAudioEndpoint:
   kind: item def
   package: WstxAudioStreams
   is: Open the output AudioEndpoint named.
   specializes:
   - Command
-  at: model/adapter/AudioStreams.sysml:136
+  at: docs/sysml/adapter/AudioStreams.sysml:127
 OutputOpened:
   kind: item def
   package: WstxAudioStreams
@@ -124,7 +124,7 @@ OutputOpened:
   - Answer
   has:
   - OpenOutputAudioEndpoint
-  at: model/adapter/AudioStreams.sysml:140
+  at: docs/sysml/adapter/AudioStreams.sysml:131
 OutputFailed:
   kind: item def
   package: WstxAudioStreams
@@ -134,28 +134,28 @@ OutputFailed:
   has:
   - OpenOutputAudioEndpoint
   - OutputFailureReason
-  at: model/adapter/AudioStreams.sysml:145
+  at: docs/sysml/adapter/AudioStreams.sysml:136
 OutputAudioEndpointLost:
   kind: item def
   package: WstxAudioStreams
   is: The output AudioEndpoint the adapter kept open is lost.
   specializes:
   - Status
-  at: model/adapter/AudioStreams.sysml:151
+  at: docs/sysml/adapter/AudioStreams.sysml:142
 CloseOutputAudioEndpoint:
   kind: item def
   package: WstxAudioStreams
   is: Close the output AudioEndpoint opened or being opened.
   specializes:
   - Directive
-  at: model/adapter/AudioStreams.sysml:154
+  at: docs/sysml/adapter/AudioStreams.sysml:145
 TransmissionAudioPlayed:
   kind: item def
   package: WstxAudioStreams
   is: The AudioEndpoint has played every frame written to it, the last of them frames that end a waveform.
   specializes:
   - Status
-  at: model/adapter/AudioStreams.sysml:158
+  at: docs/sysml/adapter/AudioStreams.sysml:149
 CaptureAccess:
   kind: port def
   package: WstxAudioStreams
@@ -172,14 +172,14 @@ CaptureAccess:
   - InputAudioEndpointLost
   - NativePacket
   - OpenInputAudioEndpoint
-  at: model/adapter/AudioStreams.sysml:176
+  at: docs/sysml/adapter/AudioStreams.sysml:167
 CaptureAccessLink:
   kind: interface def
   package: WstxAudioStreams
   is: The capture of audio and the adapter of its SoundDevice.
   has:
   - CaptureAccess
-  at: model/adapter/AudioStreams.sysml:192
+  at: docs/sysml/adapter/AudioStreams.sysml:183
 OutputAccess:
   kind: port def
   package: WstxAudioStreams
@@ -198,27 +198,27 @@ OutputAccess:
   - OutputOpened
   - StopOutput
   - TransmissionAudioPlayed
-  at: model/adapter/AudioStreams.sysml:197
+  at: docs/sysml/adapter/AudioStreams.sysml:188
 OutputAccessLink:
   kind: interface def
   package: WstxAudioStreams
   is: The output of audio and the adapter of its SoundDevice.
   has:
   - OutputAccess
-  at: model/adapter/AudioStreams.sysml:216
+  at: docs/sysml/adapter/AudioStreams.sysml:207
 EndpointAccess:
   kind: port def
   package: WstxAudioStreams
   is: Written from the adapter's side; the endpoint list of audio uses the conjugate. One reading
     is open at a time, and its answer is the next AudioEndpointsAnswer or AudioEndpointsUnreadable.
-  at: model/adapter/AudioStreams.sysml:221
+  at: docs/sysml/adapter/AudioStreams.sysml:212
 EndpointAccessLink:
   kind: interface def
   package: WstxAudioStreams
   is: The endpoint list of audio and the adapter of its SoundDevice.
   has:
   - EndpointAccess
-  at: model/adapter/AudioStreams.sysml:229
+  at: docs/sysml/adapter/AudioStreams.sysml:220
 CaptureDisturbance:
   kind: enum def
   package: WstxAudioStreams
@@ -227,7 +227,7 @@ CaptureDisturbance:
     clockStep: the PCClock jumped against the MonotonicClock. timestampError: a packet without an
     arrival time. nativeDiscontinuity: a packet flagged as a discontinuity. frameBackstep: a packet
     whose first frame lies before the one expected.'
-  at: model/adapter/AudioStreams.sysml:240
+  at: docs/sysml/adapter/AudioStreams.sysml:231
 EpochProposal:
   kind: item def
   package: WstxAudioStreams
@@ -237,7 +237,7 @@ EpochProposal:
   - Command
   has:
   - CaptureDisturbance
-  at: model/adapter/AudioStreams.sysml:259
+  at: docs/sysml/adapter/AudioStreams.sysml:250
 SampleBlock:
   kind: item def
   package: WstxAudioStreams
@@ -245,68 +245,68 @@ SampleBlock:
     each a finite number with full scale 1.'
   specializes:
   - Directive
-  at: model/adapter/AudioStreams.sysml:271
+  at: docs/sysml/adapter/AudioStreams.sysml:262
 UTCText:
   kind: attribute def
   package: WstxAudioStreams
   is: 'UTC as text in the form YYYY-MM-DDTHH:MM:SS.fffffffZ: the date, a T, the time with seven decimals
     of a second, and Z for the zone.'
-  at: model/adapter/AudioStreams.sysml:284
+  at: docs/sysml/adapter/AudioStreams.sysml:275
 EpochTie:
   kind: attribute def
   package: WstxAudioStreams
   is: Where an epoch stands on the PCClock.
   has:
   - UTCText
-  at: model/adapter/AudioStreams.sysml:288
+  at: docs/sysml/adapter/AudioStreams.sysml:279
 CaptureCounts:
   kind: attribute def
   package: WstxAudioStreams
   is: How often each CaptureDisturbance has happened since the capture was opened.
-  at: model/adapter/AudioStreams.sysml:299
+  at: docs/sysml/adapter/AudioStreams.sysml:290
 ReadMarks:
   kind: item def
   package: WstxAudioStreams
   is: Ask for the marks of a span of frames, from firstFrame up to, and not including, endFrame.
   specializes:
   - Read
-  at: model/adapter/AudioStreams.sysml:310
+  at: docs/sysml/adapter/AudioStreams.sysml:301
 SourceFailureReason:
   kind: enum def
   package: WstxAudioStreams
   is: 'Why the capture does not give the stream. unavailable: the radio connection is missing or failed.
     unsupportedFormat: its format is none audio takes. invalidBlock: the stream cannot go on: a sample
     of the packets is not a finite number.'
-  at: model/adapter/AudioStreams.sysml:328
+  at: docs/sysml/adapter/AudioStreams.sysml:319
 EpochAccepted:
   kind: item def
   package: WstxAudioStreams
-  is: Receive has taken up an epoch.
+  is: Rx control has taken up an epoch.
   specializes:
   - Answer
   has:
   - EpochProposal
-  at: model/adapter/AudioStreams.sysml:338
+  at: docs/sysml/adapter/AudioStreams.sysml:329
 ReceiveSamples:
   kind: port def
   package: WstxAudioStreams
-  is: Written from the side that gives the stream; receive uses the conjugate. An EpochAccepted is
-    matched by the number of the proposal it takes up (EpochProposal::proposal). A ReadMarks is matched
-    by the CaptureMarks that carries it.
+  is: Written from the side that gives the stream; Rx control uses the conjugate. An EpochAccepted
+    is matched by the number of the proposal it takes up (EpochProposal::proposal). A ReadMarks is
+    matched by the CaptureMarks that carries it.
   has:
   - AudioStatus
   - EpochAccepted
   - EpochProposal
   - ReadMarks
   - SampleBlock
-  at: model/adapter/AudioStreams.sysml:342
+  at: docs/sysml/adapter/AudioStreams.sysml:333
 ReceiveSamplesLink:
   kind: interface def
   package: WstxAudioStreams
-  is: The receive stream to the receive function.
+  is: The receive stream to Rx control.
   has:
   - ReceiveSamples
-  at: model/adapter/AudioStreams.sysml:356
+  at: docs/sysml/adapter/AudioStreams.sysml:347
 OutputCondition:
   kind: enum def
   package: WstxAudioStreams
@@ -314,7 +314,7 @@ OutputCondition:
     AudioEndpoint is being opened. ready: open and playing silence, without a TransmissionAudio. playing:
     a TransmissionAudio plays. finished: the AudioEndpoint has played every sample of the TransmissionAudio.
     failed: see OutputFailureReason.'
-  at: model/adapter/AudioStreams.sysml:362
+  at: docs/sysml/adapter/AudioStreams.sysml:353
 OutputFailureReason:
   kind: enum def
   package: WstxAudioStreams
@@ -322,28 +322,28 @@ OutputFailureReason:
     open, or not within its time. unsupportedFormat: its format is none audio plays to. audioEndpointLost:
     the AudioEndpoint was lost while open (OutputAudioEndpointLost): it failed or disappeared, or
     played no frame for too long while a TransmissionAudio played.'
-  at: model/adapter/AudioStreams.sysml:376
+  at: docs/sysml/adapter/AudioStreams.sysml:367
 PlayTransmissionAudio:
   kind: item def
   package: WstxAudioStreams
   is: 'One TransmissionAudio to play: a waveform, or a tone that lasts until it is stopped.'
   specializes:
   - Command
-  at: model/adapter/AudioStreams.sysml:388
+  at: docs/sysml/adapter/AudioStreams.sysml:379
 SetScale:
   kind: item def
   package: WstxAudioStreams
   is: Another factor for the TransmissionAudio that plays, from its next sample.
   specializes:
   - Directive
-  at: model/adapter/AudioStreams.sysml:400
+  at: docs/sysml/adapter/AudioStreams.sysml:391
 StopOutput:
   kind: item def
   package: WstxAudioStreams
   is: Stop the TransmissionAudio at once.
   specializes:
   - Directive
-  at: model/adapter/AudioStreams.sysml:404
+  at: docs/sysml/adapter/AudioStreams.sysml:395
 OutputStatus:
   kind: item def
   package: WstxAudioStreams
@@ -353,7 +353,7 @@ OutputStatus:
   has:
   - OutputCondition
   - OutputFailureReason
-  at: model/adapter/AudioStreams.sysml:407
+  at: docs/sysml/adapter/AudioStreams.sysml:398
 PlayTaken:
   kind: item def
   package: WstxAudioStreams
@@ -362,7 +362,7 @@ PlayTaken:
   - Answer
   has:
   - PlayTransmissionAudio
-  at: model/adapter/AudioStreams.sysml:419
+  at: docs/sysml/adapter/AudioStreams.sysml:410
 PlayRefused:
   kind: item def
   package: WstxAudioStreams
@@ -373,11 +373,11 @@ PlayRefused:
   - OutputCondition
   - OutputFailureReason
   - PlayTransmissionAudio
-  at: model/adapter/AudioStreams.sysml:423
+  at: docs/sysml/adapter/AudioStreams.sysml:414
 Playback:
   kind: port def
   package: WstxAudioStreams
-  is: Written from transmit's side; the output of audio uses the conjugate. A PlayTransmissionAudio
+  is: Written from Tx control's side; the output of audio uses the conjugate. A PlayTransmissionAudio
     is answered by PlayTaken or PlayRefused; one is open at a time.
   has:
   - OutputStatus
@@ -386,39 +386,39 @@ Playback:
   - PlayTransmissionAudio
   - SetScale
   - StopOutput
-  at: model/adapter/AudioStreams.sysml:431
+  at: docs/sysml/adapter/AudioStreams.sysml:422
 PlaybackLink:
   kind: interface def
   package: WstxAudioStreams
   is: The TransmissionAudio to play, and the status of the output.
   has:
   - Playback
-  at: model/adapter/AudioStreams.sysml:442
+  at: docs/sysml/adapter/AudioStreams.sysml:433
 Encoding:
   kind: enum def
   package: WstxSoundDevice
   is: The sample encodings the audio adapter takes from and gives to a SoundDevice, each little-endian
     and filling its container; a format whose valid bits are fewer than its container's is none of
     them.
-  at: model/adapter/SoundDevice.sysml:15
+  at: docs/sysml/adapter/SoundDevice.sysml:15
 AudioEndpoint:
   kind: item def
   package: WstxSoundDevice
   is: One input or one output of a SoundDevice.
-  at: model/adapter/SoundDevice.sysml:25
+  at: docs/sysml/adapter/SoundDevice.sysml:25
 SoundDevicePort:
   kind: port def
   package: WstxSoundDevice
   is: Written from the station's side; the SoundDevice uses the conjugate. One reading is open at
     a time, and its answer is the next ActiveAudioEndpoints or ActiveAudioEndpointsUnreadable.
-  at: model/adapter/SoundDevice.sysml:85
+  at: docs/sysml/adapter/SoundDevice.sysml:85
 SoundDeviceLink:
   kind: interface def
   package: WstxSoundDevice
   is: The audio adapter and the AudioEndpoints of the SoundDevices of the PC.
   has:
   - SoundDevicePort
-  at: model/adapter/SoundDevice.sysml:99
+  at: docs/sysml/adapter/SoundDevice.sysml:99
 AudioService:
   kind: part def
   package: WstxAudioPart
@@ -429,7 +429,7 @@ AudioService:
   - Service
   has:
   - AudioEndpoints
-  at: model/audio/Audio.sysml:18
+  at: docs/sysml/audio/Audio.sysml:19
 AudioEndpoints:
   kind: part def
   package: WstxAudioPart
@@ -442,7 +442,7 @@ AudioEndpoints:
   - AudioRecords
   - EndpointAccess
   - EndpointListPort
-  at: model/audio/Audio.sysml:70
+  at: docs/sysml/audio/Audio.sysml:66
 AudioConfig:
   kind: attribute def
   package: WstxAudioControl
@@ -455,14 +455,14 @@ AudioConfig:
     12 hexadecimal digits with hyphens between, in either case.'
   specializes:
   - Config
-  at: model/audio/AudioControl.sysml:42
+  at: docs/sysml/audio/AudioControl.sysml:43
 AudioRecords:
   kind: attribute def
   package: WstxAudioControl
   is: What audio wants saved across the StationRuns. No menu shows its records.
   specializes:
   - Records
-  at: model/audio/AudioControl.sysml:73
+  at: docs/sysml/audio/AudioControl.sysml:74
 AudioMemory:
   kind: item def
   package: WstxAudioControl
@@ -474,7 +474,7 @@ AudioMemory:
   - Context
   has:
   - AudioRecords
-  at: model/audio/AudioControl.sysml:95
+  at: docs/sysml/audio/AudioControl.sysml:93
 ListAudioEndpoints:
   kind: item def
   package: WstxAudioControl
@@ -483,7 +483,7 @@ ListAudioEndpoints:
   - Command
   has:
   - RadioPlace
-  at: model/audio/AudioControl.sysml:105
+  at: docs/sysml/audio/AudioControl.sysml:103
 AudioEndpointList:
   kind: item def
   package: WstxAudioControl
@@ -492,7 +492,7 @@ AudioEndpointList:
   - Answer
   has:
   - ListAudioEndpoints
-  at: model/audio/AudioControl.sysml:125
+  at: docs/sysml/audio/AudioControl.sysml:123
 ListFailed:
   kind: item def
   package: WstxAudioControl
@@ -501,7 +501,7 @@ ListFailed:
   - Failure
   has:
   - ListAudioEndpoints
-  at: model/audio/AudioControl.sysml:137
+  at: docs/sysml/audio/AudioControl.sysml:135
 AudioStatus:
   kind: item def
   package: WstxAudioControl
@@ -510,7 +510,7 @@ AudioStatus:
   - Status
   has:
   - SourceFailureReason
-  at: model/audio/AudioControl.sysml:142
+  at: docs/sysml/audio/AudioControl.sysml:140
 CaptureControlPort:
   kind: port def
   package: WstxAudioControl
@@ -519,7 +519,7 @@ CaptureControlPort:
   has:
   - AudioStatus
   - NewAttempt
-  at: model/audio/AudioControl.sysml:171
+  at: docs/sysml/audio/AudioControl.sysml:169
 CaptureControl:
   kind: interface def
   package: WstxAudioControl
@@ -527,7 +527,7 @@ CaptureControl:
     status.
   has:
   - CaptureControlPort
-  at: model/audio/AudioControl.sysml:178
+  at: docs/sysml/audio/AudioControl.sysml:176
 OutputControlPort:
   kind: port def
   package: WstxAudioControl
@@ -535,14 +535,14 @@ OutputControlPort:
     NewAttempt has an answer.
   has:
   - NewAttempt
-  at: model/audio/AudioControl.sysml:184
+  at: docs/sysml/audio/AudioControl.sysml:182
 OutputControl:
   kind: interface def
   package: WstxAudioControl
   is: The supervisor configures the output and asks it for a new attempt.
   has:
   - OutputControlPort
-  at: model/audio/AudioControl.sysml:190
+  at: docs/sysml/audio/AudioControl.sysml:188
 EndpointListPort:
   kind: port def
   package: WstxAudioControl
@@ -557,28 +557,28 @@ EndpointListPort:
   - AudioMemory
   - ListAudioEndpoints
   - ListFailed
-  at: model/audio/AudioControl.sysml:195
+  at: docs/sysml/audio/AudioControl.sysml:193
 EndpointListControl:
   kind: interface def
   package: WstxAudioControl
   is: The supervisor asks for the AudioEndpointList and saves the records of the endpoint list.
   has:
   - EndpointListPort
-  at: model/audio/AudioControl.sysml:211
+  at: docs/sysml/audio/AudioControl.sysml:209
 CaptureStream:
   kind: attribute def
   package: WstxCapture
   is: The rate and the limits of the receive stream.
   specializes:
   - Limits
-  at: model/audio/Capture.sysml:78
+  at: docs/sysml/audio/Capture.sysml:73
 CaptureClock:
   kind: attribute def
   package: WstxCapture
   is: The limits of the tie of the receive stream to the PCClock.
   specializes:
   - Limits
-  at: model/audio/Capture.sysml:169
+  at: docs/sysml/audio/Capture.sysml:158
 CaptureLifecycle:
   kind: state def
   package: WstxInputAudioEndpoint
@@ -591,9 +591,9 @@ CaptureLifecycle:
     changedRunning, clearedRunning, changedUnavailable and clearedUnavailable (CL-008-08). An AudioContext
     that names the AudioEndpoint in use changes nothing, in every state. A NewAttempt opens the AudioEndpoint
     in use again in unavailable after SourceFailureReason::unsupportedFormat or invalidBlock on a
-    SoundDevice (triedAgain); in every other state it changes nothing. What the capture gives on receive
+    SoundDevice (triedAgain); in every other state it changes nothing. What the capture gives on rxControl
     (SampleBlock, CaptureTie, CaptureMarks) is a rule of CL-008-02 and CL-007-11, not a transition.
-  at: model/audio/InputAudioEndpoint.sysml:114
+  at: docs/sysml/audio/InputAudioEndpoint.sysml:102
 TransmissionAudioPlayback:
   kind: state def
   package: WstxPlayback
@@ -608,7 +608,7 @@ TransmissionAudioPlayback:
     in every state. A NewAttempt opens the AudioEndpoint in use again in failed after OutputFailureReason::unsupportedFormat
     (triedAgain); in every other state it changes nothing. SetScale while a TransmissionAudio plays
     changes its scale (CL-009-06).'
-  at: model/audio/Playback.sysml:103
+  at: docs/sysml/audio/Playback.sysml:96
 AutoService:
   kind: part def
   package: WstxAutoPart
@@ -623,12 +623,12 @@ AutoService:
   - OtherStationHearingPort
   - QSOCommandPort
   - RankedActivityPort
-  at: model/auto/Auto.sysml:11
+  at: docs/sysml/auto/Auto.sysml:11
 SwitchKind:
   kind: enum def
   package: WstxAutoControl
   is: 'switchOn: the operator or an agent switches AutoOperation on. switchOff: they switch it off.'
-  at: model/auto/AutoControl.sysml:17
+  at: docs/sysml/auto/AutoControl.sysml:18
 SwitchAutoOperation:
   kind: item def
   package: WstxAutoControl
@@ -637,7 +637,7 @@ SwitchAutoOperation:
   - Command
   has:
   - SwitchKind
-  at: model/auto/AutoControl.sysml:28
+  at: docs/sysml/auto/AutoControl.sysml:26
 HaltAutoOperation:
   kind: item def
   package: WstxAutoControl
@@ -647,7 +647,7 @@ HaltAutoOperation:
     unasked.'
   specializes:
   - Directive
-  at: model/auto/AutoControl.sysml:33
+  at: docs/sysml/auto/AutoControl.sysml:31
 RetryPause:
   kind: attribute def
   package: WstxAutoControl
@@ -657,7 +657,7 @@ RetryPause:
   - Callsign
   - OperatingMode
   - UTCText
-  at: model/auto/AutoControl.sysml:112
+  at: docs/sysml/auto/AutoControl.sysml:110
 AutoActivity:
   kind: item def
   package: WstxAutoControl
@@ -668,7 +668,7 @@ AutoActivity:
   has:
   - RetryPause
   - SwitchAutoOperation
-  at: model/auto/AutoControl.sysml:162
+  at: docs/sysml/auto/AutoControl.sysml:150
 AutoControlPort:
   kind: port def
   package: WstxAutoControl
@@ -680,7 +680,7 @@ AutoControlPort:
   - AutoActivity
   - HaltAutoOperation
   - SwitchAutoOperation
-  at: model/auto/AutoControl.sysml:235
+  at: docs/sysml/auto/AutoControl.sysml:217
 AutoControl:
   kind: interface def
   package: WstxAutoControl
@@ -688,7 +688,7 @@ AutoControl:
     status.
   has:
   - AutoControlPort
-  at: model/auto/AutoControl.sysml:245
+  at: docs/sysml/auto/AutoControl.sysml:227
 AutoOperation:
   kind: state def
   package: WstxAutoMode
@@ -722,7 +722,7 @@ AutoOperation:
   has:
   - AutoService
   - QSOCommand
-  at: model/auto/AutoMode.sysml:115
+  at: docs/sysml/auto/AutoMode.sysml:99
 ClockService:
   kind: part def
   package: WstxClockPart
@@ -736,7 +736,7 @@ ClockService:
   - StationTimePort
   - StationsHeardPort
   - TimeSourcePort
-  at: model/clock/Clock.sysml:9
+  at: docs/sysml/clock/Clock.sysml:9
 TimeServerCheck:
   kind: state def
   package: WstxStationClock
@@ -745,14 +745,14 @@ TimeServerCheck:
     An event in a state that has no transition for it leaves the state as it is.
   has:
   - ClockService
-  at: model/clock/StationClock.sysml:510
+  at: docs/sysml/clock/StationClock.sysml:501
 ClockReadiness:
   kind: item def
   package: WstxStationTime
   is: 'Whether the clock is ready: StationTime agrees with the stations heard.'
   specializes:
   - Status
-  at: model/clock/StationTime.sysml:31
+  at: docs/sysml/clock/StationTime.sysml:32
 ReadTime:
   kind: item def
   package: WstxStationTime
@@ -760,16 +760,7 @@ ReadTime:
     notices a step of the PCClock that came before it (WstxStationClock::ClockCorrectionLifecycle::pcClockStepped).'
   specializes:
   - Read
-  at: model/clock/StationTime.sysml:37
-ClockCorrection:
-  kind: attribute def
-  package: WstxStationTime
-  is: The difference between StationTime and the PCClock, in milliseconds, that the clock holds and
-    adds to the PCClock (WstxStationClock::'CL-043-01'). It follows from the DTs of many DecodedMessages,
-    and, set coarsely, from the rhythm of the band (WstxStationClock::'CL-043-04').
-  limits: A DT and the ClockCorrection are never added twice.
-  source: ours
-  at: model/clock/StationTime.sysml:42
+  at: docs/sysml/clock/StationTime.sysml:38
 StationTime:
   kind: item def
   package: WstxStationTime
@@ -782,7 +773,7 @@ StationTime:
   - Answer
   has:
   - ReadTime
-  at: model/clock/StationTime.sysml:50
+  at: docs/sysml/clock/StationTime.sysml:51
 StationTimePort:
   kind: port def
   package: WstxStationTime
@@ -793,14 +784,14 @@ StationTimePort:
   - ClockReadiness
   - ReadTime
   - StationTime
-  at: model/clock/StationTime.sysml:70
+  at: docs/sysml/clock/StationTime.sysml:68
 StationTimeLink:
   kind: interface def
   package: WstxStationTime
   is: A function that keeps time reads StationTime from the clock and is given its readiness.
   has:
   - StationTimePort
-  at: model/clock/StationTime.sysml:79
+  at: docs/sysml/clock/StationTime.sysml:77
 StationHeard:
   kind: item def
   package: WstxStationTime
@@ -809,41 +800,41 @@ StationHeard:
   - Directive
   has:
   - Callsign
-  at: model/clock/StationTime.sysml:86
+  at: docs/sysml/clock/StationTime.sysml:84
 PeriodDecoded:
   kind: item def
   package: WstxStationTime
-  is: Receive has finished the decoding of a period (WstxLiveReceive::'CL-007-13').
+  is: Rx control has finished the decoding of a period (WstxLiveReceive::'CL-007-13').
   specializes:
   - Directive
-  at: model/clock/StationTime.sysml:101
+  at: docs/sysml/clock/StationTime.sysml:95
 BandAudio:
   kind: item def
   package: WstxStationTime
-  is: 'The audio of the band in one period as receive cut it: its signals, also those it could not
-    decode, in which the clock looks for the rhythm of the periods (WstxStationClock::''CL-043-04'').'
+  is: 'The audio of the band in one period as Rx control cut it: its signals, also those it could
+    not decode, in which the clock looks for the rhythm of the periods (WstxStationClock::''CL-043-04'').'
   specializes:
   - Directive
-  at: model/clock/StationTime.sysml:106
+  at: docs/sysml/clock/StationTime.sysml:100
 StationsHeardPort:
   kind: port def
   package: WstxStationTime
-  is: Written from receive's side; the clock uses the conjugate.
+  is: Written from Rx control's side; the clock uses the conjugate.
   has:
   - BandAudio
   - PeriodDecoded
   - ReceiveReadiness
   - StationHeard
-  at: model/clock/StationTime.sysml:118
+  at: docs/sysml/clock/StationTime.sysml:112
 StationsHeard:
   kind: interface def
   package: WstxStationTime
-  is: Receive gives the clock the stations it hears, from which the clock estimates how far StationTime
+  is: Rx control gives the clock the stations it hears, from which the clock estimates how far StationTime
     is off, and the end and the audio of each period it decodes, in which the clock looks for the
     rhythm of the band.
   has:
   - StationsHeardPort
-  at: model/clock/StationTime.sysml:131
+  at: docs/sysml/clock/StationTime.sysml:122
 ReadQuality:
   kind: item def
   package: WstxStationTime
@@ -852,7 +843,7 @@ ReadQuality:
     WstxStationClock::TimeServerCheck::pcClockStepped).'
   specializes:
   - Read
-  at: model/clock/StationTime.sysml:185
+  at: docs/sysml/clock/StationTime.sysml:176
 ClockQuality:
   kind: item def
   package: WstxStationTime
@@ -861,7 +852,7 @@ ClockQuality:
   - Answer
   has:
   - ReadQuality
-  at: model/clock/StationTime.sysml:191
+  at: docs/sysml/clock/StationTime.sysml:182
 ClockStatusPort:
   kind: port def
   package: WstxStationTime
@@ -873,7 +864,7 @@ ClockStatusPort:
   - ClockQuality
   - ClockReadiness
   - ReadQuality
-  at: model/clock/StationTime.sysml:219
+  at: docs/sysml/clock/StationTime.sysml:201
 ClockStatusLink:
   kind: interface def
   package: WstxStationTime
@@ -881,7 +872,7 @@ ClockStatusLink:
     callsign.
   has:
   - ClockStatusPort
-  at: model/clock/StationTime.sysml:236
+  at: docs/sysml/clock/StationTime.sysml:215
 TimeSourcePort:
   kind: port def
   package: WstxTimeSource
@@ -889,14 +880,14 @@ TimeSourcePort:
     its request by its Originate Timestamp, which repeats the request''s Transmit Timestamp. A time
     server lies outside OwnStation: a TimeRequest may get no TimeAnswer, or invalid or late ones,
     and the clock takes at most one valid TimeAnswer to it (WstxStationClock::''CL-009-05'').'
-  at: model/clock/TimeSource.sysml:16
+  at: docs/sysml/clock/TimeSource.sysml:16
 TimeSource:
   kind: interface def
   package: WstxTimeSource
   is: The clock asks a time server over UDP port 123.
   has:
   - TimeSourcePort
-  at: model/clock/TimeSource.sysml:26
+  at: docs/sysml/clock/TimeSource.sysml:26
 FlexAdapter:
   kind: part def
   package: WstxFlexAdapterPart
@@ -912,19 +903,19 @@ FlexAdapter:
   - CaptureSamples
   - FlexAPIPort
   - NativeControlPort
-  at: model/flex/FlexAdapter.sysml:8
+  at: docs/sysml/flex/FlexAdapter.sysml:8
 FlexAPIPort:
   kind: port def
   package: WstxFlexApi
   is: Written from the station's side; the radio uses the conjugate.
-  at: model/flex/FlexApi.sysml:125
+  at: docs/sysml/flex/FlexApi.sysml:125
 FlexAPI:
   kind: interface def
   package: WstxFlexApi
   is: The Flex adapter and a FlexRadio's native API.
   has:
   - FlexAPIPort
-  at: model/flex/FlexApi.sysml:140
+  at: docs/sysml/flex/FlexApi.sysml:140
 NativeIntent:
   kind: attribute def
   package: WstxFlexControl
@@ -933,19 +924,19 @@ NativeIntent:
     and a stream identity are never in it.
   specializes:
   - Config
-  at: model/flex/FlexControl.sysml:22
+  at: docs/sysml/flex/FlexControl.sysml:22
 FlexShackConfig:
   kind: attribute def
   package: WstxFlexControl
   is: Where the shack's stations find the shack's FlexRadio, saved with the shack's settings (WstxProfileAccess::ShackSettings::flex).
   specializes:
   - Config
-  at: model/flex/FlexControl.sysml:33
+  at: docs/sysml/flex/FlexControl.sysml:33
 SessionCondition:
   kind: enum def
   package: WstxFlexControl
   is: 'The condition of the session: the literal of the state of SessionLifecycle of its name.'
-  at: model/flex/FlexControl.sysml:78
+  at: docs/sysml/flex/FlexControl.sysml:78
 SessionStatus:
   kind: item def
   package: WstxFlexControl
@@ -954,7 +945,7 @@ SessionStatus:
   - Status
   has:
   - SessionCondition
-  at: model/flex/FlexControl.sysml:165
+  at: docs/sysml/flex/FlexControl.sysml:165
 NativeControlPort:
   kind: port def
   package: WstxFlexControl
@@ -967,14 +958,14 @@ NativeControlPort:
   - NewAttempt
   - SessionStatus
   - StationRunEnds
-  at: model/flex/FlexControl.sysml:189
+  at: docs/sysml/flex/FlexControl.sysml:189
 NativeControl:
   kind: interface def
   package: WstxFlexControl
   is: The adapter of a radio's native network connection and the part that uses it.
   has:
   - NativeControlPort
-  at: model/flex/FlexControl.sysml:205
+  at: docs/sysml/flex/FlexControl.sysml:205
 BrowserClient:
   kind: part def
   package: WstxBrowserClientPart
@@ -989,12 +980,12 @@ BrowserClient:
   has:
   - BrowserOperations
   - OperatorInteractionPort
-  at: model/frontend/BrowserClient.sysml:9
+  at: docs/sysml/frontend/BrowserClient.sysml:10
 LevelMarks:
   kind: attribute def
   package: WstxLowerPanel
   is: The marks of the input level on StationTick::rxLevelDb.
-  at: model/frontend/LowerPanel.sysml:222
+  at: docs/sysml/frontend/LowerPanel.sysml:210
 Link:
   kind: state def
   package: WstxOperatingScreen
@@ -1016,19 +1007,19 @@ Link:
     no state. An event in a state with no transition for it changes nothing.'
   has:
   - BrowserClient
-  at: model/frontend/OperatingScreen.sysml:410
+  at: docs/sysml/frontend/OperatingScreen.sysml:405
 OperatorInteractionPort:
   kind: port def
   package: WstxOperatorInteraction
   is: Written from the browser's side; the operator uses the conjugate.
-  at: model/frontend/OperatorInteraction.sysml:9
+  at: docs/sysml/frontend/OperatorInteraction.sysml:9
 OperatorInteraction:
   kind: interface def
   package: WstxOperatorInteraction
   is: The operator works the station through a browser window.
   has:
   - OperatorInteractionPort
-  at: model/frontend/OperatorInteraction.sysml:36
+  at: docs/sysml/frontend/OperatorInteraction.sysml:36
 LogService:
   kind: part def
   package: WstxLogPart
@@ -1039,11 +1030,10 @@ LogService:
   has:
   - CompletedQSOPort
   - LogControlPort
-  - Logbook
   - LogbookRecordsPort
   - LoggedQSOPort
   - NewestLogRecordPort
-  at: model/log/Log.sysml:12
+  at: docs/sysml/log/Log.sysml:12
 LogRecord:
   kind: attribute def
   package: WstxLogControl
@@ -1063,13 +1053,13 @@ LogRecord:
   - Callsign
   - Grid
   - UUID
-  at: model/log/LogControl.sysml:23
+  at: docs/sysml/log/LogControl.sysml:24
 UUID:
   kind: attribute def
   package: WstxLogControl
   is: 'A UUID of version 4: 36 lower-case characters, hexadecimal digits in groups of 8, 4, 4, 4 and
     12 joined by "-", with the variant digit 8, 9, a or b.'
-  at: model/log/LogControl.sysml:138
+  at: docs/sysml/log/LogControl.sysml:134
 LogShackConfig:
   kind: attribute def
   package: WstxLogControl
@@ -1079,7 +1069,7 @@ LogShackConfig:
   - Config
   has:
   - Callsign
-  at: model/log/LogControl.sysml:142
+  at: docs/sysml/log/LogControl.sysml:138
 LogStationConfig:
   kind: attribute def
   package: WstxLogControl
@@ -1087,33 +1077,26 @@ LogStationConfig:
     Each is absent until the operator sets it.
   specializes:
   - Config
-  at: model/log/LogControl.sysml:154
+  at: docs/sysml/log/LogControl.sysml:150
 LogLimits:
   kind: attribute def
   package: WstxLogControl
   is: The limits of the log.
   specializes:
   - Limits
-  at: model/log/LogControl.sysml:170
-Logbook:
-  kind: attribute def
-  package: WstxLogControl
-  is: The saved QSOs of the shack, shared by its OwnStations.
-  has:
-  - LogRecord
-  at: model/log/LogControl.sysml:201
+  at: docs/sysml/log/LogControl.sysml:166
 QSOLogged:
   kind: constraint def
   package: WstxLogControl
   is: The QSO is saved in the logbook.
-  at: model/log/LogControl.sysml:205
+  at: docs/sysml/log/LogControl.sysml:198
 ReadLogbook:
   kind: item def
   package: WstxLogControl
   is: Read records of the logbook. Answered by LogbookRecordsAnswer, or by LogFailed.
   specializes:
   - Read
-  at: model/log/LogControl.sysml:213
+  at: docs/sysml/log/LogControl.sysml:206
 LogbookRecordsAnswer:
   kind: item def
   package: WstxLogControl
@@ -1122,14 +1105,14 @@ LogbookRecordsAnswer:
   - Answer
   has:
   - ReadLogbook
-  at: model/log/LogControl.sysml:227
+  at: docs/sysml/log/LogControl.sysml:220
 ExportLogbook:
   kind: item def
   package: WstxLogControl
   is: Give the whole logbook as an ADIF file. Answered by ExportLogbookAnswer, or by LogFailed.
   specializes:
   - Read
-  at: model/log/LogControl.sysml:246
+  at: docs/sysml/log/LogControl.sysml:239
 ExportLogbookAnswer:
   kind: item def
   package: WstxLogControl
@@ -1138,7 +1121,7 @@ ExportLogbookAnswer:
   - Answer
   has:
   - ExportLogbook
-  at: model/log/LogControl.sysml:250
+  at: docs/sysml/log/LogControl.sysml:243
 UpdateFromFile:
   kind: item def
   package: WstxLogControl
@@ -1146,7 +1129,7 @@ UpdateFromFile:
     or by LogRefused or LogFailed.
   specializes:
   - Command
-  at: model/log/LogControl.sysml:257
+  at: docs/sysml/log/LogControl.sysml:250
 UpdateResult:
   kind: item def
   package: WstxLogControl
@@ -1155,7 +1138,7 @@ UpdateResult:
   - Answer
   has:
   - UpdateFromFile
-  at: model/log/LogControl.sysml:262
+  at: docs/sysml/log/LogControl.sysml:255
 LogRefusalReason:
   kind: enum def
   package: WstxLogControl
@@ -1163,7 +1146,7 @@ LogRefusalReason:
     to fileFaulty, WstxOperatingChain::CompletedQSORefused to sameStationAgain. fileFaulty: an update''s
     file has a fault and is refused as a whole; LogRefused::fault names it. sameStationAgain: a completed
     QSO is WstxLogbook::SameStationAgain.'
-  at: model/log/LogControl.sysml:271
+  at: docs/sysml/log/LogControl.sysml:264
 LogRefused:
   kind: item def
   package: WstxLogControl
@@ -1173,7 +1156,7 @@ LogRefused:
   has:
   - LogRefusalReason
   - UpdateFromFile
-  at: model/log/LogControl.sysml:285
+  at: docs/sysml/log/LogControl.sysml:275
 LogFailed:
   kind: item def
   package: WstxLogControl
@@ -1183,14 +1166,14 @@ LogFailed:
   - Failure
   has:
   - LogFailureReason
-  at: model/log/LogControl.sysml:290
+  at: docs/sysml/log/LogControl.sysml:280
 LogFailureReason:
   kind: enum def
   package: WstxLogControl
   is: 'Why the log could not do what it took. storageUnavailable: the file of the logbook cannot be
     read or written, in the state unavailable of WstxLogbook::LogbookAvailability or for a blockage
     of the file in the state available; it does not tell the two apart (LogFailed, WstxOperatingChain::CompletedQSOFailed).'
-  at: model/log/LogControl.sysml:332
+  at: docs/sysml/log/LogControl.sysml:320
 LogAttempt:
   kind: item def
   package: WstxLogControl
@@ -1201,21 +1184,21 @@ LogAttempt:
   has:
   - Callsign
   - UUID
-  at: model/log/LogControl.sysml:356
+  at: docs/sysml/log/LogControl.sysml:341
 LogReadiness:
   kind: item def
   package: WstxLogControl
   is: Whether the log is ready.
   specializes:
   - Status
-  at: model/log/LogControl.sysml:378
+  at: docs/sysml/log/LogControl.sysml:360
 LogSaving:
   kind: item def
   package: WstxLogControl
   is: How many completed QSOs the log has still to save or give up (WstxLogbook::'CL-010-04').
   specializes:
   - Status
-  at: model/log/LogControl.sysml:390
+  at: docs/sysml/log/LogControl.sysml:372
 LogControlPort:
   kind: port def
   package: WstxLogControl
@@ -1233,7 +1216,7 @@ LogControlPort:
   - ReadLogbook
   - UpdateFromFile
   - UpdateResult
-  at: model/log/LogControl.sysml:399
+  at: docs/sysml/log/LogControl.sysml:381
 NewestLogRecordPort:
   kind: port def
   package: WstxLogControl
@@ -1243,14 +1226,14 @@ NewestLogRecordPort:
     the tries (WstxLogbook::''CL-010-23'').'
   has:
   - LogFailed
-  at: model/log/LogControl.sysml:425
+  at: docs/sysml/log/LogControl.sysml:404
 NewestLogRecordLink:
   kind: interface def
   package: WstxLogControl
   is: The logbook's newest record, from the log to udp.
   has:
   - NewestLogRecordPort
-  at: model/log/LogControl.sysml:435
+  at: docs/sysml/log/LogControl.sysml:414
 LogControl:
   kind: interface def
   package: WstxLogControl
@@ -1258,14 +1241,14 @@ LogControl:
     QSO (LogAttempt) and how many it has still to save (LogSaving), and reports its readiness (LogReadiness).
   has:
   - LogControlPort
-  at: model/log/LogControl.sysml:440
+  at: docs/sysml/log/LogControl.sysml:419
 ADIField:
   kind: attribute def
   package: WstxLogbook
   is: 'How the log writes one field into an ADI file: "<", the name in lower case, ":", the length
     of the value in characters, ">", then the value. It writes no type indicator. A field without
     a value, where it is written (CL-010-23), has the length 0.'
-  at: model/log/Logbook.sysml:296
+  at: docs/sysml/log/Logbook.sysml:279
 MCPAdapter:
   kind: part def
   package: WstxMcpPart
@@ -1281,7 +1264,7 @@ MCPAdapter:
   - AgentOperations
   - MCPCarriagePort
   - MCPPort
-  at: model/mcp/Mcp.sysml:10
+  at: docs/sysml/mcp/Mcp.sysml:10
 MCPPort:
   kind: port def
   package: WstxMcpAgents
@@ -1291,7 +1274,7 @@ MCPPort:
   has:
   - LinkRequest
   - LinkResponse
-  at: model/mcp/McpAgents.sysml:42
+  at: docs/sysml/mcp/McpAgents.sysml:42
 MCP:
   kind: interface def
   package: WstxMcpAgents
@@ -1300,7 +1283,7 @@ MCP:
     to mcp over MCPCarriage.'
   has:
   - MCPPort
-  at: model/mcp/McpAgents.sysml:50
+  at: docs/sysml/mcp/McpAgents.sysml:50
 MCPCarriagePort:
   kind: port def
   package: WstxMcpAgents
@@ -1308,7 +1291,7 @@ MCPCarriagePort:
     LinkExchange by one LinkResponse that names its request.
   has:
   - LinkResponse
-  at: model/mcp/McpAgents.sysml:65
+  at: docs/sysml/mcp/McpAgents.sysml:65
 MCPCarriage:
   kind: interface def
   package: WstxMcpAgents
@@ -1316,13 +1299,13 @@ MCPCarriage:
     its answer out.'
   has:
   - MCPCarriagePort
-  at: model/mcp/McpAgents.sysml:71
+  at: docs/sysml/mcp/McpAgents.sysml:71
 MCPEndpoint:
   kind: attribute def
   package: WstxMcpEndpoint
   is: 'The station''s MCP endpoint: the route on the station''s listener at which mcp answers the
     agents.'
-  at: model/mcp/McpEndpoint.sysml:138
+  at: docs/sysml/mcp/McpEndpoint.sysml:114
 EndpointRefusalReason:
   kind: enum def
   package: WstxMcpEndpoint
@@ -1331,14 +1314,14 @@ EndpointRefusalReason:
     those EndpointRefusals gives under the literal''s name. Their wire names follow WstxStationLink::WireNames.
     They are mcp''s refusals of the protocol, no Refusal of the station: the fixed texts of WstxListener::''CL-003-12''
     are not theirs.'
-  at: model/mcp/McpEndpoint.sysml:155
+  at: docs/sysml/mcp/McpEndpoint.sysml:132
 ToolResult:
   kind: attribute def
   package: WstxMcpTools
   is: 'The structuredContent of a tool''s result: exactly these four, all required.'
   has:
   - JSONValue
-  at: model/mcp/McpTools.sysml:163
+  at: docs/sysml/mcp/McpTools.sysml:147
 DecoderRuns:
   kind: state def
   package: WstxDecode
@@ -1347,7 +1330,7 @@ DecoderRuns:
   has:
   - OperatingModeFunctions
   - ProcessingRequest
-  at: model/modes/Decode.sysml:167
+  at: docs/sysml/modes/Decode.sysml:139
 DecodeQuality:
   kind: attribute def
   package: WstxDecode
@@ -1384,19 +1367,19 @@ DecodeQuality:
     jt9 decodes it from its own start, so no a7 table carries over from one recording to the next.
     Its requests take as periodStartUTCMs 00:00:00 UTC on 2000-01-01; with one recording per start
     a7 has no earlier period, so nothing of a ProcessingResult depends on it.'
-  at: model/modes/Decode.sysml:381
+  at: docs/sysml/modes/Decode.sysml:345
 OperatingMode:
   kind: enum def
   package: WstxModeProcessing
   is: 'FT8 or FT4: the OperatingModes OwnStation decodes and transmits (OperatingModeFigures). It
     sets the length of the period.'
   source: WSJT-X
-  at: model/modes/ModeProcessing.sysml:23
+  at: docs/sysml/modes/ModeProcessing.sysml:24
 PeriodParity:
   kind: enum def
   package: WstxModeProcessing
   is: Whether a period is even or odd. Two stations in a QSO transmit in opposite ones.
-  at: model/modes/ModeProcessing.sysml:30
+  at: docs/sysml/modes/ModeProcessing.sysml:31
 OperatingModeFigures:
   kind: attribute def
   package: WstxModeProcessing
@@ -1408,7 +1391,7 @@ OperatingModeFigures:
     decoder reports it near DT -0.15 s (Protocol.md 2.8). A transmission lasts the frame length: in
     FT8 79 symbols, in FT4 105 symbols with its two ramp symbols. Its tones span the bandwidth above
     the lowest tone. The decode samples are the samples of a period the decoder takes at 12 kHz.'
-  at: model/modes/ModeProcessing.sysml:36
+  at: docs/sysml/modes/ModeProcessing.sysml:37
 ReceiveProcessing:
   kind: port def
   package: WstxModeProcessing
@@ -1424,14 +1407,14 @@ ReceiveProcessing:
   - DecoderRunLimit
   - ProcessingRequest
   - ProcessingResult
-  at: model/modes/ModeProcessing.sysml:84
+  at: docs/sysml/modes/ModeProcessing.sysml:85
 ReceiveProcessingLink:
   kind: interface def
   package: WstxModeProcessing
   is: The audio of a period to decode, and the ProcessingResults back.
   has:
   - ReceiveProcessing
-  at: model/modes/ModeProcessing.sysml:98
+  at: docs/sysml/modes/ModeProcessing.sysml:99
 ProcessingRequest:
   kind: item def
   package: WstxModeProcessing
@@ -1443,12 +1426,12 @@ ProcessingRequest:
   - APrioriKnowledge
   - FT8DecoderRun
   - OperatingMode
-  at: model/modes/ModeProcessing.sysml:104
+  at: docs/sysml/modes/ModeProcessing.sysml:105
 FT8DecoderRun:
   kind: enum def
   package: WstxModeProcessing
   is: The three DecoderRuns of the FT8 decoder in a period, WSJT-X's nzhsym.
-  at: model/modes/ModeProcessing.sysml:124
+  at: docs/sysml/modes/ModeProcessing.sysml:125
 Cancel:
   kind: item def
   package: WstxModeProcessing
@@ -1456,14 +1439,14 @@ Cancel:
     is in work.
   specializes:
   - Directive
-  at: model/modes/ModeProcessing.sysml:132
+  at: docs/sysml/modes/ModeProcessing.sysml:133
 DecoderRunLimit:
   kind: item def
   package: WstxModeProcessing
   is: The time limit of the FT8 DecoderRun in work has come (CL-007-03). It carries nothing.
   specializes:
   - Directive
-  at: model/modes/ModeProcessing.sysml:136
+  at: docs/sysml/modes/ModeProcessing.sysml:137
 DecoderRestart:
   kind: item def
   package: WstxModeProcessing
@@ -1471,14 +1454,14 @@ DecoderRestart:
     what it holds (CL-007-03). It carries nothing, because at most one request is in work.'
   specializes:
   - Directive
-  at: model/modes/ModeProcessing.sysml:140
+  at: docs/sysml/modes/ModeProcessing.sysml:141
 StationCallsigns:
   kind: attribute def
   package: WstxModeProcessing
   is: The two callsigns OperatingModeFunctions needs from the station.
   has:
   - Callsign
-  at: model/modes/ModeProcessing.sysml:157
+  at: docs/sysml/modes/ModeProcessing.sysml:158
 APrioriKnowledge:
   kind: attribute def
   package: WstxModeProcessing
@@ -1490,12 +1473,12 @@ APrioriKnowledge:
   - DecodeDepth
   - Grid
   - StationCallsigns
-  at: model/modes/ModeProcessing.sysml:166
+  at: docs/sysml/modes/ModeProcessing.sysml:167
 DecodeDepth:
   kind: enum def
   package: WstxModeProcessing
   is: 'How deep the decoder searches: WSJT-X''s Decode depth (ndepth 1, 2, 3).'
-  at: model/modes/ModeProcessing.sysml:198
+  at: docs/sysml/modes/ModeProcessing.sysml:199
 DecodeEnd:
   kind: item def
   package: WstxModeProcessing
@@ -1506,12 +1489,12 @@ DecodeEnd:
   - Answer
   has:
   - ProcessingRequest
-  at: model/modes/ModeProcessing.sysml:205
+  at: docs/sysml/modes/ModeProcessing.sysml:206
 CallsignFieldKind:
   kind: enum def
   package: WstxModeProcessing
   is: 'What a callsign field of a message contains: a callsign, a token such as CQ, or a hash.'
-  at: model/modes/ModeProcessing.sysml:235
+  at: docs/sysml/modes/ModeProcessing.sysml:236
 QSOExchange:
   kind: attribute def
   package: WstxModeProcessing
@@ -1521,7 +1504,7 @@ QSOExchange:
   limits: A command to the radio with its response is a request and its answer; a name such as BrowserExchange
     between two parts is an interface and is named as one.
   source: amateur radio usage; the rules of a contest
-  at: model/modes/ModeProcessing.sysml:267
+  at: docs/sysml/modes/ModeProcessing.sysml:268
 ProcessingResult:
   kind: item def
   package: WstxModeProcessing
@@ -1533,7 +1516,7 @@ ProcessingResult:
   - Status
   has:
   - ProcessingRequest
-  at: model/modes/ModeProcessing.sysml:395
+  at: docs/sysml/modes/ModeProcessing.sysml:388
 EncodeProcessing:
   kind: port def
   package: WstxModeProcessing
@@ -1543,27 +1526,27 @@ EncodeProcessing:
   has:
   - EncodeRequest
   - Waveform
-  at: model/modes/ModeProcessing.sysml:452
+  at: docs/sysml/modes/ModeProcessing.sysml:440
 EncodeProcessingLink:
   kind: interface def
   package: WstxModeProcessing
   is: A message to encode, and its waveform back.
   has:
   - EncodeProcessing
-  at: model/modes/ModeProcessing.sysml:462
+  at: docs/sysml/modes/ModeProcessing.sysml:450
 PackProcessing:
   kind: port def
   package: WstxModeProcessing
   is: Written from QSOService's side; OperatingModeFunctions uses the conjugate. Every PackRequest
     is answered at once by a PackAnswer or a PackRefusal that names it.
-  at: model/modes/ModeProcessing.sysml:468
+  at: docs/sysml/modes/ModeProcessing.sysml:456
 PackProcessingLink:
   kind: interface def
   package: WstxModeProcessing
   is: 'Whether a text can be transmitted, and as which message: from QSOService to OperatingModeFunctions.'
   has:
   - PackProcessing
-  at: model/modes/ModeProcessing.sysml:476
+  at: docs/sysml/modes/ModeProcessing.sysml:464
 EncodeRequest:
   kind: item def
   package: WstxModeProcessing
@@ -1573,7 +1556,7 @@ EncodeRequest:
   - Command
   has:
   - OperatingMode
-  at: model/modes/ModeProcessing.sysml:500
+  at: docs/sysml/modes/ModeProcessing.sysml:488
 Waveform:
   kind: item def
   package: WstxModeProcessing
@@ -1582,12 +1565,12 @@ Waveform:
   - Answer
   has:
   - EncodeRequest
-  at: model/modes/ModeProcessing.sysml:534
+  at: docs/sysml/modes/ModeProcessing.sysml:522
 FreeText:
   kind: attribute def
   package: WstxModeProcessing
   is: What a text of the family freeText may hold.
-  at: model/modes/ModeProcessing.sysml:569
+  at: docs/sysml/modes/ModeProcessing.sysml:557
 OperatingModeFunctions:
   kind: part def
   package: WstxModesPart
@@ -1602,14 +1585,14 @@ OperatingModeFunctions:
   - EncodeProcessing
   - PackProcessing
   - ReceiveProcessing
-  at: model/modes/Modes.sysml:9
+  at: docs/sysml/modes/Modes.sysml:9
 BehaviorBaseline:
   kind: attribute def
   package: WstxRequirements
   is: 'The WSJT-X release the product follows wherever it copies WSJT-X: the decoder, the protocol,
     the ReceptionReports to PSK Reporter and every other behaviour that a mark of the model names
     at it.'
-  at: model/needs/Requirements.sysml:17
+  at: docs/sysml/needs/Requirements.sysml:17
 MostWantedQuery:
   kind: item def
   package: WstxClubLog
@@ -1619,7 +1602,7 @@ MostWantedQuery:
     roots of the operating system.'
   specializes:
   - Read
-  at: model/profile/ClubLog.sysml:10
+  at: docs/sysml/profile/ClubLog.sysml:10
 ClubLogPort:
   kind: port def
   package: WstxClubLog
@@ -1628,20 +1611,14 @@ ClubLogPort:
     answer (Connection: close); its answer comes on that connection.'
   has:
   - MostWantedQuery
-  at: model/profile/ClubLog.sysml:39
+  at: docs/sysml/profile/ClubLog.sysml:39
 ClubLog:
   kind: interface def
   package: WstxClubLog
   is: The profile and the Club Log service.
   has:
   - ClubLogPort
-  at: model/profile/ClubLog.sysml:47
-CountryFile:
-  kind: attribute def
-  package: WstxCountryFileControl
-  is: The file that maps prefixes to DXCCEntities.
-  source: its author, who names it so
-  at: model/profile/CountryFileControl.sysml:14
+  at: docs/sysml/profile/ClubLog.sysml:47
 DXCCEntityRequest:
   kind: item def
   package: WstxCountryFileControl
@@ -1650,19 +1627,19 @@ DXCCEntityRequest:
   - Read
   has:
   - Callsign
-  at: model/profile/CountryFileControl.sysml:22
+  at: docs/sysml/profile/CountryFileControl.sysml:23
 CountryFileStatus:
   kind: item def
   package: WstxCountryFileControl
   is: The CountryFile in use (WstxCountryFile::'CL-055-03').
   specializes:
   - Status
-  at: model/profile/CountryFileControl.sysml:31
+  at: docs/sysml/profile/CountryFileControl.sysml:32
 Continent:
   kind: enum def
   package: WstxCountryFileControl
   is: The continents, by the abbreviations the CountryFile uses.
-  at: model/profile/CountryFileControl.sysml:49
+  at: docs/sysml/profile/CountryFileControl.sysml:47
 DXCCEntity:
   kind: attribute def
   package: WstxCountryFileControl
@@ -1675,7 +1652,7 @@ DXCCEntity:
   has:
   - Continent
   - Prefix
-  at: model/profile/CountryFileControl.sysml:59
+  at: docs/sysml/profile/CountryFileControl.sysml:57
 DXCCEntityAnswer:
   kind: item def
   package: WstxCountryFileControl
@@ -1685,7 +1662,7 @@ DXCCEntityAnswer:
   has:
   - DXCCEntity
   - DXCCEntityRequest
-  at: model/profile/CountryFileControl.sysml:99
+  at: docs/sysml/profile/CountryFileControl.sysml:94
 CountryFilePort:
   kind: port def
   package: WstxCountryFileControl
@@ -1696,28 +1673,28 @@ CountryFilePort:
   - CountryFileStatus
   - DXCCEntityAnswer
   - DXCCEntityRequest
-  at: model/profile/CountryFileControl.sysml:122
+  at: docs/sysml/profile/CountryFileControl.sysml:114
 CountryFileLink:
   kind: interface def
   package: WstxCountryFileControl
   is: A function that needs the DXCCEntity of a callsign asks the profile, which holds the CountryFile.
   has:
   - CountryFilePort
-  at: model/profile/CountryFileControl.sysml:141
+  at: docs/sysml/profile/CountryFileControl.sysml:129
 CountryFilesPort:
   kind: port def
   package: WstxCountryFiles
   is: 'Written from the profile''s side; the service has the conjugate. A CountryFileQuery is answered
     by one CountryFileDownload. Each query goes on a connection of its own, which closes after the
     answer (Connection: close); its answer comes on that connection.'
-  at: model/profile/CountryFiles.sysml:30
+  at: docs/sysml/profile/CountryFiles.sysml:31
 CountryFiles:
   kind: interface def
   package: WstxCountryFiles
   is: The profile and country-files.com.
   has:
   - CountryFilesPort
-  at: model/profile/CountryFiles.sysml:38
+  at: docs/sysml/profile/CountryFiles.sysml:39
 ProfileService:
   kind: part def
   package: WstxProfilePart
@@ -1738,13 +1715,13 @@ ProfileService:
   - ProfileAccess
   - StationConfig
   - WantedEntry
-  at: model/profile/Profile.sysml:11
+  at: docs/sysml/profile/Profile.sysml:11
 ConnectionType:
   kind: enum def
   package: WstxProfileAccess
   is: 'How the station reaches its radio. ''standard'': through a SoundDevice, and CAT where it is
     set. nativeFlex: through the native interface of a FlexRadio.'
-  at: model/profile/ProfileAccess.sysml:65
+  at: docs/sysml/profile/ProfileAccess.sysml:66
 ProfileConfig:
   kind: attribute def
   package: WstxProfileAccess
@@ -1754,7 +1731,7 @@ ProfileConfig:
   - Config
   has:
   - ConnectionType
-  at: model/profile/ProfileAccess.sysml:76
+  at: docs/sysml/profile/ProfileAccess.sysml:77
 ShackConfig:
   kind: attribute def
   package: WstxProfileAccess
@@ -1766,7 +1743,7 @@ ShackConfig:
   - Callsign
   - Continent
   - Grid
-  at: model/profile/ProfileAccess.sysml:98
+  at: docs/sysml/profile/ProfileAccess.sysml:96
 StationConfig:
   kind: attribute def
   package: WstxProfileAccess
@@ -1786,7 +1763,7 @@ StationConfig:
   - RadioConfig
   - ReceiveConfig
   - TransmitConfig
-  at: model/profile/ProfileAccess.sysml:128
+  at: docs/sysml/profile/ProfileAccess.sysml:123
 ShackSettings:
   kind: attribute def
   package: WstxProfileAccess
@@ -1803,7 +1780,7 @@ ShackSettings:
   - TransmitShackConfig
   - UDPConfiguration
   - WorkingFrequencies
-  at: model/profile/ProfileAccess.sysml:145
+  at: docs/sysml/profile/ProfileAccess.sysml:140
 Profile:
   kind: attribute def
   package: WstxProfileAccess
@@ -1819,7 +1796,7 @@ Profile:
   source: ours
   has:
   - StationConfig
-  at: model/profile/ProfileAccess.sysml:213
+  at: docs/sysml/profile/ProfileAccess.sysml:198
 ProfileFolder:
   kind: item def
   package: WstxProfileAccess
@@ -1828,7 +1805,7 @@ ProfileFolder:
     its files with its context.
   specializes:
   - Answer
-  at: model/profile/ProfileAccess.sysml:349
+  at: docs/sysml/profile/ProfileAccess.sysml:325
 SavedShackSettings:
   kind: item def
   package: WstxProfileAccess
@@ -1839,7 +1816,7 @@ SavedShackSettings:
   - Status
   has:
   - ProfileCommand
-  at: model/profile/ProfileAccess.sysml:362
+  at: docs/sysml/profile/ProfileAccess.sysml:338
 SaveShack:
   kind: item def
   package: WstxProfileAccess
@@ -1848,7 +1825,7 @@ SaveShack:
   - ProfileCommand
   has:
   - ShackSettings
-  at: model/profile/ProfileAccess.sysml:375
+  at: docs/sysml/profile/ProfileAccess.sysml:351
 SavedProfile:
   kind: item def
   package: WstxProfileAccess
@@ -1860,14 +1837,14 @@ SavedProfile:
   has:
   - Profile
   - ProfileCommand
-  at: model/profile/ProfileAccess.sysml:381
+  at: docs/sysml/profile/ProfileAccess.sysml:357
 ProfileCommand:
   kind: item def
   package: WstxProfileAccess
   is: A command to the profile that one answer names.
   specializes:
   - Command
-  at: model/profile/ProfileAccess.sysml:410
+  at: docs/sysml/profile/ProfileAccess.sysml:383
 SaveProfile:
   kind: item def
   package: WstxProfileAccess
@@ -1877,7 +1854,7 @@ SaveProfile:
   - ProfileCommand
   has:
   - StationConfig
-  at: model/profile/ProfileAccess.sysml:411
+  at: docs/sysml/profile/ProfileAccess.sysml:384
 SettingsCollection:
   kind: enum def
   package: WstxProfileAccess
@@ -1891,7 +1868,7 @@ SettingsCollection:
     of the shack''s settings, keyed by TxMacro::text; held to the rules of TxMacro. workingFrequencies:
     WorkingFrequencies::entries of the shack''s settings, keyed by OperatingMode, band and frequency
     written as FT8 20m 14074000; held to the rules of WorkingFrequency and WorkingFrequencies.'
-  at: model/profile/ProfileAccess.sysml:417
+  at: docs/sysml/profile/ProfileAccess.sysml:390
 CreateEntry:
   kind: item def
   package: WstxProfileAccess
@@ -1907,7 +1884,7 @@ CreateEntry:
   - UDPTarget
   - WantedEntry
   - WorkingFrequency
-  at: model/profile/ProfileAccess.sysml:454
+  at: docs/sysml/profile/ProfileAccess.sysml:422
 UpdateEntry:
   kind: item def
   package: WstxProfileAccess
@@ -1923,7 +1900,7 @@ UpdateEntry:
   - TxMacro
   - UDPTarget
   - WorkingFrequency
-  at: model/profile/ProfileAccess.sysml:473
+  at: docs/sysml/profile/ProfileAccess.sysml:441
 DeleteEntry:
   kind: item def
   package: WstxProfileAccess
@@ -1932,7 +1909,7 @@ DeleteEntry:
   - ProfileCommand
   has:
   - SettingsCollection
-  at: model/profile/ProfileAccess.sysml:494
+  at: docs/sysml/profile/ProfileAccess.sysml:462
 ResetFrequencies:
   kind: item def
   package: WstxProfileAccess
@@ -1940,7 +1917,7 @@ ResetFrequencies:
     of the collection or by SaveRefused.
   specializes:
   - ProfileCommand
-  at: model/profile/ProfileAccess.sysml:502
+  at: docs/sysml/profile/ProfileAccess.sysml:470
 SavedSharedFiles:
   kind: item def
   package: WstxProfileAccess
@@ -1954,12 +1931,12 @@ SavedSharedFiles:
   - MostWantedList
   - ProfileCommand
   - WantedEntry
-  at: model/profile/ProfileAccess.sysml:524
+  at: docs/sysml/profile/ProfileAccess.sysml:487
 MostWantedList:
   kind: attribute def
   package: WstxProfileAccess
   is: The Most Wanted list the profile saves (WstxMostWantedFetch::MostWantedFile).
-  at: model/profile/ProfileAccess.sysml:585
+  at: docs/sysml/profile/ProfileAccess.sysml:540
 UpdateCountryFile:
   kind: item def
   package: WstxProfileAccess
@@ -1967,7 +1944,7 @@ UpdateCountryFile:
     or a SaveFailed.
   specializes:
   - ProfileCommand
-  at: model/profile/ProfileAccess.sysml:598
+  at: docs/sysml/profile/ProfileAccess.sysml:550
 ReplaceContestFile:
   kind: item def
   package: WstxProfileAccess
@@ -1977,7 +1954,7 @@ ReplaceContestFile:
   - ProfileCommand
   has:
   - Contest
-  at: model/profile/ProfileAccess.sysml:602
+  at: docs/sysml/profile/ProfileAccess.sysml:554
 UseShippedContests:
   kind: item def
   package: WstxProfileAccess
@@ -1985,7 +1962,7 @@ UseShippedContests:
     by a SavedSharedFiles or a SaveFailed.
   specializes:
   - ProfileCommand
-  at: model/profile/ProfileAccess.sysml:609
+  at: docs/sysml/profile/ProfileAccess.sysml:561
 UpdateMostWanted:
   kind: item def
   package: WstxProfileAccess
@@ -1993,7 +1970,7 @@ UpdateMostWanted:
     or a SaveFailed.
   specializes:
   - ProfileCommand
-  at: model/profile/ProfileAccess.sysml:621
+  at: docs/sysml/profile/ProfileAccess.sysml:573
 SaveRefused:
   kind: item def
   package: WstxProfileAccess
@@ -2005,7 +1982,7 @@ SaveRefused:
   - ProfileCommand
   - SavedShackSettings
   - SavedSharedFiles
-  at: model/profile/ProfileAccess.sysml:672
+  at: docs/sysml/profile/ProfileAccess.sysml:615
 SaveFailed:
   kind: item def
   package: WstxProfileAccess
@@ -2014,7 +1991,7 @@ SaveFailed:
   - Failure
   has:
   - ProfileCommand
-  at: model/profile/ProfileAccess.sysml:720
+  at: docs/sysml/profile/ProfileAccess.sysml:655
 ProfileAccess:
   kind: port def
   package: WstxProfileAccess
@@ -2040,14 +2017,14 @@ ProfileAccess:
   - UpdateEntry
   - UpdateMostWanted
   - UseShippedContests
-  at: model/profile/ProfileAccess.sysml:730
+  at: docs/sysml/profile/ProfileAccess.sysml:665
 ProfileAccessLink:
   kind: interface def
   package: WstxProfileAccess
   is: A function of the station uses the profile.
   has:
   - ProfileAccess
-  at: model/profile/ProfileAccess.sysml:806
+  at: docs/sysml/profile/ProfileAccess.sysml:720
 ShackFolder:
   kind: attribute def
   package: WstxProfileDocument
@@ -2056,7 +2033,7 @@ ShackFolder:
     (MostWantedFile), contests.json (ContestsFile) and cty.dat (SavedCountryFile), the copies of these
     that could not be used (''CL-005-01'' step 11), and the files the functions of the stations save
     there by themselves: the logbook (the log''s).'
-  at: model/profile/ProfileDocument.sysml:735
+  at: docs/sysml/profile/ProfileDocument.sysml:711
 OperatingStrategiesFile:
   kind: attribute def
   package: WstxSettingsCollections
@@ -2068,7 +2045,7 @@ OperatingStrategiesFile:
     another key, a key absent or twice, a value of another type, another schemaVersion (the 4 of an
     older station''s file among them, which WstxProfileDocument::''CL-005-17'' takes over), or OperatingStrategies
     that WstxProfileDocument::''CL-005-01'' (step 11) does not take when it reads the file.'
-  at: model/profile/SettingsCollections.sysml:57
+  at: docs/sysml/profile/SettingsCollections.sysml:56
 WantedFile:
   kind: attribute def
   package: WstxSettingsCollections
@@ -2079,27 +2056,27 @@ WantedFile:
     Without a file the list is empty. It cannot be used when it is not of this form: a key absent,
     twice or not named, a value of another type, another schemaVersion, an entry outside the rules
     of WantedEntry, a callsign that stands twice, or more entries than RankingLimits::wantedListMax.'
-  at: model/profile/SettingsCollections.sysml:78
+  at: docs/sysml/profile/SettingsCollections.sysml:72
 OffsetLimits:
   kind: attribute def
   package: WstxHoldTx
   is: The bounds within which the RxOffset and the TxOffset are set.
   specializes:
   - Limits
-  at: model/qso/HoldTx.sysml:113
+  at: docs/sysml/qso/HoldTx.sysml:84
 FreeSlotLimits:
   kind: attribute def
   package: WstxHoldTx
   is: The grid and the counted periods of the FreeSlots.
   specializes:
   - Limits
-  at: model/qso/HoldTx.sysml:173
+  at: docs/sysml/qso/HoldTx.sysml:146
 SignalReportRange:
   kind: attribute def
   package: WstxMessageChoice
   is: 'The SignalReport: from minimumDb to maximumDb, written with its sign and two digits (-05, +03,
     +00).'
-  at: model/qso/MessageChoice.sysml:142
+  at: docs/sysml/qso/MessageChoice.sysml:124
 QSOService:
   kind: part def
   package: WstxQsoPart
@@ -2117,12 +2094,12 @@ QSOService:
   - PackProcessing
   - QSOControlPort
   - StationTimePort
-  at: model/qso/Qso.sysml:15
+  at: docs/sysml/qso/Qso.sysml:15
 TransmissionStop:
   kind: enum def
   package: WstxQsoControl
   is: Why transmission went off for the QSO or the CQ; the QSO gives each (WstxQsoTransmit::TransmissionSwitch).
-  at: model/qso/QsoControl.sysml:31
+  at: docs/sysml/qso/QsoControl.sysml:32
 QSOCommandPort:
   kind: port def
   package: WstxQsoControl
@@ -2130,7 +2107,7 @@ QSOCommandPort:
     its status; qso uses the conjugate. Every QSOCommand is answered by exactly one QSOAnswer that
     names it (QSOAnswer::request), as WstxStandardQso::''CL-010-27'' says. Every QSOCommand is answered
     before qso takes another event, but a Tune that qso passes on as SetTune: it is answered when
-    transmit answers that SetTune (CommandAnswer), and qso takes other events meanwhile (WstxQsoTransmit::''CL-111-11'').
+    Tx control answers that SetTune (CommandAnswer), and qso takes other events meanwhile (WstxQsoTransmit::''CL-111-11'').
     qso takes and answers commands at all times. QSOStatus is given as WstxStandardQso::''CL-010-26''
     says. FreeSlotStatus is given at each build (WstxHoldTx::''CL-065-01'').'
   has:
@@ -2157,14 +2134,14 @@ QSOCommandPort:
   - StopQSO
   - TransmitNext
   - Tune
-  at: model/qso/QsoControl.sysml:48
+  at: docs/sysml/qso/QsoControl.sysml:45
 QSOCommands:
   kind: interface def
   package: WstxQsoControl
   is: Whoever operates the station commands the QSO; qso answers each command and reports its status.
   has:
   - QSOCommandPort
-  at: model/qso/QsoControl.sysml:103
+  at: docs/sysml/qso/QsoControl.sysml:87
 QSOControlPort:
   kind: port def
   package: WstxQsoControl
@@ -2177,7 +2154,7 @@ QSOControlPort:
   - QSOCommandPort
   has:
   - StationRunEnds
-  at: model/qso/QsoControl.sysml:109
+  at: docs/sysml/qso/QsoControl.sysml:93
 QSOControl:
   kind: interface def
   package: WstxQsoControl
@@ -2185,14 +2162,14 @@ QSOControl:
     answers each command and reports its status.
   has:
   - QSOControlPort
-  at: model/qso/QsoControl.sysml:120
+  at: docs/sysml/qso/QsoControl.sysml:104
 FreeSlotRange:
   kind: attribute def
   package: WstxQsoControl
   is: 'The lowest and highest Tx offset of a FreeSlot of each OperatingMode: the whole signal of the
     OperatingMode lies within 300 to 2700 Hz, where the passband floor of the FreeSlots is fitted
     (WstxHoldTx::''CL-065-01'').'
-  at: model/qso/QsoControl.sysml:127
+  at: docs/sysml/qso/QsoControl.sysml:111
 QSOConfig:
   kind: attribute def
   package: WstxQsoControl
@@ -2201,12 +2178,12 @@ QSOConfig:
   - Config
   has:
   - Activity
-  at: model/qso/QsoControl.sysml:137
+  at: docs/sysml/qso/QsoControl.sysml:121
 TxMacro:
   kind: attribute def
   package: WstxQsoControl
   is: A free text the operator keeps for Tx5, the same in every station of the shack.
-  at: model/qso/QsoControl.sysml:148
+  at: docs/sysml/qso/QsoControl.sysml:132
 QSOShared:
   kind: attribute def
   package: WstxQsoControl
@@ -2214,18 +2191,18 @@ QSOShared:
   has:
   - DecodeDepth
   - TxMacro
-  at: model/qso/QsoControl.sysml:155
+  at: docs/sysml/qso/QsoControl.sysml:139
 Activity:
   kind: enum def
   package: WstxQsoControl
   is: 'The special activities of WSJT-X. Each has the number WSJT-X gives it in the Status field Special
     operation: none 0, naVHF 1, euVHF 2, fieldDay 3, rtty 4, wwDigi 5, hound 7, arrlDigi 8.'
-  at: model/qso/QsoControl.sysml:256
+  at: docs/sysml/qso/QsoControl.sysml:230
 Origin:
   kind: enum def
   package: WstxQsoControl
   is: 'How a QSO was prepared: from a DecodedMessage or from an entered callsign.'
-  at: model/qso/QsoControl.sysml:305
+  at: docs/sysml/qso/QsoControl.sysml:279
 QSOCommand:
   kind: item def
   abstract: true
@@ -2234,7 +2211,7 @@ QSOCommand:
     of a QSO tells AutoOperation's starts from the others (WstxStandardQso::'CL-085-02').
   specializes:
   - Command
-  at: model/qso/QsoControl.sysml:311
+  at: docs/sysml/qso/QsoControl.sysml:285
 SelectRow:
   kind: item def
   package: WstxQsoControl
@@ -2244,7 +2221,7 @@ SelectRow:
   - QSOCommand
   has:
   - SourceIdentity
-  at: model/qso/QsoControl.sysml:319
+  at: docs/sysml/qso/QsoControl.sysml:293
 EnterCallsign:
   kind: item def
   package: WstxQsoControl
@@ -2254,7 +2231,7 @@ EnterCallsign:
   has:
   - Callsign
   - Grid
-  at: model/qso/QsoControl.sysml:326
+  at: docs/sysml/qso/QsoControl.sysml:300
 CallStation:
   kind: item def
   package: WstxQsoControl
@@ -2263,14 +2240,14 @@ CallStation:
   - QSOCommand
   has:
   - SourceIdentity
-  at: model/qso/QsoControl.sysml:331
+  at: docs/sysml/qso/QsoControl.sysml:305
 StartCQ:
   kind: item def
   package: WstxQsoControl
   is: 'Start: the OwnCQ (WstxQsoTransmit::''CL-111-02'').'
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:340
+  at: docs/sysml/qso/QsoControl.sysml:314
 CallEnteredStation:
   kind: item def
   package: WstxQsoControl
@@ -2280,21 +2257,21 @@ CallEnteredStation:
   has:
   - Callsign
   - Grid
-  at: model/qso/QsoControl.sysml:342
+  at: docs/sysml/qso/QsoControl.sysml:316
 TransmitNext:
   kind: item def
   package: WstxQsoControl
   is: 'Start: transmit this message next (WstxQsoTransmit::''CL-111-02'').'
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:347
+  at: docs/sysml/qso/QsoControl.sysml:321
 ResetRepetitions:
   kind: item def
   package: WstxQsoControl
   is: Start the repetition count anew (WstxQsoTransmit::'CL-039-06').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:351
+  at: docs/sysml/qso/QsoControl.sysml:325
 StopQSO:
   kind: item def
   package: WstxQsoControl
@@ -2307,63 +2284,63 @@ StopQSO:
   source: ours
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:353
+  at: docs/sysml/qso/QsoControl.sysml:327
 ChooseNext:
   kind: item def
   package: WstxQsoControl
   is: Make this message due (WstxMessageChoice::'CL-010-12').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:367
+  at: docs/sysml/qso/QsoControl.sysml:341
 EditMessage:
   kind: item def
   package: WstxQsoControl
   is: Give a message a new text (WstxMessageChoice::'CL-010-12').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:371
+  at: docs/sysml/qso/QsoControl.sysml:345
 SetSignalReport:
   kind: item def
   package: WstxQsoControl
   is: The SignalReport transmitted to the OtherStation (WstxMessageChoice::'CL-010-12').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:376
+  at: docs/sysml/qso/QsoControl.sysml:350
 SetTx1Skip:
   kind: item def
   package: WstxQsoControl
   is: Skip Tx1 (WstxMessageChoice::'CL-010-12').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:386
+  at: docs/sysml/qso/QsoControl.sysml:357
 SetTx4:
   kind: item def
   package: WstxQsoControl
   is: The text of Tx4 (WstxMessageChoice::'CL-010-12').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:390
+  at: docs/sysml/qso/QsoControl.sysml:361
 SetAudioOffset:
   kind: item def
   package: WstxQsoControl
   is: The Rx offset, the Tx offset or both (WstxHoldTx::'CL-010-11').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:394
+  at: docs/sysml/qso/QsoControl.sysml:365
 SetHoldTx:
   kind: item def
   package: WstxQsoControl
   is: Hold the Tx offset (WstxHoldTx::'CL-010-11').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:399
+  at: docs/sysml/qso/QsoControl.sysml:370
 SetCallFirst:
   kind: item def
   package: WstxQsoControl
   is: Switch Call 1st on or off (WstxHoldTx::'CL-010-11').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:403
+  at: docs/sysml/qso/QsoControl.sysml:374
 SetPeriodParity:
   kind: item def
   package: WstxQsoControl
@@ -2372,15 +2349,15 @@ SetPeriodParity:
   - QSOCommand
   has:
   - PeriodParity
-  at: model/qso/QsoControl.sysml:407
+  at: docs/sysml/qso/QsoControl.sysml:378
 Tune:
   kind: item def
   package: WstxQsoControl
-  is: Switch the Tune tone of transmit on or off (WstxQsoTransmit::'CL-111-11'). Before the tone plays,
-    radio control checks the connection and the transmitter (WstxCatControl::'CL-009-11').
+  is: Switch the Tune tone of Tx control on or off (WstxQsoTransmit::'CL-111-11'). Before the tone
+    plays, radio control checks the connection and the transmitter (WstxCatControl::'CL-009-11').
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:411
+  at: docs/sysml/qso/QsoControl.sysml:382
 WstxQsoControl::LogQSO:
   kind: item def
   package: WstxQsoControl
@@ -2389,14 +2366,14 @@ WstxQsoControl::LogQSO:
   source: WSJT-X (Log QSO)
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:425
+  at: docs/sysml/qso/QsoControl.sysml:393
 DiscardQSO:
   kind: item def
   package: WstxQsoControl
   is: Drop the completed QSO that waits; nothing is logged.
   specializes:
   - QSOCommand
-  at: model/qso/QsoControl.sysml:429
+  at: docs/sysml/qso/QsoControl.sysml:397
 QSOAnswer:
   kind: item def
   package: WstxQsoControl
@@ -2407,13 +2384,13 @@ QSOAnswer:
   - QSOCommand
   - TransmitFailureReason
   - TransmitRefusalReason
-  at: model/qso/QsoControl.sysml:486
+  at: docs/sysml/qso/QsoControl.sysml:452
 QSOCompleted:
   kind: constraint def
   package: WstxQsoControl
   is: Both stations have the QSOExchange and its confirmation. WSJT-X then offers to log it, and the
     QSO can then be logged.
-  at: model/qso/QsoControl.sysml:529
+  at: docs/sysml/qso/QsoControl.sysml:490
 QSO:
   kind: attribute def
   package: WstxQsoControl
@@ -2426,7 +2403,7 @@ QSO:
   - Origin
   - SignalReport
   - UUID
-  at: model/qso/QsoControl.sysml:533
+  at: docs/sysml/qso/QsoControl.sysml:494
 OwnCQ:
   kind: attribute def
   package: WstxQsoControl
@@ -2438,7 +2415,7 @@ OwnCQ:
     handed to the log, and a QSO''s rules do not count it.'
   has:
   - UUID
-  at: model/qso/QsoControl.sysml:564
+  at: docs/sysml/qso/QsoControl.sysml:525
 QSOStatus:
   kind: item def
   package: WstxQsoControl
@@ -2457,21 +2434,21 @@ QSOStatus:
   - TransmissionStop
   - TransmitFailureReason
   - TransmitRefusalReason
-  at: model/qso/QsoControl.sysml:582
+  at: docs/sysml/qso/QsoControl.sysml:543
 FoxVerificationPort:
   kind: port def
   package: WstxQsoControl
   is: Written from qso's side; the service uses the conjugate. Each query goes on a request of its
     own, over HTTPS, and its answer comes on it; several may be open. A query without an answer within
     WstxSpecialActivities::FoxVerificationLimits gets none.
-  at: model/qso/QsoControl.sysml:729
+  at: docs/sysml/qso/QsoControl.sysml:682
 FoxVerificationLink:
   kind: interface def
   package: WstxQsoControl
   is: qso asks the service that checks a Fox's code.
   has:
   - FoxVerificationPort
-  at: model/qso/QsoControl.sysml:737
+  at: docs/sysml/qso/QsoControl.sysml:690
 FreeSlotStatus:
   kind: item def
   package: WstxQsoControl
@@ -2482,25 +2459,25 @@ FreeSlotStatus:
   - FreeSlotGridOffset
   - OperatingMode
   - PeriodParity
-  at: model/qso/QsoControl.sysml:751
+  at: docs/sysml/qso/QsoControl.sysml:704
 FreeSlotGridOffset:
   kind: attribute def
   package: WstxQsoControl
   is: One offset of the grid of the FreeSlots as a build judged it (WstxHoldTx::'CL-065-01').
-  at: model/qso/QsoControl.sysml:766
+  at: docs/sysml/qso/QsoControl.sysml:719
 ActivityInForce:
   kind: attribute def
   package: WstxSpecialActivities
   is: The special activity a QSO runs under; its rules stand in CL-024-06.
   has:
   - Activity
-  at: model/qso/SpecialActivities.sysml:17
+  at: docs/sysml/qso/SpecialActivities.sysml:16
 CATPort:
   kind: port def
   package: WstxCat
   is: Written from the CAT adapter's side; the radio uses the conjugate. The adapter gives radio control
     what arrives as it arrives, not cut into CATPackets (WstxRadioControl::ReceivedBytes).
-  at: model/radio/Cat.sysml:26
+  at: docs/sysml/radio/Cat.sysml:26
 CAT:
   kind: interface def
   package: WstxCat
@@ -2509,7 +2486,7 @@ CAT:
     choice (WstxCatControl::'CL-008-06', WstxKeying::Keying).
   has:
   - CATPort
-  at: model/radio/Cat.sysml:33
+  at: docs/sysml/radio/Cat.sysml:33
 RadioLink:
   kind: state def
   package: WstxCatControl
@@ -2538,30 +2515,30 @@ RadioLink:
     of the CATExchanges are rules of CL-008-06, CL-008-09, CL-008-17, CL-044-09 and CL-044-10.'
   has:
   - RadioService
-  at: model/radio/CatControl.sysml:103
+  at: docs/sysml/radio/CatControl.sysml:94
 KeyingRules:
   kind: attribute def
   package: WstxCatControl
   is: The limits of keying and releasing.
-  at: model/radio/CatControl.sysml:578
+  at: docs/sysml/radio/CatControl.sysml:558
 RadioService:
   kind: part def
   package: WstxRadioPart
   is: Radio control keeps the station's connection to the radio the profile names, keeps the radio
-    at the settings the station wants, keys and releases the transmitter for transmit, reads its meters,
-    reports whether the radio is ready, finds the radio that answers when the profile's does not,
-    and sets the radio's menu items on the operator's request. The radio is the operator's choice
+    at the settings the station wants, keys and releases the transmitter for Tx control, reads its
+    meters, reports whether the radio is ready, finds the radio that answers when the profile's does
+    not, and sets the radio's menu items on the operator's request. The radio is the operator's choice
     from Hamlib's list (ControlSelection::rigModel); radio control has the rules of the radios its
     catalogue names (RigModel), today the IC-7300. It reaches the radio through the CAT adapter on
     a serial port; on a profile of a radio's native network connection it reaches no radio by CAT;
-    WstxCatControl::'CL-009-12' says how it keys such a radio. It reports its readiness on transmit
+    WstxCatControl::'CL-009-12' says how it keys such a radio. It reports its readiness on Tx control
     and on supervisor; on backend it uses the CAT adapter and reports nothing.
   specializes:
   - Service
   has:
   - Keying
   - RadioControl
-  at: model/radio/Radio.sysml:10
+  at: docs/sysml/radio/Radio.sysml:10
 CATAdapter:
   kind: part def
   package: WstxRadioPart
@@ -2573,13 +2550,13 @@ CATAdapter:
   - Adapter
   has:
   - CATPort
-  at: model/radio/Radio.sysml:43
+  at: docs/sysml/radio/Radio.sysml:43
 RadioPlace:
   kind: attribute def
   package: WstxRadioControl
   is: Where the serial port of the profile's radio is attached to the PC, for the AudioEndpoints of
     the same radio (WstxEndpoints::'CL-044-07' says when an AudioEndpoint is at that place).
-  at: model/radio/RadioControl.sysml:43
+  at: docs/sysml/radio/RadioControl.sysml:44
 ControlSelection:
   kind: attribute def
   package: WstxRadioControl
@@ -2589,14 +2566,14 @@ ControlSelection:
     characters. PTT by CAT needs the ControlMode cat.'
   has:
   - RigModel
-  at: model/radio/RadioControl.sysml:54
+  at: docs/sysml/radio/RadioControl.sysml:55
 RigModel:
   kind: attribute def
   package: WstxRadioControl
   is: 'A radio of Hamlib''s list of radios. Radio control offers the radios its catalogue has a connection
     for; each has its rules of connection and its held settings in its own elements (the IC-7300:
     IC7300RigModel, IC7300ConnectionRules, IC7300Menu, and its family''s search CIVSearch).'
-  at: model/radio/RadioControl.sysml:74
+  at: docs/sysml/radio/RadioControl.sysml:75
 IC7300RigModel:
   kind: attribute def
   package: WstxRadioControl
@@ -2615,7 +2592,7 @@ IC7300RigModel:
     a half up.'
   specializes:
   - RigModel
-  at: model/radio/RadioControl.sysml:120
+  at: docs/sysml/radio/RadioControl.sysml:109
 RadioConfig:
   kind: attribute def
   package: WstxRadioControl
@@ -2625,23 +2602,22 @@ RadioConfig:
   specializes:
   - Config
   has:
-  - AGC
   - ControlSelection
-  at: model/radio/RadioControl.sysml:270
+  at: docs/sysml/radio/RadioControl.sysml:232
 RadioShackConfig:
   kind: attribute def
   package: WstxRadioControl
   is: radio control's part of the shack's settings (WstxProfileAccess::ShackSettings).
   specializes:
   - Config
-  at: model/radio/RadioControl.sysml:285
+  at: docs/sysml/radio/RadioControl.sysml:247
 RadioRecords:
   kind: attribute def
   package: WstxRadioControl
   is: What radio control wants saved across the StationRuns. No menu shows any of it.
   specializes:
   - Records
-  at: model/radio/RadioControl.sysml:319
+  at: docs/sysml/radio/RadioControl.sysml:272
 RadioMemory:
   kind: item def
   package: WstxRadioControl
@@ -2654,7 +2630,7 @@ RadioMemory:
   - Context
   has:
   - RadioRecords
-  at: model/radio/RadioControl.sysml:353
+  at: docs/sysml/radio/RadioControl.sysml:303
 ControlFailureReason:
   kind: enum def
   package: WstxRadioControl
@@ -2672,18 +2648,18 @@ ControlFailureReason:
     a change and the value could not be read. failedClose: the port did not close. notAsSet: a setting
     radio control keeps could not be set back: the radio refused its restore or its change or read
     back another value, and on a profile that keys over CAT nothing is written for the held settings
-    until a Tune check (WstxRadioSetup::''CL-044-10''). An error is given to transmit as KeyFailureReason
+    until a Tune check (WstxRadioSetup::''CL-044-10''). An error is given to Tx control as KeyFailureReason
     (in MetersFailed and RadioReadiness::pttFailure): unavailable, timeout, rejected, readbackMismatch
     and indeterminate as they are; partialWrite as timeout; protocol and limit as indeterminate; every
     other but busy as unavailable. A ReadMeters that is not taken is answered with MeterReadingRefused
     instead (WstxCatControl::''CL-008-17'').'
-  at: model/radio/RadioControl.sysml:396
+  at: docs/sysml/radio/RadioControl.sysml:346
 RadioReading:
   kind: attribute def
   package: WstxRadioControl
   is: One value the radio itself reported, and how far it can be relied on. Before the first answer
     every feature is absent and confirmed is false.
-  at: model/radio/RadioControl.sysml:460
+  at: docs/sysml/radio/RadioControl.sysml:406
 RadioStatus:
   kind: item def
   package: WstxRadioControl
@@ -2692,14 +2668,14 @@ RadioStatus:
   - Status
   has:
   - ControlFailureReason
-  at: model/radio/RadioControl.sysml:532
+  at: docs/sysml/radio/RadioControl.sysml:468
 ApplyRecommended:
   kind: item def
   package: WstxRadioControl
   is: Set the menu items of the radio to the values the station recommends.
   specializes:
   - Command
-  at: model/radio/RadioControl.sysml:629
+  at: docs/sysml/radio/RadioControl.sysml:553
 SettingsOutcome:
   kind: item def
   package: WstxRadioControl
@@ -2708,7 +2684,7 @@ SettingsOutcome:
   - Answer
   has:
   - ApplyRecommended
-  at: model/radio/RadioControl.sysml:643
+  at: docs/sysml/radio/RadioControl.sysml:564
 SettingsFailed:
   kind: item def
   package: WstxRadioControl
@@ -2718,7 +2694,7 @@ SettingsFailed:
   has:
   - ApplyRecommended
   - ControlFailureReason
-  at: model/radio/RadioControl.sysml:648
+  at: docs/sysml/radio/RadioControl.sysml:569
 SettingsRefused:
   kind: item def
   package: WstxRadioControl
@@ -2727,7 +2703,7 @@ SettingsRefused:
   - Refusal
   has:
   - ApplyRecommended
-  at: model/radio/RadioControl.sysml:669
+  at: docs/sysml/radio/RadioControl.sysml:590
 RadioControl:
   kind: port def
   package: WstxRadioControl
@@ -2758,19 +2734,19 @@ RadioControl:
   - SettingsRefused
   - StationOperatingMode
   - StationRunEnds
-  at: model/radio/RadioControl.sysml:695
+  at: docs/sysml/radio/RadioControl.sysml:616
 StationRadioControl:
   kind: interface def
   package: WstxRadioControl
   is: The supervisor commands radio control; radio control reports the radio.
   has:
   - RadioControl
-  at: model/radio/RadioControl.sysml:774
+  at: docs/sysml/radio/RadioControl.sysml:677
 RadioAccessLink:
   kind: interface def
   package: WstxRadioControl
   is: Between radio control and the CAT adapter of its station.
-  at: model/radio/RadioControl.sysml:899
+  at: docs/sysml/radio/RadioControl.sysml:796
 Radio:
   kind: part def
   package: WstxRadioProperties
@@ -2778,7 +2754,7 @@ Radio:
   limits: 'It is an outside thing: the station knows of it what the radio answers and nothing else.
     Hamlib''s "rig model" stays, as the name of an entry of Hamlib''s catalogue.'
   source: ours
-  at: model/radio/RadioProperties.sysml:8
+  at: docs/sysml/radio/RadioProperties.sysml:8
 RadioMode:
   kind: attribute def
   package: WstxRadioProperties
@@ -2789,12 +2765,7 @@ RadioMode:
   - OperatingMode
   - ClassMode
   source: Hamlib
-  at: model/radio/RadioProperties.sysml:21
-AGC:
-  kind: enum def
-  package: WstxRadioProperties
-  is: The time constant of the receiver's automatic gain control.
-  at: model/radio/RadioProperties.sysml:46
+  at: docs/sysml/radio/RadioProperties.sysml:21
 RankingService:
   kind: part def
   package: WstxRankingPart
@@ -2813,7 +2784,7 @@ RankingService:
   - RankingControlPort
   - RankingSharePort
   - StationTimePort
-  at: model/ranking/Ranking.sysml:16
+  at: docs/sysml/ranking/Ranking.sysml:17
 WorkedBeforeThing:
   kind: enum def
   package: WstxRankingControl
@@ -2821,13 +2792,13 @@ WorkedBeforeThing:
     the OtherStation''s callsign. grid: the first four characters of the grid in the message. cqZone,
     ituZone, continent: those of the OtherStation''s DXCCEntity. prefix: the prefix of the OtherStation''s
     callsign by the rules of the CQ WPX contest.'
-  at: model/ranking/RankingControl.sysml:34
+  at: docs/sysml/ranking/RankingControl.sysml:35
 WorkedBeforeScope:
   kind: enum def
   package: WstxRankingControl
   is: 'The scope in which not WorkedBefore must be true. ever: in any QSO. band: on the station''s
     band, in any OperatingMode. bandOperatingMode: on the station''s band in the OperatingMode.'
-  at: model/ranking/RankingControl.sysml:50
+  at: docs/sysml/ranking/RankingControl.sysml:51
 WorkedBefore:
   kind: constraint def
   package: WstxRankingControl
@@ -2842,30 +2813,30 @@ WorkedBefore:
   - WorkedBeforeBasis
   - WorkedBeforeScope
   - WorkedBeforeThing
-  at: model/ranking/RankingControl.sysml:67
+  at: docs/sysml/ranking/RankingControl.sysml:68
 WorkedBeforeBasis:
   kind: enum def
   package: WstxRankingControl
   is: 'The basis of WorkedBefore: what not WorkedBefore means. notWorked: no QSO has the thing in
     the scope. notConfirmed: no QSO has it there, or none of them is confirmed.'
-  at: model/ranking/RankingControl.sysml:80
+  at: docs/sysml/ranking/RankingControl.sysml:81
 QSOValueCriterion:
   kind: enum def
   package: WstxRankingControl
   is: The criteria of an order. What each one puts first is said by WstxValueOrder::'CL-097-03'.
-  at: model/ranking/RankingControl.sysml:87
+  at: docs/sysml/ranking/RankingControl.sysml:88
 RegionKind:
   kind: enum def
   package: WstxRankingControl
   is: '''all'': every OtherStation. dx: an OtherStation of another continent than the station''s.
     selected: an OtherStation of one of the continents listed.'
-  at: model/ranking/RankingControl.sysml:107
+  at: docs/sysml/ranking/RankingControl.sysml:108
 WindowKind:
   kind: enum def
   package: WstxRankingControl
   is: 'Which QSOs count for WorkedBefore. ''all'': every QSO of the logbook. today: those whose qso_date
     is the UTC date of StationTime. fromTo: those from a first to a last date, both included.'
-  at: model/ranking/RankingControl.sysml:115
+  at: docs/sysml/ranking/RankingControl.sysml:116
 RankingKeys:
   kind: attribute def
   package: WstxRankingControl
@@ -2881,7 +2852,7 @@ RankingKeys:
   - WorkedBeforeBasis
   - WorkedBeforeScope
   - WorkedBeforeThing
-  at: model/ranking/RankingControl.sysml:176
+  at: docs/sysml/ranking/RankingControl.sysml:177
 OperatingStrategyRules:
   kind: attribute def
   package: WstxRankingControl
@@ -2889,13 +2860,13 @@ OperatingStrategyRules:
   has:
   - OperatorAlertSound
   - RankingKeys
-  at: model/ranking/RankingControl.sysml:219
+  at: docs/sysml/ranking/RankingControl.sysml:217
 WantedEntry:
   kind: attribute def
   package: WstxRankingControl
   is: One entry of the wanted list, which the profile keeps for the shack's stations (WstxSettingsCollections::WantedFile).
   limits: 'How long it stays on the list: WstxWantedList::''CL-124-03''.'
-  at: model/ranking/RankingControl.sysml:257
+  at: docs/sysml/ranking/RankingControl.sysml:248
 CabrilloHeader:
   kind: attribute def
   package: WstxRankingControl
@@ -2903,7 +2874,7 @@ CabrilloHeader:
     Export Cabrillo keeps them; each is absent until he sets it (WstxCabrilloExport::'CL-010-21').
   specializes:
   - Config
-  at: model/ranking/RankingControl.sysml:308
+  at: docs/sysml/ranking/RankingControl.sysml:293
 RankingRules:
   kind: item def
   package: WstxRankingControl
@@ -2914,7 +2885,7 @@ RankingRules:
   has:
   - Contest
   - OperatingStrategyRules
-  at: model/ranking/RankingControl.sysml:327
+  at: docs/sysml/ranking/RankingControl.sysml:312
 EvaluateRequest:
   kind: item def
   package: WstxRankingControl
@@ -2925,35 +2896,35 @@ EvaluateRequest:
   has:
   - OperatingStrategy
   - SourceIdentity
-  at: model/ranking/RankingControl.sysml:340
+  at: docs/sysml/ranking/RankingControl.sysml:325
 IgnoreCommand:
   kind: item def
   package: WstxRankingControl
   is: Put an entry on the ignore list, or take it off. Answered by RankingStatus or RankingRefused.
   specializes:
   - Command
-  at: model/ranking/RankingControl.sysml:357
+  at: docs/sysml/ranking/RankingControl.sysml:342
 ClearIgnoreList:
   kind: item def
   package: WstxRankingControl
   is: Take every entry off the ignore list. Answered by RankingStatus.
   specializes:
   - Command
-  at: model/ranking/RankingControl.sysml:366
+  at: docs/sysml/ranking/RankingControl.sysml:351
 ReadRankingLists:
   kind: item def
   package: WstxRankingControl
   is: Ask for the lists. Answered by RankingStatus.
   specializes:
   - Read
-  at: model/ranking/RankingControl.sysml:369
+  at: docs/sysml/ranking/RankingControl.sysml:354
 ClearOperatorAlerts:
   kind: item def
   package: WstxRankingControl
   is: Empty the OperatorAlert history. Answered by OperatorAlertHistory.
   specializes:
   - Command
-  at: model/ranking/RankingControl.sysml:371
+  at: docs/sysml/ranking/RankingControl.sysml:356
 ExportCabrillo:
   kind: item def
   package: WstxRankingControl
@@ -2961,7 +2932,7 @@ ExportCabrillo:
     Answered by CabrilloFile, RankingRefused or CabrilloFailed.
   specializes:
   - Read
-  at: model/ranking/RankingControl.sysml:373
+  at: docs/sysml/ranking/RankingControl.sysml:358
 CabrilloFile:
   kind: item def
   package: WstxRankingControl
@@ -2970,7 +2941,7 @@ CabrilloFile:
   - Answer
   has:
   - ExportCabrillo
-  at: model/ranking/RankingControl.sysml:383
+  at: docs/sysml/ranking/RankingControl.sysml:368
 CabrilloFailed:
   kind: item def
   package: WstxRankingControl
@@ -2980,19 +2951,19 @@ CabrilloFailed:
   - Failure
   has:
   - ExportCabrillo
-  at: model/ranking/RankingControl.sysml:389
+  at: docs/sysml/ranking/RankingControl.sysml:374
 ContestRankingResult:
   kind: attribute def
   package: WstxRankingControl
   is: What a RankingResult adds under a contest.
-  at: model/ranking/RankingControl.sysml:437
+  at: docs/sysml/ranking/RankingControl.sysml:422
 RankingResult:
   kind: attribute def
   package: WstxRankingControl
   is: What ranking says about one DecodedMessage.
   has:
   - ContestRankingResult
-  at: model/ranking/RankingControl.sysml:443
+  at: docs/sysml/ranking/RankingControl.sysml:428
 RankedList:
   kind: item def
   package: WstxRankingControl
@@ -3004,7 +2975,7 @@ RankedList:
   has:
   - PeriodSpan
   - RankingResult
-  at: model/ranking/RankingControl.sysml:462
+  at: docs/sysml/ranking/RankingControl.sysml:447
 EvaluateAnswer:
   kind: item def
   package: WstxRankingControl
@@ -3015,7 +2986,7 @@ EvaluateAnswer:
   - Continent
   - EvaluateRequest
   - RankingResult
-  at: model/ranking/RankingControl.sysml:501
+  at: docs/sysml/ranking/RankingControl.sysml:476
 RankingStatus:
   kind: item def
   package: WstxRankingControl
@@ -3026,7 +2997,7 @@ RankingStatus:
   - Status
   has:
   - Continent
-  at: model/ranking/RankingControl.sysml:515
+  at: docs/sysml/ranking/RankingControl.sysml:490
 OperatorAlertEntry:
   kind: attribute def
   package: WstxRankingControl
@@ -3039,7 +3010,7 @@ OperatorAlertEntry:
   - OperatingMode
   - OperatorAlertSound
   - UTCText
-  at: model/ranking/RankingControl.sysml:535
+  at: docs/sysml/ranking/RankingControl.sysml:507
 OperatorAlertHistory:
   kind: item def
   package: WstxRankingControl
@@ -3052,7 +3023,7 @@ OperatorAlertHistory:
   has:
   - ClearOperatorAlerts
   - OperatorAlertEntry
-  at: model/ranking/RankingControl.sysml:564
+  at: docs/sysml/ranking/RankingControl.sysml:536
 DecodedMessageAnnotation:
   kind: item def
   package: WstxRankingControl
@@ -3061,7 +3032,7 @@ DecodedMessageAnnotation:
   - Status
   has:
   - SourceIdentity
-  at: model/ranking/RankingControl.sysml:605
+  at: docs/sysml/ranking/RankingControl.sysml:577
 RankingRefused:
   kind: item def
   package: WstxRankingControl
@@ -3069,14 +3040,14 @@ RankingRefused:
     request changes nothing.
   specializes:
   - Refusal
-  at: model/ranking/RankingControl.sysml:637
+  at: docs/sysml/ranking/RankingControl.sysml:606
 CQDirectiveAnswer:
   kind: item def
   package: WstxRankingControl
   is: The answer to a ReadCQDirective.
   specializes:
   - Answer
-  at: model/ranking/RankingControl.sysml:651
+  at: docs/sysml/ranking/RankingControl.sysml:620
 CQDirectivePort:
   kind: port def
   package: WstxRankingControl
@@ -3084,14 +3055,14 @@ CQDirectivePort:
     one CQDirectiveAnswer that names it, before the QSO takes any other event.
   has:
   - CQDirectiveAnswer
-  at: model/ranking/RankingControl.sysml:666
+  at: docs/sysml/ranking/RankingControl.sysml:635
 CQDirectiveCheck:
   kind: interface def
   package: WstxRankingControl
   is: The QSO reads a CQDirective from ranking and gets one answer for each read.
   has:
   - CQDirectivePort
-  at: model/ranking/RankingControl.sysml:673
+  at: docs/sysml/ranking/RankingControl.sysml:642
 RankingControlPort:
   kind: port def
   package: WstxRankingControl
@@ -3115,7 +3086,7 @@ RankingControlPort:
   - RankingRefused
   - RankingStatus
   - ReadRankingLists
-  at: model/ranking/RankingControl.sysml:679
+  at: docs/sysml/ranking/RankingControl.sysml:648
 RankingControl:
   kind: interface def
   package: WstxRankingControl
@@ -3124,7 +3095,7 @@ RankingControl:
     entry of the wanted list.
   has:
   - RankingControlPort
-  at: model/ranking/RankingControl.sysml:716
+  at: docs/sysml/ranking/RankingControl.sysml:678
 QSOValue:
   kind: calc def
   package: WstxValueOrder
@@ -3133,26 +3104,26 @@ QSOValue:
   limits: 'It has no number of its own: it is the order of ''CL-097-03'', under a contest that of
     WstxContestRanking::''CL-063-04'', and RankingResult::rank is the place that order gives.'
   source: ours
-  at: model/ranking/ValueOrder.sysml:379
+  at: docs/sysml/ranking/ValueOrder.sysml:361
 DecodedMessage:
   kind: item def
   package: WstxDecodedMessages
   is: 'What OwnStation gets of one transmission of an OtherStation - its message, with its period,
-    DT, SignalReport and MeasuredOffset. Here it is the DecodedMessage as receive publishes it: what
-    the operatingModes part decoded, with its source and its number (CL-007-01).'
+    DT, SignalReport and MeasuredOffset. Here it is the DecodedMessage as Rx control publishes it:
+    what the operatingModes part decoded, with its source and its number (CL-007-01).'
   specializes:
   - ProcessingResult
   has:
   - SourceIdentity
   - UTCText
-  at: model/rx/DecodedMessages.sysml:11
+  at: docs/sysml/rx/DecodedMessages.sysml:12
 SourceIdentity:
   kind: attribute def
   package: WstxDecodedMessages
-  is: 'The source something published by receive belongs to: the current epoch of the receive stream
+  is: 'The source something published by Rx control belongs to: the current epoch of the receive stream
     in the current OperatingMode. A consumer drops what belongs to another source than the current
     one; the source id alone tells it which.'
-  at: model/rx/DecodedMessages.sysml:33
+  at: docs/sysml/rx/DecodedMessages.sysml:31
 PeriodSpan:
   kind: item def
   package: WstxDecodedMessages
@@ -3161,30 +3132,30 @@ PeriodSpan:
   has:
   - SourceIdentity
   - UTCText
-  at: model/rx/DecodedMessages.sysml:48
+  at: docs/sysml/rx/DecodedMessages.sysml:43
 DecodedMessagesPort:
   kind: port def
   package: WstxDecodedMessages
-  is: Written from receive's side; a consumer uses the conjugate.
+  is: Written from Rx control's side; a consumer uses the conjugate.
   has:
   - DecodedMessage
   - PeriodSpan
   - ReceiveReadiness
-  at: model/rx/DecodedMessages.sysml:70
+  at: docs/sysml/rx/DecodedMessages.sysml:65
 DecodedMessages:
   kind: interface def
   package: WstxDecodedMessages
-  is: The DecodedMessages and the view of each period, from receive to a consumer.
+  is: The DecodedMessages and the view of each period, from Rx control to a consumer.
   has:
   - DecodedMessagesPort
-  at: model/rx/DecodedMessages.sysml:77
+  at: docs/sysml/rx/DecodedMessages.sysml:72
 SpectrumRow:
   kind: item def
   package: WstxDisplayData
   is: 'The thin row: 128 levels over 0 to 3000 Hz for one second of samples.'
   has:
   - SourceIdentity
-  at: model/rx/DisplayData.sysml:12
+  at: docs/sysml/rx/DisplayData.sysml:13
 DetailedSpectrumRow:
   kind: item def
   package: WstxDisplayData
@@ -3192,35 +3163,35 @@ DetailedSpectrumRow:
   has:
   - SourceIdentity
   - UTCText
-  at: model/rx/DisplayData.sysml:31
+  at: docs/sysml/rx/DisplayData.sysml:32
 DisplayDataPort:
   kind: port def
   package: WstxDisplayData
-  is: Written from receive's side.
+  is: Written from Rx control's side.
   has:
   - DetailedSpectrumRow
   - ReceiveReadiness
   - SpectrumRow
-  at: model/rx/DisplayData.sysml:56
+  at: docs/sysml/rx/DisplayData.sysml:54
 DisplayData:
   kind: interface def
   package: WstxDisplayData
-  is: The spectrum rows from receive to a consumer.
+  is: The spectrum rows from Rx control to a consumer.
   has:
   - DisplayDataPort
-  at: model/rx/DisplayData.sysml:68
+  at: docs/sysml/rx/DisplayData.sysml:63
 DecodedMessageLimits:
   kind: attribute def
   package: WstxKeptDecodedMessages
   is: The limits of the DecodedMessages.
   specializes:
   - Limits
-  at: model/rx/KeptDecodedMessages.sysml:76
+  at: docs/sysml/rx/KeptDecodedMessages.sysml:64
 ReceiveService:
   kind: part def
   package: WstxRxPart
-  is: 'The receive function of the station: spectrum rows and DecodedMessages of the receive stream.
-    It runs while the station runs; it is ready or not ready.'
+  is: 'Rx control, the function of the station that receives: spectrum rows and DecodedMessages of
+    the receive stream. It runs while the station runs; it is ready or not ready.'
   specializes:
   - Service
   has:
@@ -3233,14 +3204,14 @@ ReceiveService:
   - ReceiveSamples
   - StationTimePort
   - StationsHeardPort
-  at: model/rx/Receive.sysml:15
+  at: docs/sysml/rx/Receive.sysml:15
 ReceiveConfig:
   kind: attribute def
   package: WstxReceiveControl
-  is: The configuration of the receive function.
+  is: The configuration of Rx control.
   specializes:
   - Config
-  at: model/rx/ReceiveControl.sysml:28
+  at: docs/sysml/rx/ReceiveControl.sysml:29
 ReadDecodedMessages:
   kind: item def
   package: WstxReceiveControl
@@ -3249,11 +3220,11 @@ ReadDecodedMessages:
   - Read
   has:
   - SourceIdentity
-  at: model/rx/ReceiveControl.sysml:95
+  at: docs/sysml/rx/ReceiveControl.sysml:93
 DecodedMessagesPage:
   kind: item def
   package: WstxReceiveControl
-  is: The answer to a ReadDecodedMessages receive carries out.
+  is: The answer to a ReadDecodedMessages Rx control carries out.
   specializes:
   - Answer
   has:
@@ -3261,7 +3232,7 @@ DecodedMessagesPage:
   - PeriodSpan
   - ReadDecodedMessages
   - SourceIdentity
-  at: model/rx/ReceiveControl.sysml:103
+  at: docs/sysml/rx/ReceiveControl.sysml:101
 CursorExpired:
   kind: item def
   package: WstxReceiveControl
@@ -3270,48 +3241,48 @@ CursorExpired:
   - Refusal
   has:
   - ReadDecodedMessages
-  at: model/rx/ReceiveControl.sysml:117
+  at: docs/sysml/rx/ReceiveControl.sysml:115
 Refused:
   kind: item def
   package: WstxReceiveControl
-  is: The answer to a ReadDecodedMessages receive does not carry out.
+  is: The answer to a ReadDecodedMessages Rx control does not carry out.
   specializes:
   - Refusal
   has:
   - ReadDecodedMessages
-  at: model/rx/ReceiveControl.sysml:124
+  at: docs/sysml/rx/ReceiveControl.sysml:122
 ReceiveReadiness:
   kind: item def
   package: WstxReceiveControl
-  is: Whether receive is ready, and whether a DecoderRun is in work (PeriodDecoding).
+  is: Whether Rx control is ready, and whether a DecoderRun is in work (PeriodDecoding).
   specializes:
   - Status
-  at: model/rx/ReceiveControl.sysml:186
+  at: docs/sysml/rx/ReceiveControl.sysml:178
 ReadReceive:
   kind: item def
   package: WstxReceiveControl
-  is: Ask for the status of receive.
+  is: Ask for the status of Rx control.
   specializes:
   - Read
-  at: model/rx/ReceiveControl.sysml:196
+  at: docs/sysml/rx/ReceiveControl.sysml:188
 ReceiveReading:
   kind: item def
   package: WstxReceiveControl
-  is: The status of receive at the moment it is read.
+  is: The status of Rx control at the moment it is read.
   specializes:
   - ReceiveReadiness
   - Answer
   has:
   - PeriodSpan
   - ReadReceive
-  at: model/rx/ReceiveControl.sysml:199
+  at: docs/sysml/rx/ReceiveControl.sysml:191
 ReadDiagnostics:
   kind: item def
   package: WstxReceiveControl
   is: Ask for the counters of the latest DecoderRuns.
   specializes:
   - Read
-  at: model/rx/ReceiveControl.sysml:265
+  at: docs/sysml/rx/ReceiveControl.sysml:246
 DiagnosticsAnswer:
   kind: item def
   package: WstxReceiveControl
@@ -3320,13 +3291,13 @@ DiagnosticsAnswer:
   - Answer
   has:
   - ReadDiagnostics
-  at: model/rx/ReceiveControl.sysml:269
+  at: docs/sysml/rx/ReceiveControl.sysml:250
 ReceiveControlPort:
   kind: port def
   package: WstxReceiveControl
-  is: Written from the supervisor's side; receive uses the conjugate. ReceiveConfiguration, OperatingModeGiven,
+  is: Written from the supervisor's side; Rx control uses the conjugate. ReceiveConfiguration, OperatingModeGiven,
     OnAir and DecoderQSOContext have no answer. Every ReadDecodedMessages, ReadDiagnostics and ReadReceive
-    gets exactly one answer, which carries the request it answers; receive answers a request before
+    gets exactly one answer, which carries the request it answers; Rx control answers a request before
     it takes the next, so one request is open at a time.
   has:
   - CursorExpired
@@ -3337,50 +3308,45 @@ ReceiveControlPort:
   - ReadReceive
   - ReceiveReading
   - Refused
-  at: model/rx/ReceiveControl.sysml:282
+  at: docs/sysml/rx/ReceiveControl.sysml:263
 ReceiveControl:
   kind: interface def
   package: WstxReceiveControl
-  is: The supervisor configures the receive function; receive reports its status.
+  is: The supervisor configures Rx control, which reports its status.
   has:
   - ReceiveControlPort
-  at: model/rx/ReceiveControl.sysml:311
+  at: docs/sysml/rx/ReceiveControl.sysml:286
 ImplementationStatus:
   kind: enum def
   package: WstxModelBindings
   is: How far an element is built.
-  at: model/shared/ModelBindings.sysml:7
-CodeDiffers:
-  kind: metadata def
-  package: WstxModelNotes
-  is: What the code does today where it differs from the element this marks.
-  at: model/shared/ModelNotes.sysml:29
+  at: docs/sysml/shared/ModelBindings.sysml:7
 Station:
   kind: part def
   abstract: true
   package: WstxTerms
   is: The equipment at one place that transmits and receives under one callsign.
   source: amateur radio usage; the ITU's Radio Regulations
-  at: model/shared/Terms.sysml:61
+  at: docs/sysml/shared/Terms.sysml:61
 Service:
   kind: part def
   abstract: true
   package: WstxTerms
   is: A part that does one function of OwnStation, by itself or through the parts inside it.
-  at: model/shared/Terms.sysml:66
+  at: docs/sysml/shared/Terms.sysml:66
 Adapter:
   kind: part def
   abstract: true
   package: WstxTerms
   is: A part that joins OwnStation to what lies outside its backend - the radio, the sound device,
     the browser clients, an agent - and passes on what it carries.
-  at: model/shared/Terms.sysml:70
+  at: docs/sysml/shared/Terms.sysml:70
 Request:
   kind: item def
   abstract: true
   package: WstxTerms
   is: One part asks another for something. Every request gets exactly one answer.
-  at: model/shared/Terms.sysml:76
+  at: docs/sysml/shared/Terms.sysml:76
 Directive:
   kind: item def
   abstract: true
@@ -3390,7 +3356,7 @@ Directive:
   - Request
   - RFSignal
   source: ours
-  at: model/shared/Terms.sysml:80
+  at: docs/sysml/shared/Terms.sysml:80
 Command:
   kind: item def
   abstract: true
@@ -3398,7 +3364,7 @@ Command:
   is: A request to do something. It changes something.
   specializes:
   - Request
-  at: model/shared/Terms.sysml:85
+  at: docs/sysml/shared/Terms.sysml:85
 Read:
   kind: item def
   abstract: true
@@ -3406,7 +3372,7 @@ Read:
   is: A request for what a part holds. It changes nothing.
   specializes:
   - Request
-  at: model/shared/Terms.sysml:88
+  at: docs/sysml/shared/Terms.sysml:88
 Answer:
   kind: item def
   abstract: true
@@ -3414,7 +3380,7 @@ Answer:
   is: What the part returns to one request - the result, a refusal or a failure.
   not:
   - reply
-  at: model/shared/Terms.sysml:91
+  at: docs/sysml/shared/Terms.sysml:91
 Refusal:
   kind: item def
   abstract: true
@@ -3424,7 +3390,7 @@ Refusal:
   - Failure
   specializes:
   - Answer
-  at: model/shared/Terms.sysml:96
+  at: docs/sysml/shared/Terms.sysml:96
 Failure:
   kind: item def
   abstract: true
@@ -3434,7 +3400,7 @@ Failure:
   - Refusal
   specializes:
   - Answer
-  at: model/shared/Terms.sysml:101
+  at: docs/sysml/shared/Terms.sysml:101
 Status:
   kind: item def
   abstract: true
@@ -3442,31 +3408,31 @@ Status:
   is: What a part gives out, unasked, whenever what it holds changes.
   not:
   - state
-  at: model/shared/Terms.sysml:106
+  at: docs/sysml/shared/Terms.sysml:106
 Config:
   kind: attribute def
   abstract: true
   package: WstxTerms
   is: The settings of a part that are saved in the profile.
-  at: model/shared/Terms.sysml:111
+  at: docs/sysml/shared/Terms.sysml:111
 Context:
   kind: item def
   abstract: true
   package: WstxTerms
   is: What a part must know of the rest of OwnStation; the Supervisor gives it.
-  at: model/shared/Terms.sysml:114
+  at: docs/sysml/shared/Terms.sysml:114
 Records:
   kind: attribute def
   abstract: true
   package: WstxTerms
   is: What a part wants saved from one StationRun to the next.
-  at: model/shared/Terms.sysml:117
+  at: docs/sysml/shared/Terms.sysml:117
 Limits:
   kind: attribute def
   abstract: true
   package: WstxTerms
   is: The bounds a part works within.
-  at: model/shared/Terms.sysml:120
+  at: docs/sysml/shared/Terms.sysml:120
 AudioOffset:
   kind: attribute def
   abstract: true
@@ -3474,32 +3440,32 @@ AudioOffset:
   is: A place in the audio, in Hz above the DialFrequency.
   limits: The decoder searches only the AudioOffsets inside the AudioRange.
   source: WSJT-X (audio frequency)
-  at: model/shared/Terms.sysml:124
+  at: docs/sysml/shared/Terms.sysml:124
 OperatorAlert:
   kind: attribute def
   abstract: true
   package: WstxTerms
   is: A sound or notice that tells the operator something he should know - a wanted station decoded,
     or a warning.
-  at: model/shared/Terms.sysml:129
+  at: docs/sysml/shared/Terms.sysml:129
 Callsign:
   kind: attribute def
   package: WstxTerms
   is: The name under which a station is on the air, such as HB9BLA.
   source: the national authority, under the ITU's rules
-  at: model/shared/Terms.sysml:134
+  at: docs/sysml/shared/Terms.sysml:134
 Grid:
   kind: attribute def
   package: WstxTerms
   is: Where a station is, as a Maidenhead locator, such as JN47.
   source: the Maidenhead locator system
-  at: model/shared/Terms.sysml:138
+  at: docs/sysml/shared/Terms.sysml:138
 Prefix:
   kind: attribute def
   package: WstxTerms
   is: The start of a callsign, from which its DXCCEntity is found.
   source: the ITU's allocations
-  at: model/shared/Terms.sysml:142
+  at: docs/sysml/shared/Terms.sysml:142
 DT:
   kind: attribute def
   package: WstxTerms
@@ -3508,19 +3474,19 @@ DT:
     takes it on the PCClock, without the ClockCorrection, so that the ClockCorrection never counts
     twice.
   source: WSJT-X, whose periods start on the PCClock
-  at: model/shared/Terms.sysml:146
+  at: docs/sysml/shared/Terms.sysml:146
 SignalReport:
   kind: attribute def
   package: WstxTerms
   is: The strength of a received transmission as the two stations of a QSO give it to each other.
   source: WSJT-X
-  at: model/shared/Terms.sysml:154
+  at: docs/sysml/shared/Terms.sysml:154
 DialFrequency:
   kind: attribute def
   package: WstxTerms
   is: What the radio is tuned to, in Hz.
   source: WSJT-X (dial frequency)
-  at: model/shared/Terms.sysml:159
+  at: docs/sysml/shared/Terms.sysml:159
 TxOffset:
   kind: attribute def
   package: WstxTerms
@@ -3528,7 +3494,7 @@ TxOffset:
   limits: Set by the operator or by AutoOperation.
   specializes:
   - AudioOffset
-  at: model/shared/Terms.sysml:163
+  at: docs/sysml/shared/Terms.sysml:163
 RxOffset:
   kind: attribute def
   package: WstxTerms
@@ -3537,7 +3503,7 @@ RxOffset:
     MeasuredOffset.
   specializes:
   - AudioOffset
-  at: model/shared/Terms.sysml:167
+  at: docs/sysml/shared/Terms.sysml:167
 MeasuredOffset:
   kind: attribute def
   package: WstxTerms
@@ -3546,7 +3512,7 @@ MeasuredOffset:
     tuned exactly alike.
   specializes:
   - AudioOffset
-  at: model/shared/Terms.sysml:172
+  at: docs/sysml/shared/Terms.sysml:172
 OtherStation:
   kind: part def
   package: WstxTerms
@@ -3557,100 +3523,95 @@ OtherStation:
   source: ours
   specializes:
   - Station
-  at: model/shared/Terms.sysml:177
+  at: docs/sysml/shared/Terms.sysml:177
 Message:
   kind: attribute def
   abstract: true
   package: WstxTerms
   is: The content of one transmission.
   source: the FT8 and FT4 protocols
-  at: model/shared/Terms.sysml:185
+  at: docs/sysml/shared/Terms.sysml:185
 DebugLog:
   kind: attribute def
   abstract: true
   package: WstxTerms
   is: A file of diagnostic output.
-  at: model/shared/Terms.sysml:189
+  at: docs/sysml/shared/Terms.sysml:189
 CQDirective:
   kind: attribute def
   package: WstxTerms
   is: The addition to a CQ that says whom it invites, such as DX or EU.
   source: WSJT-X (directed CQ)
-  at: model/shared/Terms.sysml:192
+  at: docs/sysml/shared/Terms.sysml:192
 Operator:
   kind: part def
   package: WstxTerms
   is: The person who operates the station.
   source: amateur radio usage
-  at: model/shared/Terms.sysml:196
+  at: docs/sysml/shared/Terms.sysml:196
 SoundDevice:
   kind: part def
   package: WstxTerms
   is: A sound card as the PC shows it.
   not:
   - radio
-  at: model/shared/Terms.sysml:200
+  at: docs/sysml/shared/Terms.sysml:200
 TransmissionAudio:
   kind: item def
   package: WstxTerms
   is: The audio of one transmission, handed to the output to be played.
   limits: The audio of a Tune is one too.
-  at: model/shared/Terms.sysml:204
+  at: docs/sysml/shared/Terms.sysml:204
 DecoderRun:
   kind: item def
   package: WstxTerms
   is: One run of the decoder over the audio of a period. FT8 has three in a period.
-  at: model/shared/Terms.sysml:208
+  at: docs/sysml/shared/Terms.sysml:208
 LinkExchange:
   kind: item def
   package: WstxTerms
   is: One request with its answer on the station link.
-  at: model/shared/Terms.sysml:212
+  at: docs/sysml/shared/Terms.sysml:212
 CATExchange:
   kind: item def
   package: WstxTerms
   is: One CAT command with the radio's answer to it.
-  at: model/shared/Terms.sysml:215
+  at: docs/sysml/shared/Terms.sysml:215
 ClassMode:
   kind: attribute def
   package: WstxTerms
   is: The class of modes a contest counts by - CW, phone or digital.
   not:
   - OperatingMode
-  at: model/shared/Terms.sysml:218
+  at: docs/sysml/shared/Terms.sysml:218
 Multiplier:
   kind: attribute def
   package: WstxTerms
   is: What a contest counts once and multiplies the points with - a DXCCEntity, a zone, a grid field,
     a state. A new Multiplier is one not yet worked in this contest.
   source: the rules of a contest
-  at: model/shared/Terms.sysml:222
+  at: docs/sysml/shared/Terms.sysml:222
 ContestTimes:
   kind: attribute def
   package: WstxTerms
   is: The time of a contest from its start to its end.
-  at: model/shared/Terms.sysml:228
+  at: docs/sysml/shared/Terms.sysml:228
 WAEEntity:
   kind: attribute def
   package: WstxTerms
   is: An entity of the WAE list that is no DXCCEntity of its own, such as Sicily or Shetland.
   source: the WAE country list of the DARC
-  at: model/shared/Terms.sysml:231
+  at: docs/sysml/shared/Terms.sysml:231
 DefinitionFile:
   kind: item def
   package: WstxTerms
   is: A file of the shack that the operator writes - the OperatingStrategies, the wanted list.
-  at: model/shared/Terms.sysml:236
-DataFile:
-  kind: item def
-  package: WstxTerms
-  is: A file of the shack that is fetched from outside - the CountryFile, the Most Wanted list.
-  at: model/shared/Terms.sysml:240
+  at: docs/sysml/shared/Terms.sysml:236
 TimeServer:
   kind: part def
   package: WstxTerms
   is: A server on the internet that the PCClock is compared with.
-  at: model/shared/Terms.sysml:244
+  at: docs/sysml/shared/Terms.sysml:240
 Period:
   kind: attribute def
   package: WstxTerms
@@ -3658,7 +3619,7 @@ Period:
     7.5 in FT4. It starts at fixed seconds of StationTime.
   limits: The word is only this transmit or receive period; the time of a contest is its ContestTimes.
   source: the FT8 and FT4 protocols; WSJT-X
-  at: model/shared/Terms.sysml:248
+  at: docs/sysml/shared/Terms.sysml:244
 RFSignal:
   kind: item def
   package: WstxTerms
@@ -3666,19 +3627,19 @@ RFSignal:
   not:
   - Directive
   source: amateur radio usage
-  at: model/shared/Terms.sysml:255
+  at: docs/sysml/shared/Terms.sysml:251
 UTC:
   kind: attribute def
   package: WstxTerms
   is: Coordinated Universal Time.
-  at: model/shared/Terms.sysml:260
+  at: docs/sysml/shared/Terms.sysml:256
 PCClock:
   kind: part def
   package: WstxTerms
   is: The clock of the PC.
   not:
   - MonotonicClock
-  at: model/shared/Terms.sysml:263
+  at: docs/sysml/shared/Terms.sysml:259
 MonotonicClock:
   kind: part def
   package: WstxTerms
@@ -3687,13 +3648,13 @@ MonotonicClock:
   not:
   - PCClock
   source: Windows (QueryPerformanceCounter)
-  at: model/shared/Terms.sysml:267
+  at: docs/sysml/shared/Terms.sysml:263
 ADIF:
   kind: attribute def
   package: WstxTerms
   is: The standard for the fields of a QSO that is QSOLogged.
   source: adif.org
-  at: model/shared/Terms.sysml:273
+  at: docs/sysml/shared/Terms.sysml:269
 ADIFBand:
   kind: attribute def
   package: WstxTerms
@@ -3701,22 +3662,22 @@ ADIFBand:
   not:
   - Band
   source: adif.org, the Band enumeration
-  at: model/shared/Terms.sysml:277
+  at: docs/sysml/shared/Terms.sysml:273
 transmit:
   kind: word
   package: WstxTerms
   is: A station puts an RFSignal on the air. It happens on the air.
-  at: model/shared/Terms.sysml:6
+  at: docs/sysml/shared/Terms.sysml:6
 key:
   kind: word
   package: WstxTerms
   is: The program switches the radio to transmit. It happens on the air.
-  at: model/shared/Terms.sysml:7
+  at: docs/sysml/shared/Terms.sysml:7
 receive:
   kind: word
   package: WstxTerms
   is: The radio takes in what is on the air. It happens on the air.
-  at: model/shared/Terms.sysml:8
+  at: docs/sysml/shared/Terms.sysml:8
 decode:
   kind: word
   package: WstxTerms
@@ -3724,18 +3685,18 @@ decode:
     of a thing. It happens on the air.
   not:
   - parse
-  at: model/shared/Terms.sysml:9
+  at: docs/sysml/shared/Terms.sysml:9
 hear:
   kind: word
   package: WstxTerms
   is: One station decodes a transmission of another. Used in both directions - OwnStation hears an
     OtherStation, and who hears OwnStation. It happens on the air.
-  at: model/shared/Terms.sysml:12
+  at: docs/sysml/shared/Terms.sysml:12
 CQ:
   kind: word
   package: WstxTerms
   is: A transmission to no particular station that invites a QSO. It happens on the air.
-  at: model/shared/Terms.sysml:14
+  at: docs/sysml/shared/Terms.sysml:14
 call:
   kind: word
   package: WstxTerms
@@ -3743,24 +3704,24 @@ call:
     on the air.
   not:
   - Callsign
-  at: model/shared/Terms.sysml:16
+  at: docs/sysml/shared/Terms.sysml:16
 reply:
   kind: word
   package: WstxTerms
   is: A station transmits the next message of a running QSO. It happens on the air.
   not:
   - Answer
-  at: model/shared/Terms.sysml:19
+  at: docs/sysml/shared/Terms.sysml:19
 work:
   kind: word
   package: WstxTerms
   is: To complete a QSO with a station. It happens on the air.
-  at: model/shared/Terms.sysml:22
+  at: docs/sysml/shared/Terms.sysml:22
 leave:
   kind: word
   package: WstxTerms
   is: AutoOperation ends a QSO that the OtherStation does not continue. It happens on the air.
-  at: model/shared/Terms.sysml:23
+  at: docs/sysml/shared/Terms.sysml:23
 send:
   kind: word
   package: WstxTerms
@@ -3768,14 +3729,14 @@ send:
     the program.
   not:
   - transmit
-  at: model/shared/Terms.sysml:26
+  at: docs/sysml/shared/Terms.sysml:26
 parse:
   kind: word
   package: WstxTerms
   is: To read the fields of a UDP packet or of a file. It happens between the parts of the program.
   not:
   - decode
-  at: model/shared/Terms.sysml:29
+  at: docs/sysml/shared/Terms.sysml:29
 report:
   kind: word
   package: WstxTerms
@@ -3783,51 +3744,51 @@ report:
   limits: As a thing the word is only the SignalReport; the verb stays.
   not:
   - SignalReport
-  at: model/shared/Terms.sysml:32
+  at: docs/sysml/shared/Terms.sysml:32
 save:
   kind: word
   package: WstxTerms
   is: Write to disk. It survives a restart. It happens between the parts of the program.
-  at: model/shared/Terms.sysml:36
+  at: docs/sysml/shared/Terms.sysml:36
 hold:
   kind: word
   package: WstxTerms
   is: Keep in memory. It is gone when the program ends. It happens between the parts of the program.
-  at: model/shared/Terms.sysml:38
+  at: docs/sysml/shared/Terms.sysml:38
 WstxTerms::LogQSO:
   kind: word
   package: WstxTerms
   is: To save a QSO that is QSOCompleted in the logbook. It happens between the parts of the program.
-  at: model/shared/Terms.sysml:40
+  at: docs/sysml/shared/Terms.sysml:40
 rank:
   kind: word
   package: WstxTerms
   is: To put the DecodedMessages of a period in the order of their QSOValue. It happens between the
     parts of the program.
-  at: model/shared/Terms.sysml:42
+  at: docs/sysml/shared/Terms.sysml:42
 exchange:
   kind: word
   package: WstxTerms
   limits: Never written alone - QSOExchange on the air, LinkExchange on the station link, CATExchange
     with the radio.
-  at: model/shared/Terms.sysml:45
+  at: docs/sysml/shared/Terms.sysml:45
 slot:
   kind: word
   package: WstxTerms
   limits: Never written alone - MessageSlot for Tx1 to Tx6, FreeSlot in the audio. A slice of time
     is a Period.
-  at: model/shared/Terms.sysml:47
+  at: docs/sysml/shared/Terms.sysml:47
 mode:
   kind: word
   package: WstxTerms
   limits: Alone only ADIF's field mode of a LogRecord, as the format writes it. The station's is the
     OperatingMode, a contest's class the ClassMode, the radio's the RadioMode.
-  at: model/shared/Terms.sysml:49
+  at: docs/sysml/shared/Terms.sysml:49
 record:
   kind: word
   package: WstxTerms
   limits: Alone only a LogRecord. A decoded transmission is a DecodedMessage.
-  at: model/shared/Terms.sysml:52
+  at: docs/sysml/shared/Terms.sysml:52
 JSON key:
   kind: word
   package: WstxTerms
@@ -3835,7 +3796,7 @@ JSON key:
   not:
   - key
   source: RFC 8259, which names it the member's name
-  at: model/shared/Terms.sysml:54
+  at: docs/sysml/shared/Terms.sysml:54
 private key:
   kind: word
   package: WstxTerms
@@ -3843,7 +3804,7 @@ private key:
   not:
   - key
   source: RFC 5958
-  at: model/shared/Terms.sysml:57
+  at: docs/sysml/shared/Terms.sysml:57
 FeedSession:
   kind: state def
   package: WstxFeedSession
@@ -3856,14 +3817,14 @@ FeedSession:
     say, and change no state.
   has:
   - PSKSpotsService
-  at: model/spots/FeedSession.sysml:159
+  at: docs/sysml/spots/FeedSession.sysml:145
 ReadOtherStationHearing:
   kind: item def
   package: WstxHearing
   is: Ask spots what the OtherStation of the QSO in progress hears.
   specializes:
   - Read
-  at: model/spots/Hearing.sysml:57
+  at: docs/sysml/spots/Hearing.sysml:57
 OtherStationHearingAnswer:
   kind: item def
   package: WstxHearing
@@ -3873,21 +3834,21 @@ OtherStationHearingAnswer:
   - Answer
   has:
   - ReadOtherStationHearing
-  at: model/spots/Hearing.sysml:60
+  at: docs/sysml/spots/Hearing.sysml:60
 HeardByPort:
   kind: port def
   package: WstxHearing
   is: Written from the side of spots; ranking uses the conjugate. Every ReadHeardBy gets exactly one
     HeardByAnswer, which carries the request it answers. A ReadHeardBy is answered before the reader
     takes any other event. Spots' readiness on this port is HeardByAnswer::inUse.
-  at: model/spots/Hearing.sysml:71
+  at: docs/sysml/spots/Hearing.sysml:71
 HeardByLink:
   kind: interface def
   package: WstxHearing
   is: Which OtherStations hear OwnStation, from spots to ranking.
   has:
   - HeardByPort
-  at: model/spots/Hearing.sysml:79
+  at: docs/sysml/spots/Hearing.sysml:79
 OtherStationHearingPort:
   kind: port def
   package: WstxHearing
@@ -3898,21 +3859,21 @@ OtherStationHearingPort:
   has:
   - OtherStationHearingAnswer
   - ReadOtherStationHearing
-  at: model/spots/Hearing.sysml:84
+  at: docs/sysml/spots/Hearing.sysml:84
 OtherStationHearingLink:
   kind: interface def
   package: WstxHearing
   is: What the OtherStation of the QSO in progress hears, from spots to AutoOperation and to the supervisor.
   has:
   - OtherStationHearingPort
-  at: model/spots/Hearing.sysml:93
+  at: docs/sysml/spots/Hearing.sysml:93
 PSKSpotsConfig:
   kind: attribute def
   package: WstxHearing
   is: 'The operator''s switches of PSK Reporter: the two of the feed and the one of the ReceptionReports.'
   specializes:
   - Config
-  at: model/spots/Hearing.sysml:137
+  at: docs/sysml/spots/Hearing.sysml:137
 PSKReporterHosts:
   kind: attribute def
   package: WstxHearing
@@ -3922,12 +3883,12 @@ PSKReporterHosts:
     and WstxReceptionReports::'CL-039-28' say.
   specializes:
   - Config
-  at: model/spots/Hearing.sysml:152
+  at: docs/sysml/spots/Hearing.sysml:152
 FeedValues:
   kind: attribute def
   package: WstxHearing
   is: The switches and the state of the feed.
-  at: model/spots/Hearing.sysml:163
+  at: docs/sysml/spots/Hearing.sysml:163
 FeedStatus:
   kind: item def
   package: WstxHearing
@@ -3936,7 +3897,7 @@ FeedStatus:
   - Status
   has:
   - FeedValues
-  at: model/spots/Hearing.sysml:213
+  at: docs/sysml/spots/Hearing.sysml:213
 PSKSpotsControlPort:
   kind: port def
   package: WstxHearing
@@ -3947,7 +3908,7 @@ PSKSpotsControlPort:
     is its own.'
   has:
   - FeedStatus
-  at: model/spots/Hearing.sysml:217
+  at: docs/sysml/spots/Hearing.sysml:217
 PSKSpotsControl:
   kind: interface def
   package: WstxHearing
@@ -3955,7 +3916,7 @@ PSKSpotsControl:
     of the feed.
   has:
   - PSKSpotsControlPort
-  at: model/spots/Hearing.sysml:228
+  at: docs/sysml/spots/Hearing.sysml:228
 PSKReporterPort:
   kind: port def
   package: WstxPskReporter
@@ -3966,27 +3927,27 @@ PSKReporterPort:
     gets one SubscribeAnswer and each Unsubscribe one UnsubscribeAnswer, matched by the packet identifier
     as MQTT 3.1.1 matches them; the GreetingAnswer answers the Greeting of its connection, and each
     PingAnswer the oldest Ping not yet answered. A Publish gets no answer.
-  at: model/spots/PskReporter.sysml:96
+  at: docs/sysml/spots/PskReporter.sysml:93
 PSKReporterCollectorPort:
   kind: port def
   package: WstxPskReporter
   is: Written from spots' side; the collector uses the conjugate. It is carried by UDP datagrams to
     the collector of WstxReceptionReports::'CL-039-28'. Nothing answers a ReceptionReport.
-  at: model/spots/PskReporter.sysml:159
+  at: docs/sysml/spots/PskReporter.sysml:156
 PSKReporterCollector:
   kind: interface def
   package: WstxPskReporter
   is: The spots function and PSK Reporter's collector of ReceptionReports.
   has:
   - PSKReporterCollectorPort
-  at: model/spots/PskReporter.sysml:165
+  at: docs/sysml/spots/PskReporter.sysml:162
 PSKReporter:
   kind: interface def
   package: WstxPskReporter
   is: The spots function and the PSK Reporter broker.
   has:
   - PSKReporterPort
-  at: model/spots/PskReporter.sysml:170
+  at: docs/sysml/spots/PskReporter.sysml:167
 PSKSpotsService:
   kind: part def
   package: WstxSpotsPart
@@ -4004,19 +3965,19 @@ PSKSpotsService:
   - PSKReporterPort
   - PSKSpotsConfig
   - PSKSpotsControlPort
-  at: model/spots/Spots.sysml:13
+  at: docs/sysml/spots/Spots.sysml:14
 ReceptionReportValues:
   kind: attribute def
   package: WstxReceptionReports
   is: The values of the ReceptionReports that the source states in its code.
-  at: model/spots/SpotsReporting.sysml:88
+  at: docs/sysml/spots/SpotsReporting.sysml:88
 OperatingStrategyClass:
   kind: enum def
   package: WstxStrategies
   is: 'operatingStrategy: the ranking rules are the OperatingStrategy''s own. contest: the ranking
     rules come from a contest, with the OperatingStrategy''s bands, its DXCCEntity, US state and CQDirective
     lists and callingStationsFirst on top.'
-  at: model/strategies/Strategies.sysml:30
+  at: docs/sysml/strategies/Strategies.sysml:31
 LeaveMode:
   kind: enum def
   package: WstxStrategies
@@ -4024,7 +3985,7 @@ LeaveMode:
     it is called until its QSO is logged, however many calls go without a reply, and left only when
     it has not been decoded for a number of minutes. contest: after a number of Tx changes, while
     it does not hear OwnStation or is not the most valuable one.'
-  at: model/strategies/Strategies.sysml:38
+  at: docs/sysml/strategies/Strategies.sysml:39
 AutoKeys:
   kind: attribute def
   package: WstxStrategies
@@ -4033,7 +3994,7 @@ AutoKeys:
     its LeaveMode only.
   has:
   - LeaveMode
-  at: model/strategies/Strategies.sysml:50
+  at: docs/sysml/strategies/Strategies.sysml:51
 OperatingStrategy:
   kind: attribute def
   package: WstxStrategies
@@ -4051,12 +4012,12 @@ OperatingStrategy:
   - OperatingStrategyClass
   - OperatorAlertSound
   - RankingKeys
-  at: model/strategies/Strategies.sysml:98
+  at: docs/sysml/strategies/Strategies.sysml:93
 OperatorAlertSound:
   kind: enum def
   package: WstxStrategies
   is: The sounds of the station's OperatorAlerts, distinct from one another.
-  at: model/strategies/Strategies.sysml:134
+  at: docs/sysml/strategies/Strategies.sysml:125
 BuiltinOperatingStrategies:
   kind: attribute def
   package: WstxStrategies
@@ -4071,7 +4032,7 @@ BuiltinOperatingStrategies:
     made from it has unless it states its own.'
   has:
   - OperatingStrategy
-  at: model/strategies/Strategies.sysml:145
+  at: docs/sysml/strategies/Strategies.sysml:133
 OperatingStrategyForm:
   kind: attribute def
   package: WstxStrategies
@@ -4128,7 +4089,7 @@ OperatingStrategyForm:
     the checks of one class or of a saved OperatingStrategy do not apply and the checks around them
     meet, and inside a check: the three lists, a list''s members one after the other, the steps of
     p4.'
-  at: model/strategies/Strategies.sysml:271
+  at: docs/sysml/strategies/Strategies.sysml:256
 ConfigurationKeys:
   kind: attribute def
   package: WstxStrategies
@@ -4147,14 +4108,14 @@ ConfigurationKeys:
     it, a contest by its id, a day as YYYY-MM-DD. A value is named by its keys from the OperatingStrategy
     down, joined by a full stop, with the place in a list in square brackets counted from 0: auto_operation.leave_calls,
     ranking.bands.bands[2]. The OperatingStrategy as a whole is named operating_strategy.'
-  at: model/strategies/Strategies.sysml:364
+  at: docs/sysml/strategies/Strategies.sysml:345
 DuplicateQSORule:
   kind: enum def
   package: WstxStrategies
   is: 'When a second QSO with a station counts nothing, by the rules of the contest. band: on the
     same band. bandClassMode: on the same band in the same ClassMode: phone, CW or digital. bandGrid:
     on the same band from the same grid. callsign: on any band, within the same ContestTimes.'
-  at: model/strategies/Strategies.sysml:407
+  at: docs/sysml/strategies/Strategies.sysml:378
 PointsRule:
   kind: enum def
   package: WstxStrategies
@@ -4164,20 +4125,20 @@ PointsRule:
     and in digital. vhfJanuary: 1 on 6m, 5m, 4m and 2m; 2 on 1.25m and 70cm; 4 on 33cm and 23cm; 8
     above. vhfJuneSeptember: 1, 2, 3 and 4 on the same bands. kilometres: 50 within one four-character
     square; otherwise 1 and the whole kilometres, with 111.2 km for a degree. onePerCallsign: 1.'
-  at: model/strategies/Strategies.sysml:418
+  at: docs/sysml/strategies/Strategies.sysml:389
 MultiplierRule:
   kind: enum def
   package: WstxStrategies
   is: 'What counts as a Multiplier. none: nothing. fieldPerBand: each first two characters of a grid,
     on each band. gridPerBand: each first four characters of a grid, on each band.'
-  at: model/strategies/Strategies.sysml:438
+  at: docs/sysml/strategies/Strategies.sysml:409
 CountedModes:
   kind: enum def
   package: WstxStrategies
   is: 'The ADIF modes whose QSOs a contest counts. ft8FT4: FT8 and FT4. digital: every ADIF mode that
     is neither CW nor phone. digitalNoRTTY: those, without RTTY. any: every ADIF mode. Phone is SSB,
     USB, LSB, AM, FM and DIGITALVOICE.'
-  at: model/strategies/Strategies.sysml:447
+  at: docs/sysml/strategies/Strategies.sysml:418
 Contest:
   kind: attribute def
   package: WstxStrategies
@@ -4194,12 +4155,12 @@ Contest:
   - DuplicateQSORule
   - MultiplierRule
   - PointsRule
-  at: model/strategies/Strategies.sysml:492
+  at: docs/sysml/strategies/Strategies.sysml:463
 ContestSelection:
   kind: attribute def
   package: WstxStrategies
   is: The contest in force and its ContestTimes.
-  at: model/strategies/Strategies.sysml:768
+  at: docs/sysml/strategies/Strategies.sysml:735
 SelectOperatingStrategy:
   kind: item def
   package: WstxStrategies
@@ -4210,7 +4171,7 @@ SelectOperatingStrategy:
   - Command
   has:
   - ContestSelection
-  at: model/strategies/Strategies.sysml:789
+  at: docs/sysml/strategies/Strategies.sysml:756
 ContestFile:
   kind: item def
   package: WstxStrategies
@@ -4221,14 +4182,14 @@ ContestFile:
   - Context
   has:
   - Contest
-  at: model/strategies/Strategies.sysml:806
+  at: docs/sysml/strategies/Strategies.sysml:770
 ReadContests:
   kind: item def
   package: WstxStrategies
   is: Ask for the contests with the ContestTimes of each. Answered by ContestList.
   specializes:
   - Read
-  at: model/strategies/Strategies.sysml:815
+  at: docs/sysml/strategies/Strategies.sysml:779
 OperatingStrategiesStatus:
   kind: item def
   package: WstxStrategies
@@ -4241,7 +4202,7 @@ OperatingStrategiesStatus:
   - ContestSelection
   - OperatingStrategy
   - SelectOperatingStrategy
-  at: model/strategies/Strategies.sysml:819
+  at: docs/sysml/strategies/Strategies.sysml:783
 ContestList:
   kind: item def
   package: WstxStrategies
@@ -4251,7 +4212,7 @@ ContestList:
   - Answer
   has:
   - ReadContests
-  at: model/strategies/Strategies.sysml:879
+  at: docs/sysml/strategies/Strategies.sysml:832
 OperatingStrategiesRefused:
   kind: item def
   package: WstxStrategies
@@ -4260,7 +4221,7 @@ OperatingStrategiesRefused:
   - Refusal
   has:
   - SelectOperatingStrategy
-  at: model/strategies/Strategies.sysml:885
+  at: docs/sysml/strategies/Strategies.sysml:838
 ContestActivity:
   kind: item def
   package: WstxStrategies
@@ -4270,7 +4231,7 @@ ContestActivity:
   - Status
   has:
   - Activity
-  at: model/strategies/Strategies.sysml:914
+  at: docs/sysml/strategies/Strategies.sysml:867
 OperatingStrategiesPort:
   kind: port def
   package: WstxStrategies
@@ -4286,14 +4247,14 @@ OperatingStrategiesPort:
   - OperatingStrategiesStatus
   - ReadContests
   - SelectOperatingStrategy
-  at: model/strategies/Strategies.sysml:931
+  at: docs/sysml/strategies/Strategies.sysml:880
 OperatingStrategiesControl:
   kind: interface def
   package: WstxStrategies
   is: The supervisor commands operatingStrategies; operatingStrategies answers with what it holds.
   has:
   - OperatingStrategiesPort
-  at: model/strategies/Strategies.sysml:947
+  at: docs/sysml/strategies/Strategies.sysml:896
 RankingSharePort:
   kind: port def
   package: WstxStrategies
@@ -4301,19 +4262,19 @@ RankingSharePort:
     answer.
   has:
   - RankingRules
-  at: model/strategies/Strategies.sysml:953
+  at: docs/sysml/strategies/Strategies.sysml:902
 RankingShare:
   kind: interface def
   package: WstxStrategies
   is: operatingStrategies gives ranking the RankingRules of the active OperatingStrategy.
   has:
   - RankingSharePort
-  at: model/strategies/Strategies.sysml:958
+  at: docs/sysml/strategies/Strategies.sysml:907
 AutoSharePort:
   kind: port def
   package: WstxStrategies
   is: Written from the side of operatingStrategies; auto uses the conjugate. AutoRules has no answer.
-  at: model/strategies/Strategies.sysml:964
+  at: docs/sysml/strategies/Strategies.sysml:913
 AutoShare:
   kind: interface def
   package: WstxStrategies
@@ -4321,7 +4282,7 @@ AutoShare:
     executes.
   has:
   - AutoSharePort
-  at: model/strategies/Strategies.sysml:969
+  at: docs/sysml/strategies/Strategies.sysml:918
 ActivitySharePort:
   kind: port def
   package: WstxStrategies
@@ -4329,14 +4290,14 @@ ActivitySharePort:
     answer.
   has:
   - ContestActivity
-  at: model/strategies/Strategies.sysml:975
+  at: docs/sysml/strategies/Strategies.sysml:924
 ActivityShare:
   kind: interface def
   package: WstxStrategies
   is: operatingStrategies gives qso the special activity of the contest in force.
   has:
   - ActivitySharePort
-  at: model/strategies/Strategies.sysml:980
+  at: docs/sysml/strategies/Strategies.sysml:929
 OperatingStrategiesService:
   kind: part def
   package: WstxStrategiesPart
@@ -4354,7 +4315,7 @@ OperatingStrategiesService:
   - OperatingStrategiesPort
   - RankingSharePort
   - StationTimePort
-  at: model/strategies/StrategiesService.sysml:11
+  at: docs/sysml/strategies/StrategiesService.sysml:12
 Transmission:
   kind: item def
   package: WstxBand
@@ -4363,21 +4324,21 @@ Transmission:
   - RFSignal
   has:
   - OperatingMode
-  at: model/structure/Band.sysml:10
+  at: docs/sysml/structure/Band.sysml:10
 DialFrequencyHeardPort:
   kind: port def
   package: WstxBand
-  is: Written from receive's side; an OtherStation on the DialFrequency uses the conjugate.
+  is: Written from Rx control's side; an OtherStation on the DialFrequency uses the conjugate.
   has:
   - Transmission
-  at: model/structure/Band.sysml:26
+  at: docs/sysml/structure/Band.sysml:26
 DialFrequencyTransmittedPort:
   kind: port def
   package: WstxBand
-  is: Written from transmit's side; an OtherStation on the DialFrequency uses the conjugate.
+  is: Written from Tx control's side; an OtherStation on the DialFrequency uses the conjugate.
   has:
   - Transmission
-  at: model/structure/Band.sysml:37
+  at: docs/sysml/structure/Band.sysml:37
 ShackEnvironment:
   kind: part def
   package: WstxContext
@@ -4390,7 +4351,7 @@ ShackEnvironment:
   - Radio
   - Shack
   - TimeServer
-  at: model/structure/Context.sysml:41
+  at: docs/sysml/structure/Context.sysml:41
 OperatingService:
   kind: part def
   package: WstxOperatingPart
@@ -4405,18 +4366,18 @@ OperatingService:
   - OperatingStrategiesService
   - QSOService
   - RankingService
-  at: model/structure/Operating.sysml:14
+  at: docs/sysml/structure/Operating.sysml:14
 RankedActivityPort:
   kind: port def
   package: WstxOperatingChain
   is: Written from ranking's side; auto uses the conjugate.
   has:
   - RankedList
-  at: model/structure/OperatingChain.sysml:28
+  at: docs/sysml/structure/OperatingChain.sysml:29
 MessageToSendPort:
   kind: port def
   package: WstxOperatingChain
-  is: 'Written from qso''s side; transmit uses the conjugate. SetTune and WithdrawRequest are each
+  is: 'Written from qso''s side; Tx control uses the conjugate. SetTune and WithdrawRequest are each
     answered by one CommandAnswer, which names its command (CommandAnswer::request). At most one command
     of each kind is open at a time, with one exception: while a SetTune that switches on is open,
     a SetTune that switches off may be sent. A TransmitOutcome names its request by the sequence the
@@ -4428,15 +4389,15 @@ MessageToSendPort:
   - TransmitRequest
   - TransmitStatus
   - WithdrawRequest
-  at: model/structure/OperatingChain.sysml:37
+  at: docs/sysml/structure/OperatingChain.sysml:38
 MessageToSend:
   kind: interface def
   package: WstxOperatingChain
-  is: The next message of a QSO and its period, its withdrawal and the Tune tone, from qso to transmit;
-    and the outcomes and the transmitter state, from transmit to qso.
+  is: The next message of a QSO and its period, its withdrawal and the Tune tone, from qso to Tx control;
+    and the outcomes and the transmitter state, from Tx control to qso.
   has:
   - MessageToSendPort
-  at: model/structure/OperatingChain.sysml:52
+  at: docs/sysml/structure/OperatingChain.sysml:53
 CompletedQSOPort:
   kind: port def
   package: WstxOperatingChain
@@ -4448,7 +4409,7 @@ CompletedQSOPort:
   - CompletedQSOFailed
   - CompletedQSORefused
   - LogAnswer
-  at: model/structure/OperatingChain.sysml:59
+  at: docs/sysml/structure/OperatingChain.sysml:60
 CompletedQSO:
   kind: item def
   package: WstxOperatingChain
@@ -4459,7 +4420,7 @@ CompletedQSO:
   - Command
   has:
   - LogRecord
-  at: model/structure/OperatingChain.sysml:68
+  at: docs/sysml/structure/OperatingChain.sysml:69
 LogAnswer:
   kind: item def
   package: WstxOperatingChain
@@ -4468,7 +4429,7 @@ LogAnswer:
   - Answer
   has:
   - CompletedQSO
-  at: model/structure/OperatingChain.sysml:74
+  at: docs/sysml/structure/OperatingChain.sysml:75
 CompletedQSORefused:
   kind: item def
   package: WstxOperatingChain
@@ -4479,7 +4440,7 @@ CompletedQSORefused:
   has:
   - CompletedQSO
   - LogRefusalReason
-  at: model/structure/OperatingChain.sysml:78
+  at: docs/sysml/structure/OperatingChain.sysml:79
 CompletedQSOFailed:
   kind: item def
   package: WstxOperatingChain
@@ -4490,14 +4451,14 @@ CompletedQSOFailed:
   has:
   - CompletedQSO
   - LogFailureReason
-  at: model/structure/OperatingChain.sysml:84
+  at: docs/sysml/structure/OperatingChain.sysml:85
 LoggedQSOPort:
   kind: port def
   package: WstxOperatingChain
   is: Written from the log's side; the consumer uses the conjugate.
   has:
   - LoggedQSO
-  at: model/structure/OperatingChain.sysml:95
+  at: docs/sysml/structure/OperatingChain.sysml:96
 LoggedQSO:
   kind: item def
   package: WstxOperatingChain
@@ -4507,7 +4468,7 @@ LoggedQSO:
   - Status
   has:
   - LogRecord
-  at: model/structure/OperatingChain.sysml:99
+  at: docs/sysml/structure/OperatingChain.sysml:100
 LogbookRecordsPort:
   kind: port def
   package: WstxOperatingChain
@@ -4520,19 +4481,19 @@ LogbookRecordsPort:
   - LogReadiness
   - LogbookRecordsAnswer
   - ReadLogbook
-  at: model/structure/OperatingChain.sysml:112
+  at: docs/sysml/structure/OperatingChain.sysml:113
 TransmitRequest:
   kind: item def
   package: WstxOperatingChain
   is: 'A message of a QSO in progress or of a CQ to put on the air in a period. qso sends one for
     nothing else: a reconnect of a browser, a reload of its page, a restart of the station or the
-    return of the radio creates none. Which request transmit admits and how it goes on the air are
-    transmit''s (WstxTransmitState::''CL-009-03'' with its state machine Transmitter).'
+    return of the radio creates none. Which request Tx control admits and how it goes on the air are
+    Tx control''s (WstxTransmitState::''CL-009-03'' with its state machine Transmitter).'
   specializes:
   - Command
   has:
   - OperatingMode
-  at: model/structure/OperatingChain.sysml:132
+  at: docs/sysml/structure/OperatingChain.sysml:133
 Shack:
   kind: part def
   package: WstxShack
@@ -4547,7 +4508,7 @@ Shack:
   source: ours
   has:
   - OwnStation
-  at: model/structure/Shack.sysml:69
+  at: docs/sysml/structure/Shack.sysml:69
 OwnStation:
   kind: part def
   package: WstxShack
@@ -4558,7 +4519,7 @@ OwnStation:
   - Station
   has:
   - Backend
-  at: model/structure/Shack.sysml:88
+  at: docs/sysml/structure/Shack.sysml:88
 Backend:
   kind: part def
   package: WstxShack
@@ -4588,7 +4549,7 @@ Backend:
   - TransmitService
   - UDPService
   - WebAdapter
-  at: model/structure/Shack.sysml:110
+  at: docs/sysml/structure/Shack.sysml:110
 Selection:
   kind: state def
   package: WstxOperatingSelection
@@ -4600,7 +4561,7 @@ Selection:
     CL-008-18 and WstxStartup::''CL-045-01'' say.'
   has:
   - Supervisor
-  at: model/supervisor/OperatingSelection.sysml:100
+  at: docs/sysml/supervisor/OperatingSelection.sysml:87
 StationRun:
   kind: state def
   package: WstxStartup
@@ -4610,26 +4571,26 @@ StationRun:
     or a read reaches it only in serving. In ending it gives web and mcp every view as in serving,
     and the profile the saves it holds (CL-005-09). A save open when the end is asked is answered
     before the end; any other command or read open then gets no answer; web ends it at StationRunEnds
-    (WstxListener::''CL-003-07''). A Halt that comes in ending is no exception: transmit stopped the
-    transmission at the StationRunEnds that began ending (WstxTransmitState::''CL-111-01''). What
+    (WstxListener::''CL-003-07''). A Halt that comes in ending is no exception: Tx control stopped
+    the transmission at the StationRunEnds that began ending (WstxTransmitState::''CL-111-01''). What
     the start gives the functions on the way, and what it writes, are rules of CL-005-09. Every other
     event in a state with no transition for it leaves the state as it is.'
   has:
   - Supervisor
-  at: model/supervisor/Startup.sysml:295
+  at: docs/sysml/supervisor/Startup.sysml:279
 AppWindowPort:
   kind: port def
   package: WstxStartup
   is: Written from the supervisor's side; the PC's browsers use the conjugate. One OpenAppWindow is
     open at a time.
-  at: model/supervisor/Startup.sysml:451
+  at: docs/sysml/supervisor/Startup.sysml:432
 AppWindowLink:
   kind: interface def
   package: WstxStartup
   is: The supervisor and the browsers of the PC it runs on.
   has:
   - AppWindowPort
-  at: model/supervisor/Startup.sysml:458
+  at: docs/sysml/supervisor/Startup.sysml:439
 StartupOutcome:
   kind: enum def
   package: WstxStartup
@@ -4643,19 +4604,19 @@ StartupOutcome:
     WstxLogControl::LogReadiness reports unavailable: the logbook file is not as the log writes it,
     or the log cannot read it at station start after its tries (WstxLogbook::''CL-010-23''). The program
     does not start, and no kind of fault is told apart.'
-  at: model/supervisor/Startup.sysml:471
+  at: docs/sysml/supervisor/Startup.sysml:452
 PresenceRule:
   kind: attribute def
   package: WstxStationAuthority
   is: How long an agent counts as present after its last request.
-  at: model/supervisor/StationAuthority.sysml:220
+  at: docs/sysml/supervisor/StationAuthority.sysml:206
 StationRequest:
   kind: item def
   package: WstxStationCommands
   is: What every command the supervisor checks carries, so that its checks can read it (WstxStationAuthority::'CL-006-07').
   specializes:
   - Request
-  at: model/supervisor/StationCommands.sysml:39
+  at: docs/sysml/supervisor/StationCommands.sysml:40
 StationRefusalReason:
   kind: enum def
   package: WstxStationCommands
@@ -4665,12 +4626,12 @@ StationRefusalReason:
     is on (WstxStationAuthority::''CL-119-09''). qsoActive: the refusal of a Tune while a QSO is active
     (WstxStationAuthority::''CL-119-09''). swrFault: an agent''s command of the kind keys while the
     SWR barrier lasts (WstxStationAuthority::''CL-044-17''); its message is RefusalMessages::swrFault.'
-  at: model/supervisor/StationCommands.sysml:57
+  at: docs/sysml/supervisor/StationCommands.sysml:58
 RefusalMessages:
   kind: attribute def
   package: WstxStationCommands
   is: The texts of the refusals that the operator reads.
-  at: model/supervisor/StationCommands.sysml:78
+  at: docs/sysml/supervisor/StationCommands.sysml:76
 StationRefused:
   kind: item def
   package: WstxStationCommands
@@ -4680,7 +4641,7 @@ StationRefused:
   has:
   - StationRefusalReason
   - StationRequest
-  at: model/supervisor/StationCommands.sysml:90
+  at: docs/sysml/supervisor/StationCommands.sysml:88
 Band:
   kind: enum def
   package: WstxStationCommands
@@ -4688,7 +4649,7 @@ Band:
   limits: It has one DialFrequency for each OperatingMode. "The stations on the band" is said as "on
     the DialFrequency".
   source: the band plans
-  at: model/supervisor/StationCommands.sysml:100
+  at: docs/sysml/supervisor/StationCommands.sysml:98
 OperatingSelection:
   kind: attribute def
   package: WstxStationCommands
@@ -4697,14 +4658,14 @@ OperatingSelection:
   has:
   - Band
   - OperatingMode
-  at: model/supervisor/StationCommands.sysml:134
+  at: docs/sysml/supervisor/StationCommands.sysml:129
 SelectBand:
   kind: item def
   package: WstxStationCommands
   is: Select this band, at this frequency of it.
   has:
   - Band
-  at: model/supervisor/StationCommands.sysml:149
+  at: docs/sysml/supervisor/StationCommands.sysml:144
 WorkingFrequency:
   kind: attribute def
   package: WstxStationCommands
@@ -4712,14 +4673,14 @@ WorkingFrequency:
   has:
   - Band
   - OperatingMode
-  at: model/supervisor/StationCommands.sysml:156
+  at: docs/sysml/supervisor/StationCommands.sysml:151
 WorkingFrequencies:
   kind: attribute def
   package: WstxStationCommands
   is: The supervisor's part of the shack's settings (WstxProfileAccess::ShackSettings).
   has:
   - WorkingFrequency
-  at: model/supervisor/StationCommands.sysml:165
+  at: docs/sysml/supervisor/StationCommands.sysml:160
 SelectionStatus:
   kind: item def
   package: WstxStationCommands
@@ -4729,14 +4690,14 @@ SelectionStatus:
   has:
   - Band
   - OperatingSelection
-  at: model/supervisor/StationCommands.sysml:237
+  at: docs/sysml/supervisor/StationCommands.sysml:226
 SupervisorRecords:
   kind: attribute def
   package: WstxStationCommands
   is: What the supervisor wants saved across the StationRuns. lastSelection is shown nowhere.
   specializes:
   - Records
-  at: model/supervisor/StationCommands.sysml:257
+  at: docs/sysml/supervisor/StationCommands.sysml:246
 StationReady:
   kind: item def
   package: WstxStationCommands
@@ -4745,14 +4706,14 @@ StationReady:
     one, web takes the station as not ready.'
   specializes:
   - Status
-  at: model/supervisor/StationCommands.sysml:264
+  at: docs/sysml/supervisor/StationCommands.sysml:253
 StationRunEnds:
   kind: item def
   package: WstxStationCommands
   is: The StationRun ends.
   specializes:
   - Directive
-  at: model/supervisor/StationCommands.sysml:271
+  at: docs/sysml/supervisor/StationCommands.sysml:260
 NewAttempt:
   kind: item def
   package: WstxStationCommands
@@ -4764,7 +4725,7 @@ NewAttempt:
     the Flex adapter before a Tune (WstxStationAuthority::'CL-006-07').
   specializes:
   - Directive
-  at: model/supervisor/StationCommands.sysml:274
+  at: docs/sysml/supervisor/StationCommands.sysml:263
 StationOperations:
   kind: port def
   package: WstxStationCommands
@@ -4892,14 +4853,14 @@ StationOperations:
   - UpdateMostWanted
   - UpdateResult
   - UseShippedContests
-  at: model/supervisor/StationCommands.sysml:284
+  at: docs/sysml/supervisor/StationCommands.sysml:273
 StationCommands:
   kind: interface def
   package: WstxStationCommands
   is: The operator's commands and reads, given to the supervisor, and the station's answers and views.
   has:
   - StationOperations
-  at: model/supervisor/StationCommands.sysml:739
+  at: docs/sysml/supervisor/StationCommands.sysml:604
 AgentBarredCommand:
   kind: enum def
   package: WstxStationCommands
@@ -4908,7 +4869,7 @@ AgentBarredCommand:
     shack''s settings, with the callsign, the grid, the UDPTargets and the switches of PSK Reporter.
     udpTargets: the collection of the UDPTargets, whose CreateEntry, UpdateEntry and DeleteEntry an
     agent does not give.'
-  at: model/supervisor/StationCommands.sysml:745
+  at: docs/sysml/supervisor/StationCommands.sysml:610
 AgentCollection:
   kind: attribute def
   package: WstxStationCommands
@@ -4916,7 +4877,7 @@ AgentCollection:
     that AgentBarredCommand does not name.'
   specializes:
   - SettingsCollection
-  at: model/supervisor/StationCommands.sysml:757
+  at: docs/sysml/supervisor/StationCommands.sysml:622
 AgentActive:
   kind: item def
   package: WstxStationCommands
@@ -4924,7 +4885,7 @@ AgentActive:
     Mcp gives one for each such request, before it answers it or hands it on.
   specializes:
   - Directive
-  at: model/supervisor/StationCommands.sysml:767
+  at: docs/sysml/supervisor/StationCommands.sysml:632
 MCPContext:
   kind: item def
   package: WstxStationCommands
@@ -4932,7 +4893,7 @@ MCPContext:
     and gives in its answers (WstxMcpTools::ToolResult).'
   specializes:
   - Context
-  at: model/supervisor/StationCommands.sysml:775
+  at: docs/sysml/supervisor/StationCommands.sysml:640
 AgentOperations:
   kind: port def
   package: WstxStationCommands
@@ -4944,14 +4905,14 @@ AgentOperations:
   has:
   - AgentActive
   - MCPContext
-  at: model/supervisor/StationCommands.sysml:784
+  at: docs/sysml/supervisor/StationCommands.sysml:649
 AgentCommands:
   kind: interface def
   package: WstxStationCommands
   is: An agent's commands and reads, given to the supervisor, and the station's answers and views.
   has:
   - AgentOperations
-  at: model/supervisor/StationCommands.sysml:797
+  at: docs/sysml/supervisor/StationCommands.sysml:662
 Supervisor:
   kind: part def
   package: WstxSupervisorPart
@@ -4983,14 +4944,14 @@ Supervisor:
   - TransmitControlPort
   - UDPControlPort
   - WebControlPort
-  at: model/supervisor/Supervisor.sysml:28
+  at: docs/sysml/supervisor/Supervisor.sysml:29
 SplitOperation:
   kind: enum def
   package: WstxKeying
   is: 'How the radio transmits a shifted tone (WstxTransmitState::SplitRule). none: on the dial, without
     a shift. rig: on the radio''s second VFO, the dial plus the shift. fakeIt: the dial moved by the
     shift while the radio is keyed.'
-  at: model/tx/Keying.sysml:44
+  at: docs/sysml/tx/Keying.sysml:43
 KeyTransmitter:
   kind: item def
   package: WstxKeying
@@ -4999,22 +4960,14 @@ KeyTransmitter:
   - Directive
   has:
   - SplitOperation
-  at: model/tx/Keying.sysml:53
+  at: docs/sysml/tx/Keying.sysml:52
 CheckRequest:
   kind: item def
   package: WstxKeying
   is: Check the radio before a Tune tone (WstxCatControl::'CL-009-11').
   specializes:
   - Command
-  at: model/tx/Keying.sysml:64
-Released:
-  kind: item def
-  package: WstxKeying
-  is: The radio has confirmed its switch released after the UnkeyTransmitter it names, or the switch
-    was confirmed released and nothing was keyed since that confirmation (Keying).
-  specializes:
-  - Status
-  at: model/tx/Keying.sysml:72
+  at: docs/sysml/tx/Keying.sysml:63
 RadioReason:
   kind: enum def
   package: WstxKeying
@@ -5026,7 +4979,7 @@ RadioReason:
     a setting radio control keeps on the radio could not be set back (a fault). notClosed: the port
     of the connection did not close; no attempt follows in the StationRun (a fault). A fault makes
     radio control blocked on a profile that keys the radio over CAT, and notReady on any other (KeyingCondition).'
-  at: model/tx/Keying.sysml:102
+  at: docs/sysml/tx/Keying.sysml:97
 RadioReadiness:
   kind: item def
   package: WstxKeying
@@ -5036,20 +4989,20 @@ RadioReadiness:
   - Status
   has:
   - RadioReason
-  at: model/tx/Keying.sysml:123
+  at: docs/sysml/tx/Keying.sysml:118
 MeterReadings:
   kind: attribute def
   package: WstxKeying
   is: The three meters as radio control reads them. A meter the radio refuses to give is absent.
-  at: model/tx/Keying.sysml:138
+  at: docs/sysml/tx/Keying.sysml:133
 Keying:
   kind: port def
   package: WstxKeying
-  is: Written from transmit's side; radio control uses the conjugate. Transmit asks; radio control
+  is: Written from Tx control's side; radio control uses the conjugate. Tx control asks; radio control
     keys and releases the radio and reports whether it is ready (RadioReadiness), at station start
     and at every change. While radio control reports ready it keys the radio on a KeyTransmitter and
     releases it on an UnkeyTransmitter, each confirmed by the radio's own answer; a key or a release
-    it cannot carry out is a fault (KeyingCondition), and that RadioReadiness is all transmit learns
+    it cannot carry out is a fault (KeyingCondition), and that RadioReadiness is all Tx control learns
     of it. A KeyTransmitter and an UnkeyTransmitter have no answer. A KeyTransmitter that comes while
     radio control is not ready is not carried out. Radio control gives one Released for each UnkeyTransmitter
     once the radio has confirmed its switch released after that UnkeyTransmitter, and at once when
@@ -5059,26 +5012,25 @@ Keying:
     the result of the check. Radio control carries out the KeyTransmitters, UnkeyTransmitters and
     CheckRequests in the order they come; an UnkeyTransmitter drops a KeyTransmitter whose command
     has not gone to the radio. Each ReadMeters is answered by MeterValues, MeterReadingRefused or
-    MetersFailed within its withinMs. One ReadMeters is open at a time; transmit asks the next only
+    MetersFailed within its withinMs. One ReadMeters is open at a time; Tx control asks the next only
     after the answer to the last.
   has:
   - CheckRequest
   - KeyTransmitter
   - RadioReadiness
-  - Released
-  at: model/tx/Keying.sysml:168
+  at: docs/sysml/tx/Keying.sysml:163
 KeyingLink:
   kind: interface def
   package: WstxKeying
-  is: Transmit keys the radio through radio control.
+  is: Tx control keys the radio through radio control.
   has:
   - Keying
-  at: model/tx/Keying.sysml:209
+  at: docs/sysml/tx/Keying.sysml:199
 TransmitService:
   kind: part def
   package: WstxTxPart
-  is: 'The transmit function of the station: the transmitter state, the requests of the QSO on the
-    air, the Tune tone and the audio drive. It knows neither the radio type nor the output AudioEndpoint.'
+  is: 'The station''s Tx control: the transmitter state, the requests of the QSO on the air, the Tune
+    tone and the audio drive. It knows neither the radio type nor the output AudioEndpoint.'
   specializes:
   - Service
   has:
@@ -5090,30 +5042,30 @@ TransmitService:
   - StationTimePort
   - TransmitConfig
   - TransmitControlPort
-  at: model/tx/Transmit.sysml:14
+  at: docs/sysml/tx/Transmit.sysml:14
 TransmitConfig:
   kind: attribute def
   package: WstxTransmitControl
-  is: 'The configuration of the transmit function: what the operator sets of transmitting.'
+  is: 'The configuration of Tx control: what the operator sets of transmitting.'
   specializes:
   - Config
   has:
   - SplitOperation
-  at: model/tx/TransmitControl.sysml:30
+  at: docs/sysml/tx/TransmitControl.sysml:29
 TransmitShackConfig:
   kind: attribute def
   package: WstxTransmitControl
-  is: transmit's part of the shack's settings (WstxProfileAccess::ShackSettings).
+  is: Tx control's part of the shack's settings (WstxProfileAccess::ShackSettings).
   specializes:
   - Config
-  at: model/tx/TransmitControl.sysml:45
+  at: docs/sysml/tx/TransmitControl.sysml:40
 LevelMode:
   kind: enum def
   package: WstxTransmitControl
   is: 'How the audio drive is set; it follows from the radio. manual: the radio gives no ALC reading,
-    or the station does not manage it: the operator sets the level. automatic: transmit finds it (FindLevel)
-    and corrects it; the operator sets none.'
-  at: model/tx/TransmitControl.sysml:55
+    or the station does not manage it: the operator sets the level. automatic: Tx control finds it
+    (FindLevel) and corrects it; the operator sets none.'
+  at: docs/sysml/tx/TransmitControl.sysml:50
 NotReadyReason:
   kind: enum def
   package: WstxTransmitControl
@@ -5128,31 +5080,31 @@ NotReadyReason:
     (WstxKeying::RadioReason: a link lost, settings not as set, a PTT fault among them), swrFault
     and audioFault are together the reasons why the radio is not usable; TransmitStatus::faultMode
     says whether one of them is a fault.'
-  at: model/tx/TransmitControl.sysml:95
+  at: docs/sysml/tx/TransmitControl.sysml:90
 HaltResult:
   kind: enum def
   package: WstxTransmitControl
   is: 'The result of a Halt. stopped: radio control confirmed the release (Released). pending: the
     release is not confirmed.'
-  at: model/tx/TransmitControl.sysml:122
+  at: docs/sysml/tx/TransmitControl.sysml:117
 TransmitRefusalReason:
   kind: enum def
   package: WstxTransmitControl
-  is: 'Why transmit refuses a request or a command. transmitUnsupported: the transmitter is off. notReady:
-    the transmitter is notReady, and TransmitStatus::reason says why. busy: a tune is under way or
-    the transmitter is halting; a SetTune or FindLevel while a request is held. staleRequest: another
-    OperatingMode than the station''s. clockNotSynchronized, misalignedPeriod, stalePeriod: the start
-    cannot be planned (StartWindow). packRefused: operatingModes refuses to pack the message (EncodeRefusal).
-    frequencyOutOfRange: the TxOffset a SetTune chooses (SetTune::txOffsetHz) lies outside the range
-    of WstxTransmitState::TuneTone. duplicateSequence: a sequence that is not higher than every one
-    before. audioStarted: the audio of the request for the same period and OperatingMode has started.
-    notAutomatic: a FindLevel while the level is manual (TxLevelStatus::levelMode). bandUnknown: a
-    FindLevel while the station''s band is unknown (StationBand::band absent).'
-  at: model/tx/TransmitControl.sysml:130
+  is: 'Why Tx control refuses a request or a command. transmitUnsupported: the transmitter is off.
+    notReady: the transmitter is notReady, and TransmitStatus::reason says why. busy: a tune is under
+    way or the transmitter is halting; a SetTune or FindLevel while a request is held. staleRequest:
+    another OperatingMode than the station''s. clockNotSynchronized, misalignedPeriod, stalePeriod:
+    the start cannot be planned (StartWindow). packRefused: operatingModes refuses to pack the message
+    (EncodeRefusal). frequencyOutOfRange: the TxOffset a SetTune chooses (SetTune::txOffsetHz) lies
+    outside the range of WstxTransmitState::TuneTone. duplicateSequence: a sequence that is not higher
+    than every one before. audioStarted: the audio of the request for the same period and OperatingMode
+    has started. notAutomatic: a FindLevel while the level is manual (TxLevelStatus::levelMode). bandUnknown:
+    a FindLevel while the station''s band is unknown (StationBand::band absent).'
+  at: docs/sysml/tx/TransmitControl.sysml:125
 TransmitFailureReason:
   kind: enum def
   package: WstxTransmitControl
-  is: 'Why a request or a tune that passed transmit''s refusals has failed. radioLost: radio control
+  is: 'Why a request or a tune that passed Tx control''s refusals has failed. radioLost: radio control
     stopped reporting ready, or the station is not set up to transmit any more; radio control''s RadioReadiness
     names why. audioUnavailable: the output AudioEndpoint did not take the TransmissionAudio. outputAudioEndpointLost:
     the output AudioEndpoint failed. audioStalled: the output AudioEndpoint did not report the end
@@ -5168,19 +5120,7 @@ TransmitFailureReason:
     keyed or played; and for a tune, when radio control, the output or the setup is lost after its
     key and before its tone plays, and when an SWR fault, or a reading that cannot judge the SWR while
     one lasts, ends it (WstxTransmitState::''CL-111-06'', WstxTxLevel::''CL-044-21'').'
-  at: model/tx/TransmitControl.sysml:162
-OutcomeKind:
-  kind: enum def
-  package: WstxTransmitControl
-  is: 'accepted: the request waits for its period. replaced: a request admitted after it took its
-    place. started: its audio has started. completed: its last sample was played, or it had none left
-    (WstxTransmitState::''CL-009-03''), and the release asked. halted: the station stopped it at once,
-    not at qso''s word: a Halt, an SWR fault or the end of the StationRun ended it. withdrawn: a WithdrawRequest
-    dropped it while it waited. refused: one of its refusals held, and nothing has changed (WstxTransmitState::''CL-009-03'').
-    failed: it ended without completing, with a TransmitFailureReason: it passed every refusal and
-    its encoding failed, so that it was not admitted (frequencyOutOfRange), or it ended after it was
-    admitted, before or after its audio started (TransmitOutcome::audioStartUTCMs).'
-  at: model/tx/TransmitControl.sysml:197
+  at: docs/sysml/tx/TransmitControl.sysml:157
 TransmitOutcome:
   kind: item def
   package: WstxTransmitControl
@@ -5191,22 +5131,21 @@ TransmitOutcome:
   - Answer
   - Status
   has:
-  - OutcomeKind
   - TransmitFailureReason
   - TransmitRefusalReason
   - TransmitRequest
-  at: model/tx/TransmitControl.sysml:225
+  at: docs/sysml/tx/TransmitControl.sysml:217
 StartWindow:
   kind: attribute def
   package: WstxTransmitControl
   is: When a transmission of a period may start. The next period of a parity is the earliest period
     of that parity whose window is open.
-  at: model/tx/TransmitControl.sysml:243
+  at: docs/sysml/tx/TransmitControl.sysml:235
 SystemHalt:
   kind: item def
   package: WstxTransmitControl
   is: 'The emergency stop: the station stops at once what it does with the radio (WstxStationAuthority::''CL-006-07'');
-    transmit stops the transmission and a Tune tone (WstxTransmitState::''CL-009-16''). The operator
+    Tx control stops the transmission and a Tune tone (WstxTransmitState::''CL-009-16''). The operator
     issues it with the HALT button, the supervisor on a change of the radio''s frequency or RadioMode
     (WstxOperatingSelection::''CL-008-20'').'
   limits: 'There is one. StopQSO is none. After it nothing transmits by itself (WstxTransmitState::''CL-009-16''):
@@ -5223,7 +5162,7 @@ SystemHalt:
   source: ours
   specializes:
   - Command
-  at: model/tx/TransmitControl.sysml:264
+  at: docs/sysml/tx/TransmitControl.sysml:256
 HaltReceipt:
   kind: item def
   package: WstxTransmitControl
@@ -5233,26 +5172,26 @@ HaltReceipt:
   has:
   - HaltResult
   - SystemHalt
-  at: model/tx/TransmitControl.sysml:288
+  at: docs/sysml/tx/TransmitControl.sysml:280
 SetTune:
   kind: item def
   package: WstxTransmitControl
   is: Switch the Tune tone on or off. Its first aim is to key the transmitter; clearing a fault is
     its second. The tone it switches on is unmodulated and plays only after radio control has checked
     the connection and the transmitter (CheckRequest); a check that passes always gives the tone (WstxTransmitState::'CL-111-06').
-  at: model/tx/TransmitControl.sysml:294
+  at: docs/sysml/tx/TransmitControl.sysml:286
 FindLevel:
   kind: item def
   package: WstxTransmitControl
   is: 'Find the audio drive of the station''s band with the Tune tone. It has no part in ending an
     SWR fault: only a Tune tone that runs clean ends one (WstxTxLevel::''CL-044-21''), and while one
     lasts a FindLevel is refused.'
-  at: model/tx/TransmitControl.sysml:304
+  at: docs/sysml/tx/TransmitControl.sysml:296
 WithdrawRequest:
   kind: item def
   package: WstxTransmitControl
   is: Drop a request of the QSO that waits.
-  at: model/tx/TransmitControl.sysml:308
+  at: docs/sysml/tx/TransmitControl.sysml:300
 StationOperatingMode:
   kind: item def
   package: WstxTransmitControl
@@ -5262,7 +5201,7 @@ StationOperatingMode:
   - Context
   has:
   - OperatingMode
-  at: model/tx/TransmitControl.sysml:319
+  at: docs/sysml/tx/TransmitControl.sysml:306
 StationBand:
   kind: item def
   package: WstxTransmitControl
@@ -5272,7 +5211,7 @@ StationBand:
   - Context
   has:
   - ADIFBand
-  at: model/tx/TransmitControl.sysml:324
+  at: docs/sysml/tx/TransmitControl.sysml:311
 CommandAnswer:
   kind: item def
   package: WstxTransmitControl
@@ -5283,11 +5222,11 @@ CommandAnswer:
   has:
   - TransmitFailureReason
   - TransmitRefusalReason
-  at: model/tx/TransmitControl.sysml:380
+  at: docs/sysml/tx/TransmitControl.sysml:360
 TransmitStatus:
   kind: item def
   package: WstxTransmitControl
-  is: The status of transmit at the moment it is given.
+  is: The status of Tx control at the moment it is given.
   specializes:
   - Status
   has:
@@ -5295,7 +5234,7 @@ TransmitStatus:
   - NotReadyReason
   - TransmitOutcome
   - TransmitRefusalReason
-  at: model/tx/TransmitControl.sysml:394
+  at: docs/sysml/tx/TransmitControl.sysml:374
 LevelWarning:
   kind: enum def
   package: WstxTransmitControl
@@ -5304,7 +5243,7 @@ LevelWarning:
     the transmitter is notReady with swrFault (WstxTxLevel::''CL-044-14'').'
   specializes:
   - OperatorAlert
-  at: model/tx/TransmitControl.sysml:490
+  at: docs/sysml/tx/TransmitControl.sysml:462
 TxLevelStatus:
   kind: item def
   package: WstxTransmitControl
@@ -5315,15 +5254,15 @@ TxLevelStatus:
   - LevelMode
   - LevelWarning
   - MeterReadings
-  at: model/tx/TransmitControl.sysml:502
+  at: docs/sysml/tx/TransmitControl.sysml:474
 TransmitControlPort:
   kind: port def
   package: WstxTransmitControl
-  is: Written from the supervisor's side; transmit uses the conjugate. Halt is answered by HaltReceipt,
-    which carries the commandId of its Halt; a LevelFound of transmit by a TransmitSetup. StationOperatingMode,
+  is: Written from the supervisor's side; Tx control uses the conjugate. Halt is answered by HaltReceipt,
+    which carries the commandId of its Halt; a LevelFound of Tx control by a TransmitSetup. StationOperatingMode,
     StationBand, TransmitSetup and StationRunEnds have no answer. TransmitStatus and TxLevelStatus
-    are given by transmit, not asked for. A FindLevel is answered at once by one CommandAnswer; one
-    FindLevel is open at a time.
+    are given by Tx control, not asked for. A FindLevel is answered at once by one CommandAnswer;
+    one FindLevel is open at a time.
   has:
   - CommandAnswer
   - FindLevel
@@ -5334,14 +5273,14 @@ TransmitControlPort:
   - SystemHalt
   - TransmitStatus
   - TxLevelStatus
-  at: model/tx/TransmitControl.sysml:548
+  at: docs/sysml/tx/TransmitControl.sysml:511
 TransmitControl:
   kind: interface def
   package: WstxTransmitControl
-  is: The supervisor commands the transmit function; transmit reports its status.
+  is: The supervisor commands Tx control, and Tx control reports its status.
   has:
   - TransmitControlPort
-  at: model/tx/TransmitControl.sysml:581
+  at: docs/sysml/tx/TransmitControl.sysml:535
 Transmitter:
   kind: state def
   package: WstxTransmitState
@@ -5377,7 +5316,7 @@ Transmitter:
     (CL-044-12). The values of TransmitStatus and TxLevelStatus follow their rules in every state,
     haltResult after a late Released among them (CL-009-16). Each item the ports bring, in a state
     with no transition for it: a Waveform, an EncodeRefusal or an EncodeFailure comes in no such state:
-    while an EncodeRequest is open transmit takes no other event, no time condition and no transition
+    while an EncodeRequest is open Tx control takes no other event, no time condition and no transition
     without accept (WstxModeProcessing::EncodeProcessing), so its answer comes in the state whose
     transition sent it, idle, waiting, keying or playing, each of which has a transition for a Waveform;
     a TransmitRequest, a SetTune that switches on and a FindLevel are refused, and a WithdrawRequest
@@ -5392,7 +5331,7 @@ Transmitter:
     follows; after StationRunEnds (done) no item changes anything, and nothing is given.'
   has:
   - TransmitService
-  at: model/tx/TransmitState.sysml:158
+  at: docs/sysml/tx/TransmitState.sysml:136
 UDPService:
   kind: part def
   package: WstxUdpPart
@@ -5408,14 +5347,14 @@ UDPService:
   - StationTimePort
   - UDPControlPort
   - UDPPort
-  at: model/udp/Udp.sysml:12
+  at: docs/sysml/udp/Udp.sysml:13
 UDPTarget:
   kind: attribute def
   package: WstxUdpControl
   is: An address the station sends its UDP messages to. What listens there is a logging program.
   limits: 'The address is its identity: no two UDPTargets of a list name the same IP address and port,
     however they are written.'
-  at: model/udp/UdpControl.sysml:25
+  at: docs/sysml/udp/UdpControl.sysml:26
 UDPConfiguration:
   kind: attribute def
   package: WstxUdpControl
@@ -5426,14 +5365,14 @@ UDPConfiguration:
   - Config
   has:
   - UDPTarget
-  at: model/udp/UdpControl.sysml:66
+  at: docs/sysml/udp/UdpControl.sysml:67
 ReadUDP:
   kind: item def
   package: WstxUdpControl
   is: Ask udp for its UDPReading.
   specializes:
   - Read
-  at: model/udp/UdpControl.sysml:178
+  at: docs/sysml/udp/UdpControl.sysml:171
 UDPReading:
   kind: item def
   package: WstxUdpControl
@@ -5442,21 +5381,21 @@ UDPReading:
   - Answer
   has:
   - ReadUDP
-  at: model/udp/UdpControl.sysml:181
+  at: docs/sysml/udp/UdpControl.sysml:174
 UDPReadiness:
   kind: item def
   package: WstxUdpControl
   is: Whether udp is ready.
   specializes:
   - Status
-  at: model/udp/UdpControl.sysml:189
+  at: docs/sysml/udp/UdpControl.sysml:182
 ResendNewestLogRecord:
   kind: item def
   package: WstxUdpControl
   is: Give the logbook's newest LogRecord again to the logging programs at the UDPTargets (WstxUdpMessages::'CL-112-05').
   specializes:
   - Command
-  at: model/udp/UdpControl.sysml:200
+  at: docs/sysml/udp/UdpControl.sysml:190
 LogRecordResent:
   kind: item def
   package: WstxUdpControl
@@ -5467,7 +5406,7 @@ LogRecordResent:
   has:
   - LogRecord
   - ResendNewestLogRecord
-  at: model/udp/UdpControl.sysml:204
+  at: docs/sysml/udp/UdpControl.sysml:194
 ResendFailed:
   kind: item def
   package: WstxUdpControl
@@ -5476,7 +5415,7 @@ ResendFailed:
   - Failure
   has:
   - ResendNewestLogRecord
-  at: model/udp/UdpControl.sysml:220
+  at: docs/sysml/udp/UdpControl.sysml:210
 UDPControlPort:
   kind: port def
   package: WstxUdpControl
@@ -5494,7 +5433,7 @@ UDPControlPort:
   - StationRunEnds
   - UDPReadiness
   - UDPReading
-  at: model/udp/UdpControl.sysml:227
+  at: docs/sysml/udp/UdpControl.sysml:217
 UDPControl:
   kind: interface def
   package: WstxUdpControl
@@ -5502,7 +5441,7 @@ UDPControl:
     and the operator's request for the newest LogRecord again; udp answers each and reports its readiness.
   has:
   - UDPControlPort
-  at: model/udp/UdpControl.sysml:251
+  at: docs/sysml/udp/UdpControl.sysml:238
 LoggedFields:
   kind: attribute def
   package: WstxUdpMessages
@@ -5523,7 +5462,7 @@ LoggedFields:
     ''freq_rx''; an absent field is empty. Logged ADIF is a line feed, "<adif_ver:5>3.1.8", a line
     feed, "<programid:8>WSTXRUST", a line feed, "<EOH>", a line feed, the record''s fields as the
     log writes them (WstxLogbook::ADIField), then " <EOR>".'
-  at: model/udp/UdpMessages.sysml:313
+  at: docs/sysml/udp/UdpMessages.sysml:295
 InstanceName:
   kind: attribute def
   package: WstxUdpSender
@@ -5531,26 +5470,26 @@ InstanceName:
     it at station start, as WSJT-X's "WSJT-X - <rig name>"; udp adds nothing to it. A later station
     name changes Status' Configuration Name only. No two stations of the shack have the same name
     (WstxProfileAccess::ProfileConfig::displayName).
-  at: model/udp/UdpSender.sysml:299
+  at: docs/sysml/udp/UdpSender.sysml:287
 UDPPort:
   kind: port def
   package: WstxUdpTargets
   is: Written from udp's side; a logging program uses the conjugate. Nothing a logging program sends
     answers a datagram.
-  at: model/udp/UdpTargets.sysml:47
+  at: docs/sysml/udp/UdpTargets.sysml:47
 UDP:
   kind: interface def
   package: WstxUdpTargets
   is: Udp and the logging programs at the UDPTargets the operator configures.
   has:
   - UDPPort
-  at: model/udp/UdpTargets.sysml:53
+  at: docs/sysml/udp/UdpTargets.sysml:53
 ClientBuild:
   kind: attribute def
   package: WstxListener
   is: 'The build of the browser client: hexDigits lower-case hexadecimal digits of a SHA-256 over
     the page and its files as built into the station; it changes with every change of one of them.'
-  at: model/web/Listener.sysml:335
+  at: docs/sysml/web/Listener.sysml:319
 Presence:
   kind: state def
   package: WstxListener
@@ -5559,7 +5498,7 @@ Presence:
     changes no state.
   has:
   - WebAdapter
-  at: model/web/Listener.sysml:526
+  at: docs/sysml/web/Listener.sysml:502
 BrowserOperations:
   kind: port def
   package: WstxStationLink
@@ -5569,7 +5508,6 @@ BrowserOperations:
   - StationOperations
   has:
   - DetailedSpectrumRow
-  - Heartbeat
   - LinkRequest
   - LinkResponse
   - SocketOpened
@@ -5579,14 +5517,14 @@ BrowserOperations:
   - StationTick
   - SubscribeSpectrum
   - UploadAnswer
-  at: model/web/StationLink.sysml:28
+  at: docs/sysml/web/StationLink.sysml:27
 StationLink:
   kind: interface def
   package: WstxStationLink
   is: A browser client and the web function of its station.
   has:
   - BrowserOperations
-  at: model/web/StationLink.sysml:57
+  at: docs/sysml/web/StationLink.sysml:54
 ProgramPort:
   kind: port def
   package: WstxStationLink
@@ -5595,14 +5533,14 @@ ProgramPort:
   has:
   - LinkRequest
   - LinkResponse
-  at: model/web/StationLink.sysml:62
+  at: docs/sysml/web/StationLink.sysml:59
 ProgramLink:
   kind: interface def
   package: WstxStationLink
   is: A program other than a browser of the station, and the station's web function.
   has:
   - ProgramPort
-  at: model/web/StationLink.sysml:68
+  at: docs/sysml/web/StationLink.sysml:65
 LinkRequest:
   kind: item def
   package: WstxStationLink
@@ -5610,7 +5548,7 @@ LinkRequest:
     socket opening, or a program''s request.'
   specializes:
   - Request
-  at: model/web/StationLink.sysml:83
+  at: docs/sysml/web/StationLink.sysml:80
 LinkResponse:
   kind: item def
   package: WstxStationLink
@@ -5619,7 +5557,7 @@ LinkResponse:
   - Answer
   has:
   - LinkRequest
-  at: model/web/StationLink.sysml:98
+  at: docs/sysml/web/StationLink.sysml:95
 WireNames:
   kind: attribute def
   package: WstxStationLink
@@ -5640,12 +5578,12 @@ WireNames:
     is the name of that part in WstxShack::Backend or in WstxOperatingPart::OperatingService, in snake
     case (radioControl: radio_control). The functions stand in the order in which StationOperations
     first names them.'
-  at: model/web/StationLink.sysml:107
+  at: docs/sysml/web/StationLink.sysml:104
 JSONValue:
   kind: attribute def
   package: WstxStationLink
   is: Any JSON value (RFC 8259).
-  at: model/web/StationLink.sysml:133
+  at: docs/sysml/web/StationLink.sysml:130
 JSONValues:
   kind: attribute def
   package: WstxStationLink
@@ -5669,7 +5607,7 @@ JSONValues:
     body are those of its UTF-8 text as the link writes it: compact, without white space outside strings,
     each string escaped as RFC 8259 section 7 requires and no more; they are counted before a content
     coding.'
-  at: model/web/StationLink.sysml:136
+  at: docs/sysml/web/StationLink.sysml:133
 WireRule:
   kind: attribute def
   package: WstxStationLink
@@ -5679,7 +5617,7 @@ WireRule:
     of the StationRequest, and the features of the command''s item. Web gives it to the supervisor
     on its port supervisor, which takes it as the operator''s (WstxStationAuthority::''CL-006-07'').
     A read is the GET of its route. Its query parameters are the features of the read''s item, a feature
-    typed by a definition by its own features (receive''s ReadDecodedMessages::source as source_id);
+    typed by a definition by its own features (Rx control''s ReadDecodedMessages::source as source_id);
     an absent one is left out. A query is name=value parts joined by &; an empty part is skipped and
     no value is percent-decoded. An integer is 1 to 16 decimal digits; a Boolean true or false; a
     literal its wire name; a String as it stands. The query is checked in this order: a name the read
@@ -5707,7 +5645,7 @@ WireRule:
     agent''s, WstxMcpTools) they stand as the item''s features, as every other feature does. The transfers
     of a file follow Transfers; the page follows WstxListener::''CL-003-16''; the socket follows SocketProtocol;
     the requests at WstxMcpEndpoint::MCPEndpoint::path are mcp''s (WstxListener::''CL-003-17'').'
-  at: model/web/StationLink.sysml:168
+  at: docs/sysml/web/StationLink.sysml:165
 Transfers:
   kind: attribute def
   package: WstxStationLink
@@ -5719,12 +5657,12 @@ Transfers:
     Refusal or Failure. export is the GET of /log/export: ExportLogbookAnswer::text in UTF-8 as application/octet-stream,
     as the attachment contacts.adi. history is the GET of /log/history with first_index and count;
     count is from 1 to HistoryPage::countMax, and absent is countMax (WstxListener::''CL-003-08'').'
-  at: model/web/StationLink.sysml:228
+  at: docs/sysml/web/StationLink.sysml:217
 HistoryPage:
   kind: attribute def
   package: WstxStationLink
   is: The pages of the logbook's records on the link.
-  at: model/web/StationLink.sysml:245
+  at: docs/sysml/web/StationLink.sysml:234
 UploadAnswer:
   kind: item def
   package: WstxStationLink
@@ -5736,7 +5674,7 @@ UploadAnswer:
   - ErrorBody
   - Request
   - UpdateResult
-  at: model/web/StationLink.sysml:267
+  at: docs/sysml/web/StationLink.sysml:256
 WireRefusalReason:
   kind: enum def
   package: WstxStationLink
@@ -5751,7 +5689,7 @@ WireRefusalReason:
     another size or SHA-256, a part of an upload not in uploading, a part of another total or not
     at the bytes taken, or a reservation of another StationRun. wrongProfile: a reservation for another
     profile.'
-  at: model/web/StationLink.sysml:308
+  at: docs/sysml/web/StationLink.sysml:291
 ErrorBody:
   kind: attribute def
   package: WstxStationLink
@@ -5761,7 +5699,7 @@ ErrorBody:
     of WireRefusalReason for web''s own); field is the wire name of the value the answer is about,
     where the answering item or the rule names one, else null; message is the code''s fixed text (WstxListener::''CL-003-12'').
     No text of the request is returned.'
-  at: model/web/StationLink.sysml:338
+  at: docs/sysml/web/StationLink.sysml:321
 StatusRule:
   kind: attribute def
   package: WstxStationLink
@@ -5770,21 +5708,21 @@ StatusRule:
     404 for notFound and entryUnknown; 410 for cursorExpired; 413 for requestTooLarge; 415 for unsupportedMediaType;
     422 for fileFaulty and integrityMismatch; 502 for downloadFailed; 503 for storageUnavailable;
     409 for every other code.'
-  at: model/web/StationLink.sysml:356
+  at: docs/sysml/web/StationLink.sysml:336
 WebLimits:
   kind: attribute def
   package: WstxStationLink
   is: The largest body web takes, in bytes.
   specializes:
   - Limits
-  at: model/web/StationLink.sysml:366
+  at: docs/sysml/web/StationLink.sysml:346
 StationTick:
   kind: item def
   package: WstxStationLink
   is: 'The tick of a socket: StationTime and the station''s live values as web last had them.'
   specializes:
   - Status
-  at: model/web/StationLink.sysml:378
+  at: docs/sysml/web/StationLink.sysml:358
 SocketOpened:
   kind: item def
   package: WstxStationLink
@@ -5793,14 +5731,14 @@ SocketOpened:
   - Answer
   has:
   - LinkRequest
-  at: model/web/StationLink.sysml:392
+  at: docs/sysml/web/StationLink.sysml:372
 StationGet:
   kind: item def
   package: WstxStationLink
   is: station.get.
   specializes:
   - Read
-  at: model/web/StationLink.sysml:397
+  at: docs/sysml/web/StationLink.sysml:377
 StationGetAnswer:
   kind: item def
   package: WstxStationLink
@@ -5809,7 +5747,7 @@ StationGetAnswer:
   - Answer
   has:
   - StationGet
-  at: model/web/StationLink.sysml:401
+  at: docs/sysml/web/StationLink.sysml:381
 SubscribeSpectrum:
   kind: item def
   package: WstxStationLink
@@ -5818,20 +5756,13 @@ SubscribeSpectrum:
   - Command
   has:
   - SpectrumDetail
-  at: model/web/StationLink.sysml:407
-Heartbeat:
-  kind: item def
-  package: WstxStationLink
-  is: 'heartbeat: web is there; the browser counts its link as alive anew (WstxOperatingScreen::Link).'
-  specializes:
-  - Directive
-  at: model/web/StationLink.sysml:425
+  at: docs/sysml/web/StationLink.sysml:387
 SpectrumDetail:
   kind: enum def
   package: WstxStationLink
   is: 'What a socket is sent of the display. off: no rows. thin: the thin rows. detail: the detailed
     rows.'
-  at: model/web/StationLink.sysml:439
+  at: docs/sysml/web/StationLink.sysml:419
 SocketProtocol:
   kind: attribute def
   package: WstxStationLink
@@ -5864,7 +5795,7 @@ SocketProtocol:
     as the event of the read, as it sends a view. Each subscribed socket gets station.tick {v, type,
     data} with StationTick once per tickDetailMs at detail and once per tickThinMs at thin and off,
     and at each change of StationTick::transmitting. The rows go as DisplayRows says.'
-  at: model/web/StationLink.sysml:446
+  at: docs/sysml/web/StationLink.sysml:426
 DisplayRows:
   kind: attribute def
   package: WstxStationLink
@@ -5875,7 +5806,7 @@ DisplayRows:
     JSON key tx only when the row is of a transmitted period. A detailed row waits for a slow socket
     up to detailRecentRows rows; a socket that falls further behind loses the oldest. A new subscription
     begins at the newest row.'
-  at: model/web/StationLink.sysml:522
+  at: docs/sysml/web/StationLink.sysml:483
 WebAdapter:
   kind: part def
   package: WstxWebPart
@@ -5884,7 +5815,7 @@ WebAdapter:
     carries the agents'' requests to mcp, and tells the supervisor whether a browser is present. It
     decides nothing of the station''s Status. Web is ready on control once it gives Listening, and
     on client while the station serves (WstxListener::Listener::serving); a browser that is answered
-    talks to a ready station. It uses mcp, receive, the clock and the supervisor''s StationOperations
+    talks to a ready station. It uses mcp, Rx control, the clock and the supervisor''s StationOperations
     and reports nothing there. It keeps the last view of each kind the supervisor gave.'
   specializes:
   - Adapter
@@ -5897,12 +5828,12 @@ WebAdapter:
   - StationOperations
   - StationTimePort
   - WebControlPort
-  at: model/web/Web.sysml:16
+  at: docs/sysml/web/Web.sysml:16
 ListenEnvironment:
   kind: attribute def
   package: WstxWebPart
   is: The variables of the process's environment that web reads at Listen.
-  at: model/web/Web.sysml:57
+  at: docs/sysml/web/Web.sysml:57
 WebControlPort:
   kind: port def
   package: WstxWebControl
@@ -5911,24 +5842,24 @@ WebControlPort:
   has:
   - Listening
   - StationRunEnds
-  at: model/web/WebControl.sysml:15
+  at: docs/sysml/web/WebControl.sysml:15
 WebControl:
   kind: interface def
   package: WstxWebControl
   is: The supervisor starts web's listener; web answers and tells whether a browser is present.
   has:
   - WebControlPort
-  at: model/web/WebControl.sysml:26
+  at: docs/sysml/web/WebControl.sysml:26
 ListenEndpoint:
   kind: attribute def
   package: WstxWebControl
   is: Where the station listens and under which origin a browser reaches it. The two are written into
     profile.json by hand; no save changes them.
-  at: model/web/WebControl.sysml:33
+  at: docs/sysml/web/WebControl.sysml:33
 Listening:
   kind: item def
   package: WstxWebControl
   is: web listens.
   specializes:
   - Answer
-  at: model/web/WebControl.sysml:63
+  at: docs/sysml/web/WebControl.sysml:63

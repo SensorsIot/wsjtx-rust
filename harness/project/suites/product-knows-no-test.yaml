@@ -1,0 +1,19 @@
+- suite: product-knows-no-test
+  # The product knows no test (TR-24 of tools/sysml/README.md): `python tools/sysml.py test-hooks` on
+  # this checkout prints exactly the paths of tools/sysml/product-knows-no-test.txt (TV-253).
+  run: python -m unittest discover -s tools/sysml/tests -p test_product_knows_no_test.py -k ThisRepositoryTests -v
+  # No filter form: the run is one check of the checkout with no tests to select.
+  paths:
+  - server/
+  - client/
+  - docs/sysml/
+  - tools/sysml.py
+  - tools/sysml/product-knows-no-test.txt
+  - tools/sysml/tests/test_product_knows_no_test.py
+  select:
+  - server/
+  - client/
+  - docs/sysml/
+  - tools/sysml.py
+  - tools/sysml/product-knows-no-test.txt
+  needs: Python 3.12 and git. Windows PC; reads the tracked product files and the model files of the checkout, runs no Java, no build, no radio and no network.

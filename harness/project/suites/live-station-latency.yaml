@@ -1,5 +1,4 @@
 - suite: live-station-latency
-  cost: 2
   timing: true
   timing_inputs:
   - server/src/main.rs

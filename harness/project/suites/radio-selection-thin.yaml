@@ -1,5 +1,4 @@
 - suite: radio-selection-thin
-  cost: 2
   run: cargo test --release --locked --bin wstx-rust selection_http_tests::live_native_selection_tls_thin_and_off -- --nocapture
   # No filter form: the run is exactly one test, so the whole suite is that test.
   paths:

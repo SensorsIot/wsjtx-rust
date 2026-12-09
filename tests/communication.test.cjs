@@ -43,8 +43,8 @@ async function contextFor() {
 }
 
 // Cost level 2: Windows PC/CI, isolated local server.
-// Proves: TC-051-001
-test('TC-021-005: actual-server correlation, negative cases and size boundaries', async t => {
+// Proves: TC-003-007
+test('TC-007-005: actual-server correlation, negative cases and size boundaries', async t => {
   const app = await server(); t.after(() => app.close());
   const a = await peer(app.origin), b = await peer(app.origin); t.after(() => {a.terminate(); b.terminate();});
   // ClientBuild oracle: SHA-256 over the client files in route order, first 16 hex digits.
@@ -65,7 +65,7 @@ test('TC-021-005: actual-server correlation, negative cases and size boundaries'
 });
 
 // Cost level 2: real Chromium, local candidate server.
-test('TC-021-006: real browser, two clients, desktop and mobile layout', async t => {
+test('TC-003-007: real browser, two clients, desktop and mobile layout', async t => {
   const app = await server(); t.after(() => app.close());
   const contexts = await Promise.all([contextFor(app.origin), contextFor(app.origin)]);
   t.after(() => Promise.all(contexts.map(c => c.close())));

@@ -20,88 +20,88 @@ spec = importlib.util.spec_from_file_location("paths_tool", Path(__file__).resol
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
-ARCHITECTURE = "package WstxArchitecture {}\n"
-AUTHORITY = "// Canonical authority: SysML\npackage WstxRequirements {\n}\n"
+REQUIREMENTS_KEY = "needs/Requirements.sysml"
+REQUIREMENTS = "package WstxRequirements {\n}\n"
 R1_LIST = "# R1\nserver/src/contact.rs -> server/src/qso/contact.rs\n\nserver/tests/vectors.rs -> server/tests/qso/vectors.rs\n"
 R1_MODEL = "\n".join([
-    "// Canonical authority: SysML",                                                               # 1
-    "package WstxRequirements {",                                                                  # 2
+    "package WstxRequirements {",                                                                  # 1
+    "    doc /* The functional requirements. */",                                                  # 2
     "    doc /* The contact log (server/src/contact.rs) and its tests. */",                        # 3
     "    doc /* server/browser tools/call server/src/contact.rsx xserver/src/contact.rs ../server/src/contact.rs */",  # 4
     "}",                                                                                           # 5
 ]) + "\n"
 R1_EXPECTED = "\n".join([
-    "// Canonical authority: SysML",
     "package WstxRequirements {",
+    "    doc /* The functional requirements. */",
     "    doc /* The contact log (server/src/qso/contact.rs) and its tests. */",
     "    doc /* server/browser tools/call server/src/contact.rsx xserver/src/contact.rs ../server/src/contact.rs */",
     "}",
 ]) + "\n"
-CONTACT_KEY = "backend/qso/Contact.sysml"
+CONTACT_KEY = "qso/Contact.sysml"
 # Two folders deep, with CRLF line endings; the link label shows the old path and stays.
 CONTACT = "\r\n".join([
     "package WstxQsoContactPart {",                                                                # 1
     "    part def Contact {",                                                                      # 2
-    "        doc /* See [server/src/contact.rs](../../../../server/src/contact.rs#writer) and [vectors](../../../../server/tests/vectors.rs). */",  # 3
+    "        doc /* See [server/src/contact.rs](../../../server/src/contact.rs#writer) and [vectors](../../../server/tests/vectors.rs). */",  # 3
     '        @ImplementedIn { module = "server/src/contact.rs"; }',                                # 4
-    '        @WstxModelBindings::DetailTests { tests = "server/tests/vectors.rs; server/src/contact.rs"; covers = "the log"; }',  # 5
+    "        doc /* Its tests: server/tests/vectors.rs; server/src/contact.rs. */",                  # 5
     "    }",                                                                                       # 6
-    "    requirement 'CL-003-01' {",                                                               # 7
+    "    requirement <'CL-003-01'> 'Contact log' {",                                               # 7
     "        subject contact : Contact;",                                                          # 8
     "        doc /* The contact log MUST live in server/src/contact.rs. */",                       # 9
-    "        @Status { build = ImplementationState::implemented; }",                               # 10
+    "        @BuildStatus { build = ImplementationStatus::implemented; }",                         # 10
     '        @ImplementedIn { module = "server/src/contact.rs"; }',                                # 11
     "    }",                                                                                       # 12
-    "    verification 'TC-001-001' {",                                                             # 13
+    "    verification <'TC-001-001'> 'Round trip' {",                                              # 13
     "        doc /* The round trip. */",                                                           # 14
     "        subject contact : Contact;",                                                          # 15
-    "        @Automation { run = AutomationState::implemented; }",                                 # 16
+    "        @CaseLevel { level = 2; }",                                                           # 16
     "        objective { verify 'CL-003-01'; }",                                                   # 17
-    '        @TestedBy { test = "server/tests/vectors.rs::round_trip"; }',                         # 18
+    "        doc /* Proven by server/tests/vectors.rs::round_trip. */",                            # 18
     "    }",                                                                                       # 19
     "}",                                                                                           # 20
 ]) + "\r\n"
 CONTACT_EXPECTED = "\r\n".join([
     "package WstxQsoContactPart {",
     "    part def Contact {",
-    "        doc /* See [server/src/contact.rs](../../../../server/src/qso/contact.rs#writer) and [vectors](../../../../server/tests/qso/vectors.rs). */",
+    "        doc /* See [server/src/contact.rs](../../../server/src/qso/contact.rs#writer) and [vectors](../../../server/tests/qso/vectors.rs). */",
     '        @ImplementedIn { module = "server/src/qso/contact.rs"; }',
-    '        @WstxModelBindings::DetailTests { tests = "server/tests/qso/vectors.rs; server/src/qso/contact.rs"; covers = "the log"; }',
+    "        doc /* Its tests: server/tests/qso/vectors.rs; server/src/qso/contact.rs. */",
     "    }",
-    "    requirement 'CL-003-01' {",
+    "    requirement <'CL-003-01'> 'Contact log' {",
     "        subject contact : Contact;",
     "        doc /* The contact log MUST live in server/src/qso/contact.rs. */",
-    "        @Status { build = ImplementationState::implemented; }",
+    "        @BuildStatus { build = ImplementationStatus::implemented; }",
     '        @ImplementedIn { module = "server/src/qso/contact.rs"; }',
     "    }",
-    "    verification 'TC-001-001' {",
+    "    verification <'TC-001-001'> 'Round trip' {",
     "        doc /* The round trip. */",
     "        subject contact : Contact;",
-    "        @Automation { run = AutomationState::implemented; }",
+    "        @CaseLevel { level = 2; }",
     "        objective { verify 'CL-003-01'; }",
-    '        @TestedBy { test = "server/tests/qso/vectors.rs::round_trip"; }',
+    "        doc /* Proven by server/tests/qso/vectors.rs::round_trip. */",
     "    }",
     "}",
 ]) + "\r\n"
-R1_OUTPUT = """rewrote Requirements.sysml:3 server/src/contact.rs -> server/src/qso/contact.rs
-rewrote backend/qso/Contact.sysml:3 ../../../../server/src/contact.rs -> ../../../../server/src/qso/contact.rs
-rewrote backend/qso/Contact.sysml:3 ../../../../server/tests/vectors.rs -> ../../../../server/tests/qso/vectors.rs
-rewrote backend/qso/Contact.sysml:4 server/src/contact.rs -> server/src/qso/contact.rs
-rewrote backend/qso/Contact.sysml:5 server/tests/vectors.rs -> server/tests/qso/vectors.rs
-rewrote backend/qso/Contact.sysml:5 server/src/contact.rs -> server/src/qso/contact.rs
-rewrote backend/qso/Contact.sysml:9 server/src/contact.rs -> server/src/qso/contact.rs
-rewrote backend/qso/Contact.sysml:11 server/src/contact.rs -> server/src/qso/contact.rs
-rewrote backend/qso/Contact.sysml:18 server/tests/vectors.rs -> server/tests/qso/vectors.rs
+R1_OUTPUT = """rewrote needs/Requirements.sysml:3 server/src/contact.rs -> server/src/qso/contact.rs
+rewrote qso/Contact.sysml:3 ../../../server/src/contact.rs -> ../../../server/src/qso/contact.rs
+rewrote qso/Contact.sysml:3 ../../../server/tests/vectors.rs -> ../../../server/tests/qso/vectors.rs
+rewrote qso/Contact.sysml:4 server/src/contact.rs -> server/src/qso/contact.rs
+rewrote qso/Contact.sysml:5 server/tests/vectors.rs -> server/tests/qso/vectors.rs
+rewrote qso/Contact.sysml:5 server/src/contact.rs -> server/src/qso/contact.rs
+rewrote qso/Contact.sysml:9 server/src/contact.rs -> server/src/qso/contact.rs
+rewrote qso/Contact.sysml:11 server/src/contact.rs -> server/src/qso/contact.rs
+rewrote qso/Contact.sysml:18 server/tests/vectors.rs -> server/tests/qso/vectors.rs
 Path rewrite: 9 rewrites in 2 model files
 """
 R1_FILES = ("server/src/qso/contact.rs", "server/tests/qso/vectors.rs", "client/app.js", "tools/x.rs")
 
-RADIO_KEY = "backend/radio/Radio.sysml"
+RADIO_KEY = "radio/Radio.sysml"
 R2_MODEL = "\n".join([
     "package WstxRadioPart {",                                                                     # 1
     "    doc /* The folder server/src/radio_control holds it; see server/src/radio_control/cat.rs. */",  # 2
-    "    verification 'TC-001-001' {",                                                             # 3
-    '        @TestedBy { test = "server/src/radio_control/mod.rs::Configuration; server/src/radio_control_tests.rs"; }',  # 4
+    "    verification <'TC-001-001'> 'Configuration' {",                                           # 3
+    "        doc /* server/src/radio_control/mod.rs::Configuration; server/src/radio_control_tests.rs */",  # 4
     "    }",                                                                                       # 5
     "    doc /* server/src/radio_control/mod.rs::Configuration */",                                # 6
     "}",                                                                                           # 7
@@ -109,19 +109,19 @@ R2_MODEL = "\n".join([
 R2_EXPECTED = "\n".join([
     "package WstxRadioPart {",
     "    doc /* The folder server/src/radio_control holds it; see server/src/radio/control/cat.rs. */",
-    "    verification 'TC-001-001' {",
-    '        @TestedBy { test = "server/src/radio/control/mod.rs::Configuration; server/src/radio_control_tests.rs"; }',
+    "    verification <'TC-001-001'> 'Configuration' {",
+    "        doc /* server/src/radio/control/mod.rs::Configuration; server/src/radio_control_tests.rs */",
     "    }",
     "    doc /* server/src/radio/control/mod.rs::Configuration */",
     "}",
 ]) + "\n"
-R2_OUTPUT = """rewrote backend/radio/Radio.sysml:2 server/src/radio_control/cat.rs -> server/src/radio/control/cat.rs
-rewrote backend/radio/Radio.sysml:4 server/src/radio_control/mod.rs -> server/src/radio/control/mod.rs
-rewrote backend/radio/Radio.sysml:6 server/src/radio_control/mod.rs -> server/src/radio/control/mod.rs
+R2_OUTPUT = """rewrote radio/Radio.sysml:2 server/src/radio_control/cat.rs -> server/src/radio/control/cat.rs
+rewrote radio/Radio.sysml:4 server/src/radio_control/mod.rs -> server/src/radio/control/mod.rs
+rewrote radio/Radio.sysml:6 server/src/radio_control/mod.rs -> server/src/radio/control/mod.rs
 Path rewrite: 3 rewrites in 1 model files
 """
 
-LOG_KEY = "backend/qso/Log.sysml"
+LOG_KEY = "qso/Log.sysml"
 # Joined values whose literals meet at `; `: each literal holds whole paths.
 JOINED_MODEL = "\n".join([
     "package WstxQsoLogPart {",                                                                    # 1
@@ -130,7 +130,7 @@ JOINED_MODEL = "\n".join([
     '            module = "server/src/contact.rs; "',                                              # 4
     '                + "server/src/log.rs";',                                                      # 5
     "        }",                                                                                   # 6
-    '        @DetailTests { tests = "server/tests/log.rs; " + "server/tests/vectors.rs"; covers = "the log"; }',  # 7
+    "        doc /* Its tests: server/tests/log.rs; server/tests/vectors.rs. */",                    # 7
     "    }",                                                                                       # 8
     "}",                                                                                           # 9
 ]) + "\n"
@@ -141,24 +141,24 @@ JOINED_EXPECTED = "\n".join([
     '            module = "server/src/qso/contact.rs; "',
     '                + "server/src/log.rs";',
     "        }",
-    '        @DetailTests { tests = "server/tests/log.rs; " + "server/tests/qso/vectors.rs"; covers = "the log"; }',
+    "        doc /* Its tests: server/tests/log.rs; server/tests/qso/vectors.rs. */",
     "    }",
     "}",
 ]) + "\n"
-JOINED_OUTPUT = """rewrote backend/qso/Log.sysml:4 server/src/contact.rs -> server/src/qso/contact.rs
-rewrote backend/qso/Log.sysml:7 server/tests/vectors.rs -> server/tests/qso/vectors.rs
+JOINED_OUTPUT = """rewrote qso/Log.sysml:4 server/src/contact.rs -> server/src/qso/contact.rs
+rewrote qso/Log.sysml:7 server/tests/vectors.rs -> server/tests/qso/vectors.rs
 Path rewrite: 2 rewrites in 1 model files
 """
 JOINED_FILES = ("server/src/qso/contact.rs", "server/src/log.rs", "server/tests/log.rs", "server/tests/qso/vectors.rs")
 # A joined value is one value: its path ends at `::`, not at the end of a literal.
 SYMBOL_MODEL = "\n".join([
     "package WstxQsoLogPart {",                                                                    # 1
-    "    verification 'TC-001-002' {",                                                             # 2
-    '        @TestedBy { test = "server/tests/vectors.rs::" + "round_trip"; }',                    # 3
+    "    part def Log {",                                                                          # 2
+    '        @ImplementedIn { module = "server/src/log.rs::" + "Log"; }',                          # 3
     "    }",                                                                                       # 4
     "}",                                                                                           # 5
 ]) + "\n"
-SYMBOL_EXPECTED = SYMBOL_MODEL.replace('"server/tests/vectors.rs::"', '"server/tests/qso/vectors.rs::"')
+SYMBOL_EXPECTED = SYMBOL_MODEL.replace('"server/src/log.rs::"', '"server/src/qso/log.rs::"')
 # A path split inside by `+` is still one path of the value.
 SPLIT_MODEL = "\n".join([
     "package WstxQsoLogPart {",                                                                    # 1
@@ -169,11 +169,11 @@ SPLIT_MODEL = "\n".join([
 ]) + "\n"
 
 # The refusals: a small model consistent with the tree, so each refusal stands alone.
-SMALL_KEY = "backend/qso/Store.sysml"
+SMALL_KEY = "qso/Store.sysml"
 SMALL = "\n".join([
     "package WstxQsoStorePart {",                                                                  # 1
     "    part def Store {",                                                                        # 2
-    "        doc /* [vectors](../../../../server/tests/qso/vectors.rs) */",                        # 3
+    "        doc /* [vectors](../../../server/tests/qso/vectors.rs) */",                        # 3
     '        @ImplementedIn { module = "server/src/qso/contact.rs"; }',                            # 4
     "    }",                                                                                       # 5
     "    doc /* see server/tests/qso/vectors.rs */",                                               # 6
@@ -181,20 +181,15 @@ SMALL = "\n".join([
 ]) + "\n"
 # One checked binding to a missing file each, added as line 7 of SMALL.
 MISSING_BINDINGS = (
-    ("a clause's own @ImplementedIn",
-     "    requirement 'CL-003-02' { @ImplementedIn { module = \"server/src/missing.rs\"; } }", "server/src/missing.rs"),
+    ("a requirement's own @ImplementedIn",
+     "    requirement <'CL-003-02'> 'Store' { @ImplementedIn { module = \"server/src/missing.rs\"; } }", "server/src/missing.rs"),
     ("a part definition's @ImplementedIn",
      "    part def Shelf { @ImplementedIn { module = \"server/src/store.rs\"; } }", "server/src/store.rs"),
-    ("a @DetailTests path",
-     "    part def Shelf { @DetailTests { tests = \"client/app.js; server/tests/store.rs\"; covers = \"the shelf\"; } }",
-     "server/tests/store.rs"),
-    ("a case's @TestedBy",
-     "    verification 'TC-001-003' { @TestedBy { test = \"tests/store.test.cjs::stores\"; } }", "tests/store.test.cjs"),
     ("the second literal of a joined value",
      "    part def Shelf { @ImplementedIn { module = \"client/app.js; \" + \"server/src/shelf.rs\"; } }", "server/src/shelf.rs"),
 )
-# A @TestedBy outside every case is a binding the catalog does not check: it holds a command line.
-UNCHECKED = '    part def Review { @TestedBy { test = "tools/sysml.py check; tools/missing.py"; } }'
+# A text is no binding and the catalog does not check it: it holds a command line.
+UNCHECKED = '    part def Review { doc /* Run tools/sysml.py check; tools/missing.py */ }'
 # A whole path in the model text, a relative link's leading `../` included; not part of a longer path.
 WHOLE_PATH = r"(?<![\w./-])(?:\.\./)*{}(?![\w-]|\.[\w/-])"
 
@@ -213,7 +208,7 @@ class PathRewriteTests(unittest.TestCase):
         self.list = Path(self.temporary.name) / "renames.txt"
 
     def tree(self, models, files):
-        for key, text in {"Architecture.sysml": ARCHITECTURE, "Requirements.sysml": AUTHORITY, **models}.items():
+        for key, text in {REQUIREMENTS_KEY: REQUIREMENTS, **models}.items():
             self.write(self.models / key, text)
         for name in files:
             self.write(self.root / name, "// " + name + "\n")
@@ -266,17 +261,18 @@ class PathRewriteTests(unittest.TestCase):
         self.assertEqual(self.hashes(), before)
 
     def test_file_renames_rewrite_every_form_and_nothing_else(self):
-        """TV-104 (TR-20): file renames rewrite @ImplementedIn, @TestedBy, @DetailTests, relative links and
-        whole paths in text, and nothing that is not a whole path; a second run is refused."""
-        self.tree({"Requirements.sysml": R1_MODEL, CONTACT_KEY: CONTACT}, R1_FILES)
-        architecture = self.hashes()["docs/sysml/Architecture.sysml"]
+        """TV-104 (TR-20): file renames rewrite @ImplementedIn, relative links and whole paths in
+        text, and nothing that is not a whole path; a model file without a renamed path is not
+        written; a second run is refused."""
+        self.tree({REQUIREMENTS_KEY: R1_MODEL, CONTACT_KEY: CONTACT, "zeta/Zeta.sysml": REQUIREMENTS}, R1_FILES)
+        untouched = self.hashes()["docs/sysml/zeta/Zeta.sysml"]
         with self.subTest("rewritten as written by hand"):
             self.assertEqual(self.paths(R1_LIST), (0, R1_OUTPUT, ""))
-            self.assertEqual(self.model("Requirements.sysml"), R1_EXPECTED)
+            self.assertEqual(self.model(REQUIREMENTS_KEY), R1_EXPECTED)
             self.assertEqual(self.model(CONTACT_KEY), CONTACT_EXPECTED)
-            self.assertEqual(self.hashes()["docs/sysml/Architecture.sysml"], architecture)
+            self.assertEqual(self.hashes()["docs/sysml/zeta/Zeta.sysml"], untouched)
         with self.subTest("not paths: line 4 is unchanged"):
-            self.assertEqual(self.model("Requirements.sysml").split("\n")[3], R1_MODEL.split("\n")[3])
+            self.assertEqual(self.model(REQUIREMENTS_KEY).split("\n")[3], R1_MODEL.split("\n")[3])
         with self.subTest("second run"):
             self.refused(R1_LIST, "Path not named by the model: server/src/contact.rs",
                          "Path not named by the model: server/tests/vectors.rs")
@@ -299,9 +295,9 @@ class PathRewriteTests(unittest.TestCase):
         """TV-107 (TR-20): a joined value is one value: a path that ends at `::` in one literal, or that
         is split inside by `+`, is read and rewritten as one path."""
         with self.subTest("a test name in the next literal"):
-            self.tree({LOG_KEY: SYMBOL_MODEL}, ("server/tests/qso/vectors.rs",))
-            self.assertEqual(self.paths("server/tests/vectors.rs -> server/tests/qso/vectors.rs\n"), (0, (
-                "rewrote backend/qso/Log.sysml:3 server/tests/vectors.rs -> server/tests/qso/vectors.rs\n"
+            self.tree({LOG_KEY: SYMBOL_MODEL}, ("server/src/qso/log.rs",))
+            self.assertEqual(self.paths("server/src/log.rs -> server/src/qso/log.rs\n"), (0, (
+                "rewrote qso/Log.sysml:3 server/src/log.rs -> server/src/qso/log.rs\n"
                 "Path rewrite: 1 rewrites in 1 model files\n"), ""))
             self.assertEqual(self.model(LOG_KEY), SYMBOL_EXPECTED)
         self.root = Path(self.temporary.name) / "second"
@@ -309,7 +305,7 @@ class PathRewriteTests(unittest.TestCase):
         with self.subTest("a path split inside"):
             self.tree({LOG_KEY: SPLIT_MODEL}, ("server/src/qso/contact.rs",))
             self.assertEqual(self.paths("server/src/contact.rs -> server/src/qso/contact.rs\n"), (0, (
-                "rewrote backend/qso/Log.sysml:3 server/src/contact.rs -> server/src/qso/contact.rs\n"
+                "rewrote qso/Log.sysml:3 server/src/contact.rs -> server/src/qso/contact.rs\n"
                 "Path rewrite: 1 rewrites in 1 model files\n"), ""))
             written, before = self.model(LOG_KEY).split("\n"), SPLIT_MODEL.split("\n")
             self.assertEqual(written[:2] + written[3:], before[:2] + before[3:])
@@ -323,18 +319,18 @@ class PathRewriteTests(unittest.TestCase):
             return "\n".join(lines[:index] + [line] + lines[index:])
 
         with self.subTest("a command line outside every case stays and refuses nothing"):
-            self.tree({"Requirements.sysml": added(R1_MODEL, 4, UNCHECKED), CONTACT_KEY: CONTACT}, R1_FILES)
+            self.tree({REQUIREMENTS_KEY: added(R1_MODEL, 4, UNCHECKED), CONTACT_KEY: CONTACT}, R1_FILES)
             self.assertEqual(self.paths(R1_LIST), (0, R1_OUTPUT, ""))
-            self.assertEqual(self.model("Requirements.sysml"), added(R1_EXPECTED, 4, UNCHECKED))
+            self.assertEqual(self.model(REQUIREMENTS_KEY), added(R1_EXPECTED, 4, UNCHECKED))
         self.root = Path(self.temporary.name) / "second"
         self.models = self.root / "docs/sysml"
         bound = UNCHECKED.replace("tools/sysml.py check; tools/missing.py", "server/src/contact.rs")
         with self.subTest("a path there is rewritten"):
-            self.tree({"Requirements.sysml": added(R1_MODEL, 4, bound), CONTACT_KEY: CONTACT}, R1_FILES)
+            self.tree({REQUIREMENTS_KEY: added(R1_MODEL, 4, bound), CONTACT_KEY: CONTACT}, R1_FILES)
             self.assertEqual(self.paths(R1_LIST), (0, R1_OUTPUT.replace(
-                "rewrote backend", "rewrote Requirements.sysml:5 server/src/contact.rs -> server/src/qso/contact.rs\nrewrote backend", 1)
+                "rewrote qso/", "rewrote needs/Requirements.sysml:5 server/src/contact.rs -> server/src/qso/contact.rs\nrewrote qso/", 1)
                 .replace("9 rewrites", "10 rewrites"), ""))
-            self.assertEqual(self.model("Requirements.sysml"),
+            self.assertEqual(self.model(REQUIREMENTS_KEY),
                              added(R1_EXPECTED, 4, bound.replace("src/contact", "src/qso/contact")))
         self.root = Path(self.temporary.name) / "third"
         self.models = self.root / "docs/sysml"
@@ -342,7 +338,7 @@ class PathRewriteTests(unittest.TestCase):
             self.tree({SMALL_KEY: added(SMALL, 6, UNCHECKED)},
                       ("server/src/qso/contact.rs", "server/tests/qso/vectors.rs", "client/app.js", "tools/model/sysml.py"))
             self.assertEqual(self.paths("tools/sysml.py -> tools/model/sysml.py\n"), (0, (
-                "rewrote backend/qso/Store.sysml:7 tools/sysml.py -> tools/model/sysml.py\n"
+                "rewrote qso/Store.sysml:7 tools/sysml.py -> tools/model/sysml.py\n"
                 "Path rewrite: 1 rewrites in 1 model files\n"), ""))
             self.assertEqual(self.model(SMALL_KEY), added(SMALL, 6, UNCHECKED.replace("tools/sysml.py", "tools/model/sysml.py")))
 
@@ -378,7 +374,7 @@ class PathRewriteTests(unittest.TestCase):
         self.write(self.root / "tools/x.rs", "// outside the source roots\n")
         with self.subTest("a binding renamed outside the source roots"):
             os.remove(self.root / "server/src/qso/contact.rs")
-            self.refused("server/src/qso/contact.rs -> tools/x.rs\n", "Path missing after rename: backend/qso/Store.sysml:4 tools/x.rs")
+            self.refused("server/src/qso/contact.rs -> tools/x.rs\n", "Path missing after rename: qso/Store.sysml:4 tools/x.rs")
             self.write(self.root / "server/src/qso/contact.rs", "// back\n")
         for name, line, missing in MISSING_BINDINGS:
             with self.subTest(name + " to a missing file"):
@@ -386,43 +382,43 @@ class PathRewriteTests(unittest.TestCase):
                 self.write(self.models / SMALL_KEY, "\n".join(lines[:6] + [line] + lines[6:]))
                 self.move("server/tests/qso/vectors.rs", "server/tests/vectors2.rs")
                 self.refused("server/tests/qso/vectors.rs -> server/tests/vectors2.rs\n",
-                             "Path missing after rename: backend/qso/Store.sysml:7 " + missing)
+                             "Path missing after rename: qso/Store.sysml:7 " + missing)
                 self.move("server/tests/vectors2.rs", "server/tests/qso/vectors.rs")
                 self.write(self.models / SMALL_KEY, SMALL)
         with self.subTest("a link to a missing file"):
-            self.write(self.models / SMALL_KEY, SMALL.replace(" */", " [gone](../../../../server/src/gone.rs) */", 1))
+            self.write(self.models / SMALL_KEY, SMALL.replace(" */", " [gone](../../../server/src/gone.rs) */", 1))
             self.move("server/src/qso/contact.rs", "server/src/contact2.rs")
             self.refused("server/src/qso/contact.rs -> server/src/contact2.rs\n",
-                         "Path missing after rename: backend/qso/Store.sysml:3 ../../../../server/src/gone.rs")
+                         "Path missing after rename: qso/Store.sysml:3 ../../../server/src/gone.rs")
         with self.subTest("a missing list file"):
             before = self.hashes()
             status, output, errors = self.paths(None)
             self.assertEqual((status, output), (2, ""))
             self.assertTrue(errors.startswith("SysML check failed: "), errors)
             self.assertEqual(self.hashes(), before)
-        with self.subTest("no authority"):
-            self.write(self.models / "Requirements.sysml", AUTHORITY.split("\n", 1)[1])
+        with self.subTest("an active FSD"):
+            self.write(self.root / "docs/FSD.md", "# FSD\n")
             before = self.hashes()
             status, output, errors = self.paths("server/src/qso/contact.rs -> server/src/contact2.rs\n")
             self.assertEqual((status, output), (2, ""))
-            self.assertIn("SysML check failed: No declared functional authority", errors)
+            self.assertIn("SysML check failed: Two functional authorities", errors)
             self.assertEqual(self.hashes(), before)
 
-    def test_real_model_rewrites_a_moved_test_file_and_traces_keep_their_verdict(self):
-        """TV-110 (TR-20): on the model of HEAD, every path of a moved test file is rewritten, nothing
+    def test_real_model_rewrites_a_moved_client_file_and_traces_keep_their_verdict(self):
+        """TV-110 (TR-20): on the model of HEAD, every path of a moved client file is rewritten, nothing
         outside the model is written, and `traces` gives the verdict it gave before the move;
         the repository is not written."""
         with mock.patch.object(tool, "ROOT", ROOT):
             tool.extract("HEAD", self.root, ("docs/sysml", "client", "server", "tests"))
         texts = [path.read_bytes().decode("utf-8") for path in self.models.rglob("*.sysml")]
-        for path in sorted((self.root / "tests").glob("*.test.cjs")):
+        for path in sorted((self.root / "client").rglob("*.js")):
             old = path.relative_to(self.root).as_posix()
             count = sum(len(re.findall(WHOLE_PATH.format(re.escape(old)), text)) for text in texts)
             if count:
                 break
         else:
-            self.fail("the model names no test file below tests/")
-        new = "tests/moved/" + old.rpartition("/")[2]
+            self.fail("the model names no client file")
+        new = "client/moved/" + old.rpartition("/")[2]
         traced = self.traces()
         self.move(old, new)
         outside = {path.relative_to(self.root).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()

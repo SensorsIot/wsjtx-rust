@@ -53,7 +53,7 @@ test('TC-007-003 QSO pane candidates selection without transmit',{timeout:90000}
     {text:'HB9BLA W1XYZ -10',hz:400,snr:-10},{text:'HB9BL K1ABC -01',hz:2600,snr:-9},{text:'CQ DL1ABC JO62',hz:800,snr:-3}]);
   const rows=page.locator('#band-activity tbody tr[data-sequence]');
   await waitFor(async()=>await rows.count()===9,'nine Band Activity rows',30000);
-  // TC-055-004: the DXCC column from the station's cty.dat entity (United States
+  // TC-007-006: the DXCC column from the station's cty.dat entity (United States
   // 37.60 N 91.87 W, Germany; cty.dat lines 1251/669) and, without a grid in the
   // message, the distance from the country position, marked approximate (~): JN47AA to
   // 37.60 N 91.87 W is 7706 km by hand haversine.
@@ -83,7 +83,7 @@ test('TC-007-003 QSO pane candidates selection without transmit',{timeout:90000}
   assert.equal(select.row.source_id,live.source.id);assert.equal(select.row.job_id,live.job.id);assert.equal(select.row.generation,live.generation);
   assert.equal(String(select.row.sequence),await k1abc.getAttribute('data-sequence'));
   await page.locator('#rx-focus .op-contact-identity strong').filter({hasText:'K1ABC'}).waitFor();
-  // TC-055-004: the QSO pane header names the partner's country and continent, first on
+  // TC-007-006: the QSO pane header names the partner's country and continent, first on
   // its detail line; the header line stays call and grid.
   await page.locator('#rx-focus .op-contact-identity div > span').filter({hasText:/^U\.S\.A\. \(NA\) \u00b7 \d+ km \u00b7 sent /}).waitFor();
   assert.equal(await page.locator('#rx-focus .op-contact-identity strong').textContent(),'K1ABC · FN42');
@@ -203,7 +203,7 @@ test('a double-click on a CQ not for me warns and only the confirmation selects 
   assert.deepEqual(page.errors,[]);
 });
 
-test('TC-010-008 TC-050-001 waterfall click sets Tx, double-click sets Rx and Tx, 3 px lines and numeric inputs',{timeout:60000},async()=>{
+test('TC-010-008 TC-010-008 waterfall click sets Tx, double-click sets Rx and Tx, 3 px lines and numeric inputs',{timeout:60000},async()=>{
   const enabledBefore=commands().filter(x=>x.action==='enable_tx'&&x.enabled).length;
   const canvas=page.locator('#waterfall');
   // Measured at every action: station-bar text changes may move the signal area.
@@ -213,7 +213,7 @@ test('TC-010-008 TC-050-001 waterfall click sets Tx, double-click sets Rx and Tx
   const last=async(n=1)=>{await waitFor(()=>commands().length>=n,()=>`command ${n} ${JSON.stringify(requests.slice(-8).map(r=>[r.method,r.path,Math.round(r.at),r.end]))} now ${Math.round(performance.now())}`);return commands().at(-1);};
   const settle=async(field,hz)=>waitFor(async()=>(await snapshot()).settings[field]===hz,async()=>`${field} ${hz}: ${await page.locator('#contact-result').textContent()}`);
   // PointerEffect: click sets Tx (after the 250 ms double-click wait), double-click sets Rx and Tx.
-  // Tx away from 1500 Hz first: Hold Tx keeps it there (CL-039-08), and a press on the Tx line is a drag, no click.
+  // Tx away from 1500 Hz first: Hold Tx keeps it there (CL-010-11), and a press on the Tx line is a drag, no click.
   let n=commands().length;
   await clickAt(2000);await last(n+1);await settle('tx_hz',2000);
   await page.waitForFunction(()=>document.querySelector('#waterfall-wrap .ct-txm').getAttribute('aria-valuenow')==='2000');
@@ -305,7 +305,7 @@ test('Alt+H halts even when the contact snapshot is unavailable',{timeout:60000}
 });
 
 // OpenRegion / SettingsDrawer: a pointer action outside the drawer closes it.
-// Proves: TC-227-002
+// Proves: TC-039-021
 test('a pointer action outside the Settings drawer returns to operation',{timeout:30000},async()=>{
   if(await page.locator('#region-logbook').isVisible())await page.locator('#region-logbook .return-operate').click();
   await page.locator('#operating-workspace').waitFor({state:'visible'});
@@ -347,7 +347,7 @@ test('Alt+H halts once before and once after the contact client loads',{timeout:
 // JN37VL to RR73). RR73 is the roger, never a grid: that row shows
 // the entity distance marked approximate like the report row; only the CQ grid is exact.
 // JN47AA to FN31 is 6188 km by hand haversine; U.S.A. is ~7706 km (see TC-007-003 above).
-test('TC-055-004 RR73 sent as a grid square is no grid for the distance, in either order',{timeout:60000},async()=>{
+test('TC-007-006 RR73 sent as a grid square is no grid for the distance, in either order',{timeout:60000},async()=>{
   const rows3=[{text:'KW8CW K1WY RR73',hz:1620.6,snr:-14,exchange_raw:32373},{text:'CQ K1WY FN31',hz:1620.6,snr:-19},{text:'SP6E K1WY +00',hz:1620.6,snr:-14}];
   const expected={'KW8CW K1WY RR73':'~7706 km','CQ K1WY FN31':'6188 km','SP6E K1WY +00':'~7706 km'};
   for(const [offset,order] of [[0,rows3],[15000,[...rows3].reverse()]]){
@@ -750,8 +750,8 @@ test('a lost selection read does not disable the controls the socket event holds
 // L1: a QSO with the station logged last is not
 // logged; the QSO pane says so and why, shows no "Logged" notice, and the log holds the station
 // once. The next logged QSO shows its "Logged" notice. Expected texts: the L1 wording.
-// Proves: TC-085-005
-test('TC-085-005 the QSO pane says that a QSO with the station logged last was not logged',{timeout:60000},async()=>{
+// Proves: TC-050-005
+test('TC-050-005 the QSO pane says that a QSO with the station logged last was not logged',{timeout:60000},async()=>{
   if(await page.locator('#region-logbook').isVisible())await page.locator('#region-logbook .return-operate').click();
   await page.locator('#operating-workspace').waitFor({state:'visible'});
   if(!await page.locator('#qso-more').evaluate(el=>el.open))await page.locator('#qso-more summary').click();

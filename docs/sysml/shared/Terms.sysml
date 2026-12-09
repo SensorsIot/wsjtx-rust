@@ -237,10 +237,6 @@ package WstxTerms {
         doc /* is: A file of the shack that the operator writes - the OperatingStrategies, the
              wanted list. */
     }
-    item def DataFile {
-        doc /* is: A file of the shack that is fetched from outside - the CountryFile, the
-             Most Wanted list. */
-    }
     part def TimeServer {
         doc /* is: A server on the internet that the PCClock is compared with. */
     }

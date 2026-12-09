@@ -316,7 +316,7 @@ fn tc_012_001_decode_text_uses_the_wsjtx_report_form() {
     assert_eq!(r("K1ABC W9XYZ RR73"), "K1ABC W9XYZ RR73");
 }
 
-// Proves: TC-012-002
+// Proves: TC-012-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_012_002_outbound_messages_to_several_targets() {
     let f = fixture("http://127.0.0.1:18401", true);
@@ -405,7 +405,7 @@ async fn tc_012_002_outbound_messages_to_several_targets() {
     assert_eq!(kinds(&changed), [1]);
     assert_eq!(status_fields(&changed[0])["report"], "-7");
 
-    // CL-112-04: a second live job on the same band sends no Clear.
+    // CL-040-10: a second live job on the same band sends no Clear.
     f.state.recording.fixture_live_job("ft8");
     owner.step(&f.state);
     assert!(
@@ -500,7 +500,7 @@ async fn tc_012_002_outbound_messages_to_several_targets() {
 // Send-only: no inbound message acts on
 // the station; the browser and MCP are the only control paths. A target's Heartbeat alone
 // negotiates the header schema.
-// Proves: TC-012-003
+// Proves: TC-012-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_012_003_no_inbound_message_acts_on_the_station() {
     let f = https_fixture("https://127.0.0.1:18402", true).await;
@@ -665,7 +665,7 @@ async fn tc_012_003_no_inbound_message_acts_on_the_station() {
 // A udp.json holding the keys accept_commands and
 // instance_name keeps working: these
 // keys are dropped on load and gone after the next save.
-// Proves: TC-012-004
+// Proves: TC-012-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_012_004_a_file_saved_with_accept_commands_keeps_loading() {
     let f = fixture("http://127.0.0.1:18409", true);
@@ -698,7 +698,7 @@ async fn tc_012_004_a_file_saved_with_accept_commands_keeps_loading() {
 // WstxUdp::UdpHttp: the order of PUT /udp refusals: envelope keys, then
 // v (unsupported_version before any field), then the fields; an injected failed write of
 // udp.json is 503 storage_unavailable and changes nothing.
-// Proves: TC-012-004
+// Proves: TC-012-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_012_004_refusal_order_and_a_failed_write() {
     let f = fixture("http://127.0.0.1:18410", true);
@@ -771,7 +771,7 @@ fn config_body(f: &Fixture, revision: u64, targets: Value) -> Value {
         "configuration":{"targets":targets}})
 }
 
-// Proves: TC-012-004
+// Proves: TC-012-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_012_004_target_configuration_and_persistence() {
     let f = fixture("http://127.0.0.1:18403", false);
@@ -919,7 +919,7 @@ async fn tc_012_004_target_configuration_and_persistence() {
             json!(field),
         ));
     }
-    // CL-112-01: the instance name is no setting.
+    // CL-040-01: the instance name is no setting.
     let mut named = config_body(&f, 1, targets.clone());
     named["configuration"]["instance_name"] = json!("WSTX-Rust");
     cases.push((
@@ -1047,7 +1047,7 @@ fn enter(f: &Fixture, call: &str, grid: Option<&str>) {
 // Logged + Logged ADIF; exactly one record per contact identity. Expected fields are
 // hand-computed from the LogRecord rules: TIME_ON = preparation (nothing transmitted),
 // TIME_OFF = end of the partner's last counted period, MY_GRIDSQUARE the profile locator.
-// Proves: TC-011-001, TC-012-002
+// Proves: TC-011-001, TC-012-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_011_001_a_completed_contact_logs_itself_once_and_reaches_the_udp_target() {
     let f = fixture("http://127.0.0.1:18408", true);
@@ -1221,7 +1221,7 @@ fn multicast_json(address: &str, hops: u32, interface: Value) -> Value {
         "messages":["heartbeat","status"]})
 }
 
-// Proves: TC-012-006
+// Proves: TC-012-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_012_006_ipv6_multicast_targets() {
     let f = fixture("http://127.0.0.1:18407", false);
@@ -1545,7 +1545,7 @@ async fn tc_011_002_update_logbook_adds_records_without_any_udp_datagram() {
     );
 }
 
-// ------------------------------------------------------------------ CL-112-01..06
+// ------------------------------------------------------------------ CL-040-01..06
 
 /// The saved control of the fixture profile (no radio command).
 fn control(f: &Fixture, mode: &str, endpoint: Option<&str>) {
@@ -1586,7 +1586,7 @@ fn flex_ready(session: &ScriptedSession, letter: &str) {
 // The instance name: base forms, numbering on a clash, a
 // released name taken again (dropped, and a killed process), an unusable lock folder, the name
 // on every datagram and in GET /udp, no change by a radio change while running.
-// Proves: TC-112-001
+// Proves: TC-012-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_112_001_instance_name() {
     if let Some(path) = std::env::var_os(LOCK_HOLDER) {
@@ -1764,7 +1764,7 @@ async fn tc_112_001_instance_name() {
 
 // Status dial frequency (CAT, else the selection, else 0) and
 // the report as WSJT-X QString::number writes it.
-// Proves: TC-112-002
+// Proves: TC-012-007
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_112_002_status_dial_and_report() {
     let f = fixture("http://127.0.0.1:18417", false);
@@ -1845,7 +1845,7 @@ async fn tc_112_003_decode_delta_time() {
 }
 
 // Clear only when the operating selection's band changes.
-// Proves: TC-112-004
+// Proves: TC-012-010
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_112_004_clear_on_a_band_change_only() {
     let f = fixture("http://127.0.0.1:18419", false);
@@ -1921,7 +1921,7 @@ async fn tc_112_004_clear_on_a_band_change_only() {
 
 // Guard of existing behaviour: decodes of a played recording are
 // never sent, and no Clear goes out for them.
-// Proves: TC-012-009, TC-112-004
+// Proves: TC-012-010
 #[tokio::test(flavor = "multi_thread")]
 async fn played_recording_sends_no_decode_and_no_clear() {
     let f = fixture("http://127.0.0.1:18420", false);
@@ -2084,7 +2084,7 @@ async fn tc_112_005_qso_logged_exchanges() {
     for (n, (activity, grid, sent, rcvd, locator, expected)) in cases.into_iter().enumerate() {
         f.state.store.lock().unwrap().document.locator = locator.into();
         let mut c = contest_contact(activity, grid, sent, rcvd);
-        // CL-085-01: another station each time, never the newest record's station again.
+        // CL-010-04: another station each time, never the newest record's station again.
         c.dx_call = Some(format!("K{n}ABC"));
         let id = c.id.clone();
         f.contact().fixture_log(c);
@@ -2222,7 +2222,7 @@ async fn tc_112_005_qso_logged_exchanges() {
 
 // The exit guard: the transmit release first within its bound,
 // then one Close under the instance name to each active target that selects close.
-// Proves: TC-112-006, TC-008-005
+// Proves: TC-012-001, TC-008-003
 // Timing: display
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_112_006_close_at_shutdown() {

@@ -1,0 +1,21 @@
+- suite: installed-station
+  # The installation on the installed product: after the ShipBay installed the gate's HEAD, the
+  # station runs that commit and answers (startup.ps1 with the package's own probe), and its page
+  # survives one real restart (live-page-check.ps1). The page check's BUSY (3) and NOT-EXERCISED
+  # (4) establish no result here: INCONCLUSIVE (77).
+  run: >-
+    commit="$(git rev-parse HEAD)" && repo="$(pwd -W)" &&
+    shared="$(git rev-parse --path-format=absolute --git-common-dir)/harness-parallel" &&
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy/startup.ps1 -Commit "$commit" -Repo "$repo" &&
+    { powershell -NoProfile -ExecutionPolicy Bypass -File tools/deploy/live-page-check.ps1 -Repo "$repo" -Shared "$shared"
+    -AgentClient "$repo/tools/deploy/agent-client.ps1"; rc=$?;
+    case $rc in 3|4) echo "live page check exit $rc: no result on this station now" >&2; exit 77;; *) exit $rc;; esac; }
+  # No filter form: the run is one check of the installed station with no tests to select.
+  equipment: [simulator]
+  timeout_minutes: 20
+  paths:
+  - tools/deploy/
+  - tools/test/node/live-page-check.cjs
+  select:
+  - tools/deploy/
+  needs: Windows PC with the installed station (the scheduled task WSTX Rust Station HB9BLA) running the gate's HEAD from its station package, on the simulator profile, Windows PowerShell 5.1, Git Bash, Node 24 with the repository's node_modules. It restarts the station once while it is idle; it keys nothing.

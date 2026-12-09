@@ -1,7 +1,6 @@
 use super::*;
 
 // Runs at cost 2 on Windows.
-// Proves: TC-018-001
 #[test]
 fn original_bytes_samples_blocks_and_restart_identity() {
     let f = Fixture::new();
@@ -53,7 +52,6 @@ fn original_bytes_samples_blocks_and_restart_identity() {
 }
 
 // Runs at cost 2 on Windows.
-// Proves: TC-018-002
 #[test]
 fn byte_level_riff_limits_and_rejection_table() {
     let f = Fixture::new();
@@ -133,7 +131,6 @@ fn byte_level_riff_limits_and_rejection_table() {
 }
 
 // Runs at cost 2 on Windows.
-// Proves: TC-018-002
 #[test]
 fn import_failures_keep_old_source_and_quarantine_until_real_release() {
     let f = Fixture::new();
@@ -186,7 +183,6 @@ fn import_failures_keep_old_source_and_quarantine_until_real_release() {
 }
 
 // The manifest is authoritative even when the final HTTP outcome is lost.
-// Proves: TC-018-002
 #[test]
 fn post_commit_failure_never_reverts_new_original_on_restart() {
     let f = Fixture::new();
@@ -203,7 +199,6 @@ fn post_commit_failure_never_reverts_new_original_on_restart() {
 }
 
 // Reservation/idle/total timeout and failed real cleanup quarantine.
-// Proves: TC-018-002
 #[test]
 fn deadlines_release_only_after_cleanup_and_startup_reconciles_quarantine() {
     let f = Fixture::new();
@@ -267,7 +262,6 @@ fn deadlines_release_only_after_cleanup_and_startup_reconciles_quarantine() {
 }
 
 // A readable truncation differs from an OS read failure.
-// Proves: TC-018-002
 #[test]
 fn parser_preserves_non_eof_os_read_errors() {
     let f = Fixture::new();
@@ -290,7 +284,6 @@ fn parser_preserves_non_eof_os_read_errors() {
 }
 
 // An absent manifest never authorizes guessing which UUID original to delete.
-// Proves: TC-018-002
 #[test]
 fn absent_manifest_artifacts_are_unavailable_and_retained_until_valid_commit() {
     let f = Fixture::new();
@@ -326,7 +319,6 @@ fn absent_manifest_artifacts_are_unavailable_and_retained_until_valid_commit() {
     assert!(!recovered.path(&id, "wav").exists());
 }
 
-// Proves: TC-018-002
 #[test]
 fn chunk_order_count_and_fmt_faults_are_refused() {
     let f = Fixture::new();
@@ -391,7 +383,6 @@ fn chunk_order_count_and_fmt_faults_are_refused() {
     }
 }
 
-// Proves: TC-018-002
 #[test]
 fn a_cancelled_import_keeps_the_stored_recording() {
     let f = Fixture::new();
@@ -415,7 +406,6 @@ fn a_cancelled_import_keeps_the_stored_recording() {
     assert_eq!(f.recording().snapshot()["recording"]["id"], old);
 }
 
-// Proves: TC-018-002
 #[test]
 fn import_commands_it_does_not_carry_out_are_refused_and_change_nothing() {
     let f = Fixture::new();

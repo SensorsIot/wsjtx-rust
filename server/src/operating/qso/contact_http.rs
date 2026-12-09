@@ -724,7 +724,7 @@ impl Station {
     /// dropped (log_queue_full); an invalid record is never stored (log_invalid_field).
     /// A completed contact already logged at completion keeps that record (its dial, Tx
     /// offset and location of completion): Log QSO on it changes nothing.
-    /// CL-085-01: a contact that is the same station again after the newest QSO of
+    /// CL-010-04: a contact that is the same station again after the newest QSO of
     /// the log (the last pending record, else the last stored one; `contest` is the dupe
     /// rule of a contest in force) is refused: no record, the outcome same_station_again,
     /// and the engine counts no serial for it (CL-085-02, CL-085-03).
@@ -795,7 +795,7 @@ impl Station {
             inner.engine.revision += 1;
         }
     }
-    /// The dupe rule of the contest in force for CL-085-01: the active strategy is of class
+    /// The dupe rule of the contest in force for CL-010-04: the active strategy is of class
     /// contest; None otherwise. Read before the station lock is taken.
     fn contest_dupes(&self, state: &ProfileState) -> Option<crate::contest::Dupes> {
         let config = self.strategy.config(state)?;

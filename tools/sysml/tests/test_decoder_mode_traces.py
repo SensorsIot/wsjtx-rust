@@ -1,10 +1,9 @@
-"""TR-10 on the real model: TC-004-001 and TC-004-002 each bind only tests that select their
-mode and load its own fixture.
+"""TR-14 on the real model: TC-004-001 ('Decoding FT8 and FT4') is proven, for each of its
+two modes, by a named Rust test whose body selects that mode and loads an independent
+fixture containing that mode's cases.
 
-TC-004-001 (FT4) and TC-004-002 (FT8) must bind named Rust tests whose bodies select
-that mode and load an independent fixture containing that mode's cases. An FT8-only
-executable, or a whole-file binding that only names the case in a test tag, does not
-establish FT4 correctness (and vice versa).
+The tests that prove the case are those whose `Proves:` tag names it. A test that only names
+the case, or tests of one mode alone, do not establish the other mode's correctness.
 """
 import importlib.util
 import json
@@ -16,20 +15,21 @@ ROOT = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("decoder_mode_traces_tool", ROOT / "tools/sysml.py")
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
-CASES = {"TC-004-001": ("ft4", "Mode::Ft4"), "TC-004-002": ("ft8", "Mode::Ft8")}
+CASE = "TC-004-001"
+MODES = {"ft4": "Mode::Ft4", "ft8": "Mode::Ft8"}
 
 
-def executable(identifier: str) -> list[str]:
-    # The test binding of the case wherever it is declared.
-    return tool.canonical_catalog(ROOT / "docs/sysml", ROOT)[identifier]["bindings"]
+def proving_tests() -> list[str]:
+    """The tests whose `Proves:` tag names the case, as `<path>::<name>`."""
+    return tool.case_tests(ROOT).get(CASE, [])
 
 
 def function_body(path: Path, symbol: str) -> str:
     source = path.read_text(encoding="utf-8")
-    match = re.search(r"(?m)^(?:async\s+)?fn\s+" + re.escape(symbol) + r"\s*\(", source)
+    match = re.search(r"(?m)^([ \t]*)(?:async\s+)?fn\s+" + re.escape(symbol) + r"\s*\(", source)
     if not match:
         raise AssertionError(f"missing test function {path.name}::{symbol}")
-    end = re.search(r"(?m)^}", source[match.end():])
+    end = re.search(r"(?m)^" + match[1] + "}", source[match.end():])
     return source[match.start():match.end() + end.end()]
 
 
@@ -44,22 +44,22 @@ def fixture_modes(path: Path, body: str) -> set[str]:
 
 
 class DecoderModeTraceTests(unittest.TestCase):
-    def test_each_mode_case_binds_tests_of_that_mode(self):
-        """TV-049 (TR-10): each mode case binds named tests that select its mode and load a fixture of that mode."""
-        for identifier, (mode, selector) in CASES.items():
-            with self.subTest(case=identifier):
-                bindings = executable(identifier)
-                self.assertTrue(bindings, f"{identifier} has no executable binding")
-                covered = set()
-                for binding in bindings:
-                    path_text, separator, symbol = binding.partition("::")
-                    self.assertTrue(separator and symbol,
-                                    f"{identifier}: whole-file binding {binding} does not show which test runs {mode}")
+    def test_each_mode_of_the_case_has_tests_of_that_mode(self):
+        """TV-049 (TR-14): for FT4 and for FT8, a test proving TC-004-001 selects that mode and loads a fixture of it."""
+        tests = proving_tests()
+        self.assertTrue(tests, f"no test proves {CASE}")
+        for mode, selector in MODES.items():
+            with self.subTest(mode=mode):
+                found = []
+                for test in tests:
+                    path_text, _separator, symbol = test.partition("::")
+                    if not path_text.endswith(".rs"):
+                        continue
                     path = ROOT / path_text
                     body = function_body(path, symbol)
-                    self.assertIn(selector, body, f"{identifier}: {binding} never selects {mode}")
-                    covered |= fixture_modes(path, body)
-                self.assertIn(mode, covered, f"{identifier}: no bound test loads an independent {mode} fixture")
+                    if selector in body and mode in fixture_modes(path, body):
+                        found.append(test)
+                self.assertTrue(found, f"{CASE}: no proving test selects {mode} and loads a {mode} fixture")
 
 
 if __name__ == "__main__":

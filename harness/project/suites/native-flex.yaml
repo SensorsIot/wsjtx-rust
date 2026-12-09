@@ -1,5 +1,4 @@
 - suite: native-flex
-  cost: 2
   run: cargo build --workspace --locked && node --test --test-concurrency=1 tests/flexAdapter/native-flex.test.cjs
   filter: >-
     python harness/project/tools/filter_run.py native-flex {filter}

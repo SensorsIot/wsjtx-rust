@@ -105,7 +105,7 @@ impl Recording {
         guard: StartGuard,
     ) -> Result<Value> {
         self.reap_receive();
-        // FR-023: a native profile receives from its own confirmed DAX stream through the
+        // FR-030: a native profile receives from its own confirmed DAX stream through the
         // same live source, converter and receive owner as an audio device.
         if let Some(session) = self.flex.get() {
             if !session.ready() {

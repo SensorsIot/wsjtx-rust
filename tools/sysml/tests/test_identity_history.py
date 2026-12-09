@@ -1,4 +1,4 @@
-"""TR-15: the reuse guard (M6.12) on a temporary git repository with a `master` branch.
+"""TR-15: the reuse guard on a temporary git repository with a `master` branch.
 
 An identity that a commit of the main branch up to the merge base declared and that the
 merge base's model does not declare is used: declared again, whatever its text, it is
@@ -16,17 +16,15 @@ spec = importlib.util.spec_from_file_location("identity_history_tool", TOOL)
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
-CLOCK = "docs/sysml/backend/clock/StationClock.sysml"
+CLOCK = "docs/sysml/clock/StationClock.sysml"
 FIXED = {
-    "docs/sysml/Requirements.sysml": """// Canonical authority: SysML
-package WstxRequirements {
-    requirement 'FR-001' {
+    "docs/sysml/needs/Requirements.sysml": """package WstxRequirements {
+    requirement <'FR-001'> 'Time' {
         doc /* The station keeps time. */
+        @BuildStatus { build = ImplementationStatus::target; }
     }
 }
 """,
-    "docs/sysml/Shack.sysml": "package WstxShack {\n}\n",
-    "docs/sysml/Context.sysml": "package WstxContext {\n}\n",
 }
 KEPT = "The clock MUST hold station time."
 KEPT_CHANGED = "The clock MUST hold station time as the PC clock plus its correction."
@@ -36,14 +34,13 @@ NEW = "The clock MUST measure the PC clock against a time server."
 
 def clock_file(*clauses) -> str:
     """The clock's function file with one target clause per (identity, sentence); clause n
-    (from 0) starts at line 2 + 5 n."""
+    (from 0) starts at line 2 + 4 n."""
     lines = ["package WstxStationClock {"]
     for identity, sentence in clauses:
-        lines += [f"    requirement '{identity}' {{",
+        lines += [f"    requirement <'{identity}'> 'Clock' {{",
                   f"        doc /* {sentence} */",
-                  "        @Status { build = ImplementationState::target; }",
-                  "    }",
-                  f"    #derivation connection {{ end #original ::> 'FR-001'; end #derive ::> '{identity}'; }}"]
+                  "        @BuildStatus { build = ImplementationStatus::target; }",
+                  "    }"]
     return "\n".join(lines + ["}", ""])
 
 
@@ -101,7 +98,7 @@ class IdentityHistoryTest(unittest.TestCase):
             with self.subTest(name):
                 clock = clock_file(("CL-001-01", KEPT_CHANGED), ("CL-001-03", NEW), ("CL-001-02", sentence))
                 self.assertEqual(self.faults(clock),
-                                 ["Identity declared again: CL-001-02: backend/clock/StationClock.sysml:12"])
+                                 ["Identity declared again: CL-001-02: clock/StationClock.sysml:10"])
 
 
 class NoMainBranchTest(unittest.TestCase):

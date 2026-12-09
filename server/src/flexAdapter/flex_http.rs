@@ -1,4 +1,4 @@
-//! FR-023 native session status: the radio.native push and the read-only GET /native-flex
+//! FR-030 native session status: the radio.native push and the read-only GET /native-flex
 //! snapshot. Runtime slice and stream values are informational only; no request accepts
 //! them as authority.
 use crate::*;

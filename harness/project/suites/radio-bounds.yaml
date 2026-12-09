@@ -1,5 +1,4 @@
 - suite: radio-bounds
-  cost: 2
   # No filter form: the run is the 14 realtime_bound_ tests, measured alone; a whole
   # run takes seconds, so a part of it saves nothing.
   run: >-

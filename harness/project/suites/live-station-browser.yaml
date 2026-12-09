@@ -1,5 +1,4 @@
 - suite: live-station-browser
-  cost: 2
   run: "cargo test --release --locked --bin wstx-rust receive_http_tests::live_native_ -- --nocapture --skip receive_http_tests::live_native_busy_period_rows_promptly"
   filter: >-
     python harness/project/tools/filter_run.py live-station-browser {filter}

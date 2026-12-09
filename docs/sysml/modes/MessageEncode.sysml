@@ -96,7 +96,8 @@ package WstxMessageEncode {
             reference = "WSJT-X at BehaviorBaseline, widgets/mainwindow.ui, TxFreqSpinBox";
         }
         attribute minTone0Hz : Real = 200.0;
-        attribute maxTone0Hz : Real = 5000.0;
+        attribute maxTone0Hz : Real = 5000.0 {
+            @BuildStatus { build = ImplementationStatus::partial; } }
     }
 
     verification <'TC-005-001'> 'A message as FT8 or FT4 audio' {
@@ -165,7 +166,8 @@ package WstxMessageEncode {
             reference = "WSJT-X at BehaviorBaseline, widgets/mainwindow.ui, TxFreqSpinBox";
         }
         attribute minTone0Hz : Real = 200.0;
-        attribute maxTone0Hz : Real = 5000.0;
+        attribute maxTone0Hz : Real = 5000.0 {
+            @BuildStatus { build = ImplementationStatus::partial; } }
     }
 
     attribute def EncodeReference {

@@ -478,7 +478,7 @@ pub(crate) fn double(
     })
 }
 
-// Proves: TC-044-001, TC-044-002, TC-044-009
+// Proves: TC-044-009
 #[test]
 fn detection_never_opens_station_port_and_proposes_the_station_radio() {
     let (f, radio) = station(Ic7300 {
@@ -593,7 +593,6 @@ fn detection_never_opens_station_port_and_proposes_the_station_radio() {
     assert!(f.bench.keys.lock().unwrap().is_empty());
 }
 
-// Proves: TC-044-002
 #[test]
 fn detection_of_an_unconfigured_ic7300_probes_it_and_proposes_it() {
     let f = fixture("http://127.0.0.1:18045", false);
@@ -626,7 +625,7 @@ fn detection_of_an_unconfigured_ic7300_probes_it_and_proposes_it() {
     );
 }
 
-// Proves: TC-044-002, TC-044-003
+// Proves: TC-044-003
 #[tokio::test]
 async fn http_detect_and_settings_routes_refuse_like_operating_mutations() {
     let f = fixture("http://127.0.0.1:18046", false);
@@ -745,7 +744,6 @@ async fn http_detect_and_settings_routes_refuse_like_operating_mutations() {
     assert_eq!(v["error"]["code"], "nothing_to_undo");
 }
 
-// Proves: TC-044-002
 #[tokio::test]
 async fn profile_put_refuses_friendly_names_and_accepts_endpoint_ids() {
     let f = fixture("http://127.0.0.1:18047", false);
@@ -792,7 +790,6 @@ async fn profile_put_refuses_friendly_names_and_accepts_endpoint_ids() {
     assert_eq!(s, StatusCode::OK);
 }
 
-// Proves: TC-044-002
 #[test]
 fn startup_migration_replaces_unique_friendly_names_only() {
     let dir = std::env::temp_dir().join(format!("wstx-migrate-{}", profile::new_uuid().unwrap()));
@@ -1647,7 +1644,6 @@ fn discovery_opens_nothing_on_a_native_profile_or_an_endpoint_not_taken() {
 }
 
 // Detection without the keying confirmation opens no port and sends nothing.
-// Proves: TC-044-002
 #[tokio::test]
 async fn detect_without_the_keying_confirmation_opens_no_port() {
     let f = fixture("http://127.0.0.1:18064", false);

@@ -585,7 +585,7 @@ impl<H: Hardware> Core<H> {
     pub fn stopped_in_step(&self) -> bool {
         self.stopped
     }
-    /// CL-111-07: a start was admitted while transmission is not possible; the view
+    /// CL-111-02: a start was admitted while transmission is not possible; the view
     /// names the reason, the state and its cause stay.
     pub fn refuse_start(&mut self, refusal: TransmitRefusal) {
         self.refusal = Some(refusal);
@@ -610,7 +610,7 @@ impl<H: Hardware> Core<H> {
     /// Why `arm(safety_revision)` would be refused now (None: it would switch on): the
     /// transmit capability, the current CL-022 revision, and the owner's own conditions (PTT
     /// indeterminate after a failed release, startup release failed, faulted). The one
-    /// query of the arm conditions; the contact engine asks it before a start (CL-111-07).
+    /// query of the arm conditions; the contact engine asks it before a start (CL-111-02).
     pub fn arm_refusal(&self, safety_revision: u64) -> Option<TransmitRefusal> {
         let context = self.hardware.context();
         match context.capability {

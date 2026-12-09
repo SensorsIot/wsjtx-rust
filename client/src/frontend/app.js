@@ -205,7 +205,7 @@ for (const [button, action] of [[logoutButton, 'logout'], [forgetButton, 'forget
 }
 connect();
 
-// CL-044-11: the managed AGC is sent only while the CAT endpoint names a radio
+// CL-044-10: the managed AGC is sent only while the CAT endpoint names a radio
 // with a known CI-V AGC command (the row is shown), so other radios carry no radio key.
 function agcManaged() {
   return document.querySelector('#control-mode').value === 'cat' && /^(icom7300:\/\/COM[0-9]{1,3}\?|COM[0-9]{1,3}$)/i.test(document.querySelector('#control-endpoint').value);
@@ -259,7 +259,7 @@ function applyProfile(data, reload) {
   // WstxOperatingScreen::BootRule: a new boot is learned here; each view of
   // station state drops what it holds at once and shows its freshly loaded form.
   if (newBoot) window.dispatchEvent(new CustomEvent('station-boot', {detail: data.boot_id}));
-  // FR-023: the connection type is read-only and shown as saved.
+  // FR-030: the connection type is read-only and shown as saved.
   document.querySelector('#settings select:not([id])').value = data.connection_type === 'native_flex' ? 'native_flex' : 'standard';
   for (const [id, text] of [['#profile-id', data.profile_id], ['#profile-name', data.settings.display_name], ['#profile-endpoint', data.endpoint], ['#profile-boot', data.boot_id], ['#profile-revision', String(data.revision)]]) document.querySelector(id).textContent = text;
   document.title = `${data.settings.display_name} - ${location.port || (location.protocol === 'https:' ? 443 : 80)} - WSTX`;
@@ -267,7 +267,7 @@ function applyProfile(data, reload) {
     const s = data.settings;
     for (const [id, value] of [['#display-name', s.display_name], ['#callsign', s.callsign], ['#locator', s.locator], ['#audio-input', s.audio.input_device], ['#audio-output', s.audio.output_device], ['#control-mode', s.control.mode], ['#control-endpoint', s.control.endpoint], ['#ptt-mode', s.control.ptt]]) {
       const field = document.querySelector(id);
-      // CL-044-08: an audio select keeps a saved endpoint it does not list yet (named later).
+      // CL-227-01: an audio select keeps a saved endpoint it does not list yet (named later).
       if (id.startsWith('#audio-') && value && ![...field.options].some(o => o.value === value)) field.add(new Option('Saved device', value));
       field.value = value ?? '';
     }

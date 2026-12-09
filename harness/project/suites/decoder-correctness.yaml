@@ -1,5 +1,4 @@
 - suite: decoder-correctness
-  cost: 2
   # The decode correctness, thread-parity and jt9-parity passes of decoder_signal: the
   # ordinary named passes minus the two that assert a wall-clock bound (the 50 ms
   # cooperative quantum, with its partial-cancellation case, and the busy-period latency).

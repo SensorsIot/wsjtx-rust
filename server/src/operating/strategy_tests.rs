@@ -486,7 +486,7 @@ fn tc_039_030_a_caller_beats_a_most_wanted_station_and_ignores_goal_region_and_s
         ("CQ VK2ABC QF56", Some(25.0)),
         ("HB9BLA DL1ABC -15", Some(-20.0)),
     ]);
-    // TC-097-007: the caller fails the filters (worked, region) and has no rank.
+    // TC-039-030: the caller fails the filters (worked, region) and has no rank.
     assert_eq!(
         ranks(&s, &records, &st),
         vec![(0, Some(0), false), (1, None, false)]
@@ -709,7 +709,7 @@ fn config(active: Option<&str>) -> Value {
 
 // The configuration is exact: the valid one round-trips; an extra key, two
 // names equal ignoring case and 17 strategies are refused at their path. (The strategy's own keys
-// and paths are schema 4: TC-097-001.)
+// and paths are schema 4: TC-039-001.)
 // Proves: TC-039-001
 #[test]
 fn tc_039_001_configuration_is_exact() {
@@ -737,7 +737,7 @@ fn tc_039_001_configuration_is_exact() {
 #[path = "strategy97_tests.rs"]
 mod redesign;
 
-// Proves: TC-097-002
+// Proves: TC-039-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_002_a_file_of_schema_1_2_or_3_cannot_be_used_and_is_left_as_it_is() {
     let f = station(true).await;
@@ -803,7 +803,7 @@ async fn put(f: &Mcp, revision: Value, configuration: Value) -> crate::mcp_tests
     .await
 }
 
-// Proves: TC-039-003, TC-063-007
+// Proves: TC-039-001, TC-039-032
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_039_003_store_routes_and_evaluate() {
     let f = station(true).await;
@@ -988,7 +988,7 @@ async fn tc_039_003_store_routes_and_evaluate() {
     assert_eq!(f.keys(), 0, "evaluation never keys");
 }
 
-/// The hand-worked table of TC-107-001: order [new_dxcc, new_call], new [dxcc, call] ever,
+/// The hand-worked table of TC-097-008: order [new_dxcc, new_call], new [dxcc, call] ever,
 /// not worked, Calling stations are answered off; the log holds DL1XYZ and K1ABC (so Germany and
 /// the U.S.A.) and VK2ABC is ignored. The keys per record (new DXCC, new call; 0 holds):
 /// 0 JA1XYZ (0,0) -15 candidate; 1 DL2ABC (1,0) -3 candidate; 2 K1ABC (1,1) -1 worked;
@@ -1024,10 +1024,10 @@ fn tc_107_table() -> (Strategy, Vec<Value>, Station) {
     (s, records, st)
 }
 
-// CL-107-01: the verdicts without a rank follow the ranked ones by the same criteria, then the
+// CL-097-03: the verdicts without a rank follow the ranked ones by the same criteria, then the
 // SNR, the lower audio frequency and the call; the ranks stay; free text and a hashed sender have
 // none. Expected orders are the table of tc_107_table, worked by hand.
-// Proves: TC-107-001
+// Proves: TC-097-008
 #[test]
 fn tc_107_001_the_rest_follows_by_the_strategy_criteria() {
     let (s, records, st) = tc_107_table();
@@ -1099,10 +1099,10 @@ fn tc_107_001_the_rest_follows_by_the_strategy_criteria() {
     );
 }
 
-// CL-107-01 at the evaluate route: explain false gives every verdict in display order without
+// CL-097-03 at the evaluate route: explain false gives every verdict in display order without
 // why; explain true the same order with why. The draft: new [call], order [new_dxcc, new_call],
 // Calling stations are answered off, an empty log (every entity and call new): the rest by SNR.
-// Proves: TC-107-001
+// Proves: TC-097-008
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_107_001_the_evaluate_reply_holds_every_verdict_in_order() {
     let f = station(true).await;
@@ -1162,10 +1162,10 @@ async fn tc_107_001_the_evaluate_reply_holds_every_verdict_in_order() {
 }
 
 // The expected table is written here from the contract.
-// Proves: TC-039-032, TC-097-001
+// Proves: TC-039-032, TC-039-001
 #[test]
 fn tc_039_032_the_builtin_table_and_what_a_configuration_may_say() {
-    // The table itself is TC-097-003; this case holds the refusal, read-only and copy steps.
+    // The table itself is TC-039-032; this case holds the refusal, read-only and copy steps.
     let with = |active: Value, strategies: Value| {
         parse_config(
             &json!({"continent":null,"active":active,"strategies":strategies,
@@ -1196,7 +1196,7 @@ fn tc_039_032_the_builtin_table_and_what_a_configuration_may_say() {
     assert!(with(Value::Null, json!([strategy_json("New DXCC copy")])).is_ok());
 }
 
-// Proves: TC-039-032, TC-097-002
+// Proves: TC-039-032, TC-039-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_039_032_a_builtin_is_selected_like_any_strategy_and_never_stored() {
     let f = station(true).await;
@@ -1266,7 +1266,7 @@ async fn tc_039_032_a_builtin_is_selected_like_any_strategy_and_never_stored() {
         f.browser("GET", "/strategy", None).await.json["auto"],
         false
     );
-    // A saved strategy with a built-in's name reads renamed, never dropped (TC-097-002);
+    // A saved strategy with a built-in's name reads renamed, never dropped (TC-039-001);
     // "New calls" is no built-in and reads as it is.
     std::fs::write(
         f.dir.join(FILE_NAME),
@@ -1755,7 +1755,7 @@ async fn tc_039_004_callers_come_first_and_a_cancelled_station_never_again() {
     let f = station(true).await;
     f.state.recording.fixture_live_job("ft8");
     let e = at_even(&f);
-    // TC-097-007: the caller passes the filters too; it comes first although weaker.
+    // TC-039-030: the caller passes the filters too; it comes first although weaker.
     select(&f, config(Some("Test calls"))).await;
     publish(
         &f,
@@ -2670,7 +2670,7 @@ async fn tc_039_004_a_double_click_is_a_manual_intervention_and_the_strategy_res
     assert_eq!(contact(&f).await.0, json!("G4ABC"));
 }
 
-// Proves: TC-039-053
+// Proves: TC-007-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_039_002_a_selection_of_a_cq_not_for_me_is_a_warning_only_the_browser_confirms() {
     let f = station(true).await;
@@ -3644,7 +3644,7 @@ fn tc_125_001_permanent_list_entries_validate() {
 
 // The matching of an entry against the whole resolved
 // call, by the hand table below, and the why text naming a pattern entry.
-// Proves: TC-125-001
+// Proves: TC-042-008
 #[test]
 fn tc_125_001_entries_match_the_whole_call() {
     // (entry, call, matches)
@@ -3729,7 +3729,7 @@ fn tc_125_001_entries_match_the_whole_call() {
 // The session add and the why text; a caller or a CQ
 // matched by a pattern is neither ranked nor called by Auto (the actual station router and
 // contact engine on the recording hardware double).
-// Proves: TC-125-001
+// Proves: TC-042-008
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_125_001_session_patterns_and_the_station_skip_matches() {
     let f = station(true).await;
@@ -3851,7 +3851,7 @@ async fn tc_125_001_a_run_never_selects_a_cq_matched_by_a_pattern() {
 
 // A contest strategy ranks no sender matched by a pattern and
 // names the entry in the why text (the contest evaluator shares the matcher).
-// Proves: TC-125-001
+// Proves: TC-042-008
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_125_001_a_contest_strategy_skips_a_sender_matched_by_a_pattern() {
     let f = station(true).await;
@@ -4524,7 +4524,7 @@ async fn tc_042_006_alert_records_one_alert_per_call_and_band_and_never_transmit
     assert_eq!(f.keys(), 0);
 }
 
-// Proves: TC-063-004
+// Proves: TC-039-002
 #[test]
 fn tc_063_004_the_directive_table_in_a_contest_activity() {
     use crate::contact::Activity as A;
@@ -4566,7 +4566,7 @@ fn tc_063_004_the_directive_table_in_a_contest_activity() {
     assert_eq!((contest[0].rank, contest[0].grey), (Some(0), false));
 }
 
-// Proves: TC-039-053
+// Proves: TC-007-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_063_004_a_selection_of_the_activitys_cq_needs_no_confirmation() {
     let f = station(true).await;
@@ -4597,7 +4597,7 @@ async fn tc_063_004_a_selection_of_the_activitys_cq_needs_no_confirmation() {
 
 // A Reply to a CQ not for the station is refused directive_not_answerable like a selection:
 // nothing is prepared and transmission stays off.
-// Proves: TC-039-053
+// Proves: TC-007-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_reply_to_a_cq_not_for_the_station_needs_the_confirmation() {
     let f = station(true).await;
@@ -4622,7 +4622,7 @@ async fn a_reply_to_a_cq_not_for_the_station_needs_the_confirmation() {
 
 // In eu_vhf a CQ TEST is the activity's own word: the
 // operator's selection needs no directive_confirmed.
-// Proves: TC-039-053
+// Proves: TC-007-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_099_002_cq_test_needs_no_confirmation_in_eu_vhf() {
     let f = station(true).await;
@@ -4642,7 +4642,7 @@ async fn tc_099_002_cq_test_needs_no_confirmation_in_eu_vhf() {
     assert_eq!(contact(&f).await.0, "K1ABC");
 }
 
-// Proves: TC-063-003
+// Proves: TC-039-032
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_063_003_the_contests_route() {
     let f = station(true).await;
@@ -4678,7 +4678,7 @@ async fn tc_063_003_the_contests_route() {
     );
 }
 
-// Proves: TC-063-007, TC-063-006
+// Proves: TC-039-032, TC-063-006
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_063_007_a_contest_selection_store_and_evaluation() {
     let f = station(true).await;
@@ -4771,7 +4771,7 @@ async fn tc_063_007_a_contest_selection_store_and_evaluation() {
 }
 
 /// A contest selection around the bench's period e; `start_h` hours from e.
-/// CqWhenNoTarget (TC-063-010): a contest strategy calls CQ only after two fresh
+/// CqWhenNoTarget (TC-039-045): a contest strategy calls CQ only after two fresh
 /// publications with nothing listed; two empty ones of periods before the bench's.
 fn two_empty(f: &Mcp) {
     let p = f.bench.now_utc_ms().div_euclid(15_000) * 15_000;
@@ -4812,7 +4812,7 @@ fn contest_config(e: i64, operation: &str, start_h: i64) -> Value {
         .json();
     sp["name"] = json!("WW Digi S&P");
     sp["cq_when_idle"] = json!(false);
-    // TC-039-044 (a), (b): x = 2.
+    // TC-039-043 (a), (b): x = 2.
     sp["leave"] = json!({"mode":"calls","calls":2,"calls_heard":4});
     c["strategies"] = json!([strategy_json("Test calls"), sp]);
     c["active"] = json!(if operation == "run" {
@@ -4900,7 +4900,7 @@ fn qso(call: &str, grid: &str) -> (String, Option<String>, Option<String>, Strin
     )
 }
 
-// Proves: TC-063-009
+// Proves: TC-039-004
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_063_009_search_and_pounce_calls_the_most_valuable_and_waits_for_what_it_needs() {
     let f = station(true).await;
@@ -5146,7 +5146,7 @@ async fn tc_063_011_the_tx_watchdog_stops_a_run_on_a_silent_band() {
     assert_eq!(run_state(&f).await.0, "calling_cq", "no CQ left behind");
 }
 
-// Proves: TC-063-010
+// Proves: TC-039-045
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_063_010_run_calls_cq_and_answers_the_most_valuable_caller() {
     let f = station(true).await;
@@ -5277,7 +5277,7 @@ async fn tc_063_010_run_calls_cq_and_answers_the_most_valuable_caller() {
     assert_eq!(contact(&f).await.2, json!("disarmed"));
 }
 
-// Proves: TC-063-011
+// Proves: TC-039-033
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_063_011_the_safety_of_a_contest_run_stays_on_the_server() {
     let f = station(true).await;
@@ -5473,7 +5473,7 @@ fn tc_039_040_the_filter_and_the_value_order() {
         )
     };
     // new_call_band: K1ABC (on 20 m) is no candidate, DL1XYZ (40 m only) is; W1AW calls me but
-    // is worked on 20 m: it fails the filters and has no rank (TC-097-007).
+    // is worked on 20 m: it fails the filters and has no rank (TC-039-030).
     // [snr]: DL1XYZ and OH1AA tie at -3 dB, the lower audio frequency first (1400 < 1500).
     assert_eq!(
         band(&[Snr], true),
@@ -5560,7 +5560,7 @@ fn tc_039_040_the_filter_and_the_value_order() {
         "new: call on 20m · Most Wanted #40"
     );
     // The caller fails every filter line (worked on 20 m, region AS only, min SNR -10): not
-    // ranked (TC-097-007), named by its first failing line.
+    // ranked (TC-039-030), named by its first failing line.
     let strict = Strategy {
         region: Region::Selected(vec!["AS".into()]),
         min_snr_db: Some(-10),
@@ -6536,7 +6536,7 @@ async fn contest_leaving_with(
     contest_leaving_from(true, operation, edit, before).await
 }
 /// `contest_leaving_with` with Hold Tx `hold_tx` before the selection (the Rx = Tx
-/// steps of TC-039-044 run with Hold Tx explicitly off).
+/// steps of TC-039-043 run with Hold Tx explicitly off).
 async fn contest_leaving_from(
     hold_tx: bool,
     operation: &str,
@@ -6599,7 +6599,7 @@ async fn contest_calling_on(
 
 // A contest leaves at x = 2; a spot of my call at K1ABC doubles it in
 // situation 2 (not decoded): left at the 4th.
-// Proves: TC-039-044
+// Proves: TC-039-043
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_039_044_a_contest_leaves_at_2_and_at_4_with_a_spot() {
     let t = contest_calling(|_| {}).await;
@@ -6628,7 +6628,7 @@ async fn tc_039_044_a_contest_leaves_at_2_and_at_4_with_a_spot() {
 // repetitions while nothing more valuable is listed, and the dupe W1DUP calling my call never ends
 // the stay; JA1XYZ (more valuable) at the 6th leaves at once and is selected next;
 // JA1XYZ from the 1st: K1ABC kept until the 2nd, then left and JA1XYZ selected.
-// Proves: TC-039-044
+// Proves: TC-039-043
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_039_044_a_heard_target_stays_until_a_more_valuable_station() {
     let dupe = ("HB9BLA W1DUP EM12", 900.0, Some(9.0));
@@ -6713,7 +6713,7 @@ async fn tc_039_044_a_contest_caller_is_answered_at_once() {
 // the 3rd, answered again after 1 minute. Hold Tx explicitly off (with it on the
 // Run's CQ stays on the held Tx); the CQ's slot 900, the quiet one of my Rx
 // parity (cq_quiet_rows).
-// Proves: TC-039-044
+// Proves: TC-039-043
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_039_044_run_leaves_a_silent_caller_and_keeps_it_quiet() {
     let k2 = ("HB9BLA K2NEW FN31", 1200.0, Some(-8.0));
@@ -6792,7 +6792,7 @@ async fn tc_039_044_run_leaves_a_silent_caller_and_keeps_it_quiet() {
 
 // The end of the period in a contact disarms and cancels at once and the run
 // waits outside_period; the contest deselected in a contact stops it, Auto off.
-// Proves: TC-039-044
+// Proves: TC-039-043
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_039_044_period_end_and_deselect_end_the_contact_at_once() {
     let t = contest_calling(|_| {}).await;
@@ -6865,7 +6865,7 @@ async fn tc_039_045_cq_when_no_target_calls_answers_and_calls_a_candidate() {
     assert_eq!(c["transmit"]["arm_state"], "armed");
     publish(f, rep(e, 2), &[]);
     assert_eq!(run_of(f).await["state"], "calling_cq");
-    // TC-097-007: W1AW, worked today, fails the filters and is not answered; the new
+    // TC-039-030: W1AW, worked today, fails the filters and is not answered; the new
     // caller N1NEW is answered from the CQ.
     publish(f, rep(e, 3), &[("HB9BLA W1AW FN31", 1200.0, Some(-10.0))]);
     assert_eq!(run_of(f).await["state"], "calling_cq", "W1AW not answered");
@@ -7285,7 +7285,7 @@ async fn tc_039_022_the_slot_check_at_every_repetition() {
         // The WD expectations are the leave label (no WD in the run's own contact).
         let left = async |f: &Mcp| run_of(f).await["leave"]["remaining"].clone();
         assert_eq!(wd(f).await, Value::Null, "{name}");
-        // TC-097-010: a move never keeps the current slot: at the 3rd (flat) the nearest
+        // TC-039-022: a move never keeps the current slot: at the 3rd (flat) the nearest
         // other quiet slot, 1250 before 1350.
         let moves = [1400, 1300, 1250];
         for k in 1..=3 {
@@ -7513,7 +7513,7 @@ async fn tc_039_048_the_run_shows_the_hearing_and_his_end() {
 // GET /contact and GET /transmit while armed, and the run's leave {calls 2, calls_heard 4} counts:
 // 3 calls left at the 1st repetition with the spot (m 4), 2 at the 2nd, 1 once the spot is older
 // than 600 s (n 2, at least 1 shown), left at the 3rd.
-// Proves: TC-097-013
+// Proves: TC-039-043
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_013_no_wd_in_the_runs_own_contact_and_the_leave_count() {
     let t = contest_calling_on(attach_not_connected_feed, |_| {}).await;
@@ -7840,7 +7840,7 @@ async fn tc_039_049_a_held_tx_outside_the_range_is_kept_and_moves_in_at_the_slot
     wf_row(f, e, 40, &[], false);
     ended(f, e + 7_500);
     publish(f, e + 15_000, &[]);
-    // TC-097-010: the upper edge loses every tie, so of the tied candidates the nearest one
+    // TC-039-022: the upper edge loses every tie, so of the tied candidates the nearest one
     // whose signal ends at or below 2400 Hz, 2310 (2310 + 90).
     assert_eq!(rx_tx(f).await, (json!(1000), json!(2310)));
     assert_eq!(
@@ -8081,7 +8081,7 @@ fn ft4(e: i64, index: i64) -> i64 {
     e + 7_500 * index
 }
 
-/// The reference vector of TC-039-050 (a): server/tests/vectors/freeslot/roll_off_ft4.json, the
+/// The reference vector of TC-039-010 (a): server/tests/vectors/freeslot/roll_off_ft4.json, the
 /// independent numpy fit and choice of fixtures/freeslot/roll_off_ft4.py (its source and
 /// tolerance in it).
 fn roll_off_vector() -> Value {
@@ -8978,7 +8978,7 @@ async fn tc_082_002_a_band_change_and_a_new_live_job_count_anew_no_receive_is_nu
     );
 }
 
-// TC-105-001: the value is built when a counted period's view grows. Oracle: the open rule of
+// TC-066-002: the value is built when a counted period's view grows. Oracle: the open rule of
 // WstxHoldTx::OpenSlotRule worked by hand (FT8 width 50, FT4 width 90, grid 10, ranges to 2700),
 // and WstxLiveReceive::WindowSchedule (a late window that adds nothing publishes nothing).
 
@@ -9016,7 +9016,7 @@ fn grow(f: &Mcp, hz: &[f64]) {
         hz.len()
     );
 }
-/// The manual QSO of TC-105-001 in periods of `p` ms from the even e (a multiple of 30 s), as case
+/// The manual QSO of TC-066-002 in periods of `p` ms from the even e (a multiple of 30 s), as case
 /// (c) of tc_082_002_a_manual_qso_holds_its_rx_parity_and_its_decodes_build_at_once: flat rows of
 /// 30 dB in every period, K1ABC's CQ decoded at 900 Hz in the odd period e - p, double-clicked in
 /// the even period e + 4p (my Tx even, Enable Tx off: nothing keyed). Returns P, the odd period
@@ -9063,7 +9063,7 @@ fn in_qso(at: i64, mode: &str, open: Value) -> Value {
 // (b) A Thin and a Detailed socket hold that build as their newest free_tx_slots.state, equal to
 // the GET value; an Off socket none. (c) A late window that adds nothing (same id, same
 // next_sequence): no build, no new value.
-// Proves: TC-105-001
+// Proves: TC-066-002
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_105_001_a_grown_counted_view_builds_at_once_and_reaches_the_sockets() {
@@ -9134,7 +9134,7 @@ async fn tc_105_001_a_grown_counted_view_builds_at_once_and_reaches_the_sockets(
 // (even judged) the build counts e - 30 and e - 60 s. The view of the ended P grows by 2382 and
 // 2471 Hz at e + 1 s, while e is in progress: P is not counted, no build. The build at e + 15 s
 // counts P and e - 45 s (2), the grown decodes closed: [[300, 1200], [1250, 2380], [2530, 2700]].
-// Proves: TC-105-001
+// Proves: TC-066-002
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_105_001_a_grown_view_of_an_uncounted_period_builds_nothing() {
     let f = station(true).await;
@@ -9170,7 +9170,7 @@ async fn tc_105_001_a_grown_view_of_an_uncounted_period_builds_nothing() {
 // at 2000 Hz: the build at P + 7.5 s has 1920..2080 closed (1910 and 2090 open). At P + 8 s the
 // late window grows it (same id, next_sequence + 1) by 1000 Hz: the step at P + 8 s builds,
 // 920..1080 closed (910 and 1090 open).
-// Proves: TC-105-001
+// Proves: TC-066-002
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_105_001_a_grown_ft4_view_builds_at_once() {
@@ -9212,7 +9212,7 @@ async fn tc_105_001_a_grown_ft4_view_builds_at_once() {
 // stops: one event with free_tx_slots null, GET null, no further event. No automation.state to any
 // peer, and none of run_id, slots, rise_db, level_db, floor_db or listening in an event. The 48-range
 // value with two UUIDs and a 13-digit at_utc_ms is at most 1024 bytes.
-// Proves: TC-082-003
+// Proves: TC-007-005
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_082_003_free_tx_slots_on_the_socket_and_in_the_snapshot_without_a_run() {

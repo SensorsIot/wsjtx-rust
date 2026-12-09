@@ -515,7 +515,7 @@ async fn http_auth_current_grant_dispatches_operating_mutations_revoked_or_forei
 
 // A plaintext selected profile has no grant service
 // and keeps the runtime-token contract for operating HTTP routes and WS.
-// Proves: TC-021-005
+// Proves: TC-007-005
 #[tokio::test]
 async fn plaintext_profile_operating_routes_and_ws_require_runtime_token() {
     let mut f = HttpFixture::new("http://localhost:8080");
@@ -610,7 +610,7 @@ async fn plaintext_profile_operating_routes_and_ws_require_runtime_token() {
     );
 }
 
-// Proves: TC-003-001, TC-021-005
+// Proves: TC-003-001, TC-007-005
 #[tokio::test]
 async fn http_auth_origin_tls_precede_credentials_and_strict_body_bounds_have_no_commit() {
     let f = HttpFixture::new("https://localhost:8080");
@@ -1084,7 +1084,7 @@ async fn http_auth_safety_edit_preserves_key_identity_but_advances_scope_and_cle
     );
 }
 
-// Proves: TC-003-001, TC-021-005
+// Proves: TC-003-001, TC-007-005
 #[tokio::test]
 async fn http_auth_status_requires_post_and_wrong_origin_is_forbidden_before_auth() {
     let app = App {
@@ -1388,7 +1388,7 @@ async fn commission_http_commits_exact_disabled_configuration_and_retained_dupli
 }
 
 // Each invalid request has an independent pristine fixture.
-// Proves: TC-003-001, TC-021-005
+// Proves: TC-003-001, TC-007-005
 #[tokio::test]
 async fn commission_http_strict_negatives_never_change_acknowledgement_or_files() {
     for case in [
@@ -2333,7 +2333,7 @@ mod automatic_cat {
     // cancels and releases the owner, and nothing reopens, queries or sets afterwards. Startup
     // with a corrupt or missing expected record refuses the profile before any owner
     // exists (profile_tests::expected_authorization_corruption_blocks_...).
-    // Proves: TC-022-009
+    // Proves: TC-009-003
     #[tokio::test]
     async fn failed_store_write_quarantines_and_releases_cat_with_zero_reopen() {
         for (stage, step) in [
@@ -2403,7 +2403,7 @@ mod automatic_cat {
         }
     }
 
-    // Proves: TC-022-009
+    // Proves: TC-009-003
     #[tokio::test]
     async fn status_reports_retry_reason_and_never_fresh_frequency_while_unavailable() {
         let f = HttpFixture::new("https://localhost:8080");
@@ -2433,7 +2433,7 @@ mod automatic_cat {
         assert_eq!(peer.lock().unwrap().opens, 1);
     }
 
-    // Proves: TC-006-004, TC-021-005
+    // Proves: TC-006-004, TC-007-005
     #[tokio::test]
     async fn deprecated_connect_and_disconnect_validate_then_refuse_with_zero_io() {
         let f = HttpFixture::new("https://localhost:8080");
@@ -2522,7 +2522,7 @@ async fn profile_save_sets_my_call_for_the_hash_table() {
 // extra, duplicate, missing or wrongly typed fields 400, wrong media 415, 1025 bytes 413
 // (1024 padded bytes accepted), a missing Origin 403, an unknown transport 401. None of them changes the
 // durable record or the current transport.
-// Proves: TC-003-001, TC-021-005
+// Proves: TC-003-001, TC-007-005
 #[tokio::test]
 async fn status_strict_request_bounds_have_zero_effects() {
     let f = HttpFixture::new("https://localhost:8080");

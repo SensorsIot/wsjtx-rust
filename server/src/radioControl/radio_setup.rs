@@ -221,7 +221,7 @@ fn radio_bridge(port: &PortInfo) -> bool {
 }
 /// CL-044-01..03: POST /radio/detect. Read-only; never opens the station's CAT port.
 pub(crate) fn detect(state: &ProfileState) -> Result<Value, &'static str> {
-    // FR-023: a native profile has no COM port or audio device to detect.
+    // FR-030: a native profile has no COM port or audio device to detect.
     if state.recording.flex.get().is_some() {
         return Err("invalid_request");
     }
@@ -357,7 +357,7 @@ pub(crate) fn detect(state: &ProfileState) -> Result<Value, &'static str> {
             };
             json!({"port":format!("COM{port}"),"model":"IC-7300","civ_address":hex(radio.address),"baud":radio.baud,
                 "control":{"mode":"cat","endpoint":format!("icom7300://COM{port}?baud={}&radio={:02x}&controller=e0",radio.baud,radio.address),"ptt":"cat"},
-                // CL-044-11 Detect radio recommends AGC SLOW for FT8/FT4 on the IC-7300.
+                // CL-044-10 Detect radio recommends AGC SLOW for FT8/FT4 on the IC-7300.
                 "radio":{"agc":profile::Radio::DEFAULT.agc},
                 "audio":{"input_device":pick(input),"output_device":pick(output),"input_name":name(input),"output_name":name(output)}})
         }
@@ -898,7 +898,7 @@ pub async fn endpoints_route(
     }
 }
 
-/// CL-044-05 startup migration of friendly-name device entries. Returns the log lines.
+/// CL-005-02 startup migration of friendly-name device entries. Returns the log lines.
 pub(crate) fn migrate_devices(
     store: &mut profile::Store,
     endpoints: &[AudioEndpoint],

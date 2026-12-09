@@ -1,5 +1,4 @@
 - suite: source-model-traces
-  cost: 2
   run: python tools/sysml.py traces
   # No filter form: the run is a model check with no tests to select.
   paths:

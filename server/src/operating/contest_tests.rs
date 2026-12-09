@@ -16,7 +16,7 @@ fn when(start: &str, end: &str) -> Option<(String, String, Option<&'static str>)
     Some((start.to_owned(), end.to_owned(), None))
 }
 
-// Proves: TC-063-001
+// Proves: TC-039-032
 #[test]
 fn tc_063_001_the_profile_table_holds_the_rule_facts() {
     let table: Vec<(&str, Activity, Dupes, Points, Multipliers, AutomationClause)> = PROFILES
@@ -169,7 +169,7 @@ fn tc_063_001_the_profile_table_holds_the_rule_facts() {
     );
 }
 
-// Proves: TC-063-002
+// Proves: TC-039-032
 // Timing: timer
 #[test]
 fn tc_063_002_the_period_comes_from_the_rule() {
@@ -244,7 +244,7 @@ fn tc_063_002_the_period_comes_from_the_rule() {
     );
 }
 
-// Proves: TC-063-003
+// Proves: TC-039-032
 // Timing: timer
 #[test]
 fn tc_063_003_the_list_names_each_profile_with_its_period() {
@@ -530,12 +530,12 @@ fn tc_097_008_a_contest_strategy_with_callers_off_ranks_no_caller() {
     assert_eq!(vk.why, "calls my call \u{b7} not answered");
 }
 
-// CL-107-01 for a contest strategy (WW Digi built-in, Calling stations are answered off): the
+// CL-097-03 for a contest strategy (WW Digi built-in, Calling stations are answered off): the
 // verdicts without a rank follow by ContestValueOrder's criteria without its groups. The rest of
 // the TC-063-006 table: VK2ABC calls me (QF a new multiplier), K1OLD a dupe caller at +9,
 // W1DUP a dupe at +3, W1AW greyed at +2, K1ZZZ not a CQ at +1; only VK2ABC has a value, the
 // others no multiplier and no points, so the SNR orders them.
-// Proves: TC-107-001
+// Proves: TC-097-008
 #[test]
 fn tc_107_001_a_contest_rest_follows_contest_value_order() {
     let s = ww();
@@ -724,7 +724,7 @@ fn tc_063_006_a_field_day_exchange_to_my_call_is_a_caller() {
     assert_eq!((of(2).rank, of(2).why.as_str()), (None, "not a CQ"));
 }
 
-// Proves: TC-063-007
+// Proves: TC-039-032
 #[test]
 fn tc_063_007_a_selection_is_parsed_exactly() {
     // {profile, start, end}; operation, repetitions and quiet_minutes are refused by
@@ -769,12 +769,12 @@ fn tc_063_007_a_selection_is_parsed_exactly() {
 // The confirmation goes with Auto on (POST /strategy/auto,
 // strategy_tests.rs); a selection asks nothing, and colouring and automation_confirmed are
 // refused on PUT with their field.
-// Proves: TC-063-007
+// Proves: TC-039-032
 // Timing: timer
 #[test]
 fn tc_063_009_a_selection_asks_nothing_and_refuses_colouring_and_the_confirmation() {
     // A selection is {profile, start, end}; operation, repetitions and quiet_minutes
-    // are refused by their own path (TC-097-015).
+    // are refused by their own path (TC-039-045).
     let form = |id: &str, extra: Option<(&str, Value)>| {
         let mut v = json!({"profile":id,"start":"2026-08-29T12:00Z","end":"2026-08-30T12:00Z"});
         if let Some((k, x)) = extra {

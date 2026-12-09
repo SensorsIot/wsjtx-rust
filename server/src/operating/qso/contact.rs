@@ -709,7 +709,7 @@ impl Default for Settings {
             tx1_skip: false,
             rx_hz: qso_config::RX_HZ,
             tx_hz: qso_config::TX_HZ,
-            // CL-039-08: on by default; a selection never moves Tx.
+            // CL-010-11: on by default; a selection never moves Tx.
             hold_tx: true,
             // WSJT-X m_txFirst default false: transmit in the second (odd) period.
             parity: Parity::Odd,
@@ -888,7 +888,7 @@ pub enum LogKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogAnswer {
     Accepted,
-    /// CL-085-01: the same station again; nothing is written.
+    /// CL-010-04: the same station again; nothing is written.
     Refused,
 }
 /// Station facts the engine reads at each command and step.
@@ -966,7 +966,7 @@ pub enum Command {
         row: Row,
         safety_revision: Option<u64>,
     },
-    /// CL-111-02 CQ: the only start that calls CQ (CL-111-05).
+    /// CL-111-02 CQ: the only start that calls CQ (CL-111-02).
     CallCq(Option<u64>),
     /// CL-111-02 Call: EnterDxStation and the start.
     CallDx {
@@ -977,7 +977,7 @@ pub enum Command {
     },
     /// CL-111-02 Send next: chooses the slot of the current QSO and starts.
     SendNext(Slot, Option<u64>),
-    /// CL-111-08 Reset: a new repetition count; after a repetition-limit stop it starts.
+    /// CL-039-06 Reset: a new repetition count; after a repetition-limit stop it starts.
     ResetRepetitions(Option<u64>),
     /// CL-111-06: Tune on carries the safety revision shown to its sender.
     Tune(bool, Option<u64>),
@@ -1117,7 +1117,7 @@ fn refusal_code(r: TransmitRefusal) -> &'static str {
         _ => "state_conflict",
     }
 }
-/// CL-111-07: the refusal of a start that cannot transmit and prepares nothing.
+/// CL-111-02: the refusal of a start that cannot transmit and prepares nothing.
 fn obstacle_code(r: TransmitRefusal) -> &'static str {
     match r {
         TransmitRefusal::ClockNotSynchronized => "clock_not_synchronized",
@@ -1317,7 +1317,7 @@ impl Engine {
         }
         Ok(())
     }
-    /// CL-111-07: why transmission is not possible now (None: it is). The arm
+    /// CL-111-02: why transmission is not possible now (None: it is). The arm
     /// conditions are the transmit owner's one query (`Core::arm_refusal`).
     fn obstacle<H: Hardware>(core: Option<&Core<H>>, ctx: &Ctx) -> Option<TransmitRefusal> {
         let Some(core) = core else {
@@ -1342,7 +1342,7 @@ impl Engine {
     }
     /// The accepted start switches the transmit state on (cause operator or auto). While
     /// transmission is not possible the state and its cause stay and the transmit view's
-    /// refusal names the reason (CL-111-07). An operator start that finds the state off
+    /// refusal names the reason (CL-111-02). An operator start that finds the state off
     /// opens a new repetition count. `hound_limit`: the start restarts the Hound's 300 s
     /// (CL-111-10: every start but Reset).
     fn switch_on<H: Hardware>(
@@ -2243,7 +2243,7 @@ impl Engine {
                 self.switch_on(core.as_deref_mut(), ctx, safety_revision, true);
             }
             Command::ResetRepetitions(safety_revision) => {
-                // CL-111-08: only the operator in the browser may reset the count.
+                // CL-039-06: only the operator in the browser may reset the count.
                 if ctx.automatic {
                     return Err("operator_required");
                 }
@@ -2259,7 +2259,7 @@ impl Engine {
                 if !on && !limit {
                     return Err("state_conflict");
                 }
-                // CL-111-07: while transmission is not possible Reset is refused with the
+                // CL-111-02: while transmission is not possible Reset is refused with the
                 // reason and changes nothing, also while the state is on.
                 if let Some(refusal) = Self::obstacle(core.as_deref(), ctx) {
                     return Err(obstacle_code(refusal));

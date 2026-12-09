@@ -200,8 +200,8 @@ fn tick(f: &Fixture, now: Instant) {
     super::tick(&f.state.recording, Some(setup::Agc::Slow), now);
 }
 
-// TC-044-008 (h)
-// Proves: TC-044-008
+// TC-044-012 (h)
+// Proves: TC-044-012
 #[test]
 fn agc_frames_and_replies_follow_the_ic7300_command_table() {
     assert_eq!(setup::read_agc_frame(0x94), READ_AGC);
@@ -235,8 +235,8 @@ fn agc_frames_and_replies_follow_the_ic7300_command_table() {
     assert!(serde_json::from_value::<setup::Agc>(json!("LOW")).is_err());
 }
 
-// TC-044-008 (a)-(g)
-// Proves: TC-044-008
+// TC-044-012 (a)-(g)
+// Proves: TC-044-012
 #[test]
 fn ensure_agc_reads_first_and_writes_only_a_differing_value_with_readback() {
     // (a) already SLOW: the read is the only frame.

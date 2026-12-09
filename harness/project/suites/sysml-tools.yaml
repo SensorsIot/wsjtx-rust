@@ -1,5 +1,4 @@
 - suite: sysml-tools
-  cost: 2
   run: "python -m unittest discover -s tools/sysml/tests -p \"test_[!adre]*.py\" -q"
   filter: >-
     python harness/project/tools/filter_run.py sysml-tools {filter}

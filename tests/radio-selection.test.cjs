@@ -78,7 +78,7 @@ test('H1 all 49 ordered header cases use the real authenticated TLS router',{tim
   }
 });
 
-// Proves: TC-003-001, TC-003-003, TC-021-005
+// Proves: TC-003-001, TC-003-003, TC-007-005
 test('H1 authentication errors mutations static and HEAD bypass negotiation',{timeout:30000},async t=>{
   const {id,request}=await station(t),forbidden={'Accept-Encoding':'identity;q=0,gzip;q=0'};
   for(const [route,method,body,headers,status]of [
@@ -134,7 +134,7 @@ test('unseen mutation fencing rejects delayed POST without creating operation',{
 
 // These responses come from the actual
 // authenticated router; no serial device or positive response is intercepted.
-// Proves: TC-009-005, TC-021-005
+// Proves: TC-009-005, TC-007-005
 test('strict TLS unions, early identity barriers and manual preferred defaults',{timeout:30000},async t=>{
   const {id,request}=await station(t);let s=(await request('/receive/selection')).body;
   const normal={v:1,profile_id:id,boot_id:s.boot_id,command_id:randomUUID(),action:'band',profile_revision:0,generation:s.generation,operating_revision:s.operating_revision,band:'40m'};
@@ -166,7 +166,7 @@ test('strict TLS unions, early identity barriers and manual preferred defaults',
   assert.equal((await request('/radio/operation','POST',control)).body.error.code,'radio_unavailable');
   for(const parameters of [{unexpected:true},{mode:'USB',filter:1,unexpected:true}])assert.equal((await request('/radio/operation','POST',{...control,parameters})).status,400);
   const duplicate=JSON.stringify({...control,operation:'set_frequency',parameters:{frequency_hz:7074000}}).replace('"frequency_hz":7074000','"frequency_hz":7074000,"frequency_hz":14074000');assert.equal((await request('/radio/operation','POST',duplicate)).status,400,'nested duplicate parameters must not disappear');
-  // CL-022-03/04: deprecated manual lifecycle routes validate, then refuse with zero CAT I/O.
+  // CL-008-04/04: deprecated manual lifecycle routes validate, then refuse with zero CAT I/O.
   for(const verified of [false,true]){const manual=await request('/radio/connect','POST',{v:1,profile_id:id,boot_id:s.boot_id,profile_revision:0,receive_only_verified:verified});assert.equal(manual.status,409);assert.equal(manual.body.error.code,'automatic_lifecycle');}
   const manualClose=await request('/radio/disconnect','POST',{v:1,profile_id:id,boot_id:s.boot_id,connection_generation:0});assert.equal(manualClose.status,409);assert.equal(manualClose.body.error.code,'automatic_lifecycle');
 });
@@ -284,7 +284,7 @@ test('a status on the same socket reads no receive snapshot unless the state is 
 // Actual TLS server/browser. COM250 is an
 // absent exact endpoint (read-only name resolution fails; no UART is opened), so the
 // station reports a truthful retry reason and never a fresh frequency.
-// Proves: TC-022-009, TC-227-001
+// Proves: TC-009-003, TC-039-021
 test('browser confirms receive-only setup once, has no Connect CAT buttons and shows retry reason',{timeout:60000},async t=>{
   const {origin,token,request}=await station(t,{mode:'cat',endpoint:'COM250',ptt:'disabled'}),{chromium}=require('playwright');
   const browser=await chromium.launch();t.after(()=>browser.close());

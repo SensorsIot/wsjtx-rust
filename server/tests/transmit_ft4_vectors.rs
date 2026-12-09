@@ -40,7 +40,7 @@ fn wav(name: &str) -> Vec<f64> {
         .collect()
 }
 
-// Proves: TC-005-002
+// Proves: TC-005-001
 #[test]
 fn tc_005_002_ft4sim_bits_codeword_and_tones_match_exactly() {
     let (mut encoded, mut refused) = (0, 0);
@@ -89,7 +89,7 @@ fn tc_005_002_ft4sim_bits_codeword_and_tones_match_exactly() {
 // FT4 refuses with the reasons of FT8: a short telemetry word and a contest message with a
 // call that is not standard (notExact), WSPR and DXpedition (unsupportedFamily), and free
 // text that is too long or outside its alphabet.
-// Proves: TC-005-002
+// Proves: TC-005-001
 #[test]
 fn tc_005_002_message_refusals_are_those_of_ft8() {
     for (message, refusal) in [
@@ -139,7 +139,7 @@ fn deviation(ours: &[f32], reference: &[f64]) -> f64 {
         .fold(0., f64::max)
 }
 
-// Proves: TC-005-002
+// Proves: TC-005-001
 // Timing: signal
 #[test]
 fn tc_005_002_waveform_matches_zero_noise_ft4sim_within_tolerance() {
@@ -187,7 +187,7 @@ fn tc_005_002_waveform_matches_zero_noise_ft4sim_within_tolerance() {
     }
 }
 
-// Proves: TC-005-002
+// Proves: TC-005-001
 // Timing: signal
 #[test]
 fn tc_005_002_48k_waveform_and_ramps() {
@@ -220,7 +220,7 @@ fn tc_005_002_48k_waveform_and_ramps() {
     }
 }
 
-// Proves: TC-005-002
+// Proves: TC-005-001
 #[test]
 fn tc_005_002_waveform_refusals() {
     let tones = encode_ft4("CQ K1ABC FN42").unwrap().tones;
@@ -241,7 +241,7 @@ fn tc_005_002_waveform_refusals() {
     );
 }
 
-// Proves: TC-005-002
+// Proves: TC-005-001
 // Timing: signal
 #[test]
 fn tc_005_002_receive_decoder_recovers_generated_waveforms() {
@@ -277,7 +277,7 @@ fn tc_005_002_receive_decoder_recovers_generated_waveforms() {
     }
 }
 
-// Proves: TC-006-002
+// Proves: TC-006-001
 // Timing: signal
 #[test]
 fn tc_006_002_ft4_period_selection_and_parity() {
@@ -301,7 +301,7 @@ fn tc_006_002_ft4_period_selection_and_parity() {
     assert_eq!(next_period(Mode::Ft8, t0 + 7_500, Parity::Odd), t0 + 15_000);
 }
 
-// Proves: TC-006-002
+// Proves: TC-006-001
 // Timing: signal
 #[test]
 fn tc_006_002_ft4_start_plan_late_start_and_refusals() {
@@ -357,7 +357,7 @@ fn tc_006_002_ft4_start_plan_late_start_and_refusals() {
 
 /// FT4 carries the EU VHF type 5 payload: every EU VHF message of the FT8 vectors that ft4sim
 /// encodes unaltered packs to its bits, codeword and tones.
-// Proves: TC-005-002
+// Proves: TC-005-001
 #[test]
 fn tc_099_001_ft4_eu_vhf_matches_ft4sim() {
     for message in [
@@ -397,7 +397,7 @@ fn tc_099_001_ft4_eu_vhf_matches_ft4sim() {
 }
 
 /// FT4 carries the same Field Day and RTTY Roundup payloads, TU; included.
-// Proves: TC-005-002
+// Proves: TC-005-001
 #[test]
 fn tc_024_007_ft4_field_day_and_rtty_roundup_match_ft4sim() {
     let mut exact = 0;

@@ -1,1 +1,5 @@
-# The ratchet product-knows-no-test: the product files that `python tools/sysml.py test-hooks` lists (TR-24).
+# The TestSuite product-knows-no-test: the product files that `python tools/sysml.py test-hooks` lists (TR-24).
+# WSTX_BIND: the SysmlModel does not name it yet.
+# WSTX_ORIGIN: the SysmlModel does not name it yet.
+# WSTX_TOKEN: the SysmlModel does not name it yet.
+server/src/main.rs  # environment: env::var_os and env::var of WSTX_BIND, WSTX_ORIGIN, WSTX_TOKEN

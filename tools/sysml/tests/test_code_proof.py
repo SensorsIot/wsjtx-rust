@@ -273,62 +273,58 @@ class InventoryTests(unittest.TestCase):
 
 # ---- The trace listing ----
 
-AUTHORITY = "\n".join([
-    "// Canonical authority: SysML",
+REQUIREMENTS = "\n".join([
     "package WstxRequirements {",
-    "    requirement 'FR-001' {",
+    "    requirement <'FR-001'> 'Time kept' {",
     "        doc /* The station keeps time. */",
+    "        @BuildStatus { build = ImplementationStatus::target; }",
+    "        require WstxStationClock::'CL-001-01';",
+    "        require WstxLogbook::'CL-001-02';",
     "    }",
-    "    requirement 'FR-002' {",
+    "    requirement <'FR-002'> 'Time shown' {",
     "        doc /* The station shows time. */",
+    "        @BuildStatus { build = ImplementationStatus::target; }",
+    "        require WstxStationClock::'CL-002-01';",
+    "        assume WstxStationClock::'CL-001-01';",
     "    }",
     "}",
 ]) + "\n"
 STATION_CLOCK = "\n".join([
     "package WstxStationClock {",                                                                  # 1
-    "    requirement 'CL-001-01' {",                                                               # 2
+    "    requirement <'CL-001-01'> 'Station time held' {",                                         # 2
     "        doc /* The clock MUST hold station time. */",                                         # 3
-    "        @Status { build = ImplementationState::implemented; }",                               # 4
+    "        @BuildStatus { build = ImplementationStatus::implemented; }",                         # 4
     '        @ImplementedIn { module = "server/src/clock/time.rs; server/src/clock/tick.rs"; }',   # 5
     "    }",                                                                                       # 6
-    "    requirement 'CL-002-01' {",                                                               # 7
+    "    requirement <'CL-002-01'> 'Station time shown' {",                                        # 7
     "        doc /* The clock MUST show station time. */",                                         # 8
-    "        @Status { build = ImplementationState::target; }",                                    # 9
+    "        @BuildStatus { build = ImplementationStatus::target; }",                              # 9
     "    }",                                                                                       # 10
-    "    verification 'TC-001-001' {",
-    "        doc /* The clock ticks. */",
+    "    verification <'TC-001-001'> 'The clock ticks' {",
     "        objective { verify 'CL-001-01'; }",
-    "        @Automation { run = AutomationState::implemented; }",
-    '        @TestedBy { test = "server/tests/clock.rs::ticks"; }',
+    "        @CaseLevel { level = 2; }",
     "    }",
-    "    #derivation connection { end #original ::> 'FR-001'; end #derive ::> 'CL-001-01'; }",
-    "    #derivation connection { end #original ::> 'FR-002'; end #derive ::> 'CL-002-01'; }",
     "}",
 ]) + "\n"
 LOGBOOK = "\n".join([
     "package WstxLogbook {",
-    "    requirement 'CL-001-02' {",
+    "    requirement <'CL-001-02'> 'Contacts held' {",
     "        subject log : Log;",
     "        doc /* The log MUST hold the contacts. */",
-    "        @Status { build = ImplementationState::target; }",
+    "        @BuildStatus { build = ImplementationStatus::target; }",
     "    }",
-    "    verification 'TC-001-002' {",
-    "        doc /* The log holds a contact. */",
+    "    verification <'TC-001-002'> 'A contact held' {",
     "        objective { verify 'CL-001-02'; }",
-    "        @Automation { run = AutomationState::implemented; }",
-    '        @TestedBy { test = "tests/clock.test.cjs::first; tests/clock.test.cjs::second TC-001-002"; }',
+    "        @CaseLevel { level = 3; }",
     "    }",
-    "    verification 'TC-002-001' {",
-    "        doc /* The operator reads the time. */",
+    "    verification <'TC-002-001'> 'The time read' {",
     "        objective { verify 'CL-002-01'; }",
-    '        @Automation { run = AutomationState::planned; method = "manual"; }',
+    "        @CaseLevel { level = 4; }",
     "    }",
-    "    #derivation connection { end #original ::> 'FR-001'; end #derive ::> 'CL-001-02'; }",
     "}",
 ]) + "\n"
 CLOCK_PART = ("package WstxClockPart {\n    part def Clock {\n        @ImplementedIn { module = \"server/src/clock/mod.rs; "
-              "server/src/clock/time.rs; server/src/clock/tick.rs\"; }\n"
-              "        @DetailTests { tests = \"tests/clock.test.cjs\"; covers = \"the third tick\"; }\n    }\n}\n")
+              "server/src/clock/time.rs; server/src/clock/tick.rs\"; }\n    }\n}\n")
 LOG_PART = "package WstxLogPart {\n    part def Log {\n        @ImplementedIn { module = \"server/src/log/mod.rs\"; }\n    }\n}\n"
 NODE_CLOCK = "\n".join([
     "const test = require('node:test');",
@@ -340,59 +336,58 @@ NODE_CLOCK = "\n".join([
     "",
     "test('third', () => {});",
 ]) + "\n"
+REQUIREMENTS_KEY = "docs/sysml/needs/Requirements.sysml"
 TRACED = {
-    "docs/sysml/Requirements.sysml": AUTHORITY,
-    "docs/sysml/Shack.sysml": "package WstxShack {\n}\n",
-    "docs/sysml/Context.sysml": "package WstxContext {\n}\n",
-    "docs/sysml/backend/clock/Clock.sysml": CLOCK_PART,
-    "docs/sysml/backend/clock/StationClock.sysml": STATION_CLOCK,
-    "docs/sysml/backend/log/Log.sysml": LOG_PART,
-    "docs/sysml/backend/log/Logbook.sysml": LOGBOOK,
+    REQUIREMENTS_KEY: REQUIREMENTS,
+    "docs/sysml/clock/Clock.sysml": CLOCK_PART,
+    "docs/sysml/clock/StationClock.sysml": STATION_CLOCK,
+    "docs/sysml/log/Log.sysml": LOG_PART,
+    "docs/sysml/log/Logbook.sysml": LOGBOOK,
     "server/src/clock/mod.rs": "pub mod tick;\npub mod time;\n",
     "server/src/clock/time.rs": "pub fn now() -> u64 {\n    0\n}\n",
     "server/src/clock/tick.rs": "pub fn tick() {}\n",
     "server/src/log/mod.rs": "pub fn log() {}\n",
-    "server/tests/clock.rs": "// Proves: TC-001-001\n#[test]\nfn ticks() {}\n",
+    "server/tests/clock.rs": "// Proves: TC-001-001-P\n#[test]\nfn ticks() {}\n",
     "tests/clock.test.cjs": NODE_CLOCK,
 }
 LISTING = [
-    "FR-001 partial clauses CL-001-01,CL-001-02",
-    "FR-002 target clauses CL-002-01",
-    "CL-001-01 implemented from FR-001 cases TC-001-001 link own tick.rs,time.rs",
-    "CL-001-02 target from FR-001 cases TC-001-002 link part Log",
-    "CL-002-01 target from FR-002 cases TC-002-001 link none",
-    "TC-001-001 implemented automated verifies CL-001-01 tests rust ticks",
-    "TC-001-002 implemented automated verifies CL-001-02 tests node first; node second TC-001-002",
-    "TC-002-001 planned manual verifies CL-002-01 tests -",
+    "FR-001 target requires CL-001-01,CL-001-02 assumes - cases - link none",
+    "FR-002 target requires CL-002-01 assumes CL-001-01 cases - link none",
+    "CL-001-01 implemented requires - assumes - cases TC-001-001 link own tick.rs,time.rs",
+    "CL-001-02 target requires - assumes - cases TC-001-002 link part Log",
+    "CL-002-01 target requires - assumes - cases TC-002-001 link none",
+    "TC-001-001 level 2 verifies CL-001-01 tests rust ticks",
+    "TC-001-002 level 3 verifies CL-001-02 tests node first; node second TC-001-002",
+    "TC-002-001 level 4 verifies CL-002-01 tests -",
 ]
-CLOCK_KEY, LOG_KEY = "docs/sysml/backend/clock/StationClock.sysml", "docs/sysml/backend/log/Logbook.sysml"
+CLOCK_KEY, LOG_KEY = "docs/sysml/clock/StationClock.sysml", "docs/sysml/log/Logbook.sysml"
 # Each change of a trace, against TRACED, with the base line it removes.
 CHANGES = {
-    "a clause's state": (edit(TRACED, CLOCK_KEY, "ImplementationState::implemented", "ImplementationState::partial"),
-                         "CL-001-01 implemented from FR-001 cases TC-001-001 link own tick.rs,time.rs"),
+    "a clause's state": (edit(TRACED, CLOCK_KEY, "ImplementationStatus::implemented", "ImplementationStatus::partial"),
+                         "CL-001-01 implemented requires - assumes - cases TC-001-001 link own tick.rs,time.rs"),
     "a case verifying another clause": (edit(TRACED, LOG_KEY, "verify 'CL-001-02'", "verify 'CL-001-01'"),
-                                        "TC-001-002 implemented automated verifies CL-001-02 tests node first; node second TC-001-002"),
-    "a bound test renamed": (edit(edit(TRACED, "server/tests/clock.rs", "fn ticks()", "fn ticks_on()"),
-                                  CLOCK_KEY, "clock.rs::ticks", "clock.rs::ticks_on"),
-                             "TC-001-001 implemented automated verifies CL-001-01 tests rust ticks"),
-    "a Proves tag removed": (edit(edit(TRACED, "tests/clock.test.cjs", "// Proves: TC-001-002\n", ""),
-                                  LOG_KEY, "tests/clock.test.cjs::first; ", ""),
-                             "TC-001-002 implemented automated verifies CL-001-02 tests node first; node second TC-001-002"),
+                                        "TC-001-002 level 3 verifies CL-001-02 tests node first; node second TC-001-002"),
+    "a proving test renamed": (edit(TRACED, "server/tests/clock.rs", "fn ticks()", "fn ticks_on()"),
+                               "TC-001-001 level 2 verifies CL-001-01 tests rust ticks"),
+    "a Proves tag removed": (edit(TRACED, "tests/clock.test.cjs", "// Proves: TC-001-002\n", ""),
+                             "TC-001-002 level 3 verifies CL-001-02 tests node first; node second TC-001-002"),
     "an own link to another file name": (edit(TRACED, CLOCK_KEY, "server/src/clock/time.rs;", "server/src/clock/mod.rs;"),
-                                         "CL-001-01 implemented from FR-001 cases TC-001-001 link own tick.rs,time.rs"),
-    "a part definition's link removed": ({key: (text if key != "docs/sysml/backend/log/Log.sysml" else
+                                         "CL-001-01 implemented requires - assumes - cases TC-001-001 link own tick.rs,time.rs"),
+    "a part definition's link removed": ({key: (text if key != "docs/sysml/log/Log.sysml" else
                                                 "package WstxLogPart {\n    part def Log;\n}\n")
                                           for key, text in TRACED.items() if key != "server/src/log/mod.rs"},
-                                         "CL-001-02 target from FR-001 cases TC-001-002 link part Log"),
-    "an FR losing a clause": (edit(TRACED, LOG_KEY, "#original ::> 'FR-001'", "#original ::> 'FR-002'"),
-                              "FR-001 partial clauses CL-001-01,CL-001-02"),
-    "automated to manual": (edit(TRACED, CLOCK_KEY, "run = AutomationState::implemented; }",
-                                 'run = AutomationState::implemented; method = "manual"; }'),
-                            "TC-001-001 implemented automated verifies CL-001-01 tests rust ticks"),
+                                         "CL-001-02 target requires - assumes - cases TC-001-002 link part Log"),
+    "an FR losing a requirement": (edit(TRACED, REQUIREMENTS_KEY, "        require WstxLogbook::'CL-001-02';\n", ""),
+                                   "FR-001 target requires CL-001-01,CL-001-02 assumes - cases - link none"),
+    "a require turned assume": (edit(TRACED, REQUIREMENTS_KEY, "require WstxStationClock::'CL-002-01'",
+                                     "assume WstxStationClock::'CL-002-01'"),
+                                "FR-002 target requires CL-002-01 assumes CL-001-01 cases - link none"),
+    "a case level": (edit(TRACED, CLOCK_KEY, "level = 2;", "level = 1;"),
+                     "TC-001-001 level 2 verifies CL-001-01 tests rust ticks"),
 }
-TR13 = (edit(TRACED, CLOCK_KEY, "ImplementationState::target", "ImplementationState::implemented"),
-        "CL-002-01 is delivered and has no code link: backend/clock/StationClock.sysml:7")
-TR14 = ({**TRACED, "server/tests/clock.rs": "// Proves: TC-001-001\n#[test]\nfn ticks() {}\n\n"
+TR13 = (edit(TRACED, CLOCK_KEY, "ImplementationStatus::target", "ImplementationStatus::implemented"),
+        "CL-002-01 is delivered and has no code link: clock/StationClock.sysml:7")
+TR14 = ({**TRACED, "server/tests/clock.rs": "// Proves: TC-001-001-P\n#[test]\nfn ticks() {}\n\n"
                                              "// Proves: TC-009-009\n#[test]\nfn other() {}\n"},
         "Proves tag names an undeclared case: TC-009-009: server/tests/clock.rs:5")
 
@@ -418,30 +413,26 @@ class TraceListingTests(unittest.TestCase):
         return lines
 
     def test_tv183_trace_listing(self):
-        """TV-183 (TR-23): two FRs, three clauses (own link, link through a part definition, none)
-        and three cases (a Rust test bound by name with its tag, two Node tests bound by name and
-        named by tag and by title, manual) print exactly their eight lines; a detail test beside
-        them prints none."""
+        """TV-183 (TR-23): two FRs (one requiring, one requiring and assuming), three clauses (own
+        link, link through a part definition, none) and three cases (a Rust test with a kinded
+        tag, two Node tests named by tag and by title, none) print exactly their eight lines; a
+        test that names no case prints none."""
         self.assertEqual(self.traces(self.base), LISTING)
 
     def test_tv184_move_keeps_the_listing(self):
-        """TV-184 (TR-23): a linked module, a file of bound tests and a bound test moved, the
-        model's paths updated: the listing is the same."""
+        """TV-184 (TR-23): a linked module moved with the model's paths updated, a file of proving
+        tests and a proving test moved: the listing is the same."""
         files = moved(TRACED, "server/src/clock/time.rs", "server/src/clock/inner/time.rs")
-        files = edit(files, "docs/sysml/backend/clock/Clock.sysml", "server/src/clock/time.rs", "server/src/clock/inner/time.rs")
+        files = edit(files, "docs/sysml/clock/Clock.sysml", "server/src/clock/time.rs", "server/src/clock/inner/time.rs")
         files = edit(files, CLOCK_KEY, "server/src/clock/time.rs", "server/src/clock/inner/time.rs")
         files = moved(files, "tests/clock.test.cjs", "tests/clock/clock.test.cjs")
-        files = edit(files, LOG_KEY, '"tests/clock.test.cjs::first; tests/clock.test.cjs::second TC-001-002"',
-                     '"tests/clock/clock.test.cjs::first; tests/clock/clock.test.cjs::second TC-001-002"')
-        files = edit(files, "docs/sysml/backend/clock/Clock.sysml", '"tests/clock.test.cjs"', '"tests/clock/clock.test.cjs"')
         files = moved(files, "server/tests/clock.rs", "server/tests/ticks.rs")
-        files = edit(files, CLOCK_KEY, "server/tests/clock.rs::ticks", "server/tests/ticks.rs::ticks")
         self.assertEqual(self.traces(self.repository.commit(files, "move")), LISTING)
 
     def test_tv185_each_change_differs(self):
-        """TV-185 (TR-23): each change of a trace (state, verified clause, test name, a `Proves:` tag
-        with its name binding, own link file, part link, FR clauses, automated or manual), its own
-        commit, leaves a base line out."""
+        """TV-185 (TR-23): each change of a trace (state, verified clause, test name, a `Proves:` tag,
+        own link file, part link, a requirement an FR requires, require or assume, case level),
+        its own commit, leaves a base line out."""
         for name, (files, line) in CHANGES.items():
             with self.subTest(name):
                 listing = self.traces(self.repository.commit(files, name))
@@ -484,10 +475,10 @@ class TraceListingTests(unittest.TestCase):
         self.assertEqual(before[2][:2], (0, LISTING))
         self.assertEqual((before[1], before[3]), (status, status))
         changed = edit(edit(TRACED, "tests/clock.test.cjs", "test('third', () => {});\n", "test('fourth', () => {});\n"),
-                       CLOCK_KEY, "ImplementationState::target", "ImplementationState::partial")
+                       CLOCK_KEY, "ImplementationStatus::target", "ImplementationStatus::partial")
         self.repository.write({**changed, "server/tests/clock.rs": "#[test]\nfn ticks() {}\n#[test]\nfn added() {}\n",
                                "tests/extra.test.cjs": "test('untracked', () => {});\n",
-                               "docs/sysml/backend/clock/Extra.sysml": "package WstxExtra {\n}\n"})
+                               "docs/sysml/clock/Extra.sysml": "package WstxExtra {\n}\n"})
         status = self.repository.git("status", "--porcelain")
         after = outputs()
         self.assertEqual([after[0], after[2]], [before[0], before[2]])

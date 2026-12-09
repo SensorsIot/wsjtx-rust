@@ -25,25 +25,26 @@ NOTES = '''package WstxModelNotes {
     metadata def LeftOpen { attribute what : String; }
     metadata def FollowsSource { attribute reference : String; }
     metadata def Debugging { }
-    metadata def CodeDiffers { attribute what : String; }
+    metadata def CoderChoice { attribute what : String; }
     metadata def DiffersFromSource { attribute what : String; }
 }
 '''
 BINDINGS_KEY = "shared/ModelBindings.sysml"
 BINDINGS = '''package WstxModelBindings {
     private import ScalarValues::*;
-    enum def ImplementationState { enum target; enum partial; enum implemented; }
-    metadata def Status { attribute build : ImplementationState; }
+    enum def ImplementationStatus { enum target; enum partial; enum implemented; }
+    metadata def BuildStatus { attribute build : ImplementationStatus; }
     metadata def ImplementedIn { attribute module : String; }
 }
 '''
 # One fixture line per list entry: the line number of a marker is its index plus one. The
-# model lacks the required packages, so the catalog refuses it.
+# clause names no subject and the case of its FR is missing, so the catalog refuses it.
+REQUIREMENTS_KEY = "needs/Requirements.sysml"
 ENTRY = "\n".join([
-    "// Canonical authority: SysML",                                                        # 1
-    "package WstxRequirements {",                                                           # 2
-    "    requirement 'CL-003-01' {",                                                        # 3
-    "        @Status { build = ImplementationState::target; }",                             # 4
+    "package WstxRequirements {",                                                           # 1
+    "    private import WstxModelBindings::*;",                                             # 2
+    "    requirement <'CL-003-01'> 'Level' {",                                              # 3
+    "        @BuildStatus { build = ImplementationStatus::target; }",                       # 4
     '        @NotStated { what = "how the level " +',                                       # 5
     '            "is obtained; by whom"; }',                                                # 6
     "    }",                                                                                # 7
@@ -65,7 +66,7 @@ ZETA = "\n".join([
     "    }",                                                                                # 4
     "}",                                                                                    # 5
 ]) + "\n"
-PART_KEY = "backend/qso/Part.sysml"
+PART_KEY = "qso/Part.sysml"
 PART = "\n".join([
     "package WstxQsoPart {",                                                                # 1
     "    action def Run {",                                                                 # 2
@@ -80,46 +81,46 @@ PART = "\n".join([
     '    @Local { what = "not a kind of WstxModelNotes"; }',                                # 11
     "    part def Store {",                                                                 # 12
     '        @ImplementedIn { module = "server/src/qso/store.rs"; }',                       # 13
-    '        @CodeDiffers { what = "the store " + "keeps one file"; }',                     # 14
+    '        @CoderChoice { what = "the store " + "keeps one file"; }',                     # 14
     "        @Debugging;",                                                                  # 15
     "    }",                                                                                # 16
     "}",                                                                                    # 17
 ]) + "\n"
 # Keys in plain order: an upper-case letter sorts before a lower-case one.
-ALL = '''Requirements.sysml:5: NotStated: how the level is obtained; by whom
-Requirements.sysml:11: LeftOpen:
-Requirements.sysml:14: Conflict about Tank, WstxRequirements::Other: 95 here, "about 90" there
-Zeta.sysml:3: DiffersFromSource: never on
+ALL = '''Zeta.sysml:3: DiffersFromSource: never on
 Zeta.sysml:3: FollowsSource: WSJT-X 3.3.0
-backend/qso/Part.sysml:3: NotStated: the first
-backend/qso/Part.sysml:5: Conflict about Run, WstxRequirements::Tank: one says a; the other says b
-backend/qso/Part.sysml:14: CodeDiffers: the store keeps one file
-backend/qso/Part.sysml:15: Debugging:
-9 markers: 1 CodeDiffers, 2 Conflict, 1 Debugging, 1 DiffersFromSource, 1 FollowsSource, 1 LeftOpen, 2 NotStated
+needs/Requirements.sysml:5: NotStated: how the level is obtained; by whom
+needs/Requirements.sysml:11: LeftOpen:
+needs/Requirements.sysml:14: Conflict about Tank, WstxRequirements::Other: 95 here, "about 90" there
+qso/Part.sysml:3: NotStated: the first
+qso/Part.sysml:5: Conflict about Run, WstxRequirements::Tank: one says a; the other says b
+qso/Part.sysml:14: CoderChoice: the store keeps one file
+qso/Part.sysml:15: Debugging:
+9 markers: 1 CoderChoice, 2 Conflict, 1 Debugging, 1 DiffersFromSource, 1 FollowsSource, 1 LeftOpen, 2 NotStated
 '''
-NOT_STATED = '''Requirements.sysml:5: NotStated: how the level is obtained; by whom
-backend/qso/Part.sysml:3: NotStated: the first
+NOT_STATED = '''needs/Requirements.sysml:5: NotStated: how the level is obtained; by whom
+qso/Part.sysml:3: NotStated: the first
 2 markers: 2 NotStated
 '''
-TWO_KINDS = '''Requirements.sysml:5: NotStated: how the level is obtained; by whom
-Requirements.sysml:11: LeftOpen:
-backend/qso/Part.sysml:3: NotStated: the first
+TWO_KINDS = '''needs/Requirements.sysml:5: NotStated: how the level is obtained; by whom
+needs/Requirements.sysml:11: LeftOpen:
+qso/Part.sysml:3: NotStated: the first
 3 markers: 1 LeftOpen, 2 NotStated
 '''
 WITH_A_NEW_KIND = '''Extra.sysml:2: Deferred: the antenna; the mast stands
-Requirements.sysml:5: NotStated: how the level is obtained; by whom
-Requirements.sysml:11: LeftOpen:
-Requirements.sysml:14: Conflict about Tank, WstxRequirements::Other: 95 here, "about 90" there
 Zeta.sysml:3: DiffersFromSource: never on
 Zeta.sysml:3: FollowsSource: WSJT-X 3.3.0
-backend/qso/Part.sysml:3: NotStated: the first
-backend/qso/Part.sysml:5: Conflict about Run, WstxRequirements::Tank: one says a; the other says b
-backend/qso/Part.sysml:14: CodeDiffers: the store keeps one file
-backend/qso/Part.sysml:15: Debugging:
-10 markers: 1 CodeDiffers, 2 Conflict, 1 Debugging, 1 Deferred, 1 DiffersFromSource, 1 FollowsSource, 1 LeftOpen, 2 NotStated
+needs/Requirements.sysml:5: NotStated: how the level is obtained; by whom
+needs/Requirements.sysml:11: LeftOpen:
+needs/Requirements.sysml:14: Conflict about Tank, WstxRequirements::Other: 95 here, "about 90" there
+qso/Part.sysml:3: NotStated: the first
+qso/Part.sysml:5: Conflict about Run, WstxRequirements::Tank: one says a; the other says b
+qso/Part.sysml:14: CoderChoice: the store keeps one file
+qso/Part.sysml:15: Debugging:
+10 markers: 1 CoderChoice, 2 Conflict, 1 Debugging, 1 Deferred, 1 DiffersFromSource, 1 FollowsSource, 1 LeftOpen, 2 NotStated
 '''
 # A value of three literals joined by `+`, meeting at `; ` and at a space, over two lines.
-JOINED_KEY = "backend/antenna/Mast.sysml"
+JOINED_KEY = "antenna/Mast.sysml"
 JOINED = "\n".join([
     "package WstxAntennaMastPart {",                                                        # 1
     "    part def Mast {",                                                                  # 2
@@ -128,9 +129,9 @@ JOINED = "\n".join([
     "    }",                                                                                # 5
     "}",                                                                                    # 6
 ]) + "\n"
-JOINED_LISTING = '''Requirements.sysml:5: NotStated: how the level is obtained; by whom
-backend/antenna/Mast.sysml:3: NotStated: the height; the guy wires and their anchors
-backend/qso/Part.sysml:3: NotStated: the first
+JOINED_LISTING = '''antenna/Mast.sysml:3: NotStated: the height; the guy wires and their anchors
+needs/Requirements.sysml:5: NotStated: how the level is obtained; by whom
+qso/Part.sysml:3: NotStated: the first
 3 markers: 3 NotStated
 '''
 
@@ -141,7 +142,7 @@ class MarkerListingTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.models = self.root / "docs/sysml"
-        for key, text in (("Architecture.sysml", "package WstxArchitecture {}\n"), ("Requirements.sysml", ENTRY),
+        for key, text in ((REQUIREMENTS_KEY, ENTRY),
                           ("Zeta.sysml", ZETA), (PART_KEY, PART), (NOTES_KEY, NOTES), (BINDINGS_KEY, BINDINGS)):
             self.write(key, text)
 
@@ -191,8 +192,8 @@ class MarkerListingTests(unittest.TestCase):
         with self.subTest("kinds without a use are counted as none"):
             for key in ("Zeta.sysml", "Extra.sysml", PART_KEY):
                 (self.models / key).unlink()
-            self.write("Requirements.sysml", "// Canonical authority: SysML\npackage WstxRequirements {}\n")
-            self.assertEqual(self.markers(), (0, "0 markers: 0 CodeDiffers, 0 Conflict, 0 Debugging, 0 Deferred, "
+            self.write(REQUIREMENTS_KEY, "package WstxRequirements {}\n")
+            self.assertEqual(self.markers(), (0, "0 markers: 0 CoderChoice, 0 Conflict, 0 Debugging, 0 Deferred, "
                                                  "0 DiffersFromSource, 0 FollowsSource, 0 LeftOpen, 0 NotStated\n", ""))
 
     def test_markers_lists_a_joined_value_as_one_text(self):
@@ -203,7 +204,7 @@ class MarkerListingTests(unittest.TestCase):
     def test_markers_refuses_a_kind_that_is_not_a_wstxmodelnotes_kind(self):
         """TV-091 (TR-20): a kind that no WstxModelNotes `metadata def` declares is refused and nothing is listed."""
         before = self.hashes()
-        for unknown in ("Status", "ImplementedIn", "Local", "Deferred", "InADoc", "notstated"):
+        for unknown in ("BuildStatus", "ImplementedIn", "Local", "Deferred", "InADoc", "notstated"):
             with self.subTest(unknown=unknown):
                 status, output, errors = self.markers("NotStated", unknown)
                 self.assertEqual((status, output), (2, ""))
@@ -222,14 +223,25 @@ class MarkerListingTests(unittest.TestCase):
             self.assertEqual((status, output), (2, ""))
             self.assertIn("Unknown marker kind: NotStated\n", errors)
 
-    def test_markers_needs_the_authority_marker(self):
-        """TV-093 (TR-20): `markers` refuses a model without the authority marker and writes nothing."""
-        self.write("Requirements.sysml", ENTRY.split("\n", 1)[1])
-        before = self.hashes()
-        status, output, errors = self.markers()
-        self.assertEqual((status, output), (2, ""))
-        self.assertIn("No declared functional authority", errors)
-        self.assertEqual(self.hashes(), before)
+    def test_markers_needs_the_model_as_the_one_authority(self):
+        """TV-093 (TR-01): `markers` refuses a model beside an active FSD, and a model folder
+        without a model file, and writes nothing."""
+        with self.subTest("an active FSD"):
+            (self.root / "docs/FSD.md").write_text("# FSD\n", encoding="utf-8")
+            before = self.hashes()
+            status, output, errors = self.markers()
+            self.assertEqual((status, output), (2, ""))
+            self.assertIn("Two functional authorities", errors)
+            self.assertEqual(self.hashes(), before)
+            (self.root / "docs/FSD.md").unlink()
+        with self.subTest("no model file"):
+            for path in self.models.rglob("*.sysml"):
+                path.unlink()
+            before = self.hashes()
+            status, output, errors = self.markers()
+            self.assertEqual((status, output), (2, ""))
+            self.assertIn("No functional authority", errors)
+            self.assertEqual(self.hashes(), before)
 
 
 if __name__ == "__main__":

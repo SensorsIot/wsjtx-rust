@@ -89,6 +89,21 @@ class MakePackageTests(unittest.TestCase):
         make_package.export(self.repo, "HEAD", src)
         self.assertIn("tools/deploy/station-update/helper.ps1", make_package.mechanism_paths(src))
 
+    def test_the_deploy_pins_are_no_mechanism_file(self):
+        pins = os.path.join(self.repo, *make_package.PINS.split("/"))
+        with open(pins, "wb") as f:
+            f.write(b"0" * 64 + b"  tools/deploy/station-update/station-update.ps1\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "-q", "-m", "pins")
+        src, out = os.path.join(self.tmp.name, "src"), os.path.join(self.tmp.name, "out")
+        make_package.export(self.repo, "HEAD", src)
+        self.assertTrue(os.path.isfile(os.path.join(src, *make_package.PINS.split("/"))))
+        self.assertNotIn(make_package.PINS, make_package.mechanism_paths(src))
+        files = make_package.copy_mechanism(src, out)
+        self.assertNotIn(make_package.PINS, [f["path"] for f in files])
+        self.assertFalse(os.path.exists(os.path.join(out, "deploy", *make_package.PINS.split("/"))))
+        self.assertEqual(sorted(f["path"] for f in files), sorted(station_drill.MECHANISM))
+
     def test_packages_go_to_the_shared_folder_also_from_a_worktree(self):
         wt = os.path.join(self.tmp.name, "wt")
         git(self.repo, "worktree", "add", "-q", "--detach", wt, "HEAD")

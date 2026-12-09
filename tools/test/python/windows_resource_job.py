@@ -67,7 +67,7 @@ QUALIFIED, INCONCLUSIVE = "qualified", "inconclusive"
 # Exit status of a strict (default) run whose matrix stayed inconclusive: a refusal.
 INCONCLUSIVE_REFUSED = 3
 # Exit status of an ordinary-gate run whose matrix stayed inconclusive: the harness
-# reserved NOT RUN code (core/docs/CR-Process.md), neither a pass nor red.
+# INCONCLUSIVE code (gate.py), neither a pass nor a fail.
 NOT_RUN = 77
 INPUT_ENV = (
     "WSTX_SAMPLE_DIR", "WSTX_DECODER_CACHE", "WSTX_DECODER_VECTORS",

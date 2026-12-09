@@ -597,7 +597,7 @@ impl KeptPageBoot {
 // restart and busy periods through the actual live source, modem, HTTP and browser; the driver
 // tests/frontend/receive-page.test.cjs holds the oracle. The process stays, because native capture can
 // only be injected in-process; the listener, all connections, the receive owner and the boot go.
-// Proves: TC-050-008
+// Proves: TC-050-002
 #[cfg(all(windows, not(debug_assertions)))]
 #[test]
 fn live_native_page_kept_across_restart() {

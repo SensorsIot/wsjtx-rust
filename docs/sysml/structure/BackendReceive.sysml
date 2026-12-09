@@ -3,6 +3,7 @@ package WstxBackendReceive {
     private import WstxModeProcessing::OperatingMode;
     private import WstxModelBindings::ImplementationStatus;
     private import WstxModelBindings::BuildStatus;
+    private import WstxModelBindings::ImplementedIn;
     private import WstxCaseLevel::CaseLevel;
     private import WstxModelNotes::DesignGoal;
 
@@ -34,6 +35,7 @@ package WstxBackendReceive {
         require WstxLiveReceive::'CL-006-02' {
             in :>> rxControl = backend.rxControl; in :>> backend = backend; }
         @BuildStatus { build = ImplementationStatus::partial; }
+        @ImplementedIn { module = "server/src/receive/live_receive.rs"; }
     }
 
     requirement <'CL-003-15'> 'Strong messages decoded as they were transmitted' {
@@ -51,6 +53,7 @@ package WstxBackendReceive {
              on StationTime. */
         @DesignGoal;
         @BuildStatus { build = ImplementationStatus::partial; }
+        @ImplementedIn { module = "server/src/modes/decoder/mod.rs"; }
     }
 
     verification <'TC-003-004'> 'Message on the air to its DecodedMessage' {

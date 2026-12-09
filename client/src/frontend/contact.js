@@ -72,7 +72,7 @@ const body=focus.querySelector('.op-contact-body'),identity=focus.querySelector(
 const slots=['tx1','tx2','tx3','tx4','tx5','tx6'];
 const resultText=$('contact-result');
 let dxLookup={call:null,entity:null},snap=null,sending=false,tick=null,changeTarget=null,lastLog=null,loggedTimer=null,wasRunning=false,lastPartner=null,bandPartner=null;
-// CL-050-08: the QSO partner of Band Activity, from the contact snapshot this page already holds.
+// CL-050-02: the QSO partner of Band Activity, from the contact snapshot this page already holds.
 window.wstxPartner=()=>bandPartner;
 const valid=s=>s&&s.v===1&&Object.keys(s).sort().join(',')==='boot_id,contact,contact_revision,log,monotonic_ms,profile_id,settings,snapshot_sequence,transmit,utc_ms,v,watchdog'&&Number.isSafeInteger(s.contact_revision);
 const transmitCapable=()=>snap&&snap.transmit.capability!=='unsupported';
@@ -189,7 +189,7 @@ function render(){
   // Nothing of a finished contact stays: an accepted command's result goes with it.
   if(wasRunning&&!qso&&/: accepted$/.test(resultText.textContent))resultText.textContent='';
   wasRunning=qso;
-  // CL-050-08: from the preparation (replying) until logged (completed) or cancelled; a change redraws Band Activity.
+  // CL-050-02: from the preparation (replying) until logged (completed) or cancelled; a change redraws Band Activity.
   const partner=qso?String(c.dx_call).toUpperCase():null;if(partner!==bandPartner){bandPartner=partner;if(typeof renderResults==='function')renderResults();}
   // The partner of the last running QSO stays out of the Others until another contact runs.
   if(qso||(c?.state==='completed'&&c.dx_call))lastPartner=c.dx_call;
@@ -444,7 +444,7 @@ for(const id of ['watchdog-tx','watchdog-tune'])$(id).addEventListener('change',
   if(!Number.isInteger(tx)||!Number.isInteger(tune)){$('watchdog-result').textContent='Watchdogs must be whole numbers';return;}
   await send('set_watchdogs',{tx_calls:tx,tune_seconds:tune},'Watchdogs');$('watchdog-result').textContent=resultText.textContent;
 });
-// WstxUdp settings (CL-040-02): read when the drawer opens (at most every 30 s), on the
+// WstxUdp settings (CL-040-01): read when the drawer opens (at most every 30 s), on the
 // Logging tab or Reload; Save sends one PUT /udp. A setting: it restarts nothing.
 const UDP_MESSAGES=[['heartbeat','Heartbeat'],['status','Status'],['decode','Decode'],['clear','Clear'],['qso_logged','QSO Logged'],['close','Close'],['logged_adif','Logged ADIF']];
 const UDP_DEFAULT={targets:[{address:'127.0.0.1:2237',enabled:true,multicast_ttl:1,multicast_interface:null,messages:UDP_MESSAGES.map(m=>m[0])}]};
@@ -476,7 +476,7 @@ function udpButtons(){const n=$('udp-targets').children.length;$('udp-add').disa
 function udpShow(){
   const v=udpView;if(!v)return udpButtons();
   const config=v.configuration??UDP_DEFAULT,status=new Map((v.status??[]).map(s=>[s.address,s]));
-  // CL-112-01: the server's instance name, read-only (null until a Flex session is ready).
+  // CL-040-01: the server's instance name, read-only (null until a Flex session is ready).
   $('udp-instance').textContent=v.instance_name??'not fixed yet';
   $('udp-targets').replaceChildren(...config.targets.map(t=>udpRow(t,v.configuration?status.get(t.address):null)));
   $('udp-result').textContent=v.configuration_error?`Saved UDP settings unreadable (${v.configuration_error}); Save replaces them`:`Revision ${v.revision}`;
@@ -562,7 +562,7 @@ new MutationObserver(()=>{if(!document.querySelector('#settings-drawer').hidden)
 $('settings-clock').insertAdjacentHTML('beforeend','<p id="clock-air" class="op-muted" role="status"></p>');
 let clockView=null,clockRead=-Infinity,clockLoading=null;
 const signedMs=ms=>`${ms>0?'+':''}${ms} ms`;
-// CL-043-03 warning texts (error field and status line) and the pc_clock_off remedy by windows_time.
+// CL-043-01 warning texts (error field and status line) and the pc_clock_off remedy by windows_time.
 function clockWarningText(warning,ntpOffsetMs,correctionMs){
   if(warning==='pc_clock_off')return `PC clock ${Math.abs(ntpOffsetMs??0)} ms ${ntpOffsetMs<0?'fast':'slow'} vs NTP \u00b7 see Settings`;
   if(warning==='ntp_unreachable')return 'NTP not reachable \u00b7 check the network';
@@ -899,7 +899,7 @@ for(const m of [rxMarker,txMarker]){m.setAttribute('role','slider');m.setAttribu
 for(const m of [rxMarker,txMarker]){const goal=document.createElement('span');goal.className='ct-goal';m.append(goal);}
 wrap?.append(rxMarker,txMarker);
 // 3 px green Rx and red Tx lines without text; the Rx/Tx strip below shows the values.
-// CL-050-07: the lines, their brackets and the pointer use the waterfall's one frequency
+// CL-050-01: the lines, their brackets and the pointer use the waterfall's one frequency
 // mapping (recording.js wstxWaterfallAxis, the canvas box), as the frequency axis does. Each
 // line is the lowest tone; its WSJT-X bracket spans the occupied width of the station's mode.
 let dragging=null;
@@ -930,7 +930,7 @@ waterfall?.addEventListener('click',event=>{
 waterfall?.addEventListener('dblclick',event=>{clearTimeout(pointerTimer);const hz=pointerHz(event);pointer(hz,hz,'Rx and Tx frequency');});
 // WstxSignalArea::OpenSlotMarks: part of the waterfall, no setting. Each open range
 // [lo, hi) of the latest held free_tx_slots is a bar over lo..hi in the frequency ruler, on the
-// waterfall's one mapping (CL-050-07), with or without a run (no run_id match). The held value:
+// waterfall's one mapping (CL-050-01), with or without a run (no run_id match). The held value:
 // each free_tx_slots.state replaces it in socket order; a GET /automation reply (read only after
 // automation.state) only with a later at_utc_ms; a new boot drops it. No other request.
 let freeTxSlots=null;
@@ -1097,7 +1097,7 @@ window.wstxChipsShow=function(){
     const level=document.querySelector('#settings-audio .op-input-meter')?.dataset.level;
     if(active&&level==='low')list.push(chip('level','warn','Audio level low',open('settings-audio')));
     if(active&&level==='high')list.push(chip('level','warn','Audio overdriven',open('settings-audio')));
-    // CL-043-03: the clock entries come from clock.state; Clock off only while transmit is
+    // CL-043-01: the clock entries come from clock.state; Clock off only while transmit is
     // configured, the yellow warnings on every profile.
     const clock=clockState?.clock;
     if(transmitConfigured()&&clock?.state==='unsynchronized')list.push(chip('clock','error','Clock off \u00b7 Tx blocked',open('settings-clock')));

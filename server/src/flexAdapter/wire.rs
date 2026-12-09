@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! FR-023 native FlexRadio wire subset: bounded TCP control lines, VITA-49 DAX receive
+//! FR-030 native FlexRadio wire subset: bounded TCP control lines, VITA-49 DAX receive
 //! packets and discovery packets. Independently written from the SmartSDR TCP/IP API
 //! wiki and the wire facts recorded in WstxFlexApi; no
 //! vendor code is translated or linked.

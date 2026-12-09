@@ -1,9 +1,10 @@
-"""TR-09: the architecture oracle, judged on a fixture tree in the finished form.
+"""TR-09: the architecture oracle, judged on a fixture tree in the folders of `docs/sysml/`.
 
-FILES is a model tree in the form of `docs/sysml/`: the deployment `context : ShackContext`
-in Context.sysml with two outside things, the shack and its stations in Shack.sysml, each
-part definition in its part's file, the interfaces under interfaces/internal/ and
-interfaces/external/. The real pinned Pilot validates each model state once, in a bounded
+FILES is a model tree in the form of `docs/sysml/`: the FRs' file `needs/Requirements.sysml`,
+the deployment `context : ShackContext` in structure/Context.sysml with two outside things,
+the shack and its stations in structure/Shack.sysml, each part definition and interface in
+its part's folder; a command of StationOperations is typed by its own item definition and,
+through `commands`, by StationCommand, so the oracle lists both types. The real pinned Pilot validates each model state once, in a bounded
 pool; `oracle` writes the oracle file from the base state's inventory and `check`'s
 architecture comparison (`architecture_integrity`) judges each state against it. The
 deployment, the counts and the refusals are written by hand from the fixture text.
@@ -27,24 +28,23 @@ spec.loader.exec_module(tool)
 CACHE = Path.home() / ".cache/wsjtx-rust/sysml-tools"
 WORKERS = 2
 
-STATION_COMMANDS = "interfaces/internal/StationCommands.sysml"
-RECEIVE_CONTROL = "interfaces/internal/ReceiveControl.sysml"
-SHACK = "Shack.sysml"
-CONTEXT = "Context.sysml"
+STATION_COMMANDS = "supervisor/StationCommands.sysml"
+RECEIVE_CONTROL = "rx/ReceiveControl.sysml"
+SHACK = "structure/Shack.sysml"
+CONTEXT = "structure/Context.sysml"
 BROWSER = "frontend/BrowserClient.sysml"
-SUPERVISOR = "backend/supervisor/Supervisor.sysml"
-RECEIVE = "backend/receive/Receive.sysml"
-RADIO_CONTROL = "backend/radioControl/RadioControl.sysml"
-MCP = "backend/mcp/Mcp.sysml"
+SUPERVISOR = "supervisor/Supervisor.sysml"
+RECEIVE = "rx/Receive.sysml"
+RADIO_CONTROL = "radio/RadioControl.sysml"
+MCP = "mcp/Mcp.sysml"
 
 
 FILES = {
-    "Requirements.sysml": '''// Canonical authority: SysML
-package WstxRequirements {
+    "needs/Requirements.sysml": '''package WstxRequirements {
     doc /* The functional requirements of the station. */
 }
 ''',
-    "interfaces/internal/StationLink.sysml": '''package WstxStationLink {
+    "web/StationLink.sysml": '''package WstxStationLink {
     private import ScalarValues::*;
     item def StationRequest { attribute text : String; }
     item def StationView { attribute text : String; }
@@ -66,14 +66,15 @@ package WstxRequirements {
     item def SaveConfig { attribute profile : String; }
     item def SaveShack { attribute call : String; }
     item def StationAnswer { attribute text : String; }
+    item def StationCommand {
+        doc /* A command for the station. */
+    }
     enum def SettingsCollection { enum strategies; enum udpTargets; enum wantedList; }
     item def CreateEntry { attribute collection : SettingsCollection; }
     item def UpdateEntry { attribute collection : SettingsCollection; }
     item def DeleteEntry { attribute collection : SettingsCollection; }
     port def StationOperations {
-        out abstract item commands[0..*] {
-            doc /* A command for the station. */
-        }
+        out abstract item commands[0..*] : StationCommand;
         in item answer : StationAnswer;
         out item halt : Halt :> commands;
         out item saveConfig : SaveConfig :> commands;
@@ -121,7 +122,7 @@ package WstxRequirements {
     }
 }
 ''',
-    "interfaces/external/OperatorInteraction.sysml": '''package WstxOperatorInteraction {
+    "frontend/OperatorInteraction.sysml": '''package WstxOperatorInteraction {
     private import ScalarValues::*;
     item def Gesture { attribute key : String; }
     item def Screen { attribute text : String; }
@@ -135,7 +136,7 @@ package WstxRequirements {
     }
 }
 ''',
-    "interfaces/external/Cat.sysml": '''package WstxCat {
+    "radio/Cat.sysml": '''package WstxCat {
     private import ScalarValues::*;
     item def CatFrame { attribute bytes : String; }
     port def CatPort {
@@ -147,7 +148,7 @@ package WstxRequirements {
     }
 }
 ''',
-    "interfaces/external/RadioProperties.sysml": '''package WstxRadioProperties {
+    "radio/RadioProperties.sysml": '''package WstxRadioProperties {
     private import ScalarValues::*;
     part def Radio {
         doc /* A transceiver. */
@@ -166,7 +167,7 @@ package WstxRequirements {
     }
 }
 ''',
-    "backend/web/Web.sysml": '''package WstxWebPart {
+    "web/Web.sysml": '''package WstxWebPart {
     private import WstxStationLink::StationLinkPort;
     private import WstxStationCommands::StationOperations;
     part def WebAdapter {
@@ -199,7 +200,7 @@ package WstxRequirements {
     }
 }
 ''',
-    "backend/audio/Audio.sysml": '''package WstxAudioPart {
+    "audio/Audio.sysml": '''package WstxAudioPart {
     part def AudioInterface {
         doc /* The audio part. */
     }
@@ -208,73 +209,73 @@ package WstxRequirements {
     }
 }
 ''',
-    "backend/profile/Profile.sysml": '''package WstxProfilePart {
+    "profile/Profile.sysml": '''package WstxProfilePart {
     part def PersistedProfile {
         doc /* The PersistedProfile part. */
     }
 }
 ''',
-    "backend/modes/Modes.sysml": '''package WstxModesPart {
+    "modes/Modes.sysml": '''package WstxModesPart {
     part def ModeFunctions {
         doc /* The ModeFunctions part. */
     }
 }
 ''',
-    "backend/clock/Clock.sysml": '''package WstxClockPart {
+    "clock/Clock.sysml": '''package WstxClockPart {
     part def ClockService {
         doc /* The ClockService part. */
     }
 }
 ''',
-    "backend/transmit/Transmit.sysml": '''package WstxTransmitPart {
+    "tx/Transmit.sysml": '''package WstxTransmitPart {
     part def TransmitService {
         doc /* The TransmitService part. */
     }
 }
 ''',
-    "backend/operating/Operating.sysml": '''package WstxOperatingPart {
+    "structure/Operating.sysml": '''package WstxOperatingPart {
     part def OperatingService {
         doc /* The OperatingService part. */
     }
 }
 ''',
-    "backend/operating/ranking/Ranking.sysml": '''package WstxRankingPart {
+    "ranking/Ranking.sysml": '''package WstxRankingPart {
     part def RankingService {
         doc /* The RankingService part. */
     }
 }
 ''',
-    "backend/operating/auto/Auto.sysml": '''package WstxAutoPart {
+    "auto/Auto.sysml": '''package WstxAutoPart {
     part def AutoService {
         doc /* The AutoService part. */
     }
 }
 ''',
-    "backend/operating/qso/Qso.sysml": '''package WstxQsoPart {
+    "qso/Qso.sysml": '''package WstxQsoPart {
     part def QsoService {
         doc /* The QsoService part. */
     }
 }
 ''',
-    "backend/log/Log.sysml": '''package WstxLogPart {
+    "log/Log.sysml": '''package WstxLogPart {
     part def LogService {
         doc /* The LogService part. */
     }
 }
 ''',
-    "backend/spots/Spots.sysml": '''package WstxSpotsPart {
+    "spots/Spots.sysml": '''package WstxSpotsPart {
     part def SpotsService {
         doc /* The SpotsService part. */
     }
 }
 ''',
-    "backend/udp/Udp.sysml": '''package WstxUdpPart {
+    "udp/Udp.sysml": '''package WstxUdpPart {
     part def UdpService {
         doc /* The UdpService part. */
     }
 }
 ''',
-    "backend/flexAdapter/FlexAdapter.sysml": '''package WstxFlexAdapterPart {
+    "flex/FlexAdapter.sysml": '''package WstxFlexAdapterPart {
     part def FlexAdapter {
         doc /* The FlexAdapter part. */
     }
@@ -436,7 +437,7 @@ PORTS = {
     BACKEND + ".receive.jobs": "~WstxReceiveControl::JobPort",
     BACKEND + ".catAdapter.radio": "WstxCat::CatPort",
 }
-# Connections by owner path, written by hand from the interfaces of Shack.sysml and Context.sysml.
+# Connections by owner path, written by hand from the interfaces of Shack and Context.
 CONNECTIONS = {
     "context": [["shack.stations.backend.catAdapter.radio", "catRadio.link"],
                 ["shack.stations.frontend.browsers.operator", "operator.link"]],
@@ -725,6 +726,31 @@ class ArchitectureIntegrityTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as refused:
                     self.judge(self.inventory("base"), oracle_text)
                 self.assertTrue(str(refused.exception).startswith("Architecture integrity: " + message), str(refused.exception))
+
+    def test_item_with_two_types(self):
+        """TV-256 (TR-09): a command typed by its own item and, through `commands`, by
+        StationCommand stands in the oracle with both types joined by `,` and the comparison
+        passes; a type list with an empty or unqualified name, a space or another shape is
+        refused whole."""
+        operations = "WstxStationCommands::StationOperations"
+        written = self.oracle()
+        self.assertEqual(written["contracts"][operations]["items"]["halt"],
+                         ["out", "WstxStationCommands::Halt,WstxStationCommands::StationCommand"])
+        self.assertEqual(self.judge(self.inventory("base"), written), COUNTS)
+        malformed = {"trailing comma": "WstxStationCommands::Halt,",
+                     "leading comma": ",WstxStationCommands::Halt",
+                     "empty between": "WstxStationCommands::Halt,,WstxStationCommands::StationCommand",
+                     "space": "WstxStationCommands::Halt, WstxStationCommands::StationCommand",
+                     "unqualified": "WstxStationCommands::Halt,StationCommand",
+                     "a list": ["WstxStationCommands::Halt", "WstxStationCommands::StationCommand"]}
+        for name, typed in malformed.items():
+            with self.subTest(case=name):
+                oracle = self.oracle()
+                oracle["contracts"][operations]["items"]["halt"][1] = typed
+                with self.assertRaises(ValueError) as refused:
+                    self.judge(self.inventory("base"), oracle)
+                self.assertEqual(str(refused.exception), "Architecture integrity: Invalid architecture oracle: "
+                                                         f"entry of another shape: {operations}: halt")
 
 
 if __name__ == "__main__":

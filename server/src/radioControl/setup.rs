@@ -753,7 +753,7 @@ pub fn endpoint_choices(
     choices
 }
 
-/// CL-044-05: a WASAPI endpoint ID of this flow, {0.0.F.00000000}.{GUID}.
+/// CL-005-02: a WASAPI endpoint ID of this flow, {0.0.F.00000000}.{GUID}.
 pub fn endpoint_id(text: &str, flow: Flow) -> bool {
     let prefix = match flow {
         Flow::Capture => "{0.0.1.00000000}.{",
@@ -776,7 +776,7 @@ pub enum Migration {
     NotFound,
     Ambiguous,
 }
-/// CL-044-05: replace a friendly-name device entry by the one endpoint of that flow with
+/// CL-005-02: replace a friendly-name device entry by the one endpoint of that flow with
 /// exactly that friendly name.
 pub fn migrate(value: &str, endpoints: &[AudioEndpoint], flow: Flow) -> Migration {
     if endpoint_id(value, flow) {

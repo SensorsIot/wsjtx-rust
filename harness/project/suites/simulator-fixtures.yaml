@@ -1,5 +1,4 @@
 - suite: simulator-fixtures
-  cost: 2
   run: >-
     python -m unittest discover -s fixtures/decoder/simulator-tool -p test_wsjtx_simulated_samples.py -v &&
     python fixtures/decoder/simulator-tool/wsjtx_simulated_samples.py --verify-manifest "$WSTX_SIMULATOR_SAMPLE_DIR/manifest.json" --fixture-directory fixtures/decoder &&
