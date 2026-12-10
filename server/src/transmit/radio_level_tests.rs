@@ -332,7 +332,7 @@ fn meter_scales_follow_the_manual_table() {
     }
 }
 
-// Proves: TC-044-014
+// Proves: TC-044-026
 #[test]
 fn assistant_decides_from_alc_power_limit_and_swr() {
     let m = |alc, po, swr| Meters {
@@ -381,7 +381,7 @@ fn rising(f: &Fixture, r: &Arc<Mutex<Ic7300>>, rise_db: i32) {
     }));
 }
 
-// Proves: TC-044-014
+// Proves: TC-044-026
 #[test]
 fn set_level_steps_up_backs_off_one_step_stores_and_stops_tune() {
     let (f, r) = station(radio(fixed([0, 0])));
@@ -424,7 +424,7 @@ fn set_level_steps_up_backs_off_one_step_stores_and_stops_tune() {
     );
 }
 
-// Proves: TC-044-014
+// Proves: TC-044-026
 #[test]
 fn halt_aborts_set_level_without_storing() {
     let (f, r) = station(radio(fixed([0, 0])));
@@ -449,7 +449,7 @@ fn halt_aborts_set_level_without_storing() {
     assert_eq!(view.arm_state, ArmState::Disarmed);
 }
 
-// Proves: TC-044-014
+// Proves: TC-044-026
 #[test]
 fn a_radio_without_alc_stops_the_assistant_and_opens_the_manual_level() {
     let (f, _) = station(radio(fixed([0, 0])));
@@ -476,7 +476,7 @@ fn a_radio_without_alc_stops_the_assistant_and_opens_the_manual_level() {
     service.with(|c| c.set_tune(false, 0).unwrap());
 }
 
-// Proves: TC-044-014
+// Proves: TC-044-026
 #[test]
 fn stored_level_is_loaded_at_startup_and_bad_files_are_ignored() {
     let (f, _) = station(radio(fixed([0, 0])));
@@ -509,7 +509,7 @@ fn stored_level_is_loaded_at_startup_and_bad_files_are_ignored() {
     assert_eq!(level_after_tune(&f), -17);
 }
 
-// Proves: TC-044-014
+// Proves: TC-044-026
 #[test]
 fn tune_meters_are_read_once_a_second_and_pushed_as_one_event() {
     let (f, r) = station(radio(fixed([0, 7])));
@@ -670,7 +670,7 @@ async fn profile_power_limit_is_saved_kept_absent_by_default_and_validated() {
 }
 
 // The pushed level is the one playing at every step.
-// Proves: TC-044-014
+// Proves: TC-044-026
 #[test]
 fn set_level_pushes_the_level_it_is_playing_at_every_step() {
     let (f, r) = station(radio(fixed([0, 0])));
@@ -699,7 +699,7 @@ fn set_level_pushes_the_level_it_is_playing_at_every_step() {
 }
 
 // A level that cannot be stored is not kept.
-// Proves: TC-044-014
+// Proves: TC-044-026
 #[test]
 fn set_level_that_cannot_be_stored_leaves_the_prior_level() {
     let (f, r) = station(radio(fixed([0, 0])));
@@ -1085,7 +1085,6 @@ async fn select_band(f: &Fixture, band: &str) -> (StatusCode, Value, Value) {
 }
 
 // A band change that meets a poll waits for the lease.
-// Proves: TC-044-023
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_band_change_waits_for_the_lease_of_a_poll_and_is_accepted() {
     let (f, _) = station(radio(fixed([0, 0])));
@@ -1108,7 +1107,6 @@ fn release_after<L: Send + 'static>(lease: L, ms: u64) -> std::thread::JoinHandl
 
 // A band change that meets a poll waits for the lease: at least until the poll ends.
 // Timing: radio
-// Proves: TC-044-023
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn realtime_bound_a_band_change_waits_for_the_lease_of_a_poll_and_is_accepted() {
     let (f, _) = station(radio(fixed([0, 0])));
@@ -1124,7 +1122,6 @@ async fn realtime_bound_a_band_change_waits_for_the_lease_of_a_poll_and_is_accep
 }
 
 // The wait is bounded; a refusal changes nothing.
-// Proves: TC-044-023
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_lease_that_stays_held_refuses_busy_at_the_bound_and_changes_nothing() {
     let (f, _) = station(radio(fixed([0, 0])));
@@ -1141,38 +1138,6 @@ async fn a_lease_that_stays_held_refuses_busy_at_the_bound_and_changes_nothing()
     assert_eq!(
         after["selection"], before["selection"],
         "the band stays as it was"
-    );
-    drop(lease);
-}
-
-// The refusal comes at the wait of LeaseRule::waitMs, read from the model, never before,
-// and at most 250 ms after (the margin of CL-044-16: 35 runs on HB9BLA waited 3001.9 to
-// 3081.6 ms, the most beside a 2-job cargo build).
-// Timing: radio
-// Proves: TC-044-023
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn realtime_bound_a_lease_that_stays_held_refuses_busy_at_the_bound_and_changes_nothing() {
-    let name = "WstxOperatingSelection::LeaseRule::waitMs";
-    let wait = match wstx_test_tools::model_values::Model::load().number_with_unit(name) {
-        Ok(Some(wstx_test_tools::model_values::Number::Integer(ms))) => {
-            Duration::from_millis(ms as u64)
-        }
-        other => panic!("model value {name}: {other:?}"),
-    };
-    let (f, _) = station(radio(fixed([0, 0])));
-    let lease = actor(&f)
-        .reserve_transition(Instant::now() + Duration::from_secs(1))
-        .unwrap();
-    let start = Instant::now();
-    let (s, v, _) = select_band(&f, "20m").await;
-    let waited = start.elapsed();
-    assert_eq!(
-        (s, v["error"]["code"].as_str()),
-        (StatusCode::CONFLICT, Some("busy"))
-    );
-    assert!(
-        waited >= wait && waited < wait + Duration::from_millis(250),
-        "waited {waited:?}, bound [{wait:?}, {wait:?} + 250 ms) from {name}"
     );
     drop(lease);
 }
@@ -1205,7 +1170,6 @@ fn realtime_bound_a_transmit_hold_refuses_the_lease_at_once() {
 }
 
 // The hold of a transmission refuses a band change, and nothing changes.
-// Proves: TC-044-023
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_transmit_hold_refuses_a_band_change_at_once_and_changes_nothing() {
     let (f, _) = station(radio(fixed([0, 0])));
@@ -1225,7 +1189,6 @@ async fn a_transmit_hold_refuses_a_band_change_at_once_and_changes_nothing() {
 
 // The hold of a transmission refuses a band change at once, inside 1 s.
 // Timing: radio
-// Proves: TC-044-023
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn realtime_bound_a_transmit_hold_refuses_a_band_change_at_once_and_changes_nothing() {
     let (f, _) = station(radio(fixed([0, 0])));

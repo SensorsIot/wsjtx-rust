@@ -367,7 +367,7 @@ impl Recording {
             s.operating.operation.as_mut().unwrap().phase = "applying";
         }
         let cat_applied = actor.is_some();
-        // FR-023: the native session reads first, tunes only its own slice on a difference
+        // FR-030: the native session reads first, tunes only its own slice on a difference
         // and returns once the radio's slice status confirms the frequency.
         let native_applied = if let Some(session) = self.flex.get() {
             if let Err(error) = session.tune(

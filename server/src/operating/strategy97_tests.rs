@@ -29,7 +29,7 @@ fn table() -> crate::dxcc::Table {
     crate::dxcc::Table::default()
 }
 
-// Proves: TC-097-001
+// Proves: TC-039-001
 #[test]
 fn tc_097_001_schema_4_every_key_at_its_bounds_and_one_refusal_per_field() {
     // Strategy 0, class strategy, every key at its bounds with the stated entry shape.
@@ -330,7 +330,7 @@ fn tc_097_001_schema_4_every_key_at_its_bounds_and_one_refusal_per_field() {
     }
 }
 
-// Proves: TC-097-001
+// Proves: TC-039-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_001_a_put_is_read_back_and_an_oversized_body_is_refused() {
     let f = station(true).await;
@@ -363,7 +363,7 @@ async fn tc_097_001_a_put_is_read_back_and_an_oversized_body_is_refused() {
     std::fs::remove_file(f.dir.join(FILE_NAME)).unwrap();
 }
 
-// Proves: TC-097-002
+// Proves: TC-039-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_002_a_strategy_without_its_cq_wait_cannot_be_used() {
     let f = station(true).await;
@@ -402,7 +402,7 @@ async fn tc_097_002_a_strategy_without_its_cq_wait_cannot_be_used() {
     std::fs::remove_file(&path).unwrap();
 }
 
-// Proves: TC-097-002
+// Proves: TC-039-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_002_built_in_names_read_renamed_and_active_never_survives_a_restart() {
     let f = station(true).await;
@@ -511,7 +511,7 @@ fn builtin_table() -> Vec<Value> {
     ]
 }
 
-// Proves: TC-097-003
+// Proves: TC-039-032
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_003_the_five_built_ins_the_contest_built_ins_and_active() {
     let f = station(true).await;
@@ -527,7 +527,7 @@ async fn tc_097_003_the_five_built_ins_the_contest_built_ins_and_active() {
         e["builtin"] = json!(true);
     }
     assert_eq!(listed, expected, "five built-ins, then one per contest");
-    // CL-097-01: DXCC all first, every built-in with CQ wait 2, none called the default.
+    // CL-039-01: DXCC all first, every built-in with CQ wait 2, none called the default.
     assert_eq!(listed[0]["name"], "DXCC all");
     for b in &listed {
         assert_eq!(b["cq_wait_periods"], 2, "{}", b["name"]);
@@ -578,7 +578,7 @@ fn on(band: Option<&str>) -> Station {
     }
 }
 
-// Proves: TC-097-004
+// Proves: TC-039-030
 #[test]
 fn tc_097_004_off_the_strategy_bands_nothing_is_ranked() {
     let s = Strategy {
@@ -657,7 +657,7 @@ async fn tc_097_004_the_run_waits_off_the_strategy_bands() {
     );
 }
 
-/// The hand log of TC-097-005 on 40m FT8: DL1ABC 40m FT8 (not confirmed), F1ABC 40m FT4
+/// The hand log of TC-042-001 on 40m FT8: DL1ABC 40m FT8 (not confirmed), F1ABC 40m FT4
 /// (confirmed), JA1XYZ 20m FT8 (confirmed).
 fn new_log() -> Arc<Worked> {
     worked(&[
@@ -691,7 +691,7 @@ fn new_of(what: NewWhat, per: NewPer, needed: Needed, st: &Station) -> Vec<Strin
         .collect()
 }
 
-// Proves: TC-097-005
+// Proves: TC-042-001
 #[test]
 fn tc_097_005_what_must_be_new_per_and_means_by_hand() {
     use Needed::*;
@@ -804,7 +804,7 @@ fn country(kind: &str, value: &str, bands: Value) -> CountryEntry {
     }
 }
 
-// Proves: TC-097-006
+// Proves: TC-039-030
 #[test]
 fn tc_097_006_country_state_and_cq_target_lists() {
     let st = Station {
@@ -1080,7 +1080,7 @@ async fn tc_097_007_the_run_answers_only_callers_that_pass_the_filters() {
     assert_eq!(run_of(&f).await["state"], "manual");
 }
 
-// Proves: TC-097-007
+// Proves: TC-039-030
 #[test]
 fn tc_097_007_callers_of_my_call_pass_the_filters() {
     let st = Station {
@@ -1221,7 +1221,7 @@ fn tc_097_008_snr_bucket_hears_us_and_the_new_criteria() {
     );
 }
 
-/// TC-097-009: the leave mode of "Test calls" (the TC-039-043 setup).
+/// TC-039-043: the leave mode of "Test calls" (the TC-039-043 setup).
 fn until_logged(c: &mut Value) {
     c["strategies"][0]["leave"] = json!({"mode":"until_logged","gone_minutes":10});
 }
@@ -1255,7 +1255,7 @@ async fn calls(
 // Oracle: WstxLeave::LeaveRule calls, hand-worked. A spot of my
 // call at K1ABC 598 s old: heard, so the leaving is at 8 (remaining 8 - k after the first 4 calls);
 // 3 s later the spot is older than 600 s and the 5th call leaves at 4 {K1ABC, repetitions}.
-// Proves: TC-097-009
+// Proves: TC-039-043
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_009_a_the_spot_ageing_past_600_s_brings_the_leaving_back_to_calls() {
     let t = leaving(|_| {}, &[K1ABC_CQ]).await;
@@ -1276,7 +1276,7 @@ async fn tc_097_009_a_the_spot_ageing_past_600_s_brings_the_leaving_back_to_call
 // silent: the publication at t0 + 9 min 45 s (my parity) leaves nothing, the one at t0 + 10 min
 // (his) leaves {K1ABC, gone}. His answer -05 at t0 + 30 s, then silent: not left at t0 + 10 min
 // (9 min 30 s after it), left at t0 + 10 min 30 s.
-// Proves: TC-097-009
+// Proves: TC-039-043
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_009_b_until_logged_leaves_only_when_gone_10_minutes() {
@@ -1319,7 +1319,7 @@ async fn tc_097_009_b_until_logged_leaves_only_when_gone_10_minutes() {
 // Calling CQ with a spot and nothing more valuable: stays 20 periods. A more valuable station
 // (+5 dB under order [snr]) from the 3rd period: heard 0 never moves, left at the 5th; heard 1
 // moves at the 3rd and 4th, left at the 5th. no_reports 0: never moves, left at the 3rd.
-// Proves: TC-097-009
+// Proves: TC-039-043
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_009_c_contest_style_change_points_and_the_stay() {
@@ -1377,7 +1377,7 @@ async fn tc_097_009_c_contest_style_change_points_and_the_stay() {
 // 3rd call brings the count back (remaining 4). (e) retry_minutes 10: after the leaving at the 4th,
 // K1ABC's call to my call at 5 min is not answered, his CQ at 9 min 59 s not selected, at 10 min
 // selected.
-// Proves: TC-097-009
+// Proves: TC-039-043
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_009_d_e_an_answer_resets_and_the_retry_pause() {
     let t = leaving(|_| {}, &[K1ABC_CQ]).await;
@@ -1472,7 +1472,7 @@ async fn tc_097_009_g_a_caller_is_answered_at_once_in_each_mode() {
 // GET /transmit watchdog.tx_remaining_calls is null in the attended run's own contact, the Tx
 // watchdog's integer once the run is unattended (no client for 60 s) and in a manual contact (the
 // operator's double-click of CQ K1ABC, no run).
-// Proves: TC-097-013
+// Proves: TC-039-043
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_013_get_transmit_null_only_in_the_attended_runs_own_contact() {
     async fn transmit_wd(f: &Mcp) -> Value {
@@ -1543,7 +1543,7 @@ async fn moved_at(
 // (k 0) after the 1st call: moved at the 1st, never after. His answer after the 2nd call: no move
 // after it. A busy-paused call between two calls (k 2, busy_pause on) is not counted toward k: the
 // move comes at the 3rd call. Hold Tx on moves Tx alone (Rx stays 1800), off both.
-// Proves: TC-097-010
+// Proves: TC-039-022
 // Timing: timer
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_010_the_run_moves_tx_per_psk_case() {
@@ -1639,7 +1639,7 @@ async fn tc_097_010_the_run_moves_tx_per_psk_case() {
     }
 }
 
-// Proves: TC-097-010
+// Proves: TC-039-022
 #[test]
 fn tc_097_010_auto_slot_from_500_hz_upper_edge_ties_and_the_move_rule() {
     use crate::freeslot::{moved, quietest_clear};
@@ -1894,7 +1894,7 @@ async fn tc_097_011_g_unattended_the_busy_calls_count_and_tx_still_moves() {
 // caller have no rank, K1ABC is selected; silent without spots (no_reports, every 2nd call) Tx moves
 // after the 2nd call and K1ABC is left {tx_changes} at the 4th. A selection with operation "run" is
 // refused at contest.operation, a strategy of class strategy with the contest at contest.
-// Proves: TC-097-015
+// Proves: TC-039-045
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_015_the_contest_built_in_and_a_saved_contest_strategy_run() {
     let dupe = ("HB9BLA W1DUP EM12", 900.0, Some(9.0));
@@ -2017,7 +2017,7 @@ async fn tc_097_011_i_busy_holds_across_a_further_station_and_ends_with_his_free
     );
 }
 
-/// TC-097-018: "Casual 20 m" (the TC-039-045 setup, W1AW worked on 20 m today) with Auto on,
+/// TC-039-045: "Casual 20 m" (the TC-039-045 setup, W1AW worked on 20 m today) with Auto on,
 /// cq_when_idle `cq` and cq_wait_periods `wait`.
 async fn idle_casual(cq: bool, wait: u64) -> Leaving {
     let f = station(true).await;
@@ -2058,7 +2058,7 @@ async fn empties(f: &Mcp, e: i64, from: i64, n: i64, label: &str) {
 // calls CQ (calling, Tx6 "CQ HB9BLA JN47", armed) at exactly that many; the publications alternate
 // parity, so both count. With cq_when_idle off and the CQ wait 1, eight empty publications call no
 // CQ.
-// Proves: TC-097-018
+// Proves: TC-039-045
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_018_cq_after_exactly_the_cq_wait() {
     for wait in [1_i64, 2, 5] {
@@ -2085,7 +2085,7 @@ async fn tc_097_018_cq_after_exactly_the_cq_wait() {
 // his R-05 and 73 complete the QSO; then 2 empties wait and the 3rd calls CQ. A leaving: "Test
 // calls" with leave {calls 1, calls_heard 2}: one empty publication, then it selects CQ K1ABC and
 // leaves him at the next publication; then 2 empties wait and the 3rd calls CQ.
-// Proves: TC-097-018
+// Proves: TC-039-045
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_097_018_the_cq_wait_starts_again() {
     // Auto on.

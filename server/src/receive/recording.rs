@@ -179,7 +179,7 @@ pub struct Recording {
     dir: PathBuf,
     pub profile: String,
     pub boot: String,
-    /// The one CL-022-03/04 automatic CAT policy of this station.
+    /// The one CL-008-04/04 automatic CAT policy of this station.
     cat: Mutex<crate::cat_lifecycle::Lifecycle>,
     /// The transmit owner of this station (WstxTransmitPart::TransmitService), started once by
     /// the process.
@@ -189,7 +189,7 @@ pub struct Recording {
     /// The contact engine of this station (WstxQsoPart::QsoService), started once by the
     /// process.
     pub(crate) contact: std::sync::OnceLock<Arc<crate::contact_http::Station>>,
-    /// FR-023 native session of a native profile, started once by the process.
+    /// FR-030 native session of a native profile, started once by the process.
     pub(crate) flex: std::sync::OnceLock<Arc<dyn NativeSession>>,
     /// Who is connected, for the rule without a client.
     pub(crate) clients: crate::automation::Clients,
@@ -491,7 +491,7 @@ impl Recording {
             "capture_drift_ms":drift.map(|(d,_)|(d as f64/10_000.0).round() as i64),
             "capture_drift_ppm":drift.and_then(|(_,ppm)|ppm).map(|p|(p*10.0).round()/10.0)})
     }
-    /// CL-043-03 (2) capture_warning, only while live receive runs: uncorrelated while a
+    /// CL-043-01 (2) capture_warning, only while live receive runs: uncorrelated while a
     /// capture epoch exists and its clock is not correlated to UTC (null before the first
     /// epoch, so a receive start or restart is no entry), else drift_high while the known
     /// |capture_drift_ppm| is above 1000, else null.

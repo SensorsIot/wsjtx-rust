@@ -1,4 +1,4 @@
-"""The deploy pins of harness/project/docs/Project-Specifics.md (section Deploy pins).
+"""The deploy pins: tools/deploy/station-update/deploy-pins.sha256, beside station-update.ps1.
 
 The mechanism files are versioned with -text and each pin is the
 SHA-256 of its blob; TC-171-02 (i): a checkout or export with CRLF settings holds the blob's bytes.
@@ -18,7 +18,7 @@ ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 sys.path.insert(0, os.path.dirname(HERE))
 import station_drill  # noqa: E402
 
-SPECIFICS = os.path.join(ROOT, "harness", "project", "docs", "Project-Specifics.md")
+PINS = os.path.join(ROOT, *station_drill.PINS.split("/"))
 STATION_UPDATE = os.path.join(ROOT, "tools", "deploy", "station-update", "station-update.ps1")
 MAKE_PACKAGE = os.path.join(ROOT, "tools", "deploy", "station-update", "make_package.py")
 # A text=auto file of the same tree: under the CRLF settings its export must differ from its blob.
@@ -34,23 +34,20 @@ def sha256(data):
 
 
 def pins():
-    """[(sha256, path)] of the Deploy pins section of the checked-out Project-Specifics.md."""
-    found, inside = [], False
-    with open(SPECIFICS, encoding="utf-8") as f:
+    """[(sha256, path)] of the checked-out deploy-pins.sha256; every line is a pin."""
+    found = []
+    with open(PINS, encoding="utf-8") as f:
         for line in f.read().splitlines():
-            if re.match(r"#{1,6} ", line):
-                inside = re.match(r"#{1,6} Deploy pins\s*$", line) is not None
-                continue
-            m = re.match(r"([0-9a-f]{64})  (\S+)\s*$", line)
-            if inside and m:
-                found.append((m.group(1), m.group(2)))
+            m = re.fullmatch(r"([0-9a-f]{64})  (\S+)", line)
+            assert m, f"{station_drill.PINS}: not a pin: {line!r}"
+            found.append((m.group(1), m.group(2)))
     return found
 
 
 class DeployPinTests(unittest.TestCase):
     def test_each_pin_is_the_sha256_of_its_blob_and_of_the_checked_out_file(self):
         p = pins()
-        self.assertTrue(p, "Project-Specifics.md has no Deploy pins")
+        self.assertTrue(p, "deploy-pins.sha256 has no pins")
         wrong = []
         for pin, path in p:
             blob = sha256(git("cat-file", "blob", f"HEAD:{path}"))
@@ -61,7 +58,8 @@ class DeployPinTests(unittest.TestCase):
         self.assertEqual(wrong, [], "\n".join(wrong))
 
     def test_the_pins_name_every_mechanism_file_in_the_order_the_deploy_reads(self):
-        tree = git("ls-tree", "-r", "--name-only", "HEAD", "--", "tools/deploy/station-update/").decode().split()
+        tree = [p for p in git("ls-tree", "-r", "--name-only", "HEAD", "--", "tools/deploy/station-update/").decode().split()
+                if p != station_drill.PINS]
         with open(MAKE_PACKAGE, encoding="utf-8") as f:
             extra = re.search(r"MECHANISM_FILES = \(([^)]*)\)", f.read()).group(1)
         expected = sorted(tree) + re.findall(r'"([^"]+)"', extra)
@@ -95,26 +93,26 @@ class DeployPinTests(unittest.TestCase):
         self.assertIn(b"\r\n", exported[CONTROL], "the CRLF settings did not reach the export")
 
 
-# Read-Pins and Specifics-Path of station-update.ps1, taken from the script by the PowerShell
+# Read-Pins and Pins-Path of station-update.ps1, taken from the script by the PowerShell
 # parser and run alone under Stop, as a caller that captures stderr (`& script 2>&1`) runs them.
 PROBE = r"""
 param([string]$Repo, [string]$Script, [string]$Commit, [switch]$OldForm)
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 $tokens = $null; $errs = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($Script, [ref]$tokens, [ref]$errs)
-$wanted = @('Specifics-Path', 'Read-Pins')
+$wanted = @('Pins-Path', 'Read-Pins')
 foreach ($f in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $wanted -contains $n.Name }, $true)) {
   . ([scriptblock]::Create($f.Extent.Text)) }
-if ($OldForm) { $text = @(& git -C $Repo show "${Commit}:harness/project/docs/Project-Specifics.md"); 'old form returned'; exit 0 }
-"path=$(Specifics-Path $Commit)"
+if ($OldForm) { $text = @(& git -C $Repo show "${Commit}:tools/deploy/station-update/deploy-pins.sha256"); 'old form returned'; exit 0 }
+"path=$(Pins-Path $Commit)"
 $pins = Read-Pins $Commit
 if ($null -eq $pins) { 'pins=none' } else { 'pins=' + (@($pins | ForEach-Object { $_.path }) -join ',') }
 """
 
 
 class ReadPinsStderrTests(unittest.TestCase):
-    """Whether a commit has harness/project/docs/Project-Specifics.md is asked without writing to
-    stderr, so a caller that captures stderr under Stop gets no pins, not a NativeCommandError."""
+    """Whether a commit has tools/deploy/station-update/deploy-pins.sha256 is asked without writing
+    to stderr, so a caller that captures stderr under Stop gets no pins, not a NativeCommandError."""
 
     def setUp(self):
         import tempfile
@@ -130,12 +128,14 @@ class ReadPinsStderrTests(unittest.TestCase):
         os.makedirs(self.repo)
         g("init", "-q")
         self.commits = {}
-        for name, rel, pin in (("old", "docs/harness/Project-Specifics.md", "old/path.ps1"),
-                               ("new", "harness/project/docs/Project-Specifics.md", "new/path.ps1"),
-                               ("neither", None, None)):
+        old = "# Project-specific harness bindings\n\n### Deploy pins\n\n```text\n{}```\n"
+        for name, rel, text in (("old", "harness/project/docs/Project-Specifics.md",
+                                 old.format(station_drill.pins_text([("a" * 64, "old/path.ps1")]))),
+                                ("new", station_drill.PINS, station_drill.pins_text([("a" * 64, "new/path.ps1")])),
+                                ("neither", None, None)):
             g("rm", "-q", "-r", "--ignore-unmatch", ".")
             if rel:
-                station_drill.write(os.path.join(self.repo, *rel.split("/")), station_drill.pins_text([("a" * 64, pin)]))
+                station_drill.write(os.path.join(self.repo, *rel.split("/")), text)
             station_drill.write(os.path.join(self.repo, "README.md"), name + "\n")
             g("add", "-A")
             g("commit", "-q", "-m", name)
@@ -160,11 +160,10 @@ class ReadPinsStderrTests(unittest.TestCase):
         stderr under Stop in Windows PowerShell 5.1 receives as a terminating NativeCommandError
         (whether this host does so as well is not what the test relies on)."""
         rc, out = self.run_probe(self.commits["old"], old_form=True)
-        self.assertIn("fatal: path 'harness/project/docs/Project-Specifics.md' does not exist", out)
+        self.assertIn(f"fatal: path '{station_drill.PINS}' does not exist", out)
 
-    # Proves: TC-248-03
-    def test_only_harness_project_docs_holds_pins_and_none_is_asked_without_an_error(self):
-        expected = {"new": ("harness/project/docs/Project-Specifics.md", "new/path.ps1"),
+    def test_only_the_pins_file_holds_pins_and_none_is_asked_without_an_error(self):
+        expected = {"new": (station_drill.PINS, "new/path.ps1"),
                     "old": ("", "none"),
                     "neither": ("", "none")}
         for name, (path, pins) in expected.items():

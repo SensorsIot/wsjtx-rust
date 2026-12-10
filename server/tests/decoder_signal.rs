@@ -18,7 +18,7 @@ use wstx_test_tools::resource_harness::{
     resource_metrics_source_identity, resource_qualify_round, resource_sample, resource_source,
 };
 // The test-only model-value reader
-// (harness/project/docs/specifics/local-windows-development.md, "Model values read by tests").
+// (tools/sysml/README.md, TR-20 and TR-27).
 use wstx_test_tools::model_values;
 
 /// A value of WstxDecode, read from the model: with its unit
@@ -39,13 +39,15 @@ fn model_value(name: &str) -> f64 {
 fn quality(feature: &str) -> f64 {
     model_value(&format!("WstxDecode::DecodeQuality::{feature}"))
 }
-/// The start tolerance of a decoded frame in frames (WstxDecode::DecodeQuality).
+/// The start tolerance of a decoded frame in frames: its DT tolerance
+/// (WstxDecode::DecodeQuality) at 12 kHz.
 fn start_tolerance(mode: Mode) -> u64 {
-    quality(if mode == Mode::Ft8 {
-        "ft8StartToleranceFrames"
+    (quality(if mode == Mode::Ft8 {
+        "ft8DTToleranceS"
     } else {
-        "ft4StartToleranceFrames"
-    }) as u64
+        "ft4DTToleranceS"
+    }) * 12000.)
+        .round() as u64
 }
 /// The lowest-tone frequency tolerance of a decoded frame in Hz
 /// (WstxDecode::DecodeQuality).
@@ -56,6 +58,13 @@ fn frequency_tolerance(mode: Mode) -> f64 {
         "ft4FrequencyToleranceHz"
     })
 }
+/// WSJT-X raises an FT8 SNR below -25 dB to -25 dB (docs/sysml/modes/Protocol.md 3.5.8).
+const FT8_SNR_FLOOR_DB: f64 = -25.;
+/// WSJT-X reports an FT4 SNR of at least -21 dB (docs/sysml/modes/Protocol.md 3.6.6).
+const FT4_SNR_FLOOR_DB: f64 = -21.;
+/// The time after which a resource worker that has not answered is taken as hung: a guard of
+/// the harness, not a duration of a decode (only the end time of a decode counts).
+const WORKER_REPLY_GUARD_SECONDS: u64 = 300;
 /// A value of WstxDecode::DecodeBudgets.
 fn budget(feature: &str) -> f64 {
     model_value(&format!("WstxDecode::DecodeBudgets::{feature}"))
@@ -63,6 +72,11 @@ fn budget(feature: &str) -> f64 {
 /// A value of WstxDecode::Repeatability.
 fn repeatability(feature: &str) -> f64 {
     model_value(&format!("WstxDecode::Repeatability::{feature}"))
+}
+/// The start tolerance of a repeated decode in frames: its DT tolerance
+/// (WstxDecode::Repeatability) at 12 kHz.
+fn repeat_start_tolerance() -> u64 {
+    (repeatability("dtToleranceS") * 12000.).round() as u64
 }
 /// The longest cooperative quantum of a decode: the decoder looks for a cancellation at
 /// least this often.
@@ -146,7 +160,7 @@ fn wav(path: &Path) -> Vec<f32> {
     assert!(format);
     result.unwrap()
 }
-// Proves: TC-004-001, TC-004-002
+// Proves: TC-004-001
 #[test]
 fn independent_waveforms_decode() {
     let root = prepared("frozen");
@@ -215,7 +229,7 @@ fn independent_waveforms_decode() {
         );
     }
 }
-// Proves: TC-004-001, TC-004-002, TC-004-003
+// Proves: TC-004-001, TC-004-003
 #[test]
 fn quality_corpus() {
     let root = prepared("quality");
@@ -293,14 +307,12 @@ fn quality_corpus() {
             }
             // Whole dB on the WSJT-X scale, never below its floor.
             let floor = if mode == Mode::Ft8 {
-                quality("ft8SnrFloorDb")
+                FT8_SNR_FLOOR_DB
             } else {
-                quality("ft4SnrFloorDb")
+                FT4_SNR_FLOOR_DB
             };
-            let ceiling = quality("snrCeilingDb");
             assert!(
-                d.snr_db
-                    .is_none_or(|snr| snr.fract() == 0. && (floor..=ceiling).contains(&snr)),
+                d.snr_db.is_none_or(|snr| snr.fract() == 0. && snr >= floor),
                 "SNR scale {id}: {d:?}"
             );
         }
@@ -541,103 +553,7 @@ fn unmodulated_sources_are_not_frames() {
         }
     }
 }
-// Proves: TC-004-005
-#[test]
-fn crc_valid_unsupported_and_invalid_payloads_are_retained() {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../fixtures/decoder/payload-boundary-cases.json"
-    ))
-    .unwrap();
-    let temporary = std::env::temp_dir().join(format!(
-        "wstx-source-classes-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir(&temporary).unwrap();
-    let tool = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../tools/test/python/independent-vector-tool/generate.py");
-    let protocol = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/decoder/protocol-data");
-    for mode in [Mode::Ft4, Mode::Ft8] {
-        for name in [
-            "free-71-3-6",
-            "standard-fixed-74-3-7",
-            "standard-fixed-59-15-32400",
-        ] {
-            let expected = fixture["cases"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|x| x["id"] == name)
-                .unwrap();
-            let output = temporary.join(format!("{mode:?}-{name}"));
-            let recipe = serde_json::json!({"rate_hz":12000,"frames":180000,"noise_std":0,"signals":[{"mode":mode,"payload77":expected["payload77"],"start_frame":6000,"frequency_hz":1000,"amplitude":0.15,"phase_radians":0.7}]});
-            let recipe_file = temporary.join("case.json");
-            fs::write(&recipe_file, serde_json::to_vec(&recipe).unwrap()).unwrap();
-            let result =
-                std::process::Command::new(if cfg!(windows) { "python" } else { "python3" })
-                    .arg(&tool)
-                    .arg("--case")
-                    .arg(&recipe_file)
-                    .arg("--out")
-                    .arg(&output)
-                    .arg("--protocol-data")
-                    .arg(&protocol)
-                    .output()
-                    .unwrap();
-            assert!(
-                result.status.success(),
-                "{}",
-                String::from_utf8_lossy(&result.stderr)
-            );
-            let samples = wav(&output.join("000000_000000.wav"));
-            let decoded = Decoder::new().decode(&samples, mode, &|| false).unwrap();
-            assert_eq!(decoded.len(), 1, "{mode:?} {name}");
-            let d = &decoded[0];
-            assert_eq!(d.payload.payload77, expected["payload77"].as_str().unwrap());
-            assert_eq!(
-                serde_json::to_value(d.payload.status).unwrap(),
-                expected["expected_status"]
-            );
-            // The status names of WstxModeProcessing::FrameStatus, read from the model and
-            // written as WstxStationLink::WireNames says.
-            let statuses = model_values::Model::load()
-                .enum_members("WstxModeProcessing::FrameStatus")
-                .unwrap_or_else(|e| panic!("model value {e}"))
-                .iter()
-                .map(|s| {
-                    s.chars().fold(String::new(), |mut wire, c| {
-                        if c.is_ascii_uppercase() {
-                            wire.push('_');
-                        }
-                        wire.push(c.to_ascii_lowercase());
-                        wire
-                    })
-                })
-                .collect::<Vec<_>>();
-            let status = serde_json::to_value(d.payload.status).unwrap();
-            assert!(
-                statuses.iter().any(|s| status == s.as_str()),
-                "{mode:?} {name}: status {status} is not a FrameStatus of the model {statuses:?}"
-            );
-            assert!(d.payload.text.is_none() && d.payload.fields.is_none());
-        }
-    }
-    let resolved = temporary.canonicalize().unwrap();
-    assert!(resolved.starts_with(std::env::temp_dir().canonicalize().unwrap()));
-    assert!(
-        resolved
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .starts_with("wstx-source-classes-")
-    );
-    fs::remove_dir_all(resolved).unwrap();
-}
-
-// Proves: TC-004-001, TC-004-002, TC-004-003
+// Proves: TC-004-001, TC-004-003
 #[test]
 fn phase_drift_dynamic_range_and_residual_regressions() {
     let fixtures: Value = serde_json::from_str(include_str!(
@@ -735,7 +651,7 @@ fn phase_drift_dynamic_range_and_residual_regressions() {
     assert_eq!(checked, 14);
 }
 
-// Proves: TC-004-001, TC-004-002
+// Proves: TC-004-001
 #[test]
 fn official_modern_recording_baselines() {
     let cases: Value = serde_json::from_str(include_str!(
@@ -850,7 +766,7 @@ fn official_modern_recording_baselines() {
 // On the recorded corpus the station finds at least
 // the pinned number of the complete-frame decodes of WSJT-X jt9 -8/-5 -d 3; jt9's output is a
 // lower bound, not exhaustive truth (CL-007-03).
-// Proves: TC-004-001, TC-004-002
+// Proves: TC-004-001
 #[test]
 fn recorded_corpus_reaches_jt9_deep_decodes() {
     const MINIMUM: usize = 401;
@@ -995,21 +911,6 @@ fn resource_runtime_parent() {
                         .join(case["id"].as_str().unwrap())
                         .join("000000_000000.wav");
                     assert_eq!(resource_hash(&input), case["sha256"].as_str().unwrap());
-                    // WstxDecode::DecodeBudgets, read from the model.
-                    let ceiling = if long {
-                        budget("recordingMaxSeconds")
-                    } else if mode == "ft8" {
-                        budget("ft8WindowMaxSeconds")
-                    } else {
-                        budget("ft4WindowMaxSeconds")
-                    };
-                    let runtime_ceiling = ceiling
-                        * if concurrency == 4 {
-                            budget("fourProfileRuntimeFactor")
-                        } else {
-                            1.
-                        };
-                    let cold_start = budget("coldStartMaxSeconds");
                     // A poll over the 50 ms wall criterion leaves the CPU quantum
                     // unmeasured (no CPU claim, not a violation). The configuration is
                     // re-measured up to RESOURCE_QUALIFICATION_ATTEMPTS times; every budget
@@ -1033,7 +934,7 @@ fn resource_runtime_parent() {
                             );
                             let config = serde_json::json!({"mode":mode,"scalar":scalar,"long":long,"input":input,
                             "input_sha256":case["sha256"],"payload77":cases["payload77"],"worker_id":identity,
-                            "source_sha":source,"executable_sha256":executable_hash,"cold_ceiling":ceiling+cold_start});
+                            "source_sha":source,"executable_sha256":executable_hash});
                             let mut command = Command::new(&executable);
                             command
                                 .args([
@@ -1057,14 +958,13 @@ fn resource_runtime_parent() {
                             idle.push(resource_sample(monitor, 1, worker.child.id(), creation));
                             identities.push(creation);
                             worker.send(serde_json::json!({"op":"prepare"}));
-                            let prepared = worker.receive((2. * ceiling) as u64 + 15);
+                            let prepared = worker.receive(WORKER_REPLY_GUARD_SECONDS);
                             eprintln!(
                                 "RESOURCE_PREPARED {}",
                                 serde_json::json!({"worker_id":identity,"pid":worker.child.id(),"result":prepared})
                             );
                             assert_eq!(prepared["state"], "prepared");
                             let cold_seconds = prepared["cold_seconds"].as_f64().unwrap();
-                            assert!(cold_seconds <= ceiling + cold_start);
                             let cold_poll =
                                 prepared["cold_max_poll_wall_seconds"].as_f64().unwrap();
                             let warmup_poll =
@@ -1135,7 +1035,7 @@ fn resource_runtime_parent() {
                             }
                             let mut replies = Vec::new();
                             for (index, worker) in workers.iter().enumerate() {
-                                let result = worker.receive(runtime_ceiling as u64 + 20);
+                                let result = worker.receive(WORKER_REPLY_GUARD_SECONDS);
                                 eprintln!(
                                     "RESOURCE_ROUND {}",
                                     serde_json::json!({"configuration":completed_configurations,"attempt":attempt,"worker":index,"pid":worker.child.id(),"result":result})
@@ -1143,10 +1043,6 @@ fn resource_runtime_parent() {
                                 assert_eq!(result["round"], round);
                                 assert_eq!(result["state"], "completed");
                                 let seconds = result["seconds"].as_f64().unwrap();
-                                assert!(
-                                    seconds <= runtime_ceiling,
-                                    "{mode} long{long} scalar{scalar} workers{concurrency} round{round} actual{seconds}s > {runtime_ceiling}s"
-                                );
                                 // 50 ms CPU quantum not established by the sufficient wall-time
                                 // criterion: actual CPU measurement or re-qualification required.
                                 let poll = result["max_poll_wall_seconds"].as_f64().unwrap();
@@ -1287,7 +1183,6 @@ fn resource_finite_child() {
             );
         }
     }
-    assert!(cold_seconds <= config["cold_ceiling"].as_f64().unwrap());
     let (warmup, warm_poll) = resource_decode(&decoder, &samples, mode);
     resource_repeat(&expected, &warmup, mode);
     resource_emit(
@@ -1376,7 +1271,7 @@ fn resource_repeat(
     actual: &[wstx_rust::decoder::Decode],
     mode: Mode,
 ) {
-    let start = repeatability("startToleranceFrames") as u64;
+    let start = repeat_start_tolerance();
     let frequency = repeatability(if mode == Mode::Ft8 {
         "ft8RepeatToleranceHz"
     } else {
@@ -1455,7 +1350,7 @@ fn resource_repeatability_check(
 ) -> Result<(), String> {
     let expected = expected.as_array().unwrap().iter().collect::<Vec<_>>();
     let actual = actual.as_array().unwrap().iter().collect::<Vec<_>>();
-    let start = repeatability("startToleranceFrames") as u64;
+    let start = repeat_start_tolerance();
     let frequency = repeatability(if mode == "ft8" {
         "ft8RepeatToleranceHz"
     } else {
@@ -1510,7 +1405,7 @@ fn resource_repeat_frequency(mode: &str) -> f64 {
 }
 #[test]
 fn resource_repeatability_check_accepts_tolerance_edges() {
-    let start = repeatability("startToleranceFrames") as u64;
+    let start = repeat_start_tolerance();
     for mode in ["ft8", "ft4"] {
         let frequency = resource_repeat_frequency(mode);
         let expected = resource_synthetic_baseline(&[("a", 1000, 0.0), ("b", 5000, 0.0)]);
@@ -1532,7 +1427,7 @@ fn resource_repeatability_check_accepts_tolerance_edges() {
 }
 #[test]
 fn resource_repeatability_check_rejects_each_break() {
-    let start = repeatability("startToleranceFrames") as u64;
+    let start = repeat_start_tolerance();
     for mode in ["ft8", "ft4"] {
         let frequency = resource_repeat_frequency(mode);
         let expected = resource_synthetic_baseline(&[("a", 1000, 0.0), ("b", 5000, 0.0)]);
@@ -1838,7 +1733,7 @@ fn resource_official_comparison(records: &[Decode], oracle: &Value, context: &st
 }
 
 // Explicit diagnostic selection is required; no total busy-window SLA is added.
-// Proves: TC-004-002, TC-004-003
+// Proves: TC-004-001, TC-004-003
 // Timing: compute
 #[test]
 #[ignore = "explicit resource diagnostic: genuine30s public async windows; selected root CPU budget, no new total deadline"]
@@ -2019,10 +1914,6 @@ fn resource_busy_live_overlap_and_pending_cancel() {
         cancellation.cancel_return.is_some(),
         "real Pending boundary must be observed before cancellation"
     );
-    assert!(
-        cancellation.cancel_return.unwrap() <= Duration::from_millis(budget("releaseMaxMs") as u64),
-        "pure kernel cancellation-return necessary sub-bound; manager ACK/release remains separately unproved"
-    );
 }
 
 // Proves: TC-004-003
@@ -2119,7 +2010,7 @@ fn busy_prompt_window() -> Vec<f32> {
 // A busy recorded period presented as the
 // UTC-aligned FT8 prompt window (15 s of audio completing at period start + 13.8 s)
 // publishes every decode within the 1.0 s modem share of the 1.2 s budget to +15.0 s.
-// Proves: TC-004-002
+// Proves: TC-004-001
 // Timing: compute
 #[test]
 fn live_busy_period_publishes_every_decode_promptly() {

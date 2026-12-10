@@ -1,5 +1,5 @@
 'use strict';
-// The suites' route for /audio/endpoints (CL-044-08): the audio selects offer only listed
+// The suites' route for /audio/endpoints (CL-227-01): the audio selects offer only listed
 // endpoints; the fixture endpoints, the entries the caller passes, are listed by this route (no
 // audio device is read for them), in place of the station's own listing.
 async function routeAudioEndpoints(context, inputs, outputs) {

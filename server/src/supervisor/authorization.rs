@@ -531,7 +531,7 @@ impl Authority {
     pub fn record(&self) -> &Record {
         &self.record
     }
-    /// CL-022-03 automatic read-only CAT precondition: a usable (non-quarantined)
+    /// CL-008-04 automatic read-only CAT precondition: a usable (non-quarantined)
     /// store, at least one unrevoked grant for the current radio and durable
     /// commissioning of exactly the current scope and saved control settings.
     /// Returns None when no grant authorizes it, Some(false) when commissioning is

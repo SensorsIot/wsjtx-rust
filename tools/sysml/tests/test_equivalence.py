@@ -642,16 +642,17 @@ class IdentityTests(unittest.TestCase):
     def test_e10a_one_identity_of_each_status(self):
         """TV-068 (TR-21): E10 a: one identity of each status."""
         base = """package R {
-    requirement 'FR-001' { doc /* unchanged */ }
-    requirement 'CL-001-01' { doc /* moved */ }
-    requirement 'CL-001-02' { doc /* changed */ }
-    verification 'TC-001-001' { doc /* removed */ }
+    requirement <'FR-001'> 'Kept' { doc /* unchanged */ }
+    requirement <'CL-001-01'> 'Moved' { doc /* moved */ }
+    requirement <'CL-001-02'> 'Changed' { doc /* changed */ }
+    verification <'TC-001-001'> 'Removed' { doc /* removed */ }
 }
 """
-        head = base.replace("    requirement 'CL-001-01' { doc /* moved */ }\n", "") \
+        head = base.replace("    requirement <'CL-001-01'> 'Moved' { doc /* moved */ }\n", "") \
             .replace("/* changed */", "/* changed! */") \
-            .replace("    verification 'TC-001-001' { doc /* removed */ }\n", "    requirement 'FR-002' { doc /* added */ }\n")
-        other = "package R2 {\n    requirement 'CL-001-01' { doc /* moved */ }\n}\n"
+            .replace("    verification <'TC-001-001'> 'Removed' { doc /* removed */ }\n",
+                     "    requirement <'FR-002'> 'Added' { doc /* added */ }\n")
+        other = "package R2 {\n    requirement <'CL-001-01'> 'Moved' { doc /* moved */ }\n}\n"
         with tempfile.TemporaryDirectory() as folder:
             repository = Repository(Path(folder))
             old = repository.commit({"docs/sysml/R.sysml": base})
@@ -673,7 +674,7 @@ class IdentityTests(unittest.TestCase):
         """The `identities` line of TC-001-001, moved from R.sysml to web/W.sysml in the commit
         that moves Proto.sysml to station/, its link to Proto.sysml rewritten as `link`."""
         def case(package: str, target: str) -> str:
-            return f"package {package} {{\n    verification 'TC-001-001' {{ doc /* See [protocol]({target}). */ }}\n}}\n"
+            return f"package {package} {{\n    verification <'TC-001-001'> 'Protocol' {{ doc /* See [protocol]({target}). */ }}\n}}\n"
 
         proto, other = "package Proto {\n    part def Station;\n}\n", "package Other {\n    part def Spare;\n}\n"
         with tempfile.TemporaryDirectory() as folder:
@@ -769,8 +770,8 @@ class ReaderRecognitionTests(unittest.TestCase):
         text = subprocess.run(["git", "-C", str(ROOT), "show", f"HEAD:{path}"], capture_output=True, text=True,
                               encoding="utf-8", check=True).stdout
         expected = {}
-        for literal, name in (("access('ProfileDocument::schemaVersion')", "WstxProfileAccess::ProfileDocument::schemaVersion"),
-                              ("access(\"Endpoint::'bind'\")", "WstxProfileAccess::Endpoint::'bind'")):
+        for literal, name in (("access('ProfileConfig::displayName')", "WstxProfileAccess::ProfileConfig::displayName"),
+                              ("access('ShackConfig::grid')", "WstxProfileAccess::ShackConfig::grid")):
             numbers = [number for number, line in enumerate(text.splitlines(), 1) if literal in line]
             self.assertEqual(len(numbers), 1, literal)
             expected[(path, numbers[0], "joined", name)] = name

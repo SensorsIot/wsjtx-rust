@@ -1,4 +1,4 @@
-"""Reference vector for TC-039-050 (a): the WSJT-X passband floor of the live FT4
+"""Reference vector for TC-039-010 (a): the WSJT-X passband floor of the live FT4
 roll-off table and the Tx slot it implies, computed here independently of the Rust code.
 
 The table (as the test writes it): per native bin k (k x 12000/4096 Hz) 30 dB flat to 2400 Hz,

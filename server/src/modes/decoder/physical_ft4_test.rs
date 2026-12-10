@@ -28,17 +28,14 @@ fn qualified_support_geometry_order_and_reset() {
     assert!(admit(&[], &mut out, a, true).unwrap()); // new residual pass resets exclusions.
     assert!(admit(&[], &mut out, point(60480, 200.), true).unwrap());
 }
+/// The FT4 candidate count the code stops at today. WSJT-X stops at 200 candidates
+/// (docs/sysml/modes/Protocol.md 3.6.2); SensorsIot/wsjtx-rust#394 changes the code and this
+/// test to it together.
+const FT4_CANDIDATE_MAX: usize = 256;
 // Proves: TC-004-003
 #[test]
-fn qualified_support_count_keeps_the_256_257_barrier() {
-    // WstxDecode::DecodeBudgets::candidateCap, read from the model.
-    let cap = match wstx_test_tools::model_values::Model::load()
-        .number("WstxDecode::DecodeBudgets::candidateCap")
-        .unwrap_or_else(|e| panic!("model value {e}"))
-    {
-        Some(wstx_test_tools::model_values::Number::Integer(cap)) => cap as usize,
-        other => panic!("model value candidateCap: not an integer: {other:?}"),
-    };
+fn qualified_support_count_keeps_the_candidate_barrier() {
+    let cap = FT4_CANDIDATE_MAX;
     let prior = (0..cap)
         .map(|i| point(i / 128 * 60480, 200. + 20. * (i % 128) as f64))
         .collect::<Vec<_>>();

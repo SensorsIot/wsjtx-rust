@@ -630,7 +630,7 @@ async fn tc_055_002_every_decoded_sender_call_resolves() {
 // The cached worked set follows every country-table change: after
 // repeated uploads (freed tables whose memory may be reused) the set is always the one
 // of the current table.
-// Proves: TC-055-008
+// Proves: TC-055-001
 #[test]
 fn tc_055_002_worked_set_follows_each_uploaded_table() {
     let dir =

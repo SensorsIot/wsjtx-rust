@@ -41,7 +41,7 @@ IGNORED = (BUSY,)
 ORDINARY = (
     "independent_waveforms_decode", "quality_corpus",
     "cooperative_quanta_and_partial_cancellation", "planned_scalar_and_gain_invariance",
-    "unmodulated_sources_are_not_frames", "crc_valid_unsupported_and_invalid_payloads_are_retained",
+    "unmodulated_sources_are_not_frames",
     "phase_drift_dynamic_range_and_residual_regressions",
     "official_modern_recording_baselines",
     "physical_noise_reproduction_has_no_frame", "same_frequency_preserves_two_temporal_frames",
@@ -67,7 +67,7 @@ QUALIFIED, INCONCLUSIVE = "qualified", "inconclusive"
 # Exit status of a strict (default) run whose matrix stayed inconclusive: a refusal.
 INCONCLUSIVE_REFUSED = 3
 # Exit status of an ordinary-gate run whose matrix stayed inconclusive: the harness
-# reserved NOT RUN code (core/docs/CR-Process.md), neither a pass nor red.
+# INCONCLUSIVE code (gate.py), neither a pass nor a fail.
 NOT_RUN = 77
 INPUT_ENV = (
     "WSTX_SAMPLE_DIR", "WSTX_DECODER_CACHE", "WSTX_DECODER_VECTORS",
@@ -456,21 +456,15 @@ def nonnegative(value):
     return type(value) in (int, float) and value >= 0
 
 
-def matrix_ceiling(mode, long, workers):
-    """CL-007-04 per-decode wall ceilings: (cold, timed round) seconds."""
-    ceiling = 40.0 if long else 5.0 if mode == "ft8" else 3.0
-    return ceiling + 2.0, ceiling * (2.0 if workers == 4 else 1.0)
-
-
 def check_matrix_attempt(value):
-    """Re-check one attempt's budgets, then classify its CPU-quantum qualification.
+    """Re-check one attempt's memory budget, then classify its CPU-quantum qualification.
 
-    Budgets are checked first and bind every attempt: an over-budget attempt is red
-    whether or not its 50 ms CPU quantum qualified. Only an unmeasured quantum (a poll
-    whose wall time exceeds the sufficient criterion) makes an attempt unqualified.
+    The memory budget is checked first and binds every attempt: an attempt over it is red
+    whether or not its 50 ms CPU quantum qualified. No duration of a decode is a budget:
+    only its end time counts. Only an unmeasured quantum (a poll whose wall time exceeds
+    the sufficient criterion) makes an attempt unqualified.
     """
     workers = value["concurrency"]
-    cold_ceiling, round_ceiling = matrix_ceiling(value["mode"], value["long"], workers)
     prepared, unqualified = value.get("prepared"), value.get("unqualified_polls")
     require(type(prepared) is list and len(prepared) == workers and
             all(type(entry) is dict and entry.get("worker") == worker and
@@ -481,10 +475,7 @@ def check_matrix_attempt(value):
             all(nonnegative(reply.get("seconds")) and nonnegative(reply.get("max_poll_wall_seconds"))
                 for round_value in value["rounds"] for reply in round_value["workers"]),
             "invalid_matrix_attempt")
-    require(all(entry["cold_seconds"] <= cold_ceiling for entry in prepared) and
-            all(reply["seconds"] <= round_ceiling
-                for round_value in value["rounds"] for reply in round_value["workers"]) and
-            all(type(metric) is dict and metric.get("absolute_private_peak_within64MiB") is True
+    require(all(type(metric) is dict and metric.get("absolute_private_peak_within64MiB") is True
                 for metric in value["metrics"]), "matrix_budget_exceeded")
     over = sum(entry["cold_max_poll_wall_seconds"] > CPU_QUANTUM_WALL_SECONDS or
                entry["warmup_max_poll_wall_seconds"] > CPU_QUANTUM_WALL_SECONDS

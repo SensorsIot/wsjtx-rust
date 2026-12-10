@@ -1,10 +1,9 @@
 - suite: recording-display
-  cost: 2
-  run: cargo build --workspace --locked && node --test --test-concurrency=1 --test-skip-pattern="^TC-018-|^review:\s|^every recording endpoint retains TLS|^four stations retain isolated identities|^TC-010-002|^TC-010-005 review real Detailed peer cadence" tests/recording.test.cjs
+  run: cargo build --workspace --locked && node --test --test-concurrency=1 --test-skip-pattern="^TC-018-|^review:\s|^every recording endpoint retains TLS|^TC-007-005 recording state and import progress are pushed|^TC-007-005 a failed read after an announcement|^TC-007-005 browser caps 120 rows|^TC-007-005 review real Detailed peer cadence" tests/recording.test.cjs
   filter: >-
     python harness/project/tools/filter_run.py recording-display {filter}
     @run cargo build --workspace --locked
-    @node node --test --test-concurrency=1 --test-skip-pattern="^TC-018-|^review:\s|^every recording endpoint retains TLS|^four stations retain isolated identities|^TC-010-002|^TC-010-005 review real Detailed peer cadence" tests/recording.test.cjs
+    @node node --test --test-concurrency=1 --test-skip-pattern="^TC-018-|^review:\s|^every recording endpoint retains TLS|^TC-007-005 recording state and import progress are pushed|^TC-007-005 a failed read after an announcement|^TC-007-005 browser caps 120 rows|^TC-007-005 review real Detailed peer cadence" tests/recording.test.cjs
   paths:
   - server/
   - client/

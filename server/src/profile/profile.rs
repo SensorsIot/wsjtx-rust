@@ -50,7 +50,7 @@ pub struct Audio {
     pub output_device: Option<String>,
 }
 impl Audio {
-    /// CL-044-05: a saved device is a WASAPI endpoint ID of its flow, or null. Only
+    /// CL-005-02: a saved device is a WASAPI endpoint ID of its flow, or null. Only
     /// PUT /profile applies it; loading keeps older entries for the startup migration.
     pub fn validate_endpoints(&self) -> Result<(), &'static str> {
         use wstx_rust::radio_control::setup::{Flow, endpoint_id};
@@ -142,7 +142,7 @@ impl Endpoint {
     const BIND: &str = "127.0.0.1:8080";
     const ORIGIN: Option<&str> = None;
 }
-/// FR-023 persisted native intent (schema 2 only). A radio identity, slice indices,
+/// FR-030 persisted native intent (schema 2 only). A radio identity, slice indices,
 /// stream IDs and client handles are never stored (NativeProfileDocument).
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -669,7 +669,7 @@ impl Store {
         let document = ProfileDocument::defaults().map_err(|_| "resource_unavailable")?;
         atomic_write(&*files, directory, &document).map_err(|_| "resource_unavailable")
     }
-    /// FR-023: the connection type is chosen once, when the profile is created.
+    /// FR-030: the connection type is chosen once, when the profile is created.
     pub fn create_native(
         directory: &Path,
         rx_antenna: &str,

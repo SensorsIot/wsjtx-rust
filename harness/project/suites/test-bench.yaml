@@ -1,5 +1,4 @@
 - suite: test-bench
-  cost: 2
   run: python -m unittest discover -s tools/test/powershell -v
   filter: >-
     python harness/project/tools/filter_run.py test-bench {filter}

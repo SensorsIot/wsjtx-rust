@@ -480,7 +480,7 @@ async fn connection(
     profile: Option<Arc<ProfileState>>,
     authority: Option<ConnectionAuthority>,
 ) {
-    // Every time of this loop is the runtime's clock, so a test can drive it (TC-021-008).
+    // Every time of this loop is the runtime's clock, so a test can drive it (TC-007-005).
     use tokio::time::Instant;
     let recording = profile.as_ref().map(|p| p.recording.clone());
     let mut heartbeat = interval(Duration::from_millis(socket_protocol::HEARTBEAT_MS));
@@ -525,7 +525,7 @@ async fn connection(
     let mut strategy_seen: Option<u64> = None;
     // WstxRankingControl::Alert alert.state: only after a change since this peer subscribed.
     let mut alert_seen: Option<u64> = None;
-    // CL-044-11 radio.agc: the managed AGC and its last read-back, once known, then
+    // CL-044-10 radio.agc: the managed AGC and its last read-back, once known, then
     // after each change (the first event is this peer's snapshot).
     let mut agc_seen: u64 = 0;
     // WstxHearingFeed::HearingFeed pskr.state: after a change since this peer subscribed
@@ -534,7 +534,7 @@ async fn connection(
     // WstxTransmitControl::TxLevelStatus radio.tx_level: after each change of the level,
     // assistant or meters.
     let mut tx_level_seen: u64 = 0;
-    // FR-023 radio.native: this peer's snapshot, then each change of the native session.
+    // FR-030 radio.native: this peer's snapshot, then each change of the native session.
     let mut native_seen: u64 = 0;
     // Pushed recording.state: its comparison key (without received_bytes), the last data and when.
     let mut recording_tick = interval(Duration::from_millis(socket_protocol::EVENT_DELAY_MS));

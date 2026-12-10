@@ -5,8 +5,8 @@ usage: python tools/deploy/station_drill.py [--script <station-update.ps1>] [--p
 Runs the install script against a sandbox station (LOCALAPPDATA points into a temporary
 directory) with every command that reaches the system replaced by a mock: the scheduled
 task, the firewall rule, processes, the network, git, GitHub and the clock. Commands that
-would change the system (start/stop the task, start/stop a process, web requests, posting on
-GitHub, cr_state.py) record a sentinel and throw. Before running, the drill refuses a script
+would change the system or read the FactoryRecord (start/stop the task, start/stop a process,
+web requests, posting on GitHub, record.py) record a sentinel and throw. Before running, the drill refuses a script
 that uses a command, .NET type or call target it has not classified, `$ExecutionContext`, an
 environment variable other than LOCALAPPDATA, or a literal absolute path other than the
 repository (whose git is mocked; the drill passes a sandbox -Repo) and the protected
@@ -20,7 +20,7 @@ code written to escape it, so read a changed script's diff before drilling it.
 
 For each case it builds a package as make_package.py does (with the mechanism files under
 deploy\\ and the script under test among them), gives the commit and the running commit their
-deploy pins (a mocked `git show` of Project-Specifics.md), damages one thing, runs the
+deploy pins (a mocked `git show` of deploy-pins.sha256), damages one thing, runs the
 package's copy of the script and requires: a non-zero exit, the refusal's own message (a
 refusal for another reason fails the case), no sentinel, and the sandbox station (version
 directories, active.json, profiles, launcher) unchanged byte for byte; only logs\\ may change.
@@ -52,7 +52,8 @@ COMMIT = "1234567890" + "ab" * 15
 OLDER = "0" * 40
 PREVIOUS = "d" * 40
 TASK = "WSTX Rust Station HB9BLA"
-# The mechanism files in pin order (harness/project/docs/Project-Specifics.md, Deploy pins).
+# The mechanism files in pin order (tools/deploy/station-update/deploy-pins.sha256).
+PINS = "tools/deploy/station-update/deploy-pins.sha256"
 MECHANISM = ("tools/deploy/station-update/station-update.ps1", "tools/deploy/station-update/make_package.py",
              "tools/deploy/station-update/launcher.ps1", "tools/deploy/agent-client.ps1",
              "tools/deploy/station-probe.ps1", "tools/deploy/live-page-check.ps1", "tools/deploy/station-process.ps1")
@@ -70,8 +71,8 @@ LOCAL = {"Set-StrictMode", "Join-Path", "Split-Path", "Test-Path", "Get-Item", "
          "Push-Location", "Pop-Location", "ForEach-Object", "(dot-source-agent-client)", "(dot-source-station-process)",
          "Safe-Child", "Station-Procs", "Settle-Task", "Assert-Setup", "Firewall-Scope", "Send-CtrlC", "Stop-Station",
          "Start-Ready", "Write-Active", "Save-Profile", "Restore-Profile", "Restore-Launcher", "Switch-Back", "Step",
-         "Hash", "Now", "Specifics-Path", "Read-Pins", "Pins-Text", "Issue-Skip", "Take-Lock", "Read-State", "Station-Busy",
-         "Busy-Reason", "Clean", "Last-Line", "Move-Installed", "Issues-Named", "Signal-Text", "Delivery",
+         "Hash", "Now", "Pins-Path", "Read-Pins", "Pins-Text", "Issue-Skip", "Take-Lock", "Read-State", "Station-Busy",
+         "Busy-Reason", "Clean", "Last-Line", "Issues-Shipped", "Signal-Text", "Delivery",
          "Transmit-Before", "Confirm-Release"}
 # .NET types the script may name; file and path methods act on the same sandbox paths.
 TYPES = {"[Convert]", "[DateTime]", "[IO.FileAttributes]", "[IO.File]", "[IO.Path]", "[NullString]", "[StringComparison]",
@@ -186,12 +187,9 @@ def write_json(path, obj):
     write(path, json.dumps(obj, indent=2))
 
 
-def pins_text(pins, heading="### Deploy pins"):
-    """A Project-Specifics.md whose Deploy pins section holds `pins` [(sha256, path)]."""
-    lines = ["# Project-specific harness bindings", "", "## Deployment authority", "", heading, "", "```text"]
-    lines += [f"{h}  {p}" for h, p in pins]
-    lines += ["```", "", "## References", ""]
-    return "\n".join(lines) + "\n"
+def pins_text(pins):
+    """A deploy-pins.sha256 that holds `pins` [(sha256, path)] in their order."""
+    return "".join(f"{h}  {p}\n" for h, p in pins)
 
 
 TOKENIZE = r"""
@@ -307,17 +305,17 @@ class Sandbox:
         """[(sha256, path)] of the package's mechanism files, in pin order."""
         return [(sha256(os.path.join(self.pkg, "deploy", *p.split("/"))), p) for p in MECHANISM]
 
-    def specifics(self, commit):
-        """The file `git ls-tree` finds and `git show <commit>:<path>` reads: harness/project/docs/Project-Specifics.md."""
-        return os.path.join(self.store, commit, "harness", "project", "docs", "Project-Specifics.md")
+    def pins_file(self, commit):
+        """The file `git ls-tree` finds and `git show <commit>:<path>` reads: its deploy-pins.sha256."""
+        return os.path.join(self.store, commit, *PINS.split("/"))
 
     def pin(self, commit, pins=None, text=None):
-        """Give `commit` a Project-Specifics.md (git show) with these pins (default: the package's)."""
-        write(self.specifics(commit), text if text is not None else pins_text(self.pins() if pins is None else pins))
+        """Give `commit` a deploy-pins.sha256 (git show) with these pins (default: the package's)."""
+        write(self.pins_file(commit), text if text is not None else pins_text(self.pins() if pins is None else pins))
 
     def unpin(self, commit):
-        """`commit` has no Project-Specifics.md."""
-        path = self.specifics(commit)
+        """`commit` has no deploy-pins.sha256."""
+        path = self.pins_file(commit)
         if os.path.exists(path):
             os.remove(path)
 
@@ -476,29 +474,31 @@ def running_pins_differ(s):
 
 
 def commit_without_pins(s):
-    s.pin(COMMIT, text="# Project-specific harness bindings\n\n## Deployment authority\n\nNo pins.\n")
+    s.pin(COMMIT, text="no pins\n")
 
 
 def running_without_pins(s):
-    s.pin(CURRENT, text="# Project-specific harness bindings\n")
+    s.pin(CURRENT, text="")
 
 
-def commit_without_any_specifics(s):
+def commit_without_a_pins_file(s):
     s.unpin(COMMIT)
 
 
-def pins_only_at_docs_harness(s, commit):
-    """`commit` states its pins only in docs/harness/Project-Specifics.md, a path that is not read."""
+def pins_only_in_project_specifics(s, commit):
+    """`commit` states its pins only in the Deploy pins section of
+    harness/project/docs/Project-Specifics.md, a place that is not read."""
     s.unpin(commit)
-    write(os.path.join(s.store, commit, "docs", "harness", "Project-Specifics.md"), pins_text(s.pins()))
+    text = "# Project-specific harness bindings\n\n### Deploy pins\n\n```text\n" + pins_text(s.pins()) + "```\n"
+    write(os.path.join(s.store, commit, "harness", "project", "docs", "Project-Specifics.md"), text)
 
 
-def commit_pins_only_at_docs_harness(s):
-    pins_only_at_docs_harness(s, COMMIT)
+def commit_pins_only_in_project_specifics(s):
+    pins_only_in_project_specifics(s, COMMIT)
 
 
-def running_pins_only_at_docs_harness(s):
-    pins_only_at_docs_harness(s, CURRENT)
+def running_pins_only_in_project_specifics(s):
+    pins_only_in_project_specifics(s, CURRENT)
 
 
 def station_launcher_differs(s):
@@ -591,18 +591,17 @@ PIN_CASES = [
      ["deploy mechanism changed: the running commit ccccccccc has no deploy pins", "stop station"], "reaches stop"),
     ("changed mechanism: station launcher differs from its pin", station_launcher_differs, {},
      ["deploy mechanism changed: the launcher in the station folder differs from its pin", "stop station"], "reaches stop"),
-    ("pins: neither file", commit_without_any_specifics, {}, "commit 123456789 has no deploy pins", "refused"),
-    # TC-248-01 and TC-248-02: the pins are read at harness/project/docs/ only.
-    ("pins: only at docs/harness/", commit_pins_only_at_docs_harness, {}, "commit 123456789 has no deploy pins", "refused"),
-    ("running commit pins only at docs/harness/", running_pins_only_at_docs_harness, {},
+    ("pins: no pins file", commit_without_a_pins_file, {}, "commit 123456789 has no deploy pins", "refused"),
+    # The pins are read from deploy-pins.sha256 beside the script only.
+    ("pins: only in Project-Specifics.md", commit_pins_only_in_project_specifics, {}, "commit 123456789 has no deploy pins", "refused"),
+    ("running commit pins only in Project-Specifics.md", running_pins_only_in_project_specifics, {},
      ["deploy mechanism changed: the running commit ccccccccc has no deploy pins", "stop station"], "reaches stop"),
     ("rollback with differing pins never asks", rollback_with_other_pins, {}, "rollback: ccccccccc -> ddddddddd", "rollback reaches stop"),
     ("rollback with the radio closed never asks", rollback_previous, {"DRILL_RADIO": "closed"}, "rollback: ccccccccc -> ddddddddd", "rollback reaches stop"),
     ("dry run with the radio closed does not read it", nothing, {"DRILL_RADIO": "closed"}, "dry run: nothing changed", "dry-run accepted"),
 ]
 
-# With the deploy authority on, station-update.ps1 carries the amendment of
-# harness/project/docs/specifics/deployment-authority.md and asks the protected verifier first. The
+# With the deploy authority on, station-update.ps1 asks the protected verifier first. The
 # verifier's own refusals are tested in tests/test_authority.py; here the mock answers for it.
 PROTECTED_TASK = {"DRILL_TASK_ARGS": r'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "C:\ProgramData\WstxRust\deploy-authority\protected-launcher.ps1"'}
 APPROVAL_CASES = [

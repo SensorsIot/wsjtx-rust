@@ -49,7 +49,7 @@ fn crowd(shift: i64) -> Vec<i64> {
 
 // One vote per station (the median of its raw DT plus the
 // correction), the median of all votes without trimming, plus and minus beyond 100 ms.
-// Proves: TC-043-001, TC-092-001
+// Proves: TC-043-001, TC-043-002
 // Timing: clock
 #[test]
 fn votes_median_and_sides_of_known_dt_distributions() {
@@ -300,7 +300,7 @@ fn system_clock_steps_keep_station_utc_continuous() {
 }
 
 // The evidence rule, case by case from start (correction 0).
-// Proves: TC-092-001
+// Proves: TC-043-002
 // Timing: clock
 #[test]
 fn evidence_rule_of_the_clock_from_the_air() {
@@ -650,7 +650,6 @@ fn applied_correction_converges_without_oscillation() {
 // (unsynchronized), four at -339, one at -50 and one at +100 (4 of 6 = 66 %): no change;
 // five at -339 and one at +100 (5 of 6 = 83 %): median -339, +339; then 2 and no stations:
 // +339 kept; synchronized and every start planned in each window, pc_clock_off throughout.
-// Proves: TC-092-002
 // Timing: clock
 #[test]
 fn replay_of_the_ft4_refusals_of_2026_11_09() {
@@ -699,7 +698,6 @@ fn aged(offset_ms: i64, now: Instant, system: SystemTime, age: Duration) -> Meas
 // The three situations on the station clock with a fake SNTP monitor:
 // votes correct on every SNTP state, the warnings by TransmitClock's 500 ms / 600 s / 100 ms,
 // SNTP never applied, steps leave a correction of 0 at 0.
-// Proves: TC-092-003
 #[test]
 fn three_situations_correction_state_and_warnings() {
     // SNTP +12 (synchronized): four at +1500 -> -1000, -1500, stations_off.
@@ -830,7 +828,6 @@ fn three_situations_correction_state_and_warnings() {
 // The real Windows Time service query (W32Time, query rights only, no administrator rights)
 // reads a state on the development PC, where Windows Time runs; a query asking for more
 // rights than a user holds (for example SERVICE_START) fails and reads unknown.
-// Proves: TC-092-003
 #[cfg(windows)]
 #[test]
 fn windows_time_service_state_is_read_without_administrator_rights() {
@@ -856,7 +853,6 @@ impl Source for Silent {
     }
 }
 // The measuring thread records whether its rounds asked a server.
-// Proves: TC-092-003
 #[test]
 fn rounds_record_whether_a_server_was_asked() {
     let asking = Monitor::start(Box::new(Silent), Duration::from_millis(5)).unwrap();
@@ -920,7 +916,6 @@ fn views_while(clock: &StationClock, write: impl FnOnce()) -> Vec<View> {
 
 // Views while SNTP records +40 and +525 in turn: in each view the SNTP state is
 // unsynchronized and the warning pc_clock_off exactly when its shown offset is beyond 500 ms.
-// Proves: TC-092-003
 #[test]
 fn a_view_judges_the_measurement_it_shows() {
     let (ntp, rounds) = monitor();
@@ -947,7 +942,6 @@ fn a_view_judges_the_measurement_it_shows() {
 
 // A new monitor's first round (asked, +40, taken now) completed while views are taken: no
 // view shows ntp_unreachable.
-// Proves: TC-092-003
 #[test]
 fn a_completed_round_is_read_whole() {
     for _ in 0..500 {
@@ -963,7 +957,6 @@ fn a_completed_round_is_read_whole() {
 // An asked round's measurement (+40) reaching 600 s while views are taken: in each view the
 // SNTP state is unknown exactly when the warning is ntp_unreachable, and exactly when the
 // view's age_ms is beyond 600000.
-// Proves: TC-092-003
 #[test]
 fn a_view_takes_its_age_once() {
     let mut stale = 0;

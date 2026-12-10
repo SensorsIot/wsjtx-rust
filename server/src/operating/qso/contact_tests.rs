@@ -908,7 +908,7 @@ fn sends(s: &Station) -> Vec<i64> {
 // never keyed: stopped by the Tx watchdog. (c) busy for 10 periods: stopped after the 12th send.
 // (d) the operator's Enable Tx restarts the counts (6 again). (e) limit 2: 2 paused, stopped after
 // the 4th send.
-// Proves: TC-097-012
+// Proves: TC-097-011
 #[test]
 fn tc_097_012_a_manual_call_to_a_busy_station_keeps_calling_uncounted() {
     let ft4 = Mode::Ft4;
@@ -979,7 +979,7 @@ fn tc_097_012_b_a_busy_station_near_my_tx_moves_tx_clear_of_him() {
 // R-report to W9XYZ start busy_with W9XYZ; an unresolved hash "<...>" starts busy_with "<...>";
 // a hash filled with my call is a message to me (no busy). End: RR73, RRR and 73 to W9XYZ, his CQ
 // and his message to my call each clear it.
-// Proves: TC-097-017
+// Proves: TC-097-011
 #[test]
 fn tc_097_017_a_busy_starts_and_ends_by_his_own_messages() {
     let busy = |s: &Station| s.engine.contact.as_ref().unwrap().busy_with.clone();
@@ -1020,7 +1020,7 @@ fn tc_097_017_a_busy_starts_and_ends_by_his_own_messages() {
 // decode) within 10 Hz of his last decode. FT8, his report to W9XYZ at 1200 Hz in period 0: a free
 // text at 1211 Hz (11 Hz) and one at 1200 Hz in my period (period 1) keep busy; one at 1210 Hz
 // (10 Hz) in his period 2 ends it, as does one at 1190 Hz.
-// Proves: TC-097-017
+// Proves: TC-097-011
 #[test]
 fn tc_097_017_a_his_free_text_within_10_hz_in_his_period_ends_busy() {
     let busy = |s: &Station| s.engine.contact.as_ref().unwrap().busy_with.clone();
@@ -1049,7 +1049,7 @@ fn tc_097_017_a_his_free_text_within_10_hz_in_his_period_ends_busy() {
 // counted Tx1 sends: the send due in period 13 is at the limit. KE1J's busy start published 1.1 s
 // into that period: the send is planned late, keyed and paused (counted stays 6). Published 1.3 s
 // into it: the Tx watchdog stopped it at 1.2 s (Enable Tx off, txWatchdog), nothing keyed.
-// Proves: TC-097-017
+// Proves: TC-097-011
 // Timing: timer
 #[test]
 fn tc_097_017_b_the_stop_point_decides_which_send_a_busy_start_counts_for() {
@@ -1483,7 +1483,7 @@ fn tc_008_001_the_watchdog_stops_at_n_repetitions_whatever_the_partner_or_browse
 // and has no Tx watchdog count: tx_remaining_calls is null while armed for it (never the
 // leave count, never the limit minus the Rep); the same contact without the exemption stops at N,
 // and another contact's exemption does not help it.
-// Proves: TC-039-054
+// Proves: TC-008-001
 // Timing: timer
 #[test]
 fn tc_039_022_only_the_runs_own_contact_sends_past_the_limit() {
@@ -2916,7 +2916,7 @@ fn the_last_partner_message_counts_identical_repeats() {
 
 // Calling another station (US5WFL, then YO3GNF) while Enable Tx is on keeps it on, and the next
 // own period calls the new station; nothing more goes to the old partner.
-// Proves: TC-050-004
+// Proves: TC-007-001
 // Timing: timer
 #[test]
 fn changing_the_contact_while_armed_keeps_enable_tx_and_the_next_period_calls_the_new_station() {
@@ -2981,7 +2981,7 @@ fn callers(s: &mut Station, first: i64, second: i64) -> (Vec<Row>, Vec<Row>) {
 // WSJT-X Call 1st (cbFirst, on by default): my own CQ
 // answers the first caller of the period in decode order at once, with Enable Tx kept;
 // the later callers change nothing.
-// Proves: TC-010-010
+// Proves: TC-007-001
 // Timing: timer
 #[test]
 fn call_first_answers_the_first_caller_of_my_cq_in_the_next_own_period() {
@@ -3024,7 +3024,7 @@ fn call_first_answers_the_first_caller_of_my_cq_in_the_next_own_period() {
 // With Call 1st off, Auto Seq off, or only continuing
 // exchanges to my call (R+report, RRR, RR73, 73: WSJT-X AutoRespondPeriod.cpp
 // continuingExchange), the CQ keeps running; set_call_first changes the setting.
-// Proves: TC-010-010
+// Proves: TC-007-001
 // Timing: timer
 #[test]
 fn call_first_off_auto_seq_off_or_a_sign_off_keep_the_cq_running() {
@@ -3079,7 +3079,7 @@ fn call_first_off_auto_seq_off_or_a_sign_off_keep_the_cq_running() {
 // A switch in my own period after PTT is keyed and before
 // its audio starts (FT8 audio delay 500 ms) replaces that period's request: the new
 // contact's Tx1 goes out in the same period and Enable Tx stays on.
-// Proves: TC-050-004
+// Proves: TC-007-001
 // Timing: timer
 #[test]
 fn a_switch_in_the_keyed_window_before_audio_sends_the_new_contact_in_that_period() {
@@ -3115,7 +3115,7 @@ fn a_switch_in_the_keyed_window_before_audio_sends_the_new_contact_in_that_perio
 // in the keyed window (PTT keyed, audio not started) moves the contact to the other parity.
 // The keyed period's message still goes out, the new contact's Tx1 is queued for its next
 // period and Enable Tx stays on: the core never refuses busy for that timing.
-// Proves: TC-050-004
+// Proves: TC-007-001
 // Timing: timer
 #[test]
 fn a_parity_switch_in_the_keyed_window_keeps_enable_tx_and_queues_the_new_period() {
@@ -3147,7 +3147,7 @@ fn a_parity_switch_in_the_keyed_window_keeps_enable_tx_and_queues_the_new_period
 // starts the audio, and its lead already lies past the period's start window, the next
 // own period's request is queued behind the keyed one; Enable Tx stays on (the debug-load
 // failure of selected_row_prepares_without_transmit_and_only_an_explicit_enable_arms).
-// Proves: TC-111-003
+// Proves: TC-111-002
 // Timing: timer
 #[test]
 fn a_late_start_keyed_before_audio_queues_the_next_own_period_without_disarming() {
@@ -3310,7 +3310,7 @@ fn set(s: &Station) -> Vec<String> {
 
 // A standard station works a nonstandard CQ caller
 // with WSJT-X's compound message set and sequences it to the log.
-// Proves: TC-024-003
+// Proves: TC-007-016
 // Timing: timer
 #[test]
 fn a_standard_call_works_a_nonstandard_partner_to_the_log() {
@@ -3381,7 +3381,7 @@ fn a_standard_call_works_a_nonstandard_partner_to_the_log() {
 
 // A nonstandard own call calls CQ without a grid and
 // answers a standard caller with its hashed own call.
-// Proves: TC-024-003
+// Proves: TC-007-016
 // Timing: timer
 #[test]
 fn a_nonstandard_own_call_answers_a_standard_caller_to_the_log() {
@@ -3464,7 +3464,7 @@ fn a_nonstandard_own_call_answers_a_standard_caller_to_the_log() {
 
 // Nonstandard entries, two nonstandard calls,
 // unresolved hashes and Tx5 free text.
-// Proves: TC-024-003
+// Proves: TC-007-016
 #[test]
 fn nonstandard_entries_and_free_text_are_validated() {
     let mut s = station();
@@ -3541,7 +3541,7 @@ fn nonstandard_entries_and_free_text_are_validated() {
 }
 
 // Call 1st answers only plain standard callers.
-// Proves: TC-024-003
+// Proves: TC-007-016
 #[test]
 fn call_first_skips_hashed_and_nonstandard_callers() {
     let mut s = station();
@@ -3585,7 +3585,7 @@ fn call_first_skips_hashed_and_nonstandard_callers() {
 
 // A free-text Tx5 on an own CQ is sent once like a 73:
 // the contact completes and, without a partner, nothing goes to the log.
-// Proves: TC-024-003, TC-007-001
+// Proves: TC-007-016, TC-007-001
 // Timing: timer
 #[test]
 fn a_free_text_tx5_on_an_own_cq_is_sent_once_and_never_logged() {
@@ -3606,7 +3606,7 @@ fn a_free_text_tx5_on_an_own_cq_is_sent_once_and_never_logged() {
 // ---------------------------------------------------------------- grid exchange
 // WW Digi: CQ WW, a caller's grid answered with R+grid,
 // RR73 answered with 73 and the contact logged with the grid and no reports.
-// Proves: TC-024-005
+// Proves: TC-007-016
 // Timing: timer
 #[test]
 fn ww_digi_answers_a_caller_grid_with_r_grid_and_logs_on_rr73() {
@@ -3678,7 +3678,7 @@ fn ww_digi_answers_a_caller_grid_with_r_grid_and_logs_on_rr73() {
 
 // NA VHF: answering a CQ TEST, the CQer's R+grid
 // moves to Tx4 and the partner's 73 completes the contact.
-// Proves: TC-024-005
+// Proves: TC-007-016
 // Timing: timer
 #[test]
 fn na_vhf_moves_to_rogers_on_r_grid() {
@@ -3726,7 +3726,7 @@ fn na_vhf_moves_to_rogers_on_r_grid() {
 }
 
 // ARRL Digi with a nonstandard own call, and none.
-// Proves: TC-024-005
+// Proves: TC-007-016
 #[test]
 fn arrl_digi_with_a_nonstandard_own_call_and_back_to_none() {
     let mut s = station();
@@ -3774,7 +3774,7 @@ fn arrl_digi_with_a_nonstandard_own_call_and_back_to_none() {
 
 // The activity regenerates a running CQ's Tx6 and an
 // active contact's exchange at once; a report change keeps Tx6.
-// Proves: TC-024-005
+// Proves: TC-007-016
 #[test]
 fn set_activity_regenerates_the_running_contact() {
     let mut s = station();
@@ -3862,7 +3862,7 @@ fn adif_of(c: &Contact) -> String {
 
 // Field Day as the CQer: CQ FD, the caller's exchange
 // answered with R + my exchange, RR73 answered with 73, logged with the ADIF contest fields.
-// Proves: TC-024-008
+// Proves: TC-007-016
 // Timing: timer
 #[test]
 fn field_day_cq_answers_the_exchange_and_logs_the_contest_fields() {
@@ -3922,7 +3922,7 @@ fn field_day_cq_answers_the_exchange_and_logs_the_contest_fields() {
 // RTTY Roundup with a DX serial: answering CQ RU
 // starts with Tx2 (Tx1 disabled), "5n9 serial", the TU; R exchange moves to Tx4, the log
 // has the 5n9 RSTs, STX and STATE, and the next contact sends the next serial.
-// Proves: TC-024-008
+// Proves: TC-007-016
 // Timing: timer
 #[test]
 fn rtty_roundup_answers_cq_ru_with_tx2_and_logs_rst_stx_and_state() {
@@ -4010,7 +4010,7 @@ fn ft4_next_caller_tx3(after: i64) -> String {
 }
 // FT4 TU;: the operator's selection right after an
 // RR73 thanks the previous partner in Tx3; three whole seconds later it does not.
-// Proves: TC-024-008
+// Proves: TC-007-016
 #[test]
 fn ft4_rtty_selection_right_after_rr73_prefixes_tu() {
     assert_eq!(ft4_next_caller_tx3(500), "TU; W9XYZ HB9BLA R 559 MA");
@@ -4019,7 +4019,7 @@ fn ft4_rtty_selection_right_after_rr73_prefixes_tu() {
 
 // Exchange validation, a nonstandard DX call, a
 // Field Day row in RTTY, the UDP values, and the slots accept a contest text.
-// Proves: TC-024-008
+// Proves: TC-007-016
 #[test]
 fn contest_exchanges_are_validated_and_rows_of_another_family_are_other() {
     let fd = |x: Option<&str>| contest_exchange(Activity::FieldDay, x);
@@ -4159,7 +4159,7 @@ fn exchanges(s: &Station) -> (Option<String>, Option<String>) {
 // caller's grid answered with Tx2), the partner's R exchange moved to Tx4, logged with STX,
 // SRX, the exchanged RS and the 6-character grid; then as the replier to a CQ TEST from Tx1,
 // the exchange answered with Tx3 and the next serial.
-// Proves: TC-099-002
+// Proves: TC-007-016
 // Timing: timer
 #[test]
 fn tc_099_002_eu_vhf_run_and_reply_through_the_log() {
@@ -4274,7 +4274,7 @@ fn tc_099_002_eu_vhf_run_and_reply_through_the_log() {
 
 // The same run in FT4: Tx4 is RR73 and its transmission
 // completes the contact.
-// Proves: TC-099-002
+// Proves: TC-007-016
 // Timing: timer
 #[test]
 fn tc_099_002_eu_vhf_in_ft4() {
@@ -4333,7 +4333,7 @@ fn tc_099_002_eu_vhf_in_ft4() {
 
 // An EU VHF message counts only from the DX call's hash to
 // my call's hash, and only in eu_vhf.
-// Proves: TC-099-002
+// Proves: TC-007-016
 #[test]
 fn tc_099_002_eu_vhf_messages_count_only_by_both_hashes_in_eu_vhf() {
     let mut s = station();
@@ -4382,7 +4382,7 @@ fn tc_099_002_eu_vhf_messages_count_only_by_both_hashes_in_eu_vhf() {
 // The refusals: no 6-character locator, a callsign over 11,
 // an exchange, a DX call over 11, a serial past 2047, a locator cut after the choice, and EU
 // VHF rows that cannot be selected; each changes nothing.
-// Proves: TC-099-002
+// Proves: TC-007-016
 #[test]
 fn tc_099_002_eu_vhf_refusals_change_nothing() {
     let choose = |s: &mut Station, exchange: Option<&str>| {
@@ -4501,7 +4501,7 @@ fn tc_099_002_eu_vhf_refusals_change_nothing() {
 
 // An EU VHF row to me starts with Tx3 and sets the received
 // exchange, one to another station replies with Tx1; an edited Tx2 must pack unaltered.
-// Proves: TC-099-002
+// Proves: TC-007-016
 #[test]
 fn tc_099_002_eu_vhf_rows_are_selectable_and_edits_must_pack() {
     let mut s = station();
@@ -4627,7 +4627,7 @@ fn tc_099_002_eu_vhf_udp_directive_and_rs_bounds() {
 // The 37-character limit: with HB9BLA a DX call of 10
 // characters (16 together) is accepted and its Tx3 has 37 characters; one of 11 (17) is refused
 // by enter_dx, by a selection, and by set_activity while such a contact is active.
-// Proves: TC-099-002
+// Proves: TC-007-016
 #[test]
 fn tc_099_002_eu_vhf_refuses_a_pair_of_calls_over_16_characters() {
     let mut s = station();
@@ -4684,7 +4684,7 @@ fn tc_099_002_eu_vhf_refuses_a_pair_of_calls_over_16_characters() {
 
 // An 8-character locator: Tx6 and Tx1 send its first four,
 // Tx2 its first six.
-// Proves: TC-099-002
+// Proves: TC-007-016
 #[test]
 fn tc_099_002_eu_vhf_sends_the_first_six_locator_characters() {
     let mut s = station();
@@ -5214,7 +5214,7 @@ fn hound_reply_timeout_hound_watchdog_and_tx_watchdog() {
     assert_eq!(s.state(), (State::Replying, Slot::Tx1));
 }
 
-// ---------------------------------------------------------------- TC-024-014
+// ---------------------------------------------------------------- TC-024-011
 /// The 12 kHz samples of the Hound's own waveforms that started in `period` (decimated
 /// from the 48 kHz the transmit owner played), at their offset from the period start.
 fn hound_audio(s: &Station, period: i64, into: &mut [f32]) {
@@ -5290,7 +5290,7 @@ fn noise(seed: u64) -> Vec<f32> {
 // A Hound QSO with a scripted Fox over an audio loopback with
 // no RF: the Fox decodes the waveforms the transmit owner played and the Hound decodes the
 // Fox's synthesized frames with the station's decoder, hash table and row reader.
-// Proves: TC-024-014
+// Proves: TC-024-011
 #[test]
 fn a_hound_works_a_scripted_fox_over_an_audio_loopback() {
     let mut s = hound_station();
@@ -5939,7 +5939,7 @@ fn station_started_with_saved(auto_seq: bool, call_first: bool) -> Station {
 }
 
 // The restored Call 1st governs the own
-// CQ: off keeps calling (WstxStandardQso::CallFirstRule), on answers the first caller as TC-010-010 (a).
+// CQ: off keeps calling (WstxStandardQso::CallFirstRule), on answers the first caller as TC-007-001 (a).
 // Timing: timer
 #[test]
 fn tc_110_004_the_restored_call_first_governs_the_own_cq() {
@@ -5990,7 +5990,7 @@ fn tc_110_004_the_restored_auto_seq_off_only_offers_the_next_message() {
     );
 }
 
-// Guard of CL-009-04: whatever is saved, the
+// Guard of CL-009-16: whatever is saved, the
 // start leaves the transmit state off with cause startup, no contact, and nothing is
 // requested or keyed in 3 own periods without a start action.
 #[test]

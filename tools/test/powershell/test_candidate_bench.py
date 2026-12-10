@@ -1,8 +1,10 @@
 """candidate-bench.ps1: the candidate's own build on a scratch simulator profile, never the installed station.
 
-The repository, the station folder, the run folder and the build folder are temporary fakes; the
+The repository, the station folder, the run folder and the build folders are temporary fakes; the
 emulator script is a fake that logs its call. Everything else that reaches the system is a mock
-function: git, cargo (which writes the fake build), Start-Process (the lock holder, which in the mock
+function: git, python (the harness's answer for issue n: the worktree
+<repo>/.git/harness-parallel/worktrees/issue-n and the build folder <targets>/issue-n), cargo
+(which writes the fake build into CARGO_TARGET_DIR), Start-Process (the lock holder, which in the mock
 reports its locks, and the candidate, which in the mock writes the listening line the server prints),
 the process table (Get-CimInstance Win32_Process) and taskkill. Nothing is
 built, started or ended, and no COM port is opened. bench-hold.ps1 itself is tested for real in
@@ -47,8 +49,12 @@ function Get-CimInstance {{ param($ClassName, $Filter)
   if ($Filter -match '^ProcessId=(\\d+)$') {{ $id = [int]$Matches[1]; return @($global:Procs | Where-Object {{ $_.ProcessId -eq $id }}) }}
   throw "unexpected query $ClassName $Filter" }}
 function git {{ Note "git $($args -join ' ')"; $global:LASTEXITCODE = 0; '{COMMIT}' }}
+function python {{
+  if ($args[0] -ne '-c' -or $args[2] -ne $env:BENCH_REPO -or $env:BENCH_NO_HARNESS) {{ $global:LASTEXITCODE = 1; return }}
+  Join-Path $env:BENCH_REPO ".git\\harness-parallel\\worktrees\\issue-$($args[3])"; Join-Path $env:BENCH_TARGETS "issue-$($args[3])"
+  $global:LASTEXITCODE = 0 }}
 function cargo {{
-  Note "cargo $($args -join ' ') | target $env:CARGO_TARGET_DIR"
+  Note "cargo $($args -join ' ') | target $env:CARGO_TARGET_DIR | commit $env:WSTX_SOURCE_COMMIT"
   $exe = Join-Path $env:CARGO_TARGET_DIR 'release\\wstx-rust.exe'
   [void][IO.Directory]::CreateDirectory((Split-Path $exe)); [IO.File]::WriteAllText($exe, 'fake')
   $global:LASTEXITCODE = 0 }}
@@ -85,11 +91,12 @@ class CandidateBenchTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         t = self.tmp.name
-        self.repo, self.live, self.build = os.path.join(t, "repo"), os.path.join(t, "live"), os.path.join(t, "build")
+        self.repo, self.live, self.targets = os.path.join(t, "repo"), os.path.join(t, "live"), os.path.join(t, "targets")
         self.station = os.path.join(t, "station")
-        self.worktree = os.path.join(self.repo, ".git", "harness-parallel", "worktrees", f"issue-{ISSUE}-g2")
+        self.worktree = self.worktree_of(ISSUE)
         os.makedirs(self.worktree)
-        self.state({"7": {"path": self.worktree}})
+        with open(os.path.join(self.worktree, ".git"), "w", encoding="utf-8") as f:
+            f.write("gitdir: ../../worktrees/issue-7\n")
         self.sim = os.path.join(self.station, "profiles", "SIM-IC7300")
         self.profile("icom7300://COM4?baud=115200&radio=94&controller=e0")
         self.write(os.path.join(self.sim, "pskr.json"), {"schema_version": 2, "profile_id": "p-sim", "enabled": True, "use": True})
@@ -99,7 +106,7 @@ class CandidateBenchTests(unittest.TestCase):
         with open(self.emulator, "w", encoding="utf-8") as f:
             f.write(f"Add-Content -LiteralPath {pwsh.ps_quote(self.log)} -Value ('emulator ' + ($args -join ' '))\n"
                     "Write-Output 'EMULATOR OK'\nexit 0\n")
-        self.exe = os.path.join(self.build, f"issue-{ISSUE}-bench", "release", "wstx-rust.exe")
+        self.exe = self.exe_of(ISSUE)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -118,13 +125,22 @@ class CandidateBenchTests(unittest.TestCase):
             "schema_version": 1, "profile_id": "p-sim", "endpoint": {"bind": "192.168.0.37:18081", "origin": "https://192.168.0.37:18081"},
             "control": {"mode": "cat", "endpoint": cat, "ptt": "cat"}})
 
-    def state(self, issues):
-        self.write(os.path.join(self.repo, ".git", "harness-parallel", "state.json"), {"issues": issues})
+    def worktree_of(self, n):
+        return os.path.join(self.repo, ".git", "harness-parallel", "worktrees", f"issue-{n}")
+
+    def target_of(self, n):
+        return os.path.join(self.targets, f"issue-{n}")
+
+    def exe_of(self, n):
+        return os.path.join(self.target_of(n), "release", "wstx-rust.exe")
 
     def run_tool(self, *args, procs=(), env=None, **mode):
-        return pwsh.run(TOOL, [*args, "-Repo", self.repo, "-Live", self.live, "-BuildRoot", self.build,
+        """The tool in the environment of the issue's workspace (its CARGO_TARGET_DIR), unless `env` says otherwise."""
+        return pwsh.run(TOOL, [*args, "-Repo", self.repo, "-Live", self.live,
                                "-Station", self.station, "-ReadySeconds", "2", "-EmulatorScript", self.emulator],
-                        prelude(self.log, procs, **mode), env={"WSTX_TOKEN": "x" * 40, **(env or {})})
+                        prelude(self.log, procs, **mode),
+                        env={"WSTX_TOKEN": "x" * 40, "BENCH_REPO": self.repo, "BENCH_TARGETS": self.targets,
+                             "CARGO_TARGET_DIR": self.target_of(ISSUE), **(env or {})})
 
     def native_taskkill(self):
         """A native taskkill on PATH, as the real one answers: for the candidate's pid 7000, which is gone,
@@ -153,7 +169,7 @@ class CandidateBenchTests(unittest.TestCase):
         self.write(os.path.join(self.bench(n), "bench.json"), value)
 
     def running(self, n=7):
-        return [(7000, CREATED, os.path.join(self.build, f"issue-{n}-bench", "release", "wstx-rust.exe"), "wstx-rust.exe"),
+        return [(7000, CREATED, self.exe_of(n), "wstx-rust.exe"),
                 (6900, CREATED, "C:\\WINDOWS\\powershell.exe", "powershell.exe -File bench-hold.ps1 -Record x")]
 
     # Accepted
@@ -167,7 +183,7 @@ class CandidateBenchTests(unittest.TestCase):
         scratch, appdata = os.path.join(self.bench(), "profile"), os.path.join(self.bench(), "appdata")
         self.assertEqual(self.system()[1:], [
             f"cargo build --release --locked --manifest-path {os.path.join(self.worktree, 'Cargo.toml')} "
-            f"| target {os.path.join(self.build, f'issue-{ISSUE}-bench')}",
+            f"| target {self.target_of(ISSUE)} | commit {COMMIT}",
             f"hold every port but COM4 | root {appdata}",  # every port Windows knows but the simulator's, in the candidate's data
             "emulator -Start",
             f'start {self.exe} --profile "{scratch}" | window Hidden | appdata {appdata} | other WSTX 0 | locks held True'])
@@ -232,6 +248,7 @@ class CandidateBenchTests(unittest.TestCase):
         self.assertRefused(self.run_tool("-Start", "-Issue", "7"), "the installed station runs the simulator profile")
 
     def test_one_bench_at_a_time(self):
+        # The running bench is another issue's: its build lies in that issue's workspace, not in this run's CARGO_TARGET_DIR.
         self.record(9)
         self.assertRefused(self.run_tool("-Start", "-Issue", "7", procs=self.running(9)), f"the bench of #{RUNNING} runs")
 
@@ -256,16 +273,30 @@ class CandidateBenchTests(unittest.TestCase):
         self.assertRefused(self.run_tool("-Start", "-Issue", "7"), "no simulator profile")
 
     def test_only_the_issues_own_worktree_is_built(self):
-        other = os.path.join(self.repo, "elsewhere")
-        os.makedirs(other)
-        self.state({"7": {"path": other}})
-        self.assertRefused(self.run_tool("-Start", "-Issue", "7"), "is not its own issue worktree")
-        named8 = os.path.join(self.repo, ".git", "harness-parallel", "worktrees", f"issue-{OTHER}")
-        os.makedirs(named8)
-        self.state({"7": {"path": named8}})
-        self.assertRefused(self.run_tool("-Start", "-Issue", "7"), "is not its own issue worktree")
-        self.state({"8": {"path": self.worktree}})
-        self.assertRefused(self.run_tool("-Start", "-Issue", "7"), "has no workspace record")
+        # The issue has no worktree; a folder at its place that is no worktree (no .git file) is none either.
+        self.assertRefused(self.run_tool("-Start", "-Issue", "8", env={"CARGO_TARGET_DIR": self.target_of(OTHER)}),
+                           f"#{OTHER} has no worktree at {self.worktree_of(OTHER)}")
+        os.makedirs(self.worktree_of(OTHER))
+        self.assertRefused(self.run_tool("-Start", "-Issue", "8", env={"CARGO_TARGET_DIR": self.target_of(OTHER)}),
+                           f"#{OTHER} has no worktree at {self.worktree_of(OTHER)}")
+
+    def test_the_build_folder_is_the_workspaces_own(self):
+        """The bench builds only in the environment of the issue's workspace: another issue's build
+        folder, a folder of its own or none is refused before anything is built."""
+        for given in (self.target_of(OTHER), os.path.join(self.tmp.name, "build", f"issue-{ISSUE}-bench"), ""):
+            with self.subTest(given=given):
+                self.assertRefused(self.run_tool("-Start", "-Issue", "7", env={"CARGO_TARGET_DIR": given}),
+                                   f"not {self.target_of(ISSUE)} of #{ISSUE}'s workspace")
+
+    def test_nothing_is_done_when_the_harness_does_not_give_the_workspace(self):
+        self.record()
+        for args in (("-Start", "-Issue", "7"), ("-Stop", "-Issue", "7"), ("-Status", "-Issue", "7")):
+            with self.subTest(args=args):
+                rc, out = self.run_tool(*args, procs=self.running(), env={"BENCH_NO_HARNESS": "1"})
+                self.assertEqual(rc, 2, out)
+                self.assertIn("the harness does not give the workspace of #7", out)
+                self.assertEqual(self.system(), [])
+                self.assertTrue(os.path.exists(os.path.join(self.bench(), "bench.json")))
 
     # A start that fails ends what it started
 

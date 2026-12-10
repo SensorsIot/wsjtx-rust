@@ -161,7 +161,7 @@ const VIEW_KEYS: [&str; 10] = [
 // The view of CL-043-01 with and without a stored clock.json (unchanged),
 // GET /transmit without clock_source, twelve stations at +1555 ms over two periods, POST
 // /clock an unknown route.
-// Proves: TC-043-003
+// Proves: TC-039-021
 // Timing: clock
 #[tokio::test]
 async fn clock_view_wire_with_and_without_a_43_file() {
@@ -239,7 +239,7 @@ async fn clock_view_wire_with_and_without_a_43_file() {
 // No clock source setting: clock.json missing, {source ntp}, {source
 // air} and malformed give the same view (twelve stations 2 s fast: -2000 after two periods,
 // synchronized); each file byte for byte unchanged; POST /clock answered as an unknown route.
-// Proves: TC-092-001
+// Proves: TC-043-002
 #[tokio::test]
 async fn no_clock_source_setting() {
     let unknown = {
@@ -298,7 +298,7 @@ async fn no_clock_source_setting() {
 // GET /clock and GET /transmit after each step: the same warning, the
 // Windows Time service state, capture_warning, and clock_revision increasing at each change
 // of a clock.state field and only then.
-// Proves: TC-007-011, TC-092-003
+// Proves: TC-007-011
 #[tokio::test]
 async fn warnings_windows_time_capture_and_revision() {
     let (ntp, rounds) = RoundSource::start();
@@ -372,7 +372,7 @@ async fn warnings_windows_time_capture_and_revision() {
 // The actual transmit owner plans with the station clock: synchronized with two stations (no
 // evidence, correction 0), six at +2000: -1000 (unsynchronized: median 2000) then -2000,
 // synchronized, and its UTC 2000 ms behind the system clock.
-// Proves: TC-043-003
+// Proves: TC-039-021
 #[test]
 fn transmit_owner_admits_and_times_by_the_air_clock() {
     let s = station(directory(), RoundSource::idle());
@@ -423,7 +423,7 @@ fn handed_writes(
 // changes coalesced, handed to each socket at least eventDelayMs apart; drift_high and back;
 // clock_revision equal to GET /clock's. The peers run over held transports on the paused runtime
 // clock: timing on each peer's receipt instants, count, order and content at receipt.
-// Proves: TC-092-009
+// Proves: TC-007-005
 #[tokio::test(start_paused = true)]
 async fn clock_state_is_pushed_to_every_profile() {
     use crate::liveness_tests::{Held, Peer};
@@ -604,7 +604,7 @@ async fn clock_state_is_pushed_to_every_profile() {
 // GET /clock's view and the clock.state event read on four threads while SNTP records 501,
 // 502, …: a higher clock_revision never carries a lower offset, and each offset has at most
 // one revision.
-// Proves: TC-092-009
+// Proves: TC-007-005
 #[test]
 fn a_revision_never_carries_older_clock_values() {
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
@@ -663,7 +663,7 @@ fn a_revision_never_carries_older_clock_values() {
 // GET /clock's view read on three threads while an asked round's measurement (+40) reaches
 // 600 s: in each view ntp.state is unknown exactly when warning is ntp_unreachable, and
 // exactly when ntp.measurement.age_ms is beyond 600000.
-// Proves: TC-043-003
+// Proves: TC-039-021
 #[test]
 fn get_clock_shows_one_age() {
     let (ntp, rounds) = RoundSource::start();

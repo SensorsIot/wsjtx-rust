@@ -1106,7 +1106,7 @@ async fn http_routes_read_and_switch_the_feed() {
     assert_ne!(status, StatusCode::OK);
 }
 
-// ------------------------------------------------------------------ HearingFeed (TC-039-048)
+// ------------------------------------------------------------------ HearingFeed (TC-039-020)
 fn payload(sender: &str, receiver: &str, hz: u64, t_tx: i64, rp: Option<&str>) -> String {
     let rp = rp.map_or(String::new(), |v| format!(r#","rp":{v}"#));
     format!(
@@ -1117,7 +1117,7 @@ fn payload(sender: &str, receiver: &str, hz: u64, t_tx: i64, rp: Option<&str>) -
 
 // rp is the receiver's reported SNR: an integer -99..99; absent or anything
 // else is unknown and the spot still counts.
-// Proves: TC-039-048
+// Proves: TC-039-020
 #[test]
 fn tc_039_048_rp_is_read_as_the_reported_snr() {
     for (rp, expected) in [
@@ -1153,7 +1153,7 @@ fn tc_039_048_rp_is_read_as_the_reported_snr() {
 
 // His decoded offsets are kept once for each parity of the sender's t_tx; an
 // offset of the other parity excludes nothing of mine.
-// Proves: TC-039-048
+// Proves: TC-039-020
 // Timing: timer
 #[test]
 fn tc_039_048_decoded_offsets_are_kept_per_parity() {
@@ -1369,7 +1369,7 @@ async fn tc_039_048_post_pskr_use_saves_and_refuses() {
 
 // Use off unsubscribes the target and Use on subscribes it again; the hearing
 // state is heard (time and rp), no (connected and subscribed, no spot) or unknown.
-// Proves: TC-039-048
+// Proves: TC-039-020
 // Timing: timer
 #[test]
 fn tc_039_048_use_drives_the_target_subscription_and_the_hearing_state() {
@@ -1487,7 +1487,7 @@ fn tc_039_048_use_drives_the_target_subscription_and_the_hearing_state() {
 
 // What a run reads of the feed on the station band: the hearing of its target
 // and his decoded offsets of my Tx parity, both unknown with Use off or without a band or dial.
-// Proves: TC-039-048
+// Proves: TC-039-020
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_039_048_the_run_reads_the_target_on_the_station_band_honouring_use() {
     let f = crate::mcp_tests::station(false).await;

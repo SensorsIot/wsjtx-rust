@@ -1,5 +1,4 @@
 - suite: wstx-rust-decoder
-  cost: 2
   # The decoder unit tests, optimized (debug assertions and overflow checks kept, as in the
   # test profile): wrong_dx_call_never_yields_a_false_word takes about 610 s unoptimized
   # and 27 s optimized. A separate profile directory (target/unit-opt).

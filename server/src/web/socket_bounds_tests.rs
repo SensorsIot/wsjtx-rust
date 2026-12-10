@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-// TC-021-008 bounds (WstxListener::BoundsRule): the actual router in the test process on the
+// TC-007-005 bounds (WstxListener::BoundsRule): the actual router in the test process on the
 // plaintext loopback profile with the product's socket bound, served over transports the test
 // holds, on a runtime clock paused from driven time 0 and driven by the runtime itself (no real
 // wait). Each test observes only at the peer: the status line of the upgrade answer, the frames
@@ -232,7 +232,7 @@ impl Stalled {
 
 // 16 sockets open at driven time 0; the 17th upgrade is answered 503 and not 101; each of the
 // 16 then answers station.get; after one of them closes, a new upgrade is answered 101.
-// Proves: TC-021-008
+// Proves: TC-007-005
 #[tokio::test(start_paused = true)]
 async fn a_socket_beyond_16_is_refused_with_503_and_the_16_keep_answering() {
     let station = Station::start("socket-bound");
@@ -273,7 +273,7 @@ async fn a_socket_beyond_16_is_refused_with_503_and_the_16_keep_answering() {
 // transport is closed in (6000, 7000] ms (hand value 7000: the heartbeat plus 2 s). B's
 // station.get at +5500 and +6500 ms, while A is open, are each answered at the driven instant
 // they were sent; B still answers at +8000 ms.
-// Proves: TC-021-008
+// Proves: TC-007-005
 // Timing: display
 #[tokio::test(start_paused = true)]
 async fn a_socket_that_takes_no_output_for_2_s_is_closed_and_delays_no_other() {
@@ -324,7 +324,7 @@ async fn a_socket_that_takes_no_output_for_2_s_is_closed_and_delays_no_other() {
 // reads nothing. The first recording_tick is taken at the subscription, so the station hands A
 // its first optional event at S, and it stays unflushed. A's transport is closed in
 // [S + 2000, S + 2500) ms (hand value S + 2000), before its heartbeat at +5000 ms.
-// Proves: TC-021-008
+// Proves: TC-007-005
 // Timing: display
 #[tokio::test(start_paused = true)]
 async fn a_socket_whose_event_stays_unflushed_for_2_s_is_closed() {

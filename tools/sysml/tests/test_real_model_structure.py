@@ -1,5 +1,5 @@
-"""TR-03 to TR-08 on the real model: `check` on this tree passes every rule after the
-architecture comparison, with no fault line."""
+"""TR-02, TR-09 and the model rules on the real model: `check` on this tree passes every rule
+after the architecture comparison, with no fault line."""
 import contextlib
 import importlib.util
 import io
@@ -22,10 +22,8 @@ class RealModelStructureTests(unittest.TestCase):
         cls.output, cls.errors = output.getvalue(), errors.getvalue()
 
     def test_check_on_this_tree_passes_every_model_rule(self):
-        """TV-113 (TR-06): `check` on this tree, whose Shack.sysml holds WstxShack, prints the
-        architecture line and then the model rules' line for every model file."""
-        shack = tool.MODELS / "Shack.sysml"
-        self.assertEqual(tool.file_package(tool.blanked(shack.read_text(encoding="utf-8"))), "WstxShack")
+        """TV-113 (TR-09): `check` on this tree prints the architecture line and then the model
+        rules' line for every model file."""
         files = tool.model_files(tool.MODELS)
         lines = self.output.splitlines()
         self.assertEqual(self.status, 0, "\n".join(lines[-40:]) + self.errors)

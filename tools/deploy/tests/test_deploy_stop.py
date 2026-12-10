@@ -138,14 +138,14 @@ class StopPathTests(flow.FlowCase):
             with self.subTest(name):
                 self.tearDown()
                 self.setUp()
-                record_call = self.cr_state_at("harness", "general")
                 rc, out, steps = self.deploy(stops=[UNDELIVERED], reads={1: readings})
                 self.assertEqual(rc, 1, out)
                 self.assertIn(f"PTT RELEASE NOT CONFIRMED after the forced stop: {reason}; check the radio", lines_of(out))
                 self.assertEqual([s for s in steps if s.startswith("stop")], ["stop ccccccccc lock=held"], self.flow)
                 self.assertIn("probe lock=held", steps)
                 self.assertIn("page-check lock=free", steps)
-                self.assertIn(record_call, steps)
+                for step in self.record_steps():
+                    self.assertIn(step, steps)
                 if name == "pending 30 s":
                     t = self.reads(1)
                     self.assertEqual(t[-1] - t[0], 30, t)
@@ -170,7 +170,8 @@ class StopPathTests(flow.FlowCase):
                 self.assertNotIn("returning to the previous version", out)
                 self.assertNotIn("switching back", out)
                 self.assertNotIn("waiting for update.lock", out)
-                self.assertEqual([s for s in steps if s.startswith("python")], [], steps)
+                # Python only reads the FactoryRecord.
+                self.assertEqual([s for s in steps if s.startswith("python")], [self.record_steps()[1]], steps)
                 self.assertEqual(self.active(), COMMIT)
                 self.assertEqual(sorted(os.listdir(self.posts)), ["171.txt"], out)
                 lines = self.record()

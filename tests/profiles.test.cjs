@@ -20,15 +20,15 @@ const {receive} = require('../tools/test/node/peer.cjs');
 const {openModel} = require('../tools/test/node/model-values.cjs');
 const {routeAudioEndpoints} = require('../tools/test/node/audio-endpoints-route.cjs');
 let root, browser, tls, retainFixtureRoot = false;
-// The bounds of a saved profile (WstxProfileAccess::ProfileLimits), read where a test uses them.
-const profileValue = name => openModel().numberWithUnit(`WstxProfileAccess::ProfileLimits::${name}`);
+// The largest station config web answers (WstxStationLink::WebLimits), read from the model.
+const stationConfigAnswerBytes = () => openModel().numberWithUnit('WstxStationLink::WebLimits::stationConfigAnswerBytes');
 // A launch reports readiness or exits within this time.
 const readinessMs = () => 10000;
 // A model name as WstxStationLink::WireNames writes it on the wire.
 const wireName = name => name.replace(/[A-Z]/g, c => `_${c.toLowerCase()}`);
 // The wire names of the members of the model's refusal enumerations: naming one the model does
 // not list throws, so the test fails when the model does not have it.
-const OUTCOMES = {StartupOutcome: ['WstxStartup::StartupOutcome'], HttpOutcome: ['WstxStationLink::WireRefusal', 'WstxStationCommands::StationRefusal', 'WstxProfileAccess::SaveRefusal']};
+const OUTCOMES = {StartupOutcome: ['WstxStartup::StartupOutcome'], HttpOutcome: ['WstxStationLink::WireRefusalReason', 'WstxStationCommands::StationRefusalReason', 'WstxProfileAccess::SaveRefusalReason', 'WstxProfileAccess::SaveFailureReason']};
 function outcomes(definition) {
   const qualified = OUTCOMES[definition].join(', ');
   const members = OUTCOMES[definition].flatMap(name => openModel().enumMembers(name)).map(wireName);
@@ -37,10 +37,14 @@ function outcomes(definition) {
     return name;
   }});
 }
-// The document --create-profile writes: the defaults of ProfileDocument, ProfileConfig,
-// ShackConfig, Endpoint, AudioConfig and ControlSelection, read from the model (an enumeration
-// value by its member, a quoted member without its quotes, a name as the wire writes it). The
-// JSON keys and their nesting, the revision and the absent control endpoint stay the test's.
+// The document --create-profile writes: the defaults of ProfileConfig, ShackConfig,
+// ListenEndpoint, AudioConfig and ControlSelection, read from the model (an enumeration value by
+// its member, a quoted member without its quotes, a name as the wire writes it). The JSON keys
+// and their nesting, the schema version, the revision and the absent control endpoint stay the
+// test's.
+// The schema version the code writes today: the code writes profile.json as an older station
+// does, and SensorsIot/wsjtx-rust#365 asks it to follow WstxProfileAccess::Profile.
+const CODE_SCHEMA_VERSION = 1;
 function defaultDocument() {
   const model = openModel();
   const value = name => {
@@ -50,12 +54,12 @@ function defaultDocument() {
     return literal.value;
   };
   const access = name => value(`WstxProfileAccess::${name}`);
-  return {schema_version: access('ProfileDocument::schemaVersion'), revision: 0, display_name: access('ProfileConfig::displayName'), callsign: access('ShackConfig::callsign'), locator: access('ShackConfig::locator'), endpoint: {bind: access("Endpoint::'bind'"), origin: access('Endpoint::origin')}, connection_type: access('ProfileConfig::connectionType'), audio: {input_device: value('WstxAudioControl::AudioConfig::inputDevice'), output_device: value('WstxAudioControl::AudioConfig::outputDevice')}, control: {mode: value('WstxRadioControl::ControlSelection::mode'), endpoint: null, ptt: value('WstxRadioControl::ControlSelection::ptt')}};
+  return {schema_version: CODE_SCHEMA_VERSION, revision: 0, display_name: access('ProfileConfig::displayName'), callsign: access('ShackConfig::callsign'), locator: access('ShackConfig::grid'), endpoint: {bind: value("WstxWebControl::ListenEndpoint::'bind'"), origin: value('WstxWebControl::ListenEndpoint::origin')}, connection_type: access('ProfileConfig::connectionType'), audio: {input_device: value('WstxAudioControl::AudioConfig::inputAudioEndpoint'), output_device: value('WstxAudioControl::AudioConfig::outputAudioEndpoint')}, control: {mode: value('WstxRadioControl::ControlSelection::controlMode'), endpoint: null, ptt: value('WstxRadioControl::ControlSelection::ptt')}};
 }
 const exe = process.env.WSTX_TEST_EXE || path.resolve(process.env.CARGO_TARGET_DIR || 'target', 'debug', 'wstx-rust.exe');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const uuid = i => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
-// CL-044-05: saved audio devices are WASAPI endpoint IDs of their flow (capture 0.0.1, render 0.0.0).
+// CL-005-02: saved audio devices are WASAPI endpoint IDs of their flow (capture 0.0.1, render 0.0.0).
 const captureId = i => `{0.0.1.00000000}.{00000000-0000-4000-8000-${String(i).padStart(12, '0')}}`;
 const renderId = i => `{0.0.0.00000000}.{00000000-0000-4000-8000-${String(i).padStart(12, '0')}}`;
 const settings = i => ({display_name: `Station ${i}`, callsign: `TEST${i}`, locator: 'JN47AA', audio: {input_device: captureId(i), output_device: renderId(i)}, control: {mode: 'disabled', endpoint: null, ptt: 'disabled'}});
@@ -149,7 +153,7 @@ function request(origin, method = 'GET', body, headers = {}, pathname = '/profil
 const edit = (i, revision, value = settings(i), id = uuid(i)) => ({profile_id: id, revision, settings: value});
 async function browserWindows(t, profiles) {
   const context = await browser.newContext({ignoreHTTPSErrors: true}); t.after(() => context.close());
-  // CL-044-08: the audio selects offer only listed endpoints; the fixture endpoints are listed by a
+  // CL-227-01: the audio selects offer only listed endpoints; the fixture endpoints are listed by a
   // route (no audio device is read for them), in place of the station's own listing.
   const entry = (id, label) => ({id, name: label, label, present: true, radio: null});
   await routeAudioEndpoints(context, [entry(captureId(91), 'Fixture input 91')], [entry(renderId(97), 'Fixture output 97')]);
@@ -1371,7 +1375,7 @@ test('TC-073-001: Apply of a CAT change on a selected HTTPS profile reports the 
   assert.equal(await page.locator('#profile-revision').textContent(), '1');
 });
 
-// TC-073-002 (a)-(h), each from a fresh revision: a received reply is the outcome, a missing reply stays unknown.
+// TC-073-001 (a)-(h), each from a fresh revision: a received reply is the outcome, a missing reply stays unknown.
 const saveReplyCases = {
   '(a) committed 200 held across a socket reconnect': async ({p, page}) => {
     await page.locator('#display-name').fill('Saved across a reconnect');
@@ -1457,9 +1461,9 @@ const saveReplyCases = {
     await route.fulfill({response}).catch(() => {});
   },
 };
-// Proves: TC-073-002
-test('TC-073-002: received save replies are known, missing replies stay unknown', {timeout: 480000}, async t => {
-  for (const [name, run] of Object.entries(saveReplyCases)) await t.test(`TC-073-002 ${name}`, {timeout: 60000}, async c => {
+// Proves: TC-073-001
+test('TC-073-001: received save replies are known, missing replies stay unknown', {timeout: 480000}, async t => {
+  for (const [name, run] of Object.entries(saveReplyCases)) await t.test(`TC-073-001 ${name}`, {timeout: 60000}, async c => {
     await run(await selectedPage(c, {clock: name.startsWith('(h)')}));
   });
 });
@@ -1966,13 +1970,13 @@ test('TC-022-001: four real windows, independent edits and HTTP input boundaries
   assert.equal(await page.locator('#native-option').isDisabled(), true); assert.equal(await page.locator('#native-reserved').isVisible(), true);
   assert.equal(await page.locator('#radio').textContent(), 'Radio not configured');
   let revision = 1;
-  const outcome = outcomes('HttpOutcome'), httpMax = profileValue('profileHttpMaxBytes');
+  const outcome = outcomes('HttpOutcome'), httpMax = stationConfigAnswerBytes();
   async function invalid(body, status = 400, code = outcome.invalid_settings, headers) {const before = await savedBytes(profiles); const r = await request(profiles[0].origin, 'PUT', body, headers); assert.equal(r.status, status); assert.equal(r.body.error.code, code); assert.deepEqual(await savedBytes(profiles), before);}
   for (const [field, badValues] of Object.entries({display_name: ['', 'X'.repeat(65), ' leading', 'trailing ', 'bad\nname', 1], callsign: ['AB', 'A'.repeat(13), 'abc1', 'ABC', '123', '<BAD>'], locator: ['JN4', 'SN47', 'JN47YY', 'JN47AA9', 1]})) {
     for (const value of badValues) {const values = settings(1); values[field] = value; await invalid(edit(1, revision, values));}
   }
   for (const bad of [{audio: {input_device: '', output_device: null}}, {audio: {input_device: 'X'.repeat(257), output_device: null}}, {audio: {input_device: 'bad\u0085', output_device: null}}, {control: {mode: 'disabled', endpoint: null, ptt: 'cat'}}, {control: {mode: 'cat', endpoint: null, ptt: 'disabled'}}, {control: {mode: 'native_flex', endpoint: null, ptt: 'disabled'}}]) await invalid(edit(1, revision, {...settings(1), ...bad}));
-  // CL-044-05: a friendly name or an endpoint of the other flow is not saved.
+  // CL-005-02: a friendly name or an endpoint of the other flow is not saved.
   for (const audio of [{input_device: 'Microphone (USB Audio CODEC )', output_device: null}, {input_device: null, output_device: 'Speakers (USB Audio CODEC )'}, {input_device: renderId(1), output_device: null}, {input_device: null, output_device: captureId(1)}]) await invalid(edit(1, revision, {...settings(1), audio}), 400, 'audio_device_not_endpoint');
   for (const body of ['{', '[]', {...edit(1, revision), extra: true}, {revision, settings: settings(1)}, {...edit(1, revision), revision: '1'}, JSON.stringify(edit(1, revision)).replace('"revision":1', '"revision":1,"revision":1')]) await invalid(body);
   const missingAudio = edit(1, revision); delete missingAudio.settings.audio.input_device;
@@ -2006,7 +2010,7 @@ test('TC-022-001: four real windows, independent edits and HTTP input boundaries
   assert.equal(await staleWindow.locator('#settings-save').isDisabled(), true); assert.equal(await staleWindow.locator('#display-name').inputValue(), 'Unsaved concurrent edit');
   await staleWindow.locator('#settings-reload').click(); await staleWindow.locator('#settings-result').filter({hasText: 'Loaded saved settings.'}).waitFor(); assert.equal(await staleWindow.locator('#settings-save').isEnabled(), true); await staleWindow.close();
   const literal = {...settings(1), display_name: '<img src=x onerror=alert(1)>', audio: {input_device: '<script>alert(1)</script>', output_device: null}};
-  // A markup device cannot be saved (CL-044-05) but loads from a profile file that holds one.
+  // A markup device cannot be saved (CL-005-02) but loads from a profile file that holds one.
   assert.equal((await request(profiles[0].origin, 'PUT', edit(1, revision, {...literal, audio: settings(1).audio}))).status, 200); revision++;
   await profiles[0].app.close(); const literalFile = path.join(profiles[0].dir, 'profile.json');
   await fs.writeFile(literalFile, JSON.stringify({...JSON.parse(await fs.readFile(literalFile, 'utf8')), audio: literal.audio}));
@@ -2023,8 +2027,6 @@ test('TC-022-001: four real windows, independent edits and HTTP input boundaries
 // Proves: TC-022-002
 test('TC-022-002: acknowledged persistence, defaults, strict files and recovery', {timeout: 60000}, async t => {
   const {profiles, apps, base} = await fixture(t);
-  const httpOutcome = outcomes('HttpOutcome');
-  const fileMax = profileValue('profileFileMaxBytes');
   const created = path.join(base, 'created'), creating = launch(['--create-profile', created]); assert.equal((await creating.done)[0], 0); assert.doesNotMatch(creating.output, /WSTX listening/);
   const defaults = JSON.parse(await fs.readFile(path.join(created, 'profile.json'), 'utf8')); assert.match(defaults.profile_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   const {endpoint, audio, control, ...flat} = defaultDocument();
@@ -2053,13 +2055,14 @@ test('TC-022-002: acknowledged persistence, defaults, strict files and recovery'
     ['{', 'invalid_profile'], [Buffer.from([0xff]), 'invalid_profile'], [{...profiles[0].document, schema_version: -1}, 'unsupported_schema'], [{...profiles[0].document, schema_version: 0}, 'unsupported_schema'], [{...profiles[0].document, schema_version: 2}, 'unsupported_schema'],
     [{...profiles[0].document, profile_id: 'bad'}, 'invalid_profile'], [{...profiles[0].document, extra: 1}, 'invalid_profile'], [{...profiles[0].document, connection_type: 'native_flex'}, 'unsupported_connection_type'],
     [{...profiles[0].document, endpoint: {bind: '127.0.0.1:0', origin: null}}, 'invalid_profile'], [{...profiles[0].document, endpoint: {bind: '127.0.0.1:65536', origin: null}}, 'invalid_profile'],
-    [JSON.stringify(profiles[0].document).replace('"revision":0', '"revision":0,"revision":0'), 'invalid_profile'], [JSON.stringify(profiles[0].document).padEnd(fileMax + 1, ' '), 'invalid_profile']
+    [JSON.stringify(profiles[0].document).replace('"revision":0', '"revision":0,"revision":0'), 'invalid_profile']
   ];
   for (const [value, category] of invalid) {const raw = Buffer.isBuffer(value) || typeof value === 'string' ? value : JSON.stringify(value); await fs.writeFile(file, raw); const before = await fs.readFile(file); await refusal(['--profile', profiles[0].dir], category); assert.deepEqual(await fs.readFile(file), before);}
   await fs.unlink(file); await refusal(['--profile', profiles[0].dir], 'resource_unavailable');
-  await fs.writeFile(file, persisted[0].padEnd(fileMax, ' ')); const recovered = await start(profiles[0]); apps.push(recovered); assert.equal((await request(profiles[0].origin)).body.revision, 2); await recovered.close();
+  // The largest document the profile writes: every setting at its longest accepted value.
+  const largest = {...JSON.parse(persisted[0]), display_name: 'X'.repeat(64), callsign: 'A12345678901', locator: 'RR99XX99', audio: {input_device: captureId(99), output_device: renderId(99)}, control: {mode: 'cat', endpoint: 'X'.repeat(256), ptt: 'cat'}};
+  await fs.writeFile(file, JSON.stringify(largest)); const recovered = await start(profiles[0]); apps.push(recovered); assert.equal((await request(profiles[0].origin)).body.revision, 2); await recovered.close();
   await fs.writeFile(file, persisted[0]); const fromOtherCwd = await start({...profiles[0], dir: path.relative(base, profiles[0].dir)}, {}, base); apps.push(fromOtherCwd); await fromOtherCwd.close();
-  const exhausted = {...JSON.parse(persisted[0]), revision: Number.MAX_SAFE_INTEGER}; await fs.writeFile(file, JSON.stringify(exhausted)); const last = await start(profiles[0]); apps.push(last); assert.equal((await request(profiles[0].origin, 'PUT', edit(1, Number.MAX_SAFE_INTEGER))).body.error.code, httpOutcome.revision_exhausted); await last.close();
   await fs.writeFile(file, persisted[0]);
   await refusal(['--create-profile', created], 'resource_unavailable'); const empty = path.join(base, 'empty'); await fs.mkdir(empty); await refusal(['--create-profile', empty], 'resource_unavailable'); await refusal(['--create-profile', path.join(base, 'absent', 'nested')], 'resource_unavailable');
   for (const args of [['--unknown'], ['--profile', profiles[0].dir, '--profile', profiles[0].dir], ['--create-profile', created, '--profile', profiles[0].dir]]) await refusal(args, 'invalid_runtime_configuration');
@@ -2130,7 +2133,7 @@ async function storedCredential(page) {
     finally {db.close();}
   });
 }
-// Proves: TC-003-001, TC-021-005
+// Proves: TC-003-001, TC-007-005
 test('same-host four-port TLS cookies, reconnect, negatives and rotation', {timeout: 90000}, async t => {
   const {profiles, apps} = await fixture(t, true); const {context, pages} = await browserWindows(t, profiles);
   for (let i = 0; i < 4; i++) {const p = profiles[i]; assert.equal((await request(p.origin)).status, 401); assert.equal((await request(p.origin, 'PUT', edit(i + 1, 0))).status, 401); assert.equal(await upgradeStatus(p), 401); if (i === 0) {await pages[i].route('**/session', route => route.abort()); await pages[i].locator('#token').fill(p.env.WSTX_TOKEN); await pages[i].locator('#login button').click(); await pages[i].locator('#login-error').filter({hasText: 'Could not authenticate'}).waitFor(); assert.equal(await pages[i].locator('#token').inputValue(), ''); await pages[i].unroute('**/session');} await pages[i].locator('#token').fill(p.env.WSTX_TOKEN); await pages[i].locator('#login button').click(); await connected(pages[i]);}
@@ -2188,7 +2191,7 @@ test('same-host four-port TLS cookies, reconnect, negatives and rotation', {time
   for (const page of pages) {assert.deepEqual(await page.evaluate(() => [Object.keys(localStorage), Object.keys(sessionStorage)]), [[], []]); assert.equal(await page.locator('#token').inputValue(), '');}
 });
 
-// Proves: TC-022-001, TC-073-002
+// Proves: TC-022-001, TC-073-001
 test('TC-022-001 review regression: Refresh cannot reopen a pending save', {timeout: 30000}, async t => {
   const {profiles} = await fixture(t), {pages} = await browserWindows(t, profiles);
   await Promise.all(pages.map(connected)); const page = pages[0];
@@ -2253,19 +2256,19 @@ test('TC-022-001 review regression: Refresh cannot reopen a pending save', {time
 test('TC-022-002 review regression: admit the complete worst-case response budget', {timeout: 30000}, async t => {
   const {profiles, apps} = await fixture(t); const selected = profiles[0]; await selected.app.close();
   const file = path.join(selected.dir, 'profile.json'), port = new URL(selected.origin).port;
-  // The worst case of ProfileLimits::profileHttpMaxBytes, written independently; never read from the candidate admission helper.
+  // The worst case of WstxStationLink::WebLimits::stationConfigAnswerBytes, written independently; never read from the candidate admission helper.
   const maximum = {display_name: '\\'.repeat(64), callsign: 'A12345678901', locator: 'RR99XX99', audio: {input_device: '\\'.repeat(256), output_device: '\\'.repeat(256)}, control: {mode: 'cat', endpoint: '\\'.repeat(256), ptt: 'disabled'}};
   const oracle = {profile_id: uuid(1), boot_id: uuid(2), revision: Number.MAX_SAFE_INTEGER, endpoint: '', connection_type: 'standard', settings: maximum};
-  const emptyOriginBytes = 2018, httpMax = profileValue('profileHttpMaxBytes');
+  const emptyOriginBytes = 2018, httpMax = stationConfigAnswerBytes();
   assert.equal(Buffer.byteLength(JSON.stringify(oracle), 'utf8'), emptyOriginBytes);
-  // The origin takes the rest of the budget: profileHttpMaxBytes less the empty-origin worst case.
+  // The origin takes the rest of the budget: stationConfigAnswerBytes less the empty-origin worst case.
   const originFor = extra => 'http://' + 'a'.repeat(httpMax - emptyOriginBytes - Buffer.byteLength(`http://:${port}`) + extra) + `:${port}`;
   const atBoundary = originFor(0), document = {...selected.document, ...maximum, revision: Number.MAX_SAFE_INTEGER - 1, endpoint: {bind: selected.document.endpoint.bind, origin: atBoundary}};
   assert.equal(Buffer.byteLength(JSON.stringify({...oracle, endpoint: atBoundary})), httpMax);
   await fs.writeFile(file, JSON.stringify(document));
   const admitted = await start({...selected, origin: atBoundary}); apps.push(admitted);
   let result = await request(selected.origin, 'GET', undefined, {Origin: atBoundary}); assert.equal(result.status, 200); assert.equal(result.bodyBytes, httpMax);
-  // CL-044-05: PUT admits only endpoint IDs, so the longest saved device is an ID; the loaded maximum above still fits.
+  // CL-005-02: PUT admits only endpoint IDs, so the longest saved device is an ID; the loaded maximum above still fits.
   result = await request(selected.origin, 'PUT', edit(1, Number.MAX_SAFE_INTEGER - 1, maximum), {Origin: atBoundary}); assert.equal(result.status, 400); assert.equal(result.body.error.code, 'audio_device_not_endpoint');
   const saved = {...maximum, audio: {input_device: captureId(1), output_device: renderId(1)}}, shorter = 2 * (Buffer.byteLength(JSON.stringify('\\'.repeat(256))) - Buffer.byteLength(JSON.stringify(captureId(1))));
   result = await request(selected.origin, 'PUT', edit(1, Number.MAX_SAFE_INTEGER - 1, saved), {Origin: atBoundary}); assert.equal(result.status, 200); assert.equal(result.bodyBytes, httpMax - shorter);

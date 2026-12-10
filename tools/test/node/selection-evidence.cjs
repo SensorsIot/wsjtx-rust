@@ -50,7 +50,7 @@ function cadenceCaller(initiator,origin,mapping){
   assert.equal(frames[0].url,origin+'/recording.js');assert.equal(frames[0].functionName,'operatingSync');assert.equal(frames[0].lineNumber,mapping.fetchLine,`selection read from line ${frames[0].lineNumber}, not the selection fetch ${mapping.fetchLine}: review the cadence caller mapping`);
   const caller=frames[1];assert.equal(caller.url,origin+'/recording.js');
   // Every operatingSync call of the served source is explicit or reconciliation.
-  // Unknown stacks fail closed. catSync never reads selection (CL-022-03).
+  // Unknown stacks fail closed. catSync never reads selection (CL-008-04).
   assert.ok(mapping.explicitLines.includes(caller.lineNumber),`unknown selection caller line ${caller.lineNumber}: review the cadence caller mapping`);
   return 'explicit/reconciliation';
 }

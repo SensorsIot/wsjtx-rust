@@ -1,5 +1,5 @@
 'use strict';
-// FR-023 one-shot receive check through the real station: one slice, one DAX stream, receive
+// FR-030 one-shot receive check through the real station: one slice, one DAX stream, receive
 // only, released at the end. It measures what the radio's path delivers (loss, jitter, packet
 // rate, timestamps) and what the station's own decoder makes of it (rows, DT).
 //   node tools/test/node/flex-live-check.cjs <radio address:port> [seconds=180] [band=20m] [out directory]

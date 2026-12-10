@@ -901,7 +901,7 @@ fn live_ft8_period_start_and_window_diagnostics_follow_the_air_clock_correction(
 // The live publication fills hashed calls in from
 // the calls heard so far and my call; earlier records keep their text; UDP Decode messages
 // carry the same text; a hashed 'from' still gives no strategy facts.
-// Proves: TC-024-002
+// Proves: TC-024-001
 #[test]
 fn live_publication_fills_in_hashed_calls() {
     let fixture = Fixture::new();

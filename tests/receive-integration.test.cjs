@@ -9,7 +9,7 @@ const origin=process.env.WSTX_RECEIVE_FIXTURE_ORIGIN;
 const expected=JSON.parse(process.env.WSTX_RECEIVE_FIXTURE_EXPECTED||'null');
 
 // A readable subset of the decoded rows is checked.
-// Proves: TC-007-012, TC-009-004, TC-055-007
+// Proves: TC-007-012, TC-009-004, TC-007-006
 // Timing: display
 test('real native audio reaches Rust manager HTTP and literal browser callsign',{timeout:60000},async()=>{
   assert.ok(origin&&expected,'run through the Rust live native manager/browser test');
@@ -55,7 +55,7 @@ test('real native audio reaches Rust manager HTTP and literal browser callsign',
       const cells=await page.evaluate(text=>[...document.querySelectorAll('#band-activity tbody tr[data-result-id]')].filter(r=>r.textContent.includes(text)).flatMap(r=>[...r.querySelectorAll('td')]).map(el=>{const s=getComputedStyle(el);return {font:parseFloat(s.fontSize),top:parseFloat(s.paddingTop),bottom:parseFloat(s.paddingBottom)};}),'CQ K1ABC FN42');
       assert.ok(cells[0].font>=16,`source time readable at ${width}px`);
       for(const cell of cells.slice(1))assert.ok(cell.font>=16,`decoded cell readable at ${width}px`);
-      // CL-055-05: dense rows with a fine pointer keep 1 px vertical
+      // CL-010-09: dense rows with a fine pointer keep 1 px vertical
       // cell padding; a coarse (touch) pointer keeps 8 px so rows stay tappable.
       const coarse=await page.evaluate(()=>matchMedia('(pointer:coarse)').matches),pad=coarse?8:1;
       assert.ok(cells.every(cell=>cell.top>=pad&&cell.bottom>=pad),`cell padding at least ${pad} px at ${width}px (${coarse?'coarse':'fine'} pointer)`);

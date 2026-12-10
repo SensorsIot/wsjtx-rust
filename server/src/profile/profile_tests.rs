@@ -1,6 +1,6 @@
 use super::*;
 // The test-only model-value reader
-// (harness/project/docs/specifics/local-windows-development.md, "Model values read by tests").
+// (tools/sysml/README.md, TR-20 and TR-27).
 use wstx_test_tools::model_values;
 
 /// A launch refusal the model lists: the name is checked against the members of
@@ -418,7 +418,7 @@ fn native_document() -> serde_json::Value {
 
 // The native intent is a separate schema-2 document without a radio
 // identity; standard schema-1 bytes, refusals and the absence of a runtime handle are preserved.
-// Proves: TC-022-002, TC-023-007
+// Proves: TC-022-002
 #[test]
 fn native_schema_two_document_is_exact_and_standard_schema_one_is_unchanged() {
     let accept = |value: &serde_json::Value| {
@@ -563,7 +563,7 @@ fn native_register_and_discovery_settings_are_kept_and_refused_outside_their_rul
 
 // Creation persists only the intent and a fresh client identity, and
 // no writer can give the native profile a device or CAT selection afterwards.
-// Proves: TC-023-007
+// Proves: TC-022-002
 #[test]
 fn native_profile_creation_persists_intent_without_runtime_handles() {
     let directory = std::env::temp_dir().join(format!("wstx-native-{}", new_uuid().unwrap()));
@@ -735,7 +735,7 @@ fn a_failed_write_of_a_document_leaves_no_temporary_file() {
 }
 
 // A save of a native profile is refused with the first device or radio control value it holds.
-// Proves: TC-023-007
+// Proves: TC-022-002
 #[test]
 fn a_native_save_names_each_device_and_radio_control_value() {
     let native = serde_json::from_value::<ProfileDocument>(native_document())

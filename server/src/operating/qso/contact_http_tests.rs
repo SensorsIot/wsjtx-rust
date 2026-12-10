@@ -25,7 +25,7 @@ pub(crate) struct Bench {
     pub(crate) frozen: Arc<AtomicI64>,
     /// Every Tx level handed to the hardware (CL-044-12).
     pub(crate) levels: Arc<Mutex<Vec<i32>>>,
-    /// Safety edits since the start: the safety revision is 3 plus this (TC-081-005 (g)).
+    /// Safety edits since the start: the safety revision is 3 plus this (TC-039-033 (g)).
     pub(crate) safety_edits: Arc<AtomicU64>,
     /// When nonzero, the transmit owner's thread reads its UTC at most this value while the
     /// test thread reads the moved clock: a jump the engine sees first.
@@ -687,7 +687,7 @@ fn code(v: &Value) -> (&str, Option<&str>) {
 }
 
 // The snapshot's keys, the longest cause and its 4096 byte bound.
-// Proves: TC-111-007
+// Proves: TC-003-001
 #[tokio::test]
 async fn contact_snapshot_is_exact_identity_coded_and_bounded() {
     let f = fixture("http://127.0.0.1:18001", true);
@@ -779,7 +779,7 @@ async fn contact_snapshot_is_exact_identity_coded_and_bounded() {
     );
     assert_eq!(v["transmit"]["capability"], "available");
     assert_eq!(v["transmit"]["arm_state"], "disarmed");
-    // TC-111-007: off with cause startup and no start yet at a station start.
+    // TC-003-001: off with cause startup and no start yet at a station start.
     assert_eq!(
         (
             &v["transmit"]["last_disarm_cause"],
@@ -836,7 +836,7 @@ const MAX_SAFE_TEST: u64 = 9_007_199_254_740_991;
 // Oracle: WstxOperatingChain::BusyPartner "Shown". The operator selects CQ
 // KE1J; KE1J's report to W9XYZ (packed with the real codec) is published: GET /contact's watchdog
 // carries busy_with "W9XYZ" and paused_calls 0 (no paused send yet); his RR73 to W9XYZ clears it.
-// Proves: TC-097-017
+// Proves: TC-097-011
 #[tokio::test]
 async fn tc_097_017_d_get_contact_carries_the_busy_partner() {
     let f = fixture("http://127.0.0.1:18001", true);
@@ -876,7 +876,7 @@ async fn tc_097_017_d_get_contact_carries_the_busy_partner() {
     assert_eq!(f.snapshot().await["watchdog"]["busy_with"], Value::Null);
 }
 
-// Proves: TC-003-001, TC-006-004, TC-021-005
+// Proves: TC-003-001, TC-006-004, TC-007-005
 #[tokio::test]
 async fn contact_command_wire_is_strict_replays_receipts_and_checks_revisions() {
     let f = fixture("http://127.0.0.1:18001", true);
@@ -1307,7 +1307,7 @@ async fn selected_row_prepares_without_transmit_and_only_an_explicit_enable_arms
     );
 }
 
-// Proves: TC-111-011
+// Proves: TC-111-002
 #[tokio::test]
 async fn receive_only_station_selects_and_logs_and_refuses_every_transmit_action() {
     let f = https_fixture("https://127.0.0.1:18001", false).await;
@@ -1518,7 +1518,7 @@ async fn transmit_state_revision_follows_the_read_view_only() {
     assert!(first_view.get("outcomes").is_none() && first_view.get("profile_id").is_none());
     let whole = transmit_http::changed_fields(&Value::Null, &first_view);
     assert_eq!(Value::Object(whole.clone()), first_view);
-    // TC-111-007: the event carries last_arm_cause and stays within 1024 bytes
+    // TC-003-001: the event carries last_arm_cause and stays within 1024 bytes
     // with the longest causes of each direction.
     assert_eq!(
         first_view["transmit"].get("last_arm_cause"),
@@ -2111,7 +2111,7 @@ async fn select_mode(f: &Fixture, mode: &str) -> (StatusCode, Value) {
 // The station's operating mode follows the live FT4 job
 // (WstxTransmitControl::StationMode) and a mode selection is refused busy while transmit
 // keys the radio (ModeChange; WSJT-X updateModeControlLock).
-// Proves: TC-007-008, TC-011-004
+// Proves: TC-007-008, TC-009-005
 // Timing: timer
 #[tokio::test]
 async fn ft4_live_job_sets_the_contact_mode_and_tick_period_and_tune_blocks_a_mode_change() {
@@ -2272,7 +2272,7 @@ async fn simultaneous_ft4_and_ft8_stations_stay_isolated_and_a_mode_switch_cance
 
 // The busy barrier also holds while PTT is keyed before
 // the audio and while the waveform plays (ModeChange); nothing changes.
-// Proves: TC-011-004
+// Proves: TC-009-005
 #[tokio::test]
 async fn a_mode_selection_is_busy_while_ptt_is_keyed_and_while_transmitting() {
     use wstx_rust::transmit::service::{OutcomeKind, PttState, Request};
@@ -2332,7 +2332,7 @@ async fn a_mode_selection_is_busy_while_ptt_is_keyed_and_while_transmitting() {
 
 // StationOperatingMode persists across a receive stop: an
 // FT4 contact is kept when FT4 receive (started outside the operating selection) stops.
-// Proves: TC-011-004
+// Proves: TC-009-005
 // Timing: timer
 #[tokio::test]
 async fn the_operating_mode_persists_across_a_receive_stop_and_keeps_the_ft4_contact() {
@@ -2567,7 +2567,7 @@ fn startup_shares_the_hash_table_with_the_transmit_owner() {
 // A nonstandard manual entry over POST /contact/command
 // gets its compound message set, and the station's contact step hands its DX call to the
 // call hash table.
-// Proves: TC-024-003
+// Proves: TC-007-016
 #[tokio::test]
 async fn the_contact_step_gives_the_hash_table_the_dx_call() {
     let f = fixture("http://127.0.0.1:18001", true);
@@ -2591,7 +2591,7 @@ async fn the_contact_step_gives_the_hash_table_the_dx_call() {
 
 // set_activity over POST /contact/command: the settings
 // read it back, an unknown activity is refused and UDP Status carries WSJT-X's value.
-// Proves: TC-024-005
+// Proves: TC-007-016
 #[tokio::test]
 async fn set_activity_reads_back_and_reaches_udp_status() {
     let f = fixture("http://127.0.0.1:18001", true);
@@ -2625,7 +2625,7 @@ async fn set_activity_reads_back_and_reaches_udp_status() {
 // set_activity eu_vhf over POST /contact/command: no
 // exchange, the refusals with their fields from the profile, the settings read back with the
 // serial and UDP Status special operation 2.
-// Proves: TC-099-002
+// Proves: TC-007-016
 #[tokio::test]
 async fn eu_vhf_reads_back_refuses_with_its_fields_and_reaches_udp_status() {
     let f = fixture("http://127.0.0.1:18001", true);
@@ -2691,7 +2691,7 @@ async fn eu_vhf_reads_back_refuses_with_its_fields_and_reaches_udp_status() {
 
 // set_activity field_day/rtty with the exchange
 // over POST /contact/command: normalized read-back, the serial, refusals and UDP Status 3/4.
-// Proves: TC-024-008
+// Proves: TC-007-016
 #[tokio::test]
 async fn contest_activity_with_its_exchange_reads_back_and_reaches_udp_status() {
     let f = fixture("http://127.0.0.1:18001", true);
@@ -2744,7 +2744,7 @@ async fn contest_activity_with_its_exchange_reads_back_and_reaches_udp_status() 
 // set_activity hound over POST /contact/command:
 // read-back with Tx parity odd and Hold Tx, no exchange, UDP Status 7; the row reader keeps a
 // 0.1 DXpedition record as its fields, not as a standard message.
-// Proves: TC-024-012
+// Proves: TC-024-011
 #[tokio::test]
 async fn hound_reads_back_reaches_udp_status_and_the_row_reader_keeps_0_1_fields() {
     let f = fixture("http://127.0.0.1:18001", true);
@@ -3155,7 +3155,7 @@ async fn tc_110_003_a_failed_save_refuses_the_change_and_changes_nothing() {
 // safety revision, the causes on the wire, the station's band reaching the engine, and
 // TC-111-010 (b) on the wire. The station: router, contact engine and transmit owner on the
 // recording double. Expected values are the tables of CL-111-02 and CL-111-03.
-// Proves: TC-050-004, TC-111-002, TC-111-019
+// Proves: TC-007-001, TC-111-002
 #[tokio::test]
 async fn tc_111_starts_are_single_commands_and_a_band_change_stops_the_station() {
     let f = https_fixture("https://127.0.0.1:18001", true).await;
@@ -3349,10 +3349,10 @@ async fn tc_111_starts_are_single_commands_and_a_band_change_stops_the_station()
 }
 
 // ------------------------------------------------------------------ same station again
-// Never the same station twice in a row in the log (CL-085-01 to -03). The actual router,
+// Never the same station twice in a row in the log (CL-010-04 to -03). The actual router,
 // station step, log and UDP owner with a loopback target; the transmit owner on the
 // recording double on a virtual UTC. Expected outcomes are the hand-written rule table of
-// CL-085-01 (refused: no record, nothing at the target, `same_station_again`), never output.
+// CL-010-04 (refused: no record, nothing at the target, `same_station_again`), never output.
 
 /// A loopback UDP target that selects QSO Logged and Logged ADIF, installed before the owner
 /// opens (no default target is activated).
@@ -3502,7 +3502,7 @@ async fn qso_from_cq_85(air: &mut Air85<'_>, n: i64, call: &str) -> i64 {
 // one Logged ADIF); his repeated RR73 answered again, a whole second exchange from his CQ and a
 // QSO after my CQ answered with his grid (Call 1st) complete as usual and add nothing; after a
 // QSO with W1AW, K1ABC is logged again. CL-040-01 (one pair per saved record) is the guard.
-// Proves: TC-085-001, TC-085-002, TC-085-005
+// Proves: TC-011-001, TC-050-005
 #[tokio::test]
 async fn tc_085_001_the_same_station_in_a_row_is_not_logged() {
     let f = https_fixture("https://127.0.0.1:18085", true).await;
@@ -3541,7 +3541,7 @@ async fn tc_085_001_the_same_station_in_a_row_is_not_logged() {
     assert_eq!(snap["contact"]["saved"], false);
     assert_eq!(log_file_85(&f), file, "contacts.adi is byte-identical");
     assert!(datagrams_85(&target).is_empty(), "nothing at the target");
-    // TC-085-005 (b): the log member names the refused contact; the snapshot stays bounded.
+    // TC-050-005 (b): the log member names the refused contact; the snapshot stays bounded.
     assert_eq!(
         snap["log"],
         json!({"contact_id":snap["contact"]["id"],"call":"K1ABC","outcome":"unsaved",
@@ -3557,7 +3557,7 @@ async fn tc_085_001_the_same_station_in_a_row_is_not_logged() {
     assert!(datagrams_85(&target).is_empty());
     assert_eq!(f.snapshot().await["log"]["error"], "same_station_again");
 
-    // TC-085-002 (a) K1ABC, W1AW, K1ABC: each is logged.
+    // TC-011-001 (a) K1ABC, W1AW, K1ABC: each is logged.
     let n = qso_from_cq_85(&mut air, n, "W1AW").await;
     let n = qso_from_cq_85(&mut air, n, "K1ABC").await;
     assert_eq!(calls_85(&f), ["K1ABC", "W1AW", "K1ABC"]);
@@ -3642,7 +3642,7 @@ fn refused_85(f: &Fixture, call: &str) -> Value {
 // nothing; a cancelled or an invalid (log_invalid_field) first QSO leaves the next one with that
 // station logged; a pending first record is the newest QSO; the stored log is read again after a
 // restart; SaveContact stores what it is given.
-// Proves: TC-085-001, TC-085-002, TC-085-003
+// Proves: TC-011-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_085_001_log_qso_pending_records_and_restart() {
     let f = fixture("http://127.0.0.1:18086", false);
@@ -3705,7 +3705,7 @@ async fn tc_085_001_log_qso_pending_records_and_restart() {
     assert_eq!(log_file_85(&f), file);
     assert!(datagrams_85(&target).is_empty());
 
-    // TC-085-003 (b) The first record of W1AW is pending after a failed write; a second QSO
+    // TC-011-001 (b) The first record of W1AW is pending after a failed write; a second QSO
     // with W1AW completes meanwhile and is refused. The retry stores one record, one pair.
     f.files
         .logbook
@@ -3720,7 +3720,7 @@ async fn tc_085_001_log_qso_pending_records_and_restart() {
     assert_eq!(calls_85(&f), ["K1ABC", "W1AW"]);
     assert_eq!(datagrams_85(&target), [5, 12]);
 
-    // TC-085-003 (a) K1ABC logged, the station restarted: the next K1ABC is not logged.
+    // TC-011-001 (a) K1ABC logged, the station restarted: the next K1ABC is not logged.
     entered_qso_85(&f, P85 + 480_000, "K1ABC");
     assert_eq!(calls_85(&f), ["K1ABC", "W1AW", "K1ABC"]);
     let file = log_file_85(&f);
@@ -3730,7 +3730,7 @@ async fn tc_085_001_log_qso_pending_records_and_restart() {
     assert_eq!(log_view_85(&f), refused_85(&f, "K1ABC"));
     assert_eq!(log_file_85(&f), file, "the file is unchanged");
 
-    // TC-085-003 (e) SaveContact of a K1ABC record right after it: stored as today (guard).
+    // TC-011-001 (e) SaveContact of a K1ABC record right after it: stored as today (guard).
     let body = json!({"v":1,"profile_id":f.id,"boot_id":f.boot,"command_id":profile::new_uuid().unwrap(),
         "record":{"contact_id":profile::new_uuid().unwrap(),"call":"K1ABC","gridsquare":null,"mode":"FT8",
         "submode":null,"rst_sent":"-12","rst_rcvd":"-09","qso_date":"20261101","time_on":"124500",
@@ -3871,7 +3871,7 @@ async fn tc_085_004_the_contest_serial_counts_only_on_accepted() {
 // With Auto on, after a QSO made by hand with K1ABC, the
 // strategy run answers K1ABC calling me and the QSO completes: no record, and Auto goes on. The
 // HTTPS station of the MCP fixture (the run needs the grant) on the virtual UTC.
-// Proves: TC-085-001
+// Proves: TC-011-001
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tc_085_001_g_auto_answers_the_station_logged_last_and_nothing_is_logged() {
     use crate::automation::tests::{publish, run_state};
@@ -3972,7 +3972,7 @@ fn open_gate_85(
 // hand (another program's K1ABC on 40 m in FT8, the confirmed CAT dial of the radio double being
 // 7.074 MHz) makes the next QSO with K1ABC not logged; an ADIF import appending DL1ABC makes the
 // next one logged. A second profile reads only its own log.
-// Proves: TC-085-002, TC-085-003
+// Proves: TC-011-001
 #[tokio::test(flavor = "multi_thread")]
 async fn tc_085_003_the_newest_record_whatever_wrote_it() {
     let origin = "http://127.0.0.1:18087";

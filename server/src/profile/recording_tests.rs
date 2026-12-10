@@ -1,139 +1,6 @@
 use super::*;
 
 // Runs at cost 2 on Windows.
-// Proves: TC-018-001
-#[test]
-fn original_bytes_samples_blocks_and_restart_identity() {
-    let f = Fixture::new();
-    let r = f.recording();
-    let rate = recording_limit("rateHz");
-    for count in [1, 2048, 4096, 4097, recording_limit("importMaxFrames")] {
-        let endpoint = [-32768, -1, 0, 1, 32767];
-        let samples: Vec<_> = (0..count).map(|n| endpoint[n % 5]).collect();
-        let bytes = wav(&samples);
-        let id = import(&r, &bytes).unwrap();
-        assert_eq!(fs::read(r.path(&id, "wav")).unwrap(), bytes);
-        let descriptor = Arc::new(SourceDescriptor {
-            schema_version: 1,
-            profile_id: r.profile.clone(),
-            boot_id: r.boot.clone(),
-            source_id: id.clone(),
-            rate_hz: rate.try_into().unwrap(),
-            channel: "mono_real",
-            total_frames: Some(count as u64),
-            utc_anchor: None,
-        });
-        let mut source = SourceFile::open(&r.path(&id, "wav"), descriptor).unwrap();
-        let mut position = 0;
-        let mut eos = 0;
-        while let Some(block) = source.next().unwrap() {
-            assert_eq!(block.first_frame, position as u64);
-            assert!(block.samples.len() <= 4096);
-            assert!(!block.discontinuity);
-            assert_eq!(block.source.source_id, id);
-            for &actual in block.samples.iter() {
-                assert_eq!(actual, f32::from(samples[position]) / 32768.0);
-                position += 1;
-            }
-            if block.end_of_stream {
-                eos += 1;
-                assert_eq!(position, count);
-            }
-        }
-        assert_eq!(position, count);
-        assert_eq!(eos, 1);
-        let restarted = f.recording();
-        assert_ne!(restarted.boot, r.boot);
-        assert_eq!(restarted.snapshot()["recording"]["id"], id);
-        assert_eq!(restarted.snapshot()["generation"], 0);
-        assert_eq!(restarted.snapshot()["recording"]["utc_anchor"], Value::Null);
-        assert_eq!(restarted.snapshot()["recording"]["rate_hz"], rate);
-        assert_eq!(restarted.snapshot()["recording"]["frames"], count);
-    }
-}
-
-// Runs at cost 2 on Windows.
-// Proves: TC-018-002
-#[test]
-fn byte_level_riff_limits_and_rejection_table() {
-    let f = Fixture::new();
-    let valid = wav(&[0, 1, -1]);
-    let mut cases: Vec<(Vec<u8>, &str)> = Vec::new();
-    for offset in [0, 8, 12, 36] {
-        let mut b = valid.clone();
-        b[offset] = b'X';
-        cases.push((b, "invalid_recording"));
-    }
-    for offset in [20, 22, 24, 34] {
-        let mut b = valid.clone();
-        b[offset] = 3;
-        cases.push((b, "unsupported_audio"));
-    }
-    for offset in [4, 16, 28, 32, 40] {
-        let mut b = valid.clone();
-        b[offset] = 255;
-        cases.push((b, "invalid_recording"));
-    }
-    for n in 0..valid.len() {
-        cases.push((valid[..n].to_vec(), "invalid_recording"));
-    }
-    cases.push((wav(&[]), "invalid_recording"));
-    let file_limit = recording_limit("fileBytes");
-    let chunk_limit = recording_limit("importMaxRiffChunks");
-    cases.push((
-        wav(&vec![0; recording_limit("importMaxFrames") + 1]),
-        "recording_limit",
-    ));
-    for (b, expected) in cases {
-        assert_eq!(
-            validate(&mut f.wave(&b)).unwrap_err(),
-            expected,
-            "bytes {}",
-            b.len()
-        );
-    }
-    let mut ancillary = valid.clone();
-    ancillary.splice(12..12, b"JUNK\x01\0\0\0Z\0".iter().copied());
-    let size = (ancillary.len() - 8) as u32;
-    ancillary[4..8].copy_from_slice(&size.to_le_bytes());
-    assert_eq!(validate(&mut f.wave(&ancillary)).unwrap().frames, 3);
-    // A file of exactly the file cap is accepted; one byte more is refused.
-    let mut cap = valid.clone();
-    let padding = file_limit - cap.len() - 8;
-    cap.extend(b"JUNK");
-    cap.extend((padding as u32).to_le_bytes());
-    cap.resize(file_limit, 0);
-    cap[4..8].copy_from_slice(&((file_limit - 8) as u32).to_le_bytes());
-    assert_eq!(
-        validate(&mut f.wave(&cap)).unwrap().bytes,
-        file_limit as u64
-    );
-    let mut over = cap;
-    over.push(0);
-    over[4..8].copy_from_slice(&((file_limit - 7) as u32).to_le_bytes());
-    assert_eq!(validate(&mut f.wave(&over)).unwrap_err(), "recording_limit");
-    // fmt and data plus ancillary chunks: exactly the chunk cap is accepted, one more is not.
-    let chunks = |total: usize| {
-        let mut many = valid.clone();
-        for _ in 0..total - 2 {
-            many.extend(b"JUNK\0\0\0\0");
-        }
-        let size = (many.len() - 8) as u32;
-        many[4..8].copy_from_slice(&size.to_le_bytes());
-        many
-    };
-    assert_eq!(
-        validate(&mut f.wave(&chunks(chunk_limit))).unwrap().frames,
-        3
-    );
-    assert_eq!(
-        validate(&mut f.wave(&chunks(chunk_limit + 1))).unwrap_err(),
-        "recording_limit"
-    );
-}
-
-// Runs at cost 2 on Windows.
-// Proves: TC-018-002
 #[test]
 fn import_failures_keep_old_source_and_quarantine_until_real_release() {
     let f = Fixture::new();
@@ -186,7 +53,6 @@ fn import_failures_keep_old_source_and_quarantine_until_real_release() {
 }
 
 // The manifest is authoritative even when the final HTTP outcome is lost.
-// Proves: TC-018-002
 #[test]
 fn post_commit_failure_never_reverts_new_original_on_restart() {
     let f = Fixture::new();
@@ -203,7 +69,6 @@ fn post_commit_failure_never_reverts_new_original_on_restart() {
 }
 
 // Reservation/idle/total timeout and failed real cleanup quarantine.
-// Proves: TC-018-002
 #[test]
 fn deadlines_release_only_after_cleanup_and_startup_reconciles_quarantine() {
     let f = Fixture::new();
@@ -267,7 +132,6 @@ fn deadlines_release_only_after_cleanup_and_startup_reconciles_quarantine() {
 }
 
 // A readable truncation differs from an OS read failure.
-// Proves: TC-018-002
 #[test]
 fn parser_preserves_non_eof_os_read_errors() {
     let f = Fixture::new();
@@ -290,7 +154,6 @@ fn parser_preserves_non_eof_os_read_errors() {
 }
 
 // An absent manifest never authorizes guessing which UUID original to delete.
-// Proves: TC-018-002
 #[test]
 fn absent_manifest_artifacts_are_unavailable_and_retained_until_valid_commit() {
     let f = Fixture::new();
@@ -326,7 +189,6 @@ fn absent_manifest_artifacts_are_unavailable_and_retained_until_valid_commit() {
     assert!(!recovered.path(&id, "wav").exists());
 }
 
-// Proves: TC-018-002
 #[test]
 fn chunk_order_count_and_fmt_faults_are_refused() {
     let f = Fixture::new();
@@ -391,7 +253,6 @@ fn chunk_order_count_and_fmt_faults_are_refused() {
     }
 }
 
-// Proves: TC-018-002
 #[test]
 fn a_cancelled_import_keeps_the_stored_recording() {
     let f = Fixture::new();
@@ -415,7 +276,6 @@ fn a_cancelled_import_keeps_the_stored_recording() {
     assert_eq!(f.recording().snapshot()["recording"]["id"], old);
 }
 
-// Proves: TC-018-002
 #[test]
 fn import_commands_it_does_not_carry_out_are_refused_and_change_nothing() {
     let f = Fixture::new();

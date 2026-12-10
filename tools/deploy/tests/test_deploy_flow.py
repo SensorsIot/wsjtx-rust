@@ -2,7 +2,7 @@
 
 TC-171-03 (return and lock), TC-171-04 (install record) and the launcher write of TC-171-02 (g).
 The station is simulated by mocks that let the stop and the start succeed: the scheduled task,
-the station process, its receipt, the network, git, GitHub, cr_state.py and the two checks the
+the station process, its receipt, the network, git, GitHub, record.py and the two checks the
 deploy starts (station-probe.ps1 and live-page-check.ps1, as powershell.exe). Each mock writes
 what reached it to a log, with the holder of update.lock at that moment, so the order of the
 steps and the lock are the oracle. The package and the pins are the drill's sandbox. The
@@ -79,7 +79,7 @@ function git {
     $file = Join-Path (Join-Path $env:DRILL_GIT_STORE $spec.Substring(0, $i)) ($spec.Substring($i + 1) -replace '/', '\')
     if (Test-Path -LiteralPath $file) { Get-Content -LiteralPath $file; $global:LASTEXITCODE = 0 } else { $global:LASTEXITCODE = 128 }
     return }
-  if ($args -contains 'log') { Flow "git log $($args[$args.Count - 1])"; $env:FLOW_SUBJECTS -split '\|'; $global:LASTEXITCODE = 0; return }
+  if ($args -contains 'rev-list') { Flow "git rev-list $($args[$args.Count - 1])"; $env:FLOW_RANGE -split '\|' | Where-Object { $_ }; $global:LASTEXITCODE = 0; return }
   throw "unexpected git $args" }
 function gh {
   if ($args[0] -eq 'issue' -and $args[1] -eq 'view') {
@@ -92,7 +92,8 @@ function gh {
     $n = $args[2]; $body = $args[[array]::IndexOf($args, '--body') + 1]; $repo = $args[[array]::IndexOf($args, '--repo') + 1]
     [IO.File]::WriteAllText((Join-Path $env:FLOW_POSTS "$n.txt"), $body); Flow "posted $n repo=$repo"; $global:LASTEXITCODE = 0; return }
   throw "unexpected gh $args" }
-function python { Flow "python $($args -join ' ')"; 'cr state: #171 landed -> installed'; 'cr state: #23: not moved, at implementing'; $global:LASTEXITCODE = 0 }
+# record.py show --kind shipped: the lines of FLOW_SHIPPED, exit FLOW_RECORD_RC.
+function python { Flow "python $($args -join ' ')"; $env:FLOW_SHIPPED -split '\|' | Where-Object { $_ }; $global:LASTEXITCODE = [int]$env:FLOW_RECORD_RC }
 function powershell.exe {
   $joined = $args -join ' '
   if ($joined -like '*station-probe.ps1*') { Flow "probe lock=$(Lock-State) $joined"; $env:FLOW_PROBE_LINE; $global:LASTEXITCODE = [int]$env:FLOW_PROBE_RC; return }
@@ -132,8 +133,13 @@ class FlowSandbox(Sandbox):
         return files
 
 
-SUBJECTS =["Deploy without the operator (#171)", "Unrelated fix (#23)"]
-ISSUES = {"171": ("OPEN", ["cr:landed"]), "23": ("OPEN", ["cr:implementing"])}
+# The commits of previous..commit, and the shipped events of the FactoryRecord: the first shipped
+# a commit of the range, the second one before it.
+SHIPPED_171 = "e" * 40
+RANGE = [COMMIT, SHIPPED_171]
+SHIPPED = [(171, SHIPPED_171), (23, CURRENT)]
+ISSUES = {"171": ("OPEN", []), "23": ("OPEN", [])}
+RECORD_CALL = "python {repo}\\harness\\general\\core\\tools\\record.py show --kind shipped"
 OK_LINE_START = "Operator " + "OK comment"
 PROBE_PASS = ("PROBE PASS 123456789 PID 4242", "0")
 PAGE_PASS = ('LIVE PAGE CHECK PASS see the "PAGE CHECK" line $x `y', "0")
@@ -169,20 +175,24 @@ class FlowCase(unittest.TestCase):
         pins[2] = (sha(OLD_LAUNCHER), pins[2][1])
         s.pin(CURRENT, pins)
 
-    def cr_state_at(self, *parts):
-        """The repository's harness has cr_state.py at <repo>/<parts>/core/tools/; returns the call."""
-        path = os.path.join(self.s.repo, *parts, "core", "tools", "cr_state.py")
-        station_drill.write(path, "# drill: cr_state.py\n")
-        return f"python {path} installed {COMMIT} --since {CURRENT}"
+    def record_steps(self):
+        """The steps that find the issues of the install: the range, then the FactoryRecord."""
+        return [f"git rev-list {CURRENT}..{COMMIT}", RECORD_CALL.format(repo=self.s.repo)]
 
-    def deploy(self, probe=PROBE_PASS, page=PAGE_PASS, subjects=SUBJECTS, issues=ISSUES, stops=(), reads=None,
-               before_throw=False, rollback=False, task_stop_fails=False, task_running=False):
-        """Run the package's script. `stops`: per stop {"c": [rc, error], "b": [rc, error], "stay": bool};
-        `reads`: {boot: [reading, ...]}. The steps leave out the Ctrl+Break and GET /transmit lines,
-        which self.flow keeps with every other line."""
+    def deploy(self, probe=PROBE_PASS, page=PAGE_PASS, shipped=SHIPPED, issues=ISSUES, stops=(), reads=None,
+               before_throw=False, rollback=False, task_stop_fails=False, task_running=False, record_rc=0,
+               shipped_lines=None):
+        """Run the package's script. `shipped`: the FactoryRecord's shipped events (issue, commit), or
+        `shipped_lines` as record.py prints them; `stops`: per stop {"c": [rc, error], "b": [rc, error],
+        "stay": bool}; `reads`: {boot: [reading, ...]}. The steps leave out the Ctrl+Break and GET
+        /transmit lines, which self.flow keeps with every other line."""
         open(self.log, "w").close()
+        if shipped_lines is None:
+            shipped_lines = [json.dumps({"at": "2026-12-01T10:00:00+00:00", "kind": "shipped", "issue": n, "commit": c,
+                                         "before": "0" * 40}) for n, c in shipped]
         env = {"FLOW_LOG": self.log, "FLOW_POSTS": self.posts, "FLOW_PROBE_LINE": probe[0], "FLOW_PROBE_RC": probe[1],
-               "FLOW_PAGE_LINE": page[0], "FLOW_PAGE_RC": page[1], "FLOW_SUBJECTS": "|".join(subjects),
+               "FLOW_PAGE_LINE": page[0], "FLOW_PAGE_RC": page[1], "FLOW_RANGE": "|".join(RANGE),
+               "FLOW_SHIPPED": "|".join(shipped_lines), "FLOW_RECORD_RC": str(record_rc),
                "FLOW_ISSUES": json.dumps({n: {"state": st, "labels": labels} for n, (st, labels) in issues.items()}),
                "FLOW_STOPS": json.dumps([dict({"c": [0, None], "b": [0, None], "stay": False}, **s) for s in stops]),
                "FLOW_READS": json.dumps({str(k): v for k, v in (reads or {}).items()})}
@@ -228,12 +238,11 @@ class DeployFlowTests(FlowCase):
     def test_probe_and_page_check_pass_install_with_the_new_launcher_and_post_the_record(self):
         """TC-196-03 (a) and (c): launcher written without an OK; TC-171-03 order and lock; TC-171-04 record."""
         self.with_old_launcher()
-        record_call = self.cr_state_at("harness", "general")
         new = sha(station_drill.LAUNCHER)[:12]
         rc, out, steps = self.deploy()
         self.assertEqual(rc, 0, out)
         self.assertEqual(steps, ["stop ccccccccc lock=held", f"start 123456789 lock=held launcher={new}", "probe lock=held",
-                                 "page-check lock=free", record_call,
+                                 "page-check lock=free", *self.record_steps(), "issue view 171",
                                  "posted 171 repo=SensorsIot/wsjtx-rust"], out)
         self.assertEqual(self.active(), COMMIT)
         self.assertEqual(self.station_launcher(), station_drill.LAUNCHER)
@@ -255,13 +264,12 @@ class DeployFlowTests(FlowCase):
         self.assertEqual([l for l in lines if l.startswith(OK_LINE_START)], [])
         self.assertIn("Return to the previous version: none", lines)
 
-    # Proves: TC-248-04
-    def test_the_record_runs_the_cr_state_of_harness_general_only(self):
-        self.cr_state_at("harness")
-        record_call = f"python {os.path.join(self.s.repo, 'harness', 'general', 'core', 'tools', 'cr_state.py')} installed {COMMIT} --since {CURRENT}"
+    def test_the_record_asks_the_factory_record_of_harness_general(self):
         rc, out, steps = self.deploy()
         self.assertEqual(rc, 0, out)
-        self.assertEqual(steps[4:], [record_call, "posted 171 repo=SensorsIot/wsjtx-rust"], out)
+        self.assertEqual(steps[4:6], [f"git rev-list {CURRENT}..{COMMIT}",
+                                      f"python {os.path.join(self.s.repo, 'harness', 'general', 'core', 'tools', 'record.py')} "
+                                      "show --kind shipped"], out)
 
     def test_install_without_a_changed_mechanism_keeps_the_launcher(self):
         """TC-171-04: no return; the launcher is not written; the record holds no OK line (TC-196-03 c)."""
@@ -292,7 +300,7 @@ class DeployFlowTests(FlowCase):
                 self.assertEqual(steps, ["stop ccccccccc lock=held", f"start 123456789 lock=held launcher={new}", "probe lock=held"]
                                  + (["page-check lock=free"] if page_ran else [])
                                  + ["stop 123456789 lock=held", f"start ccccccccc lock=held launcher={old}",
-                                    f"git log {CURRENT}..{COMMIT}", "issue view 23", "issue view 171",
+                                    *self.record_steps(), "issue view 171",
                                     "posted 171 repo=SensorsIot/wsjtx-rust"], out)
                 self.assertEqual(self.active(), CURRENT)
                 self.assertEqual(self.station_launcher(), OLD_LAUNCHER)
@@ -322,34 +330,37 @@ class DeployFlowTests(FlowCase):
                 self.assertIn(f"Page check: {line}", lines)
                 self.assertIn("Return to the previous version: none", lines)
 
-    def test_return_record_goes_only_on_open_issues_at_landed_or_installed(self):
-        """TC-196-05 (a): the other issues the subjects name are logged, not posted on."""
-        subjects = [f"Change (#{n})" for n in (171, 50, 23, 137, 60, 70)]
-        issues = {"171": ("OPEN", ["cr:landed"]), "50": ("OPEN", ["cr:installed"]), "23": ("OPEN", ["cr:implementing"]),
-                  "137": ("CLOSED", ["cr:accepted"]), "60": ("CLOSED", ["cr:landed"])}
-        rc, out, steps = self.deploy(("PROBE FAIL listener PID 4242 runs another image", "1"), subjects=subjects, issues=issues)
-        self.assertEqual(rc, 1, out)
-        self.assertEqual(sorted(p for p in os.listdir(self.posts)), ["171.txt", "50.txt"], out)
-        for line in ("record not posted on #23: at cr:implementing", "record not posted on #137: closed",
-                     "record not posted on #60: closed", "record not posted on #70: state cannot be read"):
-            self.assertIn(line, out)
-        self.assertIn("posted 50 repo=SensorsIot/wsjtx-rust", steps)
-        self.assertIn("posted 171 repo=SensorsIot/wsjtx-rust", steps)
+    def test_the_record_goes_only_on_open_issues_shipped_in_the_range(self):
+        """After an install and after a return alike: an issue the FactoryRecord shows shipped outside
+        previous..commit is not even read; a closed one or one whose state cannot be read is logged."""
+        shipped = [(171, SHIPPED_171), (50, COMMIT), (137, COMMIT), (70, SHIPPED_171), (23, CURRENT), (24, "f" * 40)]
+        issues = {"171": ("OPEN", []), "50": ("OPEN", []), "23": ("OPEN", []), "24": ("OPEN", []), "137": ("CLOSED", [])}
+        for name, probe in (("installed", PROBE_PASS), ("returned", ("PROBE FAIL listener PID 4242 runs another image", "1"))):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                rc, out, steps = self.deploy(probe, shipped=shipped, issues=issues)
+                self.assertEqual(rc, 0 if name == "installed" else 1, out)
+                self.assertEqual(sorted(os.listdir(self.posts)), ["171.txt", "50.txt"], out)
+                self.assertEqual([s for s in steps if s.startswith("issue view")],
+                                 ["issue view 50", "issue view 70", "issue view 137", "issue view 171"], out)
+                for line in ("record not posted on #137: closed", "record not posted on #70: state cannot be read"):
+                    self.assertIn(line, out)
+                self.assertEqual(self.post(171).splitlines()[0], f"Install record: {COMMIT} {name}")
 
-    def test_open_issue_without_a_cr_state_gets_no_return_record(self):
-        """TC-196-05 (a) variant: the third reason of F3."""
-        rc, out, steps = self.deploy(("PROBE FAIL listener PID 4242 runs another image", "1"), subjects=["Change (#23)"],
-                                     issues={"23": ("OPEN", ["bug"])})
-        self.assertEqual(rc, 1, out)
-        self.assertEqual(os.listdir(self.posts), [], out)
-        self.assertIn("record not posted on #23: no cr state", out)
-
-    def test_install_record_reads_no_issue(self):
-        """TC-196-05 (b): after a successful install the cr_state.py result decides, no gh issue view."""
-        rc, out, steps = self.deploy()
+    def test_an_unreadable_factory_record_posts_nothing_and_says_why(self):
+        rc, out, steps = self.deploy(record_rc=1)
         self.assertEqual(rc, 0, out)
-        self.assertEqual([s for s in steps if s.startswith("issue view")], [], out)
+        self.assertEqual(os.listdir(self.posts), [], out)
+        self.assertIn("FactoryRecord not read: record.py exit 1", out)
+        self.assertIn("record not posted: no open issue of this install in the FactoryRecord", out)
+
+    def test_a_line_of_the_factory_record_that_is_no_event_is_skipped(self):
+        good = json.dumps({"kind": "shipped", "issue": 171, "commit": SHIPPED_171, "before": "0" * 40})
+        rc, out, steps = self.deploy(shipped_lines=["not json", json.dumps({"issue": 23}), good])
+        self.assertEqual(rc, 0, out)
         self.assertEqual(os.listdir(self.posts), ["171.txt"], out)
+        self.assertIn("FactoryRecord line not read: not json", out)
 
     def test_the_task_is_never_changed(self):
         """TC-171-02 (g): no command that changes the scheduled task is in the script."""

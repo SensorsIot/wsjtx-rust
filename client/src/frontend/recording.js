@@ -97,7 +97,7 @@ for(const [name,legendText,ids] of [['radio','CAT &#10227;',['control-mode','con
 document.querySelector('#settings-save').textContent='Apply ⟳';
 radioSection.append(profilePanel);
 const catSettings=block('settings-cat','CAT receive-only confirmation',radioSection);
-// CL-044-08: one Audio section; the selects belong to the profile form (Apply ⟳), their values are endpoint IDs.
+// CL-227-01: one Audio section; the selects belong to the profile form (Apply ⟳), their values are endpoint IDs.
 const audioSettings=block('settings-audio','Audio &#10227;',radioSection,'<div class="op-audio-input"></div><div class="op-input-meter"><span>Rx level <strong>Unknown</strong></span><div></div></div><div class="op-audio-output"></div><div id="tx-level" hidden><p><button type="button" id="tx-level-set">Set level</button> <span id="tx-level-line" role="status"></span></p><p id="tx-meters" class="op-muted" role="status" hidden></p><label id="tx-level-manual" hidden>Tx level (no ALC over CI-V) <input id="tx-level-slider" type="range" min="-40" max="0" step="1"></label></div><p id="audio-recommend" hidden><span id="audio-recommend-text"></span> <button type="button" id="audio-use-radio">Use IC-7300 audio</button></p><p id="audio-list-status" class="op-muted" role="status"></p>');
 for(const [id,slot] of [['audio-input','.op-audio-input'],['audio-output','.op-audio-output']]){const select=document.getElementById(id);select.setAttribute('form','settings');audioSettings.querySelector(slot).append(select.closest('label'));}
 for(const type of ['input','change'])audioSettings.addEventListener(type,event=>{if(event.target.form===serverForm)serverForm.dispatchEvent(new Event(type));});
@@ -266,7 +266,7 @@ splitter.addEventListener('pointermove',event => {if (splitter.hasPointerCapture
 addEventListener('resize',() => split(upper));
 const textLayoutObserver=new ResizeObserver(()=>split(upper));
 for(const node of [stationBar,strip,document.querySelector("#frequency-ruler"),document.querySelector("#level-legend")])textLayoutObserver.observe(node); split();
-// CL-061-05: a run of Tx rows takes one thin band of this height, whatever its source time.
+// CL-006-08: a run of Tx rows takes one thin band of this height, whatever its source time.
 const TX_BAND_CSS_PX=4;
 function timeProjection(H=waterfall.height,C=waterfall.getBoundingClientRect().height){
   const groups=Array(H),T=(rows.at(-1)?.end_frame??0)/12000,scale=10*speed*H/Math.max(C,1),txRuns=[];
@@ -375,7 +375,7 @@ function paint() {
         const ruler=document.querySelector('#time-ruler');ruler.replaceChildren();
         if(last){
           const latest=projection.T,times=[latest];let previousY=0;
-          // CL-061-05: no label inside a collapsed Tx run; the times beyond it stay exact.
+          // CL-006-08: no label inside a collapsed Tx run; the times beyond it stay exact.
           for(let t=Math.floor(latest/5)*5;t>=Math.max(0,latest-projection.capacity-projection.elided);t-=5){if(projection.txRuns.some(run=>t<run.end&&t>run.first))continue;const y=projection.rowOf(t)/devicePixelRatio;if(y-previousY>=16){times.push(t);previousY=y;}}
           for(const t of times){const label=document.createElement('span');label.textContent=`${t.toFixed(1)}s`;label.style.top=`${projection.rowOf(t)/devicePixelRatio}px`;ruler.append(label);}
         }
@@ -483,7 +483,7 @@ addEventListener('station-message',event => {
   const previous=rows.at(-1)?.sequence??-1;if(f.sequence<=previous)return;
   // Live Thin is paced to one row per 2 s, so one or two missing sequences are drawn with the next row (held); longer runs are real gaps.
   const held=!detail&&currentLive&&previous>=0&&f.sequence-previous<=3;
-  // CL-061-05: a row missing between two Tx rows of one Tx period is a Tx row, not a grey gap.
+  // CL-006-08: a row missing between two Tx rows of one Tx period is a Tx row, not a grey gap.
   const txGap=f.tx===true&&(held||(rows.at(-1)?.tx===true&&f.first_frame-rows.at(-1).end_frame<=90000));
   for(let sequence=Math.max(previous+1,f.sequence-cap+1);sequence<f.sequence;sequence++)rows.push({sequence,first_frame:sequence*interval,end_frame:currentLive?(sequence+1)*interval:Math.min((sequence+1)*interval,snapshot.recording.frames),levels:held?Uint8Array.from(values):null,held,tx:txGap});
   const row={...f,levels:Uint8Array.from(values),tx:f.tx===true};stationData('waterfall',true);rows.push(row);rows=rows.slice(-cap);paint();
@@ -572,7 +572,7 @@ function applyLatestDecode(view,first){
   // Only the latest even and odd periods; the replaced period stays below only when it is the other parity.
   const parity=p=>p&&live?.job?Math.round(Date.parse(p)/(live.job.mode==='ft4'?7500:15000))%2:null;
   const other=parity(resultView?.period_start_utc)!==null&&parity(view?.period_start_utc)!==null&&parity(resultView.period_start_utc)!==parity(view.period_start_utc);
-  // CL-061-03: the station's Tx period has nothing to show; the period kept below it stays.
+  // CL-057-03: the station's Tx period has nothing to show; the period kept below it stays.
   const transmitted=resultView?.transmitted===true;
   activityHistory=resultView===null?activityHistory.filter(h=>Date.parse(view?.period_start_utc??'')-Date.parse(h.period??'')===(live.job.mode==='ft4'?7500:15000)).slice(0,1):transmitted?activityHistory.slice(0,1):other&&resultRows.length?[{id:resultView.id,period:resultView.period_start_utc,mode:live.job.mode,context:liveIdentity(live),rows:[...resultRows]}]:[];
   resultView=view;resultRows=[];resultCursor=Math.max(first,view?.first_sequence??first);
@@ -660,7 +660,7 @@ function renderResults(){
   const ordered=activityOrdering(resultRows);
   const body=document.querySelector('#band-activity tbody');
   const loading=resultView&&resultCursor<resultView.next_sequence;
-  // CL-061-03: the station's Tx period (CL-061-04) shows its marker row and no empty block;
+  // CL-057-03: the station's Tx period (CL-061-04) shows its marker row and no empty block;
   // the receive period it replaced stays below its divider.
   const own=resultView?.transmitted===true,mode=live?.job?.mode;
   document.querySelector('#band-activity header .op-muted').textContent=own?`Tx \u00b7 ${mode?.toUpperCase()} period ${periodLabel(resultView.period_start_utc,mode)} UTC \u00b7 this station transmitted, no decode`:resultView?
@@ -689,7 +689,7 @@ function renderResults(){
   for(const record of ordered)body.append(activityRow(record,'latest',liveIdentity(live),live.job.mode));
   window.wstxRenderHistory?.(body);partnerFirst(body);
 }
-// CL-050-08: the partner rows of every shown period go to the top, newest period first, above one
+// CL-050-02: the partner rows of every shown period go to the top, newest period first, above one
 // red stripe; a period divider left without rows is dropped.
 function partnerFirst(body){
   const rows=[...body.querySelectorAll('tr.ba-partner')];if(!rows.length)return;
@@ -703,7 +703,7 @@ function activityRow(record,period,context,mode){
   const f=record.fields,decoded=record.status==='decoded',to=recordTo(f),my=(profileData?.settings?.callsign??'').trim().toUpperCase();
   // BandActivityColours: the slots this row matches; the new_* slots from the record flags of
   // every decoded sender (CL-055-04; WSJT-X: CQ/QRZ lines only). No CQ slot.
-  // CL-050-08 BandActivityScheme: the QSO partner's rows carry the partner
+  // CL-050-02 BandActivityScheme: the QSO partner's rows carry the partner
   // marker and no slot; a row to my call from another station is red as a whole; a CQ/QRZ of interest
   // is coloured as a whole; any other row of interest colours only its sender's call.
   const from=decoded?recordFrom(f)?.replace(/^<(.+)>$/,'$1').toUpperCase()??null:null,partner=window.wstxPartner?.()??null,isPartner=!!(partner&&from===partner);
@@ -798,7 +798,7 @@ async function receiveStop(){
   catch(error){receiveMutationEpoch++;uncertainMutation=true;receiveFailure=`Stop outcome unknown · ${error.message} · refresh before another action`;}
   finally{mutationPending=false;receiveShow();}
 }
-// CL-044-08: the pickers name the endpoints (GET /audio/endpoints); the ID is only a hover title and in Expert.
+// CL-227-01: the pickers name the endpoints (GET /audio/endpoints); the ID is only a hover title and in Expert.
 let audioView=null,audioRead=-Infinity,audioLoading=null,audioRevision=null;
 const audioIds=document.createElement('dl');audioIds.id='audio-endpoint-ids';audioIds.innerHTML='<div><dt>Input</dt><dd id="audio-id-input">none</dd></div><div><dt>Output</dt><dd id="audio-id-output">none</dd></div>';
 secondary('audio-ids','Audio endpoint IDs',audioIds,expertSection).open=true;
@@ -1040,7 +1040,7 @@ addEventListener('station-message',event=>{
 });
 if(socket?.readyState===WebSocket.OPEN&&profileData&&connection.dataset.state==='connected'){operatingSocket=socket;operatingSync(false);}
 
-// CL-022-03/05: automatic CAT health is read from the additive authorization status
+// CL-008-04/05: automatic CAT health is read from the additive authorization status
 // only when the versioned operating snapshot changes its CAT identity/state/error
 // (connection generation advances on every attempt) or after a confirmation, never
 // on its own timer. Session, CAT and audio/decoder remain separate observations.
@@ -1175,7 +1175,7 @@ async function radioSettings(action){
 detectEl('radio-settings-apply').addEventListener('click',()=>radioSettings('apply'));
 detectEl('radio-settings-undo').addEventListener('click',()=>radioSettings('undo'));
 radioSetupShow();
-// CL-044-11 AGC is a Radio/CAT setting the station manages: shown only for a radio
+// CL-044-10 AGC is a Radio/CAT setting the station manages: shown only for a radio
 // with a known CI-V AGC command, saved with Apply ⟳, applied by the station over CI-V
 // (read, write only when it differs, read back) when CAT connects and on each FT8/FT4
 // selection. The read-back arrives as the server's radio.agc event; nothing is polled.
@@ -1213,7 +1213,7 @@ function validTxLevelEvent(d){
   return operatingShape(d,'profile_id,boot_id,managed,level_db,stored,alc,assistant,result,meters,power_limit_pct,warnings,keying_confirmed')&&typeof d.keying_confirmed==='boolean'&&Array.isArray(d.warnings)&&d.warnings.every(w=>typeof w==='string')&&typeof d.managed==='boolean'&&Number.isSafeInteger(d.level_db)&&typeof d.stored==='boolean'&&['unknown','available','unavailable'].includes(d.alc)&&
     typeof d.assistant==='boolean'&&(d.result===null||typeof d.result==='string')&&(d.power_limit_pct===null||Number.isSafeInteger(d.power_limit_pct))&&(m===null||operatingShape(m,'alc,po_pct,swr_x10')&&meter(m.alc)&&meter(m.po_pct)&&meter(m.swr_x10));
 }
-// CL-068-01: the last pushed SWR at the end of the Rx/Tx strip, red above 2.0; display only.
+// CL-006-08: the last pushed SWR at the end of the Rx/Tx strip, red above 2.0; display only.
 const SWR_RED_ABOVE_X10=SwrValue.RED_ABOVE_SWR*10;
 function stripSwrShow(){
   const out=document.getElementById('strip-swr');if(!out)return;
@@ -1343,7 +1343,7 @@ document.documentElement.dataset.theme=FrontendConfig.THEME;try{const saved=JSON
 // The log client (WstxStandardQso::LogConfirmRule) and then the contact client load after this
 // browser's first recording and receive snapshots (or 20 s after the station is ready), so
 // their bytes never compete with the cold page, authorization or the first state reads on a
-// 32 kbit/s link (TC-009-005 and TC-010-002 bounds). Their downloads still hold the station's
+// 32 kbit/s link (TC-009-005 and TC-007-005 bounds). Their downloads still hold the station's
 // messages behind them on that link, so app.js deferredDownload sets the silence bound.
 let clientLoader=null;
 function clientsLoad(){
@@ -1377,7 +1377,7 @@ function stationNoticeShow(){
 function stationData(kind,accepted){if(accepted===rejectedData.has(kind)){if(accepted)rejectedData.delete(kind);else rejectedData.add(kind);stationNoticeShow();}}
 addEventListener('station-updated',event=>{stationUpdate=event.detail;stationNoticeShow();});
 window.wstxStationData=stationData;
-// CL-061-01: an unknown-loss source epoch of the same receive brings a fresh source, job and
+// CL-057-03: an unknown-loss source epoch of the same receive brings a fresh source, job and
 // generation (results from sequence 0, frames from 0) but is no new receive: loss_epochs grew
 // (it restarts at 0 with every receive start), same mode and input, no Start/Stop or band/mode
 // change. The display is kept then; anything else clears it.
@@ -1413,7 +1413,7 @@ function activityReasons(r){
   const text={new_continent:`New continent ${dx?.cont??''}`,new_continent_band:`New continent on ${band}`,new_dxcc:`New DXCC: ${dx?.name??''}`,new_dxcc_band:`New DXCC on ${band}`,new_cq_zone:`New CQ zone ${dx?.cq??''}`,new_cq_zone_band:`New CQ zone on ${band}`,new_itu_zone:`New ITU zone ${dx?.itu??''}`,new_itu_zone_band:`New ITU zone on ${band}`,new_grid:`New grid ${grid}`,new_grid_band:`New grid on ${band}`,new_call:'New call',new_call_band:`New call on ${band}`};
   return Object.keys(text).filter(k=>r.flags[k]===true).map(k=>text[k].replace(/:?\s+$/,''));
 }
-// CL-050-08 BandActivityHover: the row's tip names only the reasons of its
+// CL-050-02 BandActivityHover: the row's tip names only the reasons of its
 // colour that the row does not show (no country, continent, distance or "Calls you"): per kind
 // (continent, DXCC, zone, grid, call) the strongest enabled slot, so "New call" never also says
 // "New on 40m"; the call reason carries the worked-before status in parentheses.
@@ -1426,7 +1426,7 @@ function activityHover(r){
 const HOVER_KINDS=[['new_continent','new_continent_band'],['new_dxcc','new_dxcc_band'],['new_cq_zone','new_itu_zone','new_cq_zone_band','new_itu_zone_band'],['new_grid','new_grid_band'],['new_call','new_call_band']];
 // One line, " · " between reasons (operator: "line them up horizontally"), then the strategy verdict. A row without such a reason has no tip. Shown in
 // the compact Band Activity tip (data-tip) and as aria-description; no native title, which wraps.
-// CL-107-03: the kind of each order criterion (continent, DXCC, zone, grid, call); a kind stands at
+// CL-050-02: the kind of each order criterion (continent, DXCC, zone, grid, call); a kind stands at
 // the place of its first criterion in the active strategy's order, the others follow in RowMarks' order.
 const CRITERION_KIND={new_continent:0,new_dxcc:1,new_dxcc_band:1,new_dxcc_band_mode:1,new_cq_zone:2,new_itu_zone:2,new_grid:3,new_grid_band:3,new_call:4,new_call_band:4};
 function hoverKinds(){
@@ -1464,7 +1464,7 @@ function activityWhy(row){
  new MutationObserver(()=>{if(state.row&&!state.row.isConnected)state.show(null);}).observe(tbody,{childList:true});}
 window.wstxActivityWhy=activityWhy;
 
-// WstxSignalArea::RxTxStrip frequency mapping (CL-050-07): the waterfall canvas's own
+// WstxSignalArea::RxTxStrip frequency mapping (CL-050-01): the waterfall canvas's own
 // box carries the fixed 0..3000 Hz span (the time ruler beside it is outside). The frequency axis
 // ticks, the Rx/Tx lines with their brackets and the pointer frequency all use this one mapping.
 // x(hz,container): the CSS px offset of hz in the container's padding box; hz(clientX): the
@@ -1473,7 +1473,7 @@ const wstxWaterfallAxis={low:0,high:3000,
   x(hz,container){const c=waterfall.getBoundingClientRect(),o=container.getBoundingClientRect();return c.left-o.left-container.clientLeft+(hz-this.low)*c.width/(this.high-this.low);},
   hz(clientX){const c=waterfall.getBoundingClientRect();return Math.max(this.low,Math.min(this.high,Math.round(this.low+(clientX-c.left)*(this.high-this.low)/Math.max(c.width,1))));}};
 window.wstxWaterfallAxis=wstxWaterfallAxis;
-// FR-023 native FlexRadio status. A native profile receives from its own session stream, so it
+// FR-030 native FlexRadio status. A native profile receives from its own session stream, so it
 // needs no audio device selection. The state arrives as the server's radio.native push; nothing is
 // polled, and a standard profile never receives it.
 function nativeProfile(){return profileData?.connection_type==='native_flex';}

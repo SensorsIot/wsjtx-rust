@@ -1,4 +1,4 @@
-//! The lock holder of TC-112-001 (c): a child process that holds an exclusive lock on a file
+//! The lock holder of TC-012-001 (c): a child process that holds an exclusive lock on a file
 //! until it is killed (as a live server holds its name). The test that needs it starts its
 //! own binary again with LOCK_HOLDER set; a guard at the test's top runs `hold` instead.
 

@@ -1,5 +1,5 @@
 'use strict';
-// Independent local emulator of the FR-023 native FlexRadio wire subset (TC-023-001..003).
+// Independent local emulator of the FR-030 native FlexRadio wire subset (TC-023-001..003).
 // Written from the SmartSDR TCP/IP API wiki (command/reply/status/handle/version lines,
 // slice/stream/client commands) and the VITA-49 field layout recorded in
 // WstxFlexApi; it shares no code with the Rust candidate.

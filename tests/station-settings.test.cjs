@@ -60,7 +60,7 @@ test('TC-039-021 Settings shows the PSK Reporter status, pushed, and saves the s
 });
 
 // The UDP interface is a Logging & Reporting setting.
-// Proves: TC-227-002
+// Proves: TC-039-021
 test('the UDP editor reads GET /udp when Settings opens and saves the edited targets with one PUT',{timeout:60000},async t=>{
   const {page,app,errors}=await fixture(t,{width:1366,height:768});
   const requests=[],puts=[];
@@ -73,7 +73,7 @@ test('the UDP editor reads GET /udp when Settings opens and saves the edited tar
   await page.locator('#open-server-settings').click();await page.locator('#tab-logging').click();hold.resolve();
   const rows=page.locator('#udp-targets .udp-target');await rows.first().waitFor();
   assert.ok(requests.filter(r=>r==='GET /udp').length>=1,'read when the drawer opens');
-  // CL-112-01: the instance name is shown as text, with no input.
+  // CL-040-01: the instance name is shown as text, with no input.
   assert.equal(await page.locator('#udp-instance').textContent(),initial.instance_name);
   assert.equal(initial.instance_name,'WSTX-Rust');
   assert.equal(await page.locator('#udp-instance').evaluate(e=>e.tagName),'OUTPUT');
@@ -108,7 +108,7 @@ test('the UDP editor reads GET /udp when Settings opens and saves the edited tar
 });
 
 // The UDP editor takes an IPv6 multicast group.
-// Proves: TC-227-002
+// Proves: TC-039-021
 test('the UDP editor saves an IPv6 multicast target with hop limit and interface index',{timeout:60000},async t=>{
   const {page,app,errors}=await fixture(t,{width:1366,height:768});
   const puts=[];

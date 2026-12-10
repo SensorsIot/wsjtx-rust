@@ -415,7 +415,7 @@ fn tc_039_010_a_slot_reads_its_bins_above_the_floor() {
 // 2.35, so 2 beats 5 (their means, 0.85 and 2.35, would rank them the other way); a floor slot
 // under floors of 30, 30, 32 and 32 reads -0.65 in each and counts the latest period: level 32,
 // floor 32.65.
-// Proves: TC-039-050
+// Proves: TC-039-010
 #[test]
 fn tc_039_050_the_busiest_counted_period_counts() {
     let periods = [
@@ -455,7 +455,7 @@ fn tc_039_050_the_busiest_counted_period_counts() {
 // everywhere, its cutoff being its 8th lowest level; with 7 there the cutoff is 45, the whole
 // segment is fitted and the floor bends up. Coverage: levels reaching bin 921 have a floor, levels
 // ending at bin 920 none.
-// Proves: TC-039-050
+// Proves: TC-039-010
 #[test]
 fn tc_039_050_the_passband_floor_of_a_flat_period_and_its_coverage() {
     assert_eq!(floor_bins(), (103, 921));
@@ -505,7 +505,7 @@ fn floor_vectors() -> Vec<Value> {
 // vector's tolerance, and the compared value of every candidate deciding the choice (no farther
 // from the current Tx than the chosen slot) lies at least 0.1 dB from a half dB (margin_db), so
 // that the whole-dB rounding of the choice is unambiguous.
-// Proves: TC-039-050
+// Proves: TC-039-010
 #[test]
 fn tc_039_050_the_roll_off_floor_matches_the_numpy_reference() {
     for v in floor_vectors() {
@@ -725,7 +725,7 @@ fn tc_066_002_his_end_applies_among_the_candidates_left_by_decodes() {
 
 // WstxHoldTx::OpenSlotRule and WstxQsoControl::OpenRange. Oracle: the open rule of
 // CL-065-01 (value 0 and no counted decode overlapped, no other filter, no fallback, no ranking, no
-// limit) and FreeTxSlot's floor and value, the flat-floor floor F + 0.65 of TC-039-050; every range
+// limit) and FreeTxSlot's floor and value, the flat-floor floor F + 0.65 of TC-039-010; every range
 // below is a hand computation written in the comment above its test.
 
 /// The open ranges of one build as [lo, hi) pairs.
@@ -779,7 +779,7 @@ fn tc_082_001_a_station_closes_its_slots_and_the_open_ones_join_into_ranges() {
 // 2180); the top slot 2650 is [2650, 2700); every 5th grid point 300, 350, ..., 2650 touches the
 // next: 48 ranges (2400 / 50), the worst case. FT4 (90 Hz): 300 is [300, 390); 300 and 390 touch:
 // two ranges. Every range is at least one width long, ascending and disjoint.
-// Proves: TC-082-001
+// Proves: TC-066-002
 #[test]
 fn tc_082_001_touching_signals_stay_apart_and_overlapping_ones_join() {
     assert_eq!(
@@ -811,7 +811,7 @@ fn tc_082_001_touching_signals_stay_apart_and_overlapping_ones_join() {
 // rise is 0.4 dB is 0, open; one at 0.6 dB is 1, closed (every other slot 5 dB, closed): exactly
 // 1200 (0.0) and 1500 (0.4) open. (g) Stations decoded every 40 Hz overlap every grid point: open
 // [] (no fallback). (h) No counted period: no value, open [], periods 0.
-// Proves: TC-082-001
+// Proves: TC-066-002
 #[test]
 fn tc_082_001_whole_db_no_fallback_and_no_counted_period() {
     let values = table(5.0, &[(1200, 0.0), (1500, 0.4), (1800, 0.6)]);
@@ -939,7 +939,7 @@ fn tc_082_001_the_value_of_a_build() {
 // complete publication is published, never before it starts; the counted periods are the last 4
 // due ones of my Rx parity. Every number below is a hand computation written above its test.
 
-/// The odd FT8 period P of TC-089-001 (my Rx parity odd), P the newest odd period.
+/// The odd FT8 period P of TC-066-002 (my Rx parity odd), P the newest odd period.
 const P: i64 = ODD + 4 * 30_000;
 const JOB: (&str, u64) = ("job", 1);
 /// The odd periods P - 120 s .. P - 30 s received, one flat row of 30 each (the even periods
@@ -986,7 +986,7 @@ fn judge_p(
 // (c) of the router test), so as (b). (g) A complete publication naming P + 30 s (the next odd period) while P + 15 s
 // is in progress, at P + 20 s: P + 30 s has not started, so it is not due and its decode at 1200
 // closes nothing; P has ended: P .. P - 90 s count.
-// Proves: TC-089-001
+// Proves: TC-066-002
 // Timing: timer
 #[test]
 fn tc_089_001_the_newest_rx_period_counts_once_its_complete_publication_is_there() {
@@ -1031,7 +1031,7 @@ fn tc_089_001_the_newest_rx_period_counts_once_its_complete_publication_is_there
 // At P + 14.1 s with P's complete publication and its rows 0..69: level (62 x 42 + 8 x 30) / 70 =
 // 40.629, rise 9.979, value 10. Then rows 70..74 and P + 15.2 s (P ended, all 75 rows): (62 x 42 +
 // 13 x 30) / 75 = 39.92, rise 9.27, value 9. A slot off the band (1000, 2000) is 0.
-// Proves: TC-089-001
+// Proves: TC-066-002
 #[test]
 fn tc_089_001_the_newest_period_counts_by_its_rows_so_far() {
     let p_row = |k: usize| {
@@ -1079,7 +1079,7 @@ fn tc_089_001_the_newest_period_counts_by_its_rows_so_far() {
 // its complete publication brings the station at 2340, 2300..2380 close (unchanged). (f) FT4
 // (7.5 s periods, my Rx parity Q's): at Q + 6.9 s with Q's complete publication Q is due, the last
 // 4 due periods of its parity are Q, Q - 15, Q - 30 and Q - 45 s, and Q counts by its row so far.
-// Proves: TC-089-001
+// Proves: TC-066-002
 #[test]
 fn tc_089_001_an_ended_period_and_ft4() {
     let w = with_p(&[row(30, None)]);

@@ -1,11 +1,10 @@
 - suite: radio-bounds
-  cost: 2
-  # No filter form: the run is the 14 realtime_bound_ tests, measured alone; a whole
+  # No filter form: the run is the 12 realtime_bound_ tests, measured alone; a whole
   # run takes seconds, so a part of it saves nothing.
   run: >-
     export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-target}/unit" &&
     cargo test --locked -p wstx-rust
-    --test transmit_service --test radio_native --test radio_control --test audio_contract
+    --test transmit_service --test radio_native --test audio_contract
     --bin wstx-rust -- --test-threads=1 realtime_bound_
   paths: [server/, fixtures/transmit/, tools/test/rust/, docs/sysml/, Cargo.toml, Cargo.lock, rust-toolchain.toml]
   timing: true
@@ -44,7 +43,6 @@
   - server/src/audio/
   - server/tests/transmit_service.rs
   - server/tests/radioControl/radio_native.rs
-  - server/tests/radioControl/radio_control.rs
   - server/tests/audio_contract.rs
   - docs/sysml/backend/radioControl/CatControl.sysml
   - docs/sysml/backend/supervisor/OperatingSelection.sysml

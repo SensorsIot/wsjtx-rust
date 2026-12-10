@@ -1,5 +1,4 @@
 - suite: contact-browser
-  cost: 2
   run: cargo test --release --locked --bin wstx-rust contact_http::tests::contact_browser_ -- --nocapture
   filter: >-
     python harness/project/tools/filter_run.py contact-browser {filter}

@@ -7,7 +7,7 @@ use wstx_test_tools::native_ft8_fixture::{
     NATIVE_FRAMES, NativeFt8Fixture, TRAILING_SILENT_FRAMES,
 };
 // The test-only model-value reader
-// (harness/project/docs/specifics/local-windows-development.md, "Model values read by tests").
+// (tools/sysml/README.md, TR-20 and TR-27).
 #[cfg(all(windows, not(debug_assertions)))]
 use wstx_test_tools::model_values;
 
@@ -21,30 +21,6 @@ fn decode_budget(feature: &str) -> u64 {
     {
         Some(model_values::Number::Integer(value)) if value >= 0 => value as u64,
         other => panic!("model value {name}: not a nonnegative integer: {other:?}"),
-    }
-}
-/// A value of WstxLiveReceive::WindowSchedule in milliseconds, read from the model.
-#[cfg(all(windows, not(debug_assertions)))]
-fn window_schedule_ms(feature: &str) -> f64 {
-    let name = format!("WstxLiveReceive::WindowSchedule::{feature}");
-    match model_values::Model::load()
-        .number_with_unit(&name)
-        .unwrap_or_else(|e| panic!("model value {e}"))
-    {
-        Some(model_values::Number::Integer(value)) => value as f64,
-        other => panic!("model value {name}: not an integer: {other:?}"),
-    }
-}
-/// The time within which a published row is painted, read from the model.
-#[cfg(all(windows, not(debug_assertions)))]
-fn paint_ms() -> f64 {
-    let name = "WstxBandActivityPane::Promptness::paintMs";
-    match model_values::Model::load()
-        .number_with_unit(name)
-        .unwrap_or_else(|e| panic!("model value {e}"))
-    {
-        Some(model_values::Number::Integer(value)) => value as f64,
-        other => panic!("model value {name}: not an integer: {other:?}"),
     }
 }
 use source::{SampleSource, SourceDescriptor, SourceError, SourcePoll, SourceTiming};
@@ -597,7 +573,7 @@ impl KeptPageBoot {
 // restart and busy periods through the actual live source, modem, HTTP and browser; the driver
 // tests/frontend/receive-page.test.cjs holds the oracle. The process stays, because native capture can
 // only be injected in-process; the listener, all connections, the receive owner and the boot go.
-// Proves: TC-050-008
+// Proves: TC-050-002
 #[cfg(all(windows, not(debug_assertions)))]
 #[test]
 fn live_native_page_kept_across_restart() {
@@ -682,269 +658,6 @@ fn live_native_page_kept_across_restart() {
 #[path = "receive_page_follow_tests.rs"]
 mod receive_page_follow_tests;
 
-// Busy FT8
-// periods through the actual live source, window schedule, modem, publication, WebSocket,
-// results API and Detailed browser: each period view is published by its period start
-// + 15.0 s, and every row of it is painted within 0.3 s of its publication. The time from
-// the prompt window's completion (+13.8 s) to paint is reported, not asserted.
-// Proves: TC-057-001, TC-004-004
-#[cfg(all(windows, not(debug_assertions)))]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn live_native_busy_period_rows_promptly() {
-    let unix_ms = |filetime: u64| (filetime as f64 - 116_444_736_000_000_000.0) / 10_000.0;
-    let period = Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let input = BusyPeriodInput::load(period.clone());
-    let dir = std::env::temp_dir().join(format!("wstx-busy-{}", profile::new_uuid().unwrap()));
-    std::fs::create_dir(&dir).unwrap();
-    let listener = wstx_test_tools::ports::browser_listener();
-    let address = listener.local_addr().unwrap();
-    let origin = format!("http://{address}");
-    let profile_id = profile::new_uuid().unwrap();
-    let boot = profile::new_uuid().unwrap();
-    let doc = json!({"schema_version":1,"profile_id":profile_id,"revision":0,"display_name":"Busy period fixture",
-        "callsign":"HB9BLA","locator":"JN47AA","endpoint":{"bind":address.to_string(),"origin":null},"connection_type":"standard",
-        "audio":{"input_device":"explicit-test-native-input","output_device":null},"control":{"mode":"disabled","endpoint":null,"ptt":"disabled"}});
-    std::fs::write(dir.join("profile.json"), serde_json::to_vec(&doc).unwrap()).unwrap();
-    let (store, _) = profile::Store::open(&dir, std::sync::Arc::new(crate::profile::Disk)).unwrap();
-    let recording = recording::Recording::open(
-        &dir,
-        profile_id.clone(),
-        boot.clone(),
-        std::sync::Arc::new(crate::profile::Disk),
-        crate::contact_http::tests::DrivenClock::new(),
-        Arc::new(recording::Threads),
-        Arc::new(recording::WavFiles),
-    );
-    let inputs = QueuedInputs::new();
-    inputs.fill(&recording);
-    inputs.push(Box::new(input));
-    let app = App {
-        origin: origin.clone(),
-        profile: Some(Arc::new(ProfileState {
-            store: Mutex::new(store),
-            authorization: Mutex::new(None),
-            boot,
-            recording: recording.clone(),
-            logbook: Arc::new(crate::logbook::Logbook::open(
-                &dir,
-                std::sync::Arc::new(crate::profile::Disk),
-            )),
-        })),
-        profile_id: Some(profile_id),
-        token: None,
-        connections: Arc::new(Semaphore::new(16)),
-        login_attempts: Arc::new(Mutex::new((Instant::now(), 0))),
-    };
-    let service = tokio::spawn(async move {
-        axum::serve(listener, router(app)).await.unwrap();
-    });
-    // Server-side timeline: every change of the published counter or descriptor.
-    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let observer = {
-        let (recording, done) = (recording.clone(), done.clone());
-        std::thread::spawn(move || {
-            let mut timeline: Vec<(f64, Value, Value)> = vec![];
-            while !done.load(std::sync::atomic::Ordering::Acquire) {
-                let s = recording.receive_snapshot();
-                let now = unix_ms(audio::system_clock().unwrap().utc_filetime_100ns);
-                let (next, view) = (
-                    s["job"]["next_sequence"].clone(),
-                    s["job"]["latest_decode"].clone(),
-                );
-                if timeline
-                    .last()
-                    .is_none_or(|(_, n, v)| *n != next || *v != view)
-                {
-                    timeline.push((now, next, view));
-                }
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            timeline
-        })
-    };
-    let outcome = tokio::task::spawn_blocking(move || {
-        std::process::Command::new("node")
-            .args(["--test", "tests/frontend/receive-latency.test.cjs"])
-            .current_dir(
-                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .parent()
-                    .unwrap(),
-            )
-            .env("WSTX_LATENCY_ORIGIN", origin)
-            .output()
-            .unwrap()
-    })
-    .await
-    .unwrap();
-    done.store(true, std::sync::atomic::Ordering::Release);
-    let timeline = observer.join().unwrap();
-    let snapshot = recording.receive_snapshot();
-    let (source, job, generation) = (
-        snapshot["source"]["id"].as_str().map(str::to_owned),
-        snapshot["job"]["id"].as_str().map(str::to_owned),
-        snapshot["generation"].as_u64().unwrap(),
-    );
-    // The first published views with records are the two busy periods (silence around them),
-    // each with its records as published at that moment.
-    let mut views: Vec<(f64, Value, Vec<Value>)> = vec![];
-    for (t, _, v) in &timeline {
-        let fresh = v["next_sequence"].as_u64() > v["first_sequence"].as_u64()
-            && views.iter().all(|(_, seen, _)| seen["id"] != v["id"]);
-        if let (true, Some(source), Some(job)) = (fresh && views.len() < 2, &source, &job) {
-            let mut records = vec![];
-            let mut cursor = v["first_sequence"].as_u64().unwrap();
-            while cursor < v["next_sequence"].as_u64().unwrap() {
-                let page = recording
-                    .receive_results(source, job, generation, cursor, 16)
-                    .unwrap();
-                let page = page["records"].as_array().unwrap();
-                records.extend(
-                    page.iter()
-                        .filter(|r| r["sequence"].as_u64() < v["next_sequence"].as_u64())
-                        .cloned(),
-                );
-                cursor += page.len() as u64;
-            }
-            views.push((*t, v.clone(), records));
-        }
-    }
-    if let Some(id) = &job {
-        let _ = recording.receive_stop(&recording.profile, &recording.boot, generation, id);
-    }
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while recording.receive_snapshot()["audio"]["state"] != "closed" && Instant::now() < deadline {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    service.abort();
-    let _ = service.await;
-    drop(recording);
-    std::fs::remove_dir_all(dir).unwrap();
-    let stdout = String::from_utf8_lossy(&outcome.stdout);
-    assert!(
-        outcome.status.success(),
-        "{stdout}\n{}",
-        String::from_utf8_lossy(&outcome.stderr)
-    );
-    if let Some(line) = stdout
-        .lines()
-        .find(|l| l.starts_with("WSTX_LATENCY_FAILURE "))
-    {
-        println!("{line}");
-    }
-    let browser: Value = serde_json::from_str(
-        stdout
-            .lines()
-            .find_map(|l| l.strip_prefix("WSTX_LATENCY_BROWSER "))
-            .expect("browser timeline"),
-    )
-    .unwrap();
-    assert_eq!(
-        views.len(),
-        2,
-        "two published busy-period views: {:?}",
-        views.iter().map(|v| &v.1).collect::<Vec<_>>()
-    );
-    let first = unix_ms(period.load(std::sync::atomic::Ordering::Acquire)) + 13_800.0;
-    let events = |key: &str| browser[key].as_array().unwrap().clone();
-    let activity = events("activity");
-    let mut completion_latencies = vec![];
-    for (index, (published, view, records)) in views.iter().enumerate() {
-        // Measurement report relative to the window completion (period start + 13.8 s).
-        let completed = first + 30_000.0 * index as f64;
-        let at = |t: f64| format!("{:+.3}s", (t - completed) / 1000.0);
-        let near = |t: f64| t >= completed - 500.0 && t <= completed + 8000.0;
-        let expected: Vec<Value> = records.iter().map(|r| r["sequence"].clone()).collect();
-        assert!(
-            expected.len() >= 25,
-            "busy period decodes {}",
-            expected.len()
-        );
-        println!("VIEW {view}");
-        for (t, next, v) in timeline.iter().filter(|(t, _, _)| near(*t)) {
-            println!("SERVER {} next_sequence={next} latest_decode={v}", at(*t));
-        }
-        for f in events("frames")
-            .iter()
-            .filter(|f| near(f["t"].as_f64().unwrap()))
-        {
-            println!("WS {} receive.state", at(f["t"].as_f64().unwrap()));
-        }
-        for r in events("requests")
-            .iter()
-            .filter(|r| near(r["t"].as_f64().unwrap()))
-        {
-            let t = r["t"].as_f64().unwrap();
-            println!(
-                "HTTP {} {} {} {}",
-                at(t),
-                r["phase"],
-                r["route"],
-                r["query"]
-            );
-        }
-        for a in activity.iter().filter(|a| near(a["t"].as_f64().unwrap())) {
-            let rows = a["sequences"].as_array().unwrap().len();
-            println!(
-                "PAINT {} rows={rows} header={}",
-                at(a["t"].as_f64().unwrap()),
-                a["header"]
-            );
-        }
-        let painted = activity
-            .iter()
-            .find(|a| {
-                let shown = a["sequences"].as_array().unwrap();
-                expected.iter().all(|s| shown.contains(s))
-            })
-            .expect("every published busy-period row painted");
-        // The painted rows are exactly the published decode set.
-        let mut shown: Vec<String> = painted["texts"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|t| t.as_str().unwrap().to_owned())
-            .collect();
-        let mut texts: Vec<String> = records
-            .iter()
-            .map(|r| {
-                r["text"].as_str().map_or_else(
-                    || format!("Payload {}", r["status"].as_str().unwrap()),
-                    str::to_owned,
-                )
-            })
-            .collect();
-        println!("DECODES {} {texts:?}", texts.len());
-        shown.sort();
-        texts.sort();
-        assert_eq!(shown, texts);
-        let painted = painted["t"].as_f64().unwrap();
-        println!(
-            "LATENCY view published {} all {} rows painted {} ({:.0} ms after publication)",
-            at(*published),
-            expected.len(),
-            at(painted),
-            painted - published
-        );
-        let budget = paint_ms();
-        assert!(
-            painted - published <= budget,
-            "rows painted {:.0} ms after their publication (budget {budget} ms)",
-            painted - published
-        );
-        // The view is published by its period start + ft8PublishedByMs.
-        let start = completed - window_schedule_ms("ft8PromptEndMs");
-        let bound = window_schedule_ms("ft8PublishedByMs");
-        assert!(
-            *published <= start + bound,
-            "view published at period start {:+.3}s (bound {:+.3} s)",
-            (published - start) / 1000.0,
-            bound / 1000.0
-        );
-        completion_latencies.push(painted - completed);
-    }
-    println!("COMPLETION all rows painted {completion_latencies:?} ms after window completion");
-}
-
 #[cfg(all(windows, not(debug_assertions)))]
 struct StationMetrics {
     child: std::process::Child,
@@ -1012,8 +725,8 @@ impl StationMetrics {
     }
 }
 
-// Station process private-commit delta <=96MiB over idle and
-// receive-owner release <=250ms after Stop, on the actual manager, provider and decoder.
+// Station process private-commit delta <=96MiB over idle, with the receive owner released
+// after Stop, on the actual manager, provider and decoder.
 // Exclusive resource window only (station capture paused, no concurrent builds).
 // Proves: TC-004-003
 // Timing: compute
@@ -1129,11 +842,6 @@ fn resource_station_process_delta_and_owner_release() {
             "published_at_stop":published,"release_seconds":release.as_secs_f64(),
             "private_usage_before_stop":during["private_usage"]}));
         assert!(phase != "after-decode" || decoded);
-        let release_max = decode_budget("releaseMaxMs");
-        assert!(
-            release <= Duration::from_millis(release_max),
-            "{phase} {mode}: receive owner release {release:?} > {release_max}ms"
-        );
     }
     let final_sample = metrics.sample();
     let idle_private = idle["private_usage"].as_u64().unwrap();

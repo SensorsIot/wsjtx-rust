@@ -1,10 +1,9 @@
 - suite: recording-storage
-  cost: 2
-  run: cargo build --workspace --locked && node --test --test-concurrency=1 --test-name-pattern="^TC-018-|^review:\s|^every recording endpoint retains TLS" --test-skip-pattern="^TC-018-002/003 HTTP admission|^TC-018-003 four stations|^four stations retain isolated identities" tests/recording.test.cjs
+  run: cargo build --workspace --locked && node --test --test-concurrency=1 --test-name-pattern="^TC-018-|^review:\s|^every recording endpoint retains TLS" tests/recording.test.cjs
   filter: >-
     python harness/project/tools/filter_run.py recording-storage {filter}
     @run cargo build --workspace --locked
-    @node node --test --test-concurrency=1 --test-name-pattern="^TC-018-|^review:\s|^every recording endpoint retains TLS" --test-skip-pattern="^TC-018-002/003 HTTP admission|^TC-018-003 four stations|^four stations retain isolated identities" tests/recording.test.cjs
+    @node node --test --test-concurrency=1 --test-name-pattern="^TC-018-|^review:\s|^every recording endpoint retains TLS" tests/recording.test.cjs
   paths:
   - server/
   - client/
@@ -39,11 +38,6 @@
   - tools/test/node/support.cjs
   - tools/test/blocked-ports.json
   - tools/test/node/peer.cjs
-  # The recording limits its tests read (Recordings.sysml), the unit suffixes (Units.sysml)
-  # and the JavaScript model-value reader.
-  - docs/sysml/backend/profile/Recordings.sysml
-  - docs/sysml/shared/Units.sysml
-  - tools/test/node/model-values.cjs
   - Cargo.toml
   - Cargo.lock
   - rust-toolchain.toml

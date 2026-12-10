@@ -1,5 +1,4 @@
 - suite: rust-clippy-release
-  cost: 1
   # The Rust pack's clippy check runs the debug build only; this run also lints the
   # release-only test code (cfg(not(debug_assertions))). Its own Cargo output directory.
   # paths: every file that include_str!, include_bytes! or #[path] pulls into the build.

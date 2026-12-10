@@ -263,7 +263,7 @@ impl AirClock {
     }
 }
 
-/// The clock warning of CL-043-03, the first that holds.
+/// The clock warning of CL-043-01, the first that holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Warning {
     PcClockOff,
@@ -279,7 +279,7 @@ impl Warning {
         }
     }
 }
-/// The warning of CL-043-03 from the SNTP state, the age of the latest valid measurement,
+/// The warning of CL-043-01 from the SNTP state, the age of the latest valid measurement,
 /// whether any SNTP round since start asked a server, and the correction: pc_clock_off
 /// while SNTP is unsynchronized; else ntp_unreachable while a round asked and no valid
 /// measurement counts (none, or `stale`: a young measurement covers the step gap; no round

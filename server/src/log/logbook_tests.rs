@@ -1103,7 +1103,7 @@ fn unreadable_stored_log_is_unavailable_and_left_untouched() {
 }
 
 // The contest fields and RTTY RSTs of LogRecord.
-// Proves: TC-011-006
+// Proves: TC-011-001
 #[test]
 fn contest_fields_and_rtty_rst_are_validated() {
     let mut r = reviewed(ID1, "K1ABC");
@@ -1453,7 +1453,7 @@ fn update_rerun_upgrades_confirmations_of_present_records_and_never_removes_one(
 
 // WstxValueOrder::WorkedWindowRule off the station step: the last set at once,
 // never built on the caller's thread; the new one follows on its own thread.
-// Proves: TC-011-007
+// Proves: TC-011-003
 #[test]
 fn worked_latest_returns_the_last_set_and_builds_off_the_caller() {
     let dir = Dir::new();
@@ -1498,7 +1498,7 @@ fn worked_latest_returns_the_last_set_and_builds_off_the_caller() {
 
 // WstxValueOrder::WorkedWindowRule: only the records of the window, cached until
 // the log changes, a record without a date only for all time.
-// Proves: TC-011-007
+// Proves: TC-011-003
 #[test]
 fn worked_window_reads_only_the_dated_records_and_is_cached_per_revision() {
     let dir = Dir::new();
@@ -1637,8 +1637,8 @@ fn qso(call: &str, dial_hz: Option<u64>, ft4: bool, grid: Option<&str>) -> Recor
 // after the newest QSO: CALL ignoring case (K1ABC/P is another station), the band (BAND,
 // else the band of FREQ; unknown equals only unknown) and the mode (FT8 and FT4 differ);
 // under a contest its dupe rule decides within that (band_grid: a rover from a new grid is no
-// dupe). Expected values are the hand-written table of CL-085-01, never candidate output.
-// Proves: TC-085-002
+// dupe). Expected values are the hand-written table of CL-010-04, never candidate output.
+// Proves: TC-011-001
 #[test]
 fn tc_085_002_terms_of_the_same_station_again() {
     const M20: Option<u64> = Some(14_074_000);

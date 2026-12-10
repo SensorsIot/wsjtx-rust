@@ -1,14 +1,16 @@
 # Starts and stops the candidate bench of one issue for the function test of a live test on the
-# simulator (harness/project/docs/specifics/deployment-authority.md, Candidate bench): the
+# simulator (harness/project/docs/Skills.md, equipment-testing): the
 # candidate's own build from the issue's worktree, on a free 127.0.0.1 port, with a scratch copy of
 # the simulator profile SIM-IC7300 and its own station data, never the installed station. The bench
 # owns the IC-7300 emulator (emulator.ps1, COM5; the candidate's CAT is COM4) for its life. Exactly one of:
 #   candidate-bench.ps1 -Start -Issue <n>   one -Start at a time (a lock under -Live) and one bench at a
 #                           time (COM4 and the audio cables have one user); refuses while the installed
 #                           station runs the simulator profile, when the issue has no worktree of its
-#                           own, or when the simulator profile names another CAT port than COM4 or COM3
-#                           anywhere. Then: builds the worktree (cargo build --release --locked, into
-#                           <BuildRoot>\issue-<n>-bench); copies the profile to <Live>\<n>\bench\profile
+#                           own, when it does not run in the environment of that worktree (its
+#                           CARGO_TARGET_DIR), or when the simulator profile names another CAT port than
+#                           COM4 or COM3 anywhere. Then: builds the worktree (cargo build --release
+#                           --locked, into the CARGO_TARGET_DIR the environment gives, with
+#                           WSTX_SOURCE_COMMIT its HEAD); copies the profile to <Live>\<n>\bench\profile
 #                           with the bind 127.0.0.1:<port>, PSK Reporter off, no UDP target and no radio
 #                           discovery at start; starts bench-hold.ps1, which holds in the candidate's own
 #                           station data the ownership lock of every COM port Windows knows, present or
@@ -20,13 +22,15 @@
 #   candidate-bench.ps1 -Stop -Issue <n>    ends the recorded candidate (only while the recorded pid runs
 #                           the bench's build since the recorded creation time), the emulator and the holder
 #   candidate-bench.ps1 -Status -Issue <n>  whether the recorded bench runs, with its URL
-# The record is <Live>\<n>\bench\bench.json. The page of a running bench is read with
+# The record is <Live>\<n>\bench\bench.json. The worktree of issue <n> and its build folder are the
+# harness's (worktree.path_of and the environment project.env_for gives it), asked for each issue,
+# never read from a record. The page of a running bench is read with
 # tools/test/node/bench-page.cjs (a headless browser on its 127.0.0.1 address only).
 # Exit 0: BENCH STARTED <url> <commit>, STOPPED <pid>, NONE (nothing recorded to stop), RUNNING <url>
 # or NOT-RUNNING. Exit 2: BENCH ERROR, refused or failed; a start that fails ends what it started.
 [CmdletBinding(PositionalBinding = $false)]
 param([switch]$Start, [switch]$Stop, [switch]$Status, [int]$Issue,
-      [string]$Repo = 'D:\Github\wsjtx-rust', [string]$Live = 'D:\wstx-tmp\live', [string]$BuildRoot = 'D:\wstx-build',
+      [string]$Repo = 'D:\Github\wsjtx-rust', [string]$Live = 'D:\wstx-tmp\live',
       [string]$Station = (Join-Path $env:LOCALAPPDATA 'WstxRust\station'), [int]$ReadySeconds = 60,
       [string]$EmulatorScript = (Join-Path $PSScriptRoot 'emulator.ps1'), [string]$HoldScript = (Join-Path $PSScriptRoot 'bench-hold.ps1'),
       [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
@@ -39,7 +43,22 @@ function Proc([int]$id) { Get-CimInstance -ClassName Win32_Process -Filter "Proc
 function Field($o, $name) { if ($o -and $o.PSObject.Properties[$name]) { $o.$name } }
 function Bench-Dir([int]$n) { Join-Path (Join-Path $Live ([string]$n)) 'bench' }
 function Record-Path([int]$n) { Join-Path (Bench-Dir $n) 'bench.json' }
-function Bench-Exe([int]$n) { Join-Path $BuildRoot "issue-$n-bench\release\wstx-rust.exe" }
+# The workspace of issue $n as the harness gives it: its worktree and its CARGO_TARGET_DIR. A
+# harness that cannot tell ends the run (exit 2) before anything is ended or started.
+$script:Workspaces = @{}
+$WorkspaceCode = "import sys; sys.path.insert(0, sys.argv[1] + '/harness/general/core/tools'); import project, worktree; " +
+  "p = project.Project(sys.argv[1]); w = worktree.path_of(p, int(sys.argv[2])); print(w); print(p.env_for(w).get('CARGO_TARGET_DIR', ''))"
+function Workspace([int]$n) {
+  if (-not $script:Workspaces.ContainsKey($n)) {
+    $out = @(python -c $WorkspaceCode $Repo ([string]$n))
+    if ($LASTEXITCODE -ne 0 -or $out.Count -ne 2 -or -not [string]$out[0] -or -not [string]$out[1]) {
+      throw "the harness does not give the workspace of #$n (python exit $LASTEXITCODE)"
+    }
+    $script:Workspaces[$n] = [pscustomobject]@{ path = [IO.Path]::GetFullPath([string]$out[0]); target = [IO.Path]::GetFullPath([string]$out[1]) }
+  }
+  $script:Workspaces[$n]
+}
+function Bench-Exe([int]$n) { Join-Path (Workspace $n).target 'release\wstx-rust.exe' }
 function Read-Record([int]$n) {
   $path = Record-Path $n
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
@@ -118,19 +137,13 @@ try {
       Finish 2 'ERROR' 'the installed station runs the simulator profile SIM-IC7300: switch it back first (station-switch.ps1 -To back), nothing done'
     }
   }
-  # The issue's worktree of its current generation, from the workspace records.
-  $state = Join-Path $Repo '.git\harness-parallel\state.json'
-  $row = $null
-  if (Test-Path -LiteralPath $state -PathType Leaf) {
-    $issues = Field ([IO.File]::ReadAllText($state) | ConvertFrom-Json) 'issues'
-    if ($issues -and ($issues.PSObject.Properties.Name -contains [string]$Issue)) { $row = $issues.([string]$Issue) }
-  }
-  if (-not $row) { Finish 2 'ERROR' "#$Issue has no workspace record in $state, nothing done" }
-  $worktree = [string](Field $row 'path')
-  $worktrees = [IO.Path]::GetFullPath((Join-Path $Repo '.git\harness-parallel\worktrees'))
-  if (-not $worktree -or -not ([IO.Path]::GetFullPath($worktree)).StartsWith($worktrees + '\', [StringComparison]::OrdinalIgnoreCase) -or
-      (Split-Path -Leaf $worktree) -notmatch "^issue-$Issue(-g\d+)?$" -or -not (Test-Path -LiteralPath $worktree -PathType Container)) {
-    Finish 2 'ERROR' "#$Issue's worktree $worktree is not its own issue worktree under $worktrees, nothing done"
+  # The issue's worktree, and the build folder of its environment: the bench sets none of its own.
+  $workspace = Workspace $Issue
+  $worktree = $workspace.path
+  if (-not (Test-Path -LiteralPath (Join-Path $worktree '.git') -PathType Leaf)) { Finish 2 'ERROR' "#$Issue has no worktree at $worktree, nothing done" }
+  $given = if ($env:CARGO_TARGET_DIR) { [IO.Path]::GetFullPath($env:CARGO_TARGET_DIR) } else { '' }
+  if ($given -ne $workspace.target) {
+    Finish 2 'ERROR' "CARGO_TARGET_DIR is '$given', not $($workspace.target) of #$Issue's workspace: run it in the environment of that workspace, nothing done"
   }
   # The simulator profile: CAT on COM4 only, never the real radio's COM3.
   $source = Join-Path $Station 'profiles\SIM-IC7300'
@@ -149,9 +162,9 @@ try {
   $record = [ordered]@{issue = $Issue; state = 'starting'; commit = $commit; worktree = $worktree}
   Write-Json (Record-Path $Issue) $record
   Say "candidate $commit of #$Issue in $worktree"
-  # The build: the worktree's own, in a folder of its own.
-  $target = Join-Path $BuildRoot "issue-$Issue-bench"
-  $env:CARGO_TARGET_DIR = $target
+  # The build: the worktree's own, in its environment's build folder; it reports its commit in
+  # x-wstx-source-commit, as a station package does, so that qso-test.ps1 -Bench can judge it.
+  $env:WSTX_SOURCE_COMMIT = $commit
   $built = cargo build --release --locked --manifest-path (Join-Path $worktree 'Cargo.toml') 2>&1
   if ($LASTEXITCODE -ne 0) { throw "cargo build failed: $(@($built)[-1])" }
   $exe = Bench-Exe $Issue

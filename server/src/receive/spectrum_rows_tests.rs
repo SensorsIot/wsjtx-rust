@@ -100,7 +100,7 @@ fn replay_window_start_and_partial_last_row_follow_source_clock() {
 }
 
 // Independent f64 DFT, native bins and power/EOS rows.
-// Proves: TC-010-004
+// Proves: TC-010-001
 #[test]
 fn detailed_native_bins_and_power_rows_follow_independent_dft() {
     use base64::{Engine, engine::general_purpose::STANDARD};

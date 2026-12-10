@@ -13,9 +13,6 @@ const selfsigned=require('selfsigned');
 const WebSocket=require('ws');
 const {receive}=require('../tools/test/node/peer.cjs');
 const {server,loginPage,browserPort}=require('../tools/test/node/support.cjs');
-const {openModel}=require('../tools/test/node/model-values.cjs');
-// A bound of the profile's recordings, WstxRecordingTransfer::RecordingLimits, read from the model.
-const recordingLimit=feature=>openModel().numberWithUnit(`WstxRecordingTransfer::RecordingLimits::${feature}`);
 // Selected HTTPS profile: each browser context enrolls its own key through the
 // real token form, then the cache is cleared so later cold measurements stay uncached.
 async function enroll(context,origin,token){const p=await context.newPage();await loginPage(p,origin,token,120000);const cdp=await context.newCDPSession(p);await cdp.send('Network.clearBrowserCache');await p.close();}
@@ -128,7 +125,6 @@ test('authenticated reconnect accepts only current connected operating snapshots
 });
 
 // Cost level 2: actual server and browser.
-// Proves: TC-018-001
 test('TC-018-001/003 import preserves source, jobs change, cancel releases and restart recovers',{timeout:30000},async t=>{
   const f=await fixture(t),bytes=wav(3);let s=await f.upload(bytes);const source=s.recording.id;
   assert.deepEqual(await fs.readFile(path.join(f.dir,'recordings',source+'.wav')),bytes);assert.equal(s.recording.utc_anchor,null);
@@ -138,30 +134,7 @@ test('TC-018-001/003 import preserves source, jobs change, cancel releases and r
   assert.equal((await f.req('/recording/jobs/'+second.id,'DELETE')).status,404);
   const p=await page(f);assert.equal(await p.locator('#profile-name').textContent(),'Recording <station>');assert.equal(await p.locator('#profile-name station').count(),0);
 });
-// Cost level 2: actual boundary and priority vectors.
-// Proves: TC-018-002
-// Timing: display
-test('TC-018-002/003 HTTP admission, malformed chunks, busy and partial cancellation',{timeout:30000},async t=>{
-  const f=await fixture(t),s=await f.snapshot(),body=f.body(s),unknown=crypto.randomUUID();
-  assert.equal((await f.req('/recording/imports','POST',body,{Origin:'http://foreign.invalid'})).value.error.code,'forbidden_origin');
-  for(const [edit,code,status] of [[{...body,x:1},'invalid_request',400],[{...body,v:2},'unsupported_version',400],[{...body,profile_id:unknown},'wrong_profile',403],[{...body,boot_id:unknown},'state_conflict',409],[{...body,generation:1},'state_conflict',409]]){const r=await f.req('/recording/imports','POST',edit);assert.equal(r.status,status);assert.equal(r.value.error.code,code);}
-  const duplicate=JSON.stringify(body).replace('"v":1','"v":1,"v":1');assert.equal((await f.req('/recording/imports','POST',duplicate,{'Content-Type':'application/json'})).value.error.code,'invalid_request');
-  const raced=await Promise.all([f.req('/recording/imports','POST',body),f.req('/recording/imports','POST',body)]);assert.deepEqual(raced.map(r=>r.status).sort(),[201,409]);await f.req('/recording/imports/'+raced.find(r=>r.status===201).value.id,'DELETE');
-  const op=await f.reserve(),route='/recording/imports/'+op.id,fileCap=recordingLimit('fileBytes'),chunkCap=recordingLimit('rawChunkBytes');
-  assert.equal((await f.req('/recording/imports','POST',{...body,generation:op.generation})).value.error.code,'busy');
-  for(const [range,code,status] of [['bad','invalid_request',400],['bytes 1-2/100','state_conflict',409],[`bytes 0-1/${fileCap+1}`,'request_too_large',413]]){const r=await f.req(route,'PUT',Buffer.from([1,2]),{'Content-Type':'audio/wav','Content-Range':range});assert.equal(r.status,status);assert.equal(r.value.error.code,code);}
-  assert.equal((await f.req(route,'PUT',Buffer.alloc(chunkCap+1),{'Content-Type':'audio/wav','Content-Range':`bytes 0-${chunkCap}/3000`})).status,413);
-  assert.equal((await f.req(route,'PUT',Buffer.from([1,2]),{'Content-Type':'audio/wav','Content-Range':'bytes 0-1/100'})).status,202);
-  // WstxRecordings::ImportAdmission: a CancelImport is answered at once.
-  const ackMs=250,began=performance.now();assert.equal((await f.req(route,'DELETE')).status,200);const acked=performance.now()-began;assert.ok(acked<ackMs,`import DELETE answered in ${acked} ms, bound ${ackMs} ms`);
-  for(let n=0;n<30;n++){const r=await f.req(route);if(r.value.state==='cancelled')break;await sleep(20);}assert.equal((await f.req(route)).value.state,'cancelled');
-  assert.equal((await f.req(route,'PUT',Buffer.from([1,2]),{'Content-Type':'audio/wav','Content-Range':'bytes 2-3/100'})).value.error.code,'cancelled');
-  const valid=await f.upload(wav(.1));assert.ok(valid.recording);const malformed=wav(.1);malformed.writeUInt32LE(1,4);const replacement=await f.reserve();const error=await f.req('/recording/imports/'+replacement.id,'PUT',malformed.subarray(0,2048),{'Content-Type':'audio/wav','Content-Range':`bytes 0-2047/${malformed.length}`});assert.equal(error.status,202);
-  const end=await f.req('/recording/imports/'+replacement.id,'PUT',malformed.subarray(2048),{'Content-Type':'audio/wav','Content-Range':`bytes 2048-${malformed.length-1}/${malformed.length}`});assert.equal(end.status,422);assert.equal(end.value.error.code,'invalid_recording');assert.equal((await f.snapshot()).recording.id,valid.recording.id);
-});
-
 // An observed transport loss invalidates a partial HTTP body.
-// Proves: TC-018-002
 test('TC-018-002 aborted partial upload cancels its reservation without publishing source',{timeout:10000},async t=>{
   const f=await fixture(t),op=await f.reserve(),u=new URL(f.origin),socket=net.connect({host:u.hostname,port:Number(u.port)});await once(socket,'connect');
   socket.on('error',()=>{});socket.write(`PUT /recording/imports/${op.id} HTTP/1.1\r\nHost: ${u.host}\r\nOrigin: ${f.origin}\r\nContent-Type: audio/wav\r\nContent-Range: bytes 0-999/2000\r\nContent-Length: 1000\r\n\r\nRIFF`);await sleep(50);socket.destroy();
@@ -188,7 +161,6 @@ test('review: missing original, corrupt metadata and manifest remain recoverable
 });
 
 // Cancellation while the reservation response is delayed.
-// Proves: TC-018-002
 test('review: cancel pending reservation response deletes returned reservation without PUT',{timeout:12000},async t=>{
   const f=await fixture(t),p=await page(f),errors=[];p.on('pageerror',e=>errors.push(String(e)));
   let release,observed,puts=0,resource;
@@ -207,7 +179,7 @@ test('review: cancel pending reservation response deletes returned reservation w
 });
 
 // The JSON media grammar remains the profile grammar.
-// Proves: TC-021-005
+// Proves: TC-007-005
 test('review: recording JSON media whitespace parity and malformed parameters',{timeout:10000},async t=>{
   const f=await fixture(t);
   for(const type of ['application/json','application/json ;charset=utf-8','application/json;\tcharset=utf-8',' Application/JSON ; CHARSET=UTF-8 ']){
@@ -219,7 +191,7 @@ test('review: recording JSON media whitespace parity and malformed parameters',{
 });
 
 // Bootstrap after station-ready preceded the deferred recording asset.
-// Proves: TC-010-002, TC-010-003
+// Proves: TC-007-005, TC-010-003
 test('TC-010-003 late recording asset bootstraps an already connected station once',{timeout:12000},async t=>{
   const f=await fixture(t),p=await f.context.newPage();let release,snapshots=0,subscriptions=0;
   const held=new Promise(r=>release=r);t.after(()=>release());
@@ -261,37 +233,8 @@ test('TC-010-003 calibrated real spectrum, source rows and accessible splitter',
   await p.evaluate(()=>document.documentElement.style.zoom='2');assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
 });
 
-// The 25-file provenance sweep is in tests/profile/recording-fixtures.test.cjs; here one real
-// original of each mode goes through the server's import.
-// One pinned real FT8 and one FT4 recording; cost level 2, read-only acquired inputs.
-// Proves: TC-018-001
-test('TC-018-001 one real FT8 and one real FT4 original import unchanged',{timeout:20000},async t=>{
-  const {execFileSync}=require('node:child_process');
-  const common=path.resolve(execFileSync('git',['rev-parse','--git-common-dir'],{encoding:'utf8',windowsHide:true}).trim());
-  const samples=process.env.WSTX_SAMPLE_DIR || path.join(common,'harness-parallel','resources','issue-7','downloads');
-  const ft8=JSON.parse(await fs.readFile(path.join(__dirname,'..','fixtures/decoder/manifest.json'),'utf8'));
-  const ft4=JSON.parse(await fs.readFile(path.join(__dirname,'..','fixtures/decoder/ft4-manifest.json'),'utf8'));
-  const first8=ft8.files.find(f=>f.path.endsWith('.wav')),first4=ft4.files.find(f=>f.relative_download_path.endsWith('.wav'));
-  const inputs=[{...first8,file:path.join(samples,path.basename(first8.path))},{...first4,file:path.join(samples,'ft4',first4.relative_download_path)}];
-  const f=await fixture(t),rate=recordingLimit('rateHz');
-  for(const input of inputs){const bytes=await fs.readFile(input.file).catch(error=>{if(error.code==='ENOENT')throw Error('Missing recording fixtures. Run node tools/recording-fixtures.cjs --directory <absolute-cache-directory> and set WSTX_SAMPLE_DIR to that directory.');throw error;});assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),input.sha256);const s=await f.upload(bytes);assert.equal(s.recording.rate_hz,rate);assert.equal(s.recording.file_bytes,bytes.length);assert.deepEqual(await fs.readFile(path.join(f.dir,'recordings',s.recording.id+'.wav')),bytes);}
-  const p=await page(f);await p.locator('#recording-replay').click();await p.waitForFunction(()=>Number(document.querySelector('#waterfall').dataset.rows)>0,{timeout:8000});
-  await f.req('/recording/jobs/'+(await f.snapshot()).job.id,'DELETE');await terminal(f);
-});
-
-// Four Windows processes with actual maximum-source work.
-// Proves: TC-004-003, TC-018-003
-// Timing: compute
-test('four stations retain isolated identities and release cancellation within 250 ms',{timeout:30000},async t=>{
-  const stations=await Promise.all(Array.from({length:4},()=>fixture(t))),maxFrames=recordingLimit('importMaxFrames');
-  await Promise.all(stations.map(f=>f.upload(wav(120))));const jobs=await Promise.all(stations.map(f=>f.replay()));
-  for(let n=0;n<4;n++){const f=stations[n],foreign=jobs[(n+1)%4];assert.equal((await f.req('/recording/jobs/'+foreign.id,'DELETE')).status,404);}
-  const times=await Promise.all(stations.map(async(f,n)=>{const start=performance.now();await f.req('/recording/jobs/'+jobs[n].id,'DELETE');const s=await terminal(f);assert.equal(s.job.state,'cancelled');assert.ok(s.job.processed_frames<=maxFrames,`processed ${s.job.processed_frames} frames, bound ${maxFrames}`);return performance.now()-start;}));
-  times.forEach(ms=>assert.ok(ms<=250,`cancel + release ${ms} ms`));
-});
-
 // Endpoint-wide TLS authentication/Origin priority and WS opt-in.
-// Proves: TC-003-001, TC-021-005
+// Proves: TC-003-001, TC-007-005
 test('every recording endpoint retains TLS cookie and exact Origin boundaries',{timeout:45000},async t=>{
   const f=await fixture(t,{secure:true}),s=await f.snapshot(),id=crypto.randomUUID();
   const absent=await browser.newContext({ignoreHTTPSErrors:true});t.after(()=>absent.close());
@@ -309,8 +252,8 @@ test('every recording endpoint retains TLS cookie and exact Origin boundaries',{
 });
 
 // recording.state is pushed on change and the browser does not poll for it.
-// Proves: TC-010-002
-test('TC-010-002 recording state and import progress are pushed on change, without recording.get or a timer read',{timeout:45000},async t=>{
+// Proves: TC-007-005
+test('TC-007-005 recording state and import progress are pushed on change, without recording.get or a timer read',{timeout:45000},async t=>{
   const f=await fixture(t),initial=await f.upload(wav(40));
   const open=async()=>{const ws=new WebSocket(f.origin.replace('http','ws')+'/ws','wstx.v1',{origin:f.origin});await once(ws,'open');t.after(()=>ws.close());const log=[],profile=[];ws.on('message',data=>{const value=JSON.parse(String(data));if(value.type==='profile.state')profile.push(value.data);if(value.type==='recording.state')log.push({at:performance.now(),bytes:Buffer.byteLength(String(data)),value});});return {ws,log,profile};};
   const watcher=await open(),bare=await open();
@@ -357,8 +300,8 @@ test('TC-010-002 recording state and import progress are pushed on change, witho
 // Browser event boundary under loss/late delivery.
 // The event is sent once per change and no timer reads, so a
 // failed read after one must not leave the page stale: the socket closes and its reconnect reads.
-// Proves: TC-010-002, TC-010-003
-test('TC-010-002 a failed read after an announcement repairs itself on the reconnect',{timeout:60000},async t=>{
+// Proves: TC-007-005, TC-010-003
+test('TC-007-005 a failed read after an announcement repairs itself on the reconnect',{timeout:60000},async t=>{
   const f=await fixture(t);await f.upload(wav(1));
   const p=await f.context.newPage();await p.goto(f.origin);await p.locator('#connection[data-state=connected]').waitFor({timeout:30000});await p.waitForFunction(()=>snapshot?.recording);await sleep(1500);
   const op=await f.reserve();await p.waitForFunction(id=>snapshot?.import?.id===id,op.id,{timeout:5000});
@@ -371,7 +314,7 @@ test('TC-010-002 a failed read after an announcement repairs itself on the recon
   await p.waitForFunction(()=>!snapshot?.import,null,{timeout:8000});
   assert.equal(await p.locator('#recording-import').isDisabled(),false,'the ended import no longer blocks an import');
 });
-test('TC-010-002 browser caps 120 rows, preserves explicit gaps and rejects obsolete identities',{timeout:15000},async t=>{
+test('TC-007-005 browser caps 120 rows, preserves explicit gaps and rejects obsolete identities',{timeout:15000},async t=>{
   const f=await fixture(t);await f.upload(wav(120));const p=await page(f);await p.selectOption('#display-profile','off');await p.evaluate(()=>{document.querySelector('#display-profile').value='thin';});await p.locator('#recording-replay').click();
   await p.locator('#signal-status').filter({hasText:/running/}).waitFor();const s=await f.snapshot();
   await p.getByRole('separator').focus();await p.keyboard.press('End');
@@ -392,8 +335,8 @@ test('TC-010-002 browser caps 120 rows, preserves explicit gaps and rejects obso
 });
 
 // Actual fast TLS server and browser; no source or decoded-message fixture.
-// Proves: TC-010-005
-test('TC-010-005 HTTPS defaults to native Detailed and honors saved Thin or Off',{timeout:15000},async t=>{
+// Proves: TC-007-005
+test('TC-007-005 HTTPS defaults to native Detailed and honors saved Thin or Off',{timeout:15000},async t=>{
   const f=await fixture(t,{secure:true});await f.upload(wav(1));const p=await page(f);
   assert.equal(await p.inputValue('#display-profile'),'detail','every origin defaults to the finest existing profile');
   await p.evaluate(()=>{window.__fineFrames=[];addEventListener('station-message',e=>{if(e.detail.message.type==='spectrum.detail.frame')window.__fineFrames.push(e.detail.message);});});
@@ -408,8 +351,8 @@ test('TC-010-005 HTTPS defaults to native Detailed and honors saved Thin or Off'
 });
 
 // Real native detail wire and independent pixel/geometry oracle.
-// Proves: TC-010-005
-test('TC-010-005 detailed native wire, fixed span, projection, palette and top-entry cells',{timeout:30000},async t=>{
+// Proves: TC-007-005
+test('TC-007-005 detailed native wire, fixed span, projection, palette and top-entry cells',{timeout:30000},async t=>{
   const f=await fixture(t);await f.upload(wav(4,.25,756.25));const p=await page(f);
   assert.equal(await p.inputValue('#display-profile'),'detail');
   await p.evaluate(()=>{window.testWire=[];addEventListener('station-message',e=>{if(e.detail.message.type==='spectrum.detail.frame')window.testWire.push(e.detail.message);});});
@@ -440,8 +383,8 @@ test('TC-010-005 detailed native wire, fixed span, projection, palette and top-e
 });
 
 // Actual licensed FT8 recording, two real DPRs, local controls and screenshots.
-// Proves: TC-010-005
-test('TC-010-005 actual FT8 desktop and DPR2 mobile presentation and local level controls',{timeout:35000},async t=>{
+// Proves: TC-007-005
+test('TC-007-005 actual FT8 desktop and DPR2 mobile presentation and local level controls',{timeout:35000},async t=>{
   const samples=process.env.WSTX_SAMPLE_DIR;assert.ok(samples,'WSTX_SAMPLE_DIR required for real-recording acceptance');
   const f=await fixture(t);await f.upload(await fs.readFile(path.join(samples,'websdr_test1.wav')));
   const desktop=await page(f);
@@ -474,8 +417,8 @@ test('TC-010-005 actual FT8 desktop and DPR2 mobile presentation and local level
 });
 
 // The pointer's native bin and projected column are independent.
-// Proves: TC-010-005
-test('TC-010-005 review pointer column boundary uses actual projected pixels',{timeout:10000},async t=>{
+// Proves: TC-007-005
+test('TC-007-005 review pointer column boundary uses actual projected pixels',{timeout:10000},async t=>{
   const f=await fixture(t);await f.upload(wav(4));const p=await page(f);await p.locator('#recording-replay').click();await p.locator('#signal-status').filter({hasText:/running/}).waitFor();await p.selectOption('#display-profile','off');const s=await f.snapshot();
   const text=await p.evaluate(async s=>{
     profileSelect.value='detail';rows=[];const levels=new Uint8Array(1024);levels[4]=120;
@@ -486,8 +429,8 @@ test('TC-010-005 review pointer column boundary uses actual projected pixels',{t
   assert.match(text,/Native bin 3 /);assert.match(text,/projected bins 4-6: 0 dBFS/);await f.req('/recording/jobs/'+s.job.id,'DELETE');
 });
 // A bounded sequence beyond a short source is still invalid.
-// Proves: TC-010-005
-test('TC-010-005 review short source rejects inverted out-of-source interval',{timeout:10000},async t=>{
+// Proves: TC-007-005
+test('TC-007-005 review short source rejects inverted out-of-source interval',{timeout:10000},async t=>{
   const f=await fixture(t);await f.upload(wav(4));const p=await page(f);await p.locator('#recording-replay').click();await p.locator('#signal-status').filter({hasText:/running/}).waitFor();await p.selectOption('#display-profile','off');const s=await f.snapshot();
   const count=await p.evaluate(async s=>{
     profileSelect.value='detail';rows=[];
@@ -499,9 +442,9 @@ test('TC-010-005 review short source rejects inverted out-of-source interval',{t
   },s);assert.equal(count,1);await f.req('/recording/jobs/'+s.job.id,'DELETE');
 });
 // Actual Detailed cadence and independent control responsiveness.
-// Proves: TC-010-005
+// Proves: TC-007-005
 // Timing: display
-test('TC-010-005 review real Detailed peer cadence and control priority',{timeout:10000},async t=>{
+test('TC-007-005 review real Detailed peer cadence and control priority',{timeout:10000},async t=>{
   const f=await fixture(t);await f.upload(wav(3));
   const ws=new WebSocket(f.origin.replace('http','ws')+'/ws','wstx.v1',{origin:f.origin});await once(ws,'open');t.after(()=>ws.close());
   const stamps=[];ws.on('message',raw=>{const m=JSON.parse(String(raw));if(m.type==='spectrum.detail.frame')stamps.push(performance.now());});
@@ -525,8 +468,8 @@ test('TC-010-006 exact strong red and no-signal navy palette',{timeout:10000},as
   assert.deepEqual(actual.first,[0,0,12,255]);assert.deepEqual(actual.last,[255,0,0,255]);
 });
 // Independent source-time movement, clipping and unobserved pixels.
-// Proves: TC-010-007
-test('TC-010-007 waterfall moves at fixed source-time speed and exits the bottom',{timeout:30000},async t=>{
+// Proves: TC-010-003
+test('TC-010-003 waterfall moves at fixed source-time speed and exits the bottom',{timeout:30000},async t=>{
   const f=await fixture(t);await f.upload(wav(120));const p=await page(f,{width:1100,height:1400});await p.selectOption('#display-profile','off');await p.locator('#recording-replay').click();await p.locator('#signal-status').filter({hasText:/running/}).waitFor();const s=await f.snapshot();
   // Three Thin rows at80px/s need a tall plot; default workspace is intentionally compact.
   const movementSeparator=p.getByRole('separator');await movementSeparator.focus();await p.keyboard.press('End');

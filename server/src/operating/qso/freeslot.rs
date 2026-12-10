@@ -399,7 +399,7 @@ pub(crate) fn held(
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Numbers {
     pub rise: f64,
-    /// The measured level and floor, read by TC-039-010 and TC-039-050; the station uses the rise
+    /// The measured level and floor, read by TC-039-010 and TC-039-010; the station uses the rise
     /// only (no per-slot numbers on the wire).
     pub level: f64,
     pub floor: f64,

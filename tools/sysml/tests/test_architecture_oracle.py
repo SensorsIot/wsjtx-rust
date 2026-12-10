@@ -2,9 +2,10 @@
 Pilot validation and the fixed rules, and prints its changes; `check`'s architecture
 comparison then judges the model against the file.
 
-A small fixture tree in the finished form (the deployment `context : ShackContext` in
-Context.sysml, the shack and its stations in Shack.sysml, each part definition in its part's
-file, the interfaces under interfaces/) is validated once per model state by the real pinned
+A small fixture tree in the folders of `docs/sysml/` (the FRs' file `needs/Requirements.sysml`,
+the deployment `context : ShackContext` in structure/Context.sysml, the shack and its stations
+in structure/Shack.sysml, each part definition and interface in its part's folder) is
+validated once per model state by the real pinned
 Pilot, in a bounded pool; the commands then judge the recorded inventories. One `oracle` run
 on a model the Pilot refuses calls the Pilot itself. Every expected line is written by hand
 from the fixture text.
@@ -28,16 +29,15 @@ spec.loader.exec_module(tool)
 
 CACHE = Path.home() / ".cache/wsjtx-rust/sysml-tools"
 WORKERS = 2
-SHACK = "Shack.sysml"
-CONTEXT = "Context.sysml"
-SUPERVISOR = "backend/supervisor/Supervisor.sysml"
-RECEIVE_CONTROL = "interfaces/internal/ReceiveControl.sysml"
+SHACK = "structure/Shack.sysml"
+CONTEXT = "structure/Context.sysml"
+SUPERVISOR = "supervisor/Supervisor.sysml"
+RECEIVE_CONTROL = "rx/ReceiveControl.sysml"
 BASE = {
-    "Requirements.sysml": '''// Canonical authority: SysML
-package WstxRequirements {
+    "needs/Requirements.sysml": '''package WstxRequirements {
 }
 ''',
-    "interfaces/internal/StationLink.sysml": '''package WstxStationLink {
+    "web/StationLink.sysml": '''package WstxStationLink {
     private import ScalarValues::*;
     item def StationRequest { attribute text : String; }
     port def StationLinkPort {
@@ -61,7 +61,7 @@ package WstxRequirements {
     }
 }
 ''',
-    "interfaces/external/Cat.sysml": '''package WstxCat {
+    "radio/Cat.sysml": '''package WstxCat {
     private import ScalarValues::*;
     item def CatFrame { attribute bytes : String; }
     port def CatPort {
@@ -80,7 +80,7 @@ package WstxRequirements {
     }
 }
 ''',
-    "backend/web/Web.sysml": '''package WstxWebPart {
+    "web/Web.sysml": '''package WstxWebPart {
     private import WstxStationLink::StationLinkPort;
     part def WebAdapter {
         port client : ~StationLinkPort;
@@ -94,14 +94,14 @@ package WstxRequirements {
     }
 }
 ''',
-    "backend/receive/Receive.sysml": '''package WstxReceivePart {
+    "rx/Receive.sysml": '''package WstxReceivePart {
     private import WstxReceiveControl::JobPort;
     part def ReceiveService {
         port jobs : ~JobPort;
     }
 }
 ''',
-    "backend/profile/Profile.sysml": '''package WstxProfilePart {
+    "profile/Profile.sysml": '''package WstxProfilePart {
     part def Recordings {
         doc /* The recordings of the profile. */
     }
@@ -110,7 +110,7 @@ package WstxRequirements {
     }
 }
 ''',
-    "backend/radioControl/RadioControl.sysml": '''package WstxRadioControlPart {
+    "radio/RadioControl.sysml": '''package WstxRadioControlPart {
     private import WstxCat::CatPort;
     part def CatAdapter {
         port radio : CatPort;

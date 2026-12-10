@@ -317,7 +317,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some((store, _)) => {
             let authority_origin = origin.clone();
             let (store, authorization) = tokio::task::spawn_blocking(move || {
-                let mut store = store; // CL-044-05: migrate friendly-name device entries before any owner reads them.
+                let mut store = store; // CL-005-02: migrate friendly-name device entries before any owner reads them.
                 #[cfg(windows)]
                 if radio_setup::needs_migration(&store.document) {
                     match radio_setup::native_endpoints() {
@@ -411,7 +411,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 transmit_http::Station::start(clock.station.clone(), shared, Box::new(hardware))
                     .map_err(|_| error("resource_unavailable", ""))?;
             // Process exit and panics stop output and release a keyed CI-V switch once; the
-            // exit then sends Close to the UDP targets (CL-112-06).
+            // exit then sends Close to the UDP targets (CL-040-01).
             let guard = transmit.clone();
             let exiting = recording.clone();
             #[cfg(windows)]
@@ -437,7 +437,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .strategy
                 .set_list_source(Box::new(most_wanted::ClubLog));
             let _ = recording.contact.set(contact);
-            // FR-023: a native profile starts its own direct radio session; a standard
+            // FR-030: a native profile starts its own direct radio session; a standard
             // profile never opens a native socket.
             if let Some(native) = &store.document.native {
                 let mut config = wstx_rust::flex::Config::default();
@@ -533,7 +533,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = tokio::task::spawn_blocking(move || udp::station_tick(&current)).await;
                 }
             });
-            // CL-022-03/04: one station-wide timer and at most one tick in flight; it
+            // CL-008-04/04: one station-wide timer and at most one tick in flight; it
             // runs whether or not any browser is connected.
             let lifecycle = state.clone();
             tokio::spawn(async move {
@@ -548,7 +548,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .await;
                 }
             });
-            // CL-045-02: resume the last started receive unless Monitor off at
+            // CL-045-01: resume the last started receive unless Monitor off at
             // startup; a band resume waits (bounded) for the CAT lifecycle above.
             let (device, cat) = {
                 let store = state.store.lock().unwrap();
@@ -723,7 +723,7 @@ async fn put_profile(
             }
         }) {
             return profile_error(StatusCode::BAD_REQUEST, "invalid_settings", Some(field));
-        } // CL-044-05: a saved audio device is a WASAPI endpoint ID, never a friendly name.
+        } // CL-005-02: a saved audio device is a WASAPI endpoint ID, never a friendly name.
         if let Err(field) = edit.settings.audio.validate_endpoints() {
             return profile_error(
                 StatusCode::BAD_REQUEST,

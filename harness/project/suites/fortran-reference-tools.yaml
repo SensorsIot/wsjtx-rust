@@ -1,5 +1,4 @@
 - suite: fortran-reference-tools
-  cost: 2
   run: python -m unittest discover -s tools/test/python -p "test_wsjtx*reference.py" -v && python -m unittest discover -s tools/test/python -p test_analyze_fortran_trace.py -v
   filter: >-
     python harness/project/tools/filter_run.py fortran-reference-tools {filter}

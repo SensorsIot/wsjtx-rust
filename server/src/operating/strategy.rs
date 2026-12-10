@@ -1700,7 +1700,7 @@ fn value_key(s: &Strategy, v: &Verdict, st: &Station) -> Vec<(u8, f64)> {
     key.push(st.criterion_key(s, Criterion::Snr, &v.facts));
     key
 }
-/// The order of a record without a rank (CL-107-01): the strategy's criteria in its order, then
+/// The order of a record without a rank (CL-097-03): the strategy's criteria in its order, then
 /// the hidden SNR, without the callers' group. The exact tie follows (exact_tie).
 fn rest_key(s: &Strategy, v: &Verdict, st: &Station) -> Vec<(u8, f64)> {
     let mut key: Vec<(u8, f64)> = s
@@ -1720,7 +1720,7 @@ fn key_cmp(a: &[(u8, f64)], b: &[(u8, f64)]) -> std::cmp::Ordering {
 }
 /// WstxValueOrder::VerdictRule: one per decoded standard record with a resolved sender, in display
 /// order: rank (the position in ValueOrder) ascending, then the records without a rank by the
-/// same criteria (CL-107-01).
+/// same criteria (CL-097-03).
 pub(crate) fn evaluate(s: &Strategy, records: &[Value], st: &Station) -> Vec<Verdict> {
     let states = message_states(records);
     let mut list: Vec<Verdict> = records
@@ -1799,7 +1799,7 @@ pub(crate) fn evaluate_contest(
     for (i, v) in ranked.iter_mut().enumerate() {
         v.rank = Some(i);
     }
-    // CL-107-01: the rest by ContestValueOrder's criteria without its groups.
+    // CL-097-03: the rest by ContestValueOrder's criteria without its groups.
     rest.sort_by(|a, b| crate::contest::order_by(a, b, false));
     ranked.extend(rest);
     ranked

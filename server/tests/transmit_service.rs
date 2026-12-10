@@ -436,7 +436,7 @@ fn a_request_for_another_period_while_keyed_before_audio_is_queued_not_refused()
     );
 }
 
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn halt_mid_audio_stops_audio_and_releases_ptt_and_disarms() {
     let f = Fake::new();
@@ -484,7 +484,7 @@ fn busy_owner_mid_audio(f: &Fake) -> (Service<Fake>, Driver) {
     (service, driver)
 }
 
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn service_halt_is_confirmed_within_the_bound_while_the_owner_is_busy() {
     let f = Fake::new();
@@ -504,7 +504,7 @@ fn service_halt_is_confirmed_within_the_bound_while_the_owner_is_busy() {
 }
 
 // Timing: radio
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn realtime_bound_service_halt_is_confirmed_within_the_bound_while_the_owner_is_busy() {
     let f = Fake::new();
@@ -521,7 +521,7 @@ fn realtime_bound_service_halt_is_confirmed_within_the_bound_while_the_owner_is_
     end_drive(driver);
 }
 
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn audio_loss_cat_loss_and_ptt_errors_release_and_disarm() {
     // Audio device lost mid-play.
@@ -626,7 +626,7 @@ fn restart_never_resumes_an_armed_station_or_its_request() {
 // The owner counts started transmissions; an
 // answer resets the count; at the limit the next request is never keyed and nothing
 // is halted.
-// Proves: TC-111-010, TC-111-013
+// Proves: TC-111-010
 #[test]
 fn tx_watchdog_stop_never_keys_and_tune_ends_at_its_limit() {
     let f = Fake::new();
@@ -916,7 +916,7 @@ fn actor_core_mid_audio() -> (Core<ActorStation>, Arc<Mutex<Radio>>) {
 }
 
 // Timing: radio
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn realtime_bound_halt_through_the_real_actor_unkeys_mid_audio_within_the_bound() {
     let (mut core, state) = actor_core_mid_audio();
@@ -926,7 +926,7 @@ fn realtime_bound_halt_through_the_real_actor_unkeys_mid_audio_within_the_bound(
     assert!(!state.lock().unwrap().transmitting);
 }
 
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn halt_through_the_real_actor_unkeys_mid_audio_within_the_bound() {
     let (mut core, state) = actor_core_mid_audio();
@@ -980,7 +980,7 @@ fn output_renderer_plays_from_the_planned_sample_on_every_channel_then_silence()
     assert!(!tone.exhausted());
 }
 
-// Proves: TC-008-003, TC-008-005
+// Proves: TC-008-003
 #[test]
 fn startup_safety_release_is_off_only_once_per_boot_and_only_when_tx_is_observed() {
     // Radio found transmitting before this boot keyed: exactly one release.
@@ -1066,7 +1066,7 @@ fn settle(ms: u64) {
 
 // The release never depends on the
 // device reporting the end.
-// Proves: TC-008-005
+// Proves: TC-008-003
 // Timing: timer
 #[test]
 fn ptt_is_released_at_the_hard_deadline_when_the_device_never_finishes_or_stalls() {
@@ -1150,7 +1150,7 @@ fn a_finished_device_completes_even_when_the_owner_step_runs_after_the_deadline(
 // reports the end: PTT is released by the device-independent bound (FT8 audio end
 // + 1 000 ms = P + 14 140 <= P + 14 500, FT4 P + 6 340 <= P + 7 000, also after a late
 // start), the transmission fails audioStalled and the station disarms.
-// Proves: TC-008-005
+// Proves: TC-008-003
 // Timing: timer
 #[test]
 fn a_device_that_stops_consuming_half_way_is_stalled_and_released_by_the_bound() {
@@ -1228,7 +1228,7 @@ fn faulted_owner(f: &Fake) -> (Service<Fake>, Driver) {
 }
 
 // An owner panic fails closed.
-// Proves: TC-008-003, TC-008-005
+// Proves: TC-008-003
 #[test]
 fn owner_panic_mid_audio_fails_closed_releases_and_halt_still_answers() {
     let f = Fake::new();
@@ -1248,7 +1248,7 @@ fn owner_panic_mid_audio_fails_closed_releases_and_halt_still_answers() {
 }
 
 // Timing: radio
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn realtime_bound_owner_panic_mid_audio_fails_closed_releases_and_halt_still_answers() {
     let f = Fake::new();
@@ -1262,7 +1262,7 @@ fn realtime_bound_owner_panic_mid_audio_fails_closed_releases_and_halt_still_ans
 
 // A halt during the output open
 // prevents keying.
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn halt_during_a_slow_output_open_never_keys() {
     let f = Fake::new();
@@ -1305,7 +1305,7 @@ fn slow_key_after_open(f: &Fake) -> (Service<Fake>, Driver) {
 }
 
 // A halt while the key exchange runs releases within the bound.
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn halt_during_a_slow_key_releases_within_the_bound() {
     let f = Fake::new();
@@ -1323,7 +1323,7 @@ fn halt_during_a_slow_key_releases_within_the_bound() {
 }
 
 // Timing: radio
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn realtime_bound_halt_during_a_slow_key_releases_within_the_bound() {
     let f = Fake::new();
@@ -1337,7 +1337,6 @@ fn realtime_bound_halt_during_a_slow_key_releases_within_the_bound() {
 
 // WstxTransmitControl::TransmitHaltUse: the watchdog stop never touches
 // PTT: a failing release cannot make it indeterminate, and no halt is recorded.
-// Proves: TC-111-013
 #[test]
 fn watchdog_stop_never_touches_ptt() {
     let f = Fake::new();
@@ -1364,7 +1363,7 @@ fn watchdog_stop_never_touches_ptt() {
 }
 
 // Mutation guards named by the review.
-// Proves: TC-008-003, TC-008-005
+// Proves: TC-008-003
 #[test]
 fn arm_is_refused_while_ptt_is_indeterminate_and_submit_checks_the_safety_revision() {
     let f = Fake::new();
@@ -1600,7 +1599,7 @@ impl Hardware for AbortAware {
 
 // Re-check finding: the boxed station hardware receives
 // the halt flag, so a halt during the CAT key wait sends no key and is confirmed in bound.
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn boxed_station_hardware_aborts_the_key_wait_on_halt() {
     let f = Fake::new();
@@ -1638,7 +1637,7 @@ fn boxed_station_in_the_key_wait(f: &Fake) -> (Service<Box<dyn Hardware>>, Drive
 }
 
 // Timing: radio
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn realtime_bound_boxed_station_hardware_aborts_the_key_wait_on_halt() {
     let f = Fake::new();
@@ -1681,7 +1680,7 @@ fn accepted_requests_teach_the_station_hash_table() {
 }
 
 // A failed PTT release on abort is reported.
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn abort_with_a_failed_release_is_reported_not_silent() {
     let f = Fake::new();
@@ -1698,7 +1697,7 @@ fn abort_with_a_failed_release_is_reported_not_silent() {
 }
 
 // Abort also stops Tune.
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn abort_stops_tune_without_a_halt() {
     let f = Fake::new();
@@ -2080,7 +2079,7 @@ fn a_start_that_cannot_be_planned_at_the_audio_delay_is_refused_and_released() {
     );
 }
 
-// Proves: TC-008-005
+// Proves: TC-008-003
 #[test]
 fn a_failed_transmission_drops_the_next_request_unkeyed() {
     let f = Fake::new();
@@ -2101,7 +2100,6 @@ fn a_failed_transmission_drops_the_next_request_unkeyed() {
     assert_eq!(f.keys(), vec![(P, true), (P + 3_000, false)]);
 }
 
-// Proves: TC-111-013
 #[test]
 fn a_lost_capability_drops_an_unkeyed_request() {
     let f = Fake::new();

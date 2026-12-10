@@ -366,10 +366,6 @@ fn selection_released(r: &Recording) {
     }
 }
 
-// The test-only model-value reader
-// (harness/project/docs/specifics/local-windows-development.md, "Model values read by tests").
-use wstx_test_tools::model_values::{Model, Number};
-
 // The preferred FT8 and FT4 dial frequency of each band in WSJT-X's default
 // list of frequencies (WstxOperatingSelection::BandFrequency), copied by hand from
 // WSJT-X v3.3.0-beta4 (commit 0f7d5928449ec747c3d1f6da1306f8c94404c3a9),
@@ -518,22 +514,6 @@ fn import(r: &Arc<Recording>, bytes: &[u8]) -> Result<String> {
     }
     Ok(id.to_owned())
 }
-/// A bound of `WstxRecordingTransfer::RecordingLimits`, read from the model: with its unit
-/// (`fileBytes`, `importMaxFrames`, `rateHz`) or as a plain count (`importMaxRiffChunks`).
-fn recording_limit(feature: &str) -> usize {
-    let name = format!("WstxRecordingTransfer::RecordingLimits::{feature}");
-    let model = Model::load();
-    let value = if feature == "importMaxRiffChunks" {
-        model.number(&name)
-    } else {
-        model.number_with_unit(&name)
-    };
-    match value.unwrap_or_else(|e| panic!("model value {e}")) {
-        Some(Number::Integer(v)) if v > 0 => v as usize,
-        other => panic!("model value {name}: not a positive integer: {other:?}"),
-    }
-}
-
 fn dft(samples: &[f32], k: usize) -> f64 {
     let mut re = 0.0;
     let mut im = 0.0;

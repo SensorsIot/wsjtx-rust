@@ -239,7 +239,7 @@ impl Record {
             .map(|b| b.to_ascii_lowercase())
             .or_else(|| self.values[FREQ].as_deref().and_then(band_of_mhz))
     }
-    /// CL-085-01: this record, handed to the log, is the same station again after
+    /// CL-010-04: this record, handed to the log, is the same station again after
     /// `newest`, the newest QSO of the log: CALL equal ignoring case (K1ABC/P is not K1ABC),
     /// the same band (an unknown band equals only an unknown band) and the same mode (FT8
     /// and FT4 differ). Under a contest, `contest` is its dupe rule and decides instead
@@ -1338,7 +1338,7 @@ impl Logbook {
         self.lock()
             .is_ok_and(|inner| inner.ids.contains_key(contact_id))
     }
-    /// CL-085-01: the last stored record in storage order (the last entry of QSO
+    /// CL-010-04: the last stored record in storage order (the last entry of QSO
     /// History), whatever wrote it; None for an empty log.
     pub fn newest(&self) -> Result<Option<Record>, StoreError> {
         Ok(self.lock()?.records.last().cloned())

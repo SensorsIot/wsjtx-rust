@@ -1,7 +1,15 @@
 # QSO test driver
-# (harness/project/docs/specifics/deployment-authority.md, QSO tests): one QSO test on the
+# (harness/project/docs/Skills.md, equipment-testing): one QSO test on the
 # simulator profile SIM-IC7300 that answers a CQ under the operator's bounds, and its verdict.
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tools/test/powershell/qso-test.ps1 -Holder <run> -Issue <n> -Item <k>
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools/test/powershell/qso-test.ps1 -Holder <run> -Issue <n> -Item <k> [-Bench]
+# Without -Bench it tests the installed station. With -Bench it tests the candidate bench of issue
+# <n> (candidate-bench.ps1): the record <Live>\<n>\bench\bench.json names its address (http on
+# 127.0.0.1, no login: a loopback station without a token), its commit and its scratch copy of
+# SIM-IC7300; it is refused unless the record is a running bench with the simulator (the
+# emulator) started, its profile on COM4, and its commit the HEAD of the issue's worktree (the
+# harness's worktree.path_of) and the one x-wstx-source-commit the bench reports. On the bench
+# there is no radio preflight: the preflight stops the installed station, and the candidate holds
+# COM4, so the power steps are noted as not set and only GET /radio ready is awaited.
 # Order: the profile guard (GET /transmit profile_id is SIM-IC7300's, its CAT port and baud
 # from control.endpoint, never COM3); the deployed revision (the one x-wstx-source-commit of
 # GET /, 40 lowercase hex, else refused); the attempts of the item on that revision and radio
@@ -22,14 +30,15 @@
 # The verdict (passed, failed or not_tested, with what was observed) is appended to
 # qso-tests.jsonl beside preflight.jsonl, with the revision and the radio. Exit 0 passed, 1
 # failed, 3 not tested, 2 refused before anything was touched (arguments, profile, endpoint, no
-# deployed revision), 4 a 4th attempt on the item, revision and radio, refused: the operator
+# deployed revision; with -Bench no running bench of the worktree's HEAD on the simulator), 4 a 4th attempt on the item, revision and radio, refused: the operator
 # decides.
 # Seams: the driver's clock, push reader and revision read (Qso-Now, Qso-Sleep,
 # Qso-OpenPushes, Qso-ReceivePushes, Qso-ClosePushes, Qso-Revision) are defined before the
 # station client is dot-sourced, so a scripted client (-AgentClient) may replace any of them;
 # -Preflight names the preflight script.
 param([string]$Holder, [string]$Issue, [string]$Item, [string]$Station, [string]$StateDir,
-      [string]$AgentClient, [string]$Preflight)
+      [string]$AgentClient, [string]$Preflight, [switch]$Bench,
+      [string]$Repo = 'D:\Github\wsjtx-rust', [string]$Live = 'D:\wstx-tmp\live')
 $ErrorActionPreference = 'Stop'; Set-StrictMode -Version Latest
 
 $SimProfile = 'SIM-IC7300'
@@ -142,6 +151,8 @@ function Qso-ReceivePushes([long]$Until) {
   }
   $out.ToArray()
 }
+# A session on the bench: plain http on 127.0.0.1 with no token needs no login.
+function Open-BenchSession { [pscustomobject]@{ Session = (New-Object Microsoft.PowerShell.Commands.WebRequestSession); Scope = $null; GrantId = $null } }
 function Qso-ClosePushes { if ($script:Ws) { try { $script:Ws.Abort(); $script:Ws.Dispose() } catch { Say "note: /ws close: $($_.Exception.Message)" }; $script:Ws = $null } }
 # The x-wstx-source-commit values of GET / of the station (Agent-Get returns only a JSON body).
 function Qso-Revision($c) {
@@ -227,16 +238,22 @@ function Run-Preflight([hashtable]$A) {
   Say "preflight ${shown}: exit $code $out"
   return @($code, $out)
 }
+function Open-Session { if ($Bench) { Open-BenchSession } else { Open-AgentSession } }
 function Wait-Ready([string]$After) {
   $deadline = (Qso-Now) + $ReadyMs
   for (;;) {
     try { if ((P (Agent-Get $script:C '/radio') 'state') -eq 'ready') { Say "GET /radio ready after the preflight $After"; return $true } }
-    catch { try { $script:C = Open-AgentSession } catch { Say "note: the station session: $($_.Exception.Message)" } }
+    catch { try { $script:C = Open-Session } catch { Say "note: the station session: $($_.Exception.Message)" } }
     if ((Qso-Now) -ge $deadline) { return $false }
     Qso-Sleep 1000
   }
 }
 function Power([string]$Bcd) {
+  if ($Bench) {
+    Note "the power is not set to ${Bcd}: the bench's radio is the simulator on $($script:Port), and the preflight would stop the installed station"
+    if (-not (Wait-Ready $Bcd)) { Not-Tested "GET /radio did not read ready within 60 s at $Bcd" }
+    return
+  }
   $script:PowerUsed = $true
   $code, $out = Run-Preflight @{ Holder = $Holder; PowerBcd = $Bcd; Minutes = $LeaseMinutes; Port = $script:Port; Baud = $script:Baud }
   if ($code -ne 0) { Not-Tested "the preflight at $Bcd did not pass (exit $code): $out" }
@@ -682,8 +699,39 @@ if (-not $Preflight) { $Preflight = Join-Path $PSScriptRoot 'radio-preflight.ps1
 [void][IO.Directory]::CreateDirectory($StateDir)
 $records = Join-Path $StateDir 'qso-tests.jsonl'
 
-# The profile guard: SIM-IC7300's id and CAT port, read as station-switch.ps1 reads them.
-$profilePath = Join-Path $Station "profiles\$SimProfile\profile.json"
+# The bench: its record, the simulator and the worktree's HEAD, before anything is touched.
+function Worktree-Head([string]$n) {
+  $code = "import sys; sys.path.insert(0, sys.argv[1] + '/harness/general/core/tools'); import project, worktree; " +
+    "print(worktree.path_of(project.Project(sys.argv[1]), int(sys.argv[2])))"
+  $w = @(python -c $code $Repo $n)
+  if ($LASTEXITCODE -ne 0 -or $w.Count -ne 1 -or -not [string]$w[0]) { return $null }
+  $h = @(git -C ([string]$w[0]) rev-parse HEAD)
+  if ($LASTEXITCODE -ne 0 -or $h.Count -ne 1) { return $null }
+  ([string]$h[0]).Trim()
+}
+$stationKind = 'installed'
+if ($Bench) {
+  $stationKind = 'bench'
+  $benchDir = [IO.Path]::GetFullPath((Join-Path (Join-Path $Live $Issue) 'bench'))
+  $benchFile = Join-Path $benchDir 'bench.json'
+  $record0 = $null
+  if (Test-Path -LiteralPath $benchFile -PathType Leaf) { try { $record0 = [IO.File]::ReadAllText($benchFile) | ConvertFrom-Json } catch { $record0 = $null } }
+  if (-not $record0) { Write-Output "QSO-TEST ERROR no bench record at ${benchFile}: start the bench of #$Issue first (candidate-bench.ps1 -Start); nothing touched"; exit 2 }
+  $benchUrl = [string](P $record0 'url'); $benchCommit = [string](P $record0 'commit'); $benchProfile = [string](P $record0 'profile')
+  $inside = $benchProfile -and ([IO.Path]::GetFullPath($benchProfile)).StartsWith($benchDir + '\', [StringComparison]::OrdinalIgnoreCase)
+  if ([string](P $record0 'state') -ne 'running' -or $benchUrl -notmatch '^http://127\.0\.0\.1:[0-9]{1,5}$' -or
+      $benchCommit -cnotmatch '^[0-9a-f]{40}$' -or -not $inside) {
+    Write-Output "QSO-TEST ERROR $benchFile is no running bench (state running, url http://127.0.0.1:<port>, commit, profile in the bench folder); nothing touched"; exit 2
+  }
+  if ((P $record0 'emulator') -ne $true) { Write-Output "QSO-TEST ERROR the bench of #$Issue runs no simulator (no emulator started): agents key only the simulator; nothing touched"; exit 2 }
+  $head = Worktree-Head $Issue
+  if (-not $head) { Write-Output "QSO-TEST ERROR the HEAD of #$Issue's worktree cannot be read; nothing touched"; exit 2 }
+  if ($head -cne $benchCommit) { Write-Output "QSO-TEST ERROR the bench runs $benchCommit, not $head, the HEAD of #$Issue's worktree: start the bench again; nothing touched"; exit 2 }
+}
+
+# The profile guard: SIM-IC7300's id and CAT port, read as station-switch.ps1 reads them; on the
+# bench its scratch copy.
+$profilePath = if ($Bench) { Join-Path $benchProfile 'profile.json' } else { Join-Path $Station "profiles\$SimProfile\profile.json" }
 try {
   $sim = [IO.File]::ReadAllText($profilePath) | ConvertFrom-Json
   $script:SimId = [string](P $sim 'profile_id'); $script:Own = [string](P $sim 'callsign'); $endpoint = [string](P $sim 'control.endpoint')
@@ -692,9 +740,11 @@ $m = [regex]::Match($endpoint, '^icom7300://(COM[1-9][0-9]{0,2})\?(?:[^#]*&)?bau
 if (-not $m.Success -or -not $script:SimId -or -not $script:Own) { Write-Output "QSO-TEST ERROR the endpoint '$endpoint' of $SimProfile does not parse (icom7300://COM<n>?baud=<n>…): nothing touched"; exit 2 }
 if ($m.Groups[1].Value -eq 'COM3') { Write-Output "QSO-TEST ERROR $SimProfile names COM3, the real IC-7300's port: agents key only the simulator; nothing touched"; exit 2 }
 $script:Port = $m.Groups[1].Value; $script:Baud = $m.Groups[2].Value
+if ($Bench -and $script:Port -ne 'COM4') { Write-Output "QSO-TEST ERROR the bench's $SimProfile names $($script:Port), not the simulator's COM4: nothing touched"; exit 2 }
 
 . $AgentClient
-$script:C = Open-AgentSession
+if ($Bench) { $AgentUrl = $benchUrl }
+$script:C = Open-Session
 $t0 = Agent-Get $script:C '/transmit'
 if ((P $t0 'profile_id') -ne $script:SimId) {
   Write-Output "QSO-TEST ERROR the station runs profile $(P $t0 'profile_id'), not $SimProfile ($($script:SimId)): agents key only the simulator; nothing touched"; exit 2
@@ -708,6 +758,9 @@ if ($reported.Count -ne 1 -or [string]$reported[0] -cnotmatch '^[0-9a-f]{40}$') 
   Write-Output "QSO-TEST ERROR the station reports no deployed revision (x-wstx-source-commit: $(if ($reported.Count) { "'$($reported -join "', '")'" } else { 'none' })): a live acceptance runs only on a deployed revision; nothing touched"; exit 2
 }
 $revision = [string]$reported[0]
+if ($Bench -and $revision -cne $benchCommit) {
+  Write-Output "QSO-TEST ERROR the bench reports revision $revision, not its candidate $($benchCommit): nothing touched"; exit 2
+}
 
 # Attempts of this item on this revision and radio: a 4th is refused. A record of another
 # revision or radio, or one without a revision, does not count.
@@ -750,7 +803,7 @@ if ($verdict -eq 'not_tested' -and -not $script:NotTested.Count) { [void]$script
 if ($verdict -eq 'not_tested' -and $attempt -ge $Attempts) { [void]$script:AskOperator.Add("#$Issue item $Item left not tested $attempt times on revision $shortRev and radio $radio") }
 $record = [ordered]@{
   time = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-  issue = $Issue; item = $Item; holder = $Holder; revision = $revision; radio = $radio; attempt = $attempt; verdict = $verdict
+  issue = $Issue; item = $Item; holder = $Holder; station = $stationKind; revision = $revision; radio = $radio; attempt = $attempt; verdict = $verdict
   wrong_actions = @($script:Wrong); backstop = $script:Backstop; not_tested = @($script:NotTested)
   last_disarm_cause = $script:Cause; failure = $script:Failure; refusal = $script:Refusal
   observations = @($script:Notes); ask_operator = @($script:AskOperator)

@@ -1194,6 +1194,120 @@ class AttemptTests(DriverBase):
                 self.assertEqual(self.records(), before, "no record written")
 
 
+# The harness's answer for the worktree of an issue and git's HEAD of it, for -Bench.
+BENCH_PRELUDE = r"""
+function python {
+  Add-Content -LiteralPath $env:QSO_ASKED -Value "python $($args[2]) $($args[3])"
+  if ($env:QSO_NO_HARNESS) { $global:LASTEXITCODE = 1; return }
+  $global:LASTEXITCODE = 0; "C:\wt\issue-$($args[3])" }
+function git {
+  Add-Content -LiteralPath $env:QSO_ASKED -Value "git $($args -join ' ')"
+  if ($args[0] -eq '-C' -and $args[2] -eq 'rev-parse' -and $args[3] -eq 'HEAD') { $global:LASTEXITCODE = 0; $env:QSO_HEAD; return }
+  $global:LASTEXITCODE = 1 }
+"""
+BENCH_URL = "http://127.0.0.1:50123"
+
+
+class BenchTests(DriverBase):
+    """-Bench: the candidate bench of the issue, judged on the worktree's HEAD, on the simulator only."""
+
+    def setUp(self):
+        super().setUp()
+        self.live = os.path.join(self.tmp.name, "live")
+        self.bench = os.path.join(self.live, "192", "bench")
+        self.asked = os.path.join(self.tmp.name, "asked.log")
+        self.write_bench_profile()
+        self.write_record()
+
+    def write_bench_profile(self, endpoint=SIM_ENDPOINT):
+        folder = os.path.join(self.bench, "profile")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "profile.json"), "w", encoding="utf-8") as f:
+            json.dump({"profile_id": SIM_ID, "callsign": OWN, "control": {"endpoint": endpoint}}, f)
+
+    def write_record(self, **change):
+        record = {"issue": 192, "state": "running", "commit": REV_A, "url": BENCH_URL, "emulator": True,
+                  "profile": os.path.join(self.bench, "profile"), **change}
+        with open(os.path.join(self.bench, "bench.json"), "w", encoding="utf-8") as f:
+            json.dump({k: v for k, v in record.items() if v is not None}, f)
+
+    def run_bench(self, scenario, head=REV_A, env=None):
+        self.runs += 1
+        path = os.path.join(self.tmp.name, "scenario.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(scenario.d, f)
+        for old in (self.log, self.asked):
+            if os.path.exists(old):
+                os.unlink(old)
+        return pwsh.run(DRIVER, ["-Holder", "run7", "-Issue", "192", "-Item", str(self.runs), "-Bench",
+                                 "-Repo", "C:\\repo", "-Live", self.live, "-Station", self.station,
+                                 "-StateDir", self.state, "-AgentClient", self.client, "-Preflight", self.preflight_tool],
+                        BENCH_PRELUDE, env={"QSO_SCENARIO": path, "QSO_LOG": self.log, "QSO_ASKED": self.asked,
+                                            "QSO_HEAD": head, **(env or {})}, timeout=900)
+
+    def assert_refused(self, rc, out, text):
+        self.assertEqual(rc, 2, out)
+        self.assertIn(text, out)
+        self.assertIn("nothing touched", out)
+        self.assertEqual(self.events("preflight"), [])
+        self.assertEqual(self.commands(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.state, "qso-tests.jsonl")), "no record written")
+
+    def test_the_bench_of_the_worktrees_head_passes_with_no_preflight(self):
+        rc, out = self.run_bench(standard().complete_qso())
+        self.assertEqual(rc, 0, out)
+        v = self.verdict()
+        self.assertEqual((v["verdict"], v["station"], v["revision"], v["port"]), ("passed", "bench", REV_A, "COM4"))
+        self.assertEqual(self.events("preflight"), [], "the preflight would stop the installed station")
+        self.assertTrue(any("the power is not set to 0128" in n for n in v["observations"]), v["observations"])
+        with open(self.asked, encoding="utf-8") as f:
+            self.assertEqual(f.read().splitlines(), ["python C:\\repo 192", "git -C C:\\wt\\issue-192 rev-parse HEAD"])
+
+    def test_without_bench_the_installed_station_is_tested_as_before(self):
+        rc, out = self.run_driver(standard().complete_qso())
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(self.verdict()["station"], "installed")
+        self.assertEqual([p["what"] for p in self.preflights()], ["0128", "0255", "restore"])
+
+    def test_no_bench_record_is_refused(self):
+        os.unlink(os.path.join(self.bench, "bench.json"))
+        self.assert_refused(*self.run_bench(standard()), "no bench record")
+
+    def test_a_record_that_is_no_running_bench_is_refused(self):
+        for change in ({"state": "starting"}, {"url": "https://192.168.0.37:18081"}, {"url": None},
+                       {"commit": REV_A[:9]}, {"profile": os.path.join(self.tmp.name, "station", "profiles", "SIM-IC7300")}):
+            with self.subTest(change=change):
+                self.write_record(**change)
+                self.assert_refused(*self.run_bench(standard()), "is no running bench")
+
+    def test_a_bench_that_is_not_the_worktrees_head_is_refused(self):
+        self.assert_refused(*self.run_bench(standard(), head=REV_B), f"the bench runs {REV_A}, not {REV_B}")
+
+    def test_a_bench_reporting_another_revision_than_its_candidate_is_refused(self):
+        s = standard()
+        s.d["revision"] = [REV_B]
+        self.assert_refused(*self.run_bench(s), f"reports revision {REV_B}, not its candidate")
+
+    def test_a_worktree_the_harness_does_not_give_is_refused(self):
+        self.assert_refused(*self.run_bench(standard(), env={"QSO_NO_HARNESS": "1"}), "cannot be read")
+
+    def test_a_bench_without_the_simulator_is_refused(self):
+        for emulator in (False, None):
+            with self.subTest(emulator=emulator):
+                self.write_record(emulator=emulator)
+                self.assert_refused(*self.run_bench(standard()), "runs no simulator")
+
+    def test_a_real_radio_profile_on_the_bench_is_refused(self):
+        self.write_bench_profile(endpoint="icom7300://COM3?baud=9600&radio=94")
+        self.assert_refused(*self.run_bench(standard()), "names COM3")
+        self.write_bench_profile(endpoint="icom7300://COM5?baud=115200&radio=94")
+        self.assert_refused(*self.run_bench(standard()), "not the simulator's COM4")
+        self.write_bench_profile()
+        s = standard()
+        s.d["transmit"]["profile_id"] = OPERATOR_ID
+        self.assert_refused(*self.run_bench(s), "agents key only the simulator")
+
+
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 WS_COOKIE = ("wstx_session", "test-session")
 MAX_ID = 9_007_199_254_740_991

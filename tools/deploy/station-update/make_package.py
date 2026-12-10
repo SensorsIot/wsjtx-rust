@@ -1,29 +1,23 @@
-"""Deploy one pushed commit: build or reuse its station package, then run the package's own install.
+"""Deploy one commit of the MainBranch: build or reuse its station package, then run the package's own install.
 
 usage (Git Bash; the script itself is read from the commit, never from a working folder):
   set -o pipefail; git -C D:/Github/wsjtx-rust show <commit>:tools/deploy/station-update/make_package.py | python - <commit> [--dry-run]
 
-The commit C must be on GitHub master. A push is one line `<old>..<new>  HEAD -> master` in a
-merge-queue log under <git common dir>/harness-parallel/queue/logs/; its verdict is the log's
-last line beginning with `harness gate`. A green push has the verdict `harness gate: <n>
-suites, green`, a harness push one beginning with `harness gate: harness change`, and any
-other push line is an other push. C's chain is walked back from the push whose new tip is C,
-then the push whose new tip is that push's old tip, up to the first green push. C is deployed
-when (a) a green push has C as its new tip; its log is the package's push-gate log; or (b)
-the chain is one or more harness pushes followed by a green push whose new tip G is an
-ancestor of C, and every path of `git diff --no-renames --name-only G C` is a harness path
-of G: the harness checkout (the one submodule path that .gitmodules at G names and that is a
-gitlink in G's tree, none when there are none or several), harness/project, and the
-`harness_paths` of harness/project/config.yaml at G. In case (b) the build is C's, G's log is
-the gate receipt, and gates.json adds `gated_commit` (G) and `harness_push_logs` (a copy
-harness-push-<n>.log of each harness push's log, newest first).
+The commit C must be on GitHub master and must stand there by the ShipBay. The FactoryRecord says
+so: `record.py show --kind shipped` of the repository's harness (harness/general), run in the
+repository, prints one JSON event per commit the ShipBay put on the MainBranch. C is deployed when
+(a) a shipped event names C; or (b) G, the shipped commit nearest below C (an ancestor of C with
+the fewest commits from G to C), is followed only by harness paths of G: every path of `git diff
+--no-renames --name-only G C` is the harness checkout (the one submodule path that .gitmodules at G
+names and that is a gitlink in G's tree, none when there are none or several), harness/project, or
+one of the `harness_paths` of harness/project/config.yaml at G. The package's gate receipt
+gate-receipt-<ver>.log holds the shipped events of C, or of G in case (b), where gates.json adds
+`gated_commit` (G); the build is always C's.
 
-It refuses with exit 1 before any folder is created or removed: a commit not on GitHub
-master; a commit of the walk that no push has as its new tip (C itself, a commit inside a
-push, or the old tip of a harness push); a commit of the walk that more than one log shows
-pushed; an other push in the chain; a G that is not an ancestor of C; and a diff from G to C
-with paths that are no harness paths (the first 10 named). A log without a push line is
-ignored.
+It refuses with exit 1 before any folder is created or removed: a commit not on GitHub master; a
+FactoryRecord that cannot be read (record.py fails, or prints a line that is no shipped event); no
+shipped commit at or below C; and a diff from G to C with paths that are no harness paths (the
+first 10 named).
 
 The package lives in
 <git common dir>/harness-parallel/resources/station-update/packages/<ver>/{package/, deploy/,
@@ -35,8 +29,8 @@ When it is absent, the commit is exported with `git archive` into a clean direct
 built there with `cargo build --release --locked -p wstx-rust`; a build that fails removes
 both folders and prints the last lines of cargo's output. COPYING and every file under
 server/third-party are copied from the exported commit into package/. The deploy mechanism
-files (every file under tools/deploy/station-update/ and MECHANISM_FILES) are copied from the
-export into deploy/<their path>; the manifest lists their SHA-256. Then the package's own
+files (every file under tools/deploy/station-update/ but deploy-pins.sha256, and MECHANISM_FILES)
+are copied from the export into deploy/<their path>; the manifest lists their SHA-256. Then the package's own
 station-update.ps1 runs with -Manifest (and -DryRun for --dry-run); the command exits with
 its exit code.
 """
@@ -54,13 +48,15 @@ import yaml
 REPO = r"D:\Github\wsjtx-rust"
 BUILD_ROOT = r"C:\wstx-build"
 MECHANISM_DIR = "tools/deploy/station-update"
+# The deploy pins stand in the mechanism folder and are no mechanism file: they cannot pin themselves.
+PINS = MECHANISM_DIR + "/deploy-pins.sha256"
 MECHANISM_FILES = ("tools/deploy/agent-client.ps1", "tools/deploy/station-probe.ps1", "tools/deploy/live-page-check.ps1",
                    "tools/deploy/station-process.ps1")
 POWERSHELL = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), r"System32\WindowsPowerShell\v1.0\powershell.exe")
 USAGE = "usage: make_package.py <commit> [--dry-run]"
-VERDICT = re.compile(r"harness gate: \d+ suites, green")
-HARNESS_VERDICT = "harness gate: harness change"
-PUSH = re.compile(r"^\s*([0-9a-f]+)\.\.([0-9a-f]+)  HEAD -> master\s*$", re.M)
+# The FactoryRecord's program in the repository's harness checkout.
+RECORD = ("harness", "general", "core", "tools", "record.py")
+FULL_ID = re.compile(r"[0-9a-f]{40}")
 # The project's part of the harness and its configuration, as gate.py names them.
 CONFIG_DIR = "harness/project"
 CONFIG_FILE = CONFIG_DIR + "/config.yaml"
@@ -88,54 +84,48 @@ def packages_root(repo):
     return os.path.join(common_dir(repo), "harness-parallel", "resources", "station-update", "packages")
 
 
-def pushes(repo):
-    """Every push of the merge-queue logs: (log path, kind, old, new), kind being green, harness
-    or other by the log's verdict. A log without a push line holds no push."""
-    logs = os.path.join(common_dir(repo), "harness-parallel", "queue", "logs")
+def shipped(repo):
+    """[(event, its line)] of the ShipBay's shipped events in the FactoryRecord, in order; exits
+    with the reason when the FactoryRecord cannot be read."""
+    r = subprocess.run([sys.executable, os.path.join(repo, *RECORD), "show", "--kind", "shipped"], cwd=repo,
+                       capture_output=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        why = (r.stderr.strip().splitlines() or r.stdout.strip().splitlines() or [f"exit {r.returncode}"])[-1]
+        sys.exit(f"refused: the FactoryRecord cannot be read: {why}")
     found = []
-    for name in sorted(os.listdir(logs)) if os.path.isdir(logs) else []:
-        path = os.path.normpath(os.path.join(logs, name))
-        if not os.path.isfile(path):
+    for line in r.stdout.splitlines():
+        if not line.strip():
             continue
-        with open(path, encoding="utf-8", errors="replace") as f:
-            text = f.read()
-        verdicts = [line for line in text.splitlines() if line.startswith("harness gate")]
-        verdict = verdicts[-1] if verdicts else ""
-        kind = ("green" if VERDICT.match(verdict) else
-                "harness" if verdict.startswith(HARNESS_VERDICT) else "other")
-        found += [(path, kind, old, new) for old, new in PUSH.findall(text)]
+        try:
+            event = json.loads(line)
+        except ValueError:
+            event = None
+        if not (isinstance(event, dict) and isinstance(event.get("commit"), str) and FULL_ID.fullmatch(event["commit"])
+                and isinstance(event.get("issue"), int) and not isinstance(event["issue"], bool)):
+            sys.exit(f"refused: the FactoryRecord cannot be read: no shipped event: {line.strip()[:120]}")
+        found.append((event, line.strip()))
     return found
 
 
-def resolve(repo, short):
-    """The full commit a push line's short hash names, or None."""
-    r = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "-q", short + "^{commit}"],
-                       capture_output=True, text=True)
-    return r.stdout.strip() if r.returncode == 0 else None
+def admitted(repo, commit, events):
+    """(G, its shipped events): the commit itself when the ShipBay shipped it, else the shipped
+    commit nearest below it; exits when there is none."""
+    if any(e["commit"] == commit for e, _ in events):
+        return commit, [(e, line) for e, line in events if e["commit"] == commit]
+    nearest = None
+    for g in dict.fromkeys(e["commit"] for e, _ in events):
+        if subprocess.run(["git", "-C", repo, "merge-base", "--is-ancestor", g, commit], capture_output=True).returncode:
+            continue
+        n = int(git(repo, "rev-list", "--count", f"{g}..{commit}"))
+        if nearest is None or n < nearest[1]:
+            nearest = (g, n)
+    if nearest is None:
+        sys.exit(f"refused: the FactoryRecord shows no commit of the ShipBay at or below {commit[:9]}")
+    return nearest[0], [(e, line) for e, line in events if e["commit"] == nearest[0]]
 
 
-def chain(repo, commit):
-    """The push-gate log of the green push the commit rests on, its new tip G and the harness
-    pushes walked from the commit back to it [(tip, log)], newest first; exits with the
-    reason when the walk refuses."""
-    found = pushes(repo)
-    harness, x, seen = [], commit, set()
-    while True:
-        logs = sorted({path for path, _, _, new in found if x and x.startswith(new)})
-        if not logs or x in seen:
-            sys.exit(f"refused: no push-gate log shows the push of {x[:9]} to master")
-        if len(logs) > 1:
-            sys.exit(f"refused: {len(logs)} push-gate logs show the push of {x[:9]}: "
-                     + ", ".join(os.path.basename(p) for p in logs))
-        seen.add(x)
-        log, kind, old = next((p, k, o) for p, k, o, new in found if p == logs[0] and x.startswith(new))
-        if kind == "green":
-            return log, x, harness
-        if kind != "harness":
-            sys.exit(f"refused: the push of {x[:9]} shows neither a green gate nor a harness change: "
-                     + os.path.basename(log))
-        harness.append((x, log))
-        x = resolve(repo, old) or old
+def issues(events):
+    return ", ".join(dict.fromkeys(f"#{e['issue']}" for e, _ in events))
 
 
 def declared_path(x):
@@ -195,12 +185,12 @@ def export(repo, commit, dest):
 
 
 def mechanism_paths(src):
-    """Every mechanism file of the export: the station-update folder and MECHANISM_FILES."""
+    """Every mechanism file of the export: the station-update folder but PINS, and MECHANISM_FILES."""
     paths = []
     for root, _, names in os.walk(os.path.join(src, *MECHANISM_DIR.split("/"))):
         for name in names:
             paths.append(os.path.relpath(os.path.join(root, name), src).replace(os.sep, "/"))
-    return sorted(paths) + list(MECHANISM_FILES)
+    return sorted(p for p in paths if p != PINS) + list(MECHANISM_FILES)
 
 
 def copy_mechanism(src, out):
@@ -238,10 +228,10 @@ def remove_leftover(path):
     print(f"removed the leftover {path}", flush=True)
 
 
-def build(commit, ver, out, gate_log, gated=None, harness=()):
-    """Build the package of the commit into out from its git archive export. A commit that
-    rests on its green-gated ancestor `gated` carries that commit and the logs of the harness
-    pushes [(tip, log)] in gates.json."""
+def build(commit, ver, out, receipt_lines, gated=None):
+    """Build the package of the commit into out from its git archive export. The gate receipt
+    holds the shipped events `receipt_lines`; a commit that rests on the shipped commit `gated`
+    carries it in gates.json."""
     src = os.path.join(BUILD_ROOT, ver, "src")
     target = os.path.join(BUILD_ROOT, ver, "target")
     export(REPO, commit, src)
@@ -285,7 +275,8 @@ def build(commit, ver, out, gate_log, gated=None, harness=()):
     deploy_files = copy_mechanism(src, out)
 
     receipt = os.path.join(out, f"gate-receipt-{ver}.log")
-    shutil.copyfile(gate_log, receipt)
+    with open(receipt, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(receipt_lines) + "\n")
     toolchain = subprocess.run(["rustc", "--version"], capture_output=True, text=True).stdout.strip()
     gates = {
         "source_commit": commit,
@@ -296,11 +287,6 @@ def build(commit, ver, out, gate_log, gated=None, harness=()):
     }
     if gated:
         gates["gated_commit"] = gated
-        gates["harness_push_logs"] = []
-        for n, (_, log) in enumerate(harness, 1):
-            copy = os.path.join(out, f"harness-push-{n}.log")
-            shutil.copyfile(log, copy)
-            gates["harness_push_logs"].append({"path": copy, "sha256": sha256(copy)})
     gates |= {
         "production_build_command": "cargo build --release --locked -p wstx-rust (clean git archive export on C:, CARGO_BUILD_JOBS=2, WSTX_SOURCE_COMMIT=<commit>)",
         "toolchain": toolchain,
@@ -331,10 +317,8 @@ def main(argv):
         sys.exit("refused: git fetch of GitHub master failed")
     if subprocess.run(["git", "-C", REPO, "merge-base", "--is-ancestor", commit, "FETCH_HEAD"]).returncode != 0:
         sys.exit(f"refused: {ver} is not on GitHub master")
-    gate_log, gated, harness = chain(REPO, commit)
-    if harness:
-        if subprocess.run(["git", "-C", REPO, "merge-base", "--is-ancestor", gated, commit]).returncode != 0:
-            sys.exit(f"refused: {gated[:9]} is not an ancestor of {ver}")
+    gated, events = admitted(REPO, commit, shipped(REPO))
+    if gated != commit:
         prefixes = harness_paths(REPO, gated)
         diff = git(REPO, "diff", "--no-renames", "--name-only", "-z", gated, commit).split("\0")
         other = [path for path in diff if path and not is_harness_path(path, prefixes)]
@@ -342,9 +326,9 @@ def main(argv):
             more = f" and {len(other) - LISTED} more" if len(other) > LISTED else ""
             sys.exit(f"refused: {ver} rests on {gated[:9]}, but these paths are no harness paths: "
                      + ", ".join(other[:LISTED]) + more)
-    print(f"push-gate log: {gate_log}", flush=True)
-    if harness:
-        print(f"rests on {gated[:9]}: harness-only pushes " + " ".join(tip[:9] for tip, _ in harness), flush=True)
+        print(f"rests on {gated[:9]}, shipped by the ShipBay ({issues(events)}): harness paths only since", flush=True)
+    else:
+        print(f"shipped by the ShipBay: {ver} ({issues(events)})", flush=True)
 
     out = os.path.normpath(os.path.join(packages_root(REPO), ver))
     build_dir = os.path.join(BUILD_ROOT, ver)
@@ -354,7 +338,7 @@ def main(argv):
         remove_leftover(out)
     if not os.path.exists(out):
         try:
-            build(commit, ver, out, gate_log, gated if harness else None, harness)
+            build(commit, ver, out, [line for _, line in events], gated if gated != commit else None)
         except BaseException:
             # A build that ends without its manifest leaves neither folder behind.
             shutil.rmtree(out, ignore_errors=True)

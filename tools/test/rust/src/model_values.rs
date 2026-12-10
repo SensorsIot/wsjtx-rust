@@ -1,8 +1,9 @@
-//! The model-value reader of the Rust tests
-//! (harness/project/docs/specifics/local-windows-development.md,
-//! "Model values read by tests"). A contract test names a value the model holds as data by its
+//! The model-value reader of the Rust tests (tools/sysml/README.md, TR-20 and TR-27). A
+//! contract test names a value the model holds as data by its
 //! qualified name `Package::Element(::Feature)*`, and this module finds it in the `.sysml`
-//! text at run time. It reads only the subset of that section and fails on anything else;
+//! text at run time. It reads only the subset of SysML its fixture
+//! tools/test/fixtures/model-values holds (named declarations, one literal per attribute,
+//! enumeration members, tables) and fails on anything else;
 //! the pinned Pilot of `tools/sysml.py check` validates the SysML itself.
 //!
 //! A test tool of the crate `wstx-test-tools`: the test files of the station import it as

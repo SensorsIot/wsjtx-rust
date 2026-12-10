@@ -1,5 +1,4 @@
 - suite: profiles
-  cost: 2
   run: cargo build --workspace --locked && node --test --test-concurrency=1 tests/profiles.test.cjs
   filter: >-
     python harness/project/tools/filter_run.py profiles {filter}
