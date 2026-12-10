@@ -49,5 +49,6 @@
   {"path": "tools/test/powershell/test_candidate_bench.py", "text": "worktrees/issue-7", "kind": "S"},
   {"path": "tools/test/powershell/test_candidate_bench.py", "text": "the workspace of #7", "kind": "S"},
   {"path": "tools/test/powershell/test_qso_test.py", "text": "issue-192", "kind": "S"},
-  {"path": "tests/profiles.test.cjs", "text": "SensorsIot/wsjtx-rust#365", "kind": "I"}
+  {"path": "tests/profiles.test.cjs", "text": "SensorsIot/wsjtx-rust#365", "kind": "I"},
+  {"path": "server/src/modes/decoder/physical_ft4_test.rs", "text": "SensorsIot/wsjtx-rust#394", "kind": "I"}
 ]

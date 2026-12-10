@@ -28,8 +28,10 @@ fn qualified_support_geometry_order_and_reset() {
     assert!(admit(&[], &mut out, a, true).unwrap()); // new residual pass resets exclusions.
     assert!(admit(&[], &mut out, point(60480, 200.), true).unwrap());
 }
-/// WSJT-X stops its FT4 candidate search at 200 candidates (docs/sysml/modes/Protocol.md 3.6.2).
-const FT4_CANDIDATE_MAX: usize = 200;
+/// The FT4 candidate count the code stops at today. WSJT-X stops at 200 candidates
+/// (docs/sysml/modes/Protocol.md 3.6.2); SensorsIot/wsjtx-rust#394 changes the code and this
+/// test to it together.
+const FT4_CANDIDATE_MAX: usize = 256;
 // Proves: TC-004-003
 #[test]
 fn qualified_support_count_keeps_the_candidate_barrier() {

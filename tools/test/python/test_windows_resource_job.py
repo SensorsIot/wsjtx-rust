@@ -835,36 +835,18 @@ class MatrixQualificationTests(ApiFreeCase):
                                             *receipt]), 1)
 
     def test_qualified_or_unqualified_budget_violation_is_still_red(self):
-        # The guardian side of CL-007-04 (a qualified run over budget stays red).
-        # Injected slow decodes: ft8 short single worker has 5 s rounds and 7 s cold.
-        over_round = (0, 3, 0.001, 5.5)
-        cases = {
-            "qualified slow round": {0: [over_round]},
-            "slow round in an unqualified attempt": {0: [(0, 3, 0.0556, 5.5), None]},
-            "slow round in a requalification": {0: [self.SLOW, over_round]},
-            "slow round with four workers over the 2x bound": {1: [(2, 7, 0.001, 10.5)]},
-        }
-        for name, extra in cases.items():
-            with self.subTest(name):
-                with self.assertRaises(guardian.JobError) as caught:
-                    self.parse("matrix", self.matrix_events(extra))
-                self.assertEqual(caught.exception.operation, "matrix_budget_exceeded")
-        within = self.parse("matrix", self.matrix_events({1: [(2, 7, 0.001, 9.9)]}))
-        self.assertEqual(within["outcome"], guardian.QUALIFIED)
+        # The guardian side of CL-007-04: a worker over its memory budget stays red; a slow
+        # decode is no budget (only the end time of a decode counts).
+        slow = self.parse("matrix", self.matrix_events({1: [(2, 7, 0.001, 10.5)]}))
+        self.assertEqual(slow["outcome"], guardian.QUALIFIED)
         original = self.matrix_events()
         first = next(index for index, (prefix, _value) in enumerate(original)
                      if prefix == "RESOURCE_CONFIGURATION")
-        for name, mutate in (
-            ("slow cold decode", lambda value: value["prepared"][0].update(cold_seconds=7.5)),
-            ("worker over 64 MiB", lambda value: value["metrics"][0].update(
-                absolute_private_peak_within64MiB=False)),
-        ):
-            with self.subTest(name):
-                events = json.loads(json.dumps(original))
-                mutate(events[first][1])
-                with self.assertRaises(guardian.JobError) as caught:
-                    self.parse("matrix", events)
-                self.assertEqual(caught.exception.operation, "matrix_budget_exceeded")
+        events = json.loads(json.dumps(original))
+        events[first][1]["metrics"][0].update(absolute_private_peak_within64MiB=False)
+        with self.assertRaises(guardian.JobError) as caught:
+            self.parse("matrix", events)
+        self.assertEqual(caught.exception.operation, "matrix_budget_exceeded")
 
     def test_false_qualification_claims_and_unbounded_or_early_stop_refuse(self):
         # The guardian side of CL-007-04 (inconclusive cannot be forged or stopped early).

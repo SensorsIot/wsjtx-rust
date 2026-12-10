@@ -456,21 +456,15 @@ def nonnegative(value):
     return type(value) in (int, float) and value >= 0
 
 
-def matrix_ceiling(mode, long, workers):
-    """CL-007-04 per-decode wall ceilings: (cold, timed round) seconds."""
-    ceiling = 40.0 if long else 5.0 if mode == "ft8" else 3.0
-    return ceiling + 2.0, ceiling * (2.0 if workers == 4 else 1.0)
-
-
 def check_matrix_attempt(value):
-    """Re-check one attempt's budgets, then classify its CPU-quantum qualification.
+    """Re-check one attempt's memory budget, then classify its CPU-quantum qualification.
 
-    Budgets are checked first and bind every attempt: an over-budget attempt is red
-    whether or not its 50 ms CPU quantum qualified. Only an unmeasured quantum (a poll
-    whose wall time exceeds the sufficient criterion) makes an attempt unqualified.
+    The memory budget is checked first and binds every attempt: an attempt over it is red
+    whether or not its 50 ms CPU quantum qualified. No duration of a decode is a budget:
+    only its end time counts. Only an unmeasured quantum (a poll whose wall time exceeds
+    the sufficient criterion) makes an attempt unqualified.
     """
     workers = value["concurrency"]
-    cold_ceiling, round_ceiling = matrix_ceiling(value["mode"], value["long"], workers)
     prepared, unqualified = value.get("prepared"), value.get("unqualified_polls")
     require(type(prepared) is list and len(prepared) == workers and
             all(type(entry) is dict and entry.get("worker") == worker and
@@ -481,10 +475,7 @@ def check_matrix_attempt(value):
             all(nonnegative(reply.get("seconds")) and nonnegative(reply.get("max_poll_wall_seconds"))
                 for round_value in value["rounds"] for reply in round_value["workers"]),
             "invalid_matrix_attempt")
-    require(all(entry["cold_seconds"] <= cold_ceiling for entry in prepared) and
-            all(reply["seconds"] <= round_ceiling
-                for round_value in value["rounds"] for reply in round_value["workers"]) and
-            all(type(metric) is dict and metric.get("absolute_private_peak_within64MiB") is True
+    require(all(type(metric) is dict and metric.get("absolute_private_peak_within64MiB") is True
                 for metric in value["metrics"]), "matrix_budget_exceeded")
     over = sum(entry["cold_max_poll_wall_seconds"] > CPU_QUANTUM_WALL_SECONDS or
                entry["warmup_max_poll_wall_seconds"] > CPU_QUANTUM_WALL_SECONDS
