@@ -32,8 +32,6 @@
   {"path": "server/tests/transmit_ft4_vectors.rs", "text": "2026-10-31", "kind": "D3"},
   {"path": "server/tests/transmit_vectors.rs", "text": "2026-10-31", "kind": "D3"},
   {"path": "tests/mcp/mcp.test.cjs", "text": "legacy", "kind": "M"},
-  {"path": "tests/profile/recording-fixtures.test.cjs", "text": "'issue-7'", "kind": "S"},
-  {"path": "tests/recording.test.cjs", "text": "'issue-7'", "kind": "S"},
   {"path": "tests/ui-operating.test.cjs", "text": "'#1','CQ DL1XYZ JO62'", "kind": "S"},
   {"path": "tests/ui-operating.test.cjs", "text": "'#2','CQ K1ABC FN42'", "kind": "S"},
   {"path": "tests/ui-operating.test.cjs", "text": "Most Wanted #3", "kind": "S"},
@@ -50,5 +48,6 @@
   {"path": "tools/deploy/tests/test_deploy_command.py", "text": "(#5, #6)", "kind": "S"},
   {"path": "tools/test/powershell/test_candidate_bench.py", "text": "worktrees/issue-7", "kind": "S"},
   {"path": "tools/test/powershell/test_candidate_bench.py", "text": "the workspace of #7", "kind": "S"},
-  {"path": "tools/test/powershell/test_qso_test.py", "text": "issue-192", "kind": "S"}
+  {"path": "tools/test/powershell/test_qso_test.py", "text": "issue-192", "kind": "S"},
+  {"path": "tests/profiles.test.cjs", "text": "SensorsIot/wsjtx-rust#365", "kind": "I"}
 ]

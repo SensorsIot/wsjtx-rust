@@ -1,8 +1,8 @@
 - suite: live-station-browser
-  run: "cargo test --release --locked --bin wstx-rust receive_http_tests::live_native_ -- --nocapture --skip receive_http_tests::live_native_busy_period_rows_promptly"
+  run: "cargo test --release --locked --bin wstx-rust receive_http_tests::live_native_ -- --nocapture"
   filter: >-
     python harness/project/tools/filter_run.py live-station-browser {filter}
-    @libtest cargo test --release --locked --bin wstx-rust receive_http_tests::live_native_ -- --nocapture --skip receive_http_tests::live_native_busy_period_rows_promptly
+    @libtest cargo test --release --locked --bin wstx-rust receive_http_tests::live_native_ -- --nocapture
   paths:
   - server/src/main.rs
   - server/src/web/listener.rs
@@ -23,7 +23,6 @@
   - server/src/lib.rs
   - client/
   - tests/receive-integration.test.cjs
-  - tests/frontend/receive-latency.test.cjs
   - tests/frontend/receive-page.test.cjs
   - tools/test/node/page-watch.cjs
   - tools/test/node/live-page-check.cjs
@@ -58,7 +57,6 @@
   - server/src/lib.rs
   - client/
   - tests/receive-integration.test.cjs
-  - tests/frontend/receive-latency.test.cjs
   - tests/frontend/receive-page.test.cjs
   - tools/test/node/page-watch.cjs
   - tools/test/node/live-page-check.cjs

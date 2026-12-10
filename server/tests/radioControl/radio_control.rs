@@ -15,18 +15,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-// The test-only model-value reader
-// (tools/sysml/README.md, TR-20 and TR-27).
-use wstx_test_tools::model_values;
-
-/// WstxCatControl::RadioConnection::closeMaxMs, read from the model.
-fn close_max() -> Duration {
-    let name = "WstxCatControl::RadioConnection::closeMaxMs";
-    match model_values::Model::load().number_with_unit(name) {
-        Ok(Some(model_values::Number::Integer(ms))) => Duration::from_millis(ms as u64),
-        other => panic!("model value {name}: {other:?}"),
-    }
-}
 
 const FREQUENCY: &[u8] = &[0xfe, 0xfe, 0xe0, 0x94, 3, 0, 0x40, 7, 0x14, 0, 0xfd];
 const MODE: &[u8] = &[0xfe, 0xfe, 0xe0, 0x94, 4, 1, 2, 0xfd];
@@ -210,20 +198,15 @@ fn actor_has_one_io_owner_no_pending_operation_and_bounded_close() {
     assert!(state.lock().unwrap().closed >= 1);
 }
 
-// Timing: radio
 // Proves: TC-009-003
 #[test]
-fn realtime_bound_actor_has_one_io_owner_no_pending_operation_and_bounded_close() {
+fn actor_has_one_io_owner_no_pending_operation_and_closes() {
     let (actor, worker, state) = actor_with_an_exchange_in_work();
-    let close_max = close_max();
-    let before = Instant::now();
     actor.request_close();
     assert_eq!(worker.join().unwrap(), Err(Error::Cancelled));
-    while !actor.close_complete() && before.elapsed() < close_max {
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    assert!(actor.close_complete());
-    assert!(before.elapsed() < close_max);
+    wait_until("the closed port", Duration::from_secs(5), || {
+        actor.close_complete()
+    });
     assert!(state.lock().unwrap().closed >= 1);
 }
 

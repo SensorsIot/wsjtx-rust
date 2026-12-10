@@ -344,7 +344,7 @@ package WstxStationLink {
     }
 
     attribute def WebLimits :> Limits {
-        doc /* The largest body web takes, in bytes. */
+        doc /* The largest body web takes, and the largest station config it answers, in bytes. */
         attribute controlBytes : Integer = 1024 {
             doc /* Every command, read and reservation not named below, and a socket
                  message. */ }
@@ -353,6 +353,9 @@ package WstxStationLink {
                  is a whole OperatingStrategy (WstxRankingControl::EvaluateRequest::draft). */ }
         attribute uploadChunkBytes : Integer = 16384 { doc /* A part of an upload. */ }
         attribute uploadBytesMax : Integer = 67108864 { doc /* The file of an upload. */ }
+        attribute stationConfigAnswerBytes : Integer = 8192 {
+            doc /* The answer of a station config read or save, written as compact JSON with
+                 the station's origin as its endpoint. */ }
     }
 
     item def StationTick :> Status {

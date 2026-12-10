@@ -5712,7 +5712,7 @@ StatusRule:
 WebLimits:
   kind: attribute def
   package: WstxStationLink
-  is: The largest body web takes, in bytes.
+  is: The largest body web takes, and the largest station config it answers, in bytes.
   specializes:
   - Limits
   at: docs/sysml/web/StationLink.sysml:346
@@ -5722,7 +5722,7 @@ StationTick:
   is: 'The tick of a socket: StationTime and the station''s live values as web last had them.'
   specializes:
   - Status
-  at: docs/sysml/web/StationLink.sysml:358
+  at: docs/sysml/web/StationLink.sysml:361
 SocketOpened:
   kind: item def
   package: WstxStationLink
@@ -5731,14 +5731,14 @@ SocketOpened:
   - Answer
   has:
   - LinkRequest
-  at: docs/sysml/web/StationLink.sysml:372
+  at: docs/sysml/web/StationLink.sysml:375
 StationGet:
   kind: item def
   package: WstxStationLink
   is: station.get.
   specializes:
   - Read
-  at: docs/sysml/web/StationLink.sysml:377
+  at: docs/sysml/web/StationLink.sysml:380
 StationGetAnswer:
   kind: item def
   package: WstxStationLink
@@ -5747,7 +5747,7 @@ StationGetAnswer:
   - Answer
   has:
   - StationGet
-  at: docs/sysml/web/StationLink.sysml:381
+  at: docs/sysml/web/StationLink.sysml:384
 SubscribeSpectrum:
   kind: item def
   package: WstxStationLink
@@ -5756,13 +5756,13 @@ SubscribeSpectrum:
   - Command
   has:
   - SpectrumDetail
-  at: docs/sysml/web/StationLink.sysml:387
+  at: docs/sysml/web/StationLink.sysml:390
 SpectrumDetail:
   kind: enum def
   package: WstxStationLink
   is: 'What a socket is sent of the display. off: no rows. thin: the thin rows. detail: the detailed
     rows.'
-  at: docs/sysml/web/StationLink.sysml:419
+  at: docs/sysml/web/StationLink.sysml:422
 SocketProtocol:
   kind: attribute def
   package: WstxStationLink
@@ -5795,7 +5795,7 @@ SocketProtocol:
     as the event of the read, as it sends a view. Each subscribed socket gets station.tick {v, type,
     data} with StationTick once per tickDetailMs at detail and once per tickThinMs at thin and off,
     and at each change of StationTick::transmitting. The rows go as DisplayRows says.'
-  at: docs/sysml/web/StationLink.sysml:426
+  at: docs/sysml/web/StationLink.sysml:429
 DisplayRows:
   kind: attribute def
   package: WstxStationLink
@@ -5806,7 +5806,7 @@ DisplayRows:
     JSON key tx only when the row is of a transmitted period. A detailed row waits for a slow socket
     up to detailRecentRows rows; a socket that falls further behind loses the oldest. A new subscription
     begins at the newest row.'
-  at: docs/sysml/web/StationLink.sysml:483
+  at: docs/sysml/web/StationLink.sysml:486
 WebAdapter:
   kind: part def
   package: WstxWebPart
