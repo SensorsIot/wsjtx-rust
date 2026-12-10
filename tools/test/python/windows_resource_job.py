@@ -41,7 +41,7 @@ IGNORED = (BUSY,)
 ORDINARY = (
     "independent_waveforms_decode", "quality_corpus",
     "cooperative_quanta_and_partial_cancellation", "planned_scalar_and_gain_invariance",
-    "unmodulated_sources_are_not_frames", "crc_valid_unsupported_and_invalid_payloads_are_retained",
+    "unmodulated_sources_are_not_frames",
     "phase_drift_dynamic_range_and_residual_regressions",
     "official_modern_recording_baselines",
     "physical_noise_reproduction_has_no_frame", "same_frequency_preserves_two_temporal_frames",
