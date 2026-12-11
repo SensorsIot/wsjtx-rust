@@ -53,7 +53,10 @@ python -m unittest discover -s tools/sysml/tests -q
   the model text (TR-11, TR-18, TR-25, TR-26; in the marks form also TR-28 and TR-29).
   Every rule fault of a run is printed, one line
   each, sorted by rule, file or path and line, as `<message>: <key>:<line>`; then
-  `SysML check failed: <n> faults`, exit 2. A pass ends with `Model rules passed: <n>
+  `SysML check failed: <n> faults`, exit 2. No rule's fault stops the others: in `check` a
+  Pilot refusal is the fault `Semantic validation failed` after the Pilot's lines, and the
+  oracle's first difference the fault `Architecture integrity: <difference>`; after a Pilot
+  refusal the oracle is not compared. A pass ends with `Model rules passed: <n>
   model files.`
 - `tests <rev>`, `check <rev>`, `traces <rev>`: the code proof at the commit `<rev>` names
   (TR-23): its test inventory, its model check and its trace listing; they read that
@@ -634,3 +637,4 @@ run them are those of `harness/project/suites/`.
 | TV-287 | TR-28, TR-29 | `test_marks_form.py` OntologyTests.test_tv287_check_adds_carriers_and_ontology_in_the_marks_form_only | `check`'s rules of the model text hold the carrier and ontology faults in the marks form and none in the notes form. |
 | TV-288 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv288_root_definition_oracle_and_comparison | the marks-form inventory starts at the one concrete part definition no part usage types; `oracle` writes it and the comparison passes; an abstract part definition and an unused connection definition are no root. |
 | TV-289 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv289_fixed_rules_on_the_root_definition | the fixed rules of the marks form refuse no root part definition, two, and a view that adds a part. |
+| TV-290 | TR-02, TR-09, TR-14, TR-28 | `test_marks_form.py` OnePassTests.test_tv290_every_fault_of_a_run_in_one_pass | a tag naming an undeclared case stops neither `traces` nor `check`: each prints it beside the run's other faults (a code link; the oracle's difference or, after a Pilot refusal, `Semantic validation failed`; the faults of the model text) and exits 2 with the count of all. |

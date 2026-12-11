@@ -595,5 +595,53 @@ class OntologyTests(Fixture):
         self.assertEqual([fault for fault in faults if fault[0] in ("TR-28", "TR-29")], [])
 
 
+PILOT_PASS = "OMG Pilot 0.62.0 syntax/name/semantic validation passed; behavior not executed.\n"
+
+
+class OnePassTests(Fixture):
+    def run_check(self, root: Path, pilot: tool.subprocess.CompletedProcess, *argv) -> tuple[int, str, str]:
+        """`argv` on the tree `root` with the Pilot answering `pilot`, no oracle file and no git
+        history: (exit code, stdout, stderr)."""
+        output, errors = io.StringIO(), io.StringIO()
+        with mock.patch.object(tool, "ROOT", root), mock.patch.object(tool, "MODELS", root / "docs/sysml"), \
+                mock.patch.object(tool, "FSD", root / "docs/FSD.md"), \
+                mock.patch.object(tool, "ORACLE", root / "tools/sysml/architecture-oracle.json"), \
+                mock.patch.object(tool, "validate", return_value=pilot), \
+                mock.patch.object(tool, "history_faults", return_value=([], 0, 0)), \
+                mock.patch.object(tool, "identity_history", return_value=(set(), set())), \
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+            status = tool.main(list(argv))
+        return status, output.getvalue(), errors.getvalue()
+
+    def test_tv290_every_fault_of_a_run_in_one_pass(self):
+        """TV-290 (TR-02, TR-09, TR-14, TR-28): a tag naming an undeclared case stops neither
+        `traces` nor `check`: `traces` prints it beside a code-link fault, `check` beside the
+        oracle's difference and the faults of the model text (carrier, dead definitions), or
+        beside `Semantic validation failed` after the Pilot's lines when the Pilot refuses;
+        each exits 2 with the count of all."""
+        model = edited(SHACK_KEY, "connection reports : ReportLink connect", "connection reports connect")
+        model = edited(CLOCK_KEY, '        @ImplementedIn { module = "server/src/clock/clock.rs"; }\n', "", model)
+        code = {**MARKS_CODE, "server/tests/other.rs": "// Proves: TC-001-009\n#[test]\nfn none() {}\n"}
+        root = marks_tree(self, model, code)
+        tag = "Proves tag names an undeclared case: TC-001-009: server/tests/other.rs:1"
+        link = f"CL-001-01 is delivered and has no code link: {CLAUSES_KEY}:5"
+        carrier = f"connection of the root typed by no connection definition: reports: {SHACK_KEY}:9"
+        dead = [f"definition named nowhere: Hold: {CLOCK_KEY}:13", f"definition named nowhere: ShackEnvironment: {SHACK_KEY}:4",
+                f"definition named nowhere: ReportLink: {SHACK_KEY}:23"]
+        oracle = f"Architecture integrity: Architecture oracle unavailable: {root / 'tools/sysml/architecture-oracle.json'}"
+        passed = tool.subprocess.CompletedProcess([], 0, PILOT_PASS, "")
+        refused = tool.subprocess.CompletedProcess([], 1, "x.sysml:1: ERROR Couldn't resolve reference\n", "")
+        code, output, errors = self.run_check(root, passed, "traces")
+        self.assertEqual((code, errors.splitlines()[-1]), (2, "SysML check failed: 2 faults"), errors)
+        self.assertEqual(output.splitlines(), [link, tag])
+        code, output, errors = self.run_check(root, passed, "check")
+        self.assertEqual((code, errors.splitlines()[-1]), (2, "SysML check failed: 7 faults"), output)
+        self.assertEqual(output.splitlines(), [PILOT_PASS.strip(), oracle, link, tag, *dead, carrier])
+        code, output, errors = self.run_check(root, refused, "check")
+        self.assertEqual((code, errors.splitlines()[-1]), (2, "SysML check failed: 7 faults"), output)
+        self.assertEqual(output.splitlines(), ["x.sysml:1: ERROR Couldn't resolve reference",
+                                               "Semantic validation failed", link, tag, *dead, carrier])
+
+
 if __name__ == "__main__":
     unittest.main()

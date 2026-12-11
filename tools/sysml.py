@@ -592,9 +592,9 @@ def source_files(root: Path):
                 yield path.relative_to(root).as_posix(), path
 
 
-def tag_faults(entries: dict[str, dict], root: Path) -> list[str]:
+def tag_fault_records(entries: dict[str, dict], root: Path) -> list[tuple]:
     """TR-14: every `Proves:` line below the source roots is a tag of the one form, stands on
-    a test, and names only declared cases. One line per fault, sorted."""
+    a test, and names only declared cases. One fault each, as `fault_lines` takes it."""
     faults = []
     for key, path in source_files(root):
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -603,12 +603,17 @@ def tag_faults(entries: dict[str, dict], root: Path) -> list[str]:
                 continue
             following = (code for code in lines[index + 1:] if not SKIPPED_LINE.match(code))
             if not TAG_FORM.fullmatch(line) or not ATTACHED_TEST.match(next(following, "")):
-                faults.append(f"Invalid Proves tag: {key}:{index + 1}")
+                faults.append(("TR-14", key, index + 1, "Invalid Proves tag"))
                 continue
             for case in re.findall(r"TC-\d{3}-\d{3}", line):
                 if entries.get(case, {}).get("kind") != "verification":
-                    faults.append(f"Proves tag names an undeclared case: {case}: {key}:{index + 1}")
-    return sorted(faults)
+                    faults.append(("TR-14", key, index + 1, f"Proves tag names an undeclared case: {case}"))
+    return faults
+
+
+def tag_faults(entries: dict[str, dict], root: Path) -> list[str]:
+    """TR-14 (`tag_fault_records`): one line per fault, sorted."""
+    return sorted(f"{what}: {key}:{line}" for _rule, key, line, what in tag_fault_records(entries, root))
 
 
 def status_lines(entries: dict[str, dict], form: Form = NOTES_FORM) -> list[str]:
@@ -2172,9 +2177,10 @@ class Model:
 
 def fault_lines(faults) -> list[str]:
     """The fault lines, sorted by rule, file or deployment path, and line, each once; a fault of
-    the deployment has no line."""
+    the deployment has no line, a fault of the whole model (key "") neither key nor line."""
     ordered = sorted(set(faults), key=lambda fault: (fault[0], fault[1], fault[2] if fault[2] is not None else -1, fault[3]))
-    return [f"{what}: {key}" + (f":{line}" if line is not None else "") for rule, key, line, what in ordered]
+    return [what if not key else f"{what}: {key}" + (f":{line}" if line is not None else "")
+            for rule, key, line, what in ordered]
 
 
 def control_packages(model: Model) -> set[str]:
@@ -3601,18 +3607,19 @@ def revision_tree(revision: str | None):
                    root / "tools/sysml/architecture-oracle.json", commit)
 
 
-def checked_entries(tree: Tree | None = None) -> dict:
-    """The authority, the catalog, the tags, and the tests that prove each case, as `traces`
-    and `check` begin; on the working tree without `tree`."""
+def checked_entries(tree: Tree | None = None) -> tuple[dict, list[tuple]]:
+    """(entries, tag faults): the authority, the catalog, the tags (TR-14), and the tests that
+    prove each case, as `traces` and `check` begin; on the working tree without `tree`. The
+    tag faults join the run's other faults."""
     tree = tree or Tree(ROOT, MODELS, FSD, ORACLE, None)
     authority(tree.models, tree.fsd)
     entries = canonical_catalog(tree.models, tree.root, model_form(tree.models))
-    refuse(tag_faults(entries, tree.root))
+    faults = tag_fault_records(entries, tree.root)
     tests = case_tests(tree.root)
     for identity, entry in entries.items():
         if entry["kind"] == "verification":
             entry["tests"] = tests.get(identity, [])
-    return entries
+    return entries, faults
 
 
 # ---- The code proof listings (TR-23) ----
@@ -4488,24 +4495,34 @@ def model_faults(model: Model, entries: dict, directory: Path) -> list[tuple]:
 
 
 def model_check(tree: Tree, cache: Path) -> int:
-    """`check` on `tree`: the traces, the Pilot validation, the oracle and every rule."""
-    entries = checked_entries(tree)
+    """`check` on `tree`: the traces, the Pilot validation, the oracle and every rule, all in
+    one pass. A Pilot refusal (TR-02) and the oracle's first difference (TR-09) are each one
+    fault of the whole model beside the rule faults; the oracle is not compared after a
+    Pilot refusal."""
+    entries, faults = checked_entries(tree)
     model = Model(tree.models)
-    _links, faults = trace_faults(entries, model, tree.root)
+    faults += trace_faults(entries, model, tree.root)[1]
     faults += history_faults(tree.root, tree.commit)[0]
     used, present = identity_history(ROOT, tree.commit or "HEAD")
     _keys, paths = model_keys(tree.models)
     result = validate(paths, cache, inventory=True, definition_root=model.form.marks)
-    print(f"Canonical SysML catalog/trace checks passed: {len(entries)} identities; behavioral correspondence remains independently reviewed.")
+    if not faults:
+        print(f"Canonical SysML catalog/trace checks passed: {len(entries)} identities; behavioral correspondence remains independently reviewed.")
     for line in result.stdout.splitlines():
         if not line.startswith(("Reading ", "AST\t")):
             print(line)
     if result.stderr:
         print(result.stderr, file=sys.stderr, end="")
     if result.returncode:
-        return result.returncode
-    counts = architecture_integrity(result.stdout, tree.oracle, model.form)
-    print("Architecture integrity passed: " + ", ".join(f"{count} {kind}" for kind, count in counts.items()) + "; runtime behavior not proved.")
+        faults.append(("TR-02", "", None, "Semantic validation failed"))
+    else:
+        try:
+            counts = architecture_integrity(result.stdout, tree.oracle, model.form)
+        except ValueError as error:
+            faults.append(("TR-09", "", None, str(error)))
+        else:
+            print("Architecture integrity passed: " + ", ".join(f"{count} {kind}" for kind, count in counts.items())
+                  + "; runtime behavior not proved.")
     faults += model_faults(model, entries, tree.models) + reuse_faults(entries, used, present)
     refuse(fault_lines(faults))
     print(f"Model rules passed: {len(model.files)} model files.")
@@ -4579,11 +4596,11 @@ def main(argv=None):
             return 0
         if args.command == "traces":
             with revision_tree(args.revision) as tree:
-                entries = checked_entries(tree)
+                entries, tags = checked_entries(tree)
                 origins = {}
                 _links, faults = trace_faults(entries, Model(tree.models), tree.root, origins)
                 history, read, used = history_faults(tree.root, tree.commit)
-                refuse(fault_lines(faults + history))
+                refuse(fault_lines(tags + faults + history))
                 if tree.commit:
                     lines = trace_lines(entries, origins, tree.root)
             if tree.commit:
