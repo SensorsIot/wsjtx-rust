@@ -40,7 +40,7 @@ WITH_FORM = {
 WITHOUT_FORM = {
     "live-receive-integration", "radio-selection-thin",
     "sysml-equivalence", "source-model-traces", "decoder-quality", "radio-bounds",
-    "rust-clippy-release", "product-ontology", "product-knows-no-test",
+    "rust-clippy-release", "product-knows-no-test",
     "installed-station",
 }
 REASON = "# No filter form:"
