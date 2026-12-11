@@ -140,7 +140,8 @@ class RevisionCheckTests(unittest.TestCase):
         cls.rename(cls.kept, cls.renamed)
         cls.again = cls.commit("rename again")
         again = tool.canonical_catalog(root / "docs/sysml", root)[cls.renamed]
-        cls.reuse = f"Identity declared again: {cls.renamed}: {again['file']}:{again['line']}"
+        removed = cls.git("log", "-1", "--format=%h", cls.clean)
+        cls.reuse = f"Identity declared again: {cls.renamed}, removed on main by {removed}: {again['file']}:{again['line']}"
         cls.git("checkout", "-q", "-b", "fault", "main")
         cls.writing = cls.writing_fault()
         cls.faulty = cls.commit("comment")

@@ -76,6 +76,7 @@ class IdentityHistoryTest(unittest.TestCase):
         self.repository = Repository(self.root)
         self.repository.commit(clock_file(("CL-001-01", KEPT), ("CL-001-02", DROPPED)), "two clauses")
         self.repository.commit(clock_file(("CL-001-01", KEPT)), "one clause")
+        self.removed =self.repository.git("log", "-1", "--format=%h")
         self.repository.git("checkout", "-q", "-b", "work")
 
     def tearDown(self):
@@ -93,12 +94,14 @@ class IdentityHistoryTest(unittest.TestCase):
 
     def test_used_identity_declared_again_is_refused(self):
         """TV-083 (TR-15): an identity of an earlier commit that the merge base does not declare is
-        refused when declared again, with other text and with its old text."""
+        refused when declared again, with other text and with its old text; the fault names the
+        commit of the main branch that removed it."""
         for name, sentence in {"other text": "The clock MUST warn the operator.", "old text": DROPPED}.items():
             with self.subTest(name):
                 clock = clock_file(("CL-001-01", KEPT_CHANGED), ("CL-001-03", NEW), ("CL-001-02", sentence))
                 self.assertEqual(self.faults(clock),
-                                 ["Identity declared again: CL-001-02: clock/StationClock.sysml:10"])
+                                 [f"Identity declared again: CL-001-02, removed on main by {self.removed}: "
+                                  "clock/StationClock.sysml:10"])
 
 
 class NoMainBranchTest(unittest.TestCase):

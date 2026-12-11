@@ -120,6 +120,16 @@ class MarksRootTests(unittest.TestCase):
                     tool.fixed_rules(tool.inventory_records(self.inventory(state).stdout), form=tool.MARKS_FORM)
                 self.assertEqual(str(refused.exception), message)
 
+    def test_tv292_one_root_that_is_not_the_oracles(self):
+        """TV-292 (TR-09): in the marks form, one root part definition that is not the oracle's root
+        is refused with both names, not as a count."""
+        records = tool.inventory_records(self.inventory("base").stdout)
+        with self.assertRaises(ValueError) as refused:
+            tool.fixed_rules(records, "WstxContext::context", tool.MARKS_FORM)
+        self.assertEqual(str(refused.exception), "Architecture integrity: root part definition "
+                         "WstxShack::ShackEnvironment is not the oracle's root WstxContext::context")
+        tool.fixed_rules(records, "WstxShack::ShackEnvironment", tool.MARKS_FORM)
+
 
 if __name__ == "__main__":
     unittest.main()

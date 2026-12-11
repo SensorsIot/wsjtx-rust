@@ -2400,9 +2400,12 @@ def fixed_rules(records: dict, root=None, form: Form = NOTES_FORM) -> None:
     """TR-09's fixed rules, whatever the oracle file lists: one root (and, given `root`, the
     oracle's) and no view that adds a part or a connection. The root is the one package-level
     part usage, in the marks form the one concrete part definition no part usage types; a
-    refusal in the marks form names the root definitions found."""
+    refusal in the marks form names the root definitions found, and the oracle's root where
+    the one root found is another."""
     roots = records.get("ROOTPART", [])
     if len(roots) != 1 or root is not None and roots != [[root]]:
+        if form.marks and len(roots) == 1 and roots[0]:
+            raise ValueError(f"Architecture integrity: root part definition {roots[0][0]} is not the oracle's root {root}")
         if form.marks:
             found = [row[0] for row in roots if row]
             raise ValueError("Architecture integrity: expected one root part definition, found "
@@ -2430,30 +2433,41 @@ def repository_git(root: Path, *args: str) -> str:
     return result.stdout
 
 
-def identity_history(root: Path, head: str = "HEAD") -> tuple[set[str], set[str]]:
+def identity_history(root: Path, head: str = "HEAD") -> tuple[dict[str, str], set[str]]:
     """(used, present): the identities whose declarations were added to model files in the
-    history of `git merge-base <head> main`, and those declared in that commit's model.
-    Refused as `Identity history unavailable: <reason>` without a repository, a `main` or
-    a working git."""
+    history of `git merge-base <head> main`, each with the abbreviated commit of that history
+    that last removed a declaration of it (empty where none did), and those declared in that
+    commit's model. Refused as `Identity history unavailable: <reason>` without a repository,
+    a `main` or a working git."""
     try:
         base = repository_git(root, "merge-base", head, MAIN_BRANCH).strip()
-        log = repository_git(root, "log", "-p", "--format=", "-U0", base, "--", "docs/sysml")
+        log = repository_git(root, "log", "-p", "--format=commit %h", "-U0", base, "--", "docs/sysml")
         listing = repository_git(root, "ls-tree", "-r", "--name-only", base, "--", "docs/sysml")
         declared = []
         for path in (line for line in listing.splitlines() if line.endswith(".sysml")):
             declared.append(repository_git(root, "show", f"{base}:{path}"))
     except Unreadable as error:
         raise Unreadable(f"Identity history unavailable: {error}") from None
-    used = {match[1] or match[2] for line in log.splitlines() if line.startswith("+") and not line.startswith("+++")
-            for match in IDENTITY_DECLARATION.finditer(line)}
+    added, removed, commit = set(), {}, ""
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            commit = line[len("commit "):].strip()
+        elif line.startswith("+") and not line.startswith("+++"):
+            added.update(match[1] or match[2] for match in IDENTITY_DECLARATION.finditer(line))
+        elif line.startswith("-") and not line.startswith("---"):
+            for match in IDENTITY_DECLARATION.finditer(line):
+                removed.setdefault(match[1] or match[2], commit)
+    used = {identity: removed.get(identity, "") for identity in added}
     present = {match[1] or match[2] for text in declared for match in IDENTITY_DECLARATION.finditer(blanked(text))}
     return used, present
 
 
-def reuse_faults(entries: dict, used: set[str], present: set[str]) -> list[tuple]:
+def reuse_faults(entries: dict, used: dict[str, str], present: set[str]) -> list[tuple]:
     """TR-15: an identity the main branch's history declared and its merge base does not is
-    declared again, whatever its text."""
-    return [("TR-15", entry["file"], entry["line"], "Identity declared again: " + identity)
+    declared again, whatever its text; the fault names the commit of that history that
+    removed it."""
+    return [("TR-15", entry["file"], entry["line"], f"Identity declared again: {identity}, removed on "
+             + MAIN_BRANCH + (f" by {used[identity]}" if used[identity] else ""))
             for identity, entry in entries.items() if identity in used and identity not in present]
 
 

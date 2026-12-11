@@ -104,7 +104,9 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   package-level part usage, in the marks form the one concrete part definition (no
   connection definition) that no part usage types. Its fixed rules (one root, the oracle's;
   no view-made part) hold whatever the file lists (`expected one physical deployment`, in
-  the marks form `expected one root part definition, found <n>[: <definitions>]`); a missing
+  the marks form `expected one root part definition, found <n>[: <definitions>]`, and for
+  one root that is not the oracle's `root part definition <found> is not the oracle's root
+  <root>`); a missing
   or malformed file is
   refused. Only `oracle` writes
   the file, after the Pilot validation and the fixed rules; it prints one line per change.
@@ -152,8 +154,9 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   `.rs`, `.js` and `.cjs` files below the source roots.
 - **TR-15 Identity history.** The main branch is `main`, its history that of
   `git merge-base HEAD main`. An identity whose declaration that history added and which
-  the merge base does not declare is not declared again: `Identity declared again: <ID>:
-  <key>:<line>`, whatever its text. Without a repository, `main` or git: `Identity history
+  the merge base does not declare is not declared again: `Identity declared again: <ID>,
+  removed on main by <commit>: <key>:<line>`, whatever its text, `<commit>` the abbreviated
+  commit of that history that last removed a declaration of it. Without a repository, `main` or git: `Identity history
   unavailable: <reason>`, exit 2.
 - **TR-16 Model and code.** Compared are each attribute value below a definition, each
   enumeration literal outside `shared/`, the feature names of the wire files
@@ -499,7 +502,7 @@ run them are those of `harness/project/suites/`.
 | TV-080 | TR-12 | `test_fr_status.py` StatusTests.test_status_lines_name_each_fr_with_its_counts | status prints each FR's BuildStatus with the states of what it requires, an assumed requirement not counted, then the counts of the FRs. |
 | TV-081 | TR-12 | `test_fr_status.py` StatusTests.test_fr_without_its_status_is_refused | an FR that states no BuildStatus is refused. |
 | TV-082 | TR-15 | `test_identity_history.py` IdentityHistoryTest.test_kept_and_new_identities_are_accepted | a kept identity with changed text and a new identity are accepted. |
-| TV-083 | TR-15 | `test_identity_history.py` IdentityHistoryTest.test_used_identity_declared_again_is_refused | an identity of an earlier commit that the merge base does not declare is refused when declared again, with other text and with its old text. |
+| TV-083 | TR-15 | `test_identity_history.py` IdentityHistoryTest.test_used_identity_declared_again_is_refused | an identity of an earlier commit that the merge base does not declare is refused when declared again, with other text and with its old text; the fault names the commit of the main branch that removed it. |
 | TV-084 | TR-15 | `test_identity_history.py` NoMainBranchTest.test_history_without_main_is_unavailable | a repository without a `main` branch gives no identity history. |
 | TV-089 | TR-20 | `test_markers.py` MarkerListingTests.test_markers_lists_every_marker_by_key_and_line_with_counts_by_kind | every marker of a WstxModelNotes kind is listed by key and line, then the counts by kind; a binding, a doc and a string are not markers. |
 | TV-090 | TR-20 | `test_markers.py` MarkerListingTests.test_markers_lists_a_joined_value_as_one_text | a marker value of literals joined by `+` is listed as one text. |
@@ -641,3 +644,4 @@ run them are those of `harness/project/suites/`.
 | TV-289 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv289_fixed_rules_on_the_root_definition | the fixed rules of the marks form refuse no root part definition and two, each naming the count and the definitions found, and a view that adds a part. |
 | TV-290 | TR-02, TR-09, TR-14, TR-28 | `test_marks_form.py` OnePassTests.test_tv290_every_fault_of_a_run_in_one_pass | a tag naming an undeclared case stops neither `traces` nor `check`: each prints it beside the run's other faults (a code link; the oracle's difference or, after a Pilot refusal, `Semantic validation failed`; the faults of the model text) and exits 2 with the count of all. |
 | TV-291 | TR-10 | `test_marks_form.py` CatalogTests.test_tv291_each_entry_at_its_declaration_line_after_a_comment_of_several_lines | a comment of several lines above the declarations leaves each entry at the line of its declaration. |
+| TV-292 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv292_one_root_that_is_not_the_oracles | in the marks form, one root part definition that is not the oracle's root is refused with both names, not as a count. |
