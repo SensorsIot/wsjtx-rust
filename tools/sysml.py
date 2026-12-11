@@ -1,12 +1,14 @@
 """The model tool of the product contract `docs/sysml`: the functional authority, the catalog
-of identities, the real OMG Pilot validation and the model rules TR-01 to TR-25 that
-`tools/sysml/README.md` states.
+of identities, the real OMG Pilot validation and the model rules TR-01 to TR-29 that
+`tools/sysml/README.md` states. A model is read in the form of the marks package it declares:
+`WstxMarks`, or the notes form of `WstxModelNotes`, `WstxModelBindings` and `WstxCaseLevel`.
 
 traces checks the authority, the catalog, the Proves tags, the code links and the model
 values against the code. check adds the Pilot validation, the architecture oracle, the
-identity history, the history in comments, the requirements and cases, the writing rules
-and the links between requirements. status prints each FR's declared build status with the
-states of the requirements it requires; markers lists the WstxModelNotes markers;
+identity history, the history in comments, the requirements and cases, the writing rules,
+the links between requirements and, in the marks form, the carriers and the ontology. status
+prints each FR's declared build status with the states of the requirements it requires;
+markers lists the markers of the form's marks package;
 equivalence compares two revisions by meaning and identities lists their identity diff;
 oracle writes the architecture oracle file; paths rewrites the code paths of a rename list
 in the model; test-hooks lists the product files that hold a test item, test switch or
@@ -52,11 +54,55 @@ TOOLCHAIN = Path(__file__).with_name("sysml") / "toolchain.json"
 ORACLE = Path(__file__).with_name("sysml") / "architecture-oracle.json"
 ID = re.compile(r"\b(?:FR-\d{3}|CL-\d{3}-\d{2}|TC-\d{3}-\d{3})\b")
 SOURCE_BINDING_ROOTS = ("client", "server", "tests")
-# The model file of the FRs, which the Pilot reads first.
+# The model file of the FRs in the notes form.
 REQUIREMENTS_FILE = "needs/Requirements.sysml"
-# The package whose `metadata def` names are the marker kinds that `markers` lists.
-MARKER_PACKAGE = "WstxModelNotes"
 IDENTITY = r"(?:FR-\d{3}|CL-\d{3}-\d{2}|TC-\d{3}-\d{3})"
+
+
+class Form:
+    """The form of a model, read from the marks packages it declares: its BuildStatus
+    enumeration and words, and the package of the kinds `markers` lists."""
+
+    def __init__(self, name: str, packages: tuple, enum: str, planned: str, built: str, markers: str,
+                 not_markers: tuple = ()):
+        self.name, self.packages, self.enum, self.planned, self.built = name, packages, enum, planned, built
+        self.states = (planned, "partial", built)
+        self.markers, self.not_markers = markers, not_markers
+
+    @property
+    def marks(self) -> bool:
+        """The form of the marks package `WstxMarks`."""
+        return self is MARKS_FORM
+
+
+NOTES_FORM = Form("notes", ("WstxModelNotes", "WstxModelBindings", "WstxCaseLevel"), "ImplementationStatus",
+                  "target", "implemented", "WstxModelNotes")
+MARKS_FORM = Form("marks", ("WstxMarks",), "BuildState", "planned", "built", "WstxMarks",
+                  ("BuildStatus", "ImplementedIn", "CaseLevel"))
+
+
+def form_of(codes, strict: bool = True) -> Form:
+    """P1: the form of the model whose blanked file texts are `codes`: the marks form when it
+    declares the package `WstxMarks`, the notes form when it declares `WstxModelNotes`,
+    `WstxModelBindings` or `WstxCaseLevel`. Both are refused; so is neither, unless not
+    `strict`, which reads a model of neither in the notes form."""
+    declared = set().union(*(top_packages(code) for code in codes)) if codes else set()
+    marks = declared & set(MARKS_FORM.packages)
+    notes = sorted(declared & set(NOTES_FORM.packages))
+    if marks and notes:
+        raise ValueError("Two model forms: the model declares WstxMarks and " + ", ".join(notes))
+    if marks:
+        return MARKS_FORM
+    if notes or not strict:
+        return NOTES_FORM
+    raise ValueError("No model form: the model declares no package WstxMarks, WstxModelNotes, WstxModelBindings "
+                     "or WstxCaseLevel")
+
+
+def model_form(directory: Path, strict: bool = True) -> Form:
+    """The form of the model below `directory` (`form_of`)."""
+    return form_of([blanked(path.read_text(encoding="utf-8")) for path in model_files(directory).values()]
+                   if directory.is_dir() else [], strict)
 # A declaration the catalog reads: `requirement <'<ID>'> '<title>' {` or `verification <'<ID>'>
 # '<title>' {`. A `def` or a typed declaration with an identity is another form and refused (TR-10).
 DECLARATION = re.compile(r"\b(requirement|verification)(\s+def)?\s+<\s*'(" + IDENTITY + r")'\s*>"
@@ -146,12 +192,12 @@ def string_literal(value: str):
     return "".join(re.findall(r'"([^"\r\n]*)"', value))
 
 
-def stated(body: str, code: str) -> tuple[list, list, set]:
+def stated(body: str, code: str, form: Form = NOTES_FORM) -> tuple[list, list, set]:
     """What one declaration body states in its metadata: (states, bindings, unread): each
-    `@BuildStatus { build = ImplementationStatus::<state>; }` and each `@ImplementedIn {
-    module = "..."; }`. An invalid state is "", a binding that is not one string value is None.
-    `unread` holds "state" or "binding" when the body states one in a form that is not read:
-    the `metadata` keyword form or another feature."""
+    `@BuildStatus { build = <enum>::<state>; }`, `<enum>` the form's (`ImplementationStatus`,
+    `BuildState`), and each `@ImplementedIn { module = "..."; }`. An invalid state is "", a
+    binding that is not one string value is None. `unread` holds "state" or "binding" when the
+    body states one in a form that is not read: the `metadata` keyword form or another feature."""
     states, bindings, unread = [], [], set()
     if re.search(r"\bmetadata\b[^;{}]*\bBuildStatus\b", code):
         unread.add("state")
@@ -160,7 +206,7 @@ def stated(body: str, code: str) -> tuple[list, list, set]:
     for _offset, pairs in annotations(body, code, "BuildStatus"):
         for feature, value in pairs:
             if feature == "build":
-                state = re.fullmatch(r"(?:\w+::)*ImplementationStatus::(\w+)", value)
+                state = re.fullmatch(r"(?:\w+::)*" + form.enum + r"::(\w+)", value)
                 states.append(state[1] if state else "")
             else:
                 unread.add("state")
@@ -327,30 +373,48 @@ LINK_HEAD = re.compile(r"\brequirement\s+<'([^']+)'>[^{;]*\{")
 LINK_LINE = re.compile(r"\b(require|assume)\s+(?:[\w:]+::)?'([^']+)'\s*(\{[^{}]*\}|;)")
 LINK_INPUT = re.compile(r"\b(?:subject|in\s+ref)\s+(\w+)\s*:")
 LINK_BOUND = re.compile(r"\bin\s*:>>\s*(\w+)\s*=")
+LINK_SUBJECT = re.compile(r"\bsubject\s+\w+\s*:\s*((?:\w+::)*\w+)")
 
 
-def requirement_links(directory: Path) -> dict[str, dict]:
+def requirement_links(directory: Path, model=None) -> dict[str, dict]:
     """Each requirement of the model below `directory` by identity: its file key, line,
     inputs (its subject and each `in ref`), whether it is a DesignGoal, and its links as
-    (line, `require` or `assume`, target, the inputs the line binds)."""
-    found = {}
+    (line, `require` or `assume`, target, the inputs the line binds). In the marks form also
+    its subject's type: the definition it resolves to in `model`, by default the model below
+    `directory`, as `<file key>::<name>`, else the name written."""
+    found, types, codes = {}, {}, []
     for key, path in model_files(directory).items():
         clean = blanked(path.read_text(encoding="utf-8"))
+        codes.append(clean)
         for head in LINK_HEAD.finditer(clean):
             body = clean[head.end():head.end() + len(declaration_body(clean, head.end() - 1))]
             own = LINK_LINE.sub(lambda line: " " * len(line[0]), body)
+            subject = LINK_SUBJECT.search(own)
             found[head[1]] = {
                 "file": key, "line": clean.count("\n", 0, head.start()) + 1,
                 "inputs": LINK_INPUT.findall(own), "goal": re.search(r"@\s*(?:\w+::)*DesignGoal\b", body) is not None,
+                "subject": (key, subject[1]) if subject else None,
                 "links": [(clean.count("\n", 0, head.end() + line.start()) + 1, line[1], line[2],
                            LINK_BOUND.findall(line[3])) for line in LINK_LINE.finditer(body)]}
+    marks = form_of(codes, strict=False).marks
+    for entry in found.values():
+        if entry["subject"] is None or not marks:
+            entry["subject"] = None
+            continue
+        if entry["subject"] not in types:
+            model = model or Model(directory)
+            definition = model.find_definition(*entry["subject"])
+            types[entry["subject"]] = (f"{definition.key}::{definition.name}" if definition
+                                       else entry["subject"][1].rsplit("::", 1)[-1])
+        entry["subject"] = types[entry["subject"]]
     return found
 
 
-def link_faults(requirements: dict[str, dict]) -> list[tuple]:
+def link_faults(requirements: dict[str, dict], form: Form = NOTES_FORM) -> list[tuple]:
     """TR-25: each `require` or `assume` names a declared requirement, binds its subject and
     each `in ref`, and neither names a DesignGoal nor stands in one; no `require` runs in a
-    circle."""
+    circle. In the marks form a link without `in :>>` stands where the required requirement
+    has no `in ref` and its subject's type is the requirer's."""
     faults, needs = [], {}
     for identity, entry in requirements.items():
         for line, word, target, bound in entry["links"]:
@@ -358,7 +422,10 @@ def link_faults(requirements: dict[str, dict]) -> list[tuple]:
             if target not in requirements:
                 faults.append((*at, f"{identity} {word} {target}: names no requirement"))
                 continue
-            if missing := [name for name in requirements[target]["inputs"] if name not in bound]:
+            required = requirements[target]
+            same = (form.marks and not bound and required["inputs"] == required["inputs"][:1]
+                    and entry.get("subject") is not None and required.get("subject") == entry.get("subject"))
+            if not same and (missing := [name for name in required["inputs"] if name not in bound]):
                 faults.append((*at, f"{identity} {word} {target}: unbound {', '.join(missing)}"))
             if requirements[target]["goal"] or entry["goal"]:
                 faults.append((*at, f"{identity} {word} {target}: a DesignGoal"))
@@ -431,15 +498,17 @@ def source_proves(text: str) -> set[str]:
     return set(references(text))
 
 
-def canonical_catalog(directory: Path, root: Path) -> dict[str, dict]:
+def canonical_catalog(directory: Path, root: Path, form: Form | None = None) -> dict[str, dict]:
     """The catalog (TR-10, TR-12, TR-19): every FR, clause and case of the model with its
     state, bindings and links, each checked; raises on the first fault. A requirement's
     entry (FR or clause) holds its BuildStatus (`state`), its own code link (`own`), the
     requirements it requires and assumes (`requires`, `assumes`) and the cases that verify
-    it (`cases`); a case's the requirements it verifies (`refs`) and its CaseLevel."""
+    it (`cases`); a case's the requirements it verifies (`refs`) and its CaseLevel. The
+    BuildStatus is read in `form`, by default the model's (`model_form`, not strict)."""
     files = model_files(directory)
     sources = {key: path.read_text(encoding="utf-8") for key, path in files.items()}
     clean_models = {key: without_comments(source) for key, source in sources.items()}
+    form = form or form_of([blanked(source) for source in sources.values()], strict=False)
     entries = {}
     for key, path in files.items():
         source = sources[key]
@@ -474,7 +543,7 @@ def canonical_catalog(directory: Path, root: Path) -> dict[str, dict]:
                 raise ValueError("Duplicate canonical identity: " + identifier)
             start = match.end()
             body = declaration_body(clean, start - 1)
-            states, bindings, unread = stated(body, code[start:start + len(body)])
+            states, bindings, unread = stated(body, code[start:start + len(body)], form)
             refs = re.findall(r"\bverify\s+(?:\w+::)*'([^']+)'\s*;", body)
             if kind == "verification":
                 if states or bindings or unread:
@@ -482,7 +551,7 @@ def canonical_catalog(directory: Path, root: Path) -> dict[str, dict]:
                 if len(levels.get(match.end() - 1, [])) != 1:
                     raise ValueError("Invalid case level: " + identifier)
             else:
-                if "state" in unread or len(states) != 1 or states[0] not in {"target", "partial", "implemented"}:
+                if "state" in unread or len(states) != 1 or states[0] not in form.states:
                     raise ValueError("Missing or invalid declared model state: " + identifier)
                 if "binding" in unread or len(bindings) > 1 or None in bindings:
                     raise ValueError("Invalid implementation metadata: " + identifier)
@@ -542,38 +611,45 @@ def tag_faults(entries: dict[str, dict], root: Path) -> list[str]:
     return sorted(faults)
 
 
-def status_lines(entries: dict[str, dict]) -> list[str]:
+def status_lines(entries: dict[str, dict], form: Form = NOTES_FORM) -> list[str]:
     """The lines of `status` (TR-12): one per FR in identity order with its BuildStatus and
-    those of the requirements it requires, then the summary."""
+    those of the requirements it requires, then the summary; the states in the words of
+    `form`, built first and planned last."""
     lines, counts = [], Counter()
+    words = form.states[::-1]
+
+    def counted(found: Counter) -> str:
+        return ", ".join(f"{found[word]} {word}" for word in words)
+
     for identifier in sorted(identifier for identifier in entries if identifier.startswith("FR-")):
         entry = entries[identifier]
         states = Counter(entries.get(required, {}).get("state") for required in entry["requires"])
-        line = (f"{identifier} {entry['state']}: requires {len(entry['requires'])}, {states['implemented']} implemented, "
-                f"{states['partial']} partial, {states['target']} target")
-        lines.append(line)
+        lines.append(f"{identifier} {entry['state']}: requires {len(entry['requires'])}, {counted(states)}")
         counts[entry["state"]] += 1
-    lines.append(f"{len(lines)} FRs: {counts['implemented']} implemented, {counts['partial']} partial, {counts['target']} target")
+    lines.append(f"{len(lines)} FRs: {counted(counts)}")
     return lines
 
 
-def markers(directory: Path, kinds=()) -> list[str]:
+def markers(directory: Path, kinds=(), form: Form | None = None) -> list[str]:
     """The lines of the marker listing: one per marker, then the summary.
 
-    The kinds are the `metadata def` names of the model file whose package is
-    `ModelNotes`. Reads the model files only; checks nothing else and writes nothing.
+    The kinds are the `metadata def` names of the model file whose package is the form's
+    marker package (`WstxModelNotes`; `WstxMarks` but BuildStatus, ImplementedIn and
+    CaseLevel); the form is the model's (`model_form`, not strict) unless given. Reads the
+    model files only; checks nothing else and writes nothing.
     """
     texts = {key: path.read_text(encoding="utf-8") for key, path in model_files(directory).items()}
     codes = {key: blanked(text) for key, text in texts.items()}
+    form = form or form_of(list(codes.values()), strict=False)
     known = set()
     for code in codes.values():
-        if file_package(code) == MARKER_PACKAGE:
-            known.update(re.findall(r"\bmetadata\s+def\s+(\w+)", code))
+        if file_package(code) == form.markers:
+            known.update(name for name in re.findall(r"\bmetadata\s+def\s+(\w+)", code) if name not in form.not_markers)
     for name in kinds:
         if name not in known:
             raise ValueError("Unknown marker kind: " + name)
     selected = sorted(set(kinds) or known)
-    use = re.compile(r"(?:@\s*|\bmetadata\s+(?!def\b)\w+\s*:\s*)(?:" + MARKER_PACKAGE + r"::)?(\w+)\b(?!::)"
+    use = re.compile(r"(?:@\s*|\bmetadata\s+(?!def\b)\w+\s*:\s*)(?:" + form.markers + r"::)?(\w+)\b(?!::)"
                      r"\s*(?:about\s+([^{};]+?)\s*)?(\{|;)")
     lines, counts = [], dict.fromkeys(selected, 0)
     for key in sorted(texts):
@@ -1027,7 +1103,7 @@ def end_resolver(root: str, refs: dict):
     return resolved
 
 
-def architecture_integrity(output: str, path: Path | None = None) -> dict[str, int]:
+def architecture_integrity(output: str, path: Path | None = None, form: Form = NOTES_FORM) -> dict[str, int]:
     """TR-09: the deployment against the oracle file.
 
     Input is the pinned Pilot's resolved semantic inventory, not SysML source or a
@@ -1037,7 +1113,7 @@ def architecture_integrity(output: str, path: Path | None = None) -> dict[str, i
     """
     oracle = architecture_oracle(path or ORACLE)
     records = inventory_records(output)
-    fixed_rules(records, oracle["root"])
+    fixed_rules(records, oracle["root"], form)
     refs = {row[0]: row[1:] for row in records.get("REF", [])}
     parts = {row[0]: row[1:] for row in records.get("PART", [])}
     ports = {row[0]: row[1] for row in records.get("PORT", [])}
@@ -1213,8 +1289,9 @@ def write_architecture_oracle(cache: Path) -> list[str]:
     """`oracle` (TR-09): the Pilot validation and the fixed rules on the working tree's
     model, then the file `ORACLE` written from the resolved inventory, keeping its `about`.
     A refusal raises and leaves the file as it was; an equal file is not rewritten."""
+    form = model_form(MODELS)
     _keys, paths = model_keys(MODELS)
-    result = validate(paths, cache, inventory=True)
+    result = validate(paths, cache, inventory=True, definition_root=form.marks)
     if result.returncode:
         for line in result.stdout.splitlines():
             if not line.startswith(("Reading ", "AST\t")):
@@ -1222,7 +1299,7 @@ def write_architecture_oracle(cache: Path) -> list[str]:
         print(result.stderr, file=sys.stderr, end="")
         raise ValueError("Semantic validation failed; architecture oracle not written")
     records = inventory_records(result.stdout)
-    fixed_rules(records)
+    fixed_rules(records, form=form)
     try:
         old = architecture_oracle(ORACLE)
     except ValueError:
@@ -1247,8 +1324,13 @@ def write_architecture_oracle(cache: Path) -> list[str]:
 VALIDATOR_SECONDS = 600
 
 
-def validate(paths: list[Path], cache: Path, inventory: bool = False) -> subprocess.CompletedProcess:
+def validate(paths: list[Path], cache: Path, inventory: bool = False,
+             definition_root: bool = False) -> subprocess.CompletedProcess:
+    """The Pilot on `paths`, in that order; with `inventory` the resolved inventory, from the
+    one package-level part usage, or with `definition_root` from the one concrete part
+    definition no part usage types (TR-09)."""
     java, jar, library = tool_paths(cache)
+    mode = ["--inventory-definition"] if inventory and definition_root else ["--inventory"] if inventory else []
     if not paths or any(not path.is_file() for path in paths):
         raise ValueError("Semantic validation requires existing model files")
     limit = VALIDATOR_SECONDS
@@ -1261,7 +1343,7 @@ def validate(paths: list[Path], cache: Path, inventory: bool = False) -> subproc
     # gigabytes next to the real-time station; 512 MB with the serial collector passes.
     # Without performance data the JVM leaves no folder in the temporary folder (TR-23).
     try:
-        result = subprocess.run([str(java), "-Xmx512m", "-XX:+UseSerialGC", "-XX:-UsePerfData", "-classpath", str(jar), str(Path(__file__).with_name("sysml") / "Validate.java"), str(library), *(["--inventory"] if inventory else []), *map(str, paths)], text=True, capture_output=True, timeout=limit)
+        result = subprocess.run([str(java), "-Xmx512m", "-XX:+UseSerialGC", "-XX:-UsePerfData", "-classpath", str(jar), str(Path(__file__).with_name("sysml") / "Validate.java"), str(library), *mode, *map(str, paths)], text=True, capture_output=True, timeout=limit)
     except subprocess.TimeoutExpired:
         duration()
         raise ValueError(f"validator timed out after {limit:g} s") from None
@@ -2050,6 +2132,14 @@ class Model:
         for key, code in self.codes.items():
             for package in top_packages(code):
                 self.package_files.setdefault(package, key)
+        self._form = None
+
+    @property
+    def form(self) -> Form:
+        """The model's form (`form_of`, not strict)."""
+        if self._form is None:
+            self._form = form_of(list(self.codes.values()), strict=False)
+        return self._form
 
     def elements(self, key=None):
         for name in ([key] if key else self.trees):
@@ -2112,12 +2202,14 @@ def subject_of(element: Element):
 
 
 def part_definitions(model: Model) -> dict[str, list[Element]]:
-    """The part definitions of each part folder that name their code by `@ImplementedIn`."""
+    """The definitions of each part folder that name their code by `@ImplementedIn`: part
+    definitions, in the marks form also connection definitions."""
     found = {}
+    kinds = linked_kinds(model.form)
     for key in model.trees:
         if folder := part_folder(key):
             for element in model.elements(key):
-                if element.kind == "part def" and part_link(model, element):
+                if element.kind in kinds and part_link(model, element):
                     found.setdefault(folder, []).append(element)
     return found
 
@@ -2138,26 +2230,88 @@ def clause_faults(model: Model, entries: dict) -> list[tuple]:
             if identity.startswith("TC-") and not any(child.kind == "objective" and any(
                     grand.kind == "verify" for grand in child.children) for child in element.children):
                 faults.append(("TR-11", key, element.line, f"{identity} verifies nothing in its objective"))
+    built = model.form.built
     for identity, entry in entries.items():
-        if entry["kind"] == "requirement" and entry["state"] == "implemented" and not entry["cases"]:
-            faults.append(("TR-11", entry["file"], entry["line"], f"{identity} is implemented and has no case"))
+        if entry["kind"] == "requirement" and entry["state"] == built and not entry["cases"]:
+            faults.append(("TR-11", entry["file"], entry["line"], f"{identity} is {built} and has no case"))
     return faults
 
 
+def linked_kinds(form: Form) -> set[str]:
+    """The definitions that may name their code by `@ImplementedIn` (TR-13)."""
+    return {"part def", "connection def"} if form.marks else {"part def"}
+
+
+def is_reference(element: Element) -> bool:
+    """Whether a usage is declared `ref`."""
+    return re.match(r"\s*(?:\w+\s+)*?ref\b", element.head) is not None
+
+
+def definition_links(model: Model, definition, kinds: set[str]) -> list[tuple]:
+    """(definition, modules) of `definition` and each supertype that names its code, nearest
+    first."""
+    candidates, seen = [], set()
+    while definition is not None and id(definition) not in seen:
+        seen.add(id(definition))
+        if modules := part_link(model, definition):
+            candidates.append((definition, modules))
+        supertype = re.search(r"(?::>|\bspecializes\b)\s*((?:\w+::)*\w+)", definition.head)
+        definition = model.find_definition(definition.key, supertype[1], kinds) if supertype else None
+    return candidates
+
+
+def containers(model: Model) -> dict[int, list]:
+    """For each part definition (by id), the part definitions whose body holds a part usage
+    typed by it, directly or inside part usages; a `ref` usage does not count."""
+    found = {}
+    for element in model.elements():
+        if element.kind != "part" or is_reference(element) or not (written := element.type_written()):
+            continue
+        typed = model.find_definition(element.key, written, {"part def"})
+        owner = element.parent
+        while owner is not None and owner.kind == "part" and not is_reference(owner):
+            owner = owner.parent
+        if typed is not None and owner is not None and owner.kind == "part def" and owner is not typed:
+            if owner not in found.setdefault(id(typed), []):
+                found[id(typed)].append(owner)
+    return found
+
+
+def container_links(model: Model, definition, holders: dict) -> list[tuple]:
+    """The code of the nearest part definitions above `definition` through part usages that
+    name one (`definition_links` of each), nearest level first."""
+    level, seen = [definition], {id(definition)}
+    while level:
+        found, upper = [], []
+        for current in level:
+            for owner in holders.get(id(current), []):
+                if id(owner) not in seen:
+                    seen.add(id(owner))
+                    upper.append(owner)
+                    found += definition_links(model, owner, {"part def"})
+        if found:
+            return found
+        level = upper
+    return []
+
+
 def code_links(model: Model, entries: dict, origins: dict | None = None) -> tuple[dict, list[tuple]]:
-    """TR-13: `@ImplementedIn` stands on a part definition or a requirement; a requirement's
-    code link is its own, else its subject's part definition's; a delivered clause has one
-    (an FR's code is that of the requirements it requires). Returns (the modules of each
-    requirement, the faults); `origins` receives the name of the part definition of each link
-    taken from one."""
+    """TR-13: `@ImplementedIn` stands on a part definition or a requirement, in the marks form
+    also on a connection definition; a requirement's code link is its own, else its subject's
+    definition's, in the marks form else that of the nearest part definition above that
+    definition through part usages; a delivered clause has one (an FR's code is that of the
+    requirements it requires). Returns (the modules of each requirement, the faults);
+    `origins` receives the name of the definition of each link taken from one."""
     faults, links = [], {}
+    kinds = linked_kinds(model.form)
     for key in model.trees:
         for element in model.elements(key):
             if element.kind == "@" and element.name == "ImplementedIn":
                 owner = element.parent
                 identity = identity_of(owner)
-                if not (owner.kind == "part def" or owner.kind == "requirement" and identity):
+                if not (owner.kind in kinds or owner.kind == "requirement" and identity):
                     faults.append(("TR-13", key, element.line, f"code link on {owner.kind} {owner.name or ''}".rstrip()))
+    holders = containers(model) if model.form.marks else {}
     for identity, entry in entries.items():
         if entry["kind"] != "requirement":
             continue
@@ -2166,13 +2320,10 @@ def code_links(model: Model, entries: dict, origins: dict | None = None) -> tupl
             continue
         element = next((element for element in model.elements(entry["file"]) if identity_of(element) == identity), None)
         subject = subject_of(element) if element else None
-        definition = model.find_definition(entry["file"], subject.type_written(), {"part def"}) if subject and subject.type_written() else None
-        candidates = []
-        while definition is not None and definition not in [found for found, _modules in candidates]:
-            if modules := part_link(model, definition):
-                candidates.append((definition, modules))
-            supertype = re.search(r"(?::>|\bspecializes\b)\s*((?:\w+::)*\w+)", definition.head)
-            definition = model.find_definition(definition.key, supertype[1], {"part def"}) if supertype else None
+        definition = model.find_definition(entry["file"], subject.type_written(), kinds) if subject and subject.type_written() else None
+        candidates = definition_links(model, definition, kinds)
+        if not candidates and definition is not None and model.form.marks:
+            candidates = container_links(model, definition, holders)
         if len(candidates) > 1:
             faults.append(("TR-13", entry["file"], entry["line"], f"{identity} inherits two code links: "
                            + ", ".join(found.name for found, _modules in candidates)))
@@ -2180,13 +2331,13 @@ def code_links(model: Model, entries: dict, origins: dict | None = None) -> tupl
             links[identity] = candidates[0][1]
             if origins is not None:
                 origins[identity] = candidates[0][0].name
-        elif entry["state"] in ("partial", "implemented") and identity.startswith("CL-"):
+        elif entry["state"] in ("partial", model.form.built) and identity.startswith("CL-"):
             faults.append(("TR-13", entry["file"], entry["line"], f"{identity} is delivered and has no code link"))
     return links, faults
 
 
 def part_link(model: Model, definition: Element) -> list[str]:
-    """The modules a part definition's own `@ImplementedIn` names."""
+    """The modules a definition's own `@ImplementedIn` names."""
     source = model.sources[definition.key]
     for child in definition.children:
         if child.kind == "@" and child.name == "ImplementedIn":
@@ -2237,12 +2388,14 @@ def writing_faults(model: Model) -> list[tuple]:
     return faults
 
 
-def fixed_rules(records: dict, root=None) -> None:
-    """TR-09's fixed rules, whatever the oracle file lists: one package-level part usage (and,
-    given `root`, the oracle's) and no view that adds a part or a connection."""
+def fixed_rules(records: dict, root=None, form: Form = NOTES_FORM) -> None:
+    """TR-09's fixed rules, whatever the oracle file lists: one root (and, given `root`, the
+    oracle's) and no view that adds a part or a connection. The root is the one package-level
+    part usage, in the marks form the one concrete part definition no part usage types."""
     roots = records.get("ROOTPART", [])
     if len(roots) != 1 or root is not None and roots != [[root]]:
-        raise ValueError("Architecture integrity: expected one physical deployment")
+        raise ValueError("Architecture integrity: expected one root part definition" if form.marks
+                         else "Architecture integrity: expected one physical deployment")
     if records.get("VIEWSEMANTIC"):
         raise ValueError("Architecture integrity: views may expose, not create runtime parts/connections")
 
@@ -2554,12 +2707,16 @@ class Compared:
 
 def compared_elements(model: Model, controls: set[str]) -> list[Compared]:
     """The elements TR-16 compares: each attribute value below a definition, each enumeration
-    literal outside `shared/`, each feature name of the wire files and control interfaces,
-    each `'type'` value and each `WSTX_*` variable the model names; the FRs' file left out."""
+    literal outside `shared/`, each feature name of the wire files and control interfaces
+    (the notes form only), each `'type'` value and each `WSTX_*` variable the model names;
+    the FRs' file, each file that declares an FR, left out."""
     found = []
-    wire = set(WIRE_FILES) | {key for key, package in model.packages.items() if package in controls}
+    wire = set() if model.form.marks else \
+        set(WIRE_FILES) | {key for key, package in model.packages.items() if package in controls}
+    needs = {key for key in model.trees for element in model.elements(key)
+             if (identity_of(element) or "").startswith("FR-")}
     for key, tree in model.trees.items():
-        if key == REQUIREMENTS_FILE:
+        if key == REQUIREMENTS_FILE or key in needs:
             continue
         package = model.packages.get(key)
         source = model.sources[key]
@@ -2613,12 +2770,14 @@ def part_code(model: Model, links: dict, all_modules: list[str]) -> dict[str, li
 
 
 def unbuilt(model: Model, element) -> bool:
-    """Whether `element` states, directly, `@BuildStatus` target or partial."""
+    """Whether `element` states, directly, `@BuildStatus` target or partial (in the marks
+    form planned or partial)."""
     if element is None or element.key not in model.sources:
         return False
     source = model.sources[element.key]
+    form = model.form
     return any(child.kind == "@" and child.name == "BuildStatus"
-               and re.search(r"ImplementationStatus::(?:target|partial)\b", source[child.begin:child.stop])
+               and re.search(form.enum + r"::(?:" + form.planned + r"|partial)\b", source[child.begin:child.stop])
                for child in element.children)
 
 
@@ -2630,7 +2789,7 @@ def value_faults(model: Model, entries: dict, links: dict, root: Path, notes: li
     tool cannot pick one: `Name twice in one code` goes to `notes`, no fault."""
     modules = code_modules(root)
     scope = CodeScope(root, modules)
-    controls = control_packages(model)
+    controls = set() if model.form.marks else control_packages(model)
     elements = compared_elements(model, controls)
     codes = part_code(model, links, modules)
     faults = []
@@ -3395,10 +3554,9 @@ def history_faults(root: Path, commit: str | None = None) -> tuple[list[tuple], 
 
 
 def model_keys(directory: Path) -> tuple[list[str], list[Path]]:
-    """The model file keys and paths in the order the Pilot reads them: the FRs' file first."""
+    """The model file keys and paths in the order the Pilot reads them: key order (TR-02)."""
     files = model_files(directory)
-    keys = [key for key in (REQUIREMENTS_FILE,) if key in files] + [key for key in files if key != REQUIREMENTS_FILE]
-    return keys, [files[key] for key in keys]
+    return list(files), list(files.values())
 
 
 def trace_faults(entries: dict, model: Model, root: Path, origins: dict | None = None) -> tuple[dict, list[tuple]]:
@@ -3448,7 +3606,7 @@ def checked_entries(tree: Tree | None = None) -> dict:
     and `check` begin; on the working tree without `tree`."""
     tree = tree or Tree(ROOT, MODELS, FSD, ORACLE, None)
     authority(tree.models, tree.fsd)
-    entries = canonical_catalog(tree.models, tree.root)
+    entries = canonical_catalog(tree.models, tree.root, model_form(tree.models))
     refuse(tag_faults(entries, tree.root))
     tests = case_tests(tree.root)
     for identity, entry in entries.items():
@@ -4153,12 +4311,180 @@ def reader_faults(model: Model, root: Path, notes: list | None = None) -> list[t
             for key, offset, name in reads if (reason := reader_reason(model, name))]
 
 
+def root_definitions(model: Model) -> list[Element]:
+    """The concrete part definitions that no part usage types: the root of the marks form."""
+    typed = set()
+    for element in model.elements():
+        if element.kind == "part" and (written := element.type_written()):
+            if (target := model.find_definition(element.key, written, {"part def"})) is not None:
+                typed.add(id(target))
+    return [element for element in model.elements() if element.kind == "part def" and id(element) not in typed
+            and not re.search(r"\babstract\b", element.head[:element.head.find("part")])]
+
+
+CONNECTIONS = ("connection", "connect")
+
+
+def carriers(element: Element) -> list[Element]:
+    """The `attribute carrier` features an element declares or redefines in its body."""
+    return [child for child in element.children if child.kind == "attribute" and reader_name(child) == "carrier"]
+
+
+def carrier_faults(model: Model) -> list[tuple]:
+    """TR-28 (marks form): each connection the root part definition owns is typed by a
+    connection definition with exactly one `attribute carrier` typed by an attribute
+    definition; a connection below the root has no carrier; no part, item or port is typed
+    by a carrier type (the type of a carrier or a type that specializes one)."""
+    roots = root_definitions(model)
+    if len(roots) != 1:
+        return []
+    root, faults = roots[0], []
+    carried, types = {}, {}
+    for element in model.elements():
+        if element.kind == "connection def":
+            found = carriers(element)
+            written = found[0].type_written() if len(found) == 1 else None
+            typed = model.find_definition(element.key, written, {"attribute def"}) if written else None
+            carried[id(element)] = (bool(found), typed)
+            if typed is not None:
+                types[id(typed)] = typed
+    for element in model.elements():
+        if element.kind == "attribute def" and id(element) not in types:
+            supertype, seen = element, set()
+            while supertype is not None and id(supertype) not in seen and id(supertype) not in types:
+                seen.add(id(supertype))
+                general = re.search(r"(?::>|\bspecializes\b)\s*((?:\w+::)*\w+)", supertype.head)
+                supertype = model.find_definition(supertype.key, general[1], {"attribute def"}) if general else None
+            if supertype is not None and id(supertype) in types:
+                types[id(element)] = element
+    for element in model.elements():
+        name = element.name or "(unnamed)"
+        if element.kind in CONNECTIONS:
+            written = element.type_written()
+            definition = model.find_definition(element.key, written, {"connection def"}) if written else None
+            has, typed = carried.get(id(definition), (False, None)) if definition is not None else (False, None)
+            if element.parent is root:
+                if definition is None:
+                    faults.append(("TR-28", element.key, element.line,
+                                   f"connection of the root typed by no connection definition: {name}"))
+                elif typed is None:
+                    faults.append(("TR-28", element.key, element.line, f"connection of the root without one carrier "
+                                   f"typed by an attribute definition: {name} : {definition.name}"))
+            elif has or carriers(element):
+                faults.append(("TR-28", element.key, element.line, f"carrier below the root: {name}"))
+        elif element.kind in ("part", "item", "port") and (written := element.type_written()):
+            typed = model.find_definition(element.key, written, {"attribute def"})
+            if typed is not None and id(typed) in types:
+                faults.append(("TR-28", element.key, element.line,
+                               f"{element.kind} typed by a carrier type: {name} : {typed.name}"))
+    return faults
+
+
+ONTOLOGY = "ontology.yaml"
+ONTOLOGY_TEXTS = ("group", "is", "for", "limits", "also", "source")
+ONTOLOGY_LISTS = ("not", "specializes", "has", "replaces")
+ONTOLOGY_GROUPS = ("thing", "value", "act")
+ONTOLOGY_TERMS = ("not", "has", "specializes")
+
+
+def ontology_faults(directory: Path) -> list[tuple]:
+    """TR-29 (marks form): `ontology.yaml` beside the model files is a YAML mapping of terms,
+    each key once; an entry has only the fields group, is, for, limits, not, specializes,
+    has, replaces, also and source; its group is thing, value or act and it has an `is`; a
+    text field is a string, a list field a list of strings; each member of `not`, `has` and
+    `specializes` names another key; `specializes` and `has` run in no circle."""
+    path = directory / ONTOLOGY
+    if not path.is_file():
+        return [("TR-29", ONTOLOGY, None, "ontology missing")]
+    try:
+        import yaml
+    except ImportError:
+        raise ValueError("ontology not readable: PyYAML is not installed") from None
+    try:
+        node = yaml.compose(path.read_text(encoding="utf-8"), Loader=yaml.SafeLoader)
+    except (UnicodeError, yaml.YAMLError) as error:
+        mark = getattr(error, "problem_mark", None)
+        return [("TR-29", ONTOLOGY, mark.line + 1 if mark else None,
+                 "ontology not readable: " + (getattr(error, "problem", None) or str(error)).strip())]
+    if not isinstance(node, yaml.MappingNode):
+        return [("TR-29", ONTOLOGY, 1, "ontology is no mapping")]
+    string = "tag:yaml.org,2002:str"
+    faults, entries, lines = [], {}, {}
+
+    def at(item) -> int:
+        return item.start_mark.line + 1
+
+    for key, value in node.value:
+        if not isinstance(key, yaml.ScalarNode) or key.tag != string:
+            faults.append(("TR-29", ONTOLOGY, at(key), "term is no string"))
+            continue
+        term = key.value
+        if term in entries:
+            faults.append(("TR-29", ONTOLOGY, at(key), f"term stated twice: {term}"))
+            continue
+        entries[term], lines[term] = {}, at(key)
+        if not isinstance(value, yaml.MappingNode):
+            faults.append(("TR-29", ONTOLOGY, at(key), f"entry is no mapping: {term}"))
+            continue
+        for field, content in value.value:
+            name = field.value if isinstance(field, yaml.ScalarNode) else str(field.value)
+            if name not in ONTOLOGY_TEXTS + ONTOLOGY_LISTS:
+                faults.append(("TR-29", ONTOLOGY, at(field), f"unknown field: {term}: {name}"))
+            elif name in entries[term]:
+                faults.append(("TR-29", ONTOLOGY, at(field), f"field stated twice: {term}: {name}"))
+            elif name in ONTOLOGY_TEXTS and not (isinstance(content, yaml.ScalarNode) and content.tag == string):
+                faults.append(("TR-29", ONTOLOGY, at(field), f"field is no string: {term}: {name}"))
+            elif name in ONTOLOGY_LISTS and not (isinstance(content, yaml.SequenceNode) and all(
+                    isinstance(member, yaml.ScalarNode) and member.tag == string for member in content.value)):
+                faults.append(("TR-29", ONTOLOGY, at(field), f"field is no list of strings: {term}: {name}"))
+            else:
+                entries[term][name] = (content.value if name in ONTOLOGY_TEXTS
+                                       else [member.value for member in content.value], at(field))
+        if "group" in entries[term] and entries[term]["group"][0] not in ONTOLOGY_GROUPS:
+            faults.append(("TR-29", ONTOLOGY, entries[term]["group"][1],
+                           f"group is not thing, value or act: {term}: {entries[term]['group'][0]}"))
+        if "group" not in entries[term] and not any(field.value == "group" for field, _ in value.value):
+            faults.append(("TR-29", ONTOLOGY, at(key), f"entry without group: {term}"))
+        if "is" not in entries[term] and not any(field.value == "is" for field, _ in value.value):
+            faults.append(("TR-29", ONTOLOGY, at(key), f"entry without is: {term}"))
+    for term, fields in entries.items():
+        for name in ONTOLOGY_TERMS:
+            members, line = fields.get(name, ([], None))
+            for member in members:
+                if member == term:
+                    faults.append(("TR-29", ONTOLOGY, line, f"names its own entry: {term}: {name}"))
+                elif member not in entries:
+                    faults.append(("TR-29", ONTOLOGY, line, f"names no term: {term}: {name}: {member}"))
+    for name in ("specializes", "has"):
+        state = {}
+
+        def walk(term: str, path: list[str]):
+            state[term] = 1
+            for member in entries[term].get(name, ([], None))[0]:
+                if member == term or member not in entries:
+                    continue
+                if state.get(member) == 1:
+                    ring = path[path.index(member):] + [member]
+                    faults.append(("TR-29", ONTOLOGY, lines[ring[0]], f"{name} in a circle: " + f" {name} ".join(ring)))
+                elif member not in state:
+                    walk(member, path + [member])
+            state[term] = 2
+
+        for term in entries:
+            if term not in state:
+                walk(term, [term])
+    return faults
+
+
 def model_faults(model: Model, entries: dict, directory: Path) -> list[tuple]:
     """The rules of the model text that `check` adds: requirements and cases (TR-11), the
     writing rules (TR-18), the links between requirements (TR-25) and dead definitions
-    (TR-26)."""
-    return (clause_faults(model, entries) + writing_faults(model) + link_faults(requirement_links(directory))
-            + dead_faults(model))
+    (TR-26); in the marks form also the carriers (TR-28) and the ontology (TR-29)."""
+    faults = (clause_faults(model, entries) + writing_faults(model)
+              + link_faults(requirement_links(directory, model), model.form) + dead_faults(model))
+    if model.form.marks:
+        faults += carrier_faults(model) + ontology_faults(directory)
+    return faults
 
 
 def model_check(tree: Tree, cache: Path) -> int:
@@ -4169,7 +4495,7 @@ def model_check(tree: Tree, cache: Path) -> int:
     faults += history_faults(tree.root, tree.commit)[0]
     used, present = identity_history(ROOT, tree.commit or "HEAD")
     _keys, paths = model_keys(tree.models)
-    result = validate(paths, cache, inventory=True)
+    result = validate(paths, cache, inventory=True, definition_root=model.form.marks)
     print(f"Canonical SysML catalog/trace checks passed: {len(entries)} identities; behavioral correspondence remains independently reviewed.")
     for line in result.stdout.splitlines():
         if not line.startswith(("Reading ", "AST\t")):
@@ -4178,7 +4504,7 @@ def model_check(tree: Tree, cache: Path) -> int:
         print(result.stderr, file=sys.stderr, end="")
     if result.returncode:
         return result.returncode
-    counts = architecture_integrity(result.stdout, tree.oracle)
+    counts = architecture_integrity(result.stdout, tree.oracle, model.form)
     print("Architecture integrity passed: " + ", ".join(f"{count} {kind}" for kind, count in counts.items()) + "; runtime behavior not proved.")
     faults += model_faults(model, entries, tree.models) + reuse_faults(entries, used, present)
     refuse(fault_lines(faults))
@@ -4200,7 +4526,7 @@ def main(argv=None):
     traced.add_argument("revision", nargs="?")
     inventory = commands.add_parser("tests", help="Print the test inventory of a revision; writes nothing")
     inventory.add_argument("revision", nargs="?")
-    listing = commands.add_parser("markers", help="List the WstxModelNotes markers of the model by file key and line; checks and writes nothing")
+    listing = commands.add_parser("markers", help="List the markers of the model's marks package by file key and line; checks and writes nothing")
     listing.add_argument("kinds", nargs="*", metavar="Kind")
     commands.add_parser("status", help="Check the catalog, then print each FR's status computed from its clauses; writes nothing")
     commands.add_parser("oracle", help="Write the architecture oracle file from the resolved inventory after validation and the fixed rules; print its changes")
@@ -4268,7 +4594,7 @@ def main(argv=None):
             return 0
         if args.command == "markers":
             authority(MODELS, FSD)
-            print("\n".join(markers(MODELS, args.kinds)))
+            print("\n".join(markers(MODELS, args.kinds, model_form(MODELS))))
             return 0
         if args.command == "paths":
             authority(MODELS, FSD)
@@ -4277,7 +4603,8 @@ def main(argv=None):
             return code
         if args.command == "status":
             authority(MODELS, FSD)
-            print("\n".join(status_lines(canonical_catalog(MODELS, ROOT))))
+            form = model_form(MODELS)
+            print("\n".join(status_lines(canonical_catalog(MODELS, ROOT, form), form)))
             return 0
         if args.command == "oracle":
             authority(MODELS, FSD)
@@ -4285,7 +4612,7 @@ def main(argv=None):
             return 0
         if args.command == "fingerprints":
             authority(MODELS, FSD)
-            canonical_catalog(MODELS, ROOT)
+            canonical_catalog(MODELS, ROOT, model_form(MODELS))
             print(json.dumps({key: digest(path.read_text(encoding="utf-8")) for key, path in model_files(MODELS).items()}, indent=2))
             return 0
         if args.command == "validate":

@@ -15,7 +15,10 @@ public class Validate {
         interactive.loadLibrary(args[0]);
         var syntax = SysMLInteractive.createInstance();
         boolean syntaxErrors = false;
-        boolean inventory = args.length > 1 && args[1].equals("--inventory");
+        // --inventory-definition: the inventory from the one concrete part definition that no
+        // part usage types, the root of the marks form (TR-09).
+        boolean definitionRoot = args.length > 1 && args[1].equals("--inventory-definition");
+        boolean inventory = args.length > 1 && (args[1].equals("--inventory") || definitionRoot);
         // --export <names-file>: every element of the model files and the resolution of
         // each name of the file, after the same validation (TR-21).
         boolean export = args.length > 2 && args[1].equals("--export");
@@ -62,15 +65,32 @@ public class Validate {
             modelResource = interactive.getResource();
             sourceStarts = starts;
             collectScope(interactive);
-            // The deployment is the one package-level part usage, whatever its name and package;
-            // with none or several, only the count and the usages are listed (TR-09).
-            row("ROOTS", String.valueOf(rootParts.size()));
-            for (var entry : rootParts.keySet()) row("ROOTPART", entry);
-            for (var entry : viewSemantics) row("VIEWSEMANTIC", entry);
-            if (rootParts.size() == 1) {
-                var root = rootParts.values().iterator().next();
-                inspect(root, name(root), 0);
-                outside(root, name(root));
+            if (definitionRoot) {
+                // The root is the one concrete part definition that no part usage types,
+                // whatever its name and package; with none or several, only the count and the
+                // definitions are listed (TR-09).
+                for (var definition : rootCandidates) {
+                    if (!typedByUsage.contains(definition)) rootDefinitions.put(String.valueOf(definition.getQualifiedName()), definition);
+                }
+                row("ROOTS", String.valueOf(rootDefinitions.size()));
+                for (var entry : rootDefinitions.keySet()) row("ROOTPART", entry);
+                for (var entry : viewSemantics) row("VIEWSEMANTIC", entry);
+                if (rootDefinitions.size() == 1) {
+                    var root = rootDefinitions.values().iterator().next();
+                    inspectRoot(root, name(root));
+                    outside(root, name(root));
+                }
+            } else {
+                // The deployment is the one package-level part usage, whatever its name and package;
+                // with none or several, only the count and the usages are listed (TR-09).
+                row("ROOTS", String.valueOf(rootParts.size()));
+                for (var entry : rootParts.keySet()) row("ROOTPART", entry);
+                for (var entry : viewSemantics) row("VIEWSEMANTIC", entry);
+                if (rootParts.size() == 1) {
+                    var root = rootParts.values().iterator().next();
+                    inspect(root, name(root), 0);
+                    outside(root, name(root));
+                }
             }
             structure();
         }
@@ -82,6 +102,11 @@ public class Validate {
         System.out.println("OMG Pilot 0.62.0 syntax/name/semantic validation passed; behavior not executed.");
     }
     static Map<String, PartUsage> rootParts = new TreeMap<>();
+    static Map<String, PartDefinition> rootDefinitions = new TreeMap<>();
+    // The concrete part definitions of the model files (no connection definition), and the
+    // types of every part usage of the model files.
+    static List<PartDefinition> rootCandidates = new ArrayList<>();
+    static Set<Type> typedByUsage = Collections.newSetFromMap(new IdentityHashMap<>());
     static Set<String> viewSemantics = new TreeSet<>();
     // The one resource that holds every model file of the submission. Everything the pinned
     // model library declares lies in other resources; a `library package` written in a model
@@ -94,6 +119,11 @@ public class Validate {
             if (object instanceof PartUsage part && !(part instanceof Connector) && !(part instanceof ViewUsage)
                     && part.getOwningNamespace() instanceof org.omg.sysml.lang.sysml.Package) {
                 rootParts.put(String.valueOf(part.getQualifiedName()), part);
+            }
+            if (object instanceof PartUsage part) typedByUsage.addAll(part.getDefinition());
+            if (object instanceof PartDefinition definition && !(definition instanceof ConnectionDefinition)
+                    && !definition.isAbstract()) {
+                rootCandidates.add(definition);
             }
             if (object instanceof ViewUsage view) {
                 for (var feature : view.getOwnedFeature()) {
@@ -151,8 +181,9 @@ public class Validate {
         }
         return "1:1";
     }
-    // The usages above the one being inspected, with their deployment paths.
-    static List<PartUsage> ancestorUsages = new ArrayList<>();
+    // The usages above the one being inspected (the root definition first in the marks form),
+    // with their deployment paths.
+    static List<Type> ancestorUsages = new ArrayList<>();
     static List<String> ancestorPaths = new ArrayList<>();
     /** The deployment path of the feature a subsetting names: a chain that starts at a feature
      * of an enclosing usage (a nested usage naming `frontend.browsers`) is written from that
@@ -187,7 +218,23 @@ public class Validate {
             ancestorPaths.remove(ancestorPaths.size() - 1);
         }
     }
-    static void inspectFeatures(PartUsage part, String path, int depth) {
+    /** The root part definition: one PART row at its name, then its features as a usage's. */
+    static void inspectRoot(PartDefinition root, String path) {
+        var found = new TreeSet<String>();
+        supertypes(root, found);
+        row("PART", path, String.valueOf(root.getQualifiedName()), "1:1", String.valueOf(root.isVariation()), "",
+            String.join(",", found));
+        row("WHERE", path, anchor(root), String.valueOf(fileOf(root)));
+        ancestorUsages.add(root);
+        ancestorPaths.add(path);
+        try {
+            inspectFeatures(root, path, 0);
+        } finally {
+            ancestorUsages.remove(ancestorUsages.size() - 1);
+            ancestorPaths.remove(ancestorPaths.size() - 1);
+        }
+    }
+    static void inspectFeatures(Type part, String path, int depth) {
         for (var feature : part.getFeature()) {
             if (!project(feature)) continue;
             if (feature instanceof Connector connector) {
@@ -219,9 +266,11 @@ public class Validate {
                 inspect(child, path + "." + name(child), depth + 1);
             }
         }
-        if (part.isVariation()) {
-            for (var variant : part.getVariant()) inspect((PartUsage)variant, path + "." + name(variant), depth + 1);
-            row("VARIANTS", path, String.join(",", part.getVariant().stream().map(Validate::name).toList()));
+        boolean variation = part instanceof Usage usage ? usage.isVariation() : part instanceof Definition definition && definition.isVariation();
+        if (variation) {
+            List<Usage> variants = part instanceof Usage usage ? usage.getVariant() : ((Definition)part).getVariant();
+            for (var variant : variants) inspect((PartUsage)variant, path + "." + name(variant), depth + 1);
+            row("VARIANTS", path, String.join(",", variants.stream().map(Validate::name).toList()));
         }
     }
 
@@ -262,7 +311,7 @@ public class Validate {
             String.valueOf(fileOf(connector)), anchor(connector));
     }
     /** The part usages directly in the root: the members of each and of its types. */
-    static void outside(PartUsage root, String path) {
+    static void outside(Type root, String path) {
         for (var feature : root.getFeature()) {
             if (!project(feature) || feature instanceof Connector || !(feature instanceof PartUsage child)) continue;
             var childPath = path + "." + name(child);

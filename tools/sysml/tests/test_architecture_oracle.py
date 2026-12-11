@@ -37,6 +37,10 @@ BASE = {
     "needs/Requirements.sysml": '''package WstxRequirements {
 }
 ''',
+    # The marks package that makes the model one of the notes form (TR-01).
+    "shared/ModelBindings.sysml": '''package WstxModelBindings {
+}
+''',
     "web/StationLink.sysml": '''package WstxStationLink {
     private import ScalarValues::*;
     item def StationRequest { attribute text : String; }

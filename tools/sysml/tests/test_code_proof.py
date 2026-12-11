@@ -343,6 +343,8 @@ TRACED = {
     "docs/sysml/clock/StationClock.sysml": STATION_CLOCK,
     "docs/sysml/log/Log.sysml": LOG_PART,
     "docs/sysml/log/Logbook.sysml": LOGBOOK,
+    # The marks package that makes the model one of the notes form (TR-01).
+    "docs/sysml/shared/ModelBindings.sysml": "package WstxModelBindings {\n}\n",
     "server/src/clock/mod.rs": "pub mod tick;\npub mod time;\n",
     "server/src/clock/time.rs": "pub fn now() -> u64 {\n    0\n}\n",
     "server/src/clock/tick.rs": "pub fn tick() {}\n",

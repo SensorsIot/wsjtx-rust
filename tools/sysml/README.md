@@ -1,7 +1,7 @@
 # Model tools
 
 The contract of the model tools (`tools/sysml.py`, `tools/sysml/Validate.java`): the pinned
-toolchain, the commands, the rules `TR-01` to `TR-27` they check and the tests `TV-nnn`
+toolchain, the commands, the rules `TR-01` to `TR-29` they check and the tests `TV-nnn`
 that prove them; TR-03 to TR-08 and TR-17 are not used. Each rule below is stated whole
 here; the model has no other rule text. `TR` and `TV` are identities of the tool: no
 `Proves:` tag names one, and each tool test names its `TV` in its docstring.
@@ -50,7 +50,8 @@ python -m unittest discover -s tools/sysml/tests -q
   <n> identities; <f> files read for history, <e> comment exceptions used; ...`.
 - `check`: everything `traces` checks, then the Pilot validation of every model file
   (TR-02), the architecture oracle (TR-09), the identity history (TR-15) and the rules of
-  the model text (TR-11, TR-18, TR-25, TR-26). Every rule fault of a run is printed, one line
+  the model text (TR-11, TR-18, TR-25, TR-26; in the marks form also TR-28 and TR-29).
+  Every rule fault of a run is printed, one line
   each, sorted by rule, file or path and line, as `<message>: <key>:<line>`; then
   `SysML check failed: <n> faults`, exit 2. A pass ends with `Model rules passed: <n>
   model files.`
@@ -59,7 +60,7 @@ python -m unittest discover -s tools/sysml/tests -q
   revision only and write nothing.
 - `status`: each FR's BuildStatus with the states of what it requires (TR-12); no Java,
   writes nothing.
-- `markers [<Kind> ...]`: the `WstxModelNotes` markers of the model (TR-20).
+- `markers [<Kind> ...]`: the markers of the model's marks package (TR-20).
 - `fingerprints`: one hash per model file by key, after the catalog; writes nothing.
 - `oracle`: writes `tools/sysml/architecture-oracle.json` from the resolved inventory
   (TR-09); no other command writes it.
@@ -81,9 +82,14 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   and `docs/WSTX Rust FSD.md` does not exist (`Two functional authorities: the SysML model
   and an active FSD`). No model file names the FSD as a source (`Canonical model retains a
   retired FSD dependency: <key>`) or links a missing file (`Dangling model documentation
-  link: <key>: <target>`).
+  link: <key>: <target>`). The model is read in the form of the marks package it declares
+  at the top level of a file: the marks form for `WstxMarks`, the notes form for
+  `WstxModelNotes`, `WstxModelBindings` or `WstxCaseLevel`. Each command that reads the
+  model refuses both (`Two model forms: the model declares WstxMarks and <packages>`) and
+  neither (`No model form: the model declares no package WstxMarks, WstxModelNotes,
+  WstxModelBindings or WstxCaseLevel`), exit 2.
 - **TR-02 Validation.** The pinned Pilot parses, resolves and validates the model files as
-  one graph, `needs/Requirements.sysml` first. A syntax error, an unresolved name or a
+  one graph, in key order. A syntax error, an unresolved name or a
   missing Java, JAR (hash) or library fails; there is no lightweight fallback. The Pilot run
   allows 600 s; each run prints `validator: <s> s (limit 600 s)` to stderr, and a run past
   the limit fails with `SysML check failed: validator timed out after 600 s`, exit 2, never
@@ -91,8 +97,12 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
 - **TR-09 Architecture oracle.** `check` compares the resolved inventory with
   `tools/sysml/architecture-oracle.json` exactly: parts, references, ports with their items,
   connections and bindings. An item typed by its own type and by that of a feature it
-  subsets lists both, joined by `,`. Its fixed rules (one deployment, no view-made part)
-  hold whatever the file lists; a missing or malformed file is refused. Only `oracle` writes
+  subsets lists both, joined by `,`. The inventory starts at the root: the one
+  package-level part usage, in the marks form the one concrete part definition (no
+  connection definition) that no part usage types. Its fixed rules (one root, the oracle's;
+  no view-made part) hold whatever the file lists (`expected one physical deployment`, in
+  the marks form `expected one root part definition`); a missing or malformed file is
+  refused. Only `oracle` writes
   the file, after the Pilot validation and the fixed rules; it prints one line per change.
   The issue that changes the architecture lists the parts and connections it adds or
   removes, and the change lines are compared with that list.
@@ -101,25 +111,33 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   an identity (a `def`, a typed declaration, a quoted name) is refused (`Unreadable
   canonical declaration: <ID>: <key>`), so are a wrong kind (`Wrong canonical identity kind:
   <ID>`) and a duplicate identity. A requirement (FR or clause) states one `@BuildStatus {
-  build = ImplementationStatus::<target|partial|implemented>; }` and at most one
-  `@ImplementedIn { module = "<path>[; <path>]"; }`; a case states neither (`VerificationCase
+  build = ImplementationStatus::<target|partial|implemented>; }`, in the marks form
+  `@BuildStatus { build = BuildState::<planned|partial|built>; }` (`Missing or invalid
+  declared model state: <ID>`), and at most one `@ImplementedIn { module = "<path>[;
+  <path>]"; }`; a case states neither (`VerificationCase
   states a BuildStatus or a code link: <TC>`) and `verify`s declared requirements only
   (`Undefined or absent verification target: <TC>`). A requirement's entry holds what it
   `require`s and `assume`s and the cases that verify it. A value joined by `+` is one value.
 - **TR-11 Requirements and cases.** Every requirement and case names its subject (`<ID>
   names no subject`) and has a title (`<ID> has no title`); a case `verify`s in its
-  objective (`<TC> verifies nothing in its objective`); an implemented requirement has a
-  case (`<ID> is implemented and has no case`).
+  objective (`<TC> verifies nothing in its objective`); an implemented requirement, in the
+  marks form a built one, has a case (`<ID> is implemented and has no case`, `<ID> is built
+  and has no case`).
 - **TR-12 FR status.** An FR states its BuildStatus as every requirement does. `status`
   prints `<FR> <state>: requires <n>, <i> implemented, <p> partial, <t> target` per FR, the
   counts being the states of the requirements it `require`s, then `<n> FRs: <i> implemented,
-  <p> partial, <t> target`.
-- **TR-13 Code links.** `@ImplementedIn` stands on a part definition or a requirement only
-  (`code link on <kind> <name>`). A requirement's code is its own `@ImplementedIn`, else that
-  of its subject's part definition; two inherited links (a definition and its supertype)
-  are refused (`<ID> inherits two code links: <names>`), and so is a delivered clause
-  without a code link (`<CL> is delivered and has no code link`). An FR's code is that of
-  the requirements it requires.
+  <p> partial, <t> target`; in the marks form `built`, `partial` and `planned` in that order.
+- **TR-13 Code links.** `@ImplementedIn` stands on a part definition or a requirement only,
+  in the marks form also on a connection definition (`code link on <kind> <name>`). A
+  requirement's code is its own `@ImplementedIn`, else that of its subject's definition (a
+  part definition, in the marks form also a connection definition) or one of its
+  supertypes; in the marks form, where they have none, that of the nearest part definitions
+  above the subject's definition: those that hold a part usage typed by it, directly or
+  inside part usages (a `ref` usage does not count), then the ones above those. Two links
+  so found (a definition and its supertype, two part definitions at one level) are refused
+  (`<ID> inherits two code links: <names>`), and so is a delivered (partial, implemented or
+  built) clause without a code link (`<CL> is delivered and has no code link`). An FR's
+  code is that of the requirements it requires.
 - **TR-14 Tags.** A tag is `// Proves: TC-ddd-ddd`, each case with or without its kind
   (`-P`, `-E`, `-N`), several joined by `, `, on a test (`#[test]`, `#[tokio::test]`,
   `test(`); anything else is `Invalid Proves tag: <path>:<line>`. It names declared cases
@@ -137,8 +155,11 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   (`web/StationLink.sysml`, `supervisor/StationCommands.sysml`, `mcp/McpEndpoint.sysml`,
   `mcp/McpTools.sysml`, `mcp/McpAgents.sysml`, `profile/ProfileDocument.sysml`) and of the
   control interfaces `WstxStationLink::WireNames` names, the `'type'` values and each
-  `WSTX_*` variable the model names; the FRs' file is not compared. The code of an element
-  is its part folder's modules (the folder's part definitions' and requirements'
+  `WSTX_*` variable the model names; the FRs' file, a file that declares an FR, is not
+  compared. The marks form has no wire files and no `WireNames`: no feature name is
+  compared. The code of an element
+  is its part folder's modules (the folder's part definitions', in the marks form also
+  connection definitions', and requirements'
   `@ImplementedIn`), for a folder without code every module. An element is looked up in its
   code (V1): its constant (`D::F` an associated constant of the type `D` with fields or
   variants, or in JavaScript a key of `const D = Object.freeze({...})`, else `d::F` in `mod
@@ -156,8 +177,8 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   model <value>, code <value>` (constant arithmetic evaluated, `Duration` read in the name's
   unit, a Real compared at the model's decimals, an enumeration value as its wire name), with
   its key and line. An element its code does not hold is not compared, and neither is one
-  that states, itself or on its definition, `@BuildStatus` target or partial: a known
-  difference of the code from the model.
+  that states, itself or on its definition, `@BuildStatus` target or partial (in the marks
+  form planned or partial): a known difference of the code from the model.
   Constant arithmetic takes `_` separators, Rust type suffixes and `as` casts,
   `Duration::from_secs` and `from_millis`, and other constants of the same module.
 - **TR-18 Writing rules.** No line over 100 characters (`line of <n> characters`); no `//`
@@ -170,15 +191,18 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   UpperCamelCase (`definition not in UpperCamelCase: <name>`); a joined value meets where
   one literal ends in a space or `;` or where the next begins with one, never inside a word
   or a path (`joined value split inside a word`).
-- **TR-19 Case level.** A case states `@CaseLevel { level = <1..4>; }` exactly once; a
+- **TR-19 Case level.** A case states `@CaseLevel { level = <1..4>; }` (with or without its
+  package, `WstxCaseLevel` or `WstxMarks`) exactly once; a
   verification definition may state one. Anything else, or `@CaseLevel` on another element,
   is `Invalid case level: <identity>` (`Invalid case level: <name>: <key>` for an element
   without identity).
 - **TR-20 Values read, markers, paths, status.** A contract test reads a model value by its
   qualified name through the one reader of its language (`tools/test/rust/src/model_values.rs`,
   `tools/test/node/model-values.cjs`); a missing, duplicate or unreadable value fails. `markers` lists
-  `<key>:<line>: <Kind>[ about <targets>]: <text>` per marker of the `WstxModelNotes` kinds,
-  then the counts. `paths` rewrites the paths of `@ImplementedIn` (a joined value read as
+  `<key>:<line>: <Kind>[ about <targets>]: <text>` per marker of the kinds, then the counts.
+  The kinds are the `metadata def`s of the file whose package is `WstxModelNotes`, in the
+  marks form `WstxMarks` but BuildStatus, ImplementedIn and CaseLevel; another kind is
+  refused (`Unknown marker kind: <Kind>`). `paths` rewrites the paths of `@ImplementedIn` (a joined value read as
   one text), relative links and whole paths in text, and refuses a malformed list, missing
   moved files or a path that stays missing.
 - **TR-21 Equivalence and identities.** `equivalence` exports each side with the Pilot and
@@ -260,7 +284,8 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
     identity, FR then CL then TC, each in identity order, with no path and no model file
     key. `<FR|CL> <state> requires <ID,… or -> assumes <ID,… or -> cases <TC,… or -> link
     <L>`, `<L>` being `own <file names>` (the sorted, comma-joined file names of the
-    requirement's own `@ImplementedIn` modules), `part <part definition name>` or `none`;
+    requirement's own `@ImplementedIn` modules), `part <name>` (the part or connection
+    definition its code comes from, TR-13) or `none`, `<state>` in the words of the form;
     `TC-nnn-nnn level <n> verifies <ID,…> tests <T>`, `<T>` the sorted, `; `-joined
     inventory lines of the tests that prove the case (TR-14) or `-`. On a fault it prints
     the fault lines and exits 2, with no listing.
@@ -348,7 +373,9 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   its subject and each of its `in ref`s by `in :>> <name> = ...` (`unbound <names>`);
   neither names a DesignGoal nor stands in one (`a DesignGoal`); no `require` runs in a
   circle (`require in a circle: <ID> requires ... requires <ID>`). The links are read as the
-  modelling skill's `model_links.py` reads them.
+  modelling skill's `model_links.py` reads them. In the marks form a link without any `in
+  :>>` stands where the required requirement has no `in ref` and its subject's type (the
+  definition it resolves to) is the requirer's subject's type; any other link binds.
 
 - **TR-26 Dead definitions.** A definition that no other element of the model names is
   dead (`definition named nowhere: <name>`). Its name counts wherever it stands in the model
@@ -367,11 +394,39 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   language. A name built at run time (a call passing no literal, a placeholder inside a name,
   a helper nobody calls) is a note on stderr, `model name built at run time: <text>`.
 
+- **TR-28 Carriers (marks form).** The root is TR-09's: the one concrete part definition
+  that no part usage types. Each connection it owns is typed by a connection definition
+  (`connection of the root typed by no connection definition: <name>`) that declares
+  exactly one `attribute carrier` typed by an attribute definition (`connection of the root
+  without one carrier typed by an attribute definition: <name> : <definition>`). A
+  connection below the root is typed by no connection definition with a carrier and holds
+  none itself (`carrier below the root: <name>`). A carrier type is the type of a carrier
+  or an attribute definition that specializes one; no part, item or port is typed by one
+  (`<part|item|port> typed by a carrier type: <name> : <type>`). Without one root the rule
+  finds nothing; TR-09 refuses it.
+
+- **TR-29 Ontology (marks form).** `docs/sysml/ontology.yaml`, written by hand, exists
+  (`ontology missing`), is YAML (`ontology not readable: <reason>`) and a mapping of terms
+  (`ontology is no mapping`), each key once in the text (`term stated twice: <term>`), each
+  entry a mapping (`entry is no mapping: <term>`) of the fields group, is, for, limits, not,
+  specializes, has, replaces, also and source only (`unknown field: <term>: <field>`), each
+  once (`field stated twice: <term>: <field>`). `group` is thing, value or act (`group is
+  not thing, value or act: <term>: <group>`); `group` and `is` are present (`entry without
+  group: <term>`, `entry without is: <term>`). group, is, for, limits, also and source are
+  strings (`field is no string: <term>: <field>`); not, specializes, has and replaces are
+  lists of strings (`field is no list of strings: <term>: <field>`). Each member of `not`,
+  `has` and `specializes` names another key (`names no term: <term>: <field>: <member>`,
+  `names its own entry: <term>: <field>`); `specializes` and `has` run in no circle
+  (`<field> in a circle: <term> <field> ... <field> <term>`). A fault stands at the line of
+  its key or field.
+
 ## Meaning and limits of semantic validation
 
 `tools/sysml/Validate.java` calls the pinned Pilot's `SysMLInteractive` API, including its
 parser, name resolution and Xtext semantic validator, on all model files as one graph.
-With `--inventory` it also lists the resolved deployment and the inputs of the rules
+With `--inventory` it also lists the resolved deployment from the one package-level part
+usage, with `--inventory-definition` from the one concrete part definition that no part
+usage types (TR-09), and the inputs of the rules
 (`PART`, `REF`, `PORT`, `ITEM`, `EDGE`, `CONN`, `ELEM` with each definition's features and
 doc, `IITEM`, `PITEM`, `OUTSIDE`, `MEMBER`, `SUBJECT`, `WHERE`). Successful validation is no
 execution of modelled behaviour and no proof that the code meets the model.
@@ -558,3 +613,24 @@ run them are those of `harness/project/suites/`.
 | TV-266 | TR-27 | `test_model_names.py` ModelNameTests.test_every_read_form_resolves | a whole literal, a Rust format prefix joined to each literal its helper is passed (an if/else included, a compared literal left out), a helper called only in another file, a JavaScript template prefix, a quoted segment and a redefined name all resolve; a file without a reader is not read. |
 | TV-267 | TR-27 | `test_model_names.py` ModelNameTests.test_each_unresolved_name_is_listed_in_one_run | a missing package, a missing element, a missing feature joined through a Rust or a JavaScript helper or through a helper of another file, and a name declared twice are each refused with file and line; all of one run are listed at once. |
 | TV-268 | TR-27 | `test_model_names.py` ModelNameTests.test_a_name_built_at_run_time_is_a_note | a helper passed a variable, a placeholder inside a name and a helper nobody calls are notes with file and line, not faults and not hidden. |
+| TV-269 | TR-01 | `test_marks_form.py` FormTests.test_tv269_form_by_the_marks_package | a model that declares `WstxMarks` is read in the marks form; one that declares it and a notes package, or none, is refused by each command that reads the model, exit 2, with its reason. |
+| TV-270 | TR-02 | `test_marks_form.py` FormTests.test_tv270_files_go_to_the_pilot_in_key_order | the model files go to the Pilot in key order; `needs/Requirements.sysml` is not put first. |
+| TV-271 | TR-10, TR-19 | `test_marks_form.py` CatalogTests.test_tv271_marks_catalog_is_read | the BuildState of each requirement, with or without package names, the own code link, the links, and the cases with their targets and levels are read. |
+| TV-272 | TR-10, TR-19 | `test_marks_form.py` CatalogTests.test_tv272_each_fault_of_a_marks_state_is_refused | a requirement without BuildStatus, with a state of the notes form or an unknown one, a case stating a BuildStatus or a code link, and a level outside 1 to 4 are refused. |
+| TV-273 | TR-11 | `test_marks_form.py` ClauseAndStatusTests.test_tv273_built_requirement_needs_a_case | a built requirement without a case is refused; a partial or planned one without case is accepted. |
+| TV-274 | TR-12 | `test_marks_form.py` ClauseAndStatusTests.test_tv274_status_counts_planned_partial_and_built | `status` prints each FR with the states of what it requires in the words of the marks form, then the counts. |
+| TV-275 | TR-13 | `test_marks_form.py` CodeLinkTests.test_tv275_code_comes_from_the_requirement_its_subject_or_the_part_above | the own link wins; else the subject's part or connection definition's; else the nearest part definition's above through part usages, a `ref` usage not counting; a planned clause needs none. |
+| TV-276 | TR-13 | `test_marks_form.py` CodeLinkTests.test_tv276_each_fault_of_a_marks_code_link_is_refused | a link on an attribute definition, two candidates of a definition and its supertype, two part definitions above at one level, and a delivered clause held only by a `ref` usage are refused. |
+| TV-277 | TR-23 | `test_marks_form.py` CodeLinkTests.test_tv277_trace_listing_in_the_marks_form | the trace listing prints the BuildState words and the link `own`, `part` with a part or connection definition, or `none`. |
+| TV-278 | TR-14 | `test_marks_form.py` CodeLinkTests.test_tv278_tags_against_the_marks_catalog | a tag naming a case of the marks model is accepted; one naming an undeclared case is refused with its line. |
+| TV-279 | TR-16 | `test_marks_form.py` ValueTests.test_tv279_values_against_the_code_in_the_marks_form | an equal value is accepted, an unequal one refused; an element stating partial, or whose definition states planned, is a known difference; one stating built is not. |
+| TV-280 | TR-20 | `test_marks_form.py` MarkerTests.test_tv280_markers_of_the_marks_package | `markers` lists the `WstxMarks` kinds but BuildStatus, ImplementedIn and CaseLevel; those three are refused as kinds. |
+| TV-281 | TR-25 | `test_marks_form.py` LinkTests.test_tv281_unbound_link_of_one_subject_type_is_accepted | a `require` or `assume` without `in :>>` to a requirement of the requirer's subject type is accepted. |
+| TV-282 | TR-25 | `test_marks_form.py` LinkTests.test_tv282_each_fault_of_a_marks_link_is_refused | an unbound link to another subject type or to a requirement with an `in ref`, a link naming no requirement, a link to a DesignGoal and a circle of `require` are refused. |
+| TV-283 | TR-28 | `test_marks_form.py` CarrierTests.test_tv283_carriers_of_the_form_are_accepted | the root's connections with one carrier of an attribute definition each, an abstract one included, and an inner connection without carrier are accepted. |
+| TV-284 | TR-28 | `test_marks_form.py` CarrierTests.test_tv284_each_fault_of_a_carrier_is_refused | an untyped root connection, one without one carrier of an attribute definition, a carrier below the root, and a part, item or port typed by a carrier type are each refused with their line. |
+| TV-285 | TR-29 | `test_marks_form.py` OntologyTests.test_tv285_ontology_of_the_form_is_accepted | an ontology with every field, members naming other terms and a `replaces` naming a word is accepted. |
+| TV-286 | TR-29 | `test_marks_form.py` OntologyTests.test_tv286_each_fault_of_the_ontology_is_refused | each fault of TR-29 is refused with its line. |
+| TV-287 | TR-28, TR-29 | `test_marks_form.py` OntologyTests.test_tv287_check_adds_carriers_and_ontology_in_the_marks_form_only | `check`'s rules of the model text hold the carrier and ontology faults in the marks form and none in the notes form. |
+| TV-288 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv288_root_definition_oracle_and_comparison | the marks-form inventory starts at the one concrete part definition no part usage types; `oracle` writes it and the comparison passes; an abstract part definition and an unused connection definition are no root. |
+| TV-289 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv289_fixed_rules_on_the_root_definition | the fixed rules of the marks form refuse no root part definition, two, and a view that adds a part. |
