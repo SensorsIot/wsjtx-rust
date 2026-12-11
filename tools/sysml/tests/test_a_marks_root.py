@@ -110,8 +110,9 @@ class MarksRootTests(unittest.TestCase):
     def test_tv289_fixed_rules_on_the_root_definition(self):
         """TV-289 (TR-09): the fixed rules of the marks form refuse no root part definition, two,
         and a view that adds a part."""
-        refusals = {"none": "Architecture integrity: expected one root part definition",
-                    "two": "Architecture integrity: expected one root part definition",
+        refusals = {"none": "Architecture integrity: expected one root part definition, found 0",
+                    "two": "Architecture integrity: expected one root part definition, found 2: "
+                           "WstxShack::Antenna, WstxShack::ShackEnvironment",
                     "view part": "Architecture integrity: views may expose, not create runtime parts/connections"}
         for state, message in refusals.items():
             with self.subTest(state):

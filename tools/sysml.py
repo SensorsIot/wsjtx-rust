@@ -128,10 +128,12 @@ def without_comments(text: str) -> str:
     """Strip comments while retaining quoted names/strings for profile checks.
 
     The pinned Pilot remains the syntax/name/semantic validator. This narrow lexer
-    only keeps comment examples from masquerading as catalog declarations.
+    only keeps comment examples from masquerading as catalog declarations. A comment leaves
+    one space and its line breaks, so a line counted here is the line in `text`.
     """
     tokens = re.finditer(r'/\*[\s\S]*?\*/|//[^\r\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[^/"\']+|.', text)
-    return "".join(" " if token.group().startswith(("/*", "//")) else token.group() for token in tokens)
+    return "".join(" " + "".join(re.findall(r"\r?\n", token.group())) if token.group().startswith(("/*", "//"))
+                   else token.group() for token in tokens)
 
 
 def blanked(text: str, strings: bool = True) -> str:
@@ -2397,11 +2399,15 @@ def writing_faults(model: Model) -> list[tuple]:
 def fixed_rules(records: dict, root=None, form: Form = NOTES_FORM) -> None:
     """TR-09's fixed rules, whatever the oracle file lists: one root (and, given `root`, the
     oracle's) and no view that adds a part or a connection. The root is the one package-level
-    part usage, in the marks form the one concrete part definition no part usage types."""
+    part usage, in the marks form the one concrete part definition no part usage types; a
+    refusal in the marks form names the root definitions found."""
     roots = records.get("ROOTPART", [])
     if len(roots) != 1 or root is not None and roots != [[root]]:
-        raise ValueError("Architecture integrity: expected one root part definition" if form.marks
-                         else "Architecture integrity: expected one physical deployment")
+        if form.marks:
+            found = [row[0] for row in roots if row]
+            raise ValueError("Architecture integrity: expected one root part definition, found "
+                             f"{len(found)}" + (": " + ", ".join(found) if found else ""))
+        raise ValueError("Architecture integrity: expected one physical deployment")
     if records.get("VIEWSEMANTIC"):
         raise ValueError("Architecture integrity: views may expose, not create runtime parts/connections")
 

@@ -278,6 +278,16 @@ class CatalogTests(Fixture):
         named = edited(CLAUSES_KEY, "build = BuildState::built;", "build = WstxMarks::BuildState::built;")
         self.assertEqual(self.catalog(named)["CL-001-01"]["state"], "built")
 
+    def test_tv291_each_entry_at_its_declaration_line_after_a_comment_of_several_lines(self):
+        """TV-291 (TR-10): a comment of several lines above the declarations leaves each entry at
+        the line of its declaration."""
+        first = "    requirement <'CL-001-01'> 'Time held' {"
+        model = edited(CLAUSES_KEY, first, "    doc /* The clauses of the clock,\n         on two more lines\n"
+                                           "         of text. */\n" + first)
+        lines = {identity: entry["line"] for identity, entry in self.catalog(model).items() if entry["file"] == CLAUSES_KEY}
+        self.assertEqual(lines, {"CL-001-01": 8, "CL-001-02": 12, "CL-001-03": 18, "CL-001-04": 22,
+                                 "TC-001-001": 26, "TC-001-002": 31})
+
     def test_tv272_each_fault_of_a_marks_state_is_refused(self):
         """TV-272 (TR-10, TR-19): a requirement without BuildStatus, with a state of the notes form
         or an unknown one, and a case that states a BuildStatus or a code link, or a level

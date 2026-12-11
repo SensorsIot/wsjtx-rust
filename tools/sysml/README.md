@@ -104,7 +104,8 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   package-level part usage, in the marks form the one concrete part definition (no
   connection definition) that no part usage types. Its fixed rules (one root, the oracle's;
   no view-made part) hold whatever the file lists (`expected one physical deployment`, in
-  the marks form `expected one root part definition`); a missing or malformed file is
+  the marks form `expected one root part definition, found <n>[: <definitions>]`); a missing
+  or malformed file is
   refused. Only `oracle` writes
   the file, after the Pilot validation and the fixed rules; it prints one line per change.
   The issue that changes the architecture lists the parts and connections it adds or
@@ -120,7 +121,8 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   <path>]"; }`; a case states neither (`VerificationCase
   states a BuildStatus or a code link: <TC>`) and `verify`s declared requirements only
   (`Undefined or absent verification target: <TC>`). A requirement's entry holds what it
-  `require`s and `assume`s and the cases that verify it. A value joined by `+` is one value.
+  `require`s and `assume`s and the cases that verify it, and the line of its declaration. A
+  value joined by `+` is one value.
 - **TR-11 Requirements and cases.** Every requirement and case names its subject (`<ID>
   names no subject`) and has a title (`<ID> has no title`); a case `verify`s in its
   objective (`<TC> verifies nothing in its objective`); an implemented requirement, in the
@@ -636,5 +638,6 @@ run them are those of `harness/project/suites/`.
 | TV-286 | TR-29 | `test_marks_form.py` OntologyTests.test_tv286_each_fault_of_the_ontology_is_refused | each fault of TR-29 is refused with its line. |
 | TV-287 | TR-28, TR-29 | `test_marks_form.py` OntologyTests.test_tv287_check_adds_carriers_and_ontology_in_the_marks_form_only | `check`'s rules of the model text hold the carrier and ontology faults in the marks form and none in the notes form. |
 | TV-288 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv288_root_definition_oracle_and_comparison | the marks-form inventory starts at the one concrete part definition no part usage types; `oracle` writes it and the comparison passes; an abstract part definition and an unused connection definition are no root. |
-| TV-289 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv289_fixed_rules_on_the_root_definition | the fixed rules of the marks form refuse no root part definition, two, and a view that adds a part. |
+| TV-289 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv289_fixed_rules_on_the_root_definition | the fixed rules of the marks form refuse no root part definition and two, each naming the count and the definitions found, and a view that adds a part. |
 | TV-290 | TR-02, TR-09, TR-14, TR-28 | `test_marks_form.py` OnePassTests.test_tv290_every_fault_of_a_run_in_one_pass | a tag naming an undeclared case stops neither `traces` nor `check`: each prints it beside the run's other faults (a code link; the oracle's difference or, after a Pilot refusal, `Semantic validation failed`; the faults of the model text) and exits 2 with the count of all. |
+| TV-291 | TR-10 | `test_marks_form.py` CatalogTests.test_tv291_each_entry_at_its_declaration_line_after_a_comment_of_several_lines | a comment of several lines above the declarations leaves each entry at the line of its declaration. |
