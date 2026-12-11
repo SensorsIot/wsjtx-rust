@@ -47,12 +47,12 @@ def run(root: Path, *argv: str, temporary=None) -> tuple[int, list[str], str]:
 
 
 class Repository:
-    """A temporary git repository on `master`; `commit` writes a whole tree."""
+    """A temporary git repository on `main`; `commit` writes a whole tree."""
 
     def __init__(self, folder: Path):
         self.root = folder
         folder.mkdir(parents=True, exist_ok=True)
-        self.git("init", "-q", "-b", "master")
+        self.git("init", "-q", "-b", "main")
 
     def git(self, *args: str) -> str:
         env = environment()

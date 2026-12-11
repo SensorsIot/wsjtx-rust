@@ -110,7 +110,7 @@ class Fixture(unittest.TestCase):
         self.count += 1
         root = self.folder / f"r{self.count}"
         root.mkdir()
-        git(root, "init", "-q", "-b", "master")
+        git(root, "init", "-q", "-b", "main")
         for key, text in files.items():
             target = root / key
             target.parent.mkdir(parents=True, exist_ok=True)

@@ -141,7 +141,7 @@ class Sandbox(unittest.TestCase):
 
         self.git("init", "-q", "--bare", self.origin, repo=t)
         os.makedirs(self.repo)
-        self.git("init", "-q", "--initial-branch=master")
+        self.git("init", "-q", "--initial-branch=main")
         # The record's program stands in the working tree only, never in a commit.
         station_drill.write(os.path.join(self.repo, ".git", "info", "exclude"), "/harness/general/core/\n")
         self.tools = os.path.join(self.repo, *RECORD_DIR)
@@ -161,7 +161,7 @@ class Sandbox(unittest.TestCase):
         self.commit = self.git("rev-parse", "HEAD")
         self.ver = self.commit[:9]
         self.git("remote", "add", "origin", self.origin)
-        self.git("push", "-q", "origin", "master")
+        self.git("push", "-q", "origin", "main")
         common = os.path.join(self.repo, ".git", "harness-parallel")
         self.factory_record = os.path.join(common, "factory", "record.jsonl")
         self.packages = os.path.join(common, "resources", "station-update", "packages")
@@ -367,11 +367,11 @@ class DeployCommandTests(Sandbox):
         station_drill.write(os.path.join(self.repo, "side.txt"), "side\n")
         self.commit_all("side")
         side = self.git("rev-parse", "HEAD")
-        self.git("checkout", "-q", "master")
+        self.git("checkout", "-q", "main")
         self.ship(side)
         rc, out = self.run_command(side)
         self.assertEqual(rc, 1, out)
-        self.assertIn(f"refused: {side[:9]} is not on GitHub master", out)
+        self.assertIn(f"refused: {side[:9]} is not on GitHub main", out)
         self.assert_nothing_ran(out, side[:9])
 
     def test_no_shipped_commit_at_or_below_the_commit_is_refused(self):
@@ -379,7 +379,7 @@ class DeployCommandTests(Sandbox):
         station_drill.write(os.path.join(self.repo, "side.txt"), "side\n")
         self.commit_all("side")
         side = self.git("rev-parse", "HEAD")
-        self.git("checkout", "-q", "master")
+        self.git("checkout", "-q", "main")
         for name, events in (("an empty FactoryRecord", []), ("a shipped commit that is no ancestor", [side])):
             with self.subTest(name):
                 for commit in events:
@@ -602,7 +602,7 @@ class DeployCommandTests(Sandbox):
                 self.git("rm", "-q", "-r", path)
                 self.git("commit", "-q", "-m", f"without {path}")
                 commit = self.git("rev-parse", "HEAD")
-                self.git("push", "-q", "-f", "origin", "HEAD:master")
+                self.git("push", "-q", "-f", "origin", "HEAD:main")
                 self.ship(commit)
                 ver = commit[:9]
                 rc, out = self.run_command(commit, "--dry-run")
@@ -640,7 +640,7 @@ class DeployCommandTests(Sandbox):
         os.rename(self.origin, self.origin + "-moved")
         rc, out = self.run_command(self.commit)
         self.assertEqual(rc, 1, out)
-        self.assertIn("refused: git fetch of GitHub master failed", out)
+        self.assertIn("refused: git fetch of GitHub main failed", out)
         self.assert_nothing_ran(out)
 
     # Proves: TC-245-15
@@ -669,7 +669,7 @@ class ShippedAncestorTests(Sandbox):
         return self.git("rev-parse", "HEAD")
 
     def push(self):
-        self.git("push", "-q", "origin", "HEAD:master")
+        self.git("push", "-q", "origin", "HEAD:main")
 
     def shipped(self, files=None, links=None, issue=7):
         """G: a commit on top of HEAD, pushed, that the ShipBay shipped; returns G."""
@@ -824,7 +824,7 @@ class ShippedAncestorTests(Sandbox):
         self.git("checkout", "-q", "-b", "side")
         side = self.commit_files({"side.txt": "side\n"}, "side")
         self.ship(side)
-        self.git("checkout", "-q", "master")
+        self.git("checkout", "-q", "main")
         h1 = self.harness({"harness/project/a.md": "a\n"})
         rc, out = self.run_for(h1)
         self.assert_refused(rc, out, f"refused: the FactoryRecord shows no commit of the ShipBay at or below {h1[:9]}",
@@ -836,7 +836,7 @@ class ShippedAncestorTests(Sandbox):
         h1 = self.harness({"harness/project/a.md": "a\n"}, push=False)
         os.remove(os.path.join(self.tools, "record.py"))
         rc, out = self.run_for(h1)
-        self.assert_refused(rc, out, f"refused: {h1[:9]} is not on GitHub master", h1)
+        self.assert_refused(rc, out, f"refused: {h1[:9]} is not on GitHub main", h1)
         self.assertNotIn("FactoryRecord", out)
 
     def test_a_commit_between_harness_commits_rests_on_the_shipped_commit(self):

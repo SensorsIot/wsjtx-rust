@@ -3,7 +3,7 @@
 usage (Git Bash; the script itself is read from the commit, never from a working folder):
   set -o pipefail; git -C D:/Github/wsjtx-rust show <commit>:tools/deploy/station-update/make_package.py | python - <commit> [--dry-run]
 
-The commit C must be on GitHub master and must stand there by the ShipBay. The FactoryRecord says
+The commit C must be on GitHub main and must stand there by the ShipBay. The FactoryRecord says
 so: `record.py show --kind shipped` of the repository's harness (harness/general), run in the
 repository, prints one JSON event per commit the ShipBay put on the MainBranch. C is deployed when
 (a) a shipped event names C; or (b) G, the shipped commit nearest below C (an ancestor of C with
@@ -14,7 +14,7 @@ one of the `harness_paths` of harness/project/config.yaml at G. The package's ga
 gate-receipt-<ver>.log holds the shipped events of C, or of G in case (b), where gates.json adds
 `gated_commit` (G); the build is always C's.
 
-It refuses with exit 1 before any folder is created or removed: a commit not on GitHub master; a
+It refuses with exit 1 before any folder is created or removed: a commit not on GitHub main; a
 FactoryRecord that cannot be read (record.py fails, or prints a line that is no shipped event); no
 shipped commit at or below C; and a diff from G to C with paths that are no harness paths (the
 first 10 named).
@@ -313,10 +313,10 @@ def main(argv):
     dry_run = len(argv) == 2
     commit = git(REPO, "rev-parse", argv[0] + "^{commit}")
     ver = commit[:9]
-    if subprocess.run(["git", "-C", REPO, "fetch", "-q", "origin", "master"]).returncode != 0:
-        sys.exit("refused: git fetch of GitHub master failed")
+    if subprocess.run(["git", "-C", REPO, "fetch", "-q", "origin", "main"]).returncode != 0:
+        sys.exit("refused: git fetch of GitHub main failed")
     if subprocess.run(["git", "-C", REPO, "merge-base", "--is-ancestor", commit, "FETCH_HEAD"]).returncode != 0:
-        sys.exit(f"refused: {ver} is not on GitHub master")
+        sys.exit(f"refused: {ver} is not on GitHub main")
     gated, events = admitted(REPO, commit, shipped(REPO))
     if gated != commit:
         prefixes = harness_paths(REPO, gated)

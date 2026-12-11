@@ -17,4 +17,4 @@
   - docs/sysml/
   - tools/sysml.py
   - tools/sysml/
-  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the full git history of the checkout: a local master ref, every commit of master..HEAD with its first parent, and git archive of each. Each marked commit and its first parent are extracted to a temporary folder and exported once per distinct tree by the Pilot; an unmarked change prints no marked commit. No radio or live service."
+  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the full git history of the checkout: a local main ref, every commit of main..HEAD with its first parent, and git archive of each. Each marked commit and its first parent are extracted to a temporary folder and exported once per distinct tree by the Pilot; an unmarked change prints no marked commit. No radio or live service."

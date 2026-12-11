@@ -127,10 +127,10 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   case are those whose tag names it and, a JavaScript test, whose title names it, each as
   `<file>::<test>` (`<test>` the Rust function name or the JavaScript title), read in the
   `.rs`, `.js` and `.cjs` files below the source roots.
-- **TR-15 Identity history.** The main branch is `master`, its history that of
-  `git merge-base HEAD master`. An identity whose declaration that history added and which
+- **TR-15 Identity history.** The main branch is `main`, its history that of
+  `git merge-base HEAD main`. An identity whose declaration that history added and which
   the merge base does not declare is not declared again: `Identity declared again: <ID>:
-  <key>:<line>`, whatever its text. Without a repository, `master` or git: `Identity history
+  <key>:<line>`, whatever its text. Without a repository, `main` or git: `Identity history
   unavailable: <reason>`, exit 2.
 - **TR-16 Model and code.** Compared are each attribute value below a definition, each
   enumeration literal outside `shared/`, the feature names of the wire files
@@ -252,7 +252,7 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   - `check <rev>` runs every check of `check` on the revision's files: the revision's
     model, sources, `tools/sysml/architecture-oracle.json` and
     `tools/sysml/comment-exceptions.json`, the identity history (TR-15) against `git
-    merge-base <rev> master`, and for TR-22 the revision's tracked files and its
+    merge-base <rev> main`, and for TR-22 the revision's tracked files and its
     `harness_paths`. Its output and exit codes are those of `check`. Only the running
     tool's own code and the toolchain cache are not taken from the revision.
   - `traces <rev>` runs every check of `traces` on the revision's files, as `check <rev>`
@@ -440,7 +440,7 @@ run them are those of `harness/project/suites/`.
 | TV-081 | TR-12 | `test_fr_status.py` StatusTests.test_fr_without_its_status_is_refused | an FR that states no BuildStatus is refused. |
 | TV-082 | TR-15 | `test_identity_history.py` IdentityHistoryTest.test_kept_and_new_identities_are_accepted | a kept identity with changed text and a new identity are accepted. |
 | TV-083 | TR-15 | `test_identity_history.py` IdentityHistoryTest.test_used_identity_declared_again_is_refused | an identity of an earlier commit that the merge base does not declare is refused when declared again, with other text and with its old text. |
-| TV-084 | TR-15 | `test_identity_history.py` NoMainBranchTest.test_history_without_master_is_unavailable | a repository without a `master` branch gives no identity history. |
+| TV-084 | TR-15 | `test_identity_history.py` NoMainBranchTest.test_history_without_main_is_unavailable | a repository without a `main` branch gives no identity history. |
 | TV-089 | TR-20 | `test_markers.py` MarkerListingTests.test_markers_lists_every_marker_by_key_and_line_with_counts_by_kind | every marker of a WstxModelNotes kind is listed by key and line, then the counts by kind; a binding, a doc and a string are not markers. |
 | TV-090 | TR-20 | `test_markers.py` MarkerListingTests.test_markers_lists_a_joined_value_as_one_text | a marker value of literals joined by `+` is listed as one text. |
 | TV-091 | TR-20 | `test_markers.py` MarkerListingTests.test_markers_refuses_a_kind_that_is_not_a_wstxmodelnotes_kind | a kind that no WstxModelNotes `metadata def` declares is refused and nothing is listed. |
@@ -506,7 +506,7 @@ run them are those of `harness/project/suites/`.
 | TV-184 | TR-23 | `test_code_proof.py` TraceListingTests.test_tv184_move_keeps_the_listing | a linked module moved with the model's paths updated, a file of proving tests and a proving test moved: the listing is the same. |
 | TV-185 | TR-23 | `test_code_proof.py` TraceListingTests.test_tv185_each_change_differs | each change of a trace (state, verified clause, test name, a `Proves:` tag, own link file, part link, a requirement an FR requires, require or assume, case level), its own commit, leaves a base line out. |
 | TV-186 | TR-23 | `test_code_proof.py` TraceListingTests.test_tv186_trace_faults_at_a_revision | a TR-13 or TR-14 fault at the revision prints its fault line and no listing, while the working tree passes; a clean revision passes while the working tree holds the fault. |
-| TV-187 | TR-23 | `test_revision_check.py` RevisionCheckTests.test_tv187_model_check_at_a_revision | a clean revision passes while the working tree has a writing-rule fault; the revision with that fault fails while the working tree is clean; an identity `master` dropped and the revision declares again is refused, accepted at a revision before the drop. |
+| TV-187 | TR-23 | `test_revision_check.py` RevisionCheckTests.test_tv187_model_check_at_a_revision | a clean revision passes while the working tree has a writing-rule fault; the revision with that fault fails while the working tree is clean; an identity `main` dropped and the revision declares again is refused, accepted at a revision before the drop. |
 | TV-188 | TR-23 | `test_code_proof.py` TraceListingTests.test_tv188_refusals | an unknown revision is refused by each form and `tests` without one; a raw string without its end is a source `tests` cannot read. |
 | TV-189 | TR-23 | `test_code_proof.py` ThisRepositoryTests.test_tv189_this_repository; `test_revision_check.py` RevisionCheckTests.test_tv189_check_head | `tests HEAD` lists one `rust` line per test attribute of the source roots and `node` lines of every `tests/*.test.cjs`; `traces HEAD` lists every FR, CL and TC of the catalog; `tests` passes at HEAD^. |
 | TV-190 | TR-23 | `test_code_proof.py` ThisRepositoryTests.test_tv190_traces_without_a_revision | `traces` without a revision prints its summary line on this repository. |

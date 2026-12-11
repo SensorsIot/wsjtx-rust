@@ -1,4 +1,4 @@
-"""TR-15: the reuse guard on a temporary git repository with a `master` branch.
+"""TR-15: the reuse guard on a temporary git repository with a `main` branch.
 
 An identity that a commit of the main branch up to the merge base declared and that the
 merge base's model does not declare is used: declared again, whatever its text, it is
@@ -47,7 +47,7 @@ def clock_file(*clauses) -> str:
 class Repository:
     """A temporary git repository; `commit` writes a whole model tree."""
 
-    def __init__(self, folder: Path, branch: str = "master"):
+    def __init__(self, folder: Path, branch: str = "main"):
         self.root = folder
         self.git("init", "-q", "-b", branch)
 
@@ -102,14 +102,14 @@ class IdentityHistoryTest(unittest.TestCase):
 
 
 class NoMainBranchTest(unittest.TestCase):
-    def test_history_without_master_is_unavailable(self):
-        """TV-084 (TR-15): a repository without a `master` branch gives no identity history."""
+    def test_history_without_main_is_unavailable(self):
+        """TV-084 (TR-15): a repository without a `main` branch gives no identity history."""
         with tempfile.TemporaryDirectory() as folder:
-            repository = Repository(Path(folder), branch="main")
+            repository = Repository(Path(folder), branch="trunk")
             repository.commit(clock_file(("CL-001-01", KEPT)), "one clause")
             with self.assertRaises(tool.Unreadable) as raised:
                 tool.identity_history(Path(folder))
-            self.assertTrue(str(raised.exception).startswith("Identity history unavailable: git merge-base HEAD master: "),
+            self.assertTrue(str(raised.exception).startswith("Identity history unavailable: git merge-base HEAD main: "),
                             str(raised.exception))
 
 
