@@ -12,12 +12,12 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/docs/1-principal.md sha256=db5ef88348ecff5edcc0613140349212236b08906782c403ef03380fadc077a8 -->
 <!-- source harness/project/docs/1-principal.project.md sha256=7481e8e08d47a0758f3e2b1c5795e3797910ac799bd43379c7b5e13fd6352b03 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=8ca5b3a40dc4de48fd33ccb1b5e70d905f522d55d8ba0b7a7f61b29769ffb16a -->
-<!-- source harness/project/docs/2-factory.project.md sha256=a918ea0efddd850eca5e073ccb021d6028dd01a775f3c4ecd98ce477804dbe63 -->
+<!-- source harness/project/docs/2-factory.project.md sha256=28dd11754c1c34280bee71f164fcb86ebc940d577e26468fbee28e1a7bbc631f -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=51fade5c667e7ef4dfe6d7a88b1517a0d6aef49e48ab7b7eb30373d32a3c6726 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=39f97bb7b1d866fd06b867fe119880cdf60f5c77fa3d35b1617574a923b7b7a8 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=7e4dbd559c7cd0bc4c873d9b369dea30fdb15dbc69606efdd2bf6a21c4650838 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=acad517c934b26430dfc8b710560de85a2a31ae0cafcd5f7baf223322d5bb12f -->
-<!-- source harness/project/config.yaml sha256=29570772f6253b183cde390b806d8d1139c71e359ac4099f1354de6997de966a -->
+<!-- source harness/project/config.yaml sha256=2949d5e8a699b5518bda6cbb7eb8851e11f0475252b270f2eda2f96b09bcaeef -->
 
 # coordinator
 
@@ -382,7 +382,7 @@ This project:
 This project:
 
 - **2.1** The to-do list is the GitHub issues of `SensorsIot/wsjtx-rust`. The MainBranch is
-  `master` on the remote `origin`; the gate compares against `origin/master`.
+  `main` on the remote `origin`; the gate compares against `origin/main`.
 - **2.3 coder, TestWriter, tester** The factory runs on one Windows PC, HB9BLA (`DESKTOP-HB9BLA`, `192.168.0.37`),
   checkout `D:\Github\wsjtx-rust`: the transceiver, the station, the test inputs and the gate.
   Fortran is never installed on it.
@@ -640,4 +640,4 @@ This project:
   expected. A change to the factory without its effect is proposed for removal.
 - A proposal is recorded as an issue on the harness, like every change to the factory.
 
-<!-- harness-forwarder-v1 sha256=8c471fd7237da2f10ef27d3607601657e6d661a5aeb74b10e1ad1565f114064e -->
+<!-- harness-forwarder-v1 sha256=c46d57d343d329341f5cfb9f2250bc52a7e7c32d10bc6dfde2a715eded21306e -->

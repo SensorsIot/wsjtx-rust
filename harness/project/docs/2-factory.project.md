@@ -1,7 +1,7 @@
 # 2. The factory: this project
 
 - **2.1** The to-do list is the GitHub issues of `SensorsIot/wsjtx-rust`. The MainBranch is
-  `master` on the remote `origin`; the gate compares against `origin/master`.
+  `main` on the remote `origin`; the gate compares against `origin/main`.
 - **2.3 coder, TestWriter, tester** The factory runs on one Windows PC, HB9BLA (`DESKTOP-HB9BLA`, `192.168.0.37`),
   checkout `D:\Github\wsjtx-rust`: the transceiver, the station, the test inputs and the gate.
   Fortran is never installed on it.

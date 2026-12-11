@@ -4,7 +4,7 @@
 #   <package>\deploy\tools\deploy\station-update\station-update.ps1 -Manifest <package>\manifest.json [-DryRun]
 #   station-update.ps1 -Rollback
 #  1. Package: only a package whose gate receipt says the push gate passed for exactly this
-#     commit and executable, and whose commit is on GitHub master.
+#     commit and executable, and whose commit is on GitHub main.
 #  2. Pins: it runs only as the package's own copy. Each mechanism file of the package must
 #     equal its pin in the commit's own deploy-pins.sha256 beside this script (git show, never a
 #     working folder), and the pins must name the mechanism files in their order; otherwise it refuses before any
@@ -358,11 +358,11 @@ if ([string]$m.gate_receipt_sha256 -notmatch '^[a-f0-9]{64}$' -or (Hash $gatePat
 $g=Get-Content -LiteralPath $gatePath -Raw | ConvertFrom-Json
 if ($g.source_commit -ne $commit -or $g.artifact_sha256 -ne $exeHash -or $g.prepush_passed -ne $true -or $g.status -ne 'passed' -or $null -eq $g.gate_receipt) { throw 'Gate receipt does not say the push gate passed for this commit and executable.' }
 if ((Hash ([string]$g.gate_receipt.path)) -ne $g.gate_receipt.sha256) { throw 'Push-gate log changed.' }
-& git -C $Repo fetch -q origin master
-if ($LASTEXITCODE -ne 0) { throw 'git fetch of GitHub master failed.' }
+& git -C $Repo fetch -q origin main
+if ($LASTEXITCODE -ne 0) { throw 'git fetch of GitHub main failed.' }
 & git -C $Repo merge-base --is-ancestor $commit FETCH_HEAD
-if ($LASTEXITCODE -ne 0) { throw "Commit $ver is not on GitHub master." }
-Step "package verified: $ver, exe $($exeHash.Substring(0,12)), gate passed, on GitHub master"
+if ($LASTEXITCODE -ne 0) { throw "Commit $ver is not on GitHub main." }
+Step "package verified: $ver, exe $($exeHash.Substring(0,12)), gate passed, on GitHub main"
 
 # The mechanism: this script, the probe, the page check, the agent client and the launcher all
 # come from the package, whose files make_package.py copied from the commit's export.

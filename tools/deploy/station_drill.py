@@ -121,7 +121,7 @@ function Get-NetFirewallAddressFilter { process { [pscustomobject]@{ LocalAddres
 function Get-NetFirewallPortFilter { process { [pscustomobject]@{ Protocol = 'TCP'; LocalPort = '18081' } } }
 function git {
   if ($args -contains 'fetch') { $global:LASTEXITCODE = $(if ($env:DRILL_FETCH_FAIL) { 1 } else { 0 }); return }
-  if ($args -contains 'merge-base') { $c = $args[$args.Count - 2]; $global:LASTEXITCODE = $(if (($env:DRILL_ON_MASTER -split ',') -contains $c) { 0 } else { 1 }); return }
+  if ($args -contains 'merge-base') { $c = $args[$args.Count - 2]; $global:LASTEXITCODE = $(if (($env:DRILL_ON_MAIN -split ',') -contains $c) { 0 } else { 1 }); return }
   if ($args -contains 'ls-tree') { Drill-LsTree $args; return }
   if ($args -contains 'show') {
     $spec = [string]$args[$args.Count - 1]; $i = $spec.IndexOf(':')
@@ -292,7 +292,7 @@ class Sandbox:
             write(os.path.join(pkg, "deploy", *path.split("/")), data)
             deploy.append({"path": path, "sha256": sha256_bytes(data)})
         receipt = os.path.join(pkg, f"gate-receipt-{commit[:9]}.log")
-        write(receipt, f"... suites, green\n   abc..{commit[:9]}  HEAD -> master\n")
+        write(receipt, f"... suites, green\n   abc..{commit[:9]}  HEAD -> main\n")
         gates = {"source_commit": commit, "artifact_sha256": files[0]["sha256"], "status": "passed", "prepush_passed": True,
                  "gate_receipt": {"path": receipt, "sha256": sha256(receipt)}}
         self.write_gates(gates)
@@ -351,7 +351,7 @@ class Sandbox:
 
     def env(self, env=None):
         child_env = {k: v for k, v in os.environ.items() if not k.startswith("DRILL_")}
-        child_env.update({"LOCALAPPDATA": self.local, "DRILL_SENTINEL": self.sentinel, "DRILL_ON_MASTER": f"{COMMIT},{OLDER}",
+        child_env.update({"LOCALAPPDATA": self.local, "DRILL_SENTINEL": self.sentinel, "DRILL_ON_MAIN": f"{COMMIT},{OLDER}",
                           "DRILL_GIT_STORE": self.store,
                           "DRILL_SECOND_SCRIPT": self.script, "DRILL_SECOND_MANIFEST": os.path.join(self.pkg, "manifest.json"),
                           "DRILL_SECOND_REPO": self.repo, "DRILL_SECOND_OUT": os.path.join(self.root, "second.txt")})
@@ -532,8 +532,8 @@ CASES = [
     ("gate record of another artifact", gates_field("artifact_sha256", "0" * 64), {}, "Gate receipt does not say the push gate passed", "refused"),
     ("gate record not passed", gates_field("status", "failed"), {}, "Gate receipt does not say the push gate passed", "refused"),
     ("push-gate log changed", push_log_changed, {}, "Push-gate log changed.", "refused"),
-    ("commit not on GitHub master (unapproved)", nothing, {"DRILL_ON_MASTER": OLDER}, "is not on GitHub master.", "refused"),
-    ("GitHub master unreachable", nothing, {"DRILL_FETCH_FAIL": "1"}, "git fetch of GitHub master failed.", "refused"),
+    ("commit not on GitHub main (unapproved)", nothing, {"DRILL_ON_MAIN": OLDER}, "is not on GitHub main.", "refused"),
+    ("GitHub main unreachable", nothing, {"DRILL_FETCH_FAIL": "1"}, "git fetch of GitHub main failed.", "refused"),
     ("abbreviated commit", short_commit, {}, "Manifest source_commit is not a full commit id.", "refused"),
     ("package path escapes the package", file_path(r"..\..\escape.dll"), {}, "Path escapes", "refused"),
     # .NET refuses the stream syntax inside Safe-Child before its own check; the message is localized.
@@ -544,7 +544,7 @@ CASES = [
     ("wrong destination: task not on the launcher", nothing, {"DRILL_TASK_ARGS": r"-File C:\elsewhere\run.ps1"}, "setup-once.ps1 has not been run", "refused"),
     ("staged version differs from the package", staged_differs, {}, "differs from the package", "refused"),
     ("consistent rewrite of artifact and records", consistent_rewrite, {}, "dry run: nothing changed", "LIMIT accepted"),
-    ("older commit on master (stale)", older_commit, {}, "dry run: nothing changed", "LIMIT accepted"),
+    ("older commit on main (stale)", older_commit, {}, "dry run: nothing changed", "LIMIT accepted"),
 ]
 
 # TC-171-01: the deploy refuses a station that is not idle before it stops anything, and waits

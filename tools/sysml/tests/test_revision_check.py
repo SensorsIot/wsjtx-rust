@@ -1,7 +1,7 @@
 """TR-23: `check <rev>`, the model check at a revision. `check` without a revision is TV-113's.
 
 `check` needs the pinned toolchain, so these cases run in the suite that runs `check`. The
-fixture is a temporary git repository whose first `master` commit is a small model that
+fixture is a temporary git repository whose first `main` commit is a small model that
 passes `check` (FILES, its oracle written by `oracle`), a Node test and a Rust test; its later
 commits rename one target clause's identity in the model, or add a comment line to the clock's
 file. The tool runs as a process with the fixture as its repository, in the fixture's folder;
@@ -124,7 +124,7 @@ class RevisionCheckTests(unittest.TestCase):
         for key, text in FILES.items():
             (root / key).parent.mkdir(parents=True, exist_ok=True)
             (root / key).write_bytes(text.encode("utf-8"))
-        cls.git("init", "-q", "-b", "master")
+        cls.git("init", "-q", "-b", "main")
         (root / "tools/sysml").mkdir(parents=True)
         cls.oracle = run(root, "oracle")
         cls.commit("a small model")
@@ -141,10 +141,10 @@ class RevisionCheckTests(unittest.TestCase):
         cls.again = cls.commit("rename again")
         again = tool.canonical_catalog(root / "docs/sysml", root)[cls.renamed]
         cls.reuse = f"Identity declared again: {cls.renamed}: {again['file']}:{again['line']}"
-        cls.git("checkout", "-q", "-b", "fault", "master")
+        cls.git("checkout", "-q", "-b", "fault", "main")
         cls.writing = cls.writing_fault()
         cls.faulty = cls.commit("comment")
-        cls.git("checkout", "-q", "master")
+        cls.git("checkout", "-q", "main")
         cls.status = cls.git("status", "--porcelain")
         runs = {"clean": (root, "check", cls.clean), "faulty": (root, "check", cls.faulty),
                 "again": (root, "check", cls.again), "before drop": (root, "check", cls.before_drop),
@@ -231,7 +231,7 @@ class RevisionCheckTests(unittest.TestCase):
 
     def test_tv187_model_check_at_a_revision(self):
         """TV-187 (TR-23): a clean revision passes while the working tree has a writing-rule fault;
-        the revision with that fault fails while the working tree is clean; an identity `master`
+        the revision with that fault fails while the working tree is clean; an identity `main`
         dropped and the revision declares again is refused, accepted at a revision before the
         drop."""
         self.assertEqual(self.oracle[0], 0, self.oracle[2][-3000:])

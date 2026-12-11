@@ -344,7 +344,7 @@ class Repository:
 
     def __init__(self, folder: Path):
         self.root = folder
-        self.git("init", "-q", "-b", "master")
+        self.git("init", "-q", "-b", "main")
 
     def git(self, *args: str) -> str:
         env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
@@ -820,7 +820,7 @@ class MarkedCommitTests(unittest.TestCase):
                 self.assertEqual(code, 1, out)
                 self.assertIn(f"commit {altering}: differences", out.splitlines())
                 self.assertIn(f"differences in {altering}", out)
-                repository.git("checkout", "-q", "-b", "plain", "master")
+                repository.git("checkout", "-q", "-b", "plain", "main")
                 repository.commit(edit(BASE, CORE_PATH, "The station.", "The station!"), "Plain change")
                 code, out, _err = run("equivalence", "--marked")
                 self.assertEqual(code, 0, out)

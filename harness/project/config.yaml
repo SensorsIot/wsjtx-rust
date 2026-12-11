@@ -1,7 +1,7 @@
 # The project's settings of the harness.
 project: wsjtx-rust
 packs: [rust, rust-supply-chain, python, javascript]
-main: master
+main: main
 remote: origin
 execution_mode: local
 # A push of these paths only is a change to the harness. The list declares no product path.

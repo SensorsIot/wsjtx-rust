@@ -1812,8 +1812,8 @@ def compare_revisions(pairs: list[tuple[str, object]], cache: Path) -> tuple[lis
 
 
 def marked(cache: Path) -> tuple[int, list[str]]:
-    """P8: each commit of master..HEAD with the trailer `Model-Move: pure` against its first parent."""
-    log = git("log", "--reverse", "--format=%H %P%x1f%B%x1e", "master..HEAD")
+    """P8: each commit of main..HEAD with the trailer `Model-Move: pure` against its first parent."""
+    log = git("log", "--reverse", "--format=%H %P%x1f%B%x1e", "main..HEAD")
     commits, lines = [], []
     for record in log.split("\x1e"):
         if not record.strip():
@@ -2249,7 +2249,7 @@ def fixed_rules(records: dict, root=None) -> None:
 
 # ---- The identity history (TR-15) ----
 
-MAIN_BRANCH = "master"
+MAIN_BRANCH = "main"
 
 
 def repository_git(root: Path, *args: str) -> str:
@@ -2267,8 +2267,8 @@ def repository_git(root: Path, *args: str) -> str:
 
 def identity_history(root: Path, head: str = "HEAD") -> tuple[set[str], set[str]]:
     """(used, present): the identities whose declarations were added to model files in the
-    history of `git merge-base <head> master`, and those declared in that commit's model.
-    Refused as `Identity history unavailable: <reason>` without a repository, a `master` or
+    history of `git merge-base <head> main`, and those declared in that commit's model.
+    Refused as `Identity history unavailable: <reason>` without a repository, a `main` or
     a working git."""
     try:
         base = repository_git(root, "merge-base", head, MAIN_BRANCH).strip()
@@ -4207,7 +4207,7 @@ def main(argv=None):
     semantic = commands.add_parser("validate", help="Run real semantic validation on ordered files")
     semantic.add_argument("files", nargs="+", type=Path)
     same = commands.add_parser("equivalence", help="Compare the model of two revisions by meaning (head omitted: the working tree); writes nothing")
-    same.add_argument("--marked", action="store_true", help="each commit of master..HEAD marked Model-Move: pure against its first parent")
+    same.add_argument("--marked", action="store_true", help="each commit of main..HEAD marked Model-Move: pure against its first parent")
     same.add_argument("base", nargs="?")
     same.add_argument("head", nargs="?")
     listed = commands.add_parser("identities", help="List the FR/CL/TC identities of two revisions with their status; writes nothing")
