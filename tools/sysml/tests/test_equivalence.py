@@ -755,7 +755,7 @@ class ReaderRecognitionTests(unittest.TestCase):
         texts = {path: (ROOT / path).read_text(encoding="utf-8") for path in (integrity, oracle, "server/src/main.rs")}
         shared = {"WstxRequirements", "WstxStationLink", "WstxReceiveControl", "WstxCat", "WstxSupervisorPart", "WstxWebPart",
                   "WstxReceivePart", "WstxRadioControlPart", "WstxBrowserClientPart", "WstxProfilePart", "WstxShack",
-                  "WstxContext"}
+                  "WstxContext", "WstxModelBindings"}
         self.assertEqual(tool.citation_reader(integrity, texts[integrity]), ("fixture", shared | {
             "WstxStationCommands", "WstxOperatorInteraction", "WstxRadioProperties", "WstxMcpPart", "WstxAudioPart",
             "WstxModesPart", "WstxClockPart", "WstxTransmitPart", "WstxOperatingPart", "WstxRankingPart",
