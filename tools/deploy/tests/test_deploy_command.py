@@ -362,7 +362,7 @@ class DeployCommandTests(Sandbox):
         self.assertEqual(self.receipt(), first + "\n" + second + "\n")
 
     # Proves: TC-245-05
-    def test_a_commit_not_on_github_master_is_refused(self):
+    def test_a_commit_not_on_github_main_is_refused(self):
         self.git("checkout", "-q", "-b", "side")
         station_drill.write(os.path.join(self.repo, "side.txt"), "side\n")
         self.commit_all("side")
@@ -831,7 +831,7 @@ class ShippedAncestorTests(Sandbox):
                             h1)
 
     # Proves: TC-334-15
-    def test_a_commit_not_on_github_master_is_refused_before_the_record_is_read(self):
+    def test_a_commit_not_on_github_main_is_refused_before_the_record_is_read(self):
         self.shipped()
         h1 = self.harness({"harness/project/a.md": "a\n"}, push=False)
         os.remove(os.path.join(self.tools, "record.py"))
