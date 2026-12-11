@@ -195,9 +195,6 @@ empty
   stays only where no decision, no WSJT-X and no code decides a point; it says what is open and
   what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
 - A clause that prevents something has a NegativeTest.
-- The ProductOntology's file `docs/sysml/ontology.yaml` is written from the SysmlModel:
-  `python harness/general/core/skills/domain-modeling/scripts/model_terms.py docs/sysml/*/*.sysml
-  --ontology docs/sysml/ontology.yaml`; the TestSuite `product-ontology` fails when it is not.
 - The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
