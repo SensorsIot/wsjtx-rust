@@ -70,14 +70,9 @@ The simulators of this project:
 
 | Equipment | Simulator | Where it is | How it is started | The principal's word in general |
 |---|---|---|---|---|
-| the radio on CAT | the IC-7300 simulator | the project `IC-7300 simulator`, outside this repository | `tools/test/powershell/emulator.ps1 -Start` | asked for: "simulator for all tests where a real interface is used" |
+| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | `tools/test/powershell/emulator.ps1 -Start`; the band simulator by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
 | the FlexRadio | the Flex simulator | `tools/test/node/flex-emulator.cjs` | by the test that works with it, on the loopback network | asked for: "simulator for all tests where a real interface is used" |
-| the stations on the air, in FT4 and FT8 | the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
-
-The last column says one of: asked for (every test that uses the real interface at this
-connection works with the simulator), allowed (the definer decides for each VerificationCase),
-or only where an issue says so. A test that does not use the real interface works with a
-TestFake.
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
 
 - The equipment is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
@@ -86,17 +81,17 @@ TestFake.
 - The IC-7300 is on COM3 with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
   MHz USB-D), AGC SLOW. The official WSJT-X 3.3.0-beta4 runs beside it as `WSTX-Comparison`
   (Rig=None, no CAT or PTT).
-- The simulator is the band simulator (its manual is
+- The simulator of the radio on CAT is the band simulator (its manual is
   `D:/Github/FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`; no role changes the simulator projects) plus the
   IC-7300 simulator on the profile `SIM-IC7300`: CAT and PTT on COM4 (the process of the IC-7300 simulator on COM5), its
   own `contacts.adi`, `udp.json` to `127.0.0.1:22370`, `pskr.json` disabled,
   `radio-discovery.json` with `at_start` false. What this needs is checked by the TestSuites, which end
   inconclusive where it is missing. A run on the simulator never touches the principal's profile `ic7300` and its
-  logbook. The simulator stands in for three OutsideThings: the radio on CAT (the
-  IC-7300 simulator), the sound device (the band simulator gives the receive audio through one
-  virtual audio cable to the capture endpoint and takes the transmit audio from the render
-  endpoint through a second one) and PSK Reporter (its mock).
-- There is one simulator, the EquipmentReservation `simulator`. A TestWriter and the tester hold it only while
+  logbook. The IC-7300 simulator answers the
+  radio's CAT; the band simulator gives the radio's receive audio through one virtual audio cable
+  to the capture endpoint and takes its transmit audio from the render endpoint through a second
+  one.
+- The simulators share one EquipmentReservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of the bench or the IC-7300 simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> -- <command>`). The program of the EquipmentReservations records who held it and
   who waited.
@@ -155,6 +150,10 @@ empty
 
 empty
 
+## model-start
+
+empty
+
 ## prototype
 
 empty
@@ -194,7 +193,6 @@ empty
   `target`, `partial` and `implemented`, and a VerificationCase carries none. A `@NotStated`
   stays only where no decision, no WSJT-X and no code decides a point; it says what is open and
   what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
-- A clause that prevents something has a NegativeTest.
 - The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
@@ -218,9 +216,7 @@ empty
 - A test of a VerificationCase
   carries `// Proves: <TC>-P`, `-E` or `-N` on a real `#[test]` (or Node `test(...)`) that
   exercises the promise, naming VerificationCases only; a DetailTest carries none.
-- A value of the SysmlModel stands in the code as a constant named after its feature
-  (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
-  `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
+- A test uses the code's constant of a value of the SysmlModel and writes no value of the
   SysmlModel again.
 
 ## triage
