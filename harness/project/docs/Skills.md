@@ -64,17 +64,33 @@ empty
 
 empty
 
-## equipment-testing
+## fsd-from-model
+
+empty
+
+## grill-me
+
+empty
+
+## improvement
+
+empty
+
+## model-start
+
+empty
+
+## outside-thing-testing
 
 The simulators of this project:
 
-| Equipment | Simulator | Where it is | How it is started | The principal's word in general |
+| OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
 |---|---|---|---|---|
 | the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | `tools/test/powershell/emulator.ps1 -Start`; the band simulator by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
 | the FlexRadio | the Flex simulator | `tools/test/node/flex-emulator.cjs` | by the test that works with it, on the loopback network | asked for: "simulator for all tests where a real interface is used" |
 | PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
 
-- The equipment is the principal's IC-7300 transmitter, later every transceiver of the
+- The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
   The principal is present while the IC-7300 is used, so he can intervene. No role but the tester
   and the TestWriter needs to know a transceiver exists.
@@ -91,11 +107,11 @@ The simulators of this project:
   radio's CAT; the band simulator gives the radio's receive audio through one virtual audio cable
   to the capture endpoint and takes its transmit audio from the render endpoint through a second
   one.
-- The simulators share one EquipmentReservation, `simulator`. A TestWriter and the tester hold it only while
+- The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of the bench or the IC-7300 simulator outside a TestSuite stands under it
-  (`reserve.py run simulator --by <role> -- <command>`). The program of the EquipmentReservations records who held it and
+  (`reserve.py run simulator --by <role> -- <command>`). The program of the reservations records who held it and
   who waited.
-- An open contact on the simulator is never the principal's: who holds its EquipmentReservation aborts it and takes
+- An open contact on the simulator is never the principal's: who holds its reservation aborts it and takes
   the simulator. A stop that a test triggers never aborts a contact at or after RR73 or 73.
 - The candidate bench (`tools/test/powershell/candidate-bench.ps1`) starts the
   candidate's own build on a scratch simulator profile at `127.0.0.1`, with the other COM ports
@@ -131,28 +147,12 @@ The simulators of this project:
   `emulator.ps1 -Stop` before `station-switch.ps1 -To back`, also after an early end. The station is driven
   only through `tools/deploy/agent-client.ps1`. `qso-test.ps1` recognises neither a Fox's plain CQ
   nor ARRL Digi and WW Digi.
-- An experiment on equipment ends after three runs without an answer, and that is reported.
+- An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
 - A candidate is tested on the candidate bench, never on the installed station, which runs the
   MainBranch. The bench owns the IC-7300 simulator: nobody starts or stops it around a bench; `candidate-bench.ps1 -Stop` ends
   both, after an abort too. `station-switch.ps1` serves only a test on the installed product.
 - LiveTests are marked `#[ignore]`, have their own TestSuites and run only on HB9BLA. A
   live run writes only under `D:/wstx-tmp/live/<issue>/`, removed when the issue closes.
-
-## fsd-from-model
-
-empty
-
-## grill-me
-
-empty
-
-## improvement
-
-empty
-
-## model-start
-
-empty
 
 ## prototype
 

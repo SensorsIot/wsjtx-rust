@@ -67,7 +67,7 @@ REFUSED = (
     EMU + " -Stop && " + RUN + " -To back",
     UP + "emulator.ps1 -Start",
 )
-EQUIPMENT = ("tester", "test-writer")
+OUTSIDE_THING_ROLES = ("tester", "test-writer")
 SCOPE = {"issue": "1"}
 RESERVE = "python harness/general/core/tools/reserve.py run simulator --by tester-1 -- "
 
@@ -84,40 +84,40 @@ class RoleAccessTests(unittest.TestCase):
     def writes(self, role, path, scope=SCOPE):
         return role_guard.allowed(self.limits[role].get("writes"), Path(path), ROOT, dict(scope))
 
-    def test_the_equipment_roles_may_run_the_bench_switch_and_emulator_of_their_run(self):
-        for role in EQUIPMENT:
+    def test_the_outside_thing_roles_may_run_the_bench_switch_and_emulator_of_their_run(self):
+        for role in OUTSIDE_THING_ROLES:
             for command in (*ALLOWED, *(c.replace("powershell ", "pwsh.exe ") for c in ALLOWED if c.startswith(PS))):
                 self.assertIsNone(self.judge(role, command), f"{role}: {command}")
 
     def test_the_bench_runs_under_the_simulator_reservation(self):
-        for role in EQUIPMENT:
+        for role in OUTSIDE_THING_ROLES:
             for command in (BENCH + " -Start -Issue 1", RUN + " -To simulator"):
                 self.assertIsNone(self.judge(role, RESERVE + command), f"{role}: {command}")
             self.assertIsNotNone(self.judge(role, RESERVE + BENCH + " -Start -Issue 2"), role)
 
     def test_other_arguments_another_issue_and_scripts_elsewhere_are_refused(self):
-        for role in EQUIPMENT:
+        for role in OUTSIDE_THING_ROLES:
             for command in REFUSED:
                 self.assertIsNotNone(self.judge(role, command), f"{role}: {command}")
 
     def test_the_bench_the_preflight_and_page_scripts_need_the_runs_scope(self):
-        for role in EQUIPMENT:
+        for role in OUTSIDE_THING_ROLES:
             for command in (c for c in ALLOWED if not c.startswith((RUN, EMU))):
                 self.assertIsNotNone(self.judge(role, command, scope={}), f"{role}: {command}")
 
     def test_every_other_role_is_refused(self):
-        others = sorted(set(self.limits) - set(EQUIPMENT))
+        others = sorted(set(self.limits) - set(OUTSIDE_THING_ROLES))
         self.assertIn("coder", others)
         for role in others:
             for command in (*ALLOWED, *REFUSED):
                 self.assertIsNotNone(self.judge(role, command), f"{role}: {command}")
 
     def test_the_live_folder_written_is_the_runs_own(self):
-        for role in EQUIPMENT:
+        for role in OUTSIDE_THING_ROLES:
             self.assertTrue(self.writes(role, "D:/wstx-tmp/live/1/case.cjs"), role)
             self.assertFalse(self.writes(role, "D:/wstx-tmp/live/2/case.cjs"), role)
             self.assertFalse(self.writes(role, "D:/wstx-tmp/live/1/case.cjs", scope={}), role)
-        for role in sorted(set(self.limits) - set(EQUIPMENT)):
+        for role in sorted(set(self.limits) - set(OUTSIDE_THING_ROLES)):
             self.assertFalse(self.writes(role, "D:/wstx-tmp/live/1/case.cjs"), role)
 
 

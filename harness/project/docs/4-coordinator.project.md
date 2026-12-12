@@ -11,7 +11,7 @@
   belongs to the ProductChangeRequest.
 - **4.4** The experiment folder is `D:/wstx-tmp/experiments/<issue>/`, never committed. Its
   scripts read the recordings under `.git/migration-data/recordings/`, the logs and the code;
-  one without equipment opens no COM port, uses no station client and keys no radio.
+  one without a RealDevice or a simulator opens no COM port, uses no station client and keys no radio.
 - **4.5** No role reads the station data under `%LOCALAPPDATA%/WstxRust/`, the notifier's
   secrets file `~/.harness/wsjtx-rust/secrets.md` or the credential hand-off
   `%LOCALAPPDATA%\WstxMigration\credential-tools\PRIVATE-CREDENTIAL-HANDOFF.md`; their

@@ -11,7 +11,7 @@
     -AgentClient "$repo/tools/deploy/agent-client.ps1"; rc=$?;
     case $rc in 3|4) echo "live page check exit $rc: no result on this station now" >&2; exit 77;; *) exit $rc;; esac; }
   # No filter form: the run is one check of the installed station with no tests to select.
-  equipment: [simulator]
+  reservations: [simulator]
   timeout_minutes: 20
   paths:
   - tools/deploy/

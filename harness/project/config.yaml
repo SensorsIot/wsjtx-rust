@@ -124,7 +124,7 @@ roles:
     - 'python fixtures/transmit/generate\.py( --(bin|compare-bin|ft4sim) C:/WSJT/[A-Za-z0-9._/-]+)+'
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**"]
   reviewer: *builds
-  test-writer: &equipment
+  test-writer: &outside_thing
     commands:
     - '(CARGO_BUILD_JOBS=\d+ )?(nice -n 10 )?cargo (build|test|clippy|fmt|check)( .*)?'
     - '(WSTX_TEST_EXE=\S+ )?node (--test|--check)( .*)?'
@@ -139,7 +139,7 @@ roles:
     writes: ["D:/wstx-tmp/live/{issue}/**"]
     reads: ["D:/wstx-tmp/live/{issue}/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"]
     tools: ["mcp__ft8-band-simulator__*"]
-  tester: *equipment
+  tester: *outside_thing
 meter:
   # List prices, USD per million tokens (Anthropic first-party rates, 2026-11).
   prices:
