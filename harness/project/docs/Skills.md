@@ -60,10 +60,6 @@ empty
 
 - The UserDocumentation is `README.md`.
 
-## domain-modeling
-
-empty
-
 ## fsd-from-model
 
 empty
