@@ -15,7 +15,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=e683b66a6c37e55d374cf73aab0fd335ede8b14231ced3e14f01ea04d57aa355 -->
-<!-- source harness/project/docs/Skills.md#equipment-testing sha256=b83a69cc4099b6b6eee7e9cbc74a8aa95fdcdd6ec05ccd7226254e2297c14447 -->
+<!-- source harness/project/docs/Skills.md#equipment-testing sha256=74d260c6c1b7ca1e4cb59408eb25df2b65e484c2c7e40f929e1c8ad3e306eaf9 -->
 
 ## This project
 
@@ -23,14 +23,9 @@ The simulators of this project:
 
 | Equipment | Simulator | Where it is | How it is started | The principal's word in general |
 |---|---|---|---|---|
-| the radio on CAT | the IC-7300 simulator | the project `IC-7300 simulator`, outside this repository | `tools/test/powershell/emulator.ps1 -Start` | asked for: "simulator for all tests where a real interface is used" |
+| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | `tools/test/powershell/emulator.ps1 -Start`; the band simulator by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
 | the FlexRadio | the Flex simulator | `tools/test/node/flex-emulator.cjs` | by the test that works with it, on the loopback network | asked for: "simulator for all tests where a real interface is used" |
-| the stations on the air, in FT4 and FT8 | the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
-
-The last column says one of: asked for (every test that uses the real interface at this
-connection works with the simulator), allowed (the definer decides for each VerificationCase),
-or only where an issue says so. A test that does not use the real interface works with a
-TestFake.
+| PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
 
 - The equipment is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
@@ -39,17 +34,17 @@ TestFake.
 - The IC-7300 is on COM3 with the USB Audio CODEC; the principal runs it on 20 m FT8 (14.074
   MHz USB-D), AGC SLOW. The official WSJT-X 3.3.0-beta4 runs beside it as `WSTX-Comparison`
   (Rig=None, no CAT or PTT).
-- The simulator is the band simulator (its manual is
+- The simulator of the radio on CAT is the band simulator (its manual is
   `D:/Github/FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`; no role changes the simulator projects) plus the
   IC-7300 simulator on the profile `SIM-IC7300`: CAT and PTT on COM4 (the process of the IC-7300 simulator on COM5), its
   own `contacts.adi`, `udp.json` to `127.0.0.1:22370`, `pskr.json` disabled,
   `radio-discovery.json` with `at_start` false. What this needs is checked by the TestSuites, which end
   inconclusive where it is missing. A run on the simulator never touches the principal's profile `ic7300` and its
-  logbook. The simulator stands in for three OutsideThings: the radio on CAT (the
-  IC-7300 simulator), the sound device (the band simulator gives the receive audio through one
-  virtual audio cable to the capture endpoint and takes the transmit audio from the render
-  endpoint through a second one) and PSK Reporter (its mock).
-- There is one simulator, the EquipmentReservation `simulator`. A TestWriter and the tester hold it only while
+  logbook. The IC-7300 simulator answers the
+  radio's CAT; the band simulator gives the radio's receive audio through one virtual audio cable
+  to the capture endpoint and takes its transmit audio from the render endpoint through a second
+  one.
+- The simulators share one EquipmentReservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of the bench or the IC-7300 simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> -- <command>`). The program of the EquipmentReservations records who held it and
   who waited.
@@ -96,4 +91,4 @@ TestFake.
 - LiveTests are marked `#[ignore]`, have their own TestSuites and run only on HB9BLA. A
   live run writes only under `D:/wstx-tmp/live/<issue>/`, removed when the issue closes.
 
-<!-- harness-forwarder-v1 sha256=10c7e20e0e94ffbc71bdcfe0a64d0c1e93d3812bdf7cf3ced4d39be0c55b9c45 -->
+<!-- harness-forwarder-v1 sha256=3e1ce83b8c49af264d2b2bdcddbaf8627ac2373e33e4b2c545048a4c76c10675 -->

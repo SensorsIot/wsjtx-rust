@@ -28,9 +28,9 @@ hooks:
 <!-- source harness/general/core/roles/tester.yaml sha256=765470aa37a8f94449c92d1d4597c663078f9e52277b5161b702ab18d1a81788 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=ab327f87a613525c545359995fb644d4727b0fbd10b2f5aa26a057b803c0b296 -->
 <!-- source harness/general/core/tools/roles.py sha256=f4d5a2a9d03088e68c32ba428b8e7059044df3ebb13cd4bc8d54f2e19021c27d -->
-<!-- source harness/general/core/docs/2-factory.md sha256=8ca5b3a40dc4de48fd33ccb1b5e70d905f522d55d8ba0b7a7f61b29769ffb16a -->
+<!-- source harness/general/core/docs/2-factory.md sha256=c42ec932f0c962a3014a984547da43b296868235440a33134e8f2461e71ab162 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=28dd11754c1c34280bee71f164fcb86ebc940d577e26468fbee28e1a7bbc631f -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=51fade5c667e7ef4dfe6d7a88b1517a0d6aef49e48ab7b7eb30373d32a3c6726 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=f1d1b9544787e96a2eeff66a9ab1167b3e3b21609e1bdb090ed994138e68d229 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=39f97bb7b1d866fd06b867fe119880cdf60f5c77fa3d35b1617574a923b7b7a8 -->
 <!-- source harness/project/config.yaml sha256=2949d5e8a699b5518bda6cbb7eb8851e11f0475252b270f2eda2f96b09bcaeef -->
 <!-- harness-role-policy {"commands": ["(python3?|py)(\\.exe)? harness/general/core/tools/reserve\\.py ((status|history)( .*)?|run [A-Za-z0-9_.-]+ --by \\S+( --wait [0-9]+)? -- .+)", "gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/domain-modeling/scripts/ontology_view\\.py( .*)?", "(CARGO_BUILD_JOBS=\\d+ )?(nice -n 10 )?cargo (build|test|clippy|fmt|check)( .*)?", "(WSTX_TEST_EXE=\\S+ )?node (--test|--check)( .*)?", "npm ci( .*)?", "python tools/sysml\\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?", "python fixtures/transmit/generate\\.py( --(bin|compare-bin|ft4sim) C:/WSJT/[A-Za-z0-9._/-]+)+", "(powershell|pwsh)(\\.exe)? -NoProfile -ExecutionPolicy Bypass -File (D:/wstx-tmp/live/{issue}/[A-Za-z0-9_-]+|tools/test/powershell/radio-preflight|tools/test/powershell/qso-test)\\.ps1( .*)?", "(powershell|pwsh)(\\.exe)? -NoProfile -ExecutionPolicy Bypass -File tools/test/powershell/station-switch\\.ps1 -To (simulator|back)", "(powershell|pwsh)(\\.exe)? -NoProfile -ExecutionPolicy Bypass -File tools/test/powershell/emulator\\.ps1 -(Start|Stop|Status)", "(powershell|pwsh)(\\.exe)? -NoProfile -ExecutionPolicy Bypass -File tools/test/powershell/candidate-bench\\.ps1 -(Start|Stop|Status) -Issue {issue}", "node D:/wstx-tmp/live/{issue}/[A-Za-z0-9_-]+\\.cjs", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue (view|list)( .*)?", "gh search issues( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "(python3?|py)(\\.exe)? harness/general/core/tools/gate\\.py --(plan|suite)( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/(fail_before_change|counts|proofs|bindings|reachability|text_proof|content_pin)\\.py( .*)?", "(python3?|py)(\\.exe)? -m unittest( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py --help", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --issue {issue} --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --folder \\S+ --file \\S+( --fresh)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", "D:/wstx-tmp/live/{issue}/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "D:/wstx-tmp/live/{issue}/**", "{resources}/**"]} -->
@@ -83,10 +83,11 @@ This project:
   failure a requirement names is run once, with everything else at its BaseValue. Each factor names what it
   varies. A test names the members it changes in the field
   `Factor`.
-- A VerificationCase names no device. Whether a test works with a simulator is the
-  principal's decision: he asks for it or allows it, in general for the project or for certain
-  tests in an issue, and the definer names the simulator with the VerificationCase. Whether it works with a TestFake decides the role that writes the test.
-  Neither is preferred. Where the issue asks for a RealDevice, the VerificationCase runs on it,
+- A VerificationCase names no device. Whether a test works with a simulator of an OutsideThing
+  is the principal's decision: he asks for it or allows it, in general for the project or for
+  certain tests in an issue, and the definer names the simulator with the VerificationCase.
+  Whether it works with a TestFake of a part of the product, the TestWriter decides. Where the
+  issue asks for a RealDevice, the VerificationCase runs on it,
   and that TestRun is at the TestBay. What is
   specific to a device stands in the test, and the record of the TestRun names the device. Only the
   TestBay needs to know which devices are real: the factory calls the principal for them through the
@@ -219,4 +220,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=51216a82b06a4ceb3adbe2b0e562fea8ab9c107ffedd474de1455d35e3616f16 -->
+<!-- harness-agent-v1 sha256=ed43605d4820baf2f234f8ce0ffa0ca4d5c6d27ec939d0b84fb0f95423ff1c6e -->

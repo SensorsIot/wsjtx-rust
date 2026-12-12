@@ -11,9 +11,9 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/tools/roles.py sha256=f4d5a2a9d03088e68c32ba428b8e7059044df3ebb13cd4bc8d54f2e19021c27d -->
 <!-- source harness/general/core/docs/1-principal.md sha256=db5ef88348ecff5edcc0613140349212236b08906782c403ef03380fadc077a8 -->
 <!-- source harness/project/docs/1-principal.project.md sha256=7481e8e08d47a0758f3e2b1c5795e3797910ac799bd43379c7b5e13fd6352b03 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=8ca5b3a40dc4de48fd33ccb1b5e70d905f522d55d8ba0b7a7f61b29769ffb16a -->
+<!-- source harness/general/core/docs/2-factory.md sha256=c42ec932f0c962a3014a984547da43b296868235440a33134e8f2461e71ab162 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=28dd11754c1c34280bee71f164fcb86ebc940d577e26468fbee28e1a7bbc631f -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=51fade5c667e7ef4dfe6d7a88b1517a0d6aef49e48ab7b7eb30373d32a3c6726 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=f1d1b9544787e96a2eeff66a9ab1167b3e3b21609e1bdb090ed994138e68d229 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=39f97bb7b1d866fd06b867fe119880cdf60f5c77fa3d35b1617574a923b7b7a8 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=7e4dbd559c7cd0bc4c873d9b369dea30fdb15dbc69606efdd2bf6a21c4650838 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=acad517c934b26430dfc8b710560de85a2a31ae0cafcd5f7baf223322d5bb12f -->
@@ -244,10 +244,11 @@ This project:
   failure a requirement names is run once, with everything else at its BaseValue. Each factor names what it
   varies. A test names the members it changes in the field
   `Factor`.
-- A VerificationCase names no device. Whether a test works with a simulator is the
-  principal's decision: he asks for it or allows it, in general for the project or for certain
-  tests in an issue, and the definer names the simulator with the VerificationCase. Whether it works with a TestFake decides the role that writes the test.
-  Neither is preferred. Where the issue asks for a RealDevice, the VerificationCase runs on it,
+- A VerificationCase names no device. Whether a test works with a simulator of an OutsideThing
+  is the principal's decision: he asks for it or allows it, in general for the project or for
+  certain tests in an issue, and the definer names the simulator with the VerificationCase.
+  Whether it works with a TestFake of a part of the product, the TestWriter decides. Where the
+  issue asks for a RealDevice, the VerificationCase runs on it,
   and that TestRun is at the TestBay. What is
   specific to a device stands in the test, and the record of the TestRun names the device. Only the
   TestBay needs to know which devices are real: the factory calls the principal for them through the
@@ -498,7 +499,8 @@ This project:
 - **An experiment the principal steers** step by step the coordinator runs himself. He records each setting it
   may change with the value found, and at the end, after an abort too, sets it back and reads
   it back.
-- **It leaves nothing behind.** The copy goes when the work ends.
+- **It leaves nothing behind.** The copy goes when the work ends; the branch of a talk of the skill
+  model-start goes when the ProductChangeRequest that takes it in ends.
 
 ## 4.5 The rules for everyone
 
@@ -640,4 +642,4 @@ This project:
   expected. A change to the factory without its effect is proposed for removal.
 - A proposal is recorded as an issue on the harness, like every change to the factory.
 
-<!-- harness-forwarder-v1 sha256=c46d57d343d329341f5cfb9f2250bc52a7e7c32d10bc6dfde2a715eded21306e -->
+<!-- harness-forwarder-v1 sha256=41844fe469202115ec6d06ee831e5da52514a5dc3287562d46143622967e29c3 -->

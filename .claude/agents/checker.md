@@ -26,10 +26,10 @@ hooks:
 <!-- source harness/general/core/roles/checker.yaml sha256=3b3a281e97e4c2c6aa50ab7263e3be98a714dcd5e76e0cdaf4bd547006a78b5c -->
 <!-- source harness/general/core/roles/sets.yaml sha256=ab327f87a613525c545359995fb644d4727b0fbd10b2f5aa26a057b803c0b296 -->
 <!-- source harness/general/core/tools/roles.py sha256=f4d5a2a9d03088e68c32ba428b8e7059044df3ebb13cd4bc8d54f2e19021c27d -->
-<!-- source harness/general/core/docs/2-factory.md sha256=8ca5b3a40dc4de48fd33ccb1b5e70d905f522d55d8ba0b7a7f61b29769ffb16a -->
+<!-- source harness/general/core/docs/2-factory.md sha256=c42ec932f0c962a3014a984547da43b296868235440a33134e8f2461e71ab162 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=28dd11754c1c34280bee71f164fcb86ebc940d577e26468fbee28e1a7bbc631f -->
-<!-- source harness/general/core/docs/5-model.md sha256=d3b3c26df83f315692112daedc600dda0afd62838ee3a08dae01b4c4e7b86b17 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=51fade5c667e7ef4dfe6d7a88b1517a0d6aef49e48ab7b7eb30373d32a3c6726 -->
+<!-- source harness/general/core/docs/5-model.md sha256=ded9a2f1de50419f53a68c1107c85bd8d1242da34f0d3cf0b3aff97af343c31d -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=f1d1b9544787e96a2eeff66a9ab1167b3e3b21609e1bdb090ed994138e68d229 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=39f97bb7b1d866fd06b867fe119880cdf60f5c77fa3d35b1617574a923b7b7a8 -->
 <!-- source harness/project/config.yaml sha256=2949d5e8a699b5518bda6cbb7eb8851e11f0475252b270f2eda2f96b09bcaeef -->
 <!-- harness-role-policy {"commands": ["gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/domain-modeling/scripts/ontology_view\\.py( .*)?", "python tools/sysml\\.py (check|traces|fingerprints|status|markers( [A-Za-z]+)*|identities( [A-Za-z0-9._/^~-]+){2}|equivalence( --marked)?( [A-Za-z0-9._/^~-]+){0,2})", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue (view|list)( .*)?", "gh search issues( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py --help", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --issue {issue} --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --folder \\S+ --file \\S+( --fresh)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", "D:/Github/wsjtx/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "{resources}/**"]} -->
@@ -146,7 +146,7 @@ This project:
 
 ## Whom you may ask
 
-Write the request into a file and run `python harness/general/core/tools/ask.py <role> --issue <your issue> --file <the file>`; the answer is printed. Roles: modeller (the factory's sysml guru, the only writer of the sysmlmodel). A judgement of the SysmlModel is asked with `--fresh`, so that not its writer gives it. You stay responsible for the ProductChangeRequest.
+Write the request into a file and run `python harness/general/core/tools/ask.py <role> --issue <your issue> --file <the file>`; the answer is printed. Roles: modeller (the factory's sysml guru, the only writer of the sysmlmodel and of the productontology). A judgement of the SysmlModel is asked with `--fresh`, so that not its writer gives it. You stay responsible for the ProductChangeRequest.
 
 ## How you hand over
 
@@ -181,4 +181,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/Github/wsjtx/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=74ffbe061d4ff22f71f398980ff2c2d0f7a748c42f17b38d0edbe908196deac4 -->
+<!-- harness-agent-v1 sha256=7e5770c2549c26af3b32b3443fe0e48b457b62b3ce00682dfb35a8cdb54b2e71 -->

@@ -18,8 +18,8 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=816750eef2a64eec5766261add9410d7757a8f306b99b2b623e54b1bbd7b8a09 -->
-<!-- source harness/project/docs/Skills.md#test-writing sha256=9d4a4dcb1a78d9924b99ff45a755a159147a2e33164178bb7b71d5ffe954fa03 -->
+<!-- canonical-source-sha256=4774148d755c8e406a7d2f6c1a2093f353acfec72b3fd7864eae3a6a913bc737 -->
+<!-- source harness/project/docs/Skills.md#test-writing sha256=f1cd7e34aa9a9c9571ba54b918ae30292fcc698a2acdf2248e1d41aaae3b3649 -->
 
 ## This project
 
@@ -40,9 +40,7 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A test of a VerificationCase
   carries `// Proves: <TC>-P`, `-E` or `-N` on a real `#[test]` (or Node `test(...)`) that
   exercises the promise, naming VerificationCases only; a DetailTest carries none.
-- A value of the SysmlModel stands in the code as a constant named after its feature
-  (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
-  `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
+- A test uses the code's constant of a value of the SysmlModel and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=f5a8ad92c8e8390ffb933b8b3d3eaa9b9a71597f5a6518c7f00fa811f4fd0140 -->
+<!-- harness-forwarder-v1 sha256=b923f289ff245db2f9d60ce53e6fd5ff36c27536761d1e543a31c9a69ce1e69a -->

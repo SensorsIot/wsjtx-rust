@@ -1,14 +1,14 @@
 ---
 name: harness-sysml-authoring
-description: The modeller's skill. Write or change textual SysML v2 in the SysmlModel
-  so that each fact is stated once, owned by one part and connected by SysmlModel
-  relationships. Use this skill for every edit of a .sysml file, however small, such
-  as adding or changing a requirement, a rule of a promise, a StateDefinition or a
-  VerificationCase with its CaseLevel, writing what the definer decided into the SysmlModel,
-  modelling parts, interfaces, data formats or screens, and moving, splitting or cleaning
-  SysmlModel text. Also use it when asked where a change fits in the SysmlModel, what
-  it affects, how something should be written, or for a judgement of SysmlModel text.
-  Use readiness-review instead for an independent judgement of readiness.
+description: The modeller's skill. Write or change the SysmlModel and the ProductOntology
+  - every term in the ProductOntology first, each fact once on its one owner and no
+  copy, the structure one level at a time with each ConnectionCarrier on its connection.
+  Use it for every edit of a .sysml file or of the ProductOntology, however small
+  - a term, a requirement, a rule of a promise, a StateDefinition, a VerificationCase
+  with its CaseLevel, a part, connection, value or DisplayPart placed, moved, renamed
+  or removed, what the definer decided - and when asked where a change fits, what
+  it affects, how something is written, or for a judgement of SysmlModel text. Use
+  readiness-review for an independent judgement of readiness.
 ---
 
 Read [the canonical sysml-authoring skill](../../../harness/general/core/skills/sysml-authoring/SKILL.md) in full BEFORE following this skill.
@@ -16,8 +16,8 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=d0d7c6307fa547fe3217d3185fab2a244583457e65458c2e7b421b9175486506 -->
-<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=2d7f93aa5f4274f3f3903c4850f08173669fd94ec4bc115df772a46373bb152a -->
+<!-- canonical-source-sha256=08a87abef68671ad2c6e2fb2a3e19e626411c413e247c17dafbe2ac89f6c4f79 -->
+<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=cd1b070e0c32d4fbe43b9622c483b879cd59e9c3a0d5563990ee10d09ac31774 -->
 
 ## This project
 
@@ -42,12 +42,8 @@ If the source is missing, stop and report it; do not substitute another checkout
   `target`, `partial` and `implemented`, and a VerificationCase carries none. A `@NotStated`
   stays only where no decision, no WSJT-X and no code decides a point; it says what is open and
   what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
-- A clause that prevents something has a NegativeTest.
-- The ProductOntology's file `docs/sysml/ontology.yaml` is written from the SysmlModel:
-  `python harness/general/core/skills/domain-modeling/scripts/model_terms.py docs/sysml/*/*.sysml
-  --ontology docs/sysml/ontology.yaml`; the TestSuite `product-ontology` fails when it is not.
 - The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
-<!-- harness-forwarder-v1 sha256=474d3e62aa9dd1861f479799447f9b0b194111ccc7a501f6a0946e470c463759 -->
+<!-- harness-forwarder-v1 sha256=64aac8857c1b356efe0ef593928f1f0c6bbc67385b10034cdb39ed96eb62620b -->

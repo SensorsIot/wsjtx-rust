@@ -28,9 +28,9 @@ hooks:
 <!-- source harness/general/core/roles/reviewer.yaml sha256=e74bc386067fe67b94285c6e8727694feab24a40638a14ab3daef2777e1fecb1 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=ab327f87a613525c545359995fb644d4727b0fbd10b2f5aa26a057b803c0b296 -->
 <!-- source harness/general/core/tools/roles.py sha256=f4d5a2a9d03088e68c32ba428b8e7059044df3ebb13cd4bc8d54f2e19021c27d -->
-<!-- source harness/general/core/docs/2-factory.md sha256=8ca5b3a40dc4de48fd33ccb1b5e70d905f522d55d8ba0b7a7f61b29769ffb16a -->
+<!-- source harness/general/core/docs/2-factory.md sha256=c42ec932f0c962a3014a984547da43b296868235440a33134e8f2461e71ab162 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=28dd11754c1c34280bee71f164fcb86ebc940d577e26468fbee28e1a7bbc631f -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=51fade5c667e7ef4dfe6d7a88b1517a0d6aef49e48ab7b7eb30373d32a3c6726 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=f1d1b9544787e96a2eeff66a9ab1167b3e3b21609e1bdb090ed994138e68d229 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=39f97bb7b1d866fd06b867fe119880cdf60f5c77fa3d35b1617574a923b7b7a8 -->
 <!-- source harness/project/config.yaml sha256=2949d5e8a699b5518bda6cbb7eb8851e11f0475252b270f2eda2f96b09bcaeef -->
 <!-- harness-role-policy {"commands": ["gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/domain-modeling/scripts/ontology_view\\.py( .*)?", "(CARGO_BUILD_JOBS=\\d+ )?(nice -n 10 )?cargo (build|test|clippy|fmt|check)( .*)?", "(WSTX_TEST_EXE=\\S+ )?node (--test|--check)( .*)?", "npm ci( .*)?", "python tools/sysml\\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?", "python fixtures/transmit/generate\\.py( --(bin|compare-bin|ft4sim) C:/WSJT/[A-Za-z0-9._/-]+)+", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue (view|list)( .*)?", "gh search issues( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "(python3?|py)(\\.exe)? harness/general/core/tools/gate\\.py --(plan|suite)( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/(fail_before_change|counts|proofs|bindings|reachability|text_proof|content_pin)\\.py( .*)?", "(python3?|py)(\\.exe)? -m unittest( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/record\\.py show( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py --help", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --issue {issue} --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --folder \\S+ --file \\S+( --fresh)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", ".git/migration-data/recordings/**", "D:/Github/wsjtx/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "{resources}/**"]} -->
@@ -142,7 +142,7 @@ This project:
 
 ## Whom you may ask
 
-Write the request into a file and run `python harness/general/core/tools/ask.py <role> --issue <your issue> --file <the file>`; the answer is printed. Roles: modeller (the factory's sysml guru, the only writer of the sysmlmodel). A judgement of the SysmlModel is asked with `--fresh`, so that not its writer gives it. You stay responsible for the ProductChangeRequest.
+Write the request into a file and run `python harness/general/core/tools/ask.py <role> --issue <your issue> --file <the file>`; the answer is printed. Roles: modeller (the factory's sysml guru, the only writer of the sysmlmodel and of the productontology). A judgement of the SysmlModel is asked with `--fresh`, so that not its writer gives it. You stay responsible for the ProductChangeRequest.
 
 ## How you hand over
 
@@ -176,4 +176,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `.git/migration-data/recordings/**`, `D:/Github/wsjtx/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=c4408341e49f0bb73b607285a0a029f5c06064742e9a61c643d73f1b7892189b -->
+<!-- harness-agent-v1 sha256=b17ed7dd699f4b0ddf55bf12179d4e9ccdc295c953f583adfc2469d9cf5e46fe -->

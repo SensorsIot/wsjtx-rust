@@ -18,7 +18,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=70abaa57dee81af1f5e256fd2e7c39d3e451e3aea8971a576262007f567fb50a -->
+<!-- canonical-source-sha256=8a75331c752051c408a627ba990d6eedc79f8a1a412027c0f09d0e59e95f596b -->
 <!-- source harness/project/docs/Skills.md#coding sha256=164e6653f5f858fdc42da0d0c1ad2b6d8329edbde81b95ee20bcea6fce41cdc4 -->
 
 ## This project
@@ -53,4 +53,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=e2348fed3aa82a0c16d8aeffa4ff7c164070a3f45c1a7eefab7b54f798c54a88 -->
+<!-- harness-forwarder-v1 sha256=0698a7872475c4b854e1cfd27493bb84a589c3b5a1349f38f2768dddc8e87bec -->
