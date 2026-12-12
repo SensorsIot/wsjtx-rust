@@ -1,14 +1,17 @@
 ---
 name: harness-sysml-authoring
-description: The modeller's skill. Write or change the SysmlModel and the ProductOntology
-  - every term in the ProductOntology first, each fact once on its one owner and no
-  copy, the structure one level at a time with each ConnectionCarrier on its connection.
-  Use it for every edit of a .sysml file or of the ProductOntology, however small
-  - a term, a requirement, a rule of a promise, a StateDefinition, a VerificationCase
-  with its CaseLevel, a part, connection, value or DisplayPart placed, moved, renamed
-  or removed, what the definer decided - and when asked where a change fits, what
-  it affects, how something is written, or for a judgement of SysmlModel text. Use
-  readiness-review for an independent judgement of readiness.
+description: The one skill for all work with the SysmlModel and the ProductOntology
+  - every role and every dialogue reads them by it, and only the modeller writes by
+  it. Use it before anything is said, decided or built from the SysmlModel - what
+  it says about a subject, where a fact stands, what a change affects; for every edit
+  of a .sysml file or of the ProductOntology, however small - a term, a requirement,
+  a rule of a promise, a StateDefinition, a VerificationCase with its CaseLevel, a
+  part, connection, value or DisplayPart placed, moved, renamed or removed, what the
+  definer decided, a CoderChoice, the BuildStatus; when a word must be decided - two
+  words for one thing, one word for two things, status against state, a word the ProductOntology
+  does not know, a term another skill (grill-me, triage) cannot rely on; when asked
+  where a change fits or how something is written; and for a judgement of SysmlModel
+  text. Use readiness-review for an independent judgement of readiness.
 ---
 
 Read [the canonical sysml-authoring skill](../../../harness/general/core/skills/sysml-authoring/SKILL.md) in full BEFORE following this skill.
@@ -16,7 +19,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=08a87abef68671ad2c6e2fb2a3e19e626411c413e247c17dafbe2ac89f6c4f79 -->
+<!-- canonical-source-sha256=5523526fb67aa1dd5fa85fac7319f2d17e2cf656325b8cdf4bca9b5efa3b6261 -->
 <!-- source harness/project/docs/Skills.md#sysml-authoring sha256=cd1b070e0c32d4fbe43b9622c483b879cd59e9c3a0d5563990ee10d09ac31774 -->
 
 ## This project
@@ -46,4 +49,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
-<!-- harness-forwarder-v1 sha256=64aac8857c1b356efe0ef593928f1f0c6bbc67385b10034cdb39ed96eb62620b -->
+<!-- harness-forwarder-v1 sha256=63fcb8a4bc3310f3bb6f89d2317fafe326d64cd80a83b03aae621e12d87e27b3 -->

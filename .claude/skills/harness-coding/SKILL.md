@@ -1,16 +1,16 @@
 ---
 name: harness-coding
-description: The coder's way from a ready issue to a candidate that can be handed
-  back - reading the issue and the SysmlModel, sorting what they leave open (your
-  own choice, a question for the modeller, the definer, the principal or the coordinator),
-  giving the TestWriter an entry point and the CodeSeams his TestFakes fill, building
-  with the least code, looping until the checks pass without touching a test, and
-  the CoderOutput. Use it whenever a ProductChangeRequest is built or repaired, such
-  as "build this issue", "implement CL-...", "the test fails, fix the code", "the
-  review sent it back", deciding whether something the SysmlModel does not say is
-  yours to decide, deciding what to do with a test you think is wrong, and writing
-  the CoderOutput of a ProductChangeRequest. Use it even when the request only says
-  "make it work".
+description: The coder's way from a ready ProductChangeRequest to a candidate that
+  can be handed back - reading the issue and the SysmlModel, sorting what they leave
+  open (your own choice, a question for the modeller, the definer, the principal or
+  the coordinator), giving the TestWriter an entry point and the CodeSeams his TestFakes
+  fill, building with the least code, looping until the checks pass without touching
+  a test, and the CoderOutput. Use it whenever a ProductChangeRequest is built or
+  repaired, such as "build this issue", "implement CL-...", "the test fails, fix the
+  code", "the review sent it back", deciding whether something the SysmlModel does
+  not say is yours to decide, deciding what to do with a test you think is wrong,
+  and writing the CoderOutput of a ProductChangeRequest. Use it even when the request
+  only says "make it work".
 ---
 
 Read [the canonical coding skill](../../../harness/general/core/skills/coding/SKILL.md) in full BEFORE following this skill.
@@ -18,7 +18,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=8a75331c752051c408a627ba990d6eedc79f8a1a412027c0f09d0e59e95f596b -->
+<!-- canonical-source-sha256=164df07eb15780f518f1ea53852c2f2c837dfb391f1b03d54c3ec7f892ae6b43 -->
 <!-- source harness/project/docs/Skills.md#coding sha256=164e6653f5f858fdc42da0d0c1ad2b6d8329edbde81b95ee20bcea6fce41cdc4 -->
 
 ## This project
@@ -53,4 +53,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=0698a7872475c4b854e1cfd27493bb84a589c3b5a1349f38f2768dddc8e87bec -->
+<!-- harness-forwarder-v1 sha256=836ba0184dfbd5884f23fe231cf72d27227aa7ae1809e656da5b20ba7b2bd3bc -->

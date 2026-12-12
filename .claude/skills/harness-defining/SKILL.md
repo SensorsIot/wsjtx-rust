@@ -1,10 +1,14 @@
 ---
 name: harness-defining
-description: The definer's skill. Turn a ProductChangeRequest into a DefinerOutput
+description: 'The definer''s skill. Turn a ProductChangeRequest into a DefinerOutput
   that can be built without a question - the requirements, the VerificationCases and
   the ChangeScope - and have the modeller write it into the SysmlModel. Use it whenever
   a ProductChangeRequest is defined or a DefinerOutput is answered or changed, such
-  as "define
+  as "define #123", "what exactly must this do", "which requirements and cases does
+  this need", "what is the scope", answering the findings of the checker, a coder''s
+  change that came back because a requirement or a VerificationCase is wrong, deciding
+  whether a question is the principal''s, and cutting a ProductChangeRequest that
+  is too large.'
 ---
 
 Read [the canonical defining skill](../../../harness/general/core/skills/defining/SKILL.md) in full BEFORE following this skill.
@@ -12,7 +16,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=ac02a3a19fd056614cb231542554b85c3d043562217e696fb461d696bc953ff7 -->
+<!-- canonical-source-sha256=c76f205a3b2c68e5670e0e7dd3d95079c285f54a038e825c81059b5d77526365 -->
 <!-- source harness/project/docs/Skills.md#defining sha256=d7ddfb1732fdd6695dbec0bbc6af0ee5a9d34173da0ec8df806eb84bad0f7cbe -->
 
 ## This project
@@ -28,4 +32,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A browser control that writes to the radio or keys it states what it does before its scripts have
   loaded over the 32 kbit/s link, and after they fail to load.
 
-<!-- harness-forwarder-v1 sha256=6db8656904d945f6e5f945ebf67bf160280cef8e0de4bab6ecb4dc87d3d4b770 -->
+<!-- harness-forwarder-v1 sha256=1bc03d484e152358b6198462d5be2e077360238a500dcf60861c9445acf566f4 -->
