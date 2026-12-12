@@ -12,7 +12,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=2328b8d3f497f38bb1c1ce5c289900adfafcd558e25ddbe5a4b395396e9a755f -->
+<!-- canonical-source-sha256=ac02a3a19fd056614cb231542554b85c3d043562217e696fb461d696bc953ff7 -->
 <!-- source harness/project/docs/Skills.md#defining sha256=d7ddfb1732fdd6695dbec0bbc6af0ee5a9d34173da0ec8df806eb84bad0f7cbe -->
 
 ## This project
@@ -28,4 +28,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A browser control that writes to the radio or keys it states what it does before its scripts have
   loaded over the 32 kbit/s link, and after they fail to load.
 
-<!-- harness-forwarder-v1 sha256=d5abd3e2fbe3e10d9f63ef0f2471cc1dc45a7bea0aad66a793c8471560032397 -->
+<!-- harness-forwarder-v1 sha256=6db8656904d945f6e5f945ebf67bf160280cef8e0de4bab6ecb4dc87d3d4b770 -->

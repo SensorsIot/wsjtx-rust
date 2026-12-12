@@ -7,8 +7,8 @@ description: Derive and write tests from the SysmlModel - the PositiveTests, Edg
   ("write the tests of TC-..."), "which tests does this case need", deriving tests
   from a StateDefinition, from the rules of a requirement or from its values and limits,
   finding the edges of a promise and the ways to break it, giving tests their TestTags,
-  the coder writing the tests of his own code, adding the equipment details of a test
-  at the TestBay, deciding whether a test is wrong or one is missing, and checking
+  the coder writing the tests of his own code, adding the RealDevice details of a
+  test at the TestBay, deciding whether a test is wrong or one is missing, and checking
   that the tests of a VerificationCase are complete. Use it even when the request
   only says "add a test for this".
 ---
@@ -18,7 +18,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=4774148d755c8e406a7d2f6c1a2093f353acfec72b3fd7864eae3a6a913bc737 -->
+<!-- canonical-source-sha256=3b376f716cd932195632d3b112d5526eabf675dce00f12d828c59bb61afc8198 -->
 <!-- source harness/project/docs/Skills.md#test-writing sha256=f1cd7e34aa9a9c9571ba54b918ae30292fcc698a2acdf2248e1d41aaae3b3649 -->
 
 ## This project
@@ -43,4 +43,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A test uses the code's constant of a value of the SysmlModel and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=b923f289ff245db2f9d60ce53e6fd5ff36c27536761d1e543a31c9a69ce1e69a -->
+<!-- harness-forwarder-v1 sha256=e33bd14c6db0ff51a7efeccd2c7811919c646c32510ed8d419151fd181f9d558 -->

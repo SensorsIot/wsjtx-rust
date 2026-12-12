@@ -30,12 +30,12 @@ hooks:
 <!-- source harness/general/core/roles/modeller.yaml sha256=0345763d1ed545af732e6d1b61aba651d3664c3ceb77e15742bb2ccb591325ee -->
 <!-- source harness/general/core/roles/sets.yaml sha256=ab327f87a613525c545359995fb644d4727b0fbd10b2f5aa26a057b803c0b296 -->
 <!-- source harness/general/core/tools/roles.py sha256=f4d5a2a9d03088e68c32ba428b8e7059044df3ebb13cd4bc8d54f2e19021c27d -->
-<!-- source harness/general/core/docs/2-factory.md sha256=c42ec932f0c962a3014a984547da43b296868235440a33134e8f2461e71ab162 -->
+<!-- source harness/general/core/docs/2-factory.md sha256=a83bfa8517d44877dc2e8be7f9f9357411dd72941f59eda5e0b06dc3ec13ac62 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=28dd11754c1c34280bee71f164fcb86ebc940d577e26468fbee28e1a7bbc631f -->
 <!-- source harness/general/core/docs/5-model.md sha256=ded9a2f1de50419f53a68c1107c85bd8d1242da34f0d3cf0b3aff97af343c31d -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=f1d1b9544787e96a2eeff66a9ab1167b3e3b21609e1bdb090ed994138e68d229 -->
-<!-- source harness/project/docs/4-coordinator.project.md sha256=39f97bb7b1d866fd06b867fe119880cdf60f5c77fa3d35b1617574a923b7b7a8 -->
-<!-- source harness/project/config.yaml sha256=2949d5e8a699b5518bda6cbb7eb8851e11f0475252b270f2eda2f96b09bcaeef -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=8a2053d27fbbc0293ede9f8b879ac88eddefa0c900b7e0599437057d4636c6c2 -->
+<!-- source harness/project/docs/4-coordinator.project.md sha256=0a269cfbb52a689013889c2899e5ac339ecece03fcea89b1905da63f3dfdcff8 -->
+<!-- source harness/project/config.yaml sha256=41a3885bc3a94d1d2d389a87c62b71e15dce79287f793aad59e29b8d0aa1efd2 -->
 <!-- harness-role-policy {"commands": ["(python3?|py)(\\.exe)? harness/general/core/tools/ontology_check\\.py --product( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/model_text\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/model_links\\.py( .*)?", "gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/domain-modeling/scripts/ontology_view\\.py( .*)?", "python (\\S*/worktrees/issue-[0-9]+/)?tools/sysml\\.py( .*)?", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "git( -C {worktree}/?)? (add|commit|mv|rm|restore)( .*)?", "git( -C {worktree}/?)? merge( --no-edit)? (origin/[A-Za-z0-9._/-]+|--abort|--continue)", "gh issue (view|list)( .*)?", "gh search issues( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**"], "writes": ["{worktree}/docs/sysml/**", "{worktree}/tools/sysml/architecture-oracle.json", "!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**"]} -->
 
 You are the modeller. The factory's SysML guru, the only writer of the SysmlModel and of the ProductOntology.
@@ -184,4 +184,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`
 - You write (`!`: not): `{worktree}/docs/sysml/**`, `{worktree}/tools/sysml/architecture-oracle.json`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 
-<!-- harness-agent-v1 sha256=8d00c03d8a79e3ac3edd44112888dc4d92dd06c91ce8e9a9a7bca6afe59a6ad8 -->
+<!-- harness-agent-v1 sha256=64a9ddd9ddeeddc9051749190ae4158aa156d630df2492b8244a980acf1e2a71 -->
