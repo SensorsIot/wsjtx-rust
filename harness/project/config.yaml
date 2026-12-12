@@ -110,11 +110,13 @@ roles:
   definer: &model
     commands:
     - 'python tools/sysml\.py (check|traces|fingerprints|status|markers( [A-Za-z]+)*|identities( [A-Za-z0-9._/^~-]+){2}|equivalence( --marked)?( [A-Za-z0-9._/^~-]+){0,2})'
-    reads: ["D:/Github/wsjtx/**"]
+    # D:/wstx-tmp/next-model: the source of the model switch, #406; the reads go with its end
+    reads: ["D:/Github/wsjtx/**", "D:/wstx-tmp/next-model/**"]
   checker: *model
   modeller:
     commands:
     - 'python (\S*/worktrees/issue-[0-9]+/)?tools/sysml\.py( .*)?'
+    reads: ["D:/wstx-tmp/next-model/**"]
   coder: &builds
     commands:
     - '(CARGO_BUILD_JOBS=\d+ )?(nice -n 10 )?cargo (build|test|clippy|fmt|check)( .*)?'
@@ -123,7 +125,9 @@ roles:
     - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     - 'python fixtures/transmit/generate\.py( --(bin|compare-bin|ft4sim) C:/WSJT/[A-Za-z0-9._/-]+)+'
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**"]
-  reviewer: *builds
+  reviewer:
+    <<: *builds
+    reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**", "D:/wstx-tmp/next-model/**"]
   test-writer: &outside_thing
     commands:
     - '(CARGO_BUILD_JOBS=\d+ )?(nice -n 10 )?cargo (build|test|clippy|fmt|check)( .*)?'
