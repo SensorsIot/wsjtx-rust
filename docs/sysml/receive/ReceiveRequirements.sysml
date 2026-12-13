@@ -46,7 +46,6 @@ package WstxReceiveRequirements {
         require 'CL-007-13' { in :>> receive = receive; }
         require 'CL-006-03' { in :>> receive = receive; }
         require 'CL-006-02' { in :>> receive = receive; }
-        require 'CL-003-15' { in :>> receive = receive; }
         require 'CL-007-17' { in :>> receive = receive; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -581,11 +580,6 @@ package WstxReceiveRequirements {
         require 'CL-007-10' { in :>> receive = receive; }
         require 'CL-007-16' { in :>> receive = receive; }
         require 'CL-024-01' { in :>> receive = receive; }
-        require 'CL-007-06' { in :>> receive = receive; }
-        require 'CL-007-07' { in :>> receive = receive; }
-        require 'CL-007-08' { in :>> receive = receive; }
-        require 'CL-007-04' { in :>> receive = receive; }
-        require 'CL-057-02' { in :>> receive = receive; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1 to 3.6"; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1.3, 3.2.1, "
             + "3.5.1, 3.5.13"; }

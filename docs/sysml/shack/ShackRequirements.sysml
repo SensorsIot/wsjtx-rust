@@ -434,7 +434,6 @@ package WstxShackRequirements {
         require 'CL-003-16' { in :>> link = link; }
         require 'CL-003-12' { in :>> link = link; }
         require 'CL-003-05' { in :>> link = link; }
-        require 'CL-003-10' { in :>> link = link; }
         require 'CL-003-04' { in :>> link = link; }
         require 'CL-051-02' { in :>> link = link; }
         require 'CL-051-03' { in :>> link = link; }

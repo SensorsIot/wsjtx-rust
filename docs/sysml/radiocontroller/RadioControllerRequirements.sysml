@@ -1822,7 +1822,6 @@ package WstxRadioControllerRequirements {
              neighbouring checks can both apply, and the first decides.
              A packet marked as a discontinuity that goes on from the one before in place and
              within glitchToleranceMs in time stays in the stream without a mark. */
-        require 'CL-008-19' { in :>> sliceTwin = sliceTwin; }
         require 'CL-007-11' { in :>> sliceTwin = sliceTwin; }
         @BuildStatus { build = BuildProgress::planned; }
     }

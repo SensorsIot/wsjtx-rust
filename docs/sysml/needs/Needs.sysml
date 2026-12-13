@@ -231,6 +231,8 @@ package WstxNeeds {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
         require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
         require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
+        require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }
+        require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
         require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
         require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -275,6 +277,14 @@ package WstxNeeds {
         require WstxBandPictureRequirements::'CL-008-03' {
             in :>> bandPicture = shack.stations.bandPicture; }
         require WstxShackLogRequirements::'CL-085-03' { in :>> shackLog = shack.shackLog; }
+        require WstxReceiveRequirements::'CL-003-15' { in :>> receive = shack.stations.receive; }
+        require WstxReceiveRequirements::'CL-007-06' { in :>> receive = shack.stations.receive; }
+        require WstxReceiveRequirements::'CL-007-07' { in :>> receive = shack.stations.receive; }
+        require WstxReceiveRequirements::'CL-007-08' { in :>> receive = shack.stations.receive; }
+        require WstxReceiveRequirements::'CL-007-04' { in :>> receive = shack.stations.receive; }
+        require WstxReceiveRequirements::'CL-057-02' { in :>> receive = shack.stations.receive; }
+        require WstxRadioControllerRequirements::'CL-008-19' {
+            in :>> sliceTwin = shack.radioController.sliceTwins; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
