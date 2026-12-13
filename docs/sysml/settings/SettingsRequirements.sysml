@@ -75,7 +75,7 @@ package WstxSettingsRequirements {
              ('CL-063-03'). Every contest is offered to every station,
              whatever its place or the class of its entry. The offer follows every change of the
              contests. */
-        assume 'CL-216-01';
+        require 'CL-216-01' { in :>> settings = settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

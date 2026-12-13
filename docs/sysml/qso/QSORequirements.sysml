@@ -227,10 +227,9 @@ package WstxQSORequirements {
         require 'CL-085-02' { in :>> qso = qso; }
         require 'CL-050-06' { in :>> qso = qso; }
         require 'CL-010-28' { in :>> qso = qso; }
-        assume 'CL-010-12';
-        assume 'CL-111-02';
-        assume 'CL-024-04';
-        assume 'CL-111-10';
+        require 'CL-010-12' { in :>> qso = qso; }
+        require 'CL-024-04' { in :>> qso = qso; }
+        require 'CL-111-10' { in :>> qso = qso; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: DecodedMessageReaction.cpp, "
                 + "planProcessMessage and the plan of the auto sequence; for the classing its "
@@ -336,7 +335,7 @@ package WstxQSORequirements {
              A halt of transmitting that no HaltQSO brings (a refused transmission, the
              repetition limit of CL-039-06) ends nothing: an active QSO keeps its state, its
              other station, its messages and its dialogue. */
-        assume 'CL-010-03';
+        require 'CL-010-03' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -499,9 +498,8 @@ package WstxQSORequirements {
              repetition limit, then a Hound's limit, and at the completion (CL-010-02). When a
              halt and a new message come at one event, the halt is taken. */
         require 'CL-039-06' { in :>> qso = qso; }
-        assume 'CL-011-04';
-        assume 'CL-111-10';
-        assume 'CL-010-02';
+        require 'CL-111-10' { in :>> qso = qso; }
+        require 'CL-010-02' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -578,7 +576,6 @@ package WstxQSORequirements {
              Every QSO has the limit while autoOn is false, also while it calls CQ. While autoOn
              is true no repetition limit halts the sending: Auto's keys end what goes unanswered
              ('CL-097-04', 'CL-097-08'). */
-        assume 'CL-111-02';
         @DiffersFromSource {
             what = "WSJT-X halts transmitting after a set number of minutes without "
                 + "operator action (its Tx watchdog); the station halts after a set number of "
@@ -635,9 +632,8 @@ package WstxQSORequirements {
              station count in the other parity (CL-010-02). Under the Hound it is odd
              (CL-024-04).
              Call 1st is the shack's setting callFirst (CL-010-01). */
-        assume 'CL-010-01';
-        assume 'CL-010-28';
-        assume 'CL-024-04';
+        require 'CL-010-28' { in :>> qso = qso; }
+        require 'CL-024-04' { in :>> qso = qso; }
         @DiffersFromSource {
             what = "WSJT-X halts the transmission when the other station answers another station "
                 + "within 50 Hz of the Tx (stopTolerance in DecodedMessageReaction.cpp); the "
@@ -742,8 +738,7 @@ package WstxQSORequirements {
              it again.
              When the repetition limit halts the Hound's sending (CL-039-06), the QSO goes to
              replying at that halt. */
-        assume 'CL-111-02';
-        assume 'CL-039-06';
+        require 'CL-039-06' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

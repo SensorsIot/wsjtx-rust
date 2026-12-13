@@ -38,8 +38,8 @@ package WstxAutoRequirements {
              ('CL-063-03'): the station takes no SetStrategyOrContest then ('CL-119-09').
              Auto reads no shack time: each moment it measures is the periodStartMs of a list it
              took. */
-        assume 'CL-097-04';
-        assume 'CL-097-08';
+        require 'CL-097-04' { in :>> auto = auto; }
+        require 'CL-097-08' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -70,11 +70,11 @@ package WstxAutoRequirements {
              are absent and retryPauses is empty; a context reason that holds then is named at
              once (CL-039-05). Whether Auto is on, and why it went off, is the station's
              ('CL-081-01'). */
-        assume 'CL-039-05';
-        assume 'CL-097-04';
-        assume 'CL-097-06';
-        assume 'CL-097-11';
-        assume 'CL-039-09';
+        require 'CL-039-05' { in :>> auto = auto; }
+        require 'CL-097-04' { in :>> auto = auto; }
+        require 'CL-097-06' { in :>> auto = auto; }
+        require 'CL-097-11' { in :>> auto = auto; }
+        require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -137,8 +137,8 @@ package WstxAutoRequirements {
              That QSO's other station is left out at the next pick only, with no retry pause;
              with nothing else that can be called there, that list counts for the CQ wait as one
              with nothing to call. What an end by another does to a CQ is CL-097-08's. */
-        assume 'CL-098-08';
-        assume 'CL-097-04';
+        require 'CL-098-08' { in :>> auto = auto; }
+        require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -263,8 +263,7 @@ package WstxAutoRequirements {
              leaveCount is present while the QSO is in progress, by the LeaveMode: the unanswered
              calls left, the minutes left or the Tx offset changes left (remaining), and
              staying. */
-        assume 'CL-039-05';
-        assume 'CL-097-06';
+        require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -328,7 +327,6 @@ package WstxAutoRequirements {
              His signal within the clearance of the Tx offset moves it also while he is busy
              (CL-097-05); the move when he answers another callsign is the QSO's busy move
              ('CL-010-11'). */
-        assume 'CL-097-04';
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -391,9 +389,9 @@ package WstxAutoRequirements {
              A CQ whose messageToSend is absent at a list Auto takes sends no more ('CL-010-03'):
              Auto ends it with HaltQSO, and the count starts anew. A CQ that another ends (an end
              by another, CL-039-05) leaves Auto on, waiting, and the count starts anew. */
-        assume 'CL-097-11';
-        assume 'CL-039-05';
-        assume 'CL-097-04';
+        require 'CL-097-11' { in :>> auto = auto; }
+        require 'CL-039-05' { in :>> auto = auto; }
+        require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -449,7 +447,6 @@ package WstxAutoRequirements {
              cqQuietPeriods 0 there is no pause, and the CQ wait follows.
              cqPauseLeft gives the lists left of the pause, one less at each list that counts for
              it. */
-        assume 'CL-097-08';
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -585,8 +582,8 @@ package WstxAutoRequirements {
              the Tx offset by the Tx offset choice when the other station's newest decoded message
              in it lies within freeSlotChoiceLimits::clearanceHz of the Tx offset, before the next
              transmission, in every LeaveMode, also after progress and while he is busy. */
-        assume 'CL-097-04';
-        assume 'CL-097-06';
+        require 'CL-097-04' { in :>> auto = auto; }
+        require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -647,10 +644,10 @@ package WstxAutoRequirements {
              CL-097-05 moves the Tx offset, at which Auto leaves the other station (CL-097-04) or
              calls a station (CL-039-05, CL-097-08), that move or the Tx offset of that call is
              the one move, and this rule makes none. */
-        assume 'CL-097-04';
-        assume 'CL-097-05';
-        assume 'CL-039-05';
-        assume 'CL-097-08';
+        require 'CL-097-04' { in :>> auto = auto; }
+        require 'CL-097-05' { in :>> auto = auto; }
+        require 'CL-039-05' { in :>> auto = auto; }
+        require 'CL-097-08' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::planned; }
     }

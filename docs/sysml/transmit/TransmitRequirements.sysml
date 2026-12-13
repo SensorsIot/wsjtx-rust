@@ -93,9 +93,9 @@ package WstxTransmitRequirements {
              Transmit gives the controls tuneOn, what is left of a tune, refusal,
              transmitterRefusal (CL-111-11) and periodGonePct (CL-009-02), and gives receive
              onAir. */
-        assume 'CL-009-03';
-        assume 'CL-111-06';
-        assume 'CL-009-16';
+        require 'CL-009-03' { in :>> transmit = transmit; }
+        require 'CL-111-06' { in :>> transmit = transmit; }
+        require 'CL-009-16' { in :>> transmit = transmit; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -171,7 +171,6 @@ package WstxTransmitRequirements {
         require 'CL-009-02' { in :>> transmit = transmit; }
         require 'CL-009-10' { in :>> transmit = transmit; }
         require 'CL-009-01' { in :>> transmit = transmit; }
-        assume 'CL-111-01';
         @DiffersFromSource {
             what = "WSJT-X starts the audio TxDelay after its radio reports the PTT command "
                 + "carried out (MainWindow::handle_transceiver_update, "
@@ -303,7 +302,7 @@ package WstxTransmitRequirements {
              up; it is 0 without one, also during the check.
              While a tune is under way a transmission due is refused with busy (CL-009-03), and a
              SetTxOffset of the QSO is not taken. */
-        assume 'CL-009-16';
+        require 'CL-009-16' { in :>> transmit = transmit; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

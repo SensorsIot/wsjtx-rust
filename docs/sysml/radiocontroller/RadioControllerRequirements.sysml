@@ -281,9 +281,9 @@ package WstxRadioControllerRequirements {
              arose then is found and set back after the release. A key due while a setting back
              runs waits for its readbacks; the radio stays ready meanwhile. */
         require 'CL-044-09' { in :>> radioController = radioController; }
-        assume 'CL-008-05';
-        assume 'CL-008-04';
-        assume 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
+        require 'CL-008-05' { in :>> radioController = radioController; }
+        require 'CL-008-04' { in :>> radioController = radioController; }
+        require 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
         @DiffersFromSource {
             what = "WSJT-X takes a dial changed at the radio as its operating frequency "
                 + "(OperatingFrequency::observe) and sets nothing back; its Mode is None at the "
@@ -354,7 +354,6 @@ package WstxRadioControllerRequirements {
              A link that goes missing is closed without a release: a radio keyed then stays keyed
              until the next link releases it or the radio's own timer ends its transmission. */
         require 'CL-008-13' { in :>> transmitterTwin = transmitterTwin; }
-        assume 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
         @DiffersFromSource {
             what = "WSJT-X leaves a radio that transmits without its PTT command as it is; the "
                 + "transmitter twin releases every key it did not make ('CL-008-09').";
@@ -396,7 +395,7 @@ package WstxRadioControllerRequirements {
              (meterReadFailed); so does a reading not ended within txLevel::meterReadMaxMs, and a
              reading that fails otherwise. A reading ends at the first of these.
              A reading that fails leaves the link as it is. */
-        assume 'CL-008-09';
+        require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -469,10 +468,10 @@ package WstxRadioControllerRequirements {
              The transmitter twin gives the ShackUI each reason that applies (radioNotReady) and
              the wait to the next attempt (retryAfterMs), at the shack's start and with every
              change. */
-        assume 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
-        assume 'CL-008-09';
-        assume 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
-        assume 'CL-009-11';
+        require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
+        require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
+        require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
+        require 'CL-009-11' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -830,7 +829,7 @@ package WstxRadioControllerRequirements {
              The transmitter twin gives the ShackUI txLevels, commonTxLevel, tuneLevels,
              toneLevel, txPowers, levelMode, alcKnown, finding, result, meters, meterReadFailed
              and warnings at the shack's start and with every change. */
-        assume 'CL-044-14';
+        require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: m_pwrBandTxMemory and "
                 + "m_pwrBandTuneMemory of widgets/mainwindow.cpp, the level of a band "
@@ -1065,7 +1064,7 @@ package WstxRadioControllerRequirements {
              its warning; the tone goes on.
              While an SWR fault lasts, a reading that fails ends the tone (TransmitterRefused
              with swrFaultLasts); at other times it changes nothing but meterReadFailed. */
-        assume 'CL-044-14';
+        require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

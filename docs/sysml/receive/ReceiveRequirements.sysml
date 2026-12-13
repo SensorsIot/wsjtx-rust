@@ -19,7 +19,7 @@ package WstxReceiveRequirements {
              has not ended, it is decoding until that run ends. No part switches it on or off.
              It gives receiveReady to the band picture and the waterfall, and the reason
              (notReadyReason) to the waterfall. */
-        assume 'CL-007-05';
+        require 'CL-007-05' { in :>> receive = receive; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -114,7 +114,7 @@ package WstxReceiveRequirements {
              withdrawal or a restart of the decoder stay written. */
         require 'CL-007-05' { in :>> receive = receive; }
         require 'CL-010-26' { in :>> receive = receive; }
-        assume 'CL-006-02';
+        require 'CL-006-02' { in :>> receive = receive; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1.4, 3.2.1, "
             + "3.2.2, 3.2.4"; }
         @DiffersFromSource {
@@ -300,8 +300,8 @@ package WstxReceiveRequirements {
              is decoded in time.
              The PeriodDecoded of a transmit period (CL-061-04) has decodedLate false and ends no
              warning; a period without a PeriodDecoded changes nothing of it. */
-        assume 'CL-007-01';
-        assume 'CL-007-05';
+        require 'CL-007-01' { in :>> receive = receive; }
+        require 'CL-007-05' { in :>> receive = receive; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -441,8 +441,8 @@ package WstxReceiveRequirements {
              freeSlotStatus is given.
              The rows of a transmit period (transmitPeriod true) are not kept, and a new source
              starts empty. */
-        assume 'CL-007-01';
-        assume 'CL-006-03';
+        require 'CL-007-01' { in :>> receive = receive; }
+        require 'CL-006-03' { in :>> receive = receive; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline: the decoder's baseline "
             + "fit of the passband"; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -813,7 +813,6 @@ package WstxReceiveRequirements {
              one whose callsign is not known is shown as '<...>', and its callsign field has no
              text. The text of a decoded message stays as it was given when its callsign is
              learned later. */
-        assume 'CL-007-03';
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.6, 1.5.1, "
             + "1.5.2, 1.5.4, 1.5.7"; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -1019,7 +1018,7 @@ package WstxReceiveRequirements {
              the clock correction receive used for its first sample.
              A period whose decoding is never done (CL-007-01), and a transmit period, give no
              period end. */
-        assume 'CL-007-01';
+        require 'CL-007-01' { in :>> receive = receive; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1064,7 +1063,6 @@ package WstxReceiveRequirements {
              A step of the PC clock (pcClockStepped) discards the observations and the estimate; a
              station heard after it, when it is an observation, is then the first one.
              The request carries the period length of the station's OperatingMode. */
-        assume 'CL-007-13';
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1125,8 +1123,7 @@ package WstxReceiveRequirements {
              same rule while no estimate has been evidence. The shack time takes a coarse request
              only while no station's receive has given it evidence ('CL-043-01'). The PC clock is
              never set. */
-        assume 'CL-007-13';
-        assume 'CL-043-02';
+        require 'CL-043-02' { in :>> receive = receive; }
         @LeftOpen {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
                 + "finds it as 'CL-043-04' states, within CoarseRule::foundWithinMs";

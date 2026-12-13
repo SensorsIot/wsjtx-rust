@@ -490,7 +490,7 @@ package WstxRankingRequirements {
              message; and again for every decoded message of the latest PeriodDecoded when a worked
              set changes (CL-010-13) and when the station's band changes. The facts
              of an older period stay as they were given. */
-        assume 'CL-010-13';
+        require 'CL-010-13' { in :>> ranking = ranking; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: LogBook::match with "
                 + "highlighting by mode off, the six categories each for the shack log "
@@ -781,7 +781,7 @@ package WstxRankingRequirements {
              A QSO counts whichever station of the shack logged it, also one taken in from another
              log program's ADIF file ('FR-034'). A pattern is never named: a station it matches
              halts being wanted by CL-124-02. */
-        assume 'CL-010-13';
+        require 'CL-010-13' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
