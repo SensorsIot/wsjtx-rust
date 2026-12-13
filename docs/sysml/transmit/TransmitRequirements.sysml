@@ -96,6 +96,7 @@ package WstxTransmitRequirements {
         require 'CL-009-03' { in :>> transmit = transmit; }
         require 'CL-111-06' { in :>> transmit = transmit; }
         require 'CL-009-16' { in :>> transmit = transmit; }
+        require 'CL-111-11' { in :>> transmit = transmit; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

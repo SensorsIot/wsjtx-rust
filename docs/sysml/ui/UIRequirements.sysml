@@ -52,6 +52,9 @@ package WstxUIRequirements {
              '<letter> · <band> · <text>'.
              No UI shows the shack log's records.
              The theme is the setting theme (displaySettings), chosen by hand. */
+        require 'CL-010-07' { in :>> ui = ui; }
+        require 'CL-010-08' { in :>> ui = ui; }
+        require 'CL-073-01' { in :>> ui = ui; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: on_EraseButton_clicked "
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
@@ -319,6 +322,7 @@ package WstxUIRequirements {
              offset and Message '<callsign> verified' or '<callsign> invalid', last in the period
              of its message while that period is shown; the row has no colour and takes no
              input. */
+        require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
                 + "Show OTP messages and the verification line (MainWindow, ShowOTP)";
@@ -453,6 +457,8 @@ package WstxUIRequirements {
              (contestSelectedAt) and the tally of the latest RankedList: QSOs, multipliers and
              score.
              While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
+        require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
+        require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -809,6 +815,7 @@ package WstxUIRequirements {
              transmitter twin gives them; a level or a power changed gives it SetTxLevel or
              SetTxPower. The display settings count for every StationUI; the operating
              strategies are edited in the editor of CL-097-12. */
+        require 'CL-097-12' { in :>> shackUI = shackUI; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -950,6 +957,8 @@ package WstxUIRequirements {
              The bar holds, left to right: Start stations or Pause stations, the slice count, the
              shack time, the transmitter's meters (CL-010-31), Settings (CL-227-01), Emergency
              halt (CL-037-03) and the closing (CL-010-31). */
+        require 'CL-010-31' { in :>> shackUI = shackUI; }
+        require 'CL-037-03' { in :>> shackUI = shackUI; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the positions of its windows kept "
                 + "with its settings";
@@ -1141,6 +1150,7 @@ package WstxUIRequirements {
              the
              page is hidden. One of a station that calls the shack is announced as CL-042-08 says,
              and in no other way. */
+        require 'CL-042-08' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1202,6 +1212,8 @@ package WstxUIRequirements {
              Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
              overdriven' while receive gives its levelMark low or high. While receive is not ready
              the waterfall shows 'Receive not ready · <reason in words>'. */
+        require 'CL-054-02' { in :>> waterfall = waterfall; }
+        require 'CL-050-01' { in :>> waterfall = waterfall; }
         @DiffersFromSource {
             what = "WSJT-X suspends its audio input while it transmits "
                 + "(suspendAudioInputStream of widgets/mainwindow.cpp) and draws nothing in its "

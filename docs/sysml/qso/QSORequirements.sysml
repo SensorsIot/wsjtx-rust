@@ -149,6 +149,7 @@ package WstxQSORequirements {
              Under the Hound a CallStation starts nothing in the cases of CL-024-04. */
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
+        require 'CL-010-11' { in :>> qso = qso; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Call 1st (the auto-respond period "
                 + "and the direct auto-respond candidate of widgets/mainwindow.cpp)";

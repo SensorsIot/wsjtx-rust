@@ -76,6 +76,7 @@ package WstxSettingsRequirements {
              whatever its place or the class of its entry. The offer follows every change of the
              contests. */
         require 'CL-216-01' { in :>> settings = settings; }
+        require 'CL-005-18' { in :>> settings = settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -386,6 +387,7 @@ package WstxSettingsRequirements {
              never a pattern with "*" or "?" ('CL-124-03').
              A member keeps its place; a new one is added at the end. A saved strategy's DXCC
              entities are not checked again when another country file comes into use. */
+        require 'CL-216-01' { in :>> settings = settings; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the default working frequencies of "
                 + "Configuration.cpp (Reset of the Frequencies tab)";
@@ -587,6 +589,7 @@ package WstxSettingsRequirements {
              A text that reads is kept and is the country file in use from then on, for every
              reader; one that cannot be kept fails with storageUnavailable. A failed fetch
              leaves the kept file and the file in use as they are. */
+        require 'CL-055-03' { in :>> settings = settings; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Download Latest CTY.dat in Settings "
                 + "(Configuration on_CTY_download_button_clicked); the downloaded file in place "
@@ -701,6 +704,7 @@ package WstxSettingsRequirements {
              empty or longer than AudioEndpointNaming::maxTextBytes, and with audioUnavailable
              when the reading fails; a failed list renews no name. The radio's place is the
              radio controller's ('CL-044-24'). */
+        require 'CL-044-20' { in :>> settings = settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

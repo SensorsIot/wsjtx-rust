@@ -224,6 +224,8 @@ package WstxShackRequirements {
              Not kept, since it would transmit by itself: Auto, off at every start
              ('CL-081-01'); a QSO in progress, which is not resumed; a Tune; a transmission.
              Taking the state up keys nothing ('CL-005-09'). */
+        require WstxSettingsRequirements::'CL-005-02' { in :>> settings = shack.settings; }
+        require WstxSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
         @DiffersFromSource {
             what = "WSJT-X keeps its band, mode and offsets for each instance when it closes and "
                 + "follows the rig's dial at its start; the shack keeps the state of the shack "
@@ -425,6 +427,19 @@ package WstxShackRequirements {
              messages the band picture keeps, in the order of their numbers; from then on each
              change and each message the band picture takes as it comes. An integer of the link is
              from 0 to maxCount. */
+        require 'CL-003-02' { in :>> link = link; }
+        require 'CL-003-13' { in :>> link = link; }
+        require 'CL-003-07' { in :>> link = link; }
+        require 'CL-003-09' { in :>> link = link; }
+        require 'CL-003-16' { in :>> link = link; }
+        require 'CL-003-12' { in :>> link = link; }
+        require 'CL-003-05' { in :>> link = link; }
+        require 'CL-003-10' { in :>> link = link; }
+        require 'CL-003-04' { in :>> link = link; }
+        require 'CL-051-02' { in :>> link = link; }
+        require 'CL-051-03' { in :>> link = link; }
+        require 'CL-103-01' { in :>> link = link; }
+        require 'CL-003-17' { in :>> link = link; }
         @FollowsSource {
             reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
         }

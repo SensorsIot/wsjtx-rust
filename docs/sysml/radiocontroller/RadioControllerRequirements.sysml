@@ -72,6 +72,8 @@ package WstxRadioControllerRequirements {
              (CL-009-09). */
         require 'CL-008-05' { in :>> radioController = radioController; }
         require 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
+        require 'CL-044-15' { in :>> radioController = radioController; }
+        require 'CL-008-17' { in :>> transmitterTwin = radioController.transmitterTwin; }
         @DiffersFromSource {
             what = "WSJT-X halts its transmission and its Enable Tx at a failure of its rig, "
                 + "tries once more and then waits for the operator in an error box "
@@ -418,6 +420,7 @@ package WstxRadioControllerRequirements {
              slice twin's desired dial frequency and read back.
              Between the shift and its setting back the slice twin of that slice reads and sets
              nothing of its slice, and its actualDialFrequency keeps the dial from before. */
+        require 'CL-009-07' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Settings > Radio, Split Operation; "
                 + "MainWindow::setXIT";
@@ -611,6 +614,7 @@ package WstxRadioControllerRequirements {
              No time is promised under load: audio given late leaves the radio silent until it
              comes, and the audio goes on from where it was, unless the output AudioEndpoint
              counts as lost for its stall (OutputLimits::stallMs, CL-009-08). */
+        require 'CL-009-15' { in :>> transmitterTwin = transmitterTwin; }
         @DiffersFromSource {
             what = "WSJT-X plays the audio under way to its end on the output AudioEndpoint it "
                 + "started on and opens the new one at the next transmission "
@@ -667,6 +671,7 @@ package WstxRadioControllerRequirements {
              the order they come. */
         require 'CL-009-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-009-11' { in :>> transmitterTwin = transmitterTwin; }
+        require 'CL-044-23' { in :>> transmitterTwin = transmitterTwin; }
         @DiffersFromSource {
             what = "Each WSJT-X owns its radio alone; the stations of the shack share one "
                 + "transmitter, which the transmitter twin gives to one station at a time "
@@ -1287,6 +1292,8 @@ package WstxRadioControllerRequirements {
              slice's stream (CL-013-01); no AudioEndpoint is taken.
              No part switches the audio on or off: it follows from the settings and from the
              carrier. */
+        require 'CL-008-14' { in :>> link = link; }
+        require 'CL-013-06' { in :>> link = link; }
         @DiffersFromSource {
             what = "After an error of the input AudioEndpoint WSJT-X opens it no more until "
                 + "settings are accepted (Configuration::invalidate_audio_input_device, "
@@ -1496,6 +1503,9 @@ package WstxRadioControllerRequirements {
              At Pause stations and at the shack's end the shack's slices and then the control
              connection are closed, and no attempt follows until the stations start again
              (CL-008-04). */
+        require 'CL-013-02' { in :>> link = link; }
+        require 'CL-013-04' { in :>> link = link; }
+        require 'CL-013-05' { in :>> link = link; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1572,6 +1582,7 @@ package WstxRadioControllerRequirements {
              11. Each slice of the shack is brought to the dial frequency and the RadioMode its
              slice twin keeps (CL-013-07).
              12. The session is ready; each slice of the shack is live (sliceLive). */
+        require 'CL-013-07' { in :>> link = link; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1768,6 +1779,7 @@ package WstxRadioControllerRequirements {
              the model found (radioFound). It is absent while the last search found no radio
              through CAT on a serial port, also for a FlexRadio, and while the serial ports
              cannot be read. */
+        require 'CL-044-22' { in :>> link = link; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1810,6 +1822,8 @@ package WstxRadioControllerRequirements {
              neighbouring checks can both apply, and the first decides.
              A packet marked as a discontinuity that goes on from the one before in place and
              within glitchToleranceMs in time stays in the stream without a mark. */
+        require 'CL-008-19' { in :>> sliceTwin = sliceTwin; }
+        require 'CL-007-11' { in :>> sliceTwin = sliceTwin; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

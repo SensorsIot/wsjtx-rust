@@ -37,6 +37,8 @@ package WstxNeeds {
              A second start of the program on the same PC ends at once (otherShack); the shack
              that runs goes on. */
         require WstxShackRequirements::'CL-005-09' { in :>> shack = shack; }
+        require WstxRadioControllerRequirements::'CL-009-17' {
+            in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         @DiffersFromSource {
             what = "WSJT-X runs one station per program, each started with its own rig, settings "
                 + "and log (main.cpp, --rig-name), and counts none; the shack is one program "
@@ -155,6 +157,21 @@ package WstxNeeds {
             in :>> radioController = environment.shack.radioController; }
         require WstxRadioControllerRequirements::'CL-009-09' {
             in :>> transmitterTwin = environment.shack.radioController.transmitterTwin; }
+        require WstxRadioControllerRequirements::'CL-009-12' {
+            in :>> transmitterTwin = environment.shack.radioController.transmitterTwin; }
+        require WstxRadioControllerRequirements::'CL-008-08' {
+            in :>> link = environment.receiveAudio; }
+        require WstxRadioControllerRequirements::'CL-009-08' {
+            in :>> link = environment.transmitAudio; }
+        require WstxRadioControllerRequirements::'CL-009-14' {
+            in :>> link = environment.transmitAudio; }
+        require WstxRadioControllerRequirements::'CL-013-01' { in :>> link = environment.cat; }
+        require WstxRadioControllerRequirements::'CL-013-09' { in :>> link = environment.cat; }
+        require WstxRadioControllerRequirements::'CL-008-06' { in :>> link = environment.cat; }
+        require WstxRadioControllerRequirements::'CL-044-24' { in :>> link = environment.cat; }
+        require WstxUIRequirements::'CL-010-32' { in :>> shackUI = environment.shack.shackUI; }
+        require WstxSettingsRequirements::'CL-044-07' {
+            in :>> settings = environment.shack.settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -189,6 +206,33 @@ package WstxNeeds {
              every change at once and polls nothing ('CL-003-08'); how the agent reaches the UIs is
              postponed. */
         require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
+        require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
+        require WstxUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
+        require WstxUIRequirements::'CL-017-01' { in :>> ui = environment.shack.stations.ui; }
+        require WstxUIRequirements::'CL-010-14' {
+            in :>> controls = environment.shack.stations.ui.controls; }
+        require WstxUIRequirements::'CL-111-04' {
+            in :>> controls = environment.shack.stations.ui.controls; }
+        require WstxUIRequirements::'CL-037-04' {
+            in :>> controls = environment.shack.stations.ui.controls; }
+        require WstxUIRequirements::'CL-050-05' {
+            in :>> controls = environment.shack.stations.ui.controls; }
+        require WstxUIRequirements::'CL-010-09' {
+            in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
+        require WstxUIRequirements::'CL-057-03' {
+            in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
+        require WstxUIRequirements::'CL-057-01' {
+            in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
+        require WstxUIRequirements::'CL-113-01' {
+            in :>> bandActivity = environment.shack.stations.ui.bandActivity; }
+        require WstxUIRequirements::'CL-050-09' {
+            in :>> rxFrequency = environment.shack.stations.ui.rxFrequency; }
+        require WstxUIRequirements::'CL-006-08' {
+            in :>> waterfall = environment.shack.stations.ui.waterfall; }
+        require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
+        require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
+        require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
+        require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -223,6 +267,14 @@ package WstxNeeds {
         require WstxManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
         require WstxAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
+        require WstxReceiveRequirements::'CL-003-11' { in :>> receive = shack.stations.receive; }
+        require WstxRadioControllerRequirements::'CL-008-02' {
+            in :>> sliceTwin = shack.radioController.sliceTwins; }
+        require WstxRadioControllerRequirements::'CL-009-06' {
+            in :>> transmitterTwin = shack.radioController.transmitterTwin; }
+        require WstxBandPictureRequirements::'CL-008-03' {
+            in :>> bandPicture = shack.stations.bandPicture; }
+        require WstxShackLogRequirements::'CL-085-03' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -264,6 +316,11 @@ package WstxNeeds {
         require WstxAutoRequirements::'CL-097-05' { in :>> auto = shack.stations.auto; }
         require WstxAutoRequirements::'CL-097-13' { in :>> auto = shack.stations.auto; }
         require WstxAutoRequirements::'CL-098-08' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-039-34' { in :>> auto = shack.stations.auto; }
+        require WstxReceiveRequirements::'CL-065-01' { in :>> receive = shack.stations.receive; }
+        require WstxBandPictureRequirements::'CL-039-20' {
+            in :>> bandPicture = shack.stations.bandPicture; }
+        require WstxUIRequirements::'CL-039-31' { in :>> controls = shack.stations.ui.controls; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -319,6 +376,12 @@ package WstxNeeds {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WstxShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WstxShackRequirements::'CL-119-09' { in :>> shack = shack; }
+        require WstxSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
+        require WstxSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
+        require WstxUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
+        require WstxUIRequirements::'CL-227-02' { in :>> controls = shack.stations.ui.controls; }
+        require WstxUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
+        require WstxUIRequirements::'CL-039-04' { in :>> ui = shack.stations.ui; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

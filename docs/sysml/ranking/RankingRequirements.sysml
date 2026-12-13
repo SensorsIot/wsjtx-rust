@@ -54,6 +54,7 @@ package WstxRankingRequirements {
         require 'CL-097-03' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
         require 'CL-010-13' { in :>> ranking = ranking; }
+        require 'CL-055-02' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -208,6 +209,7 @@ package WstxRankingRequirements {
         require 'CL-039-03' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
+        require 'CL-039-33' { in :>> ranking = ranking; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: with the CQ response None it "
                 + "replies by itself to no station that calls it, which "
@@ -491,6 +493,7 @@ package WstxRankingRequirements {
              set changes (CL-010-13) and when the station's band changes. The facts
              of an older period stay as they were given. */
         require 'CL-010-13' { in :>> ranking = ranking; }
+        require 'CL-042-04' { in :>> ranking = ranking; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: LogBook::match with "
                 + "highlighting by mode off, the six categories each for the shack log "
@@ -696,6 +699,7 @@ package WstxRankingRequirements {
              WhyText::ignoredBy, the entry and close. The entry that is the callsign itself is
              named before a pattern, and of several patterns the first in the order of callsigns
              of CL-097-03. */
+        require 'CL-042-02' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -740,6 +744,7 @@ package WstxRankingRequirements {
              callsign itself is named before a pattern, and of several patterns the first in the
              order of callsigns of CL-097-03. Every other decoded message of a wanted station is
              ranked as that of any other station. */
+        require 'CL-124-03' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
