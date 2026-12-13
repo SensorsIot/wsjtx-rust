@@ -28,8 +28,8 @@ NEEDS_KEY = "needs/Needs.sysml"
 MARKS_MODEL = {
     MARKS_KEY: """package WstxMarks {
     private import ScalarValues::*;
-    enum def BuildState { enum planned; enum partial; enum built; }
-    metadata def BuildStatus { attribute build : BuildState; }
+    enum def BuildProgress { enum planned; enum partlyBuilt; enum built; }
+    metadata def BuildStatus { attribute build : BuildProgress; }
     metadata def ImplementedIn { attribute module : String; }
     metadata def CaseLevel { attribute level : Integer; }
     metadata def FollowsSource { attribute reference : String; }
@@ -107,21 +107,21 @@ MARKS_MODEL = {
         "    private import WstxShack::*;",                                                    # 4
         "    requirement <'CL-001-01'> 'Time held' {",                                         # 5
         "        subject clock : Clock;",                                                      # 6
-        "        @BuildStatus { build = BuildState::built; }",                                 # 7
+        "        @BuildStatus { build = BuildProgress::built; }",                                 # 7
         "    }",                                                                               # 8
         "    requirement <'CL-001-02'> 'Time shown' {",                                        # 9
         "        subject clock : Clock;",                                                      # 10
-        "        @BuildStatus { build = BuildState::partial; }",                               # 11
+        "        @BuildStatus { build = BuildProgress::partlyBuilt; }",                               # 11
         '        @ImplementedIn { module = "server/src/clock/shown.rs"; }',                    # 12
         "        assume 'CL-001-01';",                                                         # 13
         "    }",                                                                               # 14
         "    requirement <'CL-001-03'> 'Ticks counted' {",                                     # 15
         "        subject ticker : Ticker;",                                                    # 16
-        "        @BuildStatus { build = BuildState::partial; }",                               # 17
+        "        @BuildStatus { build = BuildProgress::partlyBuilt; }",                               # 17
         "    }",                                                                               # 18
         "    requirement <'CL-001-04'> 'Radio kept' {",                                        # 19
         "        subject cat : CatLink;",                                                      # 20
-        "        @BuildStatus { build = BuildState::planned; }",                               # 21
+        "        @BuildStatus { build = BuildProgress::planned; }",                               # 21
         "    }",                                                                               # 22
         "    verification <'TC-001-001'> 'Time held' {",                                       # 23
         "        subject clock : Clock;",                                                      # 24
@@ -141,7 +141,7 @@ MARKS_MODEL = {
         "    private import WstxShack::*;",                                                    # 3
         "    requirement <'FR-001'> 'Time kept' {",                                            # 4
         "        subject shack : Shack;",                                                      # 5
-        "        @BuildStatus { build = BuildState::partial; }",                               # 6
+        "        @BuildStatus { build = BuildProgress::partlyBuilt; }",                               # 6
         "        require WstxClockRequirements::'CL-001-01' { in :>> clock = shack.clock; }",  # 7
         "        require WstxClockRequirements::'CL-001-03' { in :>> ticker = shack.controller.ticker; }",  # 8
         "    }",                                                                               # 9
@@ -174,13 +174,13 @@ Counter:
   is: "Counting."
 """
 ENTRIES = {
-    "FR-001": {"kind": "requirement", "file": NEEDS_KEY, "line": 4, "state": "partial", "own": [],
+    "FR-001": {"kind": "requirement", "file": NEEDS_KEY, "line": 4, "state": "partlyBuilt", "own": [],
                "requires": ["CL-001-01", "CL-001-03"], "assumes": [], "cases": []},
     "CL-001-01": {"kind": "requirement", "file": CLAUSES_KEY, "line": 5, "state": "built", "own": [],
                   "requires": [], "assumes": [], "cases": ["TC-001-001"]},
-    "CL-001-02": {"kind": "requirement", "file": CLAUSES_KEY, "line": 9, "state": "partial",
+    "CL-001-02": {"kind": "requirement", "file": CLAUSES_KEY, "line": 9, "state": "partlyBuilt",
                   "own": ["server/src/clock/shown.rs"], "requires": [], "assumes": ["CL-001-01"], "cases": ["TC-001-002"]},
-    "CL-001-03": {"kind": "requirement", "file": CLAUSES_KEY, "line": 15, "state": "partial", "own": [],
+    "CL-001-03": {"kind": "requirement", "file": CLAUSES_KEY, "line": 15, "state": "partlyBuilt", "own": [],
                   "requires": [], "assumes": [], "cases": []},
     "CL-001-04": {"kind": "requirement", "file": CLAUSES_KEY, "line": 19, "state": "planned", "own": [],
                   "requires": [], "assumes": [], "cases": []},
@@ -254,7 +254,7 @@ class FormTests(Fixture):
         command that reads the model, exit 2, with its reason and nothing on stdout."""
         root = marks_tree(self)
         self.assertEqual(self.run_main(root, "status"),
-                         (0, "FR-001 partial: requires 2, 1 built, 1 partial, 0 planned\n1 FRs: 0 built, 1 partial, 0 planned\n",
+                         (0, "FR-001 partlyBuilt: requires 2, 1 built, 1 partlyBuilt, 0 planned\n1 FRs: 0 built, 1 partlyBuilt, 0 planned\n",
                           ""))
         both = marks_tree(self, {**MARKS_MODEL, "shared/ModelBindings.sysml": "package WstxModelBindings {\n}\n"})
         neither = marks_tree(self, {key: text for key, text in MARKS_MODEL.items() if key != MARKS_KEY})
@@ -278,11 +278,11 @@ class FormTests(Fixture):
 
 class CatalogTests(Fixture):
     def test_tv271_marks_catalog_is_read(self):
-        """TV-271 (TR-10, TR-19): the BuildState of each requirement (planned, partial, built,
+        """TV-271 (TR-10, TR-19): the BuildProgress of each requirement (planned, partlyBuilt, built,
         with or without package names), the own code link and the links, and the cases with their
         targets and levels (`@WstxMarks::CaseLevel` included) are read."""
         self.assertEqual(self.catalog(), ENTRIES)
-        named = edited(CLAUSES_KEY, "build = BuildState::built;", "build = WstxMarks::BuildState::built;")
+        named = edited(CLAUSES_KEY, "build = BuildProgress::built;", "build = WstxMarks::BuildProgress::built;")
         self.assertEqual(self.catalog(named)["CL-001-01"]["state"], "built")
 
     def test_tv291_each_entry_at_its_declaration_line_after_a_comment_of_several_lines(self):
@@ -299,14 +299,14 @@ class CatalogTests(Fixture):
         """TV-272 (TR-10, TR-19): a requirement without BuildStatus, with a state of the notes form
         or an unknown one, and a case that states a BuildStatus or a code link, or a level
         outside 1 to 4, are refused."""
-        built = "@BuildStatus { build = BuildState::built; }"
+        built = "@BuildStatus { build = BuildProgress::built; }"
         state = "Missing or invalid declared model state: CL-001-01"
         level = "@CaseLevel { level = 2; }"
         case = "VerificationCase states a BuildStatus or a code link: TC-001-001"
         for old, new, message in (
                 (built, "", state),
                 (built, "@BuildStatus { build = ImplementationStatus::implemented; }", state),
-                (built, "@BuildStatus { build = BuildState::done; }", state),
+                (built, "@BuildStatus { build = BuildProgress::done; }", state),
                 (built, built + " " + built, state),
                 (level, level + " " + built, case),
                 (level, level + ' @ImplementedIn { module = "server/src/clock/clock.rs"; }', case),
@@ -323,7 +323,7 @@ class ClauseAndStatusTests(Fixture):
         models = root / "docs/sysml"
         self.assertEqual(tool.fault_lines(tool.clause_faults(tool.Model(models), tool.canonical_catalog(models, root))), [])
         model = edited(CLAUSES_KEY, "objective { verify 'CL-001-01'; }", "objective { verify 'CL-001-02'; }")
-        model = edited(CLAUSES_KEY, "build = BuildState::partial; }\n        @Impl", "build = BuildState::built; }\n        @Impl",
+        model = edited(CLAUSES_KEY, "build = BuildProgress::partlyBuilt; }\n        @Impl", "build = BuildProgress::built; }\n        @Impl",
                        model)
         root = marks_tree(self, model)
         models = root / "docs/sysml"
@@ -333,15 +333,15 @@ class ClauseAndStatusTests(Fixture):
     def test_tv274_status_counts_planned_partial_and_built(self):
         """TV-274 (TR-12): `status` prints each FR with the states of what it requires in the words
         of the marks form, then the counts of the FRs."""
-        planned = edited(NEEDS_KEY, "build = BuildState::partial;", "build = BuildState::planned;")
+        planned = edited(NEEDS_KEY, "build = BuildProgress::partlyBuilt;", "build = BuildProgress::planned;")
         planned = edited(CLAUSES_KEY, "requirement <'CL-001-03'> 'Ticks counted' {\n        subject ticker : Ticker;\n"
-                         "        @BuildStatus { build = BuildState::partial; }",
+                         "        @BuildStatus { build = BuildProgress::partlyBuilt; }",
                          "requirement <'CL-001-03'> 'Ticks counted' {\n        subject ticker : Ticker;\n"
-                         "        @BuildStatus { build = BuildState::planned; }", planned)
-        cases = {"partial FR": (MARKS_MODEL, ["FR-001 partial: requires 2, 1 built, 1 partial, 0 planned",
-                                              "1 FRs: 0 built, 1 partial, 0 planned"]),
-                 "planned FR": (planned, ["FR-001 planned: requires 2, 1 built, 0 partial, 1 planned",
-                                          "1 FRs: 0 built, 0 partial, 1 planned"])}
+                         "        @BuildStatus { build = BuildProgress::planned; }", planned)
+        cases = {"partial FR": (MARKS_MODEL, ["FR-001 partlyBuilt: requires 2, 1 built, 1 partlyBuilt, 0 planned",
+                                              "1 FRs: 0 built, 1 partlyBuilt, 0 planned"]),
+                 "planned FR": (planned, ["FR-001 planned: requires 2, 1 built, 0 partlyBuilt, 1 planned",
+                                          "1 FRs: 0 built, 0 partlyBuilt, 1 planned"])}
         for name, (model, lines) in cases.items():
             with self.subTest(name):
                 self.assertEqual(tool.status_lines(self.catalog(model), tool.MARKS_FORM), lines)
@@ -384,7 +384,7 @@ class CodeLinkTests(Fixture):
                 self.assertEqual(self.links(model)[1], lines)
 
     def test_tv277_trace_listing_in_the_marks_form(self):
-        """TV-277 (TR-23): the trace listing prints the BuildState words and the link of each
+        """TV-277 (TR-23): the trace listing prints the BuildProgress words and the link of each
         requirement: `own`, `part` with the part or connection definition it comes from, or
         `none`."""
         link = '        @ImplementedIn { module = "server/src/clock/clock.rs"; }\n'
@@ -399,10 +399,10 @@ class CodeLinkTests(Fixture):
         origins = {}
         tool.code_links(tool.Model(models), entries, origins)
         self.assertEqual(tool.trace_lines(entries, origins, root), [
-            "FR-001 partial requires CL-001-01,CL-001-03 assumes - cases - link none",
+            "FR-001 partlyBuilt requires CL-001-01,CL-001-03 assumes - cases - link none",
             "CL-001-01 built requires - assumes - cases TC-001-001 link part Clock",
-            "CL-001-02 partial requires - assumes CL-001-01 cases TC-001-002 link own shown.rs",
-            "CL-001-03 partial requires - assumes - cases - link part Controller",
+            "CL-001-02 partlyBuilt requires - assumes CL-001-01 cases TC-001-002 link own shown.rs",
+            "CL-001-03 partlyBuilt requires - assumes - cases - link part Controller",
             "CL-001-04 planned requires - assumes - cases - link part CatLink",
             "TC-001-001 level 2 verifies CL-001-01 tests rust held",
             "TC-001-002 level 1 verifies CL-001-02 tests -",
@@ -429,7 +429,7 @@ class ValueTests(Fixture):
 
     def test_tv279_values_against_the_code_in_the_marks_form(self):
         """TV-279 (TR-16): an attribute value equal to its code is accepted, an unequal one is
-        refused; an element stating `BuildState::partial`, or whose definition states `planned`,
+        refused; an element stating `BuildProgress::partlyBuilt`, or whose definition states `planned`,
         is a known difference; one stating `built` is not."""
         unequal = {**MARKS_CODE, "server/src/clock/controller.rs": "pub struct Hold;\n\npub const HOLD_SECONDS: u64 = 3;\n"}
         line = f"Model and code differ: WstxClock::Hold::holdSeconds: model 2, code 3: {CLOCK_KEY}:15"
@@ -437,11 +437,11 @@ class ValueTests(Fixture):
         cases = {
             "equal": (MARKS_MODEL, MARKS_CODE, []),
             "unequal": (MARKS_MODEL, unequal, [line]),
-            "element partial": (edited(CLOCK_KEY, value, value[:-1] + " { @BuildStatus { build = BuildState::partial; } }"),
+            "element partial": (edited(CLOCK_KEY, value, value[:-1] + " { @BuildStatus { build = BuildProgress::partlyBuilt; } }"),
                                 unequal, []),
             "definition planned": (edited(CLOCK_KEY, "    attribute def Hold {",
-                                          "    attribute def Hold { @BuildStatus { build = BuildState::planned; }"), unequal, []),
-            "element built": (edited(CLOCK_KEY, value, value[:-1] + " { @BuildStatus { build = BuildState::built; } }"),
+                                          "    attribute def Hold { @BuildStatus { build = BuildProgress::planned; }"), unequal, []),
+            "element built": (edited(CLOCK_KEY, value, value[:-1] + " { @BuildStatus { build = BuildProgress::built; } }"),
                               unequal, [line]),
         }
         for name, (model, code, lines) in cases.items():
@@ -485,19 +485,19 @@ class LinkTests(Fixture):
         cases = (
             (edited(CLAUSES_KEY, "        assume 'CL-001-01';", "        assume 'CL-001-03';"),
              [f"CL-001-02 assume CL-001-03: unbound ticker: {CLAUSES_KEY}:13"]),
-            (edited(CLAUSES_KEY, "        subject clock : Clock;\n        @BuildStatus { build = BuildState::built; }",
+            (edited(CLAUSES_KEY, "        subject clock : Clock;\n        @BuildStatus { build = BuildProgress::built; }",
                     "        subject clock : Clock;\n        in ref other : Clock;\n"
-                    "        @BuildStatus { build = BuildState::built; }"),
+                    "        @BuildStatus { build = BuildProgress::built; }"),
              [f"CL-001-02 assume CL-001-01: unbound clock, other: {CLAUSES_KEY}:14",
               f"FR-001 require CL-001-01: unbound other: {NEEDS_KEY}:7"]),
             (edited(CLAUSES_KEY, "        assume 'CL-001-01';", "        assume 'CL-001-09';"),
              [f"CL-001-02 assume CL-001-09: names no requirement: {CLAUSES_KEY}:13"]),
-            (edited(CLAUSES_KEY, "        @BuildStatus { build = BuildState::built; }",
-                    "        @BuildStatus { build = BuildState::built; }\n        @DesignGoal;"),
+            (edited(CLAUSES_KEY, "        @BuildStatus { build = BuildProgress::built; }",
+                    "        @BuildStatus { build = BuildProgress::built; }\n        @DesignGoal;"),
              [f"CL-001-02 assume CL-001-01: a DesignGoal: {CLAUSES_KEY}:14",
               f"FR-001 require CL-001-01: a DesignGoal: {NEEDS_KEY}:7"]),
-            (edited(CLAUSES_KEY, "        @BuildStatus { build = BuildState::built; }",
-                    "        @BuildStatus { build = BuildState::built; }\n        require 'CL-001-02';",
+            (edited(CLAUSES_KEY, "        @BuildStatus { build = BuildProgress::built; }",
+                    "        @BuildStatus { build = BuildProgress::built; }\n        require 'CL-001-02';",
                     edited(CLAUSES_KEY, "        assume 'CL-001-01';", "        require 'CL-001-01';")),
              [f"require in a circle: CL-001-01 requires CL-001-02 requires CL-001-01: {CLAUSES_KEY}:5"]),
         )
@@ -637,7 +637,7 @@ class OntologyTests(Fixture):
         self.assertEqual([line for line in tool.fault_lines(faults) if line.startswith(("connection", "ontology"))],
                          ["connection of the root typed by no connection definition: reports: shack/Shack.sysml:9",
                           "ontology is no mapping: ontology.yaml:1"])
-        notes = {key: text.replace("WstxMarks", "WstxModelBindings").replace("BuildState::", "ImplementationStatus::")
+        notes = {key: text.replace("WstxMarks", "WstxModelBindings").replace("BuildProgress::", "ImplementationStatus::").replace("partlyBuilt", "partial")
                  .replace("planned", "target").replace("built", "implemented") for key, text in model.items()}
         root = marks_tree(self, notes, ontology="- Clock\n")
         models = root / "docs/sysml"

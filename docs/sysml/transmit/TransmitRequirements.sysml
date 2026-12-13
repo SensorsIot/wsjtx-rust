@@ -39,7 +39,7 @@ package WstxTransmitRequirements {
              The start is best effort: no time is promised under load; when transmit notices the
              period start or the audio delay late, the rules above apply to the moment it notices
              it. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-006-001'> 'A start planned for its period' {
@@ -96,7 +96,7 @@ package WstxTransmitRequirements {
         assume 'CL-009-03';
         assume 'CL-111-06';
         assume 'CL-009-16';
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-009-03'> 'A message on the air in its period' {
@@ -168,9 +168,9 @@ package WstxTransmitRequirements {
              outside; it gives txOffset to all three and to receive.
              Transmit reads the shack time as it stands at the moment it takes an event; every
              refusal and every start is made from the time read that way. */
-        require 'CL-009-02';
-        require 'CL-009-10';
-        require 'CL-009-01';
+        require 'CL-009-02' { in :>> transmit = transmit; }
+        require 'CL-009-10' { in :>> transmit = transmit; }
+        require 'CL-009-01' { in :>> transmit = transmit; }
         assume 'CL-111-01';
         @DiffersFromSource {
             what = "WSJT-X starts the audio TxDelay after its radio reports the PTT command "
@@ -178,7 +178,7 @@ package WstxTransmitRequirements {
                 + "startTxAudioAfterPttDelay); the station starts it at the start 'CL-009-02' "
                 + "gives and does not wait for the key ('CL-009-03').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-009-16'> 'The halt of transmission' {
@@ -203,7 +203,7 @@ package WstxTransmitRequirements {
              The halt promises nothing about audio already given on: the transmitter twin plays
              without a time promised under load. Whether the radio has confirmed its release is
              the transmitter twin's ('CL-008-09'). */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-008-003'> 'The life of transmit and a message on the air' {
@@ -304,7 +304,7 @@ package WstxTransmitRequirements {
              While a tune is under way a transmission due is refused with busy (CL-009-03), and a
              SetTxOffset of the QSO is not taken. */
         assume 'CL-009-16';
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-111-010'> 'The Tune tone on request' {
@@ -362,8 +362,8 @@ package WstxTransmitRequirements {
              qsoActive, busy, frequencyOutOfRange, or notApproved with the transmitter twin's
              reason
              (transmitterRefusal, CL-111-06). */
-        require 'CL-111-06';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-111-06' { in :>> transmit = transmit; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-111-021'> 'A Tune passed on' {
@@ -418,7 +418,7 @@ package WstxTransmitRequirements {
             what = "genft4 ends an FT4 text at its first NUL; transmit takes NUL as a blank in "
                 + "both OperatingModes, as WSJT-X's FT8 packer does ('CL-009-10').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-009-01'> 'FT8 and FT4 audio of a message' {
@@ -440,9 +440,9 @@ package WstxTransmitRequirements {
              'CL-024-01' has learned from it. The text is packed first, and
              the order counts: a text that is not packed and whose lowest tone is outside the
              range is refused with packRefused. */
-        require 'CL-009-10';
+        require 'CL-009-10' { in :>> transmit = transmit; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md part 2"; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-005-001'> 'A message as FT8 or FT4 audio' {

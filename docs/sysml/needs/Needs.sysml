@@ -44,7 +44,7 @@ package WstxNeeds {
                 + "letter, sharing one set of settings, one shack log and one transmitter "
                 + "('FR-022').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-003'> 'Up to six stations side by side' {
@@ -109,7 +109,7 @@ package WstxNeeds {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
         require WstxRadioControllerRequirements::'CL-044-21' {
             in :>> transmitterTwin = shack.radioController.transmitterTwin; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-004'> 'A problem of what the stations need shown until it is gone' {
@@ -155,7 +155,7 @@ package WstxNeeds {
             in :>> radioController = environment.shack.radioController; }
         require WstxRadioControllerRequirements::'CL-009-09' {
             in :>> transmitterTwin = environment.shack.radioController.transmitterTwin; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-005'> 'The radio connected, lost and connected again' {
@@ -189,7 +189,7 @@ package WstxNeeds {
              every change at once and polls nothing ('CL-003-08'); how the agent reaches the UIs is
              postponed. */
         require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {
@@ -223,7 +223,7 @@ package WstxNeeds {
         require WstxManualSelectorRequirements::'CL-010-29' {
             in :>> manualSelector = shack.stations.manualSelector; }
         require WstxAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-001'> 'A QSO carried on and logged' {
@@ -264,7 +264,7 @@ package WstxNeeds {
         require WstxAutoRequirements::'CL-097-05' { in :>> auto = shack.stations.auto; }
         require WstxAutoRequirements::'CL-097-13' { in :>> auto = shack.stations.auto; }
         require WstxAutoRequirements::'CL-098-08' { in :>> auto = shack.stations.auto; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-007'> 'Auto works stations one after another' {
@@ -319,7 +319,7 @@ package WstxNeeds {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WstxShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WstxShackRequirements::'CL-119-09' { in :>> shack = shack; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {
@@ -359,7 +359,7 @@ package WstxNeeds {
              ('CL-010-18'). The file reaches the shack as an upload over the operator link
              ('CL-003-13'). */
         require WstxShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
@@ -379,7 +379,7 @@ package WstxNeeds {
              nothing. */
         require WstxShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
         require WstxShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-010'> 'The shack log given out as a file' {

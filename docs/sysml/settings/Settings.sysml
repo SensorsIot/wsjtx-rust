@@ -223,7 +223,7 @@ package WstxSettings {
             }
         }
         attribute repetitionLimit : Integer default 6 {
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         assert constraint limitRange { repetitionLimit >= 1 and repetitionLimit <= 99 }
         attribute foxVerificationURL : String default "https://www.9dx.cc" {
@@ -233,7 +233,7 @@ package WstxSettings {
                 reference = "WSJT-X at the behaviour baseline: OTPUrl of Configuration.cpp, "
                     + "FOXVERIFIER_DEFAULT_BASE_URL of Network/FoxVerifier.hpp";
             }
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute enableAP : Boolean default false {
             doc /* WSJT-X's Enable AP: in FT8 the decoder tries a-priori decoding; off at first. */
@@ -242,7 +242,7 @@ package WstxSettings {
                     + "(actionEnable_AP_FT8 and lft8apon of widgets/mainwindow.cpp; FT8AP of "
                     + "widgets/mainwindow_settings.cpp, off at the first start)";
             }
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute decodeDepth : DecodeDepth default DecodeDepth::deep {
             doc /* WSJT-X's Decode depth; deep at first. */
@@ -251,7 +251,7 @@ package WstxSettings {
                     + "and Deep (m_ndepth of widgets/mainwindow.cpp; NDepth of "
                     + "widgets/mainwindow_settings.cpp, Deep at the first start)";
             }
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute superFoxTolerance : Integer default 50 {
             doc /* WSJT-X's F Tol of a Hound, 1 to 100 Hz, 50 at first: how far from the Rx offset
@@ -261,7 +261,7 @@ package WstxSettings {
                     + "(sbFtol of widgets/mainwindow.ui; Ftol_SF of widgets/mainwindow.cpp, 50 "
                     + "at the first start)";
             }
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         assert constraint toleranceRange { superFoxTolerance >= 1 and superFoxTolerance <= 100 }
         attribute split : SplitOperation default SplitOperation::noSplit {
@@ -271,7 +271,7 @@ package WstxSettings {
                     + "saved with the settings and None at the first start; SplitMode of "
                     + "Transceiver/TransceiverFactory.hpp)";
             }
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute rememberTxLevel : Boolean default false {
             @FollowsSource {
@@ -279,7 +279,7 @@ package WstxSettings {
                     + "band, Transmit (checkBoxPwrBandTxMemory and pwrBandTxMemory of "
                     + "Configuration.cpp, saved with the settings and off at the first start)";
             }
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute rememberTuneLevel : Boolean default false {
             @FollowsSource {
@@ -287,27 +287,27 @@ package WstxSettings {
                     + "band, Tune (checkBoxPwrBandTuneMemory and pwrBandTuneMemory of "
                     + "Configuration.cpp, saved with the settings and off at the first start)";
             }
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptTxLevels : BandLevel[0..*] {
             doc /* The levels of the bands as the settings keep them between runs of the shack. The
                    settings own it; while rememberTxLevel is on the transmitter twin takes them as
                    its txLevels at the shack's start and asks the settings to keep its own. */
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptTuneLevels : BandLevel[0..*] {
             doc /* The levels of a Tune tone of the bands as the settings keep them between runs of
                    the shack. The settings own it; while rememberTuneLevel is on the transmitter
                    twin takes them as its tuneLevels at the shack's start and asks the settings to
                    keep its own. */
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptTxPowers : BandPower[0..*] {
             doc /* The output powers of the bands as the settings keep them between runs of the
                    shack. The settings own it; while rememberTxLevel is on the transmitter twin
                    takes them as its txPowers at the shack's start and asks the settings to keep its
                    own. */
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptCommonTxLevel : Integer default 0 {
             doc /* The one audio drive of every band as the settings keep it from one run to the
@@ -318,7 +318,7 @@ package WstxSettings {
                     + "widgets/mainwindow_settings.cpp, saved with the settings and 0 at the "
                     + "first start";
             }
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute saving : Boolean {
             doc /* A change asked of the settings is not yet kept. The settings own it; the shack

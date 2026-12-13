@@ -86,16 +86,16 @@ package WstxRadioController {
         attribute abilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the cat connection reports it for the
                    radio found. The radio controller owns it. */
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute dialRange : FrequencyRange {
             doc /* The dial frequencies the radio can be set to. The radio controller owns it. */
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute txRanges : FrequencyRange[0..*] {
             doc /* The ranges the radio may transmit in, where it names them. The radio controller
                    owns it. */
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute linkTimes : LinkTimes;
         bind sliceTwins.split = settingsPort.split;
@@ -154,11 +154,11 @@ package WstxRadioController {
         attribute sliceLive : Boolean {
             doc /* A slice of the shack with the slice twin's letter is attached and the radio has
                    it. */
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         bind sliceAudioPort.sliceLive = sliceLive;
         attribute split : SplitOperation {
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute workingFrequencies : WorkingFrequency[*];
         attribute stationRecords : StationRecord[0..6] {
@@ -278,7 +278,7 @@ package WstxRadioController {
             doc /* The level of a Tune tone on each band while rememberTuneLevel is on, at most one
                    entry for a band; the tone of a band without one plays at the band's level, which
                    becomes its entry when the tone ends. The transmitter twin owns it. */
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute txPowers : BandPower[0..*] {
             doc /* The output power of each band, at most one entry for a band, which the
@@ -529,7 +529,7 @@ package WstxRadioController {
         doc /* The output power of one band. */
         attribute band : String;
         attribute powerPct : Integer {
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         assert constraint powerRange { powerPct >= 1 and powerPct <= 100 }
     }
@@ -548,7 +548,7 @@ package WstxRadioController {
 
     enum def LevelResult {
         doc /* How a level finding ended. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
         enum levelSet;
         enum maxWithoutALC;
         enum noALC;
@@ -600,7 +600,7 @@ package WstxRadioController {
         attribute startDb : Integer = -30;
         attribute settleMs : Integer = 400;
         attribute swrFaultX10 : Integer = 30 {
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
     }
 
@@ -608,15 +608,15 @@ package WstxRadioController {
         doc /* The limits of the watch of a transmission by the radio's meters. */
         attribute meterMinRemainingMs : Integer = 2000;
         attribute alcLimitPct : Integer = 8 {
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute alcHighPct : Integer = 50 {
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute stepUpBelowPct : Integer = 80;
         attribute poLowPct : Integer = 50;
         attribute swrHighX10 : Integer = 20 {
-            @BuildStatus { build = BuildState::planned; }
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute consecutiveReadings : Integer = 3;
     }

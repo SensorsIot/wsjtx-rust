@@ -60,7 +60,7 @@ package WstxShackRequirements {
                 + "radio back to what it keeps, and a difference it cannot set back is a cause "
                 + "of an emergency halt ('CL-008-20').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-009-015'> 'An emergency halt from each cause' {
@@ -170,7 +170,7 @@ package WstxShackRequirements {
                 + "letter is attached, and the operator starts and pauses them in the ShackUI "
                 + "('CL-005-09').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -230,7 +230,7 @@ package WstxShackRequirements {
                 + "and of each station at every change, gives the radio each station's kept "
                 + "band and keeps whether the stations were paused ('CL-045-04').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-045-004'> 'The state kept and taken up at the next start' {
@@ -302,7 +302,7 @@ package WstxShackRequirements {
                 + "station's QSO is active ('CL-008-11'), and any change while something that "
                 + "uses the value runs ('CL-119-09').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-005-006'> 'Changes while what uses them runs' {
@@ -382,7 +382,7 @@ package WstxShackRequirements {
             what = "HTTP/2 over plain TCP, and the largest request target and header section "
                 + "the listener takes, as the HTTP library gives them";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
@@ -428,7 +428,7 @@ package WstxShackRequirements {
         @FollowsSource {
             reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
@@ -458,7 +458,7 @@ package WstxShackRequirements {
              uncoded body. Every other answer, the BrowserPage itself, its manifest, the export,
              the upload and the socket's messages go without a coding. */
         @FollowsSource { reference = "RFC 9110 sections 8.4 and 12.5.3; RFC 1952"; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-003-003'> 'The coding of the answers' {
@@ -484,7 +484,7 @@ package WstxShackRequirements {
              the BrowserPage is the one served. Every answer to the GET of / carries one header
              x-wstx-source-commit (SourceCommit). The manifest names the shack, has the origin
              as start and scope and the display standalone. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-003-007'> 'The BrowserPage, its files and their build' {
@@ -506,7 +506,7 @@ package WstxShackRequirements {
                 + "names it in the part that owns it; meanwhile every code is given without a "
                 + "message";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-003-02'> 'One socket for each BrowserPage' {
@@ -526,7 +526,7 @@ package WstxShackRequirements {
              A socket that does not take a message within outputMs is closed; one closed for
              its silence or its output ends without a close message. No socket ends for its age.
              A slow socket delays no other. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-007-005'> 'The sockets, their events and their bounds' {
@@ -553,7 +553,7 @@ package WstxShackRequirements {
              the older one.
              Nothing of it goes on a socket or into an answer; writing it never makes a message
              wait; a line that cannot be written is lost and nothing else changes. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-080-001'> 'The bytes of the link logged' {
@@ -587,7 +587,7 @@ package WstxShackRequirements {
              shack log and the last part is answered with its result. While the shack log takes
              it, every request of the upload waits for the answer. A reservation is answered 201
              when new and 200 when given again, a part that is not the last 202, the last 201. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-003-005'> 'The upload of a log file' {
@@ -606,7 +606,7 @@ package WstxShackRequirements {
         doc /* The operator link between the shack and its BrowserPages SHOULD stay within
              ThinLinkBudget. */
         @DesignGoal;
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-003-008'> 'The link measured against its budget' {
@@ -642,7 +642,7 @@ package WstxShackRequirements {
             what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
                 + "while it is open";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
@@ -668,7 +668,7 @@ package WstxShackRequirements {
              itself for already shows the entry and loads nothing by itself.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-051-03'> 'Data not understood' {
@@ -682,7 +682,7 @@ package WstxShackRequirements {
              The BrowserPage checks nothing else of what the shack gives it: only a BrowserPage of
              another build than the program's, until it loads itself again ('CL-051-02'), can
              meet a value, an answer or a row not of the form it reads. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-051-002'> 'A new build and data not understood' {
@@ -719,7 +719,7 @@ package WstxShackRequirements {
              detached StationUI's where stationUIPlaces keeps it. The BrowserPage offers no
              full-screen control: it fills its app window. */
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
@@ -745,7 +745,7 @@ package WstxShackRequirements {
              refuses nothing of such a request: the checks of 'CL-003-08' are not made, those of
              'CL-012-01' are. A path with anything after it is the operator link's own
              ('CL-003-08'). */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-003-009'> 'An agent request carried' {
@@ -816,13 +816,13 @@ package WstxShackRequirements {
              the shack by its callsign and say how to work it: read the values before an act,
              give with a change of the settings the revision read (SaveShack::expectedRevision),
              and read anew after a refusal before acting again. */
-        require 'CL-012-02';
+        require 'CL-012-02' { in :>> link = link; }
         @FollowsSource {
             reference = "Model Context Protocol 2026-07-28, 2025-11-25 and 2025-06-18: base "
                 + "protocol, versioning, Streamable HTTP transport, server/discover and "
                 + "initialize, and its authorization, which it makes optional; JSON-RPC 2.0";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-020-005'> 'The MCP endpoint, its versions and its refusals' {
@@ -912,7 +912,7 @@ package WstxShackRequirements {
                 + "(tools/list, tools/call, inputSchema, outputSchema, structuredContent, "
                 + "isError, annotations); RFC 4648 section 4";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-020-001'> 'The operator\'s acts through the tools' {

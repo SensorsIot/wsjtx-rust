@@ -50,11 +50,11 @@ package WstxRankingRequirements {
              and the count of CL-063-09, who hears the station (bandPicturePort.heardBy), and as its
              moment the start of the period (periodStartMs). A RankedList is given also when a
              NewSource of receive came meanwhile; it names its PeriodDecoded. */
-        require 'CL-097-02';
-        require 'CL-097-03';
-        require 'CL-063-04';
-        require 'CL-010-13';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-097-02' { in :>> ranking = ranking; }
+        require 'CL-097-03' { in :>> ranking = ranking; }
+        require 'CL-063-04' { in :>> ranking = ranking; }
+        require 'CL-010-13' { in :>> ranking = ranking; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-040'> 'Each period\'s decoded messages ranked' {
@@ -110,11 +110,11 @@ package WstxRankingRequirements {
              contest of its draft, with what ranking reads when it takes the request, and at the
              start of the newest period the band picture keeps. A span of which nothing is kept
              gives an answer without results. A request changes nothing. */
-        require 'CL-097-02';
-        require 'CL-097-03';
-        require 'CL-063-04';
-        require 'CL-010-13';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-097-02' { in :>> ranking = ranking; }
+        require 'CL-097-03' { in :>> ranking = ranking; }
+        require 'CL-063-04' { in :>> ranking = ranking; }
+        require 'CL-010-13' { in :>> ranking = ranking; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-097-022'> 'A request evaluated' {
@@ -204,16 +204,16 @@ package WstxRankingRequirements {
              the workedBeforeScope by the workedBeforeBasis, and with the scope thisBand the
              station's band, with bandOperatingMode that band and the OperatingMode; with an empty
              workedBeforeThing it names none. */
-        require 'CL-042-09';
-        require 'CL-039-03';
-        require 'CL-042-01';
-        require 'CL-124-02';
+        require 'CL-042-09' { in :>> ranking = ranking; }
+        require 'CL-039-03' { in :>> ranking = ranking; }
+        require 'CL-042-01' { in :>> ranking = ranking; }
+        require 'CL-124-02' { in :>> ranking = ranking; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: with the CQ response None it "
                 + "replies by itself to no station that calls it, which "
                 + "callingStationsFirst off follows";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-030'>
@@ -284,8 +284,8 @@ package WstxRankingRequirements {
              while pskSpotsInUse is false.
              A ranked result, while mostWanted is a criterion and its DXCCEntity is on the list,
              has WhyText::mostWantedMark and its Most Wanted rank at the end of its why. */
-        require 'CL-042-01';
-        require 'CL-039-10';
+        require 'CL-042-01' { in :>> ranking = ranking; }
+        require 'CL-039-10' { in :>> ranking = ranking; }
         @DiffersFromSource {
             what = "WSJT-X replies to the first decoded station that calls; under every "
                 + "operating strategy the station ranks every station that can be called and "
@@ -296,7 +296,7 @@ package WstxRankingRequirements {
             reference = "WSJT-X at the behaviour baseline: lib/azdist.f90, the distance in "
                 + "whole kilometres rounded to the nearest";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-097-008'>
@@ -339,7 +339,7 @@ package WstxRankingRequirements {
              DXCCEntity; in thisBand and bandOperatingMode while the station's band is unknown; for
              gridKey when the message has no grid locator, and when the set says that a record with
              the station has no grid locator; for every key while ranking has no worked set. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-042-001'> 'Each key WorkedBefore or not, by scope and basis' {
@@ -391,7 +391,7 @@ package WstxRankingRequirements {
              station's continent, with thisStation in place of the continent while it is unknown.
              The manual selector reads grey and this why in the RankedMessage the operator
              double-clicks ('CL-010-29'). */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-002'> 'Directed CQs and the station\'s continent' {
@@ -426,7 +426,7 @@ package WstxRankingRequirements {
              shack's callsign alone.
              Both follow every change of the setting, of the shack's callsign and grid locator and
              of the CountryFile; ranking gives them over rankingPort. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-058'> 'The station\'s continent kept and given' {
@@ -508,7 +508,7 @@ package WstxRankingRequirements {
                 + "Frequency show them: another station of the shack can log a QSO into the "
                 + "one shack log during a period ('CL-010-23').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
@@ -584,7 +584,7 @@ package WstxRankingRequirements {
              UTC date of the period evaluated changes.
              Ranking takes a callsign's DXCCEntity from the CountryFile of the settings
              (settingsPort.countryFileInUse, 'CL-055-03'). */
-        require 'CL-063-09';
+        require 'CL-063-09' { in :>> ranking = ranking; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: WorkedBefore and LogBook::match "
                 + "with highlighting by mode off, which the scope of a band in any OperatingMode "
@@ -594,7 +594,7 @@ package WstxRankingRequirements {
             reference = "The rules of the CQ WPX contest: the prefix, as the station applies "
                 + "them";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-011-003'> 'What has been worked and confirmed, per window' {
@@ -632,7 +632,7 @@ package WstxRankingRequirements {
              The Most Wanted rank of a DXCCEntity is MostWantedRow::mostWantedRank of the row whose
              adifNumber is the entity's DXCCEntity::dxccNumber; a DXCCEntity without a number, or
              with one that no row carries, has none. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-031'> 'The Most Wanted rank of a DXCCEntity by its ADIF number' {
@@ -665,7 +665,7 @@ package WstxRankingRequirements {
              autoIsOn and change nothing ('CL-119-09'). Auto itself never writes the list.
              Ranking gives the list over rankingPort, in the order in which its entries were put
              on it. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-042-002'> 'Entries put on and taken off' {
@@ -696,7 +696,7 @@ package WstxRankingRequirements {
              WhyText::ignoredBy, the entry and close. The entry that is the callsign itself is
              named before a pattern, and of several patterns the first in the order of callsigns
              of CL-097-03. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-042-008'> 'The stations an entry matches' {
@@ -740,7 +740,7 @@ package WstxRankingRequirements {
              callsign itself is named before a pattern, and of several patterns the first in the
              order of callsigns of CL-097-03. Every other decoded message of a wanted station is
              ranked as that of any other station. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-124-001'> 'A wanted station ranked first while it can be called' {
@@ -782,7 +782,7 @@ package WstxRankingRequirements {
              log program's ADIF file ('FR-034'). A pattern is never named: a station it matches
              halts being wanted by CL-124-02. */
         assume 'CL-010-13';
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-124-002'> 'A worked exact entry reported, a pattern kept' {
@@ -851,9 +851,9 @@ package WstxRankingRequirements {
              The history and the OperatorAlerts that the dedupe time counts are ranking's until
              the shack ends and are empty at the shack's start. Ranking gives the history over
              rankingPort. */
-        require 'CL-097-02';
-        require 'CL-063-04';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-097-02' { in :>> ranking = ranking; }
+        require 'CL-063-04' { in :>> ranking = ranking; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-042-006'> 'OperatorAlerts recorded, kept and cleared' {
@@ -936,7 +936,7 @@ package WstxRankingRequirements {
                 + "('CL-010-23'), and each contest counts its duplicate QSOs by its own "
                 + "DuplicateQSORule, the rule of 'CL-063-09'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-063-005'> 'The tally of the selected contest' {
@@ -1025,14 +1025,14 @@ package WstxRankingRequirements {
              both differ. The results without a rank follow by the same keys, without the groups.
              Unknown points count as 0, and a decoded message without a ContestRankingResult as no
              new Multiplier and 0 points. */
-        require 'CL-042-09';
-        require 'CL-039-03';
+        require 'CL-042-09' { in :>> ranking = ranking; }
+        require 'CL-039-03' { in :>> ranking = ranking; }
         @DiffersFromSource {
             what = "WSJT-X replies to the first decoded station that calls; under a contest "
                 + "the station ranks every station that can be called, a new Multiplier before "
                 + "none and then by the points, the rule of 'CL-063-04'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-063-006'> 'The RankedMessages and their order under a contest' {

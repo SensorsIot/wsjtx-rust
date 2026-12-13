@@ -56,7 +56,7 @@ package WstxShackTimeRequirements {
                 + "found from the stations heard and from the rhythm of the band ('CL-043-01', "
                 + "'CL-043-04').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-043-002'> 'The clock correction and the condition of the shack time' {

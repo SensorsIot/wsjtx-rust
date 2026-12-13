@@ -57,7 +57,7 @@ package WstxUIRequirements {
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -96,7 +96,7 @@ package WstxUIRequirements {
              time's condition and why the radio cannot transmit and the warnings, as the
              transmitter twin gives them (CL-010-31). No readiness is shown as following from
              another. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-037-03'> 'One Emergency halt always on screen' {
@@ -110,7 +110,7 @@ package WstxUIRequirements {
              own as well (CL-037-04), so that a detached StationUI has one; both ask for the same
              one halt of every station. After an emergency halt each station's controls show its
              cause (CL-037-02). */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-010-08'> 'The keyboard' {
@@ -134,7 +134,7 @@ package WstxUIRequirements {
                 + "used by keyboard with the keys of a browser page alone, the rule of "
                 + "'CL-010-08'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-007-009'> 'The keys tried' {
@@ -155,7 +155,7 @@ package WstxUIRequirements {
              Beside the lists a bar shows the part of the current period gone by as transmit gives
              it (tunePort::periodGonePct), in the colour CL-010-16 maps to onAir. The ShackUI
              shows the shack time itself (CL-010-31). */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-009'> 'The period bar' {
@@ -178,7 +178,7 @@ package WstxUIRequirements {
              While tunePort::refusal or tunePort::transmitterRefusal is present, ' · not sent: '
              and the refusal in words follow; while tunePort::tuneOn, ' · Tune'; while onAir,
              ' · on the air'. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-111-023'> 'Each transmit condition on the transmit line' {
@@ -209,7 +209,7 @@ package WstxUIRequirements {
              bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
              a band offered with outsideRadio is disabled, its help 'The radio cannot transmit on
              <band>'. Each change of either enables or disables them anew. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-017-001'> 'Help, notices and what the radio cannot do' {
@@ -245,7 +245,7 @@ package WstxUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     enum def RowColumn {
@@ -327,7 +327,7 @@ package WstxUIRequirements {
             what = "WSJT-X keeps a running list in Band Activity; Band Activity shows the latest "
                 + "period of each parity, each in ranking's order, the rule of 'CL-057-03'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-057-004'> 'The latest even and odd periods' {
@@ -351,7 +351,7 @@ package WstxUIRequirements {
         subject bandActivity : WstxUI::BandActivity;
         doc /* Band Activity MUST show each RankedMessage as soon as ranking gives it, and each
              period whole at its RankedList; it shows nothing on a timer. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-057-001'> 'A new period at once' {
@@ -371,7 +371,7 @@ package WstxUIRequirements {
              Once ranking's RankedList of a period has come, the period stands in its order; until
              then its RankedMessages stand in the order ranking gave them. It offers no sort by a
              column, nor by a message's value. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-055-006'> 'Band Activity in ranking\'s order' {
@@ -412,7 +412,7 @@ package WstxUIRequirements {
                 + "single click gives nothing; here a double-click waits for the QSO's end and a "
                 + "single click gives the DX call, the rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-037-004'> 'A row\'s actions' {
@@ -453,7 +453,7 @@ package WstxUIRequirements {
              (contestSelectedAt) and the tally of the latest RankedList: QSOs, multipliers and
              score.
              While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-006'> 'The operating strategy line' {
@@ -483,7 +483,7 @@ package WstxUIRequirements {
              at least 25 rows without scrolling.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-050-09'> 'Rx Frequency' {
@@ -517,7 +517,7 @@ package WstxUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {
@@ -560,7 +560,7 @@ package WstxUIRequirements {
              each of which tries again, for radioDiffers and radioError; nothing for operatorAsked.
              Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
              */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     enum def EntrySeverity {
@@ -685,7 +685,7 @@ package WstxUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the label of the special operation "
                 + "and its colour (MainWindow::updateHoundVerificationStyle)";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-007-003'> 'The buttons and the activity\'s mark' {
@@ -726,7 +726,7 @@ package WstxUIRequirements {
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
                 + "write, open until the operator closes it";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-050-005'> 'The lines of the controls' {
@@ -751,7 +751,7 @@ package WstxUIRequirements {
              station Auto calls, or 'calling CQ'; 'off · <offReason in words>' after it was on;
              the station it last left and why; each retry pause with its end; the CQ pause with
              its periods left; the leave count; its choice of the Tx offset. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-081-006'> 'The Auto toggle and Auto\'s line' {
@@ -777,7 +777,7 @@ package WstxUIRequirements {
              gives the station a SetSpecialActivity. It shows specialActivity and qsoExchange as
              the station gives them. While a contest is selected the choice is disabled, titled
              'The contest's activity is in force'. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-024-006'> 'The special activity chosen' {
@@ -809,7 +809,7 @@ package WstxUIRequirements {
              transmitter twin gives them; a level or a power changed gives it SetTxLevel or
              SetTxPower. The display settings count for every StationUI; the operating
              strategies are edited in the editor of CL-097-12. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     enum def ShackSettingsSection {
@@ -895,7 +895,7 @@ package WstxUIRequirements {
              (strategySelectionPort); Set level gives transmit a FindLevel (tunePort), whose
              refusal shows as transmit gives it. The Retain switches, the display settings and
              the operating strategies are the shack's settings (CL-227-01). */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     enum def StationSettingsSection {
@@ -954,7 +954,7 @@ package WstxUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the positions of its windows kept "
                 + "with its settings";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-021'> 'The frame, its tabs and its Emergency halt' {
@@ -1001,7 +1001,7 @@ package WstxUIRequirements {
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh and
              lotwUploadFailed, and the operator link's entries. A click on lotwUploadFailed opens
              Settings at files, on any other of the shack's own but shackTimeOff at radio. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
@@ -1060,7 +1060,7 @@ package WstxUIRequirements {
             reference = "WSJT-X at the behaviour baseline: Settings, Radio, Rig, the list of "
                 + "Hamlib's rigs";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-023'> 'The radio chosen, a radio that differs and a slice lost' {
@@ -1083,7 +1083,7 @@ package WstxUIRequirements {
              outcome, and never give a request again by itself.
              A value the request changes shows as changed only once its owner gives it; a refusal
              shows as CL-010-16 says. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-073-001'> 'A request taken or refused' {
@@ -1113,7 +1113,7 @@ package WstxUIRequirements {
              Save gives the settings one request and selects nothing; Delete, of the operator's
              own only, gives its request; the settings refuse to delete or rename a strategy a
              station has selected ('CL-119-09'), and the editor shows the refusal. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-097-020'> 'An operating strategy copied, edited or deleted' {
@@ -1141,7 +1141,7 @@ package WstxUIRequirements {
              the
              page is hidden. One of a station that calls the shack is announced as CL-042-08 says,
              and in no other way. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-042-007'> 'The OperatorAlert history, its sound and its notification' {
@@ -1167,7 +1167,7 @@ package WstxUIRequirements {
              the old phone ring, and no other sound, while alertSound is on and the page is shown;
              alertSound off mutes it. It gives the notification '<callsign> calls you' with its
              message while alertNotification is on, also while the page is hidden. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-006-08'> 'The waterfall' {
@@ -1209,7 +1209,7 @@ package WstxUIRequirements {
                 + "period as one thin dark red band in the place of its time, the rule of "
                 + "'CL-006-08'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-003'> 'The waterfall, its rows and its marks' {
@@ -1255,7 +1255,7 @@ package WstxUIRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Wide Graph (Zero, Gain)";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-006'> 'Levels to colours in the waterfall' {
@@ -1298,7 +1298,7 @@ package WstxUIRequirements {
                 + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes the "
                 + "click and the Shift-click only, the rule of 'CL-050-01'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-008'> 'The offsets from the pointer and the strip' {

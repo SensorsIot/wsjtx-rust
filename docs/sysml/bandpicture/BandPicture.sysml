@@ -358,7 +358,7 @@ package WstxBandPicture {
         doc /* The fields of a decoded message: one variant for each message family, each field the
                value of its word in the text. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.5, 1.6.5"; }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     attribute def FreeTextFields :> PayloadFields {

@@ -132,7 +132,7 @@ empty
   own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
   `WstxNeeds::BehaviorBaseline`.
 - No word of the work's process in the SysmlModel: no person, issue number, date or
-  "permission"; "planned" only as a BuildState.
+  "permission"; "planned" only as a BuildProgress.
 - `@BuildStatus` takes `planned`, `partial` or `built`; a VerificationCase carries none. A
   `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
   and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.

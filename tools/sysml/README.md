@@ -118,7 +118,7 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   canonical declaration: <ID>: <key>`), so are a wrong kind (`Wrong canonical identity kind:
   <ID>`) and a duplicate identity. A requirement (FR or clause) states one `@BuildStatus {
   build = ImplementationStatus::<target|partial|implemented>; }`, in the marks form
-  `@BuildStatus { build = BuildState::<planned|partial|built>; }` (`Missing or invalid
+  `@BuildStatus { build = BuildProgress::<planned|partlyBuilt|built>; }` (`Missing or invalid
   declared model state: <ID>`), and at most one `@ImplementedIn { module = "<path>[;
   <path>]"; }`; a case states neither (`VerificationCase
   states a BuildStatus or a code link: <TC>`) and `verify`s declared requirements only
@@ -631,13 +631,13 @@ run them are those of `harness/project/suites/`.
 | TV-268 | TR-27 | `test_model_names.py` ModelNameTests.test_a_name_built_at_run_time_is_a_note | a helper passed a variable, a placeholder inside a name and a helper nobody calls are notes with file and line, not faults and not hidden. |
 | TV-269 | TR-01 | `test_marks_form.py` FormTests.test_tv269_form_by_the_marks_package | a model that declares `WstxMarks` is read in the marks form; one that declares it and a notes package, or none, is refused by each command that reads the model, exit 2, with its reason. |
 | TV-270 | TR-02 | `test_marks_form.py` FormTests.test_tv270_files_go_to_the_pilot_in_key_order | the model files go to the Pilot in key order; `needs/Requirements.sysml` is not put first. |
-| TV-271 | TR-10, TR-19 | `test_marks_form.py` CatalogTests.test_tv271_marks_catalog_is_read | the BuildState of each requirement, with or without package names, the own code link, the links, and the cases with their targets and levels are read. |
+| TV-271 | TR-10, TR-19 | `test_marks_form.py` CatalogTests.test_tv271_marks_catalog_is_read | the BuildProgress of each requirement, with or without package names, the own code link, the links, and the cases with their targets and levels are read. |
 | TV-272 | TR-10, TR-19 | `test_marks_form.py` CatalogTests.test_tv272_each_fault_of_a_marks_state_is_refused | a requirement without BuildStatus, with a state of the notes form or an unknown one, a case stating a BuildStatus or a code link, and a level outside 1 to 4 are refused. |
 | TV-273 | TR-11 | `test_marks_form.py` ClauseAndStatusTests.test_tv273_built_requirement_needs_a_case | a built requirement without a case is refused; a partial or planned one without case is accepted. |
 | TV-274 | TR-12 | `test_marks_form.py` ClauseAndStatusTests.test_tv274_status_counts_planned_partial_and_built | `status` prints each FR with the states of what it requires in the words of the marks form, then the counts. |
 | TV-275 | TR-13 | `test_marks_form.py` CodeLinkTests.test_tv275_code_comes_from_the_requirement_its_subject_or_the_part_above | the own link wins; else the subject's part or connection definition's; else the nearest part definition's above through part usages, a `ref` usage not counting; a planned clause needs none. |
 | TV-276 | TR-13 | `test_marks_form.py` CodeLinkTests.test_tv276_each_fault_of_a_marks_code_link_is_refused | a link on an attribute definition, two candidates of a definition and its supertype, two part definitions above at one level, and a delivered clause held only by a `ref` usage are refused. |
-| TV-277 | TR-23 | `test_marks_form.py` CodeLinkTests.test_tv277_trace_listing_in_the_marks_form | the trace listing prints the BuildState words and the link `own`, `part` with a part or connection definition, or `none`. |
+| TV-277 | TR-23 | `test_marks_form.py` CodeLinkTests.test_tv277_trace_listing_in_the_marks_form | the trace listing prints the BuildProgress words and the link `own`, `part` with a part or connection definition, or `none`. |
 | TV-278 | TR-14 | `test_marks_form.py` CodeLinkTests.test_tv278_tags_against_the_marks_catalog | a tag naming a case of the marks model is accepted; one naming an undeclared case is refused with its line. |
 | TV-279 | TR-16 | `test_marks_form.py` ValueTests.test_tv279_values_against_the_code_in_the_marks_form | an equal value is accepted, an unequal one refused; an element stating partial, or whose definition states planned, is a known difference; one stating built is not. |
 | TV-280 | TR-20 | `test_marks_form.py` MarkerTests.test_tv280_markers_of_the_marks_package | `markers` lists the `WstxMarks` kinds but BuildStatus, ImplementedIn and CaseLevel; those three are refused as kinds. |

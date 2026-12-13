@@ -27,7 +27,7 @@ package WstxBandPictureRequirements {
             what = "when the oldest decoded messages leave before maximumKept is reached; at least "
                 + "minimumKept stay";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-009-004'>
@@ -92,7 +92,7 @@ package WstxBandPictureRequirements {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-020'> 'Who hears the station, from PSK Reporter' {
@@ -217,7 +217,7 @@ package WstxBandPictureRequirements {
             reference = "MQTT 3.1.1 (OASIS), sections 3.1.3.1 and 3.1.4; PSK Reporter MQTT feed "
                 + "(mqtt.pskreporter.info), its topics pskr/filter/v2; ISRG Root X1 and X2";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-052'> 'The session with a broker' {
@@ -302,7 +302,7 @@ package WstxBandPictureRequirements {
                 + "descriptor timer), Network/PSKReporter.hpp, eclipse.txt, and "
                 + "widgets/mainwindow.cpp (pskPost, pskSetLocal, applyBandChange)";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-060'> 'The other stations decoded, in reception reports to PSK Reporter' {

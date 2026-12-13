@@ -64,7 +64,7 @@ package WstxShackLogRequirements {
                 + "the rule of 'CL-010-21': every station of the shack logs to that one shack "
                 + "log.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
@@ -133,7 +133,7 @@ package WstxShackLogRequirements {
             reference = "ADIF 3.1.8, the ADI file format; WSJT-X at the behaviour baseline: the "
                 + "record as AdifQso::to_adif (logbook/AdifQso.cpp) writes it";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -203,7 +203,7 @@ package WstxShackLogRequirements {
             what = "how often the shack log tries again within LogLimits::retrySeconds to keep a "
                 + "delayed record or to read its records";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-011-001'> 'A completed QSO kept once' {
@@ -291,7 +291,7 @@ package WstxShackLogRequirements {
             what = "the longest field name the shack log takes, at least the longest it writes "
                 + "itself, 'app_wstxrust_contact_id' (23 characters): a limit that guards memory";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -357,7 +357,7 @@ package WstxShackLogRequirements {
             what = "where the ADIF file of an upload stands on the PC; it is removed once TQSL "
                 + "has ended";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
@@ -390,7 +390,7 @@ package WstxShackLogRequirements {
              selected at a station; 1 when there is none. A new start goes on from there.
              A message the QSO made before the serial counted up keeps the serial it was made
              with. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-085-007'> 'The contest serial counted' {
@@ -436,7 +436,7 @@ package WstxShackLogRequirements {
             what = "WSJT-X names WSJT-X as programid of Logged ADIF; the shack names WSTXRUST "
                 + "('CL-112-05').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     requirement <'CL-040-01'> 'The links to the external logs' {
@@ -479,7 +479,7 @@ package WstxShackLogRequirements {
                 + "schema), Network/MessageClient.cpp, and main.cpp, the Id of an instance "
                 + "started with --rig-name ('WSJT-X - <rig-name>')";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-012-001'> 'The UDPTargets, their links and what each gets' {
@@ -546,7 +546,7 @@ package WstxShackLogRequirements {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp statusUpdate, "
                 + "Network/NetworkMessage.hpp (Status)";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-012-007'> 'The Status of each station sent' {
@@ -607,7 +607,7 @@ package WstxShackLogRequirements {
                 + "Network/MessageClient.cpp decode, widgets/mainwindow.cpp postDecode and "
                 + "no_decodes_to_UDP after a band change";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-112-003'> 'Each decoded message sent once as a Decode' {
@@ -643,7 +643,7 @@ package WstxShackLogRequirements {
                 + "station's band, and Erase, which empties only the station's view, sends none "
                 + "('CL-040-10').";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-012-010'> 'Clear sent on a band change' {

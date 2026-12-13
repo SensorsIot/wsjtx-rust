@@ -45,8 +45,11 @@ parts:
   shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, fixtures/]
 model:
   paths: [docs/sysml/, tools/sysml/architecture-oracle.json]
+  needs: [docs/sysml/needs/]
   ontology: docs/sysml/ontology.yaml
+  drawing: true
   check: python tools/sysml.py check {rev}
+  bindings: python harness/general/core/skills/sysml-authoring/scripts/model_links.py --inventory
 ChangeClasses:
   ToolChanges: {paths: [tools/sysml.py, tools/sysml/]}
   proof:

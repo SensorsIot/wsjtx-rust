@@ -40,7 +40,7 @@ package WstxAutoRequirements {
              took. */
         assume 'CL-097-04';
         assume 'CL-097-08';
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-042'> 'Auto goes on or starts anew' {
@@ -75,7 +75,7 @@ package WstxAutoRequirements {
         assume 'CL-097-06';
         assume 'CL-097-11';
         assume 'CL-039-09';
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-059'> 'Auto\'s status at its start and at each change' {
@@ -139,8 +139,8 @@ package WstxAutoRequirements {
              with nothing to call. What an end by another does to a CQ is CL-097-08's. */
         assume 'CL-098-08';
         assume 'CL-097-04';
-        require 'CL-039-09';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-039-09' { in :>> auto = auto; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-004'> 'Auto calls the most valuable station' {
@@ -181,7 +181,7 @@ package WstxAutoRequirements {
              it ends the CQ (CL-097-08).
              This is not the contest's rule on automatic operation, which the station does not
              read: it is whether Auto can make the contest's QSOs at all. */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-098-022'> 'Auto waits when the contest\'s QSO exchange cannot be sent' {
@@ -265,8 +265,8 @@ package WstxAutoRequirements {
              staying. */
         assume 'CL-039-05';
         assume 'CL-097-06';
-        require 'CL-039-09';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-039-09' { in :>> auto = auto; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-043'> 'Auto leaves a station by the LeaveMode' {
@@ -329,7 +329,7 @@ package WstxAutoRequirements {
              (CL-097-05); the move when he answers another callsign is the QSO's busy move
              ('CL-010-11'). */
         assume 'CL-097-04';
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-097-011'> 'The busy station' {
@@ -394,8 +394,8 @@ package WstxAutoRequirements {
         assume 'CL-097-11';
         assume 'CL-039-05';
         assume 'CL-097-04';
-        require 'CL-039-09';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-039-09' { in :>> auto = auto; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-045'> 'The CQ when idle, its count and the calls from it' {
@@ -450,7 +450,7 @@ package WstxAutoRequirements {
              cqPauseLeft gives the lists left of the pause, one less at each list that counts for
              it. */
         assume 'CL-097-08';
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-097-023'> 'The CQ pause counted and ended' {
@@ -515,7 +515,7 @@ package WstxAutoRequirements {
              by nearness and one that keeps the current Tx offset; a move with no candidate left
              makes no choice and leaves txChoice as it was.
              The QSO's busy move takes its offset by this choice for a move ('CL-010-11'). */
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-010'> 'The quietest free Tx offset chosen' {
@@ -587,8 +587,8 @@ package WstxAutoRequirements {
              transmission, in every LeaveMode, also after progress and while he is busy. */
         assume 'CL-097-04';
         assume 'CL-097-06';
-        require 'CL-039-09';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-039-09' { in :>> auto = auto; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-039-022'> 'Auto moves its Tx offset' {
@@ -651,8 +651,8 @@ package WstxAutoRequirements {
         assume 'CL-097-05';
         assume 'CL-039-05';
         assume 'CL-097-08';
-        require 'CL-039-09';
-        @BuildStatus { build = BuildState::planned; }
+        require 'CL-039-09' { in :>> auto = auto; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-097-024'> 'Another station on the Tx offset moved off' {

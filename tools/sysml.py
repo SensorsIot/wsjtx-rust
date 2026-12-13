@@ -64,9 +64,10 @@ class Form:
     enumeration and words, and the package of the kinds `markers` lists."""
 
     def __init__(self, name: str, packages: tuple, enum: str, planned: str, built: str, markers: str,
-                 not_markers: tuple = ()):
+                 not_markers: tuple = (), partial: str = "partial"):
         self.name, self.packages, self.enum, self.planned, self.built = name, packages, enum, planned, built
-        self.states = (planned, "partial", built)
+        self.partial = partial
+        self.states = (planned, partial, built)
         self.markers, self.not_markers = markers, not_markers
 
     @property
@@ -77,8 +78,8 @@ class Form:
 
 NOTES_FORM = Form("notes", ("WstxModelNotes", "WstxModelBindings", "WstxCaseLevel"), "ImplementationStatus",
                   "target", "implemented", "WstxModelNotes")
-MARKS_FORM = Form("marks", ("WstxMarks",), "BuildState", "planned", "built", "WstxMarks",
-                  ("BuildStatus", "ImplementedIn", "CaseLevel"))
+MARKS_FORM = Form("marks", ("WstxMarks",), "BuildProgress", "planned", "built", "WstxMarks",
+                  ("BuildStatus", "ImplementedIn", "CaseLevel"), "partlyBuilt")
 
 
 def form_of(codes, strict: bool = True) -> Form:
@@ -197,7 +198,7 @@ def string_literal(value: str):
 def stated(body: str, code: str, form: Form = NOTES_FORM) -> tuple[list, list, set]:
     """What one declaration body states in its metadata: (states, bindings, unread): each
     `@BuildStatus { build = <enum>::<state>; }`, `<enum>` the form's (`ImplementationStatus`,
-    `BuildState`), and each `@ImplementedIn { module = "..."; }`. An invalid state is "", a
+    `BuildProgress`), and each `@ImplementedIn { module = "..."; }`. An invalid state is "", a
     binding that is not one string value is None. `unread` holds "state" or "binding" when the
     body states one in a form that is not read: the `metadata` keyword form or another feature."""
     states, bindings, unread = [], [], set()
@@ -2339,7 +2340,7 @@ def code_links(model: Model, entries: dict, origins: dict | None = None) -> tupl
             links[identity] = candidates[0][1]
             if origins is not None:
                 origins[identity] = candidates[0][0].name
-        elif entry["state"] in ("partial", model.form.built) and identity.startswith("CL-"):
+        elif entry["state"] in (model.form.partial, model.form.built) and identity.startswith("CL-"):
             faults.append(("TR-13", entry["file"], entry["line"], f"{identity} is delivered and has no code link"))
     return links, faults
 
@@ -2797,13 +2798,13 @@ def part_code(model: Model, links: dict, all_modules: list[str]) -> dict[str, li
 
 def unbuilt(model: Model, element) -> bool:
     """Whether `element` states, directly, `@BuildStatus` target or partial (in the marks
-    form planned or partial)."""
+    form planned or partlyBuilt)."""
     if element is None or element.key not in model.sources:
         return False
     source = model.sources[element.key]
     form = model.form
     return any(child.kind == "@" and child.name == "BuildStatus"
-               and re.search(form.enum + r"::(?:" + form.planned + r"|partial)\b", source[child.begin:child.stop])
+               and re.search(form.enum + r"::(?:" + form.planned + r"|" + form.partial + r")\b", source[child.begin:child.stop])
                for child in element.children)
 
 

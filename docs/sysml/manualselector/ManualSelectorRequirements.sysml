@@ -33,7 +33,7 @@ package WstxManualSelectorRequirements {
                 + "clicked station at once, and its CQ button calls CQ at once; the start "
                 + "waits for the end of the QSO in progress, the rule of 'CL-010-29'.";
         }
-        @BuildStatus { build = BuildState::planned; }
+        @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-010-020'> 'The operator\'s start given on, held or asked back' {

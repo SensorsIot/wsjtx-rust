@@ -2,12 +2,12 @@ package WstxMarks {
     doc /* The marks the factory reads on the elements of the model. */
     private import ScalarValues::*;
 
-    enum def BuildState {
+    enum def BuildProgress {
         doc /* How far an element is built. */
         enum planned {
             doc /* Planned, not built. */
         }
-        enum partial {
+        enum partlyBuilt {
             doc /* Partly built. */
         }
         enum built {
@@ -18,8 +18,8 @@ package WstxMarks {
     metadata def BuildStatus {
         doc /* The mark of how far the element it marks is built. It never says that a test ran;
                what is planned is not shown as built. */
-        attribute build : BuildState {
-            doc /* The BuildState of the marked element. */
+        attribute build : BuildProgress {
+            doc /* The BuildProgress of the marked element. */
         }
     }
 
