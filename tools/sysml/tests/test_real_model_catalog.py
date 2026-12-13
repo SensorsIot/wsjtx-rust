@@ -17,9 +17,9 @@ tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
 FORM = tool.model_form(tool.MODELS)
-BUILT, PLANNED = FORM.built, FORM.planned
-LINE = re.compile(rf"(FR-\d{{3}}) ({BUILT}|partial|{PLANNED}): requires (\d+), (\d+) {BUILT}, (\d+) partial, (\d+) {PLANNED}")
-SUMMARY = re.compile(rf"(\d+) FRs: (\d+) {BUILT}, (\d+) partial, (\d+) {PLANNED}")
+BUILT, PARTIAL, PLANNED = FORM.built, FORM.partial, FORM.planned
+LINE = re.compile(rf"(FR-\d{{3}}) ({BUILT}|{PARTIAL}|{PLANNED}): requires (\d+), (\d+) {BUILT}, (\d+) {PARTIAL}, (\d+) {PLANNED}")
+SUMMARY = re.compile(rf"(\d+) FRs: (\d+) {BUILT}, (\d+) {PARTIAL}, (\d+) {PLANNED}")
 
 
 class RealModelStatusTests(unittest.TestCase):
@@ -43,12 +43,12 @@ class RealModelStatusTests(unittest.TestCase):
                 states = Counter(entries[required]["state"] for required in entry["requires"])
                 self.assertEqual(match[2], entry["state"])
                 self.assertEqual([int(value) for value in match.group(3, 4, 5, 6)],
-                                 [len(entry["requires"]), states[BUILT], states["partial"], states[PLANNED]])
+                                 [len(entry["requires"]), states[BUILT], states[PARTIAL], states[PLANNED]])
         summary = SUMMARY.fullmatch(lines[-1])
         self.assertIsNotNone(summary, lines[-1])
         per_line = Counter(match[2] for match in parsed)
         self.assertEqual([int(value) for value in summary.groups()],
-                         [len(parsed), per_line[BUILT], per_line["partial"], per_line[PLANNED]])
+                         [len(parsed), per_line[BUILT], per_line[PARTIAL], per_line[PLANNED]])
 
 
 class RealModelPackageTests(unittest.TestCase):
