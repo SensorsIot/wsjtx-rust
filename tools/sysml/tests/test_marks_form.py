@@ -480,7 +480,7 @@ class LinkTests(Fixture):
 
     def test_tv282_each_fault_of_a_marks_link_is_refused(self):
         """TV-282 (TR-25): an unbound link to a requirement of another subject type, or to one with
-        an `in ref`, a link naming no requirement, a link to a DesignGoal and a circle of `require`
+        an `in ref`, a link naming no requirement, a link to a DesignGoal but for a need's `require` and a circle of `require`
         are refused with their lines."""
         cases = (
             (edited(CLAUSES_KEY, "        assume 'CL-001-01';", "        assume 'CL-001-03';"),
@@ -494,8 +494,7 @@ class LinkTests(Fixture):
              [f"CL-001-02 assume CL-001-09: names no requirement: {CLAUSES_KEY}:13"]),
             (edited(CLAUSES_KEY, "        @BuildStatus { build = BuildProgress::built; }",
                     "        @BuildStatus { build = BuildProgress::built; }\n        @DesignGoal;"),
-             [f"CL-001-02 assume CL-001-01: a DesignGoal: {CLAUSES_KEY}:14",
-              f"FR-001 require CL-001-01: a DesignGoal: {NEEDS_KEY}:7"]),
+             [f"CL-001-02 assume CL-001-01: a DesignGoal: {CLAUSES_KEY}:14"]),
             (edited(CLAUSES_KEY, "        @BuildStatus { build = BuildProgress::built; }",
                     "        @BuildStatus { build = BuildProgress::built; }\n        require 'CL-001-02';",
                     edited(CLAUSES_KEY, "        assume 'CL-001-01';", "        require 'CL-001-01';")),

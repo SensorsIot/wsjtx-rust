@@ -415,7 +415,8 @@ def requirement_links(directory: Path, model=None) -> dict[str, dict]:
 
 def link_faults(requirements: dict[str, dict], form: Form = NOTES_FORM) -> list[tuple]:
     """TR-25: each `require` or `assume` names a declared requirement, binds its subject and
-    each `in ref`, and neither names a DesignGoal nor stands in one; no `require` runs in a
+    each `in ref`, and neither stands in a DesignGoal nor names one, but for a need's (an FR's)
+    `require`, which may name a DesignGoal; no `require` runs in a
     circle. In the marks form a link without `in :>>` stands where the required requirement
     has no `in ref` and its subject's type is the requirer's."""
     faults, needs = [], {}
@@ -430,7 +431,7 @@ def link_faults(requirements: dict[str, dict], form: Form = NOTES_FORM) -> list[
                     and entry.get("subject") is not None and required.get("subject") == entry.get("subject"))
             if not same and (missing := [name for name in required["inputs"] if name not in bound]):
                 faults.append((*at, f"{identity} {word} {target}: unbound {', '.join(missing)}"))
-            if requirements[target]["goal"] or entry["goal"]:
+            if entry["goal"] or (requirements[target]["goal"] and not (word == "require" and identity.startswith("FR-"))):
                 faults.append((*at, f"{identity} {word} {target}: a DesignGoal"))
             if word == "require":
                 needs.setdefault(identity, []).append(target)
