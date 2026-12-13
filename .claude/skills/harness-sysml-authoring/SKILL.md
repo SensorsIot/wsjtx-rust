@@ -20,7 +20,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=5523526fb67aa1dd5fa85fac7319f2d17e2cf656325b8cdf4bca9b5efa3b6261 -->
-<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=3903610e885ce8ba95182a54eb4ca5f74b36e5bdb7f74f21216e60de2d696ae2 -->
+<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=f478087183923fc76591564871ae56692d616c59d250f852d24f6c6d2d22e8e3 -->
 
 ## This project
 
@@ -37,8 +37,8 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
   own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
   `WstxNeeds::BehaviorBaseline`.
-- No word of the work's process in the SysmlModel: no person, issue number, date, "planned" or
-  "permission".
+- No word of the work's process in the SysmlModel: no person, issue number, date or
+  "permission"; "planned" only as a BuildState.
 - `@BuildStatus` takes `planned`, `partial` or `built`; a VerificationCase carries none. A
   `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
   and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
@@ -46,4 +46,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
-<!-- harness-forwarder-v1 sha256=faa47dd00ce6c3f9a76036eb071f1025de1b4eda52d585dfb8769b782687dff7 -->
+<!-- harness-forwarder-v1 sha256=7238ec869c0b79ee63ff2db11a29df3d1719f10c2f5550ccba5955661e6ec4da -->

@@ -733,7 +733,7 @@ package WstxShackRequirements {
         objective { verify 'CL-103-01'; }
     }
 
-    requirement <'CL-003-17'> 'Agent requests carried to the agent link' {
+    requirement <'CL-003-17'> 'ShackAgent requests carried to the agent link' {
         subject link : WstxShack::OperatorLink;
         doc /* While the shack runs, the operator link MUST hand every request at the MCP
              endpoint to the agent link, and its answer back, unchanged.

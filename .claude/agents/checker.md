@@ -29,11 +29,11 @@ hooks:
 <!-- source harness/general/core/roles/sets.yaml sha256=474ef8def1f228d12154581a0ea50e87d216c05b3b88002acd0b79286a436b06 -->
 <!-- source harness/general/core/tools/roles.py sha256=f4d5a2a9d03088e68c32ba428b8e7059044df3ebb13cd4bc8d54f2e19021c27d -->
 <!-- source harness/general/core/docs/2-factory.md sha256=00e859858ca247e748b1ee324f4753d99171ad89d7cdd018ade31d431598d2e0 -->
-<!-- source harness/project/docs/2-factory.project.md sha256=76b64937c2f2138c977e1349c10417b1150c273ebc864742e8ff65e6e0efde09 -->
+<!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/5-model.md sha256=c3bdf6e5a9475d3801f123627522b28ddf1d19fdda52e81b86ea74ac031565d6 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=086de5d1bdbd847c440c07512a507e9f817b6288f303053326cf0c0c544563d7 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
-<!-- source harness/project/config.yaml sha256=328563ea120f607d7e391bc1696394a61eb814fd3c8b25cfbe370234191dc68a -->
+<!-- source harness/project/config.yaml sha256=be90b519524af3921f0453b608e85b9959572a609de16b2d5b7506906e6e6c9b -->
 <!-- harness-role-policy {"commands": ["gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "python tools/sysml\\.py (check|traces|fingerprints|status|markers( [A-Za-z]+)*|identities( [A-Za-z0-9._/^~-]+){2}|equivalence( --marked)?( [A-Za-z0-9._/^~-]+){0,2})", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py --help", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --issue {issue} --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --folder \\S+ --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/(model_view|rule_map)\\.py( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "{resources}/**"]} -->
 
 You are the checker. Judges, before anything is built, that a DefinerOutput is complete, free of contradictions and buildable without a question.
@@ -181,4 +181,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=4871d62b9b94d1f388361ab8ad9e7bbd7718078ccf9cebdadb19fac6af8041f8 -->
+<!-- harness-agent-v1 sha256=cb716ae03cf86ac2546e132cf2b5b15631c885663c614c987e6ec07fa92691fc -->

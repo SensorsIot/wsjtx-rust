@@ -2,7 +2,7 @@ package WstxAgent {
     doc /* The agent of the shack. */
     private import WstxUI::UIPort;
 
-    part def Agent {
+    part def ShackAgent {
         port uiPort : ~UIPort;
     }
 }

@@ -5,7 +5,7 @@ for this project only stands here. `empty` means the project adds nothing to tha
 
 ## coding
 
-- The product has no code yet; it is built anew from the SysmlModel. The old software (the tag
+- The product has no code; it is built from the SysmlModel. The old software (the tag
   `old-software`, read-only at `D:/Github/wsjtx-rust-old`) and WSJT-X in the release the SysmlModel
   names (`D:/Github/wsjtx`) are sources: read and cited, never built on.
 - Upstream WSJT-X (remote `upstream`) is read for reference only; nothing is pushed
@@ -66,8 +66,8 @@ The simulators of this project:
 | the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | the band simulator by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
 | PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
 
-- The product has no test bench yet: no equipment VerificationCase runs until the software
-  that is built anew brings one.
+- The product has no test bench: no equipment VerificationCase runs until the product's software
+  brings one.
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
   The principal is present while the IC-7300 is used, so he can intervene. No role but the tester
@@ -131,8 +131,8 @@ empty
 - A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
   own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
   `WstxNeeds::BehaviorBaseline`.
-- No word of the work's process in the SysmlModel: no person, issue number, date, "planned" or
-  "permission".
+- No word of the work's process in the SysmlModel: no person, issue number, date or
+  "permission"; "planned" only as a BuildState.
 - `@BuildStatus` takes `planned`, `partial` or `built`; a VerificationCase carries none. A
   `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
   and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.

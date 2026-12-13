@@ -1,7 +1,7 @@
 """What the project adds to the roles (harness/project/config.yaml, `roles:`), judged by the harness's
 role hook: the roles that build and judge read the old software at D:/Github/wsjtx-rust-old (the tag
-old-software) and WSJT-X at D:/Github/wsjtx as sources; no role writes either; the NextModel's folder,
-the source of the model switch, is read by no role any more.
+old-software) and WSJT-X at D:/Github/wsjtx as sources; no role writes either. The tester and the
+test-writer write only the live folder of their own run.
 
 The limits are those roles.access puts together from the config, judged with role_guard.allowed, the
 function the PreToolUse hook calls. Nothing is run.
@@ -44,9 +44,12 @@ class RoleAccessTests(unittest.TestCase):
             for path in (OLD, WSJTX):
                 self.assertFalse(self.writes(role, path), f"{role}: {path}")
 
-    def test_no_role_reads_the_nextmodel_folder_any_more(self):
-        for role in self.limits:
-            self.assertFalse(self.reads(role, "D:/wstx-tmp/next-model/sysml/shack/Shack.sysml"), role)
+    def test_the_live_folder_written_is_the_runs_own(self):
+        for role in ("tester", "test-writer"):
+            self.assertTrue(self.writes(role, "D:/wstx-tmp/live/1/case.cjs"), role)
+            self.assertFalse(self.writes(role, "D:/wstx-tmp/live/2/case.cjs"), role)
+        for role in sorted(set(self.limits) - {"tester", "test-writer"}):
+            self.assertFalse(self.writes(role, "D:/wstx-tmp/live/1/case.cjs"), role)
 
 
 if __name__ == "__main__":

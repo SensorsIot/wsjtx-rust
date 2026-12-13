@@ -109,11 +109,11 @@ Operator:
     activity, sets the settings and switches Auto on and off; Auto takes none of these from him.
     Either he or one agent works the shack at a time. A change he makes at the radio itself is
     set back by its twin."
-  not: [Agent, Auto]
+  not: [ShackAgent, Auto]
   replaces: [user (as the person at the shack)]
   source: "amateur radio usage"
 
-Agent:
+ShackAgent:
   group: thing
   is: "A program that works the shack and its stations as the operator does."
   for: "The shack can be worked without a person at the PC, with the operator's requests and
@@ -528,7 +528,7 @@ Auto:
     by Halt QSO, as the operator would. It changes no setting and selects no band or
     OperatingMode; the repetition limit does not apply to it. It keeps no list of worked
     stations. It shows why it waits, whom it left, its pauses and its Tx offset choice."
-  not: [ManualSelector, Ranking, Agent]
+  not: [ManualSelector, Ranking, ShackAgent]
   replaces: [AutoOperation, Auto Tx]
   source: "ours: WSJT-X's Enable Tx sends what the operator chose; Auto is our label"
 

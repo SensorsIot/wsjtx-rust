@@ -6,7 +6,7 @@ package WstxShack {
     private import WstxRadio::Radio;
     private import WstxBandPicture::BandPicture;
     private import WstxOperator::Operator;
-    private import WstxAgent::Agent;
+    private import WstxAgent::ShackAgent;
     private import WstxPCClock::PCClock;
     private import WstxPSKReporter::PSKReporter;
     private import WstxExternalLog::ExternalLog;
@@ -638,7 +638,7 @@ package WstxShack {
         doc /* The shack and the outside things it is connected to. */
         part shack : Shack;
         part operator : Operator[0..1];
-        part agent : Agent[0..1];
+        part agent : ShackAgent[0..1];
         assert constraint operatorOrAgent { size(operator) + size(agent) == 1 }
         part pcClock : PCClock;
         part radio : Radio;

@@ -5,5 +5,5 @@
 - **2.3** The factory runs on one Windows PC, HB9BLA (`DESKTOP-HB9BLA`), checkout
   `D:\Github\wsjtx-rust`: the transceiver, the test inputs and the gate. Fortran is never
   installed on it.
-- **2.4** The product has no install and no startup procedure yet: the ShipBay merges only.
+- **2.4** The product has no install and no startup procedure: the ShipBay merges only.
 - **2.5** The gate runs at BELOW_NORMAL, the roles at IDLE.

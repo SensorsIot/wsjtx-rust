@@ -15,7 +15,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=85c32a49ea286ca20d8e3bd6241e035c63ec88bb59c2e098c0430298152d1819 -->
-<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=cf6a492fff152f502a7d476a2bb200a1db95f4480883d8041306bd54b0a7795d -->
+<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=8e4ac741844b1d240dfaf7dd673069520da96e6b71ddebdb5e4ebb338224342f -->
 
 ## This project
 
@@ -26,8 +26,8 @@ The simulators of this project:
 | the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | the band simulator by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
 | PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
 
-- The product has no test bench yet: no equipment VerificationCase runs until the software
-  that is built anew brings one.
+- The product has no test bench: no equipment VerificationCase runs until the product's software
+  brings one.
 - The RealDevice is the principal's IC-7300 transmitter, later every transceiver of the
   Hamlib list. The product's interface to them has VerificationCases that run on the real transceiver.
   The principal is present while the IC-7300 is used, so he can intervene. No role but the tester
@@ -60,4 +60,4 @@ The simulators of this project:
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
 - A live run writes only under `D:/wstx-tmp/live/<issue>/`, removed when the issue closes.
 
-<!-- harness-forwarder-v1 sha256=1687ae3366c1bc8c663783ae073b9a177c7ff3b77387dcd3195e2fa1e99c8da2 -->
+<!-- harness-forwarder-v1 sha256=7f59fd41941ba266f846fed15600f98cead06b993fa35ebde4a378c5075f3ae4 -->

@@ -512,12 +512,13 @@ class CarrierTests(Fixture):
         return tool.fault_lines(tool.carrier_faults(tool.Model(root / "docs/sysml")))
 
     def test_tv283_carriers_of_the_form_are_accepted(self):
-        """TV-283 (TR-28): the root's connections typed by a direct specialization of a
-        ConnectionCarrier (ReportLink of UDP) and by one of an abstract ConnectionCarrier that
-        CAT and FlexRadioAPI specialize too (CatLink of RadioControlCarrier), a connection
-        definition that specializes CAT, whose port ends are inherited, one written with
-        `specializes` and a qualified name, one that also specializes a connection definition
-        without port ends, and a connection inside the shack without type are accepted."""
+        """TV-283 (TR-28): the root's connections typed by their own definitions, each redefining
+        the ends of its ConnectionCarrier: a direct specialization (ReportLink of UDP) and one of
+        an abstract ConnectionCarrier that CAT and FlexRadioAPI specialize too (CatLink of
+        RadioControlCarrier); a definition that specializes CAT, whose port ends are inherited,
+        one written with `specializes` and a qualified name, one that also specializes a
+        connection definition without port ends, and a connection inside the shack without type
+        are accepted."""
         self.assertEqual(self.faults(), [])
         cases = (
             edited(SHACK_KEY, "    connection def CatLink :> RadioControlCarrier {",
@@ -532,20 +533,29 @@ class CarrierTests(Fixture):
                 self.assertEqual(self.faults(model), [])
 
     def test_tv284_each_fault_of_a_carrier_is_refused(self):
-        """TV-284 (TR-28): a connection of the root without type or typed by a part definition,
-        one typed by a ConnectionCarrier that specializes none (UDP itself), by a connection
-        definition that specializes no connection definition, one that specializes only a
-        connection definition without port ends, and one that specializes two ConnectionCarriers
-        are refused with their lines."""
+        """TV-284 (TR-28): a connection of the root without type or typed by a part definition;
+        one typed by a ConnectionCarrier directly, one that declares port ends (UDP) and one that
+        specializes another (CAT), and by a definition that redefines no end of its carrier, so
+        is a kind of it; one typed by a connection definition that specializes no connection
+        definition, only one without port ends, or two ConnectionCarriers; a connection inside
+        the shack typed by a connection's own definition or by a ConnectionCarrier; and a part,
+        an item and a port typed by a ConnectionCarrier or a connection's own definition are
+        refused with their lines."""
         reports = f"reports : ReportLink: {SHACK_KEY}:9"
         none = "connection of the root typed by a connection definition that specializes no ConnectionCarrier: "
+        direct = "connection of the root typed by a ConnectionCarrier: "
+        ends = "        end controller :>> shackSide;\n        end radio :>> farSide;\n"
         cases = (
             (edited(SHACK_KEY, "connection reports : ReportLink connect", "connection reports connect"),
              [f"connection of the root typed by no connection definition: reports: {SHACK_KEY}:9"]),
             (edited(SHACK_KEY, "connection reports : ReportLink connect", "connection reports : Radio connect"),
              [f"connection of the root typed by no connection definition: reports: {SHACK_KEY}:9"]),
             (edited(SHACK_KEY, "connection reports : ReportLink connect", "connection reports : UDP connect"),
-             [f"{none}reports : UDP: {SHACK_KEY}:9"]),
+             [f"{direct}reports : UDP: {SHACK_KEY}:9"]),
+            (edited(SHACK_KEY, "connection cat : CatLink connect", "connection cat : WstxCarriers::CAT connect"),
+             [f"{direct}cat : CAT: {SHACK_KEY}:8"]),
+            (edited(SHACK_KEY, ends, "        doc /* No end of its own. */\n        doc /* None. */\n"),
+             [f"{direct}cat : CatLink: {SHACK_KEY}:8"]),
             (edited(SHACK_KEY, "    connection def ReportLink :> UDP {", "    connection def ReportLink {"),
              [none + reports]),
             (edited(SHACK_KEY, "    connection def ReportLink :> UDP {",
@@ -554,6 +564,19 @@ class CarrierTests(Fixture):
             (edited(SHACK_KEY, "    connection def ReportLink :> UDP {", "    connection def ReportLink :> UDP, CAT {"),
              ["connection of the root typed by a connection definition that specializes 2 ConnectionCarriers: "
               f"reports : ReportLink (UDP, CAT): {SHACK_KEY}:9"]),
+            (edited(SHACK_KEY, "connection tick connect", "connection tick : ReportLink connect"),
+             [f"carrier below the root: tick : ReportLink: {SHACK_KEY}:14"]),
+            (edited(SHACK_KEY, "connection tick connect", "connection tick : WstxCarriers::UDP connect"),
+             [f"carrier below the root: tick : UDP: {SHACK_KEY}:14"]),
+            (edited(SHACK_KEY, "        part reporter : Reporter;\n",
+                    "        part reporter : Reporter;\n        part wire : WstxCarriers::UDP;\n"),
+             [f"part typed by a carrier type: wire : UDP: {SHACK_KEY}:8"]),
+            (edited(SHACK_KEY, "        part reporter : Reporter;\n",
+                    "        part reporter : Reporter;\n        port wire : WstxCarriers::UDP;\n"),
+             [f"port typed by a carrier type: wire : UDP: {SHACK_KEY}:8"]),
+            (edited(SHACK_KEY, "        part controller : Controller;\n",
+                    "        part controller : Controller;\n        item frame : CatLink;\n"),
+             [f"item typed by a carrier type: frame : CatLink: {SHACK_KEY}:14"]),
         )
         for model, lines in cases:
             with self.subTest(lines[0]):

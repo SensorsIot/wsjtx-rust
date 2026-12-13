@@ -493,7 +493,7 @@
     "WstxUI::UIPort": {"items": {"act": ["in", "Items::Item"], "actAnswer": ["out", "Items::Item"]}}
   },
   "parts": {
-    "ShackEnvironment.agent": {"population": "0..1", "type": "WstxAgent::Agent"},
+    "ShackEnvironment.agent": {"population": "0..1", "type": "WstxAgent::ShackAgent"},
     "ShackEnvironment.clubLog": {"population": "1..1", "type": "WstxClubLog::ClubLog"},
     "ShackEnvironment.countryFiles": {"population": "1..1", "type": "WstxCountryFiles::CountryFiles"},
     "ShackEnvironment.externalLog": {"population": "0..1", "type": "WstxExternalLog::ExternalLog"},

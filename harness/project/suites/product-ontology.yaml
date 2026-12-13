@@ -1,0 +1,12 @@
+# The ProductOntology (docs/sysml/ontology.yaml): its form, and that its terms and the
+# SysmlModel's definitions name each other and no term of the HarnessOntology.
+- suite: product-ontology
+  run: python harness/general/core/tools/ontology_check.py --product docs/sysml/ontology.yaml --product-model docs/sysml
+  # No filter form: the run is one check with no tests to select.
+  paths:
+  - docs/sysml/
+  - harness/general
+  select:
+  - docs/sysml/
+  - harness/general
+  needs: Python 3.12 with PyYAML. Reads the ProductOntology, the SysmlModel and the HarnessOntology; no Java, no build, no network.

@@ -16,6 +16,9 @@ import unittest
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
+# The last revision of this repository whose model names code and that holds that code;
+# TV-110 reads its real model and code.
+CODE_REVISION = "05e1a0e3b"
 spec = importlib.util.spec_from_file_location("paths_tool", Path(__file__).resolve().parents[2] / "sysml.py")
 tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
@@ -405,11 +408,12 @@ class PathRewriteTests(unittest.TestCase):
             self.assertEqual(self.hashes(), before)
 
     def test_real_model_rewrites_a_moved_client_file_and_traces_keep_their_verdict(self):
-        """TV-110 (TR-20): on the model of HEAD, every path of a moved client file is rewritten, nothing
-        outside the model is written, and `traces` gives the verdict it gave before the move;
-        the repository is not written."""
+        """TV-110 (TR-20): on the real model of CODE_REVISION, the last revision whose model
+        names code, every path of a moved client file is rewritten, nothing outside the model is
+        written, and `traces` gives the verdict it gave before the move; the repository is not
+        written."""
         with mock.patch.object(tool, "ROOT", ROOT):
-            tool.extract("HEAD", self.root, ("docs/sysml", "client", "server", "tests"))
+            tool.extract(CODE_REVISION, self.root, ("docs/sysml", "client", "server", "tests"))
         texts = [path.read_bytes().decode("utf-8") for path in self.models.rglob("*.sysml")]
         for path in sorted((self.root / "client").rglob("*.js")):
             old = path.relative_to(self.root).as_posix()

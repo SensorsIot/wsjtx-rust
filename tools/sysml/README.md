@@ -205,8 +205,9 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   is `Invalid case level: <identity>` (`Invalid case level: <name>: <key>` for an element
   without identity).
 - **TR-20 Values read, markers, paths, status.** A contract test reads a model value by its
-  qualified name through the one reader of its language (`tools/test/rust/src/model_values.rs`,
-  `tools/test/node/model-values.cjs`); a missing, duplicate or unreadable value fails. `markers` lists
+  qualified name through the one reader of its language: a Rust module `model_values`, a
+  JavaScript module `model-values.cjs`. The repository holds no reader and no contract test;
+  where one reads, a missing, duplicate or unreadable value fails. `markers` lists
   `<key>:<line>: <Kind>[ about <targets>]: <text>` per marker of the kinds, then the counts.
   The kinds are the `metadata def`s of the file whose package is `WstxModelNotes`, in the
   marks form `WstxMarks` but BuildStatus, ImplementedIn and CaseLevel; another kind is
@@ -403,17 +404,23 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   a helper nobody calls) is a note on stderr, `model name built at run time: <text>`.
 
 - **TR-28 ConnectionCarriers (marks form).** The root is TR-09's: the one concrete part
-  definition that no part usage types. A ConnectionCarrier is a connection definition with
-  port ends: it declares an `end port`, or it specializes a connection definition that is a
-  ConnectionCarrier. Each connection the root owns is typed by a connection definition
-  (`connection of the root typed by no connection definition: <name>`) that is a
-  specialization of one ConnectionCarrier: of the definitions its head names after `:>` or
-  `specializes`, exactly one is a ConnectionCarrier (`connection of the root typed by a
-  connection definition that specializes no ConnectionCarrier: <name> : <definition>`,
+  definition that no part usage types. A ConnectionCarrier is a connection definition that
+  declares an `end port` redefining nothing, or one that specializes a ConnectionCarrier and
+  redefines none of its ends (a kind of it, as CAT of RadioControlCarrier). A connection's own
+  definition specializes its ConnectionCarrier and redefines its ends (`:>>` or `redefines`
+  on an `end`). Each connection the root owns is typed by a connection definition
+  (`connection of the root typed by no connection definition: <name>`) that is no
+  ConnectionCarrier (`connection of the root typed by a ConnectionCarrier: <name> :
+  <definition>`) and that specializes exactly one: of the definitions its head names after
+  `:>` or `specializes`, exactly one is a ConnectionCarrier (`connection of the root typed by
+  a connection definition that specializes no ConnectionCarrier: <name> : <definition>`,
   `connection of the root typed by a connection definition that specializes <n>
-  ConnectionCarriers: <name> : <definition> (<carriers>)`). A ConnectionCarrier is
-  specialized by as many definitions as use it. Without one root the rule finds nothing;
-  TR-09 refuses it.
+  ConnectionCarriers: <name> : <definition> (<carriers>)`). A ConnectionCarrier is specialized
+  by as many definitions as use it. A carrier type is a ConnectionCarrier or a connection
+  definition that specializes one. A connection below the root, as inside one program, is
+  typed by no carrier type (`carrier below the root: <name> : <definition>`), and no part,
+  item or port is typed by one (`<part|item|port> typed by a carrier type: <name> :
+  <type>`). Without one root the rule finds nothing; TR-09 refuses it.
 
 - **TR-29 Ontology (marks form).** `docs/sysml/ontology.yaml`, written by hand, exists
   (`ontology missing`), is YAML (`ontology not readable: <reason>`) and a mapping of terms
@@ -523,7 +530,7 @@ run them are those of `harness/project/suites/`.
 | TV-107 | TR-20 | `test_paths.py` PathRewriteTests.test_a_joined_value_is_one_path | a joined value is one value: a path that ends at `::` in one literal, or that is split inside by `+`, is read and rewritten as one path. |
 | TV-108 | TR-20 | `test_paths.py` PathRewriteTests.test_unchecked_strings_are_rewritten_but_not_checked | a binding the catalog does not check is rewritten but refuses nothing. |
 | TV-109 | TR-20 | `test_paths.py` PathRewriteTests.test_refusals_write_nothing | a malformed list, a missing moved file or a path that stays missing is refused with its faults and nothing is written. |
-| TV-110 | TR-20 | `test_paths.py` PathRewriteTests.test_real_model_rewrites_a_moved_client_file_and_traces_keep_their_verdict | on the model of HEAD, every path of a moved client file is rewritten, nothing outside the model is written, and `traces` gives the verdict it gave before the move; the repository is not written. |
+| TV-110 | TR-20 | `test_paths.py` PathRewriteTests.test_real_model_rewrites_a_moved_client_file_and_traces_keep_their_verdict | on the real model of the last revision whose model names code (`CODE_REVISION`), every path of a moved client file is rewritten, nothing outside the model is written, and `traces` gives the verdict it gave before the move; the repository is not written. |
 | TV-111 | TR-12 | `test_real_model_catalog.py` RealModelStatusTests.test_status_on_this_tree_prints_each_fr_of_the_catalog_with_its_status | `status` on this tree prints each FR of the catalog with its declared BuildStatus and the states of the requirements it requires, then the counts, in the words of the model's form. |
 | TV-112 | TR-10 | `test_real_model_catalog.py` RealModelPackageTests.test_this_tree_is_accepted | the catalog accepts this tree and finds an FR; in the notes form the FRs' file holds the package WstxRequirements and every FR. |
 | TV-113 | TR-09 | `test_real_model_structure.py` RealModelStructureTests.test_check_on_this_tree_passes_every_model_rule | `check` on this tree prints the architecture line and then the model rules' line for every model file. |
@@ -636,8 +643,8 @@ run them are those of `harness/project/suites/`.
 | TV-280 | TR-20 | `test_marks_form.py` MarkerTests.test_tv280_markers_of_the_marks_package | `markers` lists the `WstxMarks` kinds but BuildStatus, ImplementedIn and CaseLevel; those three are refused as kinds. |
 | TV-281 | TR-25 | `test_marks_form.py` LinkTests.test_tv281_unbound_link_of_one_subject_type_is_accepted | a `require` or `assume` without `in :>>` to a requirement of the requirer's subject type is accepted. |
 | TV-282 | TR-25 | `test_marks_form.py` LinkTests.test_tv282_each_fault_of_a_marks_link_is_refused | an unbound link to another subject type or to a requirement with an `in ref`, a link naming no requirement, a link to a DesignGoal and a circle of `require` are refused. |
-| TV-283 | TR-28 | `test_marks_form.py` CarrierTests.test_tv283_carriers_of_the_form_are_accepted | the root's connections typed by a direct specialization of a ConnectionCarrier and by one of an abstract ConnectionCarrier that two other definitions specialize too are accepted, and so are a specialization of a ConnectionCarrier whose port ends are inherited, one written with `specializes` and a qualified name, one that also specializes a connection definition without port ends, and an inner connection without type. |
-| TV-284 | TR-28 | `test_marks_form.py` CarrierTests.test_tv284_each_fault_of_a_carrier_is_refused | a root connection without type or typed by a part definition, one typed by a ConnectionCarrier that specializes none, by a connection definition that specializes no connection definition or only one without port ends, and one that specializes two ConnectionCarriers are each refused with their line. |
+| TV-283 | TR-28 | `test_marks_form.py` CarrierTests.test_tv283_carriers_of_the_form_are_accepted | the root's connections typed by their own definitions, each redefining the ends of its ConnectionCarrier, a direct specialization and one of an abstract ConnectionCarrier that two other definitions specialize too, are accepted, and so are a definition that specializes CAT, whose port ends are inherited, one written with `specializes` and a qualified name, one that also specializes a connection definition without port ends, and an inner connection without type. |
+| TV-284 | TR-28 | `test_marks_form.py` CarrierTests.test_tv284_each_fault_of_a_carrier_is_refused | a root connection without type or typed by a part definition; one typed by a ConnectionCarrier directly (UDP, CAT) or by a definition that redefines no end of its carrier; one whose definition specializes no connection definition, only one without port ends, or two ConnectionCarriers; a connection inside the shack typed by a connection's own definition or by a ConnectionCarrier; and a part, an item and a port typed by a carrier type are each refused with their line. |
 | TV-285 | TR-29 | `test_marks_form.py` OntologyTests.test_tv285_ontology_of_the_form_is_accepted | an ontology with every field, members naming other terms and a `replaces` naming a word is accepted. |
 | TV-286 | TR-29 | `test_marks_form.py` OntologyTests.test_tv286_each_fault_of_the_ontology_is_refused | each fault of TR-29 is refused with its line. |
 | TV-287 | TR-28, TR-29 | `test_marks_form.py` OntologyTests.test_tv287_check_adds_carriers_and_ontology_in_the_marks_form_only | `check`'s rules of the model text hold the carrier and ontology faults in the marks form and none in the notes form. |

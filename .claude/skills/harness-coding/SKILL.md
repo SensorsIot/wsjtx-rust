@@ -19,11 +19,11 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=164df07eb15780f518f1ea53852c2f2c837dfb391f1b03d54c3ec7f892ae6b43 -->
-<!-- source harness/project/docs/Skills.md#coding sha256=6b96dc45a38458afe199e3f9c158d1fb06c033147f3236137fb84a502769e3f6 -->
+<!-- source harness/project/docs/Skills.md#coding sha256=533aa1239575fd817bcc36c37e05a9d71bc9ee60c48fe41691056caf66cd251b -->
 
 ## This project
 
-- The product has no code yet; it is built anew from the SysmlModel. The old software (the tag
+- The product has no code; it is built from the SysmlModel. The old software (the tag
   `old-software`, read-only at `D:/Github/wsjtx-rust-old`) and WSJT-X in the release the SysmlModel
   names (`D:/Github/wsjtx`) are sources: read and cited, never built on.
 - Upstream WSJT-X (remote `upstream`) is read for reference only; nothing is pushed
@@ -34,4 +34,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=2cdac234eba3c3f037bad6000c91b27aa028555824d4e9e6c81dcda539676f3c -->
+<!-- harness-forwarder-v1 sha256=92905891bf36df397a83cf01321fbb2d642eb365eaffc22f4eac4136becdeeed -->

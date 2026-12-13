@@ -10,8 +10,8 @@ What the product does is stated in its model, `docs/sysml/`, and only there: the
 the shack, and the words of the domain ([ontology.yaml](docs/sysml/ontology.yaml)). This README
 gives orientation and licensing.
 
-The software is not built yet: every element of the model is `planned`. The earlier software is
-kept under the tag `old-software`; the model was written anew, and the software is built from it.
+No software is built: every element of the model is `planned`. The software is built from the
+model; an earlier software stands under the tag `old-software`.
 
 `python tools/sysml.py check` checks the model.
 

@@ -29,7 +29,7 @@ PLACEHOLDER = "PLACEHOLDERWORD"
 MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
 WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "harness-tests"}
-WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "model-drawing"}
+WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "product-ontology", "model-drawing"}
 REASON = "# No filter form:"
 
 

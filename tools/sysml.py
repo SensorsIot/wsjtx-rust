@@ -4115,9 +4115,9 @@ def dead_faults(model: Model) -> list[tuple]:
     return faults
 
 
-# TR-27: the model names the code and tests read through the model-value readers
-# tools/test/node/model-values.cjs and tools/test/rust/src/model_values.rs, found by the
-# reader's name in a file of the source roots, and the readers' declaration words.
+# TR-27: the model names the code and tests read through the model-value readers (a Rust
+# module `model_values`, a JavaScript module `model-values.cjs`), found by the reader's name
+# in a file of the source roots, and the readers' declaration words.
 VALUE_READERS = {".rs": "model_values", ".js": "model-values.cjs", ".cjs": "model-values.cjs"}
 READER_KINDS = {"package", "library", "standard", "part", "attribute", "enum", "item", "port", "action", "state",
                 "requirement", "verification", "constraint", "calc", "interface", "connection", "metadata",
@@ -4350,7 +4350,8 @@ def root_definitions(model: Model) -> list[Element]:
 
 
 CONNECTIONS = ("connection", "connect")
-END_PORT = re.compile(r"(?:\w+\s+)*end\s+port\b")
+END = re.compile(r"(?:\w+\s+)*end\b")
+REDEFINES = re.compile(r":>>|\bredefines\b")
 NAME_WRITTEN = r"(?:(?:\w+|'[^']*')::)*(?:\w+|'[^']*')"
 GENERALS = re.compile(rf"(?::>(?!>)|\bspecializes\b)\s*({NAME_WRITTEN}(?:\s*,\s*{NAME_WRITTEN})*)")
 
@@ -4367,47 +4368,73 @@ def general_connections(model: Model, element: Element) -> list[Element]:
 
 def carrier_faults(model: Model) -> list[tuple]:
     """TR-28 ConnectionCarriers (marks form). The root is TR-09's: the one concrete part
-    definition that no part usage types. A ConnectionCarrier is a connection definition with
-    port ends: it declares an `end port`, or it specializes a connection definition that is a
-    ConnectionCarrier. Each connection the root owns is typed by a connection definition
-    (`connection of the root typed by no connection definition: <name>`) that is a
-    specialization of one ConnectionCarrier: of the definitions its head names after `:>` or
-    `specializes`, exactly one is a ConnectionCarrier (`connection of the root typed by a
-    connection definition that specializes no ConnectionCarrier: <name> : <definition>`,
+    definition that no part usage types. A ConnectionCarrier is a connection definition that
+    declares an `end port` redefining nothing, or one that specializes a ConnectionCarrier and
+    redefines none of its ends (a kind of it, as CAT of RadioControlCarrier). A connection's own
+    definition specializes its ConnectionCarrier and redefines its ends (`:>>` or `redefines`
+    on an `end`). Each connection the root owns is typed by a connection definition
+    (`connection of the root typed by no connection definition: <name>`) that is no
+    ConnectionCarrier (`connection of the root typed by a ConnectionCarrier: <name> :
+    <definition>`) and that specializes exactly one: of the definitions its head names after
+    `:>` or `specializes`, exactly one is a ConnectionCarrier (`connection of the root typed by
+    a connection definition that specializes no ConnectionCarrier: <name> : <definition>`,
     `connection of the root typed by a connection definition that specializes <n>
-    ConnectionCarriers: <name> : <definition> (<carriers>)`). A ConnectionCarrier is
-    specialized by as many definitions as use it. Without one root the rule finds nothing;
-    TR-09 refuses it."""
+    ConnectionCarriers: <name> : <definition> (<carriers>)`). A ConnectionCarrier is specialized
+    by as many definitions as use it. A carrier type is a ConnectionCarrier or a connection
+    definition that specializes one. A connection below the root, as inside one program, is
+    typed by no carrier type (`carrier below the root: <name> : <definition>`), and no part,
+    item or port is typed by one (`<part|item|port> typed by a carrier type: <name> :
+    <type>`). Without one root the rule finds nothing; TR-09 refuses it."""
     roots = root_definitions(model)
     if len(roots) != 1:
         return []
     root, faults, known = roots[0], [], {}
 
+    def redefining(definition: Element) -> bool:
+        return any(END.match(child.head) and REDEFINES.search(child.head) for child in definition.children)
+
     def is_carrier(definition: Element, seen=()) -> bool:
         if id(definition) not in known:
             known[id(definition)] = id(definition) not in seen and (
-                any(child.kind == "port" and END_PORT.match(child.head) for child in definition.children)
-                or any(is_carrier(general, (*seen, id(definition))) for general in general_connections(model, definition)))
+                any(child.kind == "port" and END.match(child.head) and not REDEFINES.search(child.head)
+                    for child in definition.children)
+                or not redefining(definition)
+                and any(is_carrier(general, (*seen, id(definition))) for general in general_connections(model, definition)))
         return known[id(definition)]
 
-    for element in root.children:
-        if element.kind not in CONNECTIONS:
-            continue
-        name = element.name or "(unnamed)"
+    def carried(definition: Element) -> list[str]:
+        return [general.name for general in general_connections(model, definition) if is_carrier(general)]
+
+    def typed_by(element: Element, kinds: set):
         written = element.type_written()
-        definition = model.find_definition(element.key, written, {"connection def"}) if written else None
-        if definition is None:
-            faults.append(("TR-28", element.key, element.line,
-                           f"connection of the root typed by no connection definition: {name}"))
-            continue
-        carriers = [general.name for general in general_connections(model, definition) if is_carrier(general)]
-        if not carriers:
-            faults.append(("TR-28", element.key, element.line, "connection of the root typed by a connection "
-                           f"definition that specializes no ConnectionCarrier: {name} : {definition.name}"))
-        elif len(carriers) > 1:
-            faults.append(("TR-28", element.key, element.line, "connection of the root typed by a connection "
-                           f"definition that specializes {len(carriers)} ConnectionCarriers: {name} : "
-                           f"{definition.name} ({', '.join(carriers)})"))
+        return model.find_definition(element.key, written, kinds) if written else None
+
+    for element in model.elements():
+        name = element.name or "(unnamed)"
+        if element.kind in CONNECTIONS and element.parent is root:
+            definition = typed_by(element, {"connection def"})
+            if definition is None:
+                faults.append(("TR-28", element.key, element.line,
+                               f"connection of the root typed by no connection definition: {name}"))
+            elif is_carrier(definition):
+                faults.append(("TR-28", element.key, element.line,
+                               f"connection of the root typed by a ConnectionCarrier: {name} : {definition.name}"))
+            elif not (carriers := carried(definition)):
+                faults.append(("TR-28", element.key, element.line, "connection of the root typed by a connection "
+                               f"definition that specializes no ConnectionCarrier: {name} : {definition.name}"))
+            elif len(carriers) > 1:
+                faults.append(("TR-28", element.key, element.line, "connection of the root typed by a connection "
+                               f"definition that specializes {len(carriers)} ConnectionCarriers: {name} : "
+                               f"{definition.name} ({', '.join(carriers)})"))
+        elif element.kind in CONNECTIONS:
+            definition = typed_by(element, {"connection def"})
+            if definition is not None and (is_carrier(definition) or carried(definition)):
+                faults.append(("TR-28", element.key, element.line, f"carrier below the root: {name} : {definition.name}"))
+        elif element.kind in ("part", "item", "port"):
+            definition = typed_by(element, {"connection def"})
+            if definition is not None and (is_carrier(definition) or carried(definition)):
+                faults.append(("TR-28", element.key, element.line,
+                               f"{element.kind} typed by a carrier type: {name} : {definition.name}"))
     return faults
 
 

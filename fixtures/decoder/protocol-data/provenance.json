@@ -56,31 +56,5 @@
       },
       "terms": "WSJT-X source is GPL-3.0 (this repository is GPL-3.0-only); only the ordered list of factual identifiers is extracted, no code"
     }
-  ],
-  "fixture_files": [
-    {
-      "path": "../../tools/test/python/independent-vector-tool/boundary_cases.py",
-      "sha256": "b68b1d6dc3afb7cc081f69e941eb56bef4bfa14a861c7cbed4c4c1579347e00c"
-    },
-    {
-      "path": "../../tools/test/python/independent-vector-tool/generate.py",
-      "sha256": "6564cc8f5c1c87f767f0c0003efb3aff0d1a8ea88633f68edb5b64b6086eae79"
-    },
-    {
-      "path": "../../tools/test/python/independent-vector-tool/README.md",
-      "sha256": "800f59e8cf3fea3fd75dd19e49ad6ba7beb1d3aaf2ec48585e7c13a77d8a4621"
-    },
-    {
-      "path": "independent-vectors/manifest.json",
-      "sha256": "e2d72aee5917d5218764aa904e31db44aa427c6a7bbad17d2673f09e3f26ce99"
-    },
-    {
-      "path": "payload-boundary-cases.json",
-      "sha256": "8fdfff8018ac1627919473479a96c3e22e34e2e4c93c513912aa00468662ecc3"
-    },
-    {
-      "path": "quality-cases.json",
-      "sha256": "90bbc204f2a3838ce0e3d85f6f1e94ef537cdba773decf89fd04027fa218153f"
-    }
   ]
 }
