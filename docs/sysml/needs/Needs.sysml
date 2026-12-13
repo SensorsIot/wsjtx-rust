@@ -1,0 +1,394 @@
+package WstxNeeds {
+    doc /* What the operator and the principal need of the whole shack. Each need stands on the
+           shack, or on the shack's environment where it is about what the shack does with a
+           thing outside, and requires the rules of the parts that keep it. */
+    private import ScalarValues::*;
+    private import WstxMarks::*;
+
+    attribute def BehaviorBaseline {
+        doc /* The release of WSJT-X the shack follows wherever it copies WSJT-X: the decoder, the
+               protocol, the reports to PSK Reporter and every behaviour a mark names at it. */
+        attribute suite : String = "WSJT-X";
+        attribute release : String = "v3.3.0-beta4";
+        attribute sourceCommit : String = "0f7d5928449ec747c3d1f6da1306f8c94404c3a9";
+    }
+
+    requirement <'FR-022'> 'Stations side by side on one PC' {
+        subject shack : WstxShack::Shack;
+        doc /* The shack MUST run a station for each slice its one radio offers, at most six,
+             side by side in one program on one PC, each named by its letter, A to F, for the
+             shack's whole run, and each active while the slice of its letter is attached.
+             The stations share one transmitter, one callsign, one set of settings, one shack log
+             and one shack time; each has its own slice, band, OperatingMode, QSO and StationUI.
+             A radio over CAT offers one slice and so has one station, station A; a FLEX-6400 has
+             two, a FLEX-6600 four. The slice count, a shack setting, says how many of them the
+             radio controller opens; the radio gives each slice its letter, and the slice
+             attaches to the station of that letter.
+             No station is started or shut down by a slice that becomes live or is gone. A station
+             without its slice keeps everything for the shack's run but its QSO in progress, which
+             is halted and not logged, and its transmission and its Tune, which end at once; when
+             the slice of its letter is attached again it is active again. A station without its
+             slice changes nothing in another station.
+             The operator starts and pauses the stations in the ShackUI (Start stations, Pause
+             stations); the stations start by themselves at the program's start while a radio is
+             named or found, unless he had paused them at the end of the last run
+             ('CL-045-04'). The shack ends when the operator confirms its closing in the ShackUI
+             (ShackCloseQuestion); every station is then shut down.
+             A second start of the program on the same PC ends at once (otherShack); the shack
+             that runs goes on. */
+        require WstxShackRequirements::'CL-005-09' { in :>> shack = shack; }
+        @DiffersFromSource {
+            what = "WSJT-X runs one station per program, each started with its own rig, settings "
+                + "and log (main.cpp, --rig-name), and counts none; the shack is one program "
+                + "with a station for each slice its one radio offers, at most six, named by "
+                + "letter, sharing one set of settings, one shack log and one transmitter "
+                + "('FR-022').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-003'> 'Up to six stations side by side' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 4; }
+        enum def RadioSlices { enum oneSliceByCAT; enum twoSlices; enum fourSlices; }
+        enum def StationEvent {
+            enum none; enum sliceGone; enum attachedAgain; enum stationsPaused;
+            enum stationsStartedAgain; enum shackClosed;
+        }
+        in slices : RadioSlices default RadioSlices::twoSlices {
+            ref :> shack.radioController.slicesOffered; ref :> shack.stations; }
+        in sliceCountBelowOffered : Boolean default false {
+            ref :> shack.settings.sliceCount; }
+        in stationEvent : StationEvent default StationEvent::none {
+            ref :> shack.radioController.sliceTwins.attached;
+            ref :> shack.shackLifePort.pauseStations; ref :> shack.shackLifePort.startStations;
+            ref :> shack.shackLifePort.shackCloseAnswer; }
+        in secondProgramStart : Boolean default false { ref :> shack.startRefusal; }
+        objective { verify 'FR-022'; }
+    }
+
+    requirement <'FR-029'> 'The stations monitored' {
+        subject shack : WstxShack::Shack;
+        doc /* The shack MUST show the operator, in the ShackUI for what the stations share and in
+             the StationUI of each station it concerns, every problem of what its stations need
+             (the radio, the shack time, the decoding) that it cannot repair, as long as the
+             problem lasts, and meanwhile transmit nothing while the radio is not as its twins
+             keep it.
+             What is shown, each by its owner, in the ShackUI: the radio found when it differs
+             from the one the settings name (radioDiffers); why the radio cannot transmit, a
+             missing radio link among it, and the wait to the next attempt (radioNotReady,
+             retryAfterMs, 'CL-009-09'); the shack time's condition ('CL-043-01'); the
+             LevelWarnings and the SWR fault ('CL-044-14'). In the StationUI: a slice that is not
+             live (sliceLive); whether receive is ready and its receive level ('CL-006-02',
+             'CL-006-09'); a period decoded too late ('CL-007-14'); why a transmission or a Tune
+             did not start ('CL-111-01'); the cause of the last emergency halt
+             (emergencyHaltCause, 'CL-008-20').
+             A radio link that goes missing halts nothing: the radio controller makes it anew by
+             itself without end ('CL-008-04'), the transmitter twin refuses meanwhile, and the
+             stations carry on by themselves when it is back. A fault at the radio that its twin
+             cannot clear, and an SWR fault, are causes of the emergency halt of every station
+             ('CL-008-20'); after it only a new start or a Tune transmits again. A fault lasts
+             until a Tune check clears it ('CL-009-09'), an SWR fault until a Tune runs clean
+             ('CL-044-21'), and a radio link that could not be closed until a new start of the
+             program. Receive goes on through all of it.
+             While the shack time is not synchronized no transmission starts ('CL-009-02'); one
+             under way runs to its end. */
+        require WstxShackRequirements::'CL-008-20' { in :>> shack = shack; }
+        require WstxUIRequirements::'CL-037-02' { in :>> controls = shack.stations.ui.controls; }
+        require WstxReceiveRequirements::'CL-006-02' { in :>> receive = shack.stations.receive; }
+        require WstxReceiveRequirements::'CL-006-09' { in :>> receive = shack.stations.receive; }
+        require WstxReceiveRequirements::'CL-007-14' { in :>> receive = shack.stations.receive; }
+        require WstxShackTimeRequirements::'CL-043-01' { in :>> shackTime = shack.shackTime; }
+        require WstxTransmitRequirements::'CL-111-01' { in :>> transmit = shack.stations.transmit; }
+        require WstxTransmitRequirements::'CL-009-02' { in :>> transmit = shack.stations.transmit; }
+        require WstxRadioControllerRequirements::'CL-008-04' {
+            in :>> radioController = shack.radioController; }
+        require WstxRadioControllerRequirements::'CL-009-09' {
+            in :>> transmitterTwin = shack.radioController.transmitterTwin; }
+        require WstxRadioControllerRequirements::'CL-044-14' {
+            in :>> transmitterTwin = shack.radioController.transmitterTwin; }
+        require WstxRadioControllerRequirements::'CL-044-21' {
+            in :>> transmitterTwin = shack.radioController.transmitterTwin; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-004'> 'A problem of what the stations need shown until it is gone' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def Problem {
+            enum sliceNotLive; enum radioDiffers; enum linkMissing; enum receiveNotReady;
+            enum decodedLate; enum shackTimeNotSynchronized; enum levelWarning;
+            enum faultAtRadio; enum linkUnclosed;
+        }
+        enum def ProblemAt { enum receiving; enum transmitting; }
+        in problem : Problem default Problem::linkMissing {
+            ref :> shack.stations.ui.controls.sliceLive;
+            ref :> shack.shackUI.radioControllerPort.radioDiffers;
+            ref :> shack.shackUI.transmitterStatusPort.radioNotReady;
+            ref :> shack.stations.ui.waterfall.receiveWaterfallPort.receiveReady;
+            ref :> shack.shackUI.timeConditionPort.timeCondition;
+            ref :> shack.shackUI.transmitterStatusPort.warnings;
+            ref :> shack.stations.emergencyHaltCause; }
+        in problemAt : ProblemAt default ProblemAt::receiving {
+            ref :> shack.stations.transmitAllowed; }
+        objective { verify 'FR-029'; }
+    }
+
+    requirement <'FR-030'> 'The radio connected' {
+        subject environment : WstxShack::ShackEnvironment;
+        doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
+             or a FlexRadio's own API, while the shack runs: keep every slice at the
+             dial frequency and RadioMode its slice twin keeps and the transmitter as the
+             transmitter twin keeps it, and set back whatever differs, whoever changed it
+             ('CL-044-10'); make the radio link anew by itself after every loss, without end
+             ('CL-008-04'); and meanwhile refuse the transmitter and show why (radioNotReady,
+             'CL-009-09').
+             The radio controller is the only part connected to the radio (cat, receiveAudio,
+             transmitAudio); a radio it cannot control is not used. How the radio is reached
+             stands on those connections (CAT or the FlexRadioAPI, a SoundDevice or DAX); an
+             error there that trying again cannot cure reaches the shack as a cause of the
+             emergency halt (radioError, 'CL-008-20'). */
+        require WstxShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
+        require WstxRadioControllerRequirements::'CL-008-04' {
+            in :>> radioController = environment.shack.radioController; }
+        require WstxRadioControllerRequirements::'CL-044-10' {
+            in :>> radioController = environment.shack.radioController; }
+        require WstxRadioControllerRequirements::'CL-009-09' {
+            in :>> transmitterTwin = environment.shack.radioController.transmitterTwin; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-005'> 'The radio connected, lost and connected again' {
+        subject environment : WstxShack::ShackEnvironment;
+        @CaseLevel { level = 3; }
+        enum def RadioLink { enum cat; enum flexApi; }
+        enum def LinkEvent { enum linkLost; enum linkBack; enum errorNotCured; }
+        in radioLink : RadioLink default RadioLink::cat { ref :> environment.radio; }
+        in linkEvent : LinkEvent default LinkEvent::linkLost {
+            ref :> environment.shack.radioController.retryAfterMs;
+            ref :> environment.shack.radioHaltPort.haltCauseSeen; }
+        objective { verify 'FR-030'; }
+    }
+
+    requirement <'FR-019'> 'The shack presented to whoever works it' {
+        subject environment : WstxShack::ShackEnvironment;
+        doc /* The shack MUST give the operator the ShackUI and a StationUI for each active
+             station, in which he sees what each owner gives and from which each of his actions
+             reaches its owner as a request ('CL-010-16'); and MUST let an agent work the shack
+             and every station through the same UIs as the operator does, with the same requests
+             to the same owners and the same refusals (operatorShack, operatorStations,
+             agentShack, agentStations). Either the operator or one agent works the shack at a
+             time (operatorOrAgent).
+             The shack's own acts, the slice count, the shack's settings, the transmitter's
+             values, the radio found and the slices, Start stations and Pause stations, the
+             emergency halt and the closing, are reached in the ShackUI (shackSettingsUI,
+             transmitterStatus, radioControllerUI, haltRequest, shackLife); each station is worked
+             in its StationUI, which the ShackUI places as a tab or as its own window, and from
+             which the emergency halt is reached too (stationHaltRequest). The UIs reach the
+             operator over the operator link, carried by HTTP to each BrowserPage, which is given
+             every change at once and polls nothing ('CL-003-08'); how the agent reaches the UIs is
+             postponed. */
+        require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-002'> 'The shack presented to the operator and to an agent' {
+        subject environment : WstxShack::ShackEnvironment;
+        @CaseLevel { level = 3; }
+        enum def WorkedBy { enum byOperator; enum byAgent; }
+        enum def WorkedIn { enum shackUI; enum stationUI; }
+        in workedBy : WorkedBy default WorkedBy::byOperator {
+            ref :> environment.operator; ref :> environment.agent; }
+        in workedIn : WorkedIn default WorkedIn::stationUI {
+            ref :> environment.shack.shackUI; ref :> environment.shack.stations.ui; }
+        objective { verify 'FR-019'; }
+    }
+
+    requirement <'FR-028'> 'QSOs worked' {
+        subject shack : WstxShack::Shack;
+        doc /* When a station's QSO takes a QSO start, from the manual selector or from Auto, the
+             shack MUST carry the QSO on message by message, by itself, until it is completed and
+             in the shack log, or halted.
+             A start reaches the QSO the same way whoever chose it ('CL-111-02'); the QSO goes on
+             by its reply rule ('CL-010-02') and ends only completed or by a HaltQSO
+             ('CL-011-04'); at its completion it hands the shack log its CompletedQSO once
+             ('CL-085-02'), which the shack log always takes and keeps ('CL-010-04'). The manual
+             selector gives the starts the operator asks for ('CL-010-29'), Auto its own
+             ('CL-039-05'). */
+        require WstxQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
+        require WstxQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
+        require WstxQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
+        require WstxQSORequirements::'CL-085-02' { in :>> qso = shack.stations.qso; }
+        require WstxShackLogRequirements::'CL-010-04' { in :>> shackLog = shack.shackLog; }
+        require WstxManualSelectorRequirements::'CL-010-29' {
+            in :>> manualSelector = shack.stations.manualSelector; }
+        require WstxAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-001'> 'A QSO carried on and logged' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def StartedBy { enum byManualSelector; enum byAuto; }
+        enum def QSOEnd { enum completed; enum halted; }
+        in startedBy : StartedBy default StartedBy::byManualSelector {
+            ref :> shack.stations.manualSelector.startPort;
+            ref :> shack.stations.auto.startPort; }
+        in qsoEnd : QSOEnd default QSOEnd::completed {
+            ref :> shack.shackLog.completedQSOPort; ref :> shack.stations.ui.controls.haltQSOPort; }
+        objective { verify 'FR-028'; }
+    }
+
+    requirement <'FR-032'> 'Auto works the station' {
+        subject shack : WstxShack::Shack;
+        doc /* When the operator switches Auto on at a station, under any operating strategy or
+             contest, the shack MUST have that station call the stations ranking puts first, or
+             call CQ, one QSO after another, and leave a station by the selected strategy's or
+             contest's rules, until the operator switches Auto off or an emergency halt does.
+             Auto gives each start as the manual selector would, only after the QSO before has
+             ended ('CL-039-05', 'CL-097-08', 'CL-097-11'); it leaves a station by Halt QSO
+             ('CL-097-04', 'CL-097-06'); it chooses the Tx offset among the free slots
+             ('CL-039-09', 'CL-097-05', 'CL-097-13'); it waits when it cannot work the contest
+             ('CL-098-08'). What it does when switched on and what switches it off are
+             'CL-039-22' and 'CL-081-01'; whom to call is ranking's ('CL-039-02'). */
+        require WstxShackRequirements::'CL-008-20' { in :>> shack = shack; }
+        require WstxStationRequirements::'CL-081-01' { in :>> station = shack.stations; }
+        require WstxRankingRequirements::'CL-039-02' { in :>> ranking = shack.stations.ranking; }
+        require WstxAutoRequirements::'CL-039-22' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-08' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-11' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-04' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-06' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-039-09' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-05' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-13' { in :>> auto = shack.stations.auto; }
+        require WstxAutoRequirements::'CL-098-08' { in :>> auto = shack.stations.auto; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-007'> 'Auto works stations one after another' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def AutoCourse { enum callRanked; enum callCQ; }
+        enum def SelectedKind { enum aStrategy; enum aContest; }
+        in course : AutoCourse default AutoCourse::callRanked {
+            ref :> shack.stations.auto.startPort; }
+        in selectedKind : SelectedKind default SelectedKind::aStrategy {
+            ref :> shack.stations.selectedStrategy; ref :> shack.stations.selectedContest; }
+        objective { verify 'FR-032'; }
+    }
+
+    requirement <'FR-033'> 'A setting or a selection taking effect' {
+        subject shack : WstxShack::Shack;
+        doc /* When the operator changes a setting, or selects for a station a band, an
+             OperatingMode, an operating strategy or contest or a special activity, or the
+             settings take a newer CountryFile or MostWantedList ('CL-055-06', 'CL-039-30'),
+             every part MUST work with the change from then on: at every station for a setting,
+             at that station for a selection.
+             It holds because each value has one owner, which every reader reads and of which no
+             reader keeps a copy: the settings own every setting and keep it from one run to the
+             next ('CL-005-07'); the station owns its OperatingMode, its selected strategy or
+             contest and its special activity ('CL-008-07', 'CL-063-03', 'CL-024-06'); the slice
+             twin owns the station's band ('CL-008-11'). The operator asks each owner, for the
+             shack in the ShackUI (shackSettingsUI) and for a station in its StationUI
+             (modeChoice, bandChoice, strategySelection, the station's own Tx power and
+             propagation mode among them); a StationUI changes no setting of the shack but the
+             waterfall's adjustments, Zero, Gain, Speed and its height, which change the shack's
+             display settings for every StationUI (settingsUI).
+             A change that would hurt what runs is refused and takes no effect ('CL-119-09'); a
+             value of the stations' whole run, changed while the stations are paused, takes effect
+             at the next Start stations. A change of the settings directory takes effect at the next
+             start of the program.
+             The shack and each station keep their state at every change and take it up at the
+             next start of the program ('CL-045-04'): a station starts with the band,
+             OperatingMode, selection, special activity and offsets its StationRecord keeps
+             ('CL-045-01'), and its slice twin gives the radio the dial of that band and
+             OperatingMode at each Start stations ('CL-005-15'). A selection holds also while the
+             station's slice is gone. */
+        require WstxSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
+        require WstxSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
+        require WstxSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }
+        require WstxStationRequirements::'CL-008-07' { in :>> station = shack.stations; }
+        require WstxStationRequirements::'CL-063-03' { in :>> station = shack.stations; }
+        require WstxStationRequirements::'CL-024-06' { in :>> station = shack.stations; }
+        require WstxStationRequirements::'CL-045-01' { in :>> station = shack.stations; }
+        require WstxRadioControllerRequirements::'CL-008-11' {
+            in :>> sliceTwin = shack.radioController.sliceTwins; }
+        require WstxRadioControllerRequirements::'CL-005-15' {
+            in :>> sliceTwin = shack.radioController.sliceTwins; }
+        require WstxShackRequirements::'CL-045-04' { in :>> shack = shack; }
+        require WstxShackRequirements::'CL-119-09' { in :>> shack = shack; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-008'> 'A setting or a selection taking effect at a station' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def Change {
+            enum bandOrOperatingMode; enum setting; enum strategyOrContest; enum specialActivity;
+            enum fileTaken; enum wholeRunValue; enum nextStart;
+        }
+        in change : Change default Change::bandOrOperatingMode {
+            ref :> shack.stations.operatingModePort.setOperatingMode;
+            ref :> shack.radioController.sliceTwins.bandChoicePort.chooseBand;
+            ref :> shack.settings.settingsPort.saveShack;
+            ref :> shack.settings.stationRecords;
+            ref :> shack.stations.strategySelectionPort.setStrategyOrContest;
+            ref :> shack.stations.strategySelectionPort.setSpecialActivity;
+            ref :> shack.settings.settingsPort.updateCountryFile;
+            ref :> shack.settings.radio; }
+        in refused : Boolean default false {
+            ref :> shack.stations.autoOn; ref :> shack.stationsRunning; }
+        objective { verify 'FR-033'; }
+    }
+
+    verification <'TC-000-012'> 'A setting taking effect at every station' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 4; }
+        objective { verify 'FR-033'; }
+    }
+
+    requirement <'FR-034'> 'The shack log updated from a file' {
+        subject shack : WstxShack::Shack;
+        doc /* When the operator gives the shack another log program's ADIF file in the ShackUI
+             (logFiles), the shack MUST take each of its QSOs into the shack log
+             once, checked against the QSOs the shack log holds, so that the ranking of every
+             station counts them as WorkedBefore.
+             The shack log merges no other log: a foreign log comes in only by this log import
+             ('CL-010-18'). The file reaches the shack as an upload over the operator link
+             ('CL-003-13'). */
+        require WstxShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-009'> 'An ADIF file taken into the shack log' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        in qsoHeldAlready : Boolean default false {
+            ref :> shack.shackLog.logFilePort.logImport; ref :> shack.shackLog.records; }
+        objective { verify 'FR-034'; }
+    }
+
+    requirement <'FR-035'> 'The shack log given out' {
+        subject shack : WstxShack::Shack;
+        doc /* When the operator asks in the ShackUI (logFiles), the shack MUST
+             give him the shack log as an ADIF file of every record ('CL-010-23'), or the QSOs of
+             a contest since its latest selection as a CabrilloFile ('CL-010-21'). Either reads
+             only the shack log's records and kept selections and the settings, and changes
+             nothing. */
+        require WstxShackLogRequirements::'CL-010-23' { in :>> shackLog = shack.shackLog; }
+        require WstxShackLogRequirements::'CL-010-21' { in :>> shackLog = shack.shackLog; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-000-010'> 'The shack log given out as a file' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def ExportForm { enum adif; enum cabrillo; }
+        in form : ExportForm default ExportForm::adif {
+            ref :> shack.shackLog.logFilePort.exportLog;
+            ref :> shack.shackLog.logFilePort.exportCabrillo; }
+        objective { verify 'FR-035'; }
+    }
+}

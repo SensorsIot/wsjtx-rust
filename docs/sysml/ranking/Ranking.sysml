@@ -1,46 +1,346 @@
-package WstxRankingPart {
-    private import WstxTerms::Service;
-    private import WstxRankingControl::RankingControlPort;
-    private import WstxStrategies::RankingSharePort;
-    private import WstxDecodedMessages::DecodedMessagesPort;
-    private import WstxOperatingChain::RankedActivityPort;
-    private import WstxOperatingChain::LogbookRecordsPort;
-    private import WstxOperatingChain::LoggedQSOPort;
-    private import WstxHearing::HeardByPort;
-    private import WstxCountryFileControl::CountryFilePort;
-    private import WstxStationTime::StationTimePort;
-    private import WstxRankingControl::CQDirectivePort;
-    private import WstxModelBindings::ImplementedIn;
-    private import WstxModelBindings::BuildStatus;
-    private import WstxModelBindings::ImplementationStatus;
+package WstxRanking {
+    doc /* Ranking. */
+    private import ScalarValues::*;
+    private import WstxMarks::*;
+    private import WstxSettings::SettingsPort;
+    private import WstxSettings::OperatingStrategy;
+    private import WstxSettings::Contest;
+    private import WstxSettings::OperatingMode;
+    private import WstxSettings::Continent;
+    private import WstxSettings::OperatorAlertSound;
+    private import WstxBandPicture::BandPicturePort;
+    private import WstxBandPicture::DecodedMessage;
+    private import WstxReceive::PeriodDecoded;
+    private import WstxShackLog::WorkedBeforePort;
+    private import WstxQSO::QSO::Activity;
 
-    part def RankingService :> Service {
-        doc /* Orders the DecodedMessages of each period by their QSOValue to OwnStation. It
-             starts no QSO and transmits nothing.
-             An item for which no rule of ranking says otherwise changes nothing. */
-        @ImplementedIn {
-            module = "server/src/operating/ranking/most_wanted.rs";
+    part def Ranking {
+        port settingsPort : ~SettingsPort;
+        port bandPicturePort : ~BandPicturePort;
+        port workedBeforePort : ~WorkedBeforePort;
+        port rankedListPort : RankedListPort;
+        port rankingPort : RankingPort;
+        port rxFrequencyRankingPort : RankedMessagePort;
+
+        attribute selectedStrategy : OperatingStrategy[0..1];
+        attribute selectedContest : Contest[0..1];
+        attribute contestSelectedAt : String[0..1];
+        attribute band : String[0..1];
+        attribute operatingMode : OperatingMode;
+        attribute autoOn : Boolean;
+        attribute otherCallsign : String[0..1];
+        attribute activityInForce : Activity;
+
+        attribute ignoreList : String[0..*] ordered {
+            doc /* The entries of the stations ranking gives no rank, in the order they were put
+                   on, at most rankingLimits::ignoreListMax. Ranking owns it. */
         }
-        @BuildStatus { build = ImplementationStatus::partial; }
-        port control : ~RankingControlPort {
-            doc /* The supervisor: the context, the commands and the read, and the answers
-                 and views. */ }
-        port rules : ~RankingSharePort { doc /* Operating: the rules of the active
-                                              OperatingStrategy. */ }
-        port decodedMessages : ~DecodedMessagesPort {
-            doc /* Rx control: the DecodedMessages, the view of each period and its
-                 readiness. */ }
-        port ranked : RankedActivityPort { doc /* AutoOperation: the ranked list of each period. */
-                                                }
-        port logbookRecords : ~LogbookRecordsPort {
-            doc /* The log: the LogRecords of the logbook and its readiness. */ }
-        port hearing : ~HeardByPort { doc /* Spots: which stations hear the station. */ }
-        port countryFile : ~CountryFilePort {
-            doc /* The profile: the DXCCEntity of a callsign and the CountryFile in use. */ }
-        port time : ~StationTimePort {
-            doc /* The clock: StationTime, read for the window today and for a contest's
-                 ContestTimes. A ClockReadiness changes nothing in ranking. */ }
-        port cqDirective : CQDirectivePort { doc /* The QSO: whether a CQ is for the station. */ }
-        port logged : ~LoggedQSOPort { doc /* The log: each newly saved QSO. */ }
+        attribute ownContinent : Continent[0..1] {
+            doc /* The station's continent; absent while unknown. Ranking owns it. */
+        }
+        attribute derivedContinent : Continent[0..1] {
+            doc /* The continent of the DXCCEntity of the shack's callsign alone. Ranking owns
+                   it. */
+        }
+        attribute operatorAlertHistory : OperatorAlertEntry[0..*] ordered {
+            doc /* The latest OperatorAlerts, oldest first. Ranking owns it. */
+        }
+        attribute contestCount : ContestTally[0..1] {
+            doc /* The count of the selected contest since its selection; absent without one.
+                   Ranking owns it. */
+        }
+        attribute rankingLimits : RankingLimits;
+        attribute qsoValueOrder : QSOValueOrder;
+        bind rankingPort.ignoreList = ignoreList;
+        bind rankingPort.ownContinent = ownContinent;
+        bind rankingPort.derivedContinent = derivedContinent;
+        bind rankingPort.operatorAlertHistory = operatorAlertHistory;
+    }
+
+    port def RankedListPort {
+        doc /* Written from ranking's side: the RankedList of each period goes out. Auto uses the
+               conjugate. */
+        out item rankedList : RankedList;
+    }
+
+    port def RankedMessagePort {
+        doc /* Written from ranking's side: each RankedMessage goes out. Rx Frequency uses the
+               conjugate. */
+        out item rankedMessage : RankedMessage;
+    }
+
+    port def RankingPort {
+        doc /* Written from ranking's side: each RankedMessage, the RankedList of each period, the
+               ignore list, the continents and the alert history go out; changes of the ignore
+               list, the clearing of the alerts and a request to evaluate come in, and the answer
+               and a refusal go out. Band Activity uses the conjugate. */
+        out item rankedList : RankedList;
+        out item rankedMessage : RankedMessage;
+        out attribute ignoreList : String[0..*] ordered;
+        out attribute ownContinent : Continent[0..1];
+        out attribute derivedContinent : Continent[0..1];
+        out attribute operatorAlertHistory : OperatorAlertEntry[0..*] ordered;
+        in item ignoreCommand : IgnoreCommand;
+        in item clearIgnoreList : ClearIgnoreList;
+        in item clearOperatorAlerts : ClearOperatorAlerts;
+        in item evaluateRequest : EvaluateRequest;
+        out item evaluateAnswer : EvaluateAnswer;
+        out item rankingRefused : RankingRefused;
+    }
+
+    item def RankedList {
+        doc /* The RankedMessages of one period in ranking's order. */
+        ref item periodDecoded : PeriodDecoded;
+        item rankedMessages : RankedMessage[0..*] ordered;
+        attribute offBand : Boolean {
+            doc /* The station's band is unknown or none of the selection's bands. */
+        }
+        attribute tally : ContestTally[0..1] {
+            doc /* The contest's count; absent without one. */
+        }
+    }
+
+    item def RankedMessage {
+        doc /* One decoded message as ranking treats it: its rank, the tip, its colour, its facts
+               and the OperatorAlert it caused. */
+        ref item decodedMessage : DecodedMessage;
+        attribute rank : Integer[0..1] {
+            doc /* The place among the ranked, from 0; absent for one not ranked. */
+        }
+        attribute resultKind : RankingResultKind[0..1];
+        attribute grey : Boolean {
+            doc /* The message is a CQ that is not for the station. */
+        }
+        attribute why : String[0..1] {
+            doc /* The tip: why it has its rank or has none. */
+        }
+        attribute contestResult : ContestRankingResult[0..1];
+        attribute dxccEntity : DisplayedDXCCEntity[0..1];
+        attribute gridDistance : GridDistance[0..1] {
+            doc /* The distance and the azimuth to the grid locator of its message; absent
+                   without one and while the shack has no grid locator. */
+        }
+        attribute flags : NotWorkedBeforeFlag[0..12];
+        attribute callsignStanding : WorkedBeforeResult[0..1];
+        attribute highlight : Highlight[0..1] {
+            doc /* The colour of its row; absent for none. */
+        }
+        attribute operatorAlert : OperatorAlertEntry[0..1] {
+            doc /* The OperatorAlert it caused; absent for none. */
+        }
+    }
+
+    enum def RankingResultKind {
+        doc /* A wanted station, a station that calls the station, every other ranked one. */
+        enum wanted;
+        enum callsOwnCallsign;
+        enum candidate;
+    }
+
+    attribute def ContestRankingResult {
+        doc /* Whether a QSO would be a duplicate QSO, whether it brings a new Multiplier, and its
+               points, absent while unknown. */
+        attribute duplicateQSO : Boolean;
+        attribute newMultiplier : Boolean;
+        attribute points : Integer[0..1];
+    }
+
+    attribute def ContestTally {
+        doc /* The count of a contest's QSOs: the QSOs counted, the Multipliers, the points and
+               the score. */
+        attribute qsos : Integer;
+        attribute multipliers : Integer;
+        attribute points : Integer;
+        attribute score : Integer;
+    }
+
+    enum def NotWorkedBeforeFlag {
+        doc /* For what of a station not WorkedBefore is true by the basis notWorked: its
+               callsign, the grid locator of its message, its DXCCEntity and the continent and
+               zones of that DXCCEntity, each ever and, with the ending Band, on the band. */
+        enum notWorkedBeforeCallsign;
+        enum notWorkedBeforeCallsignBand;
+        enum notWorkedBeforeGrid;
+        enum notWorkedBeforeGridBand;
+        enum notWorkedBeforeDXCCEntity;
+        enum notWorkedBeforeDXCCEntityBand;
+        enum notWorkedBeforeContinent;
+        enum notWorkedBeforeContinentBand;
+        enum notWorkedBeforeCQZone;
+        enum notWorkedBeforeCQZoneBand;
+        enum notWorkedBeforeItuZone;
+        enum notWorkedBeforeItuZoneBand;
+    }
+
+    enum def Highlight {
+        doc /* The colours of a row in Band Activity and Rx Frequency, those of WSJT-X's default
+               highlighting: a message to the shack's callsign; one that names it elsewhere; for a
+               CQ, a continent, CQ zone or DXCCEntity not worked, ever or on the band; any other
+               CQ. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: models/DecodeHighlightingModel.cpp, "
+                + "the default highlighting and its colours";
+        }
+        enum myCall;
+        enum tx;
+        enum continent;
+        enum continentBand;
+        enum cqZone;
+        enum cqZoneBand;
+        enum dxcc;
+        enum dxccBand;
+        enum cq;
+    }
+
+    attribute def DisplayedDXCCEntity {
+        doc /* A station's DXCCEntity as Band Activity shows it, with the distance to it. */
+        attribute shownName : String;
+        attribute continent : Continent;
+        attribute cqZone : Integer;
+        attribute ituZone : Integer;
+        attribute km : Integer[0..1] {
+            doc /* Absent while the shack has no grid locator. */
+        }
+        attribute miles : Integer[0..1] {
+            doc /* The distance in whole miles while the setting distanceInMiles is on; absent
+                   otherwise and while km is. */
+        }
+    }
+
+    attribute def GridDistance {
+        doc /* The distance and the azimuth from the shack's grid locator to a station's. */
+        attribute km : Integer;
+        attribute azimuthDeg : Integer;
+        attribute miles : Integer[0..1] {
+            doc /* The distance in whole miles while the setting distanceInMiles is on; absent
+                   otherwise. */
+        }
+    }
+
+    attribute def WhyText {
+        doc /* The fixed texts of a why, each exactly as written; joiner is a middle dot with a
+               space on each side, notFor holds an em dash. */
+        attribute ownMessage : String = "my own message";
+        attribute unknownBand : String = "band unknown";
+        attribute bandNotInOperatingStrategy : String = "band not in the strategy";
+        attribute bandNotInContest : String = "band not in the contest";
+        attribute callsignGuard : String = "callsign guard";
+        attribute notCQ : String = "not a CQ";
+        attribute regionText : String = "region";
+        attribute belowMinSnr : String = "below min SNR";
+        attribute notNew : String = "not new";
+        attribute worked : String = "worked on this band";
+        attribute dxccEntityList : String = "country list";
+        attribute stateList : String = "state list";
+        attribute cqDirective : String = "CQ target";
+        attribute callsOwnCallsignText : String = "calls my call";
+        attribute notAnswered : String = "not answered";
+        attribute logUnreadable : String = "log unreadable";
+        attribute duplicateQSOText : String = "dupe";
+        attribute newMultiplierText : String = "new multiplier";
+        attribute wantedText : String = "wanted (";
+        attribute pointsText : String = " points";
+        attribute joiner : String = " · ";
+        attribute mostWantedMark : String = " · Most Wanted #";
+        attribute notFor : String = " — not for ";
+        attribute thisStation : String = "this station";
+        attribute ignoredText : String = " is ignored (ignore list)";
+        attribute ignoredBy : String = " is ignored (ignore list: ";
+        attribute cqPrefix : String = "CQ ";
+        attribute close : String = ")";
+    }
+
+    attribute def OperatorAlertEntry {
+        doc /* One OperatorAlert as recorded. */
+        attribute id : Integer {
+            doc /* 1 for the first since the shack's start, one higher for each. */
+        }
+        attribute periodStartMs : Integer;
+        attribute callsign : String;
+        attribute messageText : String;
+        attribute selectionName : String {
+            doc /* The name of the selected operating strategy or contest. */
+        }
+        attribute band : String[0..1];
+        attribute operatingMode : OperatingMode;
+        attribute callsOwnStation : Boolean {
+            doc /* A ring: the message calls the station. */
+        }
+        attribute snrDb : Integer;
+        attribute dxccEntityName : String[0..1];
+        attribute sound : OperatorAlertSound[0..1];
+    }
+
+    attribute def RankingLimits {
+        doc /* The bounds of what ranking keeps and evaluates. */
+        attribute ignoreListMax : Integer = 20;
+        attribute evaluateMax : Integer = 2048;
+        attribute operatorAlertHistoryMax : Integer = 100;
+        attribute operatorAlertDedupeMinutes : Integer = 10;
+    }
+
+    attribute def QSOValueOrder {
+        doc /* The figures of the order: the SNR buckets in dB and the earth's radius in km. */
+        attribute snrBucketUpperDb : Integer = 0;
+        attribute snrBucketLowerDb : Integer = -10;
+        attribute earthRadiusKm : Integer = 6371;
+    }
+
+    item def IgnoreCommand {
+        doc /* Put an entry on the ignore list, or with ignore false take it off. */
+        attribute ignoreEntry : String;
+        attribute ignore : Boolean;
+    }
+
+    item def ClearIgnoreList {
+        doc /* Take every entry off the ignore list. */
+    }
+
+    item def ClearOperatorAlerts {
+        doc /* Empty the history of OperatorAlerts. */
+    }
+
+    item def EvaluateRequest {
+        doc /* Evaluate the decoded messages from firstNumber up to, not including, nextNumber,
+               under a draft or the selection, with or without the why. */
+        attribute firstNumber : Integer;
+        attribute nextNumber : Integer;
+        attribute draftStrategy : OperatingStrategy[0..1];
+        attribute draftContest : Contest[0..1];
+        attribute explain : Boolean;
+    }
+
+    item def EvaluateAnswer {
+        doc /* The answer to an EvaluateRequest. */
+        ref item evaluateRequest : EvaluateRequest;
+        attribute evaluatedName : String;
+        item rankedMessages : RankedMessage[0..*] ordered;
+        attribute ownContinent : Continent[0..1];
+        attribute tally : ContestTally[0..1];
+    }
+
+    item def RankingRefused {
+        doc /* A request ranking does not carry out, with its reason. */
+        attribute refusalReason : RankingRefusalReason;
+    }
+
+    enum def RankingRefusalReason {
+        doc /* The ignore list holds its maximum; Auto is on. */
+        enum ignoreListFull;
+        enum autoIsOn;
+    }
+
+    attribute def Standing {
+        doc /* Whether a key is worked, and whether confirmed; never confirmed without worked. */
+        attribute worked : Boolean;
+        attribute confirmed : Boolean;
+    }
+
+    enum def WorkedBeforeResult {
+        doc /* A callsign against a band and an OperatingMode: not worked; worked, but not on
+               this band in this OperatingMode; worked on this band in this OperatingMode. */
+        enum notWorked;
+        enum workedOtherBandOrOperatingMode;
+        enum workedThisBandAndOperatingMode;
     }
 }

@@ -1,0 +1,850 @@
+package WstxQSORequirements {
+    doc /* The rules of the QSO and their test cases. */
+    private import ScalarValues::Boolean;
+    private import WstxMarks::*;
+    private import WstxSettings::OperatingMode;
+
+    requirement <'CL-010-12'> 'The six messages of a QSO' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST make messageToSend the message of its state: Tx6 in calling, Tx1 in
+             replying, Tx2 in signalReport, Tx3 in rogerSignalReport, Tx4 in rogers, Tx5 in
+             signoff.
+             The messages of a QSO with the other station DX, from the shack's callsign MY and the
+             first four characters GRID of its grid locator: Tx1 "DX MY GRID", Tx2 "DX MY report",
+             Tx3 "DX MY R report", Tx4 "DX MY RRR" or "DX MY RR73" as tx4Form says, Tx5 "DX MY 73",
+             Tx6 "CQ MY GRID", with the CQ word of activityInForce after CQ. The report is the
+             signal report the QSO sends (CL-010-01), written with its sign and two digits (-05,
+             +03, +00), R and report written R-12.
+             activityInForce changes them. Under naVHF and arrlDigi the CQ word is TEST, under
+             wwDigi WW, and the QSO exchange is the grid locator: Tx2 "DX MY GRID", Tx3 "DX MY R
+             GRID". Under fieldDay the CQ word is FD and under rtty RU; Tx2 "DX MY exchange" and Tx3
+             "DX MY R exchange" with the station's qsoExchange: under fieldDay the
+             transmitter count from 1 to 32 with the class A to F and the ARRL or RAC section,
+             written in capitals with one space ("1A EMA"); under rtty the state or province, or
+             DX or # for the contest serial, or a fixed serial from 0001 to 7999, transmitted as
+             "5n9" with n from the signal report and the multiplier or the serial. Under euVHF the
+             CQ word is TEST, Tx6 and Tx1 carry the first four grid locator characters, Tx2 is
+             "<DX> <MY> 5nSSSS LOCATOR6" and Tx3 "<DX> <MY> R 5nSSSS LOCATOR6", with the contest
+             serial up to 2047. The contest serial is the shack log's
+             (completedQSOPort.nextContestSerial, 'CL-085-03'). euVHF needs a
+             grid locator of 6 characters, a callsign of at most 11 characters and the two
+             callsigns of the QSO together at most 16. The digit n of 5n9 and of 5n is the signal
+             report plus 36, divided by 6 and cut to a whole number, at least 2 and at most 9.
+             Under fieldDay or rtty without a QSO exchange no message can be made.
+             In FT4 under rtty a QSO started by CallStation within tuWindow::lastTransmissionS of
+             lastTransmissionStartMs and within tuWindow::lastRr73S of previousRr73Ms, by the
+             shack time, makes Tx3 "TU; " followed by its text. At each TransmissionStarted the
+             QSO sets lastTransmissionStartMs to the shack time, and at each counted RR73 of its
+             other station previousRr73Ms; the station keeps both from one QSO to the next.
+             One of the two callsigns of a QSO may be nonstandard or compound. The nonstandard
+             callsign is written in full and the other in angle brackets where WSJT-X does: a
+             nonstandard other station DX gets Tx1 "<DX> MY GRID", Tx2 "<DX> MY report", Tx3 "<DX>
+             MY R report", Tx4 "DX <MY> RRR", Tx5 "DX <MY> 73"; a nonstandard own callsign MY gets
+             Tx1 "<DX> MY", Tx2 "DX <MY> report", Tx3 "DX <MY> R report", Tx4 "<DX> MY RRR", Tx5
+             "<DX> MY 73" and Tx6 "CQ MY" without the grid locator. With both callsigns
+             nonstandard no message can be made. Under fieldDay and rtty Tx2 and Tx3 write the
+             callsigns so too, with the QSO exchange after them, in the form WSJT-X's packer gives
+             them ('CL-009-10').
+             A QSO whose messages cannot be made does not start (CL-010-01, CL-111-02).
+             A change of activityInForce makes the messages of the active QSO anew at once; where
+             they cannot be made (euVHF), the QSO keeps its messages. A change of the shack's
+             callsign or grid locator changes the messages of the next QSO; an active QSO keeps
+             its messages.
+             A new QSO's tx4Form is rrr while operatingMode is FT8 and rr73 while it is FT4. In
+             FT4 Tx4 is always RR73.
+             tx1Skip is true while naVHF, wwDigi, arrlDigi, fieldDay or rtty is activityInForce,
+             and false otherwise, never under hound: then a start that would give Tx1 gives Tx2
+             (CL-010-01). */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the standard messages Tx1 to Tx6 "
+                + "and their signal report";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the special operations NA VHF, "
+                + "WW Digi, ARRL Digi, ARRL Field Day, RTTY Roundup and the EU VHF Contest "
+                + "message, the section and QSO exchange tables";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp genStdMsgs, "
+                + "the RS of the 77-bit messages, and compound and nonstandard callsigns";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-016'> 'The six messages' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def MessageChange {
+            enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
+        }
+        enum def MessageActivity {
+            enum withoutActivity; enum gridTest; enum wwDigi; enum fieldDay; enum rttyState;
+            enum rttySerial; enum euVHF; enum rttyTu;
+        }
+        enum def CallsignForm { enum 'standard'; enum otherStationNonstandard;
+            enum ownNonstandard; }
+        enum def MessageOtherStation { enum present; enum callingCQ; }
+        enum def Tx1Skipped { enum notSkipped; enum byContestActivity; }
+        in tx1Skipped : Tx1Skipped default Tx1Skipped::notSkipped {
+            ref :> qso.tx1Skip; ref :> qso.activityInForce; }
+        in activity : MessageActivity default MessageActivity::withoutActivity {
+            ref :> qso.activityInForce; ref :> qso.qsoExchange;
+            ref :> qso.lastTransmissionStartMs; ref :> qso.previousRr73Ms; }
+        in callsignForm : CallsignForm default CallsignForm::'standard' {
+            ref :> qso.startPort.callStation; ref :> qso.settingsPort.callsign; }
+        in change : MessageChange default MessageChange::noChange {
+            ref :> qso.settingsPort.callsign; ref :> qso.settingsPort.gridLocator;
+            ref :> qso.activityInForce; }
+        in otherStationPresent : MessageOtherStation default MessageOtherStation::present {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
+        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
+            ref :> qso.operatingMode; }
+        objective { verify 'CL-010-12'; }
+    }
+
+    requirement <'CL-010-01'> 'A QSO prepared from a DecodedMessage or a callsign' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST take its other station from the received message of a CallStation,
+             or, while it calls CQ with Call 1st on, from the first station that answers.
+             A CallStation in starting starts the QSO with the station of its received message as
+             otherStation. A received message that names no other station (no standard,
+             nonstandard, Field Day, RTTY Roundup or EU VHF message with a callsign as the other
+             station; a hashed callsign not resolved; a DXpedition message) starts nothing.
+             Without the shack's callsign or a grid locator of at least 4 characters nothing
+             starts. A callsign the shack log's record does not allow ('CL-010-04') starts nothing.
+             A start whose messages cannot be made (CL-010-12) starts nothing. A QSO that does not
+             start stays in starting. A CallStation that comes while the QSO calls CQ starts the
+             QSO with its station in place of the CQ, as in starting (cqCall and the five beside
+             it); one that comes while a QSO with a station is active changes nothing
+             (CL-111-02).
+             The QSO gets: its other station; his grid locator from the received message when it
+             carries a valid one; the signal report it sends, the SNR of the received message
+             brought into signalReportRange; tx4Form, activityInForce and its messages
+             (CL-010-12); and the state of its first message.
+             The first message, by the classing of CL-010-02: a received message not to the
+             shack's callsign gives Tx1 (stationCalled), and Tx2 while tx1Skip
+             (stationCalledSkippingTx1); one to the shack's callsign gives Tx2 for his grid
+             locator or a message without QSO exchange (stationCalledWithGrid), Tx3 for his
+             signal report (stationCalledWithReport), Tx4 for his R and signal report
+             (stationCalledWithRogerReport), Tx5 for his RRR, RR73 or 73
+             (stationCalledWithRogers).
+             A start with a station asks receive to move the Rx offset and transmit to move the
+             Tx offset (CL-010-11). The received
+             message itself is never counted again; one to the shack's callsign is the first
+             entry of the dialogue, which else starts empty, and gives its signal report or its
+             QSO exchange as qsoExchangeRcvd.
+             A station that cannot transmit starts QSOs as any other.
+             Call 1st: while the shack's setting callFirst is on, autoOn is false and the QSO
+             calls CQ with messageToSend present, the first decoded message, in the band picture's
+             order, that is in operatingMode, to the shack's callsign exactly (not as a hash), from
+             a callsign, in a period of the parity opposite ownParity, not counted, whose message is
+             a grid locator or a signal report, makes its station the other station, with the
+             checks of a CallStation: the QSO goes on in signalReport (answered) or
+             rogerSignalReport (answeredWithReport). A station that fails these checks passes to
+             the next that calls. A message that continues a QSO (R and signal report, RRR, RR73,
+             73), a hashed or nonstandard station that calls, and later stations that call change
+             nothing; with callFirst off the QSO calls CQ until it is halted or a CallStation
+             comes. While autoOn is true the QSO takes no station that calls first by itself:
+             Auto chooses whom to answer ('CL-097-08').
+             Under the Hound a CallStation starts nothing in the cases of CL-024-04. */
+        require 'CL-010-12';
+        require 'CL-010-02';
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Call 1st (the auto-respond period "
+                + "and the direct auto-respond candidate of widgets/mainwindow.cpp)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-001'> 'A QSO prepared' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def PrepareTrigger {
+            enum byCallStation; enum byCallFirst; enum callFirstNoAnswer; enum callFirstOfTwo;
+        }
+        enum def QSOBefore { enum notActive; enum inProgress; enum inCalling; }
+        enum def Addressee {
+            enum toOther; enum toMeGrid; enum toMeSignalReport; enum toMeRogerSignalReport;
+            enum toMeRr73;
+        }
+        enum def DecodedMessageGrid { enum valid; enum noValidGridNewOtherStation; }
+        in trigger : PrepareTrigger default PrepareTrigger::byCallStation {
+            ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.settingsPort.callFirst; }
+        in before : QSOBefore default QSOBefore::notActive {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
+        in addressee : Addressee default Addressee::toOther {
+            ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage; }
+        in tx1Skipped : Boolean default false { ref :> qso.tx1Skip; }
+        in underAuto : Boolean default false { ref :> qso.autoOn; }
+        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
+            ref :> qso.operatingMode; }
+        in decodedMessageGrid : DecodedMessageGrid default DecodedMessageGrid::valid {
+            ref :> qso.startPort.callStation; }
+        objective { verify 'CL-010-01'; }
+    }
+
+    requirement <'CL-010-02'> 'The QSO goes on message by message' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST go on with each counted message of the other station, and complete,
+             as its life says.
+             A message of the other station counts when it is a decoded message in operatingMode,
+             from the other station's callsign (a hashed callsign filled with it counts), to the
+             shack's callsign, decoded in a period of the parity opposite ownParity, by its
+             periodStartMs, not counted before (a second decoded message of the same period and
+             text is the same message), while the QSO is active. Messages of other stations, of
+             the own parity and of another OperatingMode change nothing.
+             The classing of his messages, taken alike by the first message and Call 1st
+             (CL-010-01): his grid locator is a GridReceived, his signal report a
+             SignalReportReceived, his R and signal report a RogerSignalReportReceived, his RRR or
+             RR73 a RogersReceived, his 73 a SignoffReceived. Under naVHF, wwDigi and arrlDigi his
+             grid locator counts as a signal report and his R and grid locator as an R and signal
+             report; under fieldDay his Field Day QSO exchange counts as a signal report, with R
+             as an R and signal report, and under rtty his RTTY Roundup QSO exchange likewise;
+             under euVHF his EU VHF message likewise, which counts only from the other station's
+             hash to the hash of the shack's callsign. Every other message counts as without an
+             activity. His RRR, RR73 and 73 count so under every activity. A Field Day, RTTY
+             Roundup or EU VHF QSO exchange under another activity than its own counts as no
+             message.
+             The reply rule: the QSO always goes on by itself; no setting switches it off.
+             While messageToSend is present, a counted message moves the QSO in replying,
+             signalReport, rogerSignalReport, rogers or signoff to the state whose message
+             answers it: his grid locator to signalReport, his signal report to
+             rogerSignalReport, his R and signal report to rogers, his RRR or RR73 to signoff; in
+             rogerSignalReport his 73 to signoff, and in rogers his 73 completes the QSO. So an
+             earlier message he repeats late in the QSO steps it back. Every other pair of state
+             and message changes nothing. While messageToSend is absent a counted message
+             changes no state.
+             Every counted message enters the dialogue (CL-050-06); its signal report, brought
+             into signalReportRange (a decoded message carries one of up to 231), or its contest
+             QSO exchange becomes qsoExchangeRcvd, whatever messageToSend is.
+             The QSO completes at the TransmissionStarted of its Tx5 in signoff or of its Tx4 RR73
+             in rogers, or at his 73 in rogers: it sends CompletedQSO, is logged (CL-085-02) and
+             messageToSend is absent. A TransmissionRefused completes nothing. When a completion
+             and a new state come at one event, the QSO completes.
+             The decoded messages are those receive gives for each period ('CL-007-01'); transmit
+             sends messageToSend in its periods ('CL-009-03'). */
+        require 'CL-085-02';
+        require 'CL-050-06';
+        require 'CL-010-28';
+        assume 'CL-010-12';
+        assume 'CL-111-02';
+        assume 'CL-024-04';
+        assume 'CL-111-10';
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: DecodedMessageReaction.cpp, "
+                + "planProcessMessage and the plan of the auto sequence; for the classing its "
+                + "branch for a grid in the fourth word and its EU VHF, RTTY and Field Day "
+                + "branches";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X has Auto Seq as a checkbox, and with it off the operator chooses "
+                + "each next message; the station has no such setting and the QSO always goes "
+                + "on by itself, since the operator's message commands are not taken "
+                + "('CL-010-02').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X answers his 73 in rogerSignalReport (its RogerReport) with Tx3 "
+                + "again until its Tx watchdog halts it (DecodedMessageReaction.cpp, "
+                + "planProcessMessage); the station answers it with one 73 and completes, by "
+                + "the reply rule of 'CL-010-02' (in rogerSignalReport his 73 gives Tx5).";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp, the start "
+                + "of a transmission: its first 73 or RR73 (m_sentFirst73) logs the QSO "
+                + "(scheduleLogQso) and switches Tx off (auto_tx_mode)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-010'> 'The QSO goes on' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def GoOnTrigger { enum otherStationMessage; enum started; enum refused; }
+        enum def GoOnState {
+            enum inRogers; enum inReplying; enum inSignalReport; enum inRogerSignalReport;
+            enum inSignoff;
+        }
+        enum def MessageKind {
+            enum seventyThree; enum grid; enum report; enum rogerReport; enum roger; enum other;
+        }
+        enum def ClassingActivity {
+            enum withoutActivity; enum gridQSOExchange; enum qsoExchangeFamily; enum euVHF;
+            enum euVHFOtherHash;
+        }
+        enum def CountedMessage { enum fromOtherStation; enum notCounted; }
+        in trigger : GoOnTrigger default GoOnTrigger::otherStationMessage {
+            ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.messageToSendPort.transmissionStarted;
+            ref :> qso.messageToSendPort.transmissionRefused; }
+        in qsoState : GoOnState default GoOnState::inRogers {
+            ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage; }
+        in messageKind : MessageKind default MessageKind::seventyThree {
+            ref :> qso.decodedMessagePort.decodedMessage; }
+        in tx4 : WstxQSO::QSO::Tx4Form default WstxQSO::QSO::Tx4Form::rrr { ref :> qso.tx4Form; }
+        in startBefore : Boolean default true { ref :> qso.messageToSend; }
+        in counted : CountedMessage default CountedMessage::fromOtherStation {
+            ref :> qso.decodedMessagePort.decodedMessage; }
+        in activity : ClassingActivity default ClassingActivity::withoutActivity {
+            ref :> qso.activityInForce; }
+        objective { verify 'CL-010-02'; }
+    }
+
+    requirement <'CL-050-06'> 'The dialogue of the QSO' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST enter each counted message of the other station and each of its own
+             transmissions whose TransmissionStarted came in its dialogue, also while it calls CQ.
+             An own transmission enters at its TransmissionStarted; the entries stand oldest
+             first. A message equal to the newest entry of its direction counts that entry up,
+             unless a new count closed that entry (CL-039-06); it keeps its first period and takes
+             the latest SNR that is not absent. Only the newest dialogueLimits::maxEntries entries
+             are kept; the oldest goes. The periods are those transmit sends in ('CL-009-03'). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-050-006'> 'The dialogue' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def DialogueTrigger { enum otherStationMessage; enum ownTransmissionStarted; }
+        enum def Repeat { enum 'new'; enum equalToNewest; }
+        in dialogueEntry : DialogueTrigger default DialogueTrigger::otherStationMessage {
+            ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.messageToSendPort.transmissionStarted; }
+        in repeat : Repeat default Repeat::'new' { ref :> qso.dialogue; }
+        objective { verify 'CL-050-06'; }
+    }
+
+    requirement <'CL-011-04'> 'The QSO ended' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST end only by its completion (CL-010-02) or by HaltQSO, and send
+             nothing more once it is halted.
+             Nothing else ends an active QSO: no StartCQ, no CallStation, no message of the other
+             station or of
+             another station, no halt of transmitting, no setting and no change of the operating
+             strategy, the contest or activityInForce. The controls give HaltQSO at the
+             operator's Halt QSO; an emergency halt gives the QSO of every
+             station one ('CL-008-20'); a station gives its QSO one when its slice stops being
+             live and when it shuts down;
+             Auto gives one over startPort when it leaves a station ('CL-097-04'). A CallStation
+             while the QSO calls CQ ends no QSO: the QSO goes on with that station (CL-010-01).
+             HaltQSO ends an active QSO in halted: it is not logged, and messageToSend is absent.
+             It ends no transmission on the air, which runs to its
+             end unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO. HaltQSO in
+             starting changes nothing. On entering logged or halted the QSO sends QSOEnded to
+             the selector that started it, with wasLogged true from logged and false from
+             halted.
+             A halt of transmitting that no HaltQSO brings (a refused transmission, the
+             repetition limit of CL-039-06) ends nothing: an active QSO keeps its state, its
+             other station, its messages and its dialogue. */
+        assume 'CL-010-03';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-008'> 'A QSO ended' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def EndTrigger { enum halt; enum haltByAuto; enum noEnd; enum otherCommand; }
+        enum def EndState { enum notActive; enum inProgress; enum inCalling; }
+        enum def TransmissionBefore { enum messageAbsent; enum messagePresent; }
+        in trigger : EndTrigger default EndTrigger::halt {
+            ref :> qso.haltQSOPort.haltQSO; ref :> qso.startPort.haltQSO;
+            ref :> qso.messageToSendPort.transmissionRefused;
+            ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.activityInForce; ref :> qso.startPort.qsoEnded; }
+        in qsoState : EndState default EndState::notActive {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
+        in transmission : TransmissionBefore default TransmissionBefore::messageAbsent {
+            ref :> qso.messageToSend; }
+        objective { verify 'CL-011-04'; }
+    }
+
+    requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
+        subject qso : WstxQSO::QSO;
+        doc /* While the QSO is active with an other station, it MUST keep whether he is in
+             another QSO, and with whom (busyWith), as his decoded messages show it; busyWith is
+             absent at the start and ends with the QSO.
+             He is busy from a decoded standard message from him to another callsign (a hashed
+             callsign not filled with the shack's callsign is another; an unresolved hash too)
+             that carries a grid locator, a signal report, an R and signal report or a contest QSO
+             exchange. He stays busy, however long he is not decoded and also with a further
+             station, until his RR73, RRR or 73 to another callsign, his CQ, QRZ or DE, his free
+             text, or any message of his to the shack's callsign. A free text counts as his when
+             it is decoded in a period of his parity within busyOtherStationLimits::freeTextHz of
+             his last decoded message. The other callsign is given as decoded, at most 13
+             characters, "<...>" for an unresolved hash. Under the Hound busyWith stays absent.
+             The QSO goes on while he is busy. The decoded messages are those receive gives for
+             each period ('CL-007-01'). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-014'> 'The OtherStation\'s other QSO' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def Ender { enum stillBusy; enum ended; }
+        enum def OtherCallsign { enum plainCallsign; enum unresolvedHash; }
+        enum def OtherStationActivity { enum notHound; enum hound; }
+        in ender : Ender default Ender::stillBusy {
+            ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.startPort.callStation; }
+        in otherCallsign : OtherCallsign default OtherCallsign::plainCallsign {
+            ref :> qso.decodedMessagePort.decodedMessage; }
+        in activity : OtherStationActivity default OtherStationActivity::notHound {
+            ref :> qso.activityInForce; }
+        objective { verify 'CL-010-28'; }
+    }
+
+    requirement <'CL-085-02'> 'A completed QSO handed to the log once' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST give the shack log each completed QSO once, as a CompletedQSO with a
+             complete record.
+             At its completion (CL-010-02) the QSO sends one CompletedQSO and is logged; a QSO
+             that only called CQ, and a QSO halted, is never given.
+             The record is the fields of CompletedQSO, named as ADIF names them ('CL-010-04'):
+             'app_wstxrust_contact_id' the QSO's identity; call the other station's callsign;
+             gridsquare his grid locator; mode FT8, or MFSK with submode FT4, as operatingMode
+             is; 'rst_sent' the signal report of the last transmitted Tx2 or Tx3 (RTTY Roundup:
+             the 5n9 transmitted; EU VHF: the RS transmitted), 'rst_rcvd' likewise of the
+             received; 'qso_date' (YYYYMMDD) and 'time_on' (HHMMSS) from the start,
+             'qso_date_off' and 'time_off' from the end, each in UTC by the shack time, the
+             milliseconds cut off; freq the dial frequency receive gives
+             (qsoReceivePort.actualDialFrequency) plus txOffset at the hand-over, in MHz with six
+             decimals, and band that dial frequency's band in lower case (both absent while
+             receive gives none); 'station_callsign' and 'my_gridsquare' the shack's callsign and
+             grid locator, in capitals; operator and 'comment' the settings' operatorCallsign and
+             qsoComment, 'tx_pwr' and 'prop_mode' the station's txPower and propagationMode, each
+             absent while it is; the contest fields. The QSO writes no other field: name, the
+             satellite's fields, 'freq_rx' and the QSL fields stay without a value.
+             qsoExchangeSent is the QSO exchange of the last transmitted Tx2 or Tx3 as it went on
+             the air: its words after the callsigns and the R; qsoExchangeRcvd that of his last
+             counted message that carries one, written alike. The contest fields: under every
+             activityInForce but none and hound, 'stx_string' is qsoExchangeSent and 'srx_string'
+             qsoExchangeRcvd, each absent while the QSO has none; besides, a QSO exchange of a
+             word and a serial gives stx or srx; fieldDay gives for the received QSO exchange
+             'class' and 'arrl_sect'; rtty gives the 5n9 as
+             'rst_sent' and 'rst_rcvd', and 'state' of a received state or province; euVHF gives
+             the four serial digits as stx and srx and the RS as 'rst_sent' and 'rst_rcvd'; naVHF,
+             wwDigi and arrlDigi give the QSO with the grid locator and without signal reports.
+             'contest_id' is, while a contest is selected (selectedContest), its adifContestId,
+             else its id, by which a contest's QSOs are known ('CL-063-09', 'CL-010-21'); without
+             one it is ARRL-FIELD-DAY under fieldDay, and absent under every other
+             activityInForce.
+             The times: the start is the period of the first transmitted Tx2, else one period
+             before the first transmitted Tx3, else the period of the first transmitted message,
+             else the QSO's start; the end is the moment the QSO completes, and not before the
+             start. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp, the "
+                + "transmission of a message, m_sentFirst73 and logQSOTimer; "
+                + "widgets/mainwindow_slots.cpp, on_logQSOButton_clicked (the end at the "
+                + "time of logging, not before the start)";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X's record carries a QSO exchange in STX_STRING and SRX_STRING only where "
+                + "no other contest field takes it (to_adif in logbook/AdifQso.cpp); the "
+                + "station's carries both QSO exchanges there under every special activity with a "
+                + "QSO exchange, as transmitted and received, so that the external logs get "
+                + "them as WSJT-X sends them ('CL-085-02').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X writes CONTEST_ID only under Field Day; the QSO writes it under every "
+                + "selected contest, by which ranking and the shack log know the contest's QSOs, "
+                + "and for a contest without an ADIF Contest ID the contest file's id "
+                + "('CL-085-02').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X logs a completed QSO when the operator confirms it in its Log QSO "
+                + "window, and by itself only with Log automatically under a contest; the "
+                + "station has no such setting and gives every completed QSO to the shack log "
+                + "at its completion ('CL-085-02').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X's Log QSO window lets the operator write the name, the comment, the Tx "
+                + "power, the propagation mode and the operator of each QSO before it is logged "
+                + "(widgets/logqso.cpp); the QSO takes them from the settings and the station, "
+                + "and the name from nothing ('CL-085-02').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-085-008'> 'A completed QSO handed over' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def LogActivity {
+            enum withoutActivity; enum fieldDay; enum rttyState; enum rttySerial; enum euVHF;
+            enum gridQSOExchange;
+        }
+        enum def LogStart { enum firstTx3; enum firstTx2; enum otherFirst; }
+        in activity : LogActivity default LogActivity::withoutActivity {
+            ref :> qso.activityInForce; ref :> qso.qsoExchangeSent; }
+        in logStart : LogStart default LogStart::firstTx3 {
+            ref :> qso.messageToSendPort.transmissionStarted;
+            ref :> qso.shackTimePort.currentTimeMs; }
+        in dialGiven : Boolean default true { ref :> qso.qsoReceivePort.actualDialFrequency; }
+        in logFieldsSet : Boolean default true {
+            ref :> qso.settingsPort.operatorCallsign; ref :> qso.settingsPort.qsoComment;
+            ref :> qso.txPower; ref :> qso.propagationMode; }
+        in contestSelected : Boolean default false { ref :> qso.selectedContest; }
+        objective { verify 'CL-085-02'; }
+    }
+
+    requirement <'CL-010-03'> 'The requests of a QSO and their ends' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST hold messageToSend, the text of the message of its state, while it is
+             active and sending, and take it away when its sending halts.
+             messageToSend is present while the QSO is active, its message has a text, and neither
+             the repetition limit (CL-039-06) nor a Hound's limit (CL-111-10) has halted it; it
+             is absent in starting, logged and halted. When the state or the text changes,
+             messageToSend changes with it; transmit sends it in its periods until it changes
+             ('CL-009-03', 'CL-111-01').
+             The sending halts, and messageToSend is absent, at HaltQSO (CL-011-04), at the
+             repetition limit, then a Hound's limit, and at the completion (CL-010-02). When a
+             halt and a new message come at one event, the halt is taken. */
+        require 'CL-039-06';
+        assume 'CL-011-04';
+        assume 'CL-111-10';
+        assume 'CL-010-02';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-004'> 'Requests and their ends' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def SendingEnd { enum completed; enum halt; }
+        enum def RequestChange { enum unchanged; enum changed; }
+        in sendingEnd : SendingEnd default SendingEnd::completed {
+            ref :> qso.haltQSOPort.haltQSO; ref :> qso.messageToSendPort.transmissionStarted; }
+        in requestChange : RequestChange default RequestChange::unchanged {
+            ref :> qso.messageToSend; }
+        objective { verify 'CL-010-03'; }
+    }
+
+    requirement <'CL-111-02'> 'Transmission on by a start only' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST begin sending only at its start: a StartCQ or a CallStation in
+             starting.
+             StartCQ starts calling CQ (cqStarted); a CallStation starts a QSO with the station of
+             its received message (CL-010-01). From the start messageToSend is present
+             (CL-010-03). Nothing else makes the QSO send: no decoded message, no setting, no
+             halt, no Call 1st. A StartCQ that comes while the QSO is active changes it nothing.
+             A CallStation that comes while the QSO calls CQ starts the QSO with its station in
+             place of the CQ (cqCall and the five beside it, CL-010-01), with no QSOEnded. While a
+             QSO with a station is active the selectors give no start, but after its QSOEnded
+             ('CL-010-29', 'CL-039-05'); a CallStation that came then would change nothing. On
+             entering logged or halted the QSO sends QSOEnded over startPort.
+             Under the Hound StartCQ starts nothing: the Hound transmits no CQ. Without the
+             shack's callsign or grid locator, or under fieldDay or rtty without the station's
+             qsoExchange, StartCQ starts nothing.
+             A start takes the station's life to transmit, so that transmitting is allowed;
+             transmit sends the message in its next own period ('CL-009-03'). What a start does
+             to the repetition count is CL-039-06's, and to the Hound's calling limit
+             CL-111-10's. */
+        require 'CL-010-01';
+        require 'CL-010-03';
+        require 'CL-010-12';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-111-002'> 'Starts' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def StartTrigger { enum byCallStation; enum byStartCQ; enum notAStart; }
+        enum def StartBefore { enum notActive; enum inProgress; enum inCalling; }
+        in trigger : StartTrigger default StartTrigger::byCallStation {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
+            ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.activityInForce; }
+        in before : StartBefore default StartBefore::notActive {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
+            ref :> qso.startPort.qsoEnded; }
+        objective { verify 'CL-111-02'; }
+    }
+
+    requirement <'CL-039-06'> 'The repetition limit' {
+        subject qso : WstxQSO::QSO;
+        doc /* While Auto is off, the QSO MUST halt sending before a message would be
+             transmitted more often than the repetition limit allows, without an emergency halt.
+             The limit is the shack's setting repetitionLimit; a limit lowered under the count
+             halts the sending at once.
+             A new count (a different message, a new QSO) closes the newest own entry of the
+             dialogue; the next transmission of the message opens a new entry, whose count starts
+             at 1. The count of the message is the count of the newest own entry when it holds
+             that message and is not closed, else 0. A message of the other station begins a new
+             count only by changing the message; settings and the received message of the start
+             begin none.
+             The transmission after the one that reaches the limit is never sent: messageToSend
+             is absent from the TransmissionStarted whose count reaches the limit; that
+             transmission finishes; the station's life stays as it is, and the QSO stays active,
+             also while it calls CQ (CL-011-04). A message counted from the other station after
+             it still changes the message: messageToSend is present again, and transmit sends it
+             in its next own period, late in a period whose start window is open ('CL-009-02').
+             Every QSO has the limit while autoOn is false, also while it calls CQ. While autoOn
+             is true no repetition limit halts the sending: Auto's keys end what goes unanswered
+             ('CL-097-04', 'CL-097-08'). */
+        assume 'CL-111-02';
+        @DiffersFromSource {
+            what = "WSJT-X halts transmitting after a set number of minutes without "
+                + "operator action (its Tx watchdog); the station halts after a set number of "
+                + "transmissions of one message, CQ or any other, by the repetition limit of "
+                + "'CL-039-06'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-008-001'> 'The repetition limit and its reset' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def LimitTrigger {
+            enum limitReached; enum limitLoweredWhileWaiting; enum newCount; enum startFindingOff;
+        }
+        enum def Whose { enum runningQSO; enum callingCQ; }
+        in trigger : LimitTrigger default LimitTrigger::limitReached {
+            ref :> qso.messageToSendPort.transmissionStarted;
+            ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.messageToSend;
+            ref :> qso.startPort.callStation; ref :> qso.settingsPort.repetitionLimit; }
+        in whose : Whose default Whose::runningQSO {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
+        in underAuto : Boolean default false { ref :> qso.autoOn; }
+        objective { verify 'CL-039-06'; }
+    }
+
+    requirement <'CL-010-11'> 'The Rx and Tx offsets, Hold Tx and Call 1st' {
+        subject qso : WstxQSO::QSO;
+        doc /* At a start with a station the QSO MUST ask receive to move the Rx offset onto the
+             station it calls, ask transmit to move the Tx offset there unless Hold Tx is on or
+             Auto chose it, and transmit in the parity opposite the other station's.
+             A CallStation that starts the QSO asks receive (SetRxOffset) for the frequency of
+             its received message, rounded. Receive takes a SetRxOffset, of the QSO or of the
+             waterfall, only within its rxOffsetRange: one outside is refused, as is one of the
+             waterfall that 'CL-119-09' refuses, and the Rx offset stays. It
+             asks transmit (SetTxOffset) for the same frequency, unless the shack's setting
+             holdTx is on, autoOn is true (Auto chose the Tx offset, 'CL-039-09'), its received
+             message is to the shack's callsign, or activityInForce is hound; transmit keeps the
+             Tx offset within its range. StartCQ moves no offset.
+             Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so,
+             by the busy move and under the Hound by its rules (CL-024-04).
+             The busy move: when the other station becomes busy with a callsign, or busy with
+             another callsign (busyWith, CL-010-28), the QSO asks transmit, before its next
+             transmission, for the offset TxOffsetChoice takes for a move ('CL-039-09'), from the
+             free slots receive gives it (qsoReceivePort.freeSlotStatus): clear of the other
+             station's signal by his newest decoded message, none overlapping the current
+             txOffset. With no such offset it asks nothing. It moves so with holdTx on or off,
+             by Auto and by the manual selector alike; the Rx offset stays, and the QSO goes on. The
+             Tx offset stays where the move put it until it is moved again.
+             The own parity (ownParity) is the parity of the periods the QSO transmits in, which
+             it gives transmit. The station keeps it from one QSO to the next; it is odd at the
+             shack's start. A start with a station sets it opposite the parity of the received
+             message's period, by its periodStartMs; StartCQ keeps it. Messages of the other
+             station count in the other parity (CL-010-02). Under the Hound it is odd
+             (CL-024-04).
+             Call 1st is the shack's setting callFirst (CL-010-01). */
+        assume 'CL-010-01';
+        assume 'CL-010-28';
+        assume 'CL-024-04';
+        @DiffersFromSource {
+            what = "WSJT-X halts the transmission when the other station answers another station "
+                + "within 50 Hz of the Tx (stopTolerance in DecodedMessageReaction.cpp); the "
+                + "station goes on with the QSO and moves its Tx to a free slot, the busy move "
+                + "of 'CL-010-11'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-039-009'> 'Offsets, Hold Tx and Call 1st' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def OffsetTrigger {
+            enum selection; enum noSelection; enum busyMove; enum busyMoveNoneFree;
+        }
+        enum def OffsetMessage { enum followable; enum exception; }
+        enum def RxOffsetAsked { enum insideRange; enum outsideRange; }
+        in trigger : OffsetTrigger default OffsetTrigger::selection {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
+            ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.qsoReceivePort.setRxOffset; ref :> qso.messageToSendPort.setTxOffset;
+            ref :> qso.ownParity; ref :> qso.qsoReceivePort.freeSlotStatus; }
+        in holdTxOn : Boolean default false { ref :> qso.settingsPort.holdTx; }
+        in underAuto : Boolean default false { ref :> qso.autoOn; }
+        in offsetMessage : OffsetMessage default OffsetMessage::followable {
+            ref :> qso.startPort.callStation; ref :> qso.activityInForce; }
+        in rxOffsetAsked : RxOffsetAsked default RxOffsetAsked::insideRange {
+            ref :> qso.qsoReceivePort.setRxOffset; ref :> qso.qsoReceivePort.rxOffset; }
+        objective { verify 'CL-010-11'; }
+    }
+
+    requirement <'CL-024-04'> 'The Hound' {
+        subject qso : WstxQSO::QSO;
+        doc /* While activityInForce is hound, the QSO MUST run as WSJT-X's Hound does,
+             from the start of the Hound to its end ('CL-024-06').
+             The Hound of WSJT-X, without automation: FT8 only; it transmits in the second
+             period and transmits only Tx1 and Tx3; it transmits no CQ (CL-111-02).
+             When hound becomes activityInForce ownParity becomes odd, and an active QSO goes to
+             replying unless it is in rogerSignalReport.
+             Its Tx offset follows its own rules, never a start (CL-010-11): before a
+             transmission of Tx1 while txOffset is below 999 Hz, the QSO asks transmit
+             (SetTxOffset) for a random whole offset from 1000 Hz to 2998 Hz, as WSJT-X's Hound
+             draws it. After the Fox's signal report it asks for the Fox's frequency; at a
+             repeated signal report of the Fox for 300 Hz above it (a Fox at or below 600 Hz) or
+             300 Hz below it, and at the next back for the Fox's frequency.
+             A CallStation starts nothing when its received message is not FT8, its period starts
+             at :15 or :45, or it is another Hound's R and signal report; a multi-message names no
+             other station (CL-010-01). tx1Skip is false (CL-010-12).
+             After the Fox's signal report, standard or inside a multi-message, Tx3 carries the
+             SNR of the Fox's message. The Fox's RR73 to the shack's callsign, standard or inside
+             a multi-message, completes the QSO (foxRogersReceived), and it is logged.
+             The Hound's limits (CL-111-10) apply from when hound becomes activityInForce until
+             the Hound ends, for each QSO the Hound runs: the calling limit while it is in
+             replying, the reply limit from each signal report of the Fox it counts for that QSO.
+             While the Hound runs, each Fox's code among the decoded messages is checked
+             (CL-024-07). The decoded messages are those receive gives for each period
+             ('CL-007-01'). */
+        require 'CL-111-10';
+        require 'CL-024-07';
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: HoundTransmissionPolicy.cpp "
+                + "(planClassicTxStart, planFoxReportReply); widgets/mainwindow.cpp, "
+                + "hound_reply and the Hound's Tx frequency (bounded from 1000 to 2999)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-024-011'> 'A Hound works the Fox' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def FoxMessage { enum foxSignalReport; enum foxRr73; enum otherStationsRr73; }
+        enum def HoundStart { enum inForceBefore; enum becomesActive; enum becomesActiveTx3Due; }
+        enum def TxLow { enum atOrAbove999; enum below999; }
+        enum def FoxRepeat { enum noRepeat; enum signalReportAgain; }
+        enum def FoxHz { enum above600; enum atOrBelow600; }
+        in fox : FoxMessage default FoxMessage::foxSignalReport {
+            ref :> qso.decodedMessagePort.decodedMessage; }
+        in txLow : TxLow default TxLow::atOrAbove999 {
+            ref :> qso.messageToSendPort.txOffset; ref :> qso.messageToSendPort.setTxOffset; }
+        in repeat : FoxRepeat default FoxRepeat::noRepeat {
+            ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.messageToSendPort.setTxOffset; }
+        in foxHz : FoxHz default FoxHz::above600 {
+            ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.messageToSendPort.setTxOffset; }
+        in houndStart : HoundStart default HoundStart::inForceBefore {
+            ref :> qso.activityInForce; }
+        objective { verify 'CL-024-04'; }
+    }
+
+    requirement <'CL-111-10'> 'The Hound\'s limits' {
+        subject qso : WstxQSO::QSO;
+        doc /* The QSO MUST halt a Hound's sending at its limits (houndLimits).
+             While the Hound calls with Tx1, in replying, messageToSend is absent once the calling
+             limit ends: it runs from the QSO's start, houndLimits::callingMs long by the shack
+             time. A new QSO, also one a CallStation starts during the limits (CL-111-02), runs
+             its own limits.
+             After the Fox's signal report the QSO stays in rogerSignalReport, and messageToSend
+             is absent once the reply limit ends without the Fox's RR73: it runs from the moment
+             the Fox's signal report is counted, houndLimits::replyPeriods periods of
+             operatingMode long by the shack time, and the next signal report of the Fox starts
+             it again.
+             When the repetition limit halts the Hound's sending (CL-039-06), the QSO goes to
+             replying at that halt. */
+        assume 'CL-111-02';
+        assume 'CL-039-06';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-111-016'> 'The Hound halted at a limit' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def HoundTrigger {
+            enum callingLimit; enum replyLimit; enum startDuringWait; enum repetitionLimit;
+        }
+        in trigger : HoundTrigger default HoundTrigger::callingLimit {
+            ref :> qso.houndLimits; ref :> qso.decodedMessagePort.decodedMessage;
+            ref :> qso.messageToSend; ref :> qso.shackTimePort.currentTimeMs;
+            ref :> qso.startPort.callStation; }
+        objective { verify 'CL-111-10'; }
+    }
+
+    requirement <'CL-024-07'> 'A Fox\'s code checked' {
+        subject qso : WstxQSO::QSO;
+        doc /* While activityInForce is hound, the QSO MUST ask the Fox verifier for each Fox's
+             code among the decoded messages whether the code is valid, and keep what the Fox
+             verifier says (foxVerificationResult, houndVerified).
+             Each query names the station, not WSJT-X, in its User-Agent, as the station's other
+             requests to a service on the internet do, and the QSO checks the Fox verifier's
+             certificate: a query whose certificate fails the check gives the Fox as not
+             verified, as one whose Fox verifier cannot be reached.
+             A code is in a decoded message: a free text of a Fox, its callsign of 2 to 6 letters
+             and digits, a full halt and six digits ('K8R.920749'), or the verification of a
+             SuperFox, '$VERIFY$', its callsign of 2 to 13 letters, digits and slashes and six
+             digits ('CL-007-16'). A code 000000 is asked nothing. For each other code the QSO
+             sends one FoxVerificationQuery, at once; nothing else goes to the Fox verifier, and
+             nothing goes there while another activity is in force.
+             A FoxVerificationQuery carries the Fox's callsign (foxCallsign), the period start of
+             the code's message (periodStartUTC) and the code; it is one HTTP GET of
+             <URL>/check/<callsign>/<time>/<code>.text, URL the shack's setting
+             foxVerificationURL (blank, it is its first value), the callsign percent-encoded,
+             the time the UTC date of the shack time and the hour, minute and second of the
+             period start of the code's message, written YYYY-MM-DDThh:mm:ssZ, the code its six
+             digits; with the headers User-Agent
+             "WSTX-Rust/<version> (+https://github.com/SensorsIot/wsjtx-rust)", where <version> is
+             the version of the program, and Accept for any media type. A redirect is followed
+             unless it leads from https to http. Nothing else is sent. Each query goes on a
+             request of its own, over HTTPS, and its answer comes on it; several may be open.
+             A FoxVerificationAnswer carries its query, the HTTP status and the first 1024 bytes
+             of the body. One with a status from 200 to 299 whose body ends with ' VERIFIED'
+             gives verified,
+             one whose body ends with ' INVALID' gives invalid: foxVerificationResult is that
+             result, of the Fox, the period of the code's message and its offset (750 Hz for a
+             SuperFox, else the frequency of the code's message, rounded). Every other answer, an
+             error of
+             the connection, a certificate that fails the check and no answer within
+             foxVerificationLimits::answerMaxMs change nothing and are shown nowhere.
+             At each verified answer the QSO sets foxVerifiedMinuteMs to the start of the UTC
+             minute of the shack time it came in; the station keeps it from one QSO to the next,
+             absent at the shack's start and from when the Hound ends (CL-024-04).
+             houndVerified is true while the shack time is in that minute or the next one: from
+             a verified answer until the first whole UTC minute before which no verified answer
+             came in the minute. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
+                + "processSFoxVerification, handleVerifyMsg, on_the_minute and "
+                + "updateHoundVerificationStyle (m_houndVerified); Network/FoxVerifier.cpp "
+                + "(formatDecodeMessage, httpFinished, the transfer timeout)";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Network/FoxVerifier.cpp (the URL, the "
+                + "headers, NoLessSafeRedirectPolicy); OTPUrl of Configuration.cpp, "
+                + "FOXVERIFIER_DEFAULT_BASE_URL of Network/FoxVerifier.hpp";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X writes the verified or invalid line into its decoded text and into "
+                + "ALL.TXT; the station keeps the answer in the QSO's foxVerificationResult "
+                + "('CL-024-07').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X ignores errors of the service's certificate (ignoreSslErrors in "
+                + "Network/FoxVerifier.cpp); the station checks it, and a failed check gives "
+                + "the Fox as not verified ('CL-024-07').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X sends its own User-Agent (http_user_agent: WSJT-X, its version and "
+                + "the platform); the station sends the User-Agent of its other requests to a "
+                + "service, since it is not WSJT-X ('CL-024-07').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-024-016'> 'A Fox\'s code checked by the service' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 3; }
+        enum def CodeForm { enum superFox; enum foxFreeText; enum zeroCode; }
+        enum def ServiceAnswer { enum verified; enum invalid; enum nothingShown; }
+        enum def CheckActivity { enum hound; enum notHound; }
+        enum def SinceVerified { enum withinMinute; enum minutePassed; }
+        in form : CodeForm default CodeForm::superFox {
+            ref :> qso.decodedMessagePort.decodedMessage; }
+        in serviceAnswer : ServiceAnswer default ServiceAnswer::verified {
+            ref :> qso.foxVerificationPort.answer; }
+        in activity : CheckActivity default CheckActivity::hound { ref :> qso.activityInForce; }
+        in since : SinceVerified default SinceVerified::withinMinute {
+            ref :> qso.houndVerified; ref :> qso.foxVerifiedMinuteMs;
+            ref :> qso.shackTimePort.currentTimeMs; }
+        objective { verify 'CL-024-07'; }
+    }
+}

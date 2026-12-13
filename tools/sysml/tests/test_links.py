@@ -59,8 +59,9 @@ class LinkTests(unittest.TestCase):
                 self.assertEqual(self.faults(requirements_text, clock), lines)
 
     def test_real_model_links(self):
-        """TV-260 (TR-25): the links of the real model `docs/sysml` meet the rule."""
-        self.assertEqual(tool.fault_lines(tool.link_faults(tool.requirement_links(tool.MODELS))), [])
+        """TV-260 (TR-25): the links of the real model `docs/sysml` meet the rule in the model's form."""
+        form = tool.model_form(tool.MODELS)
+        self.assertEqual(tool.fault_lines(tool.link_faults(tool.requirement_links(tool.MODELS), form)), [])
 
 
 if __name__ == "__main__":

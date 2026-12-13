@@ -1,0 +1,979 @@
+package WstxRadioController {
+    doc /* The radio controller of the shack, the digital twin of its radio. */
+    private import ScalarValues::Integer;
+    private import ScalarValues::Boolean;
+    private import ScalarValues::Real;
+    private import ScalarValues::String;
+    private import ISQ::FrequencyValue;
+    private import WstxMarks::*;
+    private import WstxSettings::SettingsPort;
+    private import WstxSettings::WorkingFrequency;
+    private import WstxSettings::RadioChoice;
+    private import WstxSettings::RadioPlace;
+    private import WstxSettings::StationRecord;
+    private import WstxTransmit::TransmitterSlicePort;
+    private import WstxTransmit::TransmissionAudioPort;
+    private import WstxShack::RadioHaltPort;
+    private import WstxShack::SlicePort;
+    private import WstxShackTime::SliceTwinTimePort;
+    private import WstxCarriers::*;
+
+    part def RadioController {
+        @DiffersFromSource {
+            what = "WSJT-X also runs a radio without CAT (its rig None); the shack works only "
+                + "with a radio it controls, over CAT or a FlexRadio's own API, because it is "
+                + "made for automatic operation.";
+        }
+        port settingsPort : ~SettingsPort;
+        port radioHaltPort : RadioHaltPort;
+        port catPort : ~CatPort;
+        part sliceTwins : SliceTwin[1..6] {
+            doc /* One slice twin for each station, with the station's letter. */
+        }
+        port radioControllerPort : RadioControllerPort;
+        attribute stationsRunning : Boolean {
+            doc /* The stations run, as the shack gives it: only then the radio controller keeps
+                   the radio link and the shack's slices open; it searches for the radio also while
+                   they pause ('CL-044-15'). */
+        }
+        attribute radioFound : RadioChoice[0..1] {
+            doc /* The radio the last search found; absent while it found none. The radio
+                   controller owns it. */
+        }
+        attribute radioDiffers : Boolean {
+            doc /* The radio found is another than the one the settings name. The radio
+                   controller owns it; the ShackUI warns while it is true. */
+        }
+        attribute noRadio : Boolean {
+            doc /* No radio is named and the search found none; the shack pauses the stations. The
+                   radio controller owns it. */
+        }
+        attribute slicesOffered : Integer {
+            doc /* The slices the radio offers, at most six counted: of the radio connected, else
+                   of the radio the settings name, else 1. The radio controller owns it; the shack
+                   has as many stations. */
+        }
+        attribute radioPlace : RadioPlace[0..1] {
+            doc /* Where the radio found through CAT is attached to the PC, and its model, as the
+                   cat connection gives it ('CL-044-24'); absent while it is not known. The radio
+                   controller owns it; the shack binds the settings to it. */
+        }
+        bind radioControllerPort.radioFound = radioFound;
+        bind radioControllerPort.radioDiffers = radioDiffers;
+        bind radioControllerPort.slicesOffered = slicesOffered;
+        attribute attachedLetters : String[0..6] {
+            doc /* The letters of the stations whose slice is attached and live. The radio
+                   controller owns it. */
+        }
+        assert constraint attachedLettersGiven {
+            attachedLetters == sliceTwins
+                ->ControlFunctions::select { in t : SliceTwin; t.attached and t.sliceLive }
+                ->ControlFunctions::collect { in t : SliceTwin; t.letter }
+        }
+        bind radioControllerPort.attachedLetters = attachedLetters;
+        part transmitterTwin : TransmitterTwin {
+            ref part :>> currentSlice :> sliceTwins;
+        }
+        attribute retryAfterMs : Integer[0..1] {
+            doc /* The wait to the next attempt at the radio link while the radio controller is
+                   waiting; absent otherwise. The radio controller owns it. */
+        }
+        attribute linkClosed : Boolean {
+            doc /* No radio link is open: the radio controller has closed it at the shack's end, or
+                   it is missing. The radio controller owns it; the shack waits for it at its end.
+                   */
+        }
+        attribute abilities : RadioAbility[0..*] {
+            doc /* What the radio can do over its link, as the cat connection reports it for the
+                   radio found. The radio controller owns it. */
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute dialRange : FrequencyRange {
+            doc /* The dial frequencies the radio can be set to. The radio controller owns it. */
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute txRanges : FrequencyRange[0..*] {
+            doc /* The ranges the radio may transmit in, where it names them. The radio controller
+                   owns it. */
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute linkTimes : LinkTimes;
+        bind sliceTwins.split = settingsPort.split;
+        bind sliceTwins.workingFrequencies = settingsPort.workingFrequencies;
+        bind sliceTwins.stationRecords = settingsPort.stationRecords;
+        bind sliceTwins.radioAbilities = abilities;
+        bind sliceTwins.dialRange = dialRange;
+        bind sliceTwins.txRanges = txRanges;
+        bind transmitterTwin.retryAfterMs = retryAfterMs;
+        bind sliceTwins.inputAudioEndpoint = settingsPort.inputAudioEndpoint;
+        bind transmitterTwin.outputAudioEndpoint = settingsPort.outputAudioEndpoint;
+        bind transmitterTwin.rememberTxLevel = settingsPort.rememberTxLevel;
+        bind transmitterTwin.rememberTuneLevel = settingsPort.rememberTuneLevel;
+        bind transmitterTwin.keptTxLevels = settingsPort.keptTxLevels;
+        bind transmitterTwin.keptTuneLevels = settingsPort.keptTuneLevels;
+        bind transmitterTwin.keptTxPowers = settingsPort.keptTxPowers;
+        bind transmitterTwin.keptCommonTxLevel = settingsPort.keptCommonTxLevel;
+
+        exhibit state life {
+            entry; then connecting;
+            state connecting {
+                doc /* One attempt at the radio link is in work. */
+            }
+            state linked {
+                doc /* The radio link is there: the radio has reported a dial frequency. */
+            }
+            state waiting {
+                doc /* The radio link is missing; the next attempt follows after retryAfterMs. */
+            }
+            state unclosed {
+                doc /* A radio link that could not be closed: no attempt follows for the rest of the
+                       shack's run. */
+            }
+            state closing {
+                doc /* At Pause stations and at the shack's end: the transmitter is released, the
+                       shack's slices are closed, then the radio link, and no attempt follows until
+                       the stations start again. */
+            }
+        }
+    }
+
+    part def SliceTwin {
+        port stationPort : ~SlicePort;
+        port sliceAudioPort : SliceAudioPort;
+        port audioPacketPort : ~AudioPacketPort;
+        port bandChoicePort : BandChoicePort;
+        port sliceTwinTimePort : ~SliceTwinTimePort;
+        attribute letter : String {
+            doc /* The letter of its station, as the station gives it (stationPort). */
+        }
+        bind letter = stationPort.letter;
+        attribute attached : Boolean {
+            doc /* A slice of the shack with its letter is attached to it. The slice twin owns it.
+                   */
+        }
+        attribute sliceLive : Boolean {
+            doc /* A slice of the shack with the slice twin's letter is attached and the radio has
+                   it. */
+            @BuildStatus { build = BuildState::planned; }
+        }
+        bind sliceAudioPort.sliceLive = sliceLive;
+        attribute split : SplitOperation {
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute workingFrequencies : WorkingFrequency[*];
+        attribute stationRecords : StationRecord[0..6] {
+            doc /* The StationRecords the settings keep, as the radio controller gives them; the
+                   slice twin takes the band of its station's record at the shack's start
+                   ('CL-008-11'). */
+        }
+        attribute band : String[0..1] {
+            doc /* The station's band, as ADIF writes it in lower case: the band the operator last
+                   chose and the slice twin took; from the shack's start until his first choice the
+                   band taken up ('CL-008-11'); absent while no band is offered. The slice twin owns
+                   it; the station reads it and keeps it in its StationRecord. */
+        }
+        attribute bandRefusal : BandRefusal[0..1] {
+            doc /* Why the last ChooseBand was not taken; absent when it was taken. The slice twin
+                   owns it. */
+        }
+        attribute bandOffers : BandOffer[0..*] ordered {
+            doc /* The bands the operator can choose for the station ('CL-008-11'). The slice twin
+                   owns it. */
+        }
+        attribute radioAbilities : RadioAbility[0..*] {
+            doc /* What the radio can do over its link, as the radio controller gives it. */
+        }
+        attribute dialRange : FrequencyRange {
+            doc /* The dial frequencies the radio can be set to, as the radio controller gives it.
+                   */
+        }
+        attribute txRanges : FrequencyRange[0..*] {
+            doc /* The ranges the radio may transmit in, as the radio controller gives them. */
+        }
+        attribute desiredDialFrequency : FrequencyValue[0..1] {
+            doc /* The dial frequency the slice twin keeps its slice at, and opens it on
+                   ('CL-005-15'); absent while the station has no band. The slice twin owns it. */
+        }
+        attribute actualDialFrequency : FrequencyValue[0..1] {
+            doc /* The dial frequency the radio last reported for the slice; absent until then. The
+                   slice twin owns it. */
+        }
+        attribute desiredRadioMode : RadioMode {
+            doc /* The RadioMode FT8 and FT4 need: USB with data. The slice twin keeps its slice at
+                   it. */
+        }
+        attribute actualRadioMode : RadioMode[0..1] {
+            doc /* The RadioMode the radio last reported for the slice; absent until then. The
+                   slice twin owns it. */
+        }
+        attribute actualSplit : Boolean[0..1] {
+            doc /* Whether the radio last reported the slice in split; absent until then. The slice
+                   twin owns it. */
+        }
+        attribute unconfirmed : RadioValue[0..*] {
+            doc /* The reported values of the slice that may have ceased to be true since the
+                   radio reported them. The slice twin owns it. */
+        }
+        attribute valueNotSetBack : Boolean {
+            doc /* A value of the slice differs from its desired one and the slice twin could not
+                   set it back; until a Tune check clears it. The slice twin owns it. */
+        }
+        attribute transmitterKeyed : Boolean {
+            doc /* The transmitter belongs to this slice and the radio may be keyed. The
+                   transmitter twin sets it. */
+        }
+        attribute inputAudioEndpoint : String[0..1] {
+            doc /* The id of the input AudioEndpoint the settings name for a radio through CAT;
+                   absent while none is named. */
+        }
+        attribute audioCondition : AudioCondition {
+            doc /* Whether the slice audio comes, and why not ('CL-008-08'). The slice twin owns
+                   it; the controls show it. */
+        }
+        attribute audioWarning : AudioWarning[0..1] {
+            doc /* driftHigh while the drift of the audio's clock is high ('CL-007-11'); absent
+                   otherwise. The slice twin owns it; the controls show it. */
+        }
+        attribute captureStream : CaptureStream;
+        attribute captureClock : CaptureClock;
+        assert constraint audioReadyGiven {
+            sliceAudioPort.audioReady == (audioCondition == AudioCondition::audioRunning)
+        }
+        bind sliceAudioPort.actualDialFrequency = actualDialFrequency;
+        bind stationPort.band = band;
+        bind bandChoicePort.band = band;
+        bind bandChoicePort.actualDialFrequency = actualDialFrequency;
+        bind bandChoicePort.bandRefusal = bandRefusal;
+        bind bandChoicePort.bandOffers = bandOffers;
+        bind bandChoicePort.radioAbilities = radioAbilities;
+        bind bandChoicePort.audioCondition = audioCondition;
+        bind bandChoicePort.audioWarning = audioWarning;
+    }
+
+    part def TransmitterTwin {
+        ref part currentSlice : SliceTwin[0..1] {
+            doc /* The slice twin of the slice the radio last reported as the one that has the
+                   transmitter; absent while none has it. The transmitter twin owns it. */
+        }
+        port transmitterSlicePort : ~TransmitterSlicePort[1..6];
+        port transmissionAudioPort : ~TransmissionAudioPort[1..6];
+        port transmitterStatusPort : TransmitterStatusPort;
+        port audioFramePort : AudioFramePort;
+
+        attribute txLevels : BandLevel[0..*] {
+            doc /* The audio drive of each band while rememberTxLevel is on, at most one entry for a
+                   band; a band takes commonTxLevel as its entry when the station's band becomes
+                   it, and at the shack's start the kept ones count. The transmitter twin owns it:
+                   the shack has one transmitter (CL-044-12). */
+        }
+        attribute commonTxLevel : Integer {
+            doc /* The one audio drive of every band while rememberTxLevel is off; every level set
+                   outside a Tune tone becomes it. The transmitter twin owns it (CL-044-12). */
+        }
+        attribute toneLevel : Integer[0..1] {
+            doc /* The level the running Tune tone plays at; absent without a tone. The transmitter
+                   twin owns it. */
+        }
+        attribute tuneLevels : BandLevel[0..*] {
+            doc /* The level of a Tune tone on each band while rememberTuneLevel is on, at most one
+                   entry for a band; the tone of a band without one plays at the band's level, which
+                   becomes its entry when the tone ends. The transmitter twin owns it. */
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute txPowers : BandPower[0..*] {
+            doc /* The output power of each band, at most one entry for a band, which the
+                   transmitter twin keeps at the radio; a band without one leaves the radio's power
+                   as it is. The transmitter twin owns it; while rememberTxLevel is on it starts the
+                   shack's run with the kept ones. */
+        }
+        attribute rememberTxLevel : Boolean;
+        attribute rememberTuneLevel : Boolean;
+        attribute keptTxLevels : BandLevel[0..*];
+        attribute keptTuneLevels : BandLevel[0..*];
+        attribute keptTxPowers : BandPower[0..*];
+        attribute keptCommonTxLevel : Integer {
+            doc /* The commonTxLevel as the settings keep it from one run to the next, whatever
+                   rememberTxLevel is. */
+        }
+        attribute levelMode : LevelMode;
+        attribute alcKnown : ALCKnown {
+            doc /* Whether the radio gives its ALC, by the last reading of the meters. The
+                   transmitter twin owns it. */
+        }
+        attribute finding : Boolean {
+            doc /* The audio drive is being found. The transmitter twin owns it. */
+        }
+        attribute result : LevelResult[0..1] {
+            doc /* How the last level finding since the shack's start ended; absent before the
+                   first, while one runs and after a level the operator has set. The transmitter
+                   twin owns it. */
+        }
+        attribute meters : MeterReadings[0..1] {
+            doc /* The radio's meters as last read; absent before the first reading. The transmitter
+                   twin owns it. */
+        }
+        attribute meterReadFailed : Boolean {
+            doc /* The last reading of the meters failed. The transmitter twin owns it. */
+        }
+        attribute warnings : LevelWarning[0..*] {
+            doc /* Every LevelWarning that applies. The transmitter twin owns it. */
+        }
+        attribute transmitting : Boolean[0..1] {
+            doc /* Whether the radio last reported that it transmits; absent until the first
+                   reading of the link. The transmitter twin owns it. */
+        }
+        attribute actualVox : Boolean[0..1] {
+            doc /* Whether the radio last reported VOX on; absent until then. The transmitter twin
+                   owns it. */
+        }
+        attribute actualPowerPct : Integer[0..1] {
+            doc /* The output power the radio last reported; absent until then. The transmitter
+                   twin owns it. */
+        }
+        attribute unconfirmed : RadioValue[0..*] {
+            doc /* The reported values of the transmitter that may have ceased to be true since
+                   the radio reported them. The transmitter twin owns it. */
+        }
+        attribute radioNotReady : RadioNotReady[0..*] {
+            doc /* Every reason that applies why the radio cannot transmit. The transmitter twin
+                   owns it. */
+        }
+        attribute retryAfterMs : Integer[0..1];
+        attribute outputAudioEndpoint : String[0..1] {
+            doc /* The id of the output AudioEndpoint the settings name for a radio through CAT;
+                   absent while none is named. */
+        }
+        attribute keyingLimits : KeyingLimits;
+        bind transmitterStatusPort.txLevels = txLevels;
+        bind transmitterStatusPort.commonTxLevel = commonTxLevel;
+        bind transmitterStatusPort.toneLevel = toneLevel;
+        bind transmitterStatusPort.tuneLevels = tuneLevels;
+        bind transmitterStatusPort.txPowers = txPowers;
+        bind transmitterStatusPort.levelMode = levelMode;
+        bind transmitterStatusPort.alcKnown = alcKnown;
+        bind transmitterStatusPort.finding = finding;
+        bind transmitterStatusPort.result = result;
+        bind transmitterStatusPort.meters = meters;
+        bind transmitterStatusPort.meterReadFailed = meterReadFailed;
+        bind transmitterStatusPort.warnings = warnings;
+        bind transmitterStatusPort.radioNotReady = radioNotReady;
+        bind transmitterStatusPort.retryAfterMs = retryAfterMs;
+
+        attribute txLevel : TxLevel;
+        attribute levelFinding : LevelFinding;
+        attribute levelMonitor : LevelMonitor;
+        attribute splitRule : SplitRule;
+
+        exhibit state life {
+            entry; then unread;
+            state unread {
+                doc /* Whether the radio transmits is not yet read on this radio link. */
+            }
+            state released {
+                doc /* The radio is confirmed released. */
+            }
+            state keyed {
+                doc /* The radio is confirmed keyed by the transmitter twin. */
+            }
+            state switching {
+                doc /* A key or a release is begun and not yet confirmed: the radio may be keyed. */
+            }
+        }
+    }
+
+    port def SliceAudioPort {
+        doc /* Written from the slice twin's side: whether the slice is live, whether there is
+               audio, the dial frequency the slice actually has and the audio blocks go out. Receive
+               uses the conjugate. */
+        out attribute sliceLive : Boolean;
+        out attribute audioReady : Boolean {
+            doc /* The slice twin gives audio; a slice that is not live gives none. */
+        }
+        out attribute actualDialFrequency : FrequencyValue[0..1] {
+            doc /* The dial frequency the slice actually has; absent until the radio reports it. The
+                   slice twin gives it receive, and receive gives it the QSO. */
+        }
+        out item audioBlock : AudioBlock {
+            doc /* One block of the slice's audio. */
+        }
+    }
+
+    port def RadioControllerPort {
+        doc /* Written from the radio controller's side: the radio found, whether it differs from
+               the one named, the slices offered, the letters of the stations whose slice is
+               attached and live, and the question about a slice lost go out; the operator's
+               answer comes in. The ShackUI uses the conjugate. */
+        out attribute radioFound : RadioChoice[0..1];
+        out attribute radioDiffers : Boolean;
+        out attribute slicesOffered : Integer;
+        out attribute attachedLetters : String[0..6];
+        out item sliceLostQuestion : SliceLostQuestion {
+            doc /* A slice of the shack was closed outside it: open a new one? */
+        }
+        in item sliceLostAnswer : SliceLostAnswer {
+            doc /* The operator's yes or no. */
+        }
+    }
+
+    item def SliceLostQuestion {
+        doc /* A slice of the shack was closed outside it, perhaps by SmartSDR: the radio controller
+               asks whether to open a new slice, and opens none before the answer. */
+        attribute letter : String;
+    }
+
+    item def SliceLostAnswer {
+        doc /* Yes opens a new slice; no asks the settings to lower the slice count by one. */
+        attribute letter : String;
+        attribute openNew : Boolean;
+    }
+
+    enum def AudioCondition {
+        doc /* Whether a slice twin's slice audio comes, and why not ('CL-008-08'). */
+        enum audioRunning {
+            doc /* The slice audio comes. */
+        }
+        enum audioOpening {
+            doc /* Its input AudioEndpoint or its DAX receive stream is being opened. */
+        }
+        enum audioMissing {
+            doc /* Its input AudioEndpoint or its DAX receive stream is missing and is opened
+                   again by itself. */
+        }
+        enum audioRefused {
+            doc /* Its input AudioEndpoint refused the format or gave bad data, a fault until a
+                   Tune check or a change of the settings. */
+        }
+        enum noAudioEndpoint {
+            doc /* On a radio through CAT the settings name no input AudioEndpoint. */
+        }
+    }
+
+    enum def AudioWarning {
+        doc /* A warning of the slice audio. */
+        enum driftHigh {
+            doc /* The clock of the audio drifts against the PC clock beyond its limit
+                   ('CL-007-11'). */
+        }
+    }
+
+    item def AudioPacket {
+        doc /* The frames a carrier of the slice audio gives at once: the samples of every channel
+               of its frames on full scale 1, none when it is marked silent; its first frame;
+               its arrival time on the PC's monotonic time, absent where the carrier marks that
+               time as wrong; and the marks silent and discontinuity. */
+        attribute samples : Real[0..*];
+        attribute firstFrame : Integer;
+        attribute arrivalTimeMs : Real[0..1];
+        attribute silent : Boolean;
+        attribute discontinuity : Boolean;
+    }
+
+    item def AudioBlock {
+        doc /* Samples of a slice's audio, mono at 12 kHz, full scale 1, with the PC clock time of
+               the first and what came before it. */
+        attribute samples : Real[1..*];
+        attribute firstSampleTimeMs : Real;
+        attribute gapSamples : Integer;
+        attribute newStart : Boolean;
+    }
+
+    port def TransmitterStatusPort {
+        doc /* Written from the transmitter twin's side: the levels, the Tune levels and the powers
+               of the bands, who sets the level, the meters, the warnings, the result of a finding,
+               why the radio cannot transmit and the wait to the next attempt at the radio link go
+               out; requests for another level or power come in. The ShackUI uses the conjugate.
+               */
+        out attribute txLevels : BandLevel[0..*];
+        out attribute commonTxLevel : Integer;
+        out attribute toneLevel : Integer[0..1];
+        out attribute tuneLevels : BandLevel[0..*];
+        out attribute txPowers : BandPower[0..*];
+        out attribute levelMode : LevelMode;
+        out attribute alcKnown : ALCKnown;
+        out attribute finding : Boolean;
+        out attribute result : LevelResult[0..1];
+        out attribute meters : MeterReadings[0..1];
+        out attribute meterReadFailed : Boolean;
+        out attribute warnings : LevelWarning[0..*];
+        out attribute radioNotReady : RadioNotReady[0..*];
+        out attribute retryAfterMs : Integer[0..1];
+        in item setTxLevel : SetTxLevel {
+            doc /* A request for another level of a band. */
+        }
+        in item setTxPower : SetTxPower {
+            doc /* A request for another output power of a band. */
+        }
+    }
+
+    item def SetTxLevel {
+        doc /* The operator's request to the transmitter twin for another audio drive of a band,
+               taken while the level is manual; while rememberTuneLevel is on and a Tune tone plays
+               on that band, for another level of the tone. */
+        attribute band : String;
+        attribute driveDb : Integer;
+    }
+
+    item def SetTxPower {
+        doc /* The operator's request to the transmitter twin for another output power of a band. */
+        attribute band : String;
+        attribute powerPct : Integer;
+    }
+
+    attribute def BandLevel {
+        doc /* The audio drive of one band. */
+        attribute band : String;
+        attribute driveDb : Integer;
+    }
+
+    attribute def BandPower {
+        doc /* The output power of one band. */
+        attribute band : String;
+        attribute powerPct : Integer {
+            @BuildStatus { build = BuildState::planned; }
+        }
+        assert constraint powerRange { powerPct >= 1 and powerPct <= 100 }
+    }
+
+    enum def LevelMode {
+        enum manual;
+        enum automatic;
+    }
+
+    enum def ALCKnown {
+        doc /* Whether the radio gives its ALC, by the last reading of the meters. */
+        enum unknown;
+        enum available;
+        enum unavailable;
+    }
+
+    enum def LevelResult {
+        doc /* How a level finding ended. */
+        @BuildStatus { build = BuildState::planned; }
+        enum levelSet;
+        enum maxWithoutALC;
+        enum noALC;
+        enum highSWR;
+        enum interrupted;
+        enum metersNotRead;
+    }
+
+    enum def LevelWarning {
+        enum alcHigh;
+        enum poLow;
+        enum swrHigh;
+        enum swrFault;
+    }
+
+    enum def SplitOperation {
+        enum noSplit {
+            doc /* The radio not in split: on the dial, without a shift. WSJT-X's None. */
+        }
+        enum rig {
+            doc /* The radio in split: on its second VFO, the dial plus the shift. WSJT-X's Rig. */
+        }
+        enum fakeIt {
+            doc /* The radio not in split: its dial moved by the shift while it is keyed. WSJT-X's
+                   Fake It. */
+        }
+    }
+
+    attribute def MeterReadings {
+        attribute alc : Integer[0..1];
+        attribute poPct : Integer[0..1];
+        attribute swrTimesTen : Integer[0..1];
+    }
+
+    attribute def TxLevel {
+        doc /* The range, the step and the scale of the audio drive, and the times of a reading of
+               the meters. */
+        attribute levelMinDb : Integer = -40;
+        attribute levelMaxDb : Integer = 0;
+        attribute stepDb : Integer = 1;
+        attribute playbackScale : Real = 0.5;
+        attribute tuneReadMs : Integer = 1000;
+        attribute meterReadMaxMs : Integer = 400;
+    }
+
+    attribute def LevelFinding {
+        doc /* The figures of finding the level with the Tune tone, and of a tone under an SWR
+               fault. */
+        attribute startDb : Integer = -30;
+        attribute settleMs : Integer = 400;
+        attribute swrFaultX10 : Integer = 30 {
+            @BuildStatus { build = BuildState::planned; }
+        }
+    }
+
+    attribute def LevelMonitor {
+        doc /* The limits of the watch of a transmission by the radio's meters. */
+        attribute meterMinRemainingMs : Integer = 2000;
+        attribute alcLimitPct : Integer = 8 {
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute alcHighPct : Integer = 50 {
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute stepUpBelowPct : Integer = 80;
+        attribute poLowPct : Integer = 50;
+        attribute swrHighX10 : Integer = 20 {
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute consecutiveReadings : Integer = 3;
+    }
+
+    attribute def SplitRule {
+        doc /* How the shift of a split operation is found. */
+        attribute shiftStepHz : Integer = 500;
+        attribute toneLowHz : Integer = 1500;
+    }
+
+    port def BandChoicePort {
+        doc /* Written from the slice twin's side: the station's band, the dial frequency the slice
+               actually has, why the last choice was not taken, the bands
+               offered, what the radio can do, whether the slice audio comes and its warning go
+               out; the operator's choice of a band comes in. The controls use the conjugate. */
+        out attribute band : String[0..1];
+        out attribute actualDialFrequency : FrequencyValue[0..1];
+        out attribute bandRefusal : BandRefusal[0..1];
+        out attribute bandOffers : BandOffer[0..*] ordered;
+        out attribute radioAbilities : RadioAbility[0..*];
+        out attribute audioCondition : AudioCondition;
+        out attribute audioWarning : AudioWarning[0..1];
+        in item chooseBand : ChooseBand {
+            doc /* The operator chooses a band for the station. */
+        }
+    }
+
+    item def ChooseBand {
+        doc /* The operator's choice of a band for the station, as ADIF writes it in lower case. */
+        attribute band : String;
+    }
+
+    attribute def BandOffer {
+        doc /* A band offered for the station, and whether its dial frequency lies outside what
+               the radio can be set to or transmit on. */
+        attribute band : String;
+        attribute outsideRadio : Boolean;
+    }
+
+    enum def BandRefusal {
+        doc /* Why a ChooseBand was not taken. */
+        enum autoOn {
+            doc /* Auto is on at the station ('CL-119-09'). */
+        }
+        enum qsoActive {
+            doc /* The station's QSO is active ('CL-119-09'). */
+        }
+        enum onAir {
+            doc /* A transmission or a Tune is on at the station ('CL-119-09'). */
+        }
+        enum noWorkingFrequency {
+            doc /* The band has no working frequency for the station's OperatingMode. */
+        }
+        enum outsideRadio {
+            doc /* The dial frequency lies outside what the radio can be set to or transmit on. */
+        }
+    }
+
+    attribute def RadioMode {
+        doc /* The RadioMode of a slice: its sideband, absent where the radio reports none, and
+               whether the transmit audio comes from the data input. */
+        attribute sideband : Sideband[0..1];
+        attribute data : Boolean;
+    }
+
+    enum def Sideband {
+        enum lsb;
+        enum usb;
+    }
+
+    enum def RadioValue {
+        doc /* The values of the radio a twin reports, in the order a setting back takes them. */
+        enum radioMode;
+        enum dialFrequency;
+        enum split;
+        enum vox;
+        enum outputPower;
+        enum transmitting;
+    }
+
+    enum def RadioNotReady {
+        doc /* Why the radio cannot transmit. */
+        enum linkMissing {
+            doc /* The radio link is missing or not yet there, or its first reading or release
+                   is not done. */
+        }
+        enum cannotKey {
+            doc /* The radio cannot be keyed over its link. */
+        }
+        enum keyNotConfirmed {
+            doc /* A key or a release was not confirmed. */
+        }
+        enum valueNotSetBack {
+            doc /* A value a twin could not set back. */
+        }
+        enum linkError {
+            doc /* An error of the radio link that trying again cannot cure. */
+        }
+        enum linkUnclosed {
+            doc /* A radio link that could not be closed; only a new start of the program ends it.
+                   */
+        }
+    }
+
+    enum def RadioAbility {
+        doc /* What a radio can do over its link. */
+        enum keyOverLink;
+        enum setPower;
+        enum split;
+        enum dataRadioMode;
+        enum readALC;
+        enum readPower;
+        enum readSWR;
+    }
+
+    attribute def FrequencyRange {
+        doc /* A range of frequencies, from its low end to its high end. */
+        attribute lowHz : Integer;
+        attribute highHz : Integer;
+    }
+
+    attribute def LinkTimes {
+        doc /* The times of the radio link: the poll, the bound of an attempt, and the waits
+               between attempts. */
+        attribute pollMs : Integer = 500 {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: a poll of the radio every 500 ms "
+                    + "(PollingTransceiver::do_post_start)";
+            }
+        }
+        attribute connectMaxMs : Integer = 5000;
+        attribute firstRetrySeconds : Integer = 1;
+        attribute maxRetrySeconds : Integer = 8;
+    }
+
+    attribute def KeyingLimits {
+        doc /* The bounds of a key or a release, and of the release before the radio link is
+               closed at the shack's end. */
+        attribute switchMaxMs : Integer = 1000;
+        attribute closingReleaseMaxMs : Integer = 250;
+    }
+
+    port def CatPort {
+        doc /* Written from the radio's side: what the radio is and can do, its slices, the slice
+               that has the transmitter, whether it transmits, its VOX, its output power and its
+               meters go out; the values the twins set, the slices the radio controller opens and
+               closes, the key and its release come in. The radio controller uses the conjugate. */
+        out attribute model : String {
+            doc /* The radio's model, as the radio announces or answers it. */
+        }
+        out attribute abilities : RadioAbility[0..*];
+        out attribute dialRange : FrequencyRange;
+        out attribute txRanges : FrequencyRange[0..*];
+        port slices : CatSlicePort[1..*];
+        in attribute transmitterSliceSet : String[0..1] {
+            doc /* The letter of the slice the transmitter twin moves the transmitter to. */
+        }
+        out attribute transmitterSliceReported : String[0..1] {
+            doc /* The letter of the slice that has the transmitter; absent while none has it. */
+        }
+        out attribute transmitting : Boolean;
+        in attribute voxSet : Boolean;
+        out attribute voxReported : Boolean;
+        in attribute powerPctSet : Integer[0..1];
+        out attribute powerPctReported : Integer;
+        out attribute meters : MeterReadings;
+        in item openSlice : OpenSlice;
+        in item closeSlice : CloseSlice;
+        in item key : KeyRadio;
+        in item release : ReleaseRadio;
+    }
+
+    port def CatSlicePort {
+        doc /* One slice of the radio at its CatPort, written from the radio's side: its letter and
+               what it has go out; what the twins set comes in. */
+        out attribute letter : String;
+        in attribute dialFrequencySet : FrequencyValue[0..1];
+        out attribute dialFrequencyReported : FrequencyValue;
+        in attribute radioModeSet : RadioMode;
+        out attribute radioModeReported : RadioMode;
+        in attribute splitSet : Boolean;
+        out attribute splitReported : Boolean;
+        in attribute secondVFOSet : FrequencyValue[0..1] {
+            doc /* The frequency of the slice's second VFO in a split operation. */
+        }
+        out attribute secondVFOReported : FrequencyValue[0..1];
+    }
+
+    item def OpenSlice {
+        doc /* The radio controller opens a slice; the radio gives it its letter. */
+    }
+
+    item def CloseSlice {
+        doc /* The radio controller closes a slice of the shack. */
+        attribute letter : String;
+    }
+
+    item def KeyRadio {
+        doc /* The transmitter twin keys the radio. */
+    }
+
+    item def ReleaseRadio {
+        doc /* The transmitter twin releases the radio. */
+    }
+
+    connection def CatLink :> RadioControlCarrier {
+        doc /* The one control link between the radio controller and the radio, carried by CAT for
+               a radio through CAT and by the FlexRadioAPI for a FlexRadio. On a FlexRadio it is
+               one session, which also sets up the DAX receive streams of the shack's slices. */
+        end controller : ~CatPort :>> shackSide;
+        end radio : CatPort :>> farSide;
+        attribute sessionLife : SessionLife;
+        attribute sliceMode : SliceMode;
+        attribute lastSessionEnd : SessionEnd[0..1] {
+            doc /* How the last attempt or session over the FlexRadioAPI ended; absent before the
+                   first end and while a session is ready. */
+        }
+        attribute serialPorts : SerialPortEntry[0..*] ordered {
+            doc /* The serial ports of the shack's PC as the last reading for a search gave them
+                   ('CL-044-22'); empty while they could not be read. */
+        }
+        attribute portsUnreadable : Boolean {
+            doc /* The last reading of the serial ports failed ('CL-044-22'). */
+        }
+    }
+
+    attribute def SerialPortEntry {
+        doc /* One serial port of the shack's PC as the PC gives it ('CL-044-22'): its name COMn
+               and its number n, its device instance id and friendly name, its USB vendor and
+               product, the container of its device and its USB parent, each where the PC gives
+               it. */
+        attribute name : String;
+        attribute number : Integer;
+        attribute instanceId : String;
+        attribute friendlyName : String[0..1];
+        attribute usbVendor : String[0..1];
+        attribute usbProduct : String[0..1];
+        attribute container : String[0..1];
+        attribute usbParent : String[0..1];
+    }
+
+    enum def SessionEnd {
+        doc /* How an attempt or a session over the FlexRadioAPI ends ('CL-013-01',
+               'CL-013-02'). */
+        enum discoveryUnavailable;
+        enum radioNotFound;
+        enum severalRadios;
+        enum capacityClients;
+        enum transportLost;
+        enum incompatibleAPI;
+        enum radioRefused;
+        enum timeout;
+        enum protocolError;
+        enum resourceLost;
+    }
+
+    port def AudioPacketPort {
+        doc /* Written from the slice's side: the AudioPackets of its audio go out. The slice twin
+               uses the conjugate. */
+        out item audioPacket : AudioPacket;
+    }
+
+    connection def SliceAudioLink :> AudioCarrier {
+        doc /* The audio of one slice to its slice twin, as AudioPackets: carried by the input
+               AudioEndpoint of a SoundDevice for a radio through CAT, and by the slice's DAX
+               receive stream for a FlexRadio. */
+        end slice : AudioPacketPort :>> farSide;
+        end sliceTwin : ~AudioPacketPort :>> shackSide;
+        attribute reopenWait : ReopenWait;
+        attribute inputLimits : InputLimits;
+        attribute streamIntake : StreamIntake;
+    }
+
+    port def AudioFramePort {
+        doc /* Written from the transmitter twin's side: the frames it plays go out. The radio's
+               transmitter uses the conjugate. */
+        out item audioFrames : AudioFrames;
+    }
+
+    item def AudioFrames {
+        doc /* Frames of the audio the transmitter twin plays; each sample goes to every channel of
+               the output AudioEndpoint. */
+        attribute samples : Real[1..*];
+    }
+
+    connection def TransmitterAudioLink :> AudioCarrier {
+        doc /* The audio of the transmitter twin to the radio's transmitter, as frames: carried by
+               the output AudioEndpoint of a SoundDevice for a radio through CAT; on a FlexRadio
+               as 'CL-013-09' says. */
+        end transmitterTwin : AudioFramePort :>> shackSide;
+        end transmitter : ~AudioFramePort :>> farSide;
+        attribute reopenWait : ReopenWait;
+        attribute outputLimits : OutputLimits;
+    }
+
+    attribute def ReopenWait {
+        doc /* The wait before a missing AudioEndpoint is opened again: firstRetryMs after the
+               first failure in a row, twice as long after each further one, at most maxRetryMs.
+               The row starts anew when the AudioEndpoint opens and when another or none is
+               named. */
+        attribute firstRetryMs : Integer = 1000;
+        attribute maxRetryMs : Integer = 8000;
+    }
+
+    attribute def OutputLimits {
+        doc /* The rate of the output AudioEndpoint, its time limits and the silence written ahead
+               of it. */
+        attribute sampleRateHz : Integer = 48000;
+        attribute openMaxMs : Integer = 1000;
+        attribute stallMs : Integer = 500;
+        attribute silencePrefillMs : Integer = 20;
+    }
+
+    attribute def StreamIntake {
+        doc /* The values of a DAX receive stream given to the slice twin. */
+        attribute rateHz : Integer = 48000;
+        attribute channels : Integer = 2;
+        attribute reorderPackets : Integer = 5;
+        attribute unknownGapMs : Integer = 200;
+    }
+
+    attribute def SessionLife {
+        doc /* The times and the version of a session over the FlexRadioAPI. */
+        attribute stepSeconds : Integer = 5;
+        attribute listenSeconds : Integer = 3;
+        attribute keepAliveSeconds : Integer = 5;
+        attribute admittedVersion : String = "1.4.0.0";
+    }
+
+    attribute def SliceMode {
+        doc /* The mode of a FlexRadio's slice that FT8 and FT4 need, by the FlexRadioAPI's
+               name. */
+        attribute sliceMode : String = "DIGU";
+    }
+
+    attribute def CaptureStream {
+        doc /* The rate and the limits of the slice audio the slice twin makes. */
+        attribute rateHz : Integer = 12000;
+        attribute passbandHighHz : Integer = 3500;
+        attribute passbandRippleDb : Real = 0.1;
+        attribute stopbandLowHz : Integer = 5500;
+        attribute stopbandDb : Integer = 60;
+        attribute queueMs : Integer = 500;
+        attribute glitchToleranceMs : Integer = 2;
+        attribute blockSamplesMax : Integer = 240;
+    }
+
+    attribute def InputLimits {
+        doc /* The largest buffer of an input AudioEndpoint that gives a packet. */
+        attribute maxNativePacketFrames : Integer = 8192;
+    }
+
+    attribute def CaptureClock {
+        doc /* The limits of the tie of the slice audio to the PC clock. */
+        attribute clockJumpMs : Integer = 20;
+        attribute reanchorMs : Integer = 50;
+        attribute rateKnownSeconds : Integer = 60;
+        attribute driftWarnPpm : Integer = 1000;
+    }
+}

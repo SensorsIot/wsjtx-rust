@@ -28,29 +28,14 @@ HELPER_ARG = "harness/project/tools/filter_run.py"
 PLACEHOLDER = "PLACEHOLDERWORD"
 MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
-WITH_FORM = {
-    "wstx-rust", "wstx-rust-decoder", "decoder-correctness", "live-station-browser", "live-station-latency",
-    "protocol", "protocol-thin", "profiles", "recording-storage", "recording-display", "recording-thin",
-    "recording-fixtures", "model-values", "test-tools", "native-flex", "operating-layout", "mcp",
-    "radio-selection",
-    "sysml-documentation", "sysml-tools", "sysml-architecture",
-    "sysml-equivalence-tests", "deploy-tooling", "test-bench", "fortran-reference-tools", "simulator-fixtures",
-    "harness-tests", "contact-browser",
-}
-WITHOUT_FORM = {
-    "live-receive-integration", "radio-selection-thin",
-    "sysml-equivalence", "source-model-traces", "decoder-quality", "radio-bounds",
-    "rust-clippy-release", "product-knows-no-test",
-    "installed-station",
-}
+WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "harness-tests"}
+WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "model-drawing"}
 REASON = "# No filter form:"
 
 
 def left_out(step):
     """True for a step of a run that selects no tests and that a form leaves out."""
-    return (step == ["python", "tools/sysml.py", "check"]
-            or "--verify-manifest" in step
-            or step == ["python", "tools/test/python/independent-vector-tool/test_cache.py"])
+    return step == ["python", "tools/sysml.py", "check"] or "--verify-manifest" in step
 
 
 def entry_blocks(text):
@@ -153,12 +138,12 @@ class Registry(unittest.TestCase):
 
     def test_a_suite_without_a_form_that_gains_one_fails_the_check(self):
         rows = copy.deepcopy(self.rows)
-        self.row(rows, "live-receive-integration")["filter"] = "python x.py {filter}"
+        self.row(rows, "product-knows-no-test")["filter"] = "python x.py {filter}"
         self.assertNotEqual(set_findings(rows, self.texts), [])
 
     def test_a_suite_with_a_form_that_loses_it_fails_the_check(self):
         rows = copy.deepcopy(self.rows)
-        del self.row(rows, "protocol")["filter"]
+        del self.row(rows, "sysml-tools")["filter"]
         self.assertNotEqual(set_findings(rows, self.texts), [])
 
     def test_a_suite_without_a_form_and_without_its_reason_fails_the_check(self):
@@ -170,7 +155,7 @@ class Registry(unittest.TestCase):
         texts = dict(self.texts)
         texts["sysml-equivalence"] = texts["sysml-equivalence"].replace(
             "  # No filter form: the run is a model check with no tests to select.\n", "")
-        texts["protocol"] = texts["protocol"] + texts["source-model-traces"]
+        texts["sysml-tools"] = texts["sysml-tools"] + texts["source-model-traces"]
         self.assertNotEqual(set_findings(self.rows, texts), [])
 
     def test_each_form_runs_exactly_the_steps_of_its_run(self):
@@ -179,34 +164,27 @@ class Registry(unittest.TestCase):
                 with self.subTest(suite=row["suite"]):
                     self.assertEqual(step_findings(row), [])
 
-    def test_a_form_that_drops_a_skip_of_its_run_fails(self):
-        for name, skip in (("wstx-rust", "-- --skip decoder::"),
-                           ("protocol", ' --test-skip-pattern="^TC-021-007|^a deferred client download'
-                                        ' that holds station messages"')):
-            row = copy.deepcopy(self.row(self.rows, name))
-            self.assertIn(skip, row["filter"])
-            row["filter"] = row["filter"].replace(skip, "")
-            self.assertNotEqual(step_findings(row), [], name)
+    def test_a_form_that_drops_an_argument_of_its_run_fails(self):
+        row = copy.deepcopy(self.row(self.rows, "sysml-tools"))
+        self.assertIn(' -p "test_[!adre]*.py"', row["filter"])
+        row["filter"] = row["filter"].replace(' -p "test_[!adre]*.py"', "")
+        self.assertNotEqual(step_findings(row), [])
 
-    def test_a_form_that_names_another_test_file_or_binary_fails(self):
-        for name, old, new in (("profiles", "tests/profiles.test.cjs", "tests/communication.test.cjs"),
-                               ("decoder-correctness", "--test decoder_signal", "--test audio_receive")):
-            row = copy.deepcopy(self.row(self.rows, name))
-            row["filter"] = row["filter"].replace(old, new)
-            self.assertNotEqual(step_findings(row), [], name)
+    def test_a_form_that_names_another_test_file_fails(self):
+        row = copy.deepcopy(self.row(self.rows, "sysml-architecture"))
+        row["filter"] = row["filter"].replace('-p "test_a*.py"', '-p "test_e*.py"')
+        self.assertNotEqual(step_findings(row), [])
 
-    def test_a_form_that_adds_a_second_name_pattern_fails(self):
-        for name in ("protocol-thin", "recording-storage", "recording-thin"):
+    def test_a_form_that_adds_a_name_pattern_fails(self):
+        for name in ("sysml-tools", "harness-tests"):
             row = copy.deepcopy(self.row(self.rows, name))
-            row["filter"] = row["filter"].replace("--test-concurrency=1",
-                                                  "--test-concurrency=1 --test-name-pattern=x", 1)
+            row["filter"] = row["filter"].replace(" -v", " -v -k x", 1).replace(" -q", " -q -k x", 1)
             self.assertNotEqual(step_findings(row), [], name)
 
     def test_a_step_of_the_run_that_selects_no_tests_is_left_out_only_where_listed(self):
-        row = copy.deepcopy(self.row(self.rows, "profiles"))
-        row["filter"] = row["filter"].replace("@run cargo build --workspace --locked ", "")
+        row = copy.deepcopy(self.row(self.rows, "sysml-tools"))
+        row["run"] = "python tools/sysml.py traces && " + row["run"]
         self.assertNotEqual(step_findings(row), [])
-
 
 LIB_RS = """
 #[cfg(test)]

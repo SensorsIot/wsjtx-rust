@@ -402,16 +402,18 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   language. A name built at run time (a call passing no literal, a placeholder inside a name,
   a helper nobody calls) is a note on stderr, `model name built at run time: <text>`.
 
-- **TR-28 Carriers (marks form).** The root is TR-09's: the one concrete part definition
-  that no part usage types. Each connection it owns is typed by a connection definition
-  (`connection of the root typed by no connection definition: <name>`) that declares
-  exactly one `attribute carrier` typed by an attribute definition (`connection of the root
-  without one carrier typed by an attribute definition: <name> : <definition>`). A
-  connection below the root is typed by no connection definition with a carrier and holds
-  none itself (`carrier below the root: <name>`). A carrier type is the type of a carrier
-  or an attribute definition that specializes one; no part, item or port is typed by one
-  (`<part|item|port> typed by a carrier type: <name> : <type>`). Without one root the rule
-  finds nothing; TR-09 refuses it.
+- **TR-28 ConnectionCarriers (marks form).** The root is TR-09's: the one concrete part
+  definition that no part usage types. A ConnectionCarrier is a connection definition with
+  port ends: it declares an `end port`, or it specializes a connection definition that is a
+  ConnectionCarrier. Each connection the root owns is typed by a connection definition
+  (`connection of the root typed by no connection definition: <name>`) that is a
+  specialization of one ConnectionCarrier: of the definitions its head names after `:>` or
+  `specializes`, exactly one is a ConnectionCarrier (`connection of the root typed by a
+  connection definition that specializes no ConnectionCarrier: <name> : <definition>`,
+  `connection of the root typed by a connection definition that specializes <n>
+  ConnectionCarriers: <name> : <definition> (<carriers>)`). A ConnectionCarrier is
+  specialized by as many definitions as use it. Without one root the rule finds nothing;
+  TR-09 refuses it.
 
 - **TR-29 Ontology (marks form).** `docs/sysml/ontology.yaml`, written by hand, exists
   (`ontology missing`), is YAML (`ontology not readable: <reason>`) and a mapping of terms
@@ -471,7 +473,6 @@ run them are those of `harness/project/suites/`.
 | TV-041 | TR-13 | `test_code_links.py` CodeLinkTests.test_clause_inherits_its_part_link | a clause without its own code link inherits its part definition's; an FR whose subject has no part link needs none. |
 | TV-042 | TR-13 | `test_code_links.py` CodeLinkTests.test_own_link_wins | a requirement's own code link wins over its part's. |
 | TV-043 | TR-13 | `test_code_links.py` CodeLinkTests.test_each_fault_of_a_code_link_is_refused | a link on an action definition, two inherited candidates and a delivered clause without link are refused with their lines. |
-| TV-049 | TR-14 | `test_decoder_mode_traces.py` DecoderModeTraceTests.test_each_mode_of_the_case_has_tests_of_that_mode | for FT4 and for FT8, a test proving TC-004-001 selects that mode and loads a fixture of it. |
 | TV-050 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_e2_doc_character | E2: doc character. |
 | TV-051 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_e3_dropped_element | E3: dropped element. |
 | TV-052 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_e4_changed_target | E4: changed target. |
@@ -495,7 +496,7 @@ run them are those of `harness/project/suites/`.
 | TV-070 | TR-21 | `test_equivalence.py` IdentityTests.test_e15_guard_link_retargeted_to_another_file | E15: guard link retargeted to another file. |
 | TV-071 | TR-21 | `test_equivalence.py` IdentityTests.test_e10b_real_revisions_list_the_union | E10 b: real revisions list the union. |
 | TV-072 | TR-21 | `test_equivalence.py` RealHistoryTests.test_e1_divided_requirements_are_equivalent | E1: divided requirements are equivalent. |
-| TV-073 | TR-21 | `test_equivalence.py` ReaderRecognitionTests.test_r_real_readers_of_this_repository | R-real: the architecture tests' fixture trees are fixture readers of the packages they declare; server/src/main.rs reads no model of its own. |
+| TV-073 | TR-21 | `test_equivalence.py` ReaderRecognitionTests.test_r_real_readers_of_this_repository | R-real: the architecture tests' fixture trees are fixture readers of the packages they declare. |
 | TV-074 | TR-21 | `test_equivalence.py` MarkedCommitTests.test_e11_marked_commits_against_their_first_parent | E11: marked commits against their first parent. |
 | TV-078 | TR-12 | `test_fr_status.py` StatusTests.test_each_fr_and_each_state_is_counted | two FRs of two states, one requiring a target and an implemented requirement, are each listed and counted. |
 | TV-079 | TR-12 | `test_fr_status.py` StatusTests.test_requiring_an_undeclared_requirement_still_prints | an FR that requires an undeclared requirement (a TR-25 fault) is listed with that requirement in no state. |
@@ -523,8 +524,8 @@ run them are those of `harness/project/suites/`.
 | TV-108 | TR-20 | `test_paths.py` PathRewriteTests.test_unchecked_strings_are_rewritten_but_not_checked | a binding the catalog does not check is rewritten but refuses nothing. |
 | TV-109 | TR-20 | `test_paths.py` PathRewriteTests.test_refusals_write_nothing | a malformed list, a missing moved file or a path that stays missing is refused with its faults and nothing is written. |
 | TV-110 | TR-20 | `test_paths.py` PathRewriteTests.test_real_model_rewrites_a_moved_client_file_and_traces_keep_their_verdict | on the model of HEAD, every path of a moved client file is rewritten, nothing outside the model is written, and `traces` gives the verdict it gave before the move; the repository is not written. |
-| TV-111 | TR-12 | `test_real_model_catalog.py` RealModelStatusTests.test_status_on_this_tree_prints_each_fr_of_the_catalog_with_its_status | `status` on this tree prints each FR of the catalog with its declared BuildStatus and the states of the requirements it requires, then the counts. |
-| TV-112 | TR-10 | `test_real_model_catalog.py` RealModelPackageTests.test_this_tree_is_accepted | the catalog accepts this tree; the FRs' file holds the package WstxRequirements and every FR. |
+| TV-111 | TR-12 | `test_real_model_catalog.py` RealModelStatusTests.test_status_on_this_tree_prints_each_fr_of_the_catalog_with_its_status | `status` on this tree prints each FR of the catalog with its declared BuildStatus and the states of the requirements it requires, then the counts, in the words of the model's form. |
+| TV-112 | TR-10 | `test_real_model_catalog.py` RealModelPackageTests.test_this_tree_is_accepted | the catalog accepts this tree and finds an FR; in the notes form the FRs' file holds the package WstxRequirements and every FR. |
 | TV-113 | TR-09 | `test_real_model_structure.py` RealModelStructureTests.test_check_on_this_tree_passes_every_model_rule | `check` on this tree prints the architecture line and then the model rules' line for every model file. |
 | TV-114 | TR-09 | `test_reference_target.py` ReferenceTargetTests.test_nested_and_absolute_forms_give_equal_reference_rows | a reference written from the root and one written from its enclosing usage give equal REF rows, rooted at the deployment. |
 | TV-115 | TR-02 | `test_sysml.py` ValidatorTests.test_actual_pilot_rejects_files_that_stitch_invalid_syntax | files that only stitch into valid syntax are refused, each named. |
@@ -571,7 +572,7 @@ run them are those of `harness/project/suites/`.
 | TV-186 | TR-23 | `test_code_proof.py` TraceListingTests.test_tv186_trace_faults_at_a_revision | a TR-13 or TR-14 fault at the revision prints its fault line and no listing, while the working tree passes; a clean revision passes while the working tree holds the fault. |
 | TV-187 | TR-23 | `test_revision_check.py` RevisionCheckTests.test_tv187_model_check_at_a_revision | a clean revision passes while the working tree has a writing-rule fault; the revision with that fault fails while the working tree is clean; an identity `main` dropped and the revision declares again is refused, accepted at a revision before the drop. |
 | TV-188 | TR-23 | `test_code_proof.py` TraceListingTests.test_tv188_refusals | an unknown revision is refused by each form and `tests` without one; a raw string without its end is a source `tests` cannot read. |
-| TV-189 | TR-23 | `test_code_proof.py` ThisRepositoryTests.test_tv189_this_repository; `test_revision_check.py` RevisionCheckTests.test_tv189_check_head | `tests HEAD` lists one `rust` line per test attribute of the source roots and `node` lines of every `tests/*.test.cjs`; `traces HEAD` lists every FR, CL and TC of the catalog; `tests` passes at HEAD^. |
+| TV-189 | TR-23 | `test_code_proof.py` ThisRepositoryTests.test_tv189_this_repository; `test_revision_check.py` RevisionCheckTests.test_tv189_check_head | `tests HEAD` lists one `rust` line per test attribute of the source roots and `node` lines of every `tests/*.test.cjs`, none for a product without tests; `traces HEAD` lists every FR, CL and TC of the catalog; `tests` passes at HEAD^. |
 | TV-190 | TR-23 | `test_code_proof.py` ThisRepositoryTests.test_tv190_traces_without_a_revision | `traces` without a revision prints its summary line on this repository. |
 | TV-191 | TR-02 | `test_sysml.py` ValidatorRunTests.test_limit_is_600_seconds | the Pilot run is started with a time limit of 600 s. |
 | TV-192 | TR-02 | `test_sysml.py` ValidatorRunTests.test_command_line_and_pass_unchanged | the Pilot's command line is unchanged, and stdout and the exit code are the process's pass. |
@@ -596,7 +597,7 @@ run them are those of `harness/project/suites/`.
 | TV-211 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_n4_not_test_or_tool_code | N4: the strings of product code hold no lookup prefix. |
 | TV-212 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_n5_fixture_reader | N5: a lookup of a fixture reader's own package is exempt, of another package not. |
 | TV-213 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_n6_whole_name_not_joined | N6: a literal that is a whole qualified name is not joined to a prefix. |
-| TV-214 | TR-21 | `test_equivalence.py` ReaderRecognitionTests.test_r_lookup_readers_of_this_repository | R-lookup: the composed names of the profile tests are lookup citations that resolve on HEAD by declaration, and HEAD against itself has no stale citation. |
+| TV-214 | TR-21 | `test_equivalence.py` ReaderRecognitionTests.test_head_against_itself_has_no_stale_citation | HEAD against itself reads its citations once and has no stale citation. |
 | TV-245 | TR-24 | `test_product_knows_no_test.py` AcceptedTests.test_tv245_accepted_forms | test-file declarations, forms in comments and strings, product variables, debug_assert!, forms in test, tool and fixture files and read client globals print nothing, with and without --lines, exit 0. |
 | TV-246 | TR-24 | `test_product_knows_no_test.py` TestPredicateTests.test_tv246_test_predicates | each test predicate added to a passing product file lists exactly that file; a test file declared without a test predicate is `test file declared`. |
 | TV-247 | TR-24 | `test_product_knows_no_test.py` BuildProfileTests.test_tv247_build_profile_branches | each predicate naming debug_assertions is listed alone. |
@@ -612,7 +613,7 @@ run them are those of `harness/project/suites/`.
 | TV-257 | TR-16 | `test_values.py` ValuesTest.test_wire_name_in_the_snake_form | a wire name is found in the form `WstxStationLink::WireNames` writes: a run of capitals is one word, its last capital begins the next word where a small letter follows, digits stay with the word before them, and the special names keep their own form; the general rule's other forms are not taken. |
 | TV-258 | TR-25 | `test_links.py` LinkTests.test_links_of_the_form_are_accepted | a require and an assume that bind the subject of a declared requirement are accepted; an assume may close a circle. |
 | TV-259 | TR-25 | `test_links.py` LinkTests.test_each_fault_of_a_link_is_refused | a link to an undeclared requirement, a link that leaves the subject or an `in ref` unbound, a link to or from a DesignGoal and a circle of `require` are each refused with their line. |
-| TV-260 | TR-25 | `test_links.py` LinkTests.test_real_model_links | the links of the real model `docs/sysml` meet the rule. |
+| TV-260 | TR-25 | `test_links.py` LinkTests.test_real_model_links | the links of the real model `docs/sysml` meet the rule in the model's form. |
 | TV-261 | TR-26 | `test_named_definitions.py` DeadDefinitionTests.test_named_definitions_are_accepted | a definition named as a type or in a doc, the variants that specialize a supertype (`:>`, `specializes`) and an unused metadata definition are accepted. |
 | TV-262 | TR-26 | `test_named_definitions.py` DeadDefinitionTests.test_each_dead_definition_is_refused | a definition named nowhere but in its own declaration, of each kind, and one whose only use is removed, are each refused with their line. |
 | TV-263 | TR-26 | `test_named_definitions.py` DeadDefinitionTests.test_real_model_has_no_dead_definition | the real model `docs/sysml` holds no dead definition. |
@@ -635,8 +636,8 @@ run them are those of `harness/project/suites/`.
 | TV-280 | TR-20 | `test_marks_form.py` MarkerTests.test_tv280_markers_of_the_marks_package | `markers` lists the `WstxMarks` kinds but BuildStatus, ImplementedIn and CaseLevel; those three are refused as kinds. |
 | TV-281 | TR-25 | `test_marks_form.py` LinkTests.test_tv281_unbound_link_of_one_subject_type_is_accepted | a `require` or `assume` without `in :>>` to a requirement of the requirer's subject type is accepted. |
 | TV-282 | TR-25 | `test_marks_form.py` LinkTests.test_tv282_each_fault_of_a_marks_link_is_refused | an unbound link to another subject type or to a requirement with an `in ref`, a link naming no requirement, a link to a DesignGoal and a circle of `require` are refused. |
-| TV-283 | TR-28 | `test_marks_form.py` CarrierTests.test_tv283_carriers_of_the_form_are_accepted | the root's connections with one carrier of an attribute definition each, an abstract one included, and an inner connection without carrier are accepted. |
-| TV-284 | TR-28 | `test_marks_form.py` CarrierTests.test_tv284_each_fault_of_a_carrier_is_refused | an untyped root connection, one without one carrier of an attribute definition, a carrier below the root, and a part, item or port typed by a carrier type are each refused with their line. |
+| TV-283 | TR-28 | `test_marks_form.py` CarrierTests.test_tv283_carriers_of_the_form_are_accepted | the root's connections typed by a direct specialization of a ConnectionCarrier and by one of an abstract ConnectionCarrier that two other definitions specialize too are accepted, and so are a specialization of a ConnectionCarrier whose port ends are inherited, one written with `specializes` and a qualified name, one that also specializes a connection definition without port ends, and an inner connection without type. |
+| TV-284 | TR-28 | `test_marks_form.py` CarrierTests.test_tv284_each_fault_of_a_carrier_is_refused | a root connection without type or typed by a part definition, one typed by a ConnectionCarrier that specializes none, by a connection definition that specializes no connection definition or only one without port ends, and one that specializes two ConnectionCarriers are each refused with their line. |
 | TV-285 | TR-29 | `test_marks_form.py` OntologyTests.test_tv285_ontology_of_the_form_is_accepted | an ontology with every field, members naming other terms and a `replaces` naming a word is accepted. |
 | TV-286 | TR-29 | `test_marks_form.py` OntologyTests.test_tv286_each_fault_of_the_ontology_is_refused | each fault of TR-29 is refused with its line. |
 | TV-287 | TR-28, TR-29 | `test_marks_form.py` OntologyTests.test_tv287_check_adds_carriers_and_ontology_in_the_marks_form_only | `check`'s rules of the model text hold the carrier and ontology faults in the marks form and none in the notes form. |

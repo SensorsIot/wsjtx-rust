@@ -1,0 +1,56 @@
+package WstxManualSelector {
+    doc /* The manual selector. */
+    private import ScalarValues::*;
+    private import WstxQSO::StartPort;
+    private import WstxQSO::StartCQ;
+    private import WstxRanking::RankedMessage;
+    private import WstxShack::HaltCause;
+
+    part def ManualSelector {
+        port startPort : StartPort;
+        port manualChoicePort : ~ManualChoicePort;
+        port rxFrequencyChoicePort : ~ManualChoicePort;
+        port manualCQPort : ~ManualCQPort;
+        attribute emergencyHaltCause : HaltCause[0..1];
+        attribute waitingStart : WaitingStart[0..1] {
+            doc /* The start the manual selector holds for the end of the QSO in progress; absent
+                   while it holds none. The manual selector owns it. */
+        }
+        bind manualCQPort.waitingStart = waitingStart;
+    }
+
+    port def ManualChoicePort {
+        doc /* Written from the side of Band Activity or of Rx Frequency: the station the
+               operator double-clicks goes out, and NotForStation comes back. The manual selector
+               uses the conjugate, one port for each of the two. */
+        out item stationChosen : StationChosen;
+        in item notForStation : NotForStation;
+    }
+
+    port def ManualCQPort {
+        doc /* Written from the controls' side: the operator's CQ goes out, the start the manual
+               selector holds comes in. The manual selector uses the conjugate. */
+        out item startCQ : StartCQ;
+        in attribute waitingStart : WaitingStart[0..1];
+    }
+
+    attribute def WaitingStart {
+        doc /* A start held: a CQ, or a call of the station of otherCallsign. */
+        attribute cq : Boolean;
+        attribute otherCallsign : String[0..1];
+    }
+
+    item def StationChosen {
+        doc /* The RankedMessage the operator double-clicks: call its station. */
+        ref item rankedMessage : RankedMessage;
+        attribute cqDirectiveConfirmed : Boolean default false {
+            doc /* The operator has confirmed that he calls a CQ that is not for the station. */
+        }
+    }
+
+    item def NotForStation {
+        doc /* A StationChosen not given on because its CQ is not for the station, with the why. */
+        ref item stationChosen : StationChosen;
+        attribute why : String;
+    }
+}

@@ -1,0 +1,65 @@
+package WstxManualSelectorRequirements {
+    doc /* The rules of the manual selector and their test cases. */
+    private import WstxMarks::*;
+
+    requirement <'CL-010-29'> 'The manual selector starts what the operator chooses' {
+        subject manualSelector : WstxManualSelector::ManualSelector;
+        doc /* While Auto is off, the manual selector MUST give the QSO the start the operator
+             chooses, a CallStation for the RankedMessage he double-clicks in Band Activity or in
+             Rx Frequency (StationChosen via manualChoicePort or rxFrequencyChoicePort) and a
+             StartCQ for the CQ of the controls (manualCQPort), as soon as the QSO can take it,
+             and end no QSO for it.
+             The manual selector exists while autoOn is false ('CL-081-01'); it gives its starts
+             over startPort. The CallStation carries the RankedMessage's decodedMessage as its
+             receivedMessage.
+             While no QSO is active it gives each start on at once. While the QSO calls CQ
+             (startPort.qsoActive true without an otherCallsign) it gives a CallStation on at
+             once, and the QSO takes that station in place of its CQ ('CL-111-02'); a StartCQ
+             then changes nothing. While a QSO with an other station is in progress it holds the
+             start and gives it on at that QSO's QSOEnded, logged or halted by HaltQSO; of
+             several that come meanwhile it holds the last. An emergency halt of the station
+             (emergencyHaltCause becomes present, 'CL-008-20') drops the start held. The manual
+             selector gives no HaltQSO.
+             waitingStart names the start held, a CQ or the callsign of the station to call, and
+             is absent while none is held; the controls show it (manualCQPort).
+             A CQ that is not for the station: a StationChosen whose RankedMessage is grey
+             ('CL-039-03') is given on only with cqDirectiveConfirmed true. Without it the manual
+             selector starts nothing and answers NotForStation with that RankedMessage's why over
+             the port it came by, so that the list it came from asks the operator, whose yes
+             gives the StationChosen again with cqDirectiveConfirmed true.
+             What a start does at the QSO is the QSO's ('CL-010-01', 'CL-111-02'). */
+        @DiffersFromSource {
+            what = "WSJT-X's double-click on a message during a QSO leaves that QSO for the "
+                + "clicked station at once, and its CQ button calls CQ at once; the start "
+                + "waits for the end of the QSO in progress, the rule of 'CL-010-29'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-020'> 'The operator\'s start given on, held or asked back' {
+        subject manualSelector : WstxManualSelector::ManualSelector;
+        @CaseLevel { level = 1; }
+        enum def OperatorChoice { enum doubleClick; enum doubleClickRxFrequency; enum cqButton; }
+        enum def QSOAtChoice { enum notActive; enum callingCQ; enum withStation; }
+        enum def HeldEnd {
+            enum endLogged; enum endHalted; enum emergencyHalt; enum laterChoiceFirst;
+        }
+        enum def DirectedCQ { enum forStation; enum notForStation; enum notForStationConfirmed; }
+        in operatorChoice : OperatorChoice default OperatorChoice::doubleClick {
+            ref :> manualSelector.manualChoicePort.stationChosen;
+            ref :> manualSelector.rxFrequencyChoicePort.stationChosen;
+            ref :> manualSelector.manualCQPort.startCQ; }
+        in qsoAtChoice : QSOAtChoice default QSOAtChoice::notActive {
+            ref :> manualSelector.startPort.qsoActive;
+            ref :> manualSelector.startPort.otherCallsign; }
+        in heldEnd : HeldEnd default HeldEnd::endLogged {
+            ref :> manualSelector.startPort.qsoEnded;
+            ref :> manualSelector.emergencyHaltCause;
+            ref :> manualSelector.manualChoicePort.stationChosen;
+            ref :> manualSelector.waitingStart; }
+        in directedCQ : DirectedCQ default DirectedCQ::forStation {
+            ref :> manualSelector.manualChoicePort.stationChosen;
+            ref :> manualSelector.manualChoicePort.notForStation; }
+        objective { verify 'CL-010-29'; }
+    }
+}

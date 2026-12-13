@@ -519,8 +519,8 @@ class ThisRepositoryTests(unittest.TestCase):
 
     def test_tv189_this_repository(self):
         """TV-189 (TR-23): `tests HEAD` lists one `rust` line per test attribute of the source roots
-        and `node` lines of every `tests/*.test.cjs`; `traces HEAD` lists every FR, CL and TC of
-        the catalog; `tests` passes at HEAD^."""
+        and `node` lines of every `tests/*.test.cjs`, none for a product without tests;
+        `traces HEAD` lists every FR, CL and TC of the catalog; `tests` passes at HEAD^."""
         lines = self.passed("tests HEAD")
         with tempfile.TemporaryDirectory(prefix="sysml-proof-test-") as folder:
             tree = Path(folder)
@@ -533,9 +533,7 @@ class ThisRepositoryTests(unittest.TestCase):
             attributes = sum(len(tool.RUST_TEST_ATTRIBUTE.findall(path.read_text(encoding="utf-8")))
                              for name in tool.SOURCE_BINDING_ROOTS for path in (tree / name).rglob("*.rs"))
             self.assertEqual(len([line for line in lines if line.startswith("rust ")]), attributes)
-            scripts = sorted((tree / "tests").glob("*.test.cjs"))
-            self.assertTrue(scripts)
-            for path in scripts:
+            for path in sorted((tree / "tests").glob("*.test.cjs")):
                 with self.subTest(path.name):
                     titles = tool.node_tests(path.name, path.read_text(encoding="utf-8"))
                     self.assertTrue(titles)

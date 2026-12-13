@@ -19,28 +19,17 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=f6c707abab4bd2de1ab7450eded834e9ff212bb3a3e189d8ca8a35bd33c51d9a -->
-<!-- source harness/project/docs/Skills.md#test-writing sha256=f1cd7e34aa9a9c9571ba54b918ae30292fcc698a2acdf2248e1d41aaae3b3649 -->
+<!-- source harness/project/docs/Skills.md#test-writing sha256=9b289a707bc9204c95f7ed1326e1003ad0ff439c38a80bc6b170b2adb201c9b5 -->
 
 ## This project
 
-- The test tools stand in `tools/test/rust/` (crate `wstx-test-tools`),
-  `tools/test/node/`, `tools/test/python/` and `tools/test/powershell/`; shared files in
-  `tools/test/`; fixture generators and their data in `fixtures/<area>/`.
-- The test inputs are in `.git/migration-data/`, named by the `WSTX_*` variables of
-  `gate: env`; a push that selects a TestSuite whose inputs are missing is refused. `WSTX_TEST_EXE`
-  selects an exact executable for the tests. Screenshots and link reports go to the ignored
-  `test-results/`. The WSJT-X vector generator `fixtures/transmit/generate.py` uses reference
-  binaries under `C:/WSJT/` only.
-- A TestSuite with a test that reads a value of the SysmlModel names that file of the SysmlModel and `Units.sysml` in `paths`
-  and `select`, a TimingTest also in `timing_inputs`.
-- `WSTX_TEST_EXE` names the build of the same workspace. The FailBeforeChange of a Node test is proven by a
-  command that builds first and sets no `WSTX_TEST_EXE`: `bash -c "cargo build --locked --bin wstx-rust &&
-  node --test ..."`.
+- The recorded test inputs are in `.git/migration-data/` of the main checkout.
+- A TestSuite with a test that reads a value of the SysmlModel names that file of the SysmlModel
+  in `paths` and `select`, a TimingTest also in `timing_inputs`.
 - No test uses a secret.
-- A test of a VerificationCase
-  carries `// Proves: <TC>-P`, `-E` or `-N` on a real `#[test]` (or Node `test(...)`) that
-  exercises the promise, naming VerificationCases only; a DetailTest carries none.
+- A test of a VerificationCase carries `Proves: <TC>-P`, `-E` or `-N` in a comment on a real
+  test that exercises the promise, naming VerificationCases only; a DetailTest carries none.
 - A test uses the code's constant of a value of the SysmlModel and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=acef5c5c61fbee42a2a0c1daf2a06bc7d32d2c5bd18b29f86c3df3ae753ce498 -->
+<!-- harness-forwarder-v1 sha256=a9485a47730cc0a119ca5d7b29070d04db1c30589ef7a741a5b020aad202a642 -->

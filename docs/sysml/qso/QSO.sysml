@@ -1,0 +1,541 @@
+package WstxQSO {
+    doc /* The QSO of a station, how it is told whom to call, and what it gives and takes. */
+    private import ScalarValues::String;
+    private import ScalarValues::Integer;
+    private import ScalarValues::Boolean;
+    private import SequenceFunctions::notEmpty;
+    private import WstxMarks::*;
+    private import WstxSettings::SettingsPort;
+    private import WstxCarriers::HTTP;
+    private import WstxBandPicture::Message;
+    private import WstxBandPicture::OtherStation;
+    private import WstxBandPicture::DecodedMessagePort;
+    private import WstxSettings::OperatingMode;
+    private import WstxSettings::OperatingStrategy;
+    private import WstxSettings::Contest;
+    private import WstxReceive::QSOReceivePort;
+    private import WstxReceive::SetRxOffset;
+    private import WstxReceive::APrioriContext;
+    private import WstxTransmit::SetTxOffset;
+    private import WstxShackTime::ShackTimePort;
+    private import ISQ::FrequencyValue;
+
+    part def QSO {
+        port settingsPort : ~SettingsPort;
+        port startPort : ~StartPort;
+        port decodedMessagePort : ~DecodedMessagePort;
+        port messageToSendPort : MessageToSendPort;
+        port completedQSOPort : CompletedQSOPort;
+        port foxVerificationPort : FoxVerificationPort;
+        port qsoReceivePort : ~QSOReceivePort;
+        port haltQSOPort : ~HaltQSOPort;
+        port shackTimePort : ~ShackTimePort;
+
+        attribute operatingMode : OperatingMode;
+        attribute stationLetter : String;
+        bind completedQSOPort.stationLetter = stationLetter;
+        attribute txPower : String[0..1];
+        attribute propagationMode : String[0..1];
+        attribute selectedStrategy : OperatingStrategy[0..1];
+        attribute selectedContest : Contest[0..1];
+        attribute ownParity : PeriodParity;
+        bind messageToSendPort.ownParity = ownParity;
+        attribute lastTransmissionStartMs : Integer[0..1];
+        attribute previousRr73Ms : Integer[0..1];
+        attribute foxVerifiedMinuteMs : Integer[0..1];
+        attribute aPrioriContext : APrioriContext;
+        bind qsoReceivePort.aPrioriContext = aPrioriContext;
+        attribute autoOn : Boolean;
+        bind startPort.qsoActive = aPrioriContext.qsoActive;
+        bind startPort.otherCallsign = aPrioriContext.otherCallsign;
+        bind startPort.messageToSend = messageToSend;
+        bind startPort.busyWith = busyWith;
+        bind startPort.qsoExchangeRcvd = qsoExchangeRcvd;
+        bind startPort.dialogue = dialogue;
+
+        ref part otherStation : OtherStation[0..1];
+        attribute qsoExchangeSent : QSOExchange[0..1];
+        attribute qsoExchangeRcvd : QSOExchange[0..1];
+        attribute messageToSend : String[0..1];
+        bind messageToSendPort.messageToSend = messageToSend;
+
+        attribute activityInForce : Activity;
+        attribute qsoExchange : String[0..1] {
+            doc /* The QSO exchange the operator writes for fieldDay and rtty, one or two words;
+                   absent until written. The station owns it; its QSO is bound to it; the controls
+                   read it and ask for another with the special activity. In a SetSpecialActivity,
+                   the one asked for. */
+        }
+        attribute tx1Skip : Boolean;
+        attribute tx4Form : Tx4Form;
+        attribute dialogue : DialogueEntry[0..*] ordered;
+        attribute started : Boolean {
+            doc /* The QSO is started ('CL-097-04'). The QSO owns it. */
+        }
+        attribute busyWith : String[0..1];
+        attribute foxVerificationResult : FoxCheckResult[0..1];
+        attribute houndVerified : Boolean;
+        attribute signalReportRange : SignalReportRange;
+        attribute dialogueLimits : DialogueLimits;
+        attribute busyOtherStationLimits : BusyOtherStationLimits;
+        attribute tuWindow : TUWindow;
+        attribute houndLimits : HoundLimits;
+        attribute foxVerificationLimits : FoxVerificationLimits;
+
+        enum def Activity {
+            @DiffersFromSource {
+                what = "WSJT-X also has Fox and Q65 pileup; the station has neither: it never "
+                    + "operates as a Fox, and Q65 is no OperatingMode of it ('CL-024-06').";
+            }
+            enum none {
+                doc /* No special activity. */
+            }
+            enum naVHF {
+                doc /* The NA VHF contest. */
+            }
+            enum euVHF {
+                doc /* The EU VHF contest. */
+            }
+            enum wwDigi {
+                doc /* The WW Digi contest. */
+            }
+            enum arrlDigi {
+                doc /* The ARRL Digi contest. */
+            }
+            enum fieldDay {
+                doc /* ARRL Field Day. */
+            }
+            enum rtty {
+                doc /* The RTTY Roundup. */
+            }
+            enum hound {
+                doc /* The Hound of WSJT-X's Fox/Hound operation. */
+            }
+        }
+
+        enum def Tx4Form {
+            doc /* The text of Tx4. */
+            enum rrr;
+            enum rr73;
+        }
+
+        enum def FoxCheckResult {
+            doc /* What the Fox verifier said of a Fox's code. */
+            enum verified;
+            enum invalid;
+        }
+
+        attribute def DialogueEntry {
+            doc /* One message of the dialogue. */
+            attribute transmitted : Boolean {
+                doc /* Transmitted by the station, else received. */
+            }
+            attribute text : String;
+            attribute snrDb : Integer[0..1];
+            attribute periodStartMs : Integer;
+            attribute count : Integer;
+        }
+
+        attribute def SignalReportRange {
+            doc /* The range of a signal report: from minimumDb to maximumDb, written with its sign
+                   and two digits (-05, +03, +00). */
+            attribute minimumDb : Integer = -50;
+            attribute maximumDb : Integer = 49;
+        }
+
+        attribute def DialogueLimits {
+            doc /* The bound of the entries of the dialogue. */
+            attribute maxEntries : Integer = 16;
+        }
+
+        attribute def BusyOtherStationLimits {
+            doc /* How near to his last decoded message a free text must be to count as the other
+                   station's. */
+            attribute freeTextHz : Integer = 10;
+        }
+
+        attribute def TUWindow {
+            doc /* The times within which a message to the next other station begins with the thanks
+                   to the previous one, "TU; ". */
+            attribute lastTransmissionS : Integer = 15;
+            attribute lastRr73S : Integer = 3;
+        }
+
+        attribute def HoundLimits {
+            doc /* The limits at which a Hound's sending halts. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: the Hound's reply timeout and its "
+                    + "calling limit";
+            }
+            attribute callingMs : Integer = 300000;
+            attribute replyPeriods : Integer = 11;
+        }
+
+        attribute def FoxVerificationLimits {
+            doc /* The bound of a query to the Fox verifier. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: FOXVERIFIER_DEFAULT_TIMEOUT_MSEC of "
+                    + "Network/FoxVerifier.hpp";
+            }
+            attribute answerMaxMs : Integer = 5000;
+        }
+
+        item def SignoffReceived :> Message {
+            doc /* A message of the QSO's other station to the station's callsign that carries 73.
+                   */
+        }
+
+        exhibit state life {
+            entry; then starting;
+            state starting;
+            state active {
+                state calling;
+                state replying;
+                state signalReport;
+                state rogerSignalReport;
+                state rogers;
+                state signoff;
+            }
+            state logged {
+                entry send new QSOEnded(wasLogged = true) via startPort;
+            }
+            state halted {
+                entry send new QSOEnded(wasLogged = false) via startPort;
+            }
+
+            transition cqStarted first starting accept StartCQ via startPort then active.calling;
+            transition stationCalled first starting accept cs : CallStation via startPort
+                if not tx1Skip and not (cs.receivedMessage istype GridReceived
+                    or cs.receivedMessage istype SignalReportReceived
+                    or cs.receivedMessage istype RogerSignalReportReceived
+                    or cs.receivedMessage istype RogersReceived
+                    or cs.receivedMessage istype SignoffReceived)
+                do send new SetRxOffset() via qsoReceivePort then active.replying;
+            transition stationCalledSkippingTx1 first starting accept cs : CallStation via startPort
+                if tx1Skip and not (cs.receivedMessage istype GridReceived
+                    or cs.receivedMessage istype SignalReportReceived
+                    or cs.receivedMessage istype RogerSignalReportReceived
+                    or cs.receivedMessage istype RogersReceived
+                    or cs.receivedMessage istype SignoffReceived)
+                do send new SetRxOffset() via qsoReceivePort then active.signalReport;
+            transition stationCalledWithGrid first starting accept cs : CallStation via startPort
+                if cs.receivedMessage istype GridReceived
+                do send new SetRxOffset() via qsoReceivePort then active.signalReport;
+            transition stationCalledWithReport first starting accept cs : CallStation via startPort
+                if cs.receivedMessage istype SignalReportReceived
+                do send new SetRxOffset() via qsoReceivePort then active.rogerSignalReport;
+            transition stationCalledWithRogerReport first starting accept cs : CallStation
+                via startPort
+                if cs.receivedMessage istype RogerSignalReportReceived
+                do send new SetRxOffset() via qsoReceivePort then active.rogers;
+            transition stationCalledWithRogers first starting accept cs : CallStation via startPort
+                if cs.receivedMessage istype RogersReceived or cs.receivedMessage istype
+                    SignoffReceived
+                do send new SetRxOffset() via qsoReceivePort then active.signoff;
+
+            transition cqCall first active.calling accept cs : CallStation via startPort
+                if not tx1Skip and not (cs.receivedMessage istype GridReceived
+                    or cs.receivedMessage istype SignalReportReceived
+                    or cs.receivedMessage istype RogerSignalReportReceived
+                    or cs.receivedMessage istype RogersReceived
+                    or cs.receivedMessage istype SignoffReceived)
+                do send new SetRxOffset() via qsoReceivePort then active.replying;
+            transition cqCallSkippingTx1 first active.calling accept cs : CallStation via startPort
+                if tx1Skip and not (cs.receivedMessage istype GridReceived
+                    or cs.receivedMessage istype SignalReportReceived
+                    or cs.receivedMessage istype RogerSignalReportReceived
+                    or cs.receivedMessage istype RogersReceived
+                    or cs.receivedMessage istype SignoffReceived)
+                do send new SetRxOffset() via qsoReceivePort then active.signalReport;
+            transition cqCallWithGrid first active.calling accept cs : CallStation via startPort
+                if cs.receivedMessage istype GridReceived
+                do send new SetRxOffset() via qsoReceivePort then active.signalReport;
+            transition cqCallWithReport first active.calling accept cs : CallStation via startPort
+                if cs.receivedMessage istype SignalReportReceived
+                do send new SetRxOffset() via qsoReceivePort then active.rogerSignalReport;
+            transition cqCallWithRogerReport first active.calling accept cs : CallStation
+                via startPort
+                if cs.receivedMessage istype RogerSignalReportReceived
+                do send new SetRxOffset() via qsoReceivePort then active.rogers;
+            transition cqCallWithRogers first active.calling accept cs : CallStation via startPort
+                if cs.receivedMessage istype RogersReceived or cs.receivedMessage istype
+                    SignoffReceived
+                do send new SetRxOffset() via qsoReceivePort then active.signoff;
+
+            transition answered first active.calling accept GridReceived via decodedMessagePort
+                if notEmpty(messageToSend) and settingsPort.callFirst and not autoOn
+                then active.signalReport;
+            transition answeredWithReport first active.calling
+                accept SignalReportReceived via decodedMessagePort
+                if notEmpty(messageToSend) and settingsPort.callFirst and not autoOn
+                then active.rogerSignalReport;
+
+            transition gridInReplying first active.replying accept GridReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) then active.signalReport;
+            transition reportReceived first active.replying accept SignalReportReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) then active.rogerSignalReport;
+            transition rogerReportInReplying first active.replying
+                accept RogerSignalReportReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.rogers;
+            transition rogersInReplying first active.replying accept RogersReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) then active.signoff;
+
+            transition reportInSignalReport first active.signalReport
+                accept SignalReportReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.rogerSignalReport;
+            transition rogerReportReceived first active.signalReport
+                accept RogerSignalReportReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.rogers;
+            transition rogersInSignalReport first active.signalReport accept RogersReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) then active.signoff;
+
+            transition gridInRogerSignalReport first active.rogerSignalReport
+                accept GridReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.signalReport;
+            transition rogerReportInRogerSignalReport first active.rogerSignalReport
+                accept RogerSignalReportReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.rogers;
+            transition rogersReceived first active.rogerSignalReport accept RogersReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) and activityInForce != Activity::hound
+                then active.signoff;
+            transition foxRogersReceived first active.rogerSignalReport accept RogersReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) and activityInForce == Activity::hound
+                do send new CompletedQSO() via completedQSOPort then logged;
+            transition signoffInRogerSignalReport first active.rogerSignalReport
+                accept SignoffReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.signoff;
+
+            transition gridInRogers first active.rogers accept GridReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.signalReport;
+            transition reportInRogers first active.rogers accept SignalReportReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) then active.rogerSignalReport;
+            transition rogersInRogers first active.rogers accept RogersReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) then active.signoff;
+            transition loggedAtSignoffReceived first active.rogers accept SignoffReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend)
+                do send new CompletedQSO() via completedQSOPort then logged;
+
+            transition gridInSignoff first active.signoff accept GridReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.signalReport;
+            transition reportInSignoff first active.signoff accept SignalReportReceived
+                via decodedMessagePort
+                if notEmpty(messageToSend) then active.rogerSignalReport;
+            transition rogerReportInSignoff first active.signoff
+                accept RogerSignalReportReceived via decodedMessagePort
+                if notEmpty(messageToSend) then active.rogers;
+
+            transition loggedAfterRogers first active.rogers accept TransmissionStarted
+                via messageToSendPort
+                if tx4Form == Tx4Form::rr73
+                do send new CompletedQSO() via completedQSOPort then logged;
+            transition loggedAfterSignoff first active.signoff accept TransmissionStarted
+                via messageToSendPort
+                do send new CompletedQSO() via completedQSOPort then logged;
+
+            transition qsoHalted first active accept HaltQSO via haltQSOPort then halted;
+            transition haltedBySelector first active accept HaltQSO via startPort then halted;
+        }
+    }
+
+    port def StartPort {
+        doc /* Written from the selector's side: the start and Auto's HaltQSO go out; whether the
+               QSO is active, its other station, its message to send, whom he is busy with, his
+               QSO exchange, the dialogue and the QSO's end come back. The QSO uses the conjugate.
+               */
+        out item callStation : CallStation {
+            doc /* Call this station. */
+        }
+        out item startCQ : StartCQ;
+        out item haltQSO : HaltQSO;
+        in attribute qsoActive : Boolean;
+        in attribute otherCallsign : String[0..1];
+        in attribute messageToSend : String[0..1];
+        in attribute busyWith : String[0..1];
+        in attribute qsoExchangeRcvd : QSOExchange[0..1];
+        in attribute dialogue : QSO::DialogueEntry[0..*] ordered;
+        in item qsoEnded : QSOEnded {
+            doc /* The QSO ended. */
+        }
+    }
+
+    item def CallStation {
+        doc /* Start: call the station of a received message. */
+        ref item receivedMessage : Message;
+    }
+
+    item def StartCQ {
+        doc /* Start: call CQ. */
+    }
+
+    item def QSOEnded {
+        doc /* The QSO is logged or halted: it ends, and the selector may give the next start. */
+        attribute wasLogged : Boolean {
+            doc /* The QSO ended logged, else halted. */
+        }
+    }
+
+    item def GridReceived :> Message {
+        doc /* A message of the QSO's other station to the station's callsign that carries a grid
+               locator. */
+    }
+
+    item def SignalReportReceived :> Message {
+        doc /* A message of the QSO's other station to the station's callsign that carries a signal
+               report. */
+    }
+
+    item def RogerSignalReportReceived :> Message {
+        doc /* A message of the QSO's other station to the station's callsign that carries R and a
+               signal report. */
+    }
+
+    item def RogersReceived :> Message {
+        doc /* A message of the QSO's other station to the station's callsign that carries RR73 or
+               RRR. */
+    }
+
+    port def MessageToSendPort {
+        doc /* Written from the QSO's side: the message to send, the own parity it goes in and
+               requests for a new Tx offset go out; the Tx offset, and of each transmission whether
+               it started or was refused, come back. Transmit uses the conjugate. */
+        out attribute messageToSend : String[0..1];
+        out attribute ownParity : PeriodParity;
+        out item setTxOffset : SetTxOffset {
+            doc /* A request of the QSO for a new Tx offset. */
+        }
+        in attribute txOffset : FrequencyValue;
+        in item transmissionStarted : TransmissionStarted {
+            doc /* A transmission of the message to send started. */
+        }
+        in item transmissionRefused : TransmissionRefused {
+            doc /* A transmission of the message to send was refused. */
+        }
+    }
+
+    item def TransmissionStarted {
+        doc /* The start of a transmission, with the message as it goes on the air. */
+        item sentMessage : Message;
+    }
+
+    item def TransmissionRefused {
+        doc /* The refusal of a transmission due ('CL-009-03'). */
+    }
+
+    enum def PeriodParity {
+        doc /* Whether a period is even or odd: even when its start divided by its length is even.
+               Two stations in a QSO transmit in opposite ones. */
+        enum even;
+        enum odd;
+    }
+
+    port def CompletedQSOPort {
+        doc /* Written from the QSO's side: the completed QSO and the letter of its station go
+               out, the contest serial next comes in. The shack log uses the conjugate. */
+        out item completedQSO : CompletedQSO;
+        out attribute stationLetter : String;
+        in attribute nextContestSerial : Integer;
+    }
+
+    item def CompletedQSO {
+        attribute 'app_wstxrust_contact_id' : String;
+        attribute call : String;
+        attribute gridsquare : String[0..1];
+        attribute mode : String;
+        attribute submode : String[0..1];
+        attribute 'rst_sent' : String[0..1];
+        attribute 'rst_rcvd' : String[0..1];
+        attribute 'qso_date' : String;
+        attribute 'time_on' : String;
+        attribute 'qso_date_off' : String;
+        attribute 'time_off' : String;
+        attribute band : String[0..1];
+        attribute freq : String[0..1];
+        attribute 'station_callsign' : String;
+        attribute 'my_gridsquare' : String[0..1];
+        attribute 'tx_pwr' : String[0..1];
+        attribute 'comment' : String[0..1];
+        attribute operator : String[0..1];
+        attribute 'prop_mode' : String[0..1];
+        attribute stx : String[0..1];
+        attribute 'stx_string' : String[0..1];
+        attribute srx : String[0..1];
+        attribute 'srx_string' : String[0..1];
+        attribute 'contest_id' : String[0..1];
+        attribute 'class' : String[0..1];
+        attribute 'arrl_sect' : String[0..1];
+        attribute 'state' : String[0..1];
+    }
+
+    port def FoxVerificationPort {
+        doc /* Written from the QSO's side: the query goes out, the answer comes back. The Fox
+               verifier uses the conjugate. */
+        out item query : FoxVerificationQuery {
+            doc /* A query whether a Fox is genuine, with the code it sent; in an answer, the query
+                   it answers. */
+        }
+        in item answer : FoxVerificationAnswer {
+            doc /* The Fox verifier's answer to a query. */
+        }
+    }
+
+    item def FoxVerificationQuery {
+        doc /* A query to the Fox verifier. */
+        attribute foxCallsign : String;
+        attribute periodStartUTC : String;
+        attribute code : String;
+    }
+
+    item def FoxVerificationAnswer {
+        doc /* The Fox verifier's answer. */
+        ref item query : FoxVerificationQuery;
+        attribute status : Integer;
+        attribute body : String;
+    }
+
+    port def HaltQSOPort {
+        doc /* Written from the controls' side: the halt goes out. The QSO uses the conjugate. */
+        out item haltQSO : HaltQSO;
+    }
+
+    item def HaltQSO;
+
+    attribute def QSOExchange {
+        attribute exchangeKind : QSOExchangeKind;
+        attribute textValue : String[0..1];
+        attribute numericValue : Integer[0..1];
+        assert constraint exchangeRange {
+            (exchangeKind != QSOExchangeKind::report or numericValue == null
+                or (numericValue >= -50 and numericValue <= 231))
+            and (exchangeKind != QSOExchangeKind::serial or numericValue == null
+                or (numericValue >= 1 and numericValue <= 7999))
+        }
+    }
+
+    enum def QSOExchangeKind {
+        doc /* What a QSO exchange holds, as one message carries it: a grid locator, RRR, RR73 or
+               73, or a state or province in textValue; a signal report or a contest serial in
+               numericValue; blank, neither. */
+        enum blank;
+        enum grid;
+        enum report;
+        enum rogerOr73;
+        enum stateOrProvince;
+        enum serial;
+    }
+
+    connection def FoxVerificationLink :> HTTP {
+        doc /* A QSO's query whether a Fox's code is genuine, and the Fox verifier's answer,
+               carried by HTTP over TLS to the address the settings give. */
+        end qso : FoxVerificationPort :>> shackSide;
+        end foxVerifier : ~FoxVerificationPort :>> farSide;
+    }
+}

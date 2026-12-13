@@ -8,10 +8,6 @@
   - docs/sysml/
   - tools/sysml.py
   - tools/sysml/
-  - client/
-  - server/
-  - tests/
-  - .github/workflows/windows-rust.yml
   select:
   - docs/sysml/
   - tools/sysml.py

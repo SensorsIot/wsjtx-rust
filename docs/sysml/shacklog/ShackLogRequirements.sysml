@@ -1,0 +1,659 @@
+package WstxShackLogRequirements {
+    doc /* The rules of the shack log and their test cases. */
+    private import ScalarValues::Boolean;
+    private import WstxMarks::*;
+
+    requirement <'CL-010-21'> 'A contest\'s QSOs exported as a Cabrillo file' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* When the operator or an agent asks for it (ExportCabrillo via logFilePort), the
+             shack log MUST give the QSOs of a contest since its latest selection as one
+             Cabrillo file, as WSJT-X's Export Cabrillo writes it, with the header the shack's
+             settings keep, and answer with the file (CabrilloFile), or refuse the request
+             (CabrilloRefused); also after the operator has selected something else.
+             The shack log keeps for each contest ever selected at a station where its file
+             starts (contestSelections): at a selection of the contest at a station
+             (selectedContests, contestSelectedAt) while no other station has it selected, that
+             selection's moment, with the 'contest_id' its QSOs are logged with ('CL-085-02'), in
+             place of the one before; a selection while another station has it selected changes
+             nothing, so that the stations that work one contest share one file. A station that
+             takes up its selection at the shack's start makes no selection ('CL-045-01'). The
+             shack log keeps contestSelections from one run to the next with its records.
+             Refused, by the first that applies: the contest of ExportCabrillo::contestId has no
+             entry in contestSelections, contestNeverSelected; the shack log not ready,
+             logNotReady. Both can apply, and the first decides. A refused request changes
+             nothing.
+             The QSOs are the records whose 'contest_id' is the entry's loggedContestId and whose
+             start ('qso_date' and 'time_on') lies at or after its selectedAt, in the order of
+             their start, those of the same start in the order of the shack log; every station
+             of the shack logs to that one shack log ('CL-010-23'). A contest without such a QSO
+             gives a file without a QSO line.
+             The header is the settings' cabrilloHeader, and the own callsign of the QSO lines the
+             shack's callsign (settingsPort), as the settings hold them when the request comes.
+             The text of the file, every line ending with a line feed: the line START-OF-LOG:3.0;
+             then the header, one line for each value of CabrilloHeader, its tag, ":", a blank and
+             the value, empty while absent: LOCATION location, CONTEST contestName, CALLSIGN
+             headerCallsign, CATEGORY-OPERATOR categoryOperator, CATEGORY-TRANSMITTER
+             categoryTransmitter, CATEGORY-POWER categoryPower, CATEGORY-ASSISTED categoryAssisted,
+             CATEGORY-BAND categoryBand, CLAIMED-SCORE claimedScore, OPERATORS operators, CLUB
+             club, NAME operatorName, ADDRESS address1, ADDRESS address2, in this order; then one
+             QSO line for each QSO; then the line END-OF-LOG:.
+             A QSO line: "QSO:", a blank, the frequency right-aligned in 5 characters, a blank,
+             DG, a blank, 'qso_date' as YYYY-MM-DD, a blank, 'time_on' as HHMM, a blank, the own
+             callsign left-aligned in 12 characters, a blank, the QSO exchange transmitted
+             left-aligned in 13, a blank, 'call' left-aligned in 12, a blank, and the QSO exchange
+             received left-aligned in 13. A value longer than its width is written whole; an
+             absent one is empty.
+             The frequency: for a record of a band from 6m up the band's Cabrillo name (6m 50, 4m
+             70, 2m 144, 1.25m 222, 70cm 432, 33cm 902, 23cm 1.2G, 13cm 2.3G, 9cm 3.4G, 6cm 5.7G,
+             3cm 10G, 1.25cm 24G, 6mm 47G, 4mm 75G, 2.5mm 134G, 2mm 241G, 1mm LIGHT); else its
+             'freq' in whole kHz, cut off; empty without either.
+             The QSO exchanges transmitted and received are formed from the record as the QSO
+             exchange sent and the QSO exchange received that the shack log gives the external
+             log for a logged QSO are. */
+        @FollowsSource { reference = "Cabrillo, version 3.0 (the WWROF specification)"; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/ExportCabrillo.cpp "
+                + "(save_log, the header fields the operator gives and keeps in its settings) "
+                + "and models/CabrilloLog.cpp (export_qsos and cabrillo_frequency_string, the "
+                + "QSO lines)";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X exports the QSOs of its own contest log, which holds what was logged "
+                + "under a special activity until the operator resets it; the shack log exports "
+                + "its records logged under the contest's Contest ID since its latest selection, "
+                + "the rule of 'CL-010-21': every station of the shack logs to that one shack "
+                + "log.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def CabrilloQSO {
+            enum hfSinceSelection; enum vhfBand; enum beforeSelection; enum otherContest;
+            enum withoutQSOExchange;
+        }
+        enum def CabrilloWindow {
+            enum selectedNow; enum selectedBefore; enum selectedAgain; enum joinedAtSecondStation;
+            enum keptOverRestart;
+        }
+        enum def CabrilloAnswer { enum fileGiven; enum contestNeverSelected; enum logNotReady; }
+        in cabrilloQSO : CabrilloQSO default CabrilloQSO::hfSinceSelection {
+            ref :> shackLog.workedBeforePort.records; ref :> shackLog.contestSelections; }
+        in cabrilloWindow : CabrilloWindow default CabrilloWindow::selectedNow {
+            ref :> shackLog.selectedContests; ref :> shackLog.contestSelectedAt;
+            ref :> shackLog.contestSelections; }
+        in headerSet : Boolean default true { ref :> shackLog.settingsPort.cabrilloHeader; }
+        in cabrilloAnswer : CabrilloAnswer default CabrilloAnswer::fileGiven {
+            ref :> shackLog.logFilePort.exportCabrillo; ref :> shackLog.contestSelections;
+            ref :> shackLog.workedBeforePort.logReady; }
+        objective { verify 'CL-010-21'; }
+    }
+
+    requirement <'CL-010-23'> 'The shack log kept whole' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* The shack log MUST keep every record of the shack's stations whole, in the order
+             it took them, from one run of the shack to the next, give its readers the records as
+             they are, and say whether it can use them (records, logReady, fileUsable).
+             At the shack's start the shack log reads its kept records; then it is ready
+             (logReady). When they cannot be read after its tries, or are not as it keeps them,
+             fileUsable is false and the shack's start ends ('CL-005-09'); what is kept is left
+             as it is. A shack log never kept is empty; one it has kept and does not find cannot
+             be used. A file with an 'app_wstxrust_contact_id' twice is not as it keeps it.
+             The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
+             at its end and keeps its place. A record kept is never changed and never removed;
+             only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
+             marks it sent ('CL-010-33').
+             Every change, a record or a confirmation added or records marked sent, is made in
+             one step: however the
+             run ends during it, also by a loss of power, what is kept is as before the change or
+             as the change leaves it, and the change is durable before the shack log counts it
+             done.
+             A read or a change its store refuses is tried again for at most
+             LogLimits::retrySeconds of the shack time (shackTimePort); a read at the start that
+             still fails makes fileUsable false, a later one fails only the use it serves
+             ('CL-010-04').
+             Ranking reads the records and logReady over workedBefore; the controls read logReady
+             over logAgainPort.
+             An export (ExportLog via logFilePort) gives the records as they are, as the text of an
+             ADIF file (ADIFFile): the line "ADIF Export", then one line for each of the fields
+             adif_ver 3.1.8, created_timestamp (the UTC of the shack time of the export, YYYYMMDD
+             HHMMSS), programid WSTXRUST and programversion (the version of the program), then
+             "<eoh>", every line ending with a line feed; then each record as its fields from call
+             to 'eqsl_qslrdate' in the order of ShackLogRecord, then 'app_wstxrust_contact_id'. A
+             field is "<", its name in lower case, ":", the length of its value in characters, ">"
+             and the value, with no type indicator. call, gridsquare, mode, 'rst_sent', 'rst_rcvd',
+             'qso_date', 'time_on', 'qso_date_off', 'time_off', band, freq and 'station_callsign'
+             are written also without a value, of length 0; every other field only with a value. One
+             blank stands between two fields, and a record's line ends with a blank, "<eor>" and a
+             line feed. The shack log keeps its records in this form. An export whose read its store
+             refuses after the tries fails (LogFailed). */
+        @FollowsSource {
+            reference = "ADIF 3.1.8, the ADI file format; WSJT-X at the behaviour baseline: the "
+                + "record as AdifQso::to_adif (logbook/AdifQso.cpp) writes it";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def LogUse { enum readByRanking; enum exported; enum recordAdded; enum logImport; }
+        enum def KeptAtStart {
+            enum present; enum neverKept; enum keptThenMissing; enum notAsKept;
+        }
+        enum def Interruption { enum noInterruption; enum runEnded; enum powerLost; }
+        enum def StoreRefuses { enum never; enum withinTries; enum outlastsTries; }
+        in logUse : LogUse default LogUse::readByRanking {
+            ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
+            ref :> shackLog.completedQSOPort.completedQSO;
+            ref :> shackLog.logFilePort.logImport; }
+        in keptAtStart : KeptAtStart default KeptAtStart::present {
+            ref :> shackLog.records; ref :> shackLog.fileUsable; }
+        in interruption : Interruption default Interruption::noInterruption {
+            ref :> shackLog.records; }
+        in storeRefuses : StoreRefuses default StoreRefuses::never { ref :> shackLog.records; }
+        in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
+        objective { verify 'CL-010-23'; }
+    }
+
+    requirement <'CL-010-04'> 'QSOs kept in the shack log' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* The shack log MUST take every CompletedQSO a station's QSO hands it, at once and
+             always, without a question to the operator, keep it as one record, and pass each
+             record kept on once ('CL-112-05'); it MUST say what became of each and whether one
+             waits (lastAttempt, saving).
+             A record taken and not yet kept is queued; queued records are kept at once, the
+             oldest first, each added at the end ('CL-010-23'). A CompletedQSO whose
+             'app_wstxrust_contact_id' a record or a queued record has adds no second record and
+             gives no lastAttempt.
+             The record is the CompletedQSO as the QSO gives it ('CL-085-02'); the shack log adds
+             only 'lotw_qsl_sent' N ('CL-010-33'). The rules of the fields of a record: call 3
+             to 13 characters of A to Z, 0 to 9 and "/" with at least one digit; gridsquare a
+             Maidenhead locator of 4 or 6 characters; mode FT8, or MFSK with submode FT4;
+             'rst_sent' and 'rst_rcvd' a signed signal report of two digits from -50 to +49, an RST
+             5n9 with n from 2 to 9, or an RS from 52 to 59; 'qso_date' and 'qso_date_off'
+             YYYYMMDD, 'time_on' and 'time_off' HHMMSS, the end not before the start; band of the
+             ADIF enumeration in lower case; freq in MHz with six decimals, within the band;
+             'station_callsign' and operator as the settings' callsign and operatorCallsign;
+             'my_gridsquare' the shack's grid locator; 'tx_pwr' watts, a positive decimal of at
+             most 16 characters; 'comment' as the settings' qsoComment; 'prop_mode' of the ADIF
+             enumeration Propagation Mode in capitals; stx and srx 1 to 4 digits; 'stx_string',
+             'srx_string', 'contest_id', 'class', 'arrl_sect' and 'state' 1 to 32 printable ASCII
+             characters without "<" and ">". The ADIF mode of a record is its submode in capitals
+             when its mode is MFSK and it has a submode, else its mode in capitals. Its effective
+             band is its band in lower case, else the band that holds freq, else unknown.
+             When a keeping fails, its record and the records queued behind it are delayed at
+             once: lastAttempt says delayed, which the controls show at once as a warning that
+             the shack log's store is blocked and the record waits, so that the operator can
+             free it; then the shack log tries again for at most LogLimits::retrySeconds. The
+             tries of the queued records run together: they begin with a keeping that fails while
+             none runs, and a keeping that succeeds ends them. The records still queued when the
+             tries are spent are given up together, each named by its call, 'qso_date' and
+             'time_on' in a lastAttempt of its own, the oldest first. A record given up is not in
+             the shack log and is not passed on.
+             lastAttempt names the QSO by its 'app_wstxrust_contact_id', call, 'qso_date' and
+             'time_on', with kept, delayed or givenUp; a record kept at its first try gives
+             exactly one, kept. saving is true while a record is queued, a delayed one among them,
+             and false when none waits. The controls show lastAttempt and saving (logAgainPort).
+             The shack's end waits until saving is false, every record kept or given up after its
+             tries ('CL-005-09'); an emergency halt halts the transmitter at once all the same. */
+        @LeftOpen {
+            what = "how often the shack log tries again within LogLimits::retrySeconds to keep a "
+                + "delayed record or to read its records";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-011-001'> 'A completed QSO kept once' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def QSOIdentity { enum newToLog; enum inShackLog; enum queued; }
+        enum def Waiting { enum noWait; enum delayedThenKept; enum delayedThenGivenUp; }
+        in identity : QSOIdentity default QSOIdentity::newToLog {
+            ref :> shackLog.completedQSOPort.completedQSO; }
+        in waiting : Waiting default Waiting::noWait {
+            ref :> shackLog.lastAttempt; ref :> shackLog.saving; }
+        objective { verify 'CL-010-04'; }
+    }
+
+    requirement <'CL-010-18'> 'The shack log updated from a file' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* When the operator or an agent asks for a log import of another log program's ADIF
+             file (LogImport via logFilePort), the shack log MUST take the file's QSOs so that
+             each QSO stands in it once (ImportResult, ImportRefused, LogLimits).
+             The file is UTF-8; a byte order mark at its start is skipped. A file that does not
+             begin with a tag has a header of any text and fields up to "<eoh>". A tag is a
+             field's name, ":" and its length, with ":" and a type indicator or without, between
+             "<" and ">", or "<eoh>" or "<eor>"; a tag is read in either case, and the length
+             counts characters. A record ends with "<eor>". Between the fields of a record stands
+             white space only.
+             A file is refused whole, and nothing of it is kept, when it cannot be read as ADIF
+             (bytes that are not UTF-8 and a control character other than tab, carriage return
+             and line feed outside a value, unsupportedCharacter; a broken tag, a missing "<eoh>"
+             or "<eor>", an "<eoh>" after the header and an "<eor>" without a field before it,
+             malformed; a length beyond the end of the file, lengthMismatch; a field name longer
+             than the shack log takes, fieldTooLong); when one of its records lacks call,
+             'qso_date', 'time_on' or mode, missingRequiredField, or has a field of
+             ShackLogRecord twice, malformed; and when a value of a field of ShackLogRecord is
+             faulty.
+             A value is faulty when it is longer than LogLimits::fieldCharactersMax, contains a
+             character that is not printable ASCII, is followed by other text than white space,
+             or is outside the limits for a file. A value's fault is named in this order: text
+             after it (lengthMismatch), longer than fieldCharactersMax (fieldTooLong), a control
+             character or one not printable ASCII (unsupportedCharacter), outside the limits for
+             a file (invalidValue); the first that applies is named, and every two neighbouring
+             faults can both apply to one value.
+             The limits for a file: call, 'station_callsign' and operator 1 to 32 letters, digits
+             and "/"; a grid a Maidenhead locator of 2, 4, 6 or 8 characters; mode and submode 1
+             to 32 letters, digits and "-"; a signal report at most 16 characters; a date a day
+             of the calendar from 1930 on; a time HHMM or HHMMSS; band and 'prop_mode' of their
+             ADIF enumerations in either case; freq, 'freq_rx' and 'tx_pwr' positive decimals;
+             'app_wstxrust_contact_id' a UUID once in lower case; every other field as
+             ShackLogRecord says. 'comment', name, 'sat_name' and 'sat_mode' take any value that
+             is not faulty.
+             ADIFault names bytes that are not UTF-8 first, as unsupportedCharacter without a
+             record; otherwise the first fault in the order of the file, with its record. Of two
+             faults of two records the earlier is named. ADIFault::field names the first missing
+             one of call, 'qso_date', 'time_on' and mode, in this order; any two can be missing
+             together. A missing field stands at the end of its record, after the faults of its
+             fields: a faulty field and a missing one can both apply, and the faulty one is
+             named. Every field ShackLogRecord does not name is left out and is no fault. An empty
+             value is an absent field. An 'app_wstxrust_contact_id' is kept in lower case.
+             Values are kept as written.
+             A record is present when its 'app_wstxrust_contact_id' is in the shack log or was
+             added before it from this file, or when such a record has the same callsign without
+             regard to letter case, the same effective band, the same ADIF mode ('CL-010-04') and
+             a start at most LogLimits::consolidationSeconds from its own. When several are so
+             present, the one with its 'app_wstxrust_contact_id' takes its confirmation, else the
+             first of them in the order of the shack log, the records added from this file after
+             the others. A time without seconds starts at second 0. An unknown band equals only
+             an unknown band.
+             A present record stays as it is, but for its confirmation: for each of LoTW, QSL
+             card and eQSL that the file's record confirms with Y or V and the present one does
+             not, the present record takes the status and, where the file gives them, its date
+             and its via. A confirmation is never taken away or lowered.
+             Every other record is added at the end, in the order of the file, with a new
+             'app_wstxrust_contact_id', a UUID, when it has none, and with 'lotw_qsl_sent' N when
+             it has none ('CL-010-33').
+             The records added and those whose confirmation changed are kept in one change
+             ('CL-010-23').
+             A log import ends without its result in this order, and the order counts: refused
+             while Auto is on at a station of the shack (autoOnAtStations, 'CL-119-09'), with
+             autoOn (ImportRefused); refused for a fault of the file, with the fault
+             (ImportRefused); failed when its store refuses after the tries (LogFailed,
+             'CL-010-23'). The first two can both apply; the store is used only for a file
+             without a fault, so the last two cannot.
+             No record of a log import is passed on ('CL-112-05'). */
+        @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
+        @LeftOpen {
+            what = "the longest field name the shack log takes, at least the longest it writes "
+                + "itself, 'app_wstxrust_contact_id' (23 characters): a limit that guards memory";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def ImportContent {
+            enum presentRecords; enum newRecords; enum presentInFile; enum severalPresent;
+        }
+        enum def IdGiven { enum idAbsent; enum upperCaseUUID; }
+        in importContent : ImportContent default ImportContent::presentRecords {
+            ref :> shackLog.logFilePort.logImport; }
+        in idGiven : IdGiven default IdGiven::idAbsent {
+            ref :> shackLog.logFilePort.logImport; }
+        in autoOnAtAStation : Boolean default false {
+            ref :> shackLog.autoOnAtStations; ref :> shackLog.logFilePort.importRefused; }
+        objective { verify 'CL-010-18'; }
+    }
+
+    requirement <'CL-010-33'> 'The QSOs uploaded to LoTW at the shack\'s end' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* At the shack's end the shack log MUST upload every record not yet sent to LoTW
+             (lotwUpload), mark the records LoTW took as sent, keep every other not yet sent for
+             the next end of the shack, and say why an upload failed (lotwUploadFailure,
+             lotwUploadDone).
+             A record is not yet sent while its 'lotw_qsl_sent' is other than Y in either case. A
+             record of a CompletedQSO is kept with N ('CL-010-04'); one of a log import keeps its
+             file's value, N where it has none ('CL-010-18').
+             The upload begins at ShackEnds once saving is false ('CL-010-04'). It takes the
+             settings' lotwStationLocation and tqslPath (settingsPort) as they are then. With no
+             lotwStationLocation, or no record not yet sent, there is no upload, and
+             lotwUploadFailure stays as it is. Otherwise the shack log writes the records not yet
+             sent, in the order of the shack log, into one ADIF file as an export writes them
+             ('CL-010-23'), and runs TQSL with it as LoTWUploadLink says: the program tqslPath
+             names, or while it names none tqsl as the PC finds it by its search path.
+             TQSL's exit code 0, 8 or 9 takes the upload (8 and 9: TQSL skipped some or all QSOs,
+             those LoTW holds already or TQSL refuses, which a second upload would skip again): the
+             records of the file get 'lotw_qsl_sent' Y and 'lotw_qslsdate' the UTC day of the
+             shack time (shackTimePort) in one change ('CL-010-23'), and lotwUploadFailure goes.
+             Every other end fails the upload, with its LoTWUploadCause: TQSL not started,
+             tqslNotFound; another exit code, a missing callsign certificate among them,
+             tqslFailed with the code; TQSL not ended within LogLimits::lotwUploadMaxSeconds of
+             the shack time from its start, timeLimit, and the shack log ends TQSL's process. A
+             failed upload marks nothing: its records stay not yet sent and go with the next end
+             of the shack; lotwUploadFailure names the cause and the records not yet sent and is
+             kept in one change with the records ('CL-010-23'). A marking its store refuses after
+             its tries leaves the records not yet sent.
+             A run that ends otherwise, by a crash or a loss of power, also during an upload,
+             marks nothing, and its records not yet sent go with the next end of the shack.
+             lotwUploadDone is false from the shack's start and true once the upload has ended,
+             at once where there is none; the shack ends only then ('CL-005-09').
+             From the next start of the shack the ShackUI shows lotwUploadFailure (logFilePort,
+             'CL-010-31') until an upload is taken. TQSL and the callsign certificate of the
+             station location are the operator's, installed on the shack's PC. The confirmations
+             of LoTW come back by a log import of LoTW's ADIF file ('CL-010-18'). */
+        @DiffersFromSource {
+            what = "WSJT-X does not upload to LoTW: the operator runs TQSL himself; the shack log "
+                + "uploads its records at the shack's end through TQSL ('CL-010-33').";
+        }
+        @FollowsSource {
+            reference = "ADIF 3.1.8: LOTW_QSL_SENT and LOTW_QSLSDATE, values of QSL Sent";
+        }
+        @LeftOpen {
+            what = "where the ADIF file of an upload stands on the PC; it is removed once TQSL "
+                + "has ended";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def UploadEnd {
+            enum exitCode0; enum exitCode8or9; enum otherExitCode; enum noTQSL; enum timeLimit;
+            enum noStationLocation;
+        }
+        in uploadEnd : UploadEnd default UploadEnd::exitCode0 {
+            ref :> shackLog.settingsPort.lotwStationLocation;
+            ref :> shackLog.settingsPort.tqslPath;
+            ref :> shackLog.records; ref :> shackLog.lotwUploadFailure;
+            ref :> shackLog.lotwUploadDone; ref :> shackLog.logLimits; }
+        objective { verify 'CL-010-33'; }
+    }
+
+    requirement <'CL-085-03'> 'The contest serial' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* The shack log MUST keep the contest serial the shack transmits next, one for the
+             shack and all its stations, count it up by one with each CompletedQSO it takes that
+             carries an 'stx_string', and give it to every station's QSO (nextContestSerial via
+             completedQSOPort).
+             While no station has a contest selected it is 1 at the shack's start. While a station
+             has one, it is counted over that contest's QSOs from the window of 'CL-010-21': 1
+             plus the highest stx of the records whose 'contest_id' is its entry's
+             loggedContestId and whose start lies at or after its selectedAt
+             (contestSelections), the earliest selection of the contest while no other station
+             had it selected, those queued and not yet kept among them, over every contest
+             selected at a station; 1 when there is none. A new start goes on from there.
+             A message the QSO made before the serial counted up keeps the serial it was made
+             with. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-085-007'> 'The contest serial counted' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def SerialActivity { enum withoutExchange; enum withExchange; }
+        in serialActivity : SerialActivity default SerialActivity::withoutExchange {
+            ref :> shackLog.completedQSOPort.completedQSO; }
+        in contestSelected : Boolean default false {
+            ref :> shackLog.selectedContests; ref :> shackLog.contestSelections; }
+        objective { verify 'CL-085-03'; }
+    }
+
+    requirement <'CL-112-05'> 'A logged QSO given to the external log' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* The shack log MUST give the external log each record it keeps of a CompletedQSO,
+             once, when it is kept; give it again the last record of a station when the operator
+             asks with Log again in that station's controls; and give it each DX call a single
+             click in Band Activity gives (externalLogPort).
+             No record of a log import and no record given up is given ('CL-010-04').
+             Log again (LogAgain via logAgainPort) gives the last record of the asking station that
+             the shack log has kept in this run (lastQSOOfStation) again, for an external log
+             that missed it, and adds nothing to the shack log. It is answered (LogAgainAnswer)
+             with given true, or false while that station has no record kept in this run.
+             The DX call (dxCallPort) is given as it comes; it changes no QSO and no
+             transmission.
+             Over the externalLogMessages connection each record goes as QSO Logged and then
+             Logged ADIF, under the Id of the station whose QSO it is, to each open UDPTarget that
+             selects them (ExternalLogLink::loggedFields, 'CL-040-01'); Logged ADIF names the
+             program WSTXRUST in its header.
+             While there is no external log nothing is given and nothing waits. The shack takes
+             no command from the external log. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Network/MessageClient.cpp qso_logged "
+                + "and logged_ADIF for each logged QSO, and the DX call of its Status";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X's Log QSO logs the QSO in progress; Log again only gives the "
+                + "station's last record again, since every completed QSO is logged at its "
+                + "completion ('CL-112-05').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X names WSJT-X as programid of Logged ADIF; the shack names WSTXRUST "
+                + "('CL-112-05').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-040-01'> 'The links to the external logs' {
+        subject link : WstxShackLog::ExternalLogLink;
+        doc /* While the shack runs, the externalLogMessages connection MUST keep a link to every
+             enabled UDPTarget of the settings, send each the messages of the WSJT-X UDP protocol
+             it selects of Heartbeat, Status, Decode, Clear, QSO Logged, Logged ADIF and Close,
+             for each station as one instance of that protocol, and take nothing from an external
+             log but the header schema.
+             A station's Id is the instance name (ProtocolValues::instanceName), " - " and the
+             station's letter; every datagram carries the Id of the station it is of.
+             A message goes to a UDPTarget only while its link is open and only when the
+             UDPTarget selects it; one due while the link is not open is not sent later.
+             A UDPTarget of a new list whose address, enabled, multicastTtl and
+             multicastInterface are those of one before keeps its link; its new selection
+             counts from the next datagram. Every other UDPTarget gets a new link; one that left
+             the list or changed one of these four gets Close for each station first, by its
+             selection before.
+             To a multicast address it sends with multicastTtl as the TTL or hop limit, through
+             multicastInterface, with multicast loopback on; without one the system chooses.
+             When a link opens and every pulseSeconds after, it gets a Heartbeat for each station,
+             naming schemaMax, the product's version and an empty revision.
+             The header schema starts at firstSchema and is raised to that of each datagram
+             that arrives on the link and can be read, from any address and with any Id, when it
+             is higher; it is never lowered. Of a datagram that arrives nothing else is taken and
+             none is answered.
+             A UDPTarget whose link cannot be opened is sent nothing and shows socketUnavailable
+             until the settings change it or the shack starts again; a datagram that cannot be
+             sent shows sendFailed until the next is sent, and is not sent again. The shack log
+             gives the controls each UDPTarget's condition (udpConditions).
+             At the shack's end each open link that selects Close gets it once for each station,
+             without waiting for the network. */
+        @DiffersFromSource {
+            what = "WSJT-X sends to one UDP server and acts on Reply, Free Text and its other "
+                + "commands while Accept UDP requests is on; the shack sends to a list of "
+                + "UDPTargets, acts on no command and has no such setting ('CL-040-01').";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Network/NetworkMessage.hpp (pulse, "
+                + "schema), Network/MessageClient.cpp, and main.cpp, the Id of an instance "
+                + "started with --rig-name ('WSJT-X - <rig-name>')";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-012-001'> 'The UDPTargets, their links and what each gets' {
+        subject link : WstxShackLog::ExternalLogLink;
+        in ref shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 3; }
+        enum def UDPTargetAddress { enum unicast; enum multicastV4; enum multicastV6; }
+        enum def InterfaceGiven { enum noInterface; enum v4Address; enum v6Index; }
+        enum def Selection { enum allMessages; enum statusAndClose; }
+        enum def LinkTrigger {
+            enum pulse; enum messagesOnly; enum settingsChanged; enum settingsDropClose;
+            enum removed; enum shackEnds;
+        }
+        enum def ExternalLogDatagram {
+            enum noDatagram; enum higherSchema; enum higherSchemaElsewhere;
+            enum lowerAfterHigher; enum unreadableFirst;
+        }
+        in address : UDPTargetAddress default UDPTargetAddress::unicast {
+            ref :> shackLog.settingsPort.udpTargets; }
+        in multicastInterface : InterfaceGiven default InterfaceGiven::noInterface {
+            ref :> shackLog.settingsPort.udpTargets; }
+        in enabled : Boolean default true { ref :> shackLog.settingsPort.udpTargets; }
+        in selection : Selection default Selection::allMessages {
+            ref :> shackLog.settingsPort.udpTargets; }
+        in trigger : LinkTrigger default LinkTrigger::pulse {
+            ref :> shackLog.settingsPort.udpTargets; ref :> link.protocolValues; }
+        in datagram : ExternalLogDatagram default ExternalLogDatagram::noDatagram {
+            ref :> link.externalLog.headerSchema; }
+        assert constraint datagramNeedsLink {
+            datagram == ExternalLogDatagram::noDatagram or enabled }
+        assert constraint interfaceFitsAddress {
+            (multicastInterface != InterfaceGiven::v4Address
+                or address != UDPTargetAddress::multicastV6)
+            and (multicastInterface != InterfaceGiven::v6Index
+                or address != UDPTargetAddress::multicastV4) }
+        objective { verify 'CL-040-01'; }
+    }
+
+    requirement <'CL-040-07'> 'The Status of each station' {
+        subject link : WstxShackLog::ExternalLogLink;
+        doc /* While the shack runs, the externalLogMessages connection MUST give each open
+             UDPTarget that selects Status the Status of each station (stationStatus via
+             stationReportsPort), when its link opens and whenever a value of that station's
+             Status changes, and at no other time.
+             Status carries: Id and Configuration Name the station's Id ('CL-040-01'); Dial
+             Frequency (Hz) its dialFrequency, 0 without one; Mode and Tx Mode "FT8" or "FT4"
+             by its OperatingMode; DX call the QSO's other station (otherCallsign) or the
+             callsign the operator clicked last in the station's Band Activity (dxCallGiven of its
+             letter), whichever changed last, empty before either; DX grid the QSO's otherGrid
+             while DX call is the QSO's other station, else empty; Report the signal report of
+             reportSent when it is one, else empty; Tx Enabled autoOn; Transmitting onAir;
+             Decoding decoding; Rx DF and Tx DF rxOffset and txOffset in Hz; DE call and DE grid
+             callsign and gridLocator; Tx Watchdog false; Sub-mode empty; Fast mode false;
+             Special Operation Mode by activityInForce: none 0, naVHF 1, euVHF 2, fieldDay 3,
+             rtty 4, wwDigi 5, hound 7, arrlDigi 8; Frequency Tolerance and T/R Period the value
+             the source reads as not applicable, as WSJT-X gives them in FT8 and FT4; Tx Message
+             messageToSend, empty without one. */
+        @DiffersFromSource {
+            what = "WSJT-X's DX call is its DX Call field, which calling a station sets; the "
+                + "station's is also the callsign the operator single-clicks in Band Activity, "
+                + "whichever changed last ('CL-040-07').";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp statusUpdate, "
+                + "Network/NetworkMessage.hpp (Status)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-012-007'> 'The Status of each station sent' {
+        subject link : WstxShackLog::ExternalLogLink;
+        in ref shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def StatusTrigger { enum valueChanged; enum sameValues; enum linkOpens; }
+        enum def DXCallSource { enum noneYet; enum clicked; enum qsoOther; enum clickedAfterQSO; }
+        enum def StationsRunning { enum oneStation; enum severalStations; }
+        in trigger : StatusTrigger default StatusTrigger::valueChanged {
+            ref :> link.shackLog.stationStatus;
+            ref :> shackLog.settingsPort.udpTargets; }
+        in dxCallSource : DXCallSource default DXCallSource::clicked {
+            ref :> link.shackLog.dxCallGiven;
+            ref :> link.shackLog.stationStatus.otherCallsign; }
+        in activity : WstxQSO::QSO::Activity default WstxQSO::QSO::Activity::none {
+            ref :> link.shackLog.stationStatus.activityInForce; }
+        in stations : StationsRunning default StationsRunning::oneStation {
+            ref :> link.shackLog.stationStatus; }
+        objective { verify 'CL-040-07'; }
+    }
+
+    verification <'TC-112-005'> 'A logged QSO sent as QSO Logged and Logged ADIF' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def ExchangeFields { enum noExchange; enum both; enum sentOnly; }
+        enum def RecordFields { enum complete; enum sparse; }
+        enum def RecordMode { enum modeOnly; enum mfskWithSubmode; }
+        enum def SendTrigger { enum completed; enum logAgain; enum logAgainWithoutQSO; }
+        in qsoExchange : ExchangeFields default ExchangeFields::noExchange {
+            ref :> shackLog.externalLogPort.completedQSO.'stx_string';
+            ref :> shackLog.externalLogPort.completedQSO.'srx_string'; }
+        in recordMode : RecordMode default RecordMode::modeOnly {
+            ref :> shackLog.externalLogPort.completedQSO.mode; }
+        in fields : RecordFields default RecordFields::complete {
+            ref :> shackLog.externalLogPort.completedQSO; }
+        in trigger : SendTrigger default SendTrigger::completed {
+            ref :> shackLog.externalLogPort.completedQSO; ref :> shackLog.logAgainPort.logAgain; }
+        objective { verify 'CL-112-05'; }
+    }
+
+    requirement <'CL-040-04'> 'Each decoded message sent once' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* The shack log MUST send each decoded message a station's band picture gives it
+             (stationDecode via stationReportsPort) once, as Decode, over the externalLogMessages
+             connection to each open UDPTarget that selects Decode ('CL-040-01'), and never
+             again: not at Log again and not to a link that opens later.
+             Decode carries: Id the station's Id ('CL-040-01'); New true; Time the time of day in
+             UTC of the message's periodStartMs, to the second; snr its snrDb; Delta time (S) its
+             dt; Delta frequency (Hz) its frequency in Hz; Mode "~" for FT8 and "+" for FT4;
+             Message its content; Low confidence its lowConfidence; Off air false.
+             A decoded message a station gives before ProtocolValues::decodeHoldShare of the
+             period of its OperatingMode (OperatingModeFigures) has passed since that station's
+             last DecodesCleared is not sent.
+             While there is no external log nothing is sent and nothing waits. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Network/NetworkMessage.hpp (Decode), "
+                + "Network/MessageClient.cpp decode, widgets/mainwindow.cpp postDecode and "
+                + "no_decodes_to_UDP after a band change";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-112-003'> 'Each decoded message sent once as a Decode' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def DecodeGiven { enum ft8; enum ft4; enum lowConfidence; enum twoStations; }
+        enum def DecodeMoment { enum afterHold; enum withinHold; }
+        enum def DecodeTrigger { enum given; enum logAgain; enum linkOpensLater; }
+        in decode : DecodeGiven default DecodeGiven::ft8 {
+            ref :> shackLog.stationReportsPort.stationDecode; }
+        in moment : DecodeMoment default DecodeMoment::afterHold {
+            ref :> shackLog.stationReportsPort.decodesCleared; ref :> shackLog.shackTimePort; }
+        in trigger : DecodeTrigger default DecodeTrigger::given {
+            ref :> shackLog.logAgainPort.logAgain; ref :> shackLog.settingsPort.udpTargets; }
+        in selected : Boolean default true { ref :> shackLog.settingsPort.udpTargets; }
+        objective { verify 'CL-040-04'; }
+    }
+
+    requirement <'CL-040-10'> 'Clear on a band change' {
+        subject shackLog : WstxShackLog::ShackLog;
+        doc /* The shack log MUST send Clear once for each DecodesCleared a station's band picture
+             gives it (decodesCleared via stationReportsPort), over the externalLogMessages
+             connection to each open UDPTarget that selects Clear, under the station's Id
+             ('CL-040-01'), and at no other time.
+             While there is no external log nothing is sent and nothing waits. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Network/NetworkMessage.hpp (Clear), "
+                + "Network/MessageClient.cpp decodes_cleared";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X sends Clear when the operator erases Band Activity and when it "
+                + "closes, and none at a band change; the shack sends it at each change of a "
+                + "station's band, and Erase, which empties only the station's view, sends none "
+                + "('CL-040-10').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-012-010'> 'Clear sent on a band change' {
+        subject shackLog : WstxShackLog::ShackLog;
+        @CaseLevel { level = 1; }
+        enum def ClearTrigger { enum bandChanged; enum decodeOnly; }
+        in trigger : ClearTrigger default ClearTrigger::bandChanged {
+            ref :> shackLog.stationReportsPort.decodesCleared;
+            ref :> shackLog.stationReportsPort.stationDecode; }
+        in selected : Boolean default true { ref :> shackLog.settingsPort.udpTargets; }
+        objective { verify 'CL-040-10'; }
+    }
+}

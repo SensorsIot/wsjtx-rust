@@ -39,9 +39,16 @@ MARKS_MODEL = {
 }
 """,
     CARRIERS_KEY: """package WstxCarriers {
-    attribute def RadioControlCarrier;
-    attribute def CAT :> RadioControlCarrier;
-    attribute def UDP;
+    abstract connection def RadioControlCarrier {
+        end port shackSide;
+        end port farSide;
+    }
+    connection def CAT :> RadioControlCarrier;
+    connection def FlexRadioAPI :> RadioControlCarrier;
+    connection def UDP {
+        end port shackSide;
+        end port farSide;
+    }
 }
 """,
     SHACK_KEY: "\n".join([
@@ -62,15 +69,15 @@ MARKS_MODEL = {
         "    }",                                                                               # 15
         "    part def Radio;",                                                                 # 16
         "    part def Reporter;",                                                              # 17
-        "    connection def CatLink {",                                                        # 18
-        "        end controller : Controller;",                                                # 19
-        "        end radio : Radio;",                                                          # 20
-        "        attribute carrier : RadioControlCarrier;",                                    # 21
+        "    connection def CatLink :> RadioControlCarrier {",                                 # 18
+        "        end controller :>> shackSide;",                                               # 19
+        "        end radio :>> farSide;",                                                      # 20
+        "        doc /* The control link. */",                                                 # 21
         "    }",                                                                               # 22
-        "    connection def ReportLink {",                                                     # 23
-        "        end clock : Clock;",                                                          # 24
-        "        end reporter : Reporter;",                                                    # 25
-        "        attribute carrier : UDP;",                                                    # 26
+        "    connection def ReportLink :> UDP {",                                              # 23
+        "        end clock :>> shackSide;",                                                    # 24
+        "        end reporter :>> farSide;",                                                   # 25
+        "        doc /* The reports. */",                                                      # 26
         "    }",                                                                               # 27
         "}",                                                                                   # 28
     ]) + "\n",
@@ -351,8 +358,8 @@ class CodeLinkTests(Fixture):
                                  "CL-001-03": ["server/src/clock/controller.rs"]})
         self.assertEqual(origins, {"CL-001-01": "Clock", "CL-001-03": "Controller"})
         link = '        @ImplementedIn { module = "server/src/clock/clock.rs"; }\n'
-        connected = edited(SHACK_KEY, "        attribute carrier : RadioControlCarrier;\n",
-                           "        attribute carrier : RadioControlCarrier;\n" + link)
+        connected = edited(SHACK_KEY, "        doc /* The control link. */\n",
+                           "        doc /* The control link. */\n" + link)
         links, faults, origins = self.links(connected)
         self.assertEqual((faults, links["CL-001-04"], origins["CL-001-04"]), ([], ["server/src/clock/clock.rs"], "CatLink"))
 
@@ -381,8 +388,8 @@ class CodeLinkTests(Fixture):
         requirement: `own`, `part` with the part or connection definition it comes from, or
         `none`."""
         link = '        @ImplementedIn { module = "server/src/clock/clock.rs"; }\n'
-        root = marks_tree(self, edited(SHACK_KEY, "        attribute carrier : RadioControlCarrier;\n",
-                                       "        attribute carrier : RadioControlCarrier;\n" + link))
+        root = marks_tree(self, edited(SHACK_KEY, "        doc /* The control link. */\n",
+                                       "        doc /* The control link. */\n" + link))
         models = root / "docs/sysml"
         entries = tool.canonical_catalog(models, root)
         tests = tool.case_tests(root)
@@ -505,38 +512,48 @@ class CarrierTests(Fixture):
         return tool.fault_lines(tool.carrier_faults(tool.Model(root / "docs/sysml")))
 
     def test_tv283_carriers_of_the_form_are_accepted(self):
-        """TV-283 (TR-28): the root's connections typed by connection definitions with one carrier
-        of an attribute definition, an abstract one included, and a connection inside the shack
-        without carrier are accepted."""
+        """TV-283 (TR-28): the root's connections typed by a direct specialization of a
+        ConnectionCarrier (ReportLink of UDP) and by one of an abstract ConnectionCarrier that
+        CAT and FlexRadioAPI specialize too (CatLink of RadioControlCarrier), a connection
+        definition that specializes CAT, whose port ends are inherited, one written with
+        `specializes` and a qualified name, one that also specializes a connection definition
+        without port ends, and a connection inside the shack without type are accepted."""
         self.assertEqual(self.faults(), [])
+        cases = (
+            edited(SHACK_KEY, "    connection def CatLink :> RadioControlCarrier {",
+                   "    connection def CatLink :> CAT {"),
+            edited(SHACK_KEY, "    connection def ReportLink :> UDP {",
+                   "    connection def ReportLink specializes WstxCarriers::UDP {"),
+            edited(SHACK_KEY, "    connection def ReportLink :> UDP {",
+                   "    connection def Plain { end a; end b; }\n    connection def ReportLink :> Plain, UDP {"),
+        )
+        for model in cases:
+            with self.subTest(model[SHACK_KEY].splitlines()[17:23]):
+                self.assertEqual(self.faults(model), [])
 
     def test_tv284_each_fault_of_a_carrier_is_refused(self):
-        """TV-284 (TR-28): an untyped connection of the root, one typed by a connection definition
-        without carrier, with two, or with a carrier of a part definition, a connection below the
-        root typed by a carrier's definition or holding a carrier itself, and a part, an item and
-        a port typed by a carrier type or a type that specializes one are refused with their
-        lines."""
-        carrier = "        attribute carrier : UDP;\n"
+        """TV-284 (TR-28): a connection of the root without type or typed by a part definition,
+        one typed by a ConnectionCarrier that specializes none (UDP itself), by a connection
+        definition that specializes no connection definition, one that specializes only a
+        connection definition without port ends, and one that specializes two ConnectionCarriers
+        are refused with their lines."""
+        reports = f"reports : ReportLink: {SHACK_KEY}:9"
+        none = "connection of the root typed by a connection definition that specializes no ConnectionCarrier: "
         cases = (
             (edited(SHACK_KEY, "connection reports : ReportLink connect", "connection reports connect"),
              [f"connection of the root typed by no connection definition: reports: {SHACK_KEY}:9"]),
-            (edited(SHACK_KEY, carrier, ""),
-             [f"connection of the root without one carrier typed by an attribute definition: reports : ReportLink: {SHACK_KEY}:9"]),
-            (edited(SHACK_KEY, carrier, carrier + carrier),
-             [f"connection of the root without one carrier typed by an attribute definition: reports : ReportLink: {SHACK_KEY}:9"]),
-            (edited(SHACK_KEY, carrier, "        attribute carrier : Radio;\n"),
-             [f"connection of the root without one carrier typed by an attribute definition: reports : ReportLink: {SHACK_KEY}:9"]),
-            (edited(SHACK_KEY, "connection tick connect", "connection tick : ReportLink connect"),
-             [f"carrier below the root: tick: {SHACK_KEY}:14"]),
-            (edited(SHACK_KEY, "        connection tick connect clock to controller;",
-                    "        connection tick connect clock to controller {\n            attribute carrier : UDP;\n        }"),
-             [f"carrier below the root: tick: {SHACK_KEY}:14"]),
-            (edited(SHACK_KEY, "        part radio : Radio;\n", "        part radio : Radio;\n        part link : UDP;\n"),
-             [f"part typed by a carrier type: link : UDP: {SHACK_KEY}:7"]),
-            (edited(SHACK_KEY, "        part clock : Clock;\n", "        part clock : Clock;\n        item frame : CAT;\n"),
-             [f"item typed by a carrier type: frame : CAT: {SHACK_KEY}:13"]),
-            (edited(SHACK_KEY, "        part clock : Clock;\n", "        part clock : Clock;\n        port wire : UDP;\n"),
-             [f"port typed by a carrier type: wire : UDP: {SHACK_KEY}:13"]),
+            (edited(SHACK_KEY, "connection reports : ReportLink connect", "connection reports : Radio connect"),
+             [f"connection of the root typed by no connection definition: reports: {SHACK_KEY}:9"]),
+            (edited(SHACK_KEY, "connection reports : ReportLink connect", "connection reports : UDP connect"),
+             [f"{none}reports : UDP: {SHACK_KEY}:9"]),
+            (edited(SHACK_KEY, "    connection def ReportLink :> UDP {", "    connection def ReportLink {"),
+             [none + reports]),
+            (edited(SHACK_KEY, "    connection def ReportLink :> UDP {",
+                    "    connection def Plain { end a; end b; }\n    connection def ReportLink :> Plain {"),
+             [none + reports]),
+            (edited(SHACK_KEY, "    connection def ReportLink :> UDP {", "    connection def ReportLink :> UDP, CAT {"),
+             ["connection of the root typed by a connection definition that specializes 2 ConnectionCarriers: "
+              f"reports : ReportLink (UDP, CAT): {SHACK_KEY}:9"]),
         )
         for model, lines in cases:
             with self.subTest(lines[0]):
@@ -636,8 +653,7 @@ class OnePassTests(Fixture):
         tag = "Proves tag names an undeclared case: TC-001-009: server/tests/other.rs:1"
         link = f"CL-001-01 is delivered and has no code link: {CLAUSES_KEY}:5"
         carrier = f"connection of the root typed by no connection definition: reports: {SHACK_KEY}:9"
-        dead = [f"definition named nowhere: Hold: {CLOCK_KEY}:13", f"definition named nowhere: ShackEnvironment: {SHACK_KEY}:4",
-                f"definition named nowhere: ReportLink: {SHACK_KEY}:23"]
+        dead = [f"definition named nowhere: Hold: {CLOCK_KEY}:13", f"definition named nowhere: ShackEnvironment: {SHACK_KEY}:4"]
         oracle = f"Architecture integrity: Architecture oracle unavailable: {root / 'tools/sysml/architecture-oracle.json'}"
         passed = tool.subprocess.CompletedProcess([], 0, PILOT_PASS, "")
         refused = tool.subprocess.CompletedProcess([], 1, "x.sysml:1: ERROR Couldn't resolve reference\n", "")
@@ -645,10 +661,10 @@ class OnePassTests(Fixture):
         self.assertEqual((code, errors.splitlines()[-1]), (2, "SysML check failed: 2 faults"), errors)
         self.assertEqual(output.splitlines(), [link, tag])
         code, output, errors = self.run_check(root, passed, "check")
-        self.assertEqual((code, errors.splitlines()[-1]), (2, "SysML check failed: 7 faults"), output)
+        self.assertEqual((code, errors.splitlines()[-1]), (2, "SysML check failed: 6 faults"), output)
         self.assertEqual(output.splitlines(), [PILOT_PASS.strip(), oracle, link, tag, *dead, carrier])
         code, output, errors = self.run_check(root, refused, "check")
-        self.assertEqual((code, errors.splitlines()[-1]), (2, "SysML check failed: 7 faults"), output)
+        self.assertEqual((code, errors.splitlines()[-1]), (2, "SysML check failed: 6 faults"), output)
         self.assertEqual(output.splitlines(), ["x.sysml:1: ERROR Couldn't resolve reference",
                                                "Semantic validation failed", link, tag, *dead, carrier])
 

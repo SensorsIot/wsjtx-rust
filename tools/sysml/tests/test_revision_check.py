@@ -29,7 +29,29 @@ RUNNER = ("import importlib.util, sys\nfrom pathlib import Path\n"
           "root = tool.ROOT = Path(sys.argv[2])\ntool.MODELS, tool.FSD = root / 'docs/sysml', root / 'docs/WSTX Rust FSD.md'\n"
           "tool.ORACLE = root / 'tools/sysml/architecture-oracle.json'\nraise SystemExit(tool.main(sys.argv[3:]))\n")
 CLOCK = "docs/sysml/clock/Clock.sysml"
-BINDINGS = (ROOT / "docs/sysml/shared/ModelBindings.sysml").read_bytes().decode("utf-8")
+BINDINGS = """package WstxModelBindings {
+    private import ScalarValues::*;
+
+    doc /* Shared metadata for the product model: how far an element is built, and the code
+         that implements it. */
+
+    enum def ImplementationStatus {
+        doc /* How far an element is built. */
+        enum target { doc /* Planned, not built. */ }
+        enum partial { doc /* Partly built. */ }
+        enum implemented { doc /* Built. */ }
+    }
+    metadata def BuildStatus {
+        doc /* The status of the element it marks. */
+        attribute build : ImplementationStatus;
+    }
+    metadata def ImplementedIn {
+        doc /* The modules of the code that implement the element it marks, separated by
+             semicolons. */
+        attribute module : String;
+    }
+}
+"""
 FILES = {
     "docs/sysml/shared/ModelBindings.sysml": BINDINGS,
     "docs/sysml/shared/CaseLevel.sysml": """package WstxCaseLevel {

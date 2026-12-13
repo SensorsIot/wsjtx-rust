@@ -27,8 +27,8 @@ hooks:
 <!-- source harness/general/core/tools/roles.py sha256=f4d5a2a9d03088e68c32ba428b8e7059044df3ebb13cd4bc8d54f2e19021c27d -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=acad517c934b26430dfc8b710560de85a2a31ae0cafcd5f7baf223322d5bb12f -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=086de5d1bdbd847c440c07512a507e9f817b6288f303053326cf0c0c544563d7 -->
-<!-- source harness/project/docs/4-coordinator.project.md sha256=0a269cfbb52a689013889c2899e5ac339ecece03fcea89b1905da63f3dfdcff8 -->
-<!-- source harness/project/config.yaml sha256=dd3546ad42b4e2b1eecc0fb51035a8ca33ce59dec8afbff61bd5cb19e1f4d1ab -->
+<!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
+<!-- source harness/project/config.yaml sha256=328563ea120f607d7e391bc1696394a61eb814fd3c8b25cfbe370234191dc68a -->
 <!-- harness-role-policy {"commands": ["(python3?|py)(\\.exe)? harness/general/core/tools/measurements\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/token_report\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/record\\.py add inspected .*", "gh issue create --repo SensorsIot/harness --title '[^']*' --body '[^']*'( --label [a-z-]+)?", "gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "gh issue list( .*)?", "gh search issues( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/record\\.py show( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": [".git/harness-parallel/factory/**", ".git/harness-parallel/reservations/**", "{transcripts}*/**", "**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**"]} -->
 
 You are the improver. Advises the coordinator. Inspects the factory from the FactoryRecord and makes one proposal with its evidence.
@@ -139,7 +139,7 @@ This project:
   `%LOCALAPPDATA%\WstxMigration\credential-tools\PRIVATE-CREDENTIAL-HANDOFF.md`; their
   readiness is checked without reading a value.
 - **4.5** The authority over a ProductChangeRequest is not enforced here, by the principal's decision: one Windows
-  user, no branch protection, no required check. AccessHooks, GitHooks, gates, the station scripts and the return guard
+  user, no branch protection, no required check. AccessHooks, GitHooks and gates guard
   against accidents and shortcuts, not against a deliberate swap. Accounts of their own, sandboxes and
   a deploy authority are not proposed.
 
@@ -154,4 +154,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `.git/harness-parallel/factory/**`, `.git/harness-parallel/reservations/**`, `{transcripts}*/**`, `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 
-<!-- harness-agent-v1 sha256=1458d6da4759dff70272bfc4b555ff627308bc6bff9c4f0bb064241f097d5a5f -->
+<!-- harness-agent-v1 sha256=f155e52406467fc476400dd3e73ac5b4678d8825e6ad71a7e9c7d9d8382aaa5b -->

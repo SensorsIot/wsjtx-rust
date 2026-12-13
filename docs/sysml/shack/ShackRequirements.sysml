@@ -1,0 +1,934 @@
+package WstxShackRequirements {
+    doc /* The rules of the shack and their test cases. */
+    private import ScalarValues::Boolean;
+    private import ScalarValues::Integer;
+    private import WstxMarks::*;
+    private import WstxShack::HaltCause;
+
+    requirement <'CL-008-20'> 'The emergency halt' {
+        subject shack : WstxShack::Shack;
+        doc /* When the operator asks for an emergency halt in the ShackUI or a StationUI, or a
+             twin of the radio controller sees a cause of one, the shack MUST halt every station
+             at once: whatever a station does with the radio halts, and nothing transmits again
+             by itself (life, HaltCause).
+             There is one emergency halt, the shack's. It holds for the whole radio and for
+             every station; no station has a halt of its own.
+             Whatever a twin finds at the radio that differs from what it keeps (the
+             dial frequency, the RadioMode, any other value), it first sets back at the radio,
+             whoever changed it: the operator at the radio, or another program that uses the
+             same radio.
+             A difference the twin sets back is no cause.
+             The causes a twin sees: a difference it cannot set back (radioDiffers); an error
+             of the radio link that trying again cannot cure: the radio or an audio refuses the
+             format or gives bad data, a key or a release is not confirmed, or the radio link
+             cannot be closed (radioError, 'CL-009-09'); an SWR fault, which the transmitter twin
+             sees ('CL-044-14', swrFault). The twin that sees a cause halts the transmitter at
+             once, without waiting for the shack, and the radio controller reports the cause
+             (HaltCauseSeen).
+             A radio link that goes missing, the control link or an audio, is no cause and
+             halts nothing: the radio controller makes it anew by itself, with a growing wait
+             and without end ('CL-008-04'); meanwhile the transmitter twin refuses the
+             transmitter (radioNotReady), which the ShackUI shows, and when the link is back the
+             stations carry on by themselves.
+             At the operator's request (EmergencyHaltRequest, with the cause operatorAsked) the
+             shack tells the radio controller to halt the transmitter (HaltTransmitter).
+             With each request and with each cause reported, while the stations run and while they
+             are paused, the shack gives every station one EmergencyHalt with its cause. A station
+             takes it at once, in startup, in receive and in transmit, and waits for no
+             transmission, no decoding and no display. A station in transmit is in receive from
+             then, so that transmitAllowed is false and its transmit ends a transmission and a Tune
+             at once ('CL-009-16'); a station in startup or in receive stays there. Its Auto goes
+             off with offByEmergencyHalt ('CL-081-01'): the manual selector takes Auto's place, and
+             drops a start it holds ('CL-010-29'). Its QSO in progress ends as by a HaltQSO, not
+             logged ('CL-011-04').
+             It keeps the cause (emergencyHaltCause), which its controls show, until its life
+             is transmit again.
+             After an emergency halt a station transmits again only by what takes its life to
+             transmit at any time: a start of a QSO or a Tune switched on.
+             A band or an OperatingMode the operator selects for a station is no emergency halt
+             ('CL-008-07').
+             A slice that stops being live at the radio, and Pause stations, are no difference
+             and no cause: each station's life takes its slice gone (sliceLive, 'CL-005-09'). */
+        @DiffersFromSource {
+            what = "WSJT-X's halt button halts the transmission and the tune and switches Auto "
+                + "Tx off, and keeps the DX call and the messages (MainWindow::requestTxHalt); "
+                + "an emergency halt also ends the QSO in progress of every station "
+                + "('CL-008-20').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X follows a dial changed at the radio; a twin of the shack sets the "
+                + "radio back to what it keeps, and a difference it cannot set back is a cause "
+                + "of an emergency halt ('CL-008-20').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-015'> 'An emergency halt from each cause' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 1; }
+        enum def StationAtHalt {
+            enum inStartup; enum inReceive; enum qsoInProgress; enum onTheAir; enum inTune;
+            enum withAutoOn;
+        }
+        enum def HaltOrNot {
+            enum aCause; enum differenceSetBack; enum operatorSelects; enum sliceGone;
+            enum stationsPaused; enum linkMissing;
+        }
+        enum def DifferenceAt { enum dialFrequency; enum radioMode; enum otherValue; }
+        enum def ChangedBy { enum operatorAtRadio; enum otherProgram; }
+        in haltCause : HaltCause default HaltCause::operatorAsked {
+            ref :> shack.haltRequestPort.emergencyHaltRequest;
+            ref :> shack.radioHaltPort.haltCauseSeen; }
+        in stationAtHalt : StationAtHalt default StationAtHalt::qsoInProgress {
+            ref :> shack.stations.transmitAllowed; ref :> shack.stations.emergencyHaltCause; }
+        in askedInOtherStation : Boolean default false {
+            ref :> shack.emergencyHaltPort.haltGiven; }
+        in haltOrNot : HaltOrNot default HaltOrNot::aCause {
+            ref :> shack.radioHaltPort.haltCauseSeen;
+            ref :> shack.radioController.transmitterTwin.transmitterSlicePort.transmitterRefused;
+            ref :> shack.stations.operatingModePort.setOperatingMode;
+            ref :> shack.radioController.sliceTwins.sliceLive;
+            ref :> shack.shackLifePort.pauseStations; }
+        in differenceAt : DifferenceAt default DifferenceAt::dialFrequency {
+            ref :> shack.radioHaltPort.haltCauseSeen; }
+        in changedBy : ChangedBy default ChangedBy::operatorAtRadio {
+            ref :> shack.radioHaltPort.haltCauseSeen; }
+        objective { verify 'CL-008-20'; }
+    }
+
+    requirement <'CL-005-09'> 'The shack started and ended' {
+        subject shack : WstxShack::Shack;
+        doc /* When the program starts, the shack MUST start its parts and its stations, as many
+             as the radio offers slices, at most six, each named by its letter, A to F, unless
+             another shack runs on the PC, the shack log cannot use its file or the operator link
+             cannot listen; it MUST start and pause the stations as the operator asks in the
+             ShackUI; and when the operator confirms the closing it MUST shut every station down,
+             halt the transmitter, and end only after the radio controller has closed the radio
+             link, or shackEndLimits::closeWaitMs has passed, the shack log and the settings
+             have kept all that was handed to them, and the shack log's upload to LoTW has ended
+             (life).
+             One shack runs on a PC: a start while another shack runs on it ends at once
+             (startRefusal otherShack). The shack log takes its file at the start; a file that is
+             not as the shack log wrote it ends the start (shackLogUnusable, 'CL-010-23'). An
+             operator link that cannot listen ends the start (listenerRefused, 'CL-003-07'). A
+             start so ended starts no station and keys nothing. Once the shack runs, a shack log
+             file that becomes unusable ends nothing.
+             The stations are as many as the radio offers slices (slicesOffered,
+             stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
+             at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and
+             with what its StationRecord keeps ('CL-045-01', 'CL-045-04'), and lives as long as
+             the shack. No
+             station is started or shut down by a slice that becomes live or is gone.
+             A station is active while the slice of its letter is attached to it and live
+             (sliceLive); otherwise it is in startup, and its parts work only while it is active.
+             When its slice is gone, its transmission and its Tune end at once and its QSO in
+             progress is halted and not logged; it keeps everything else for the shack's run: its
+             band, its OperatingMode, its operating strategy or contest, Auto's switch and its
+             StationUI. When the slice of its letter is attached again, it is active again.
+             At the program's start the stations start by themselves (stationsStarted) when a
+             radio is named or found, unless the operator had paused them at the end of the last
+             run (stationsPausedAtEnd of the settings, 'CL-045-04'): then they stay paused
+             (stationsPaused) until his Start stations. While no radio is named and the radio
+             controller finds none (noRadio), the shack pauses them and the ShackUI asks the
+             operator to choose the radio.
+             At Pause stations (PauseStations via shackLifePort) every station is as one whose
+             slice is gone, and the radio controller closes the shack's slices and the radio
+             link; the values of the stations' whole run can then be changed ('CL-119-09'). At
+             Start stations (StartStations via shackLifePort) the radio controller finds the
+             radio, opens the slices up to the slice count and attaches each to the station of
+             its letter. The shack gives whether the stations run (stationsRunning), and gives the
+             settings stationsPausedAtEnd true at each Pause stations and false at each Start
+             stations (life).
+             Nothing the shack does keys the radio: not its start, Start stations, a radio link
+             that comes back or a slice attached again. A station transmits only by a QSO start
+             or a Tune (life of OwnStation).
+             The operator closes the program in the ShackUI, while the stations run and while
+             they are paused; the shack asks him there to confirm (ShackCloseQuestion). On no
+             nothing changes. On yes the shack ends: it gives every station ShutDownStation, so
+             that every transmission and Tune ends at once and every QSO in progress ends, not
+             logged; it orders the radio controller to halt the transmitter (HaltTransmitter) and
+             to end (ShackEnds), and the radio controller releases the transmitter before it
+             closes the radio link. The shack waits for the radio link closed (linkClosed), at
+             most shackEndLimits::closeWaitMs from its order, and not at all while it is missing;
+             and it waits, with no bound of its own, until the shack log has written or given up
+             every completed QSO handed to it ('CL-010-04') and the settings have kept every
+             change asked of them. Meanwhile each StationUI shows that the shack log is still
+             saving. Then it waits until the shack log's upload to LoTW has ended
+             (lotwUploadDone), which the shack log bounds by LogLimits::lotwUploadMaxSeconds
+             ('CL-010-33'). Then the shack ends.
+             The PC's own end of the program, at a logoff or a shutdown of the PC, is a
+             confirmed closing and asks no question.
+             An emergency halt while the shack ends halts nothing more: the transmitter is halted
+             already. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: MainWindow::closeEvent takes the rig "
+                + "offline and writes the settings before the program ends";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X runs one station per program and opens its rig at its start; the shack "
+                + "has a station for each slice its radio offers, active while the slice of its "
+                + "letter is attached, and the operator starts and pauses them in the ShackUI "
+                + "('CL-005-09').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-005-004'> 'The start and the end of the shack' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 1; }
+        enum def ShackStart { enum alone; enum otherShack; enum shackLogUnusable; }
+        enum def StationsAsked { enum none; enum paused; enum startedAgain; enum noRadio; }
+        enum def SliceEvent { enum noEvent; enum sliceGone; enum attachedAgain; }
+        enum def CloseAnswer { enum confirmed; enum refused; enum pcEnds; }
+        enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
+        in shackStart : ShackStart default ShackStart::alone {
+            ref :> shack.startRefusal; ref :> shack.shackLog.fileUsable; }
+        in stationsAsked : StationsAsked default StationsAsked::none {
+            ref :> shack.shackLifePort.pauseStations; ref :> shack.shackLifePort.startStations;
+            ref :> shack.radioController.noRadio; ref :> shack.stationsRunning; }
+        in pausedAtEnd : Boolean default false { ref :> shack.settings.stationsPausedAtEnd; }
+        in sliceEvent : SliceEvent default SliceEvent::noEvent {
+            ref :> shack.radioController.sliceTwins.attached; ref :> shack.stations; }
+        in slicesOffered : Integer default 2 {
+            ref :> shack.radioController.slicesOffered; }
+        in closeAnswer : CloseAnswer default CloseAnswer::confirmed {
+            ref :> shack.shackLifePort.shackCloseAnswer; }
+        in closedWhilePaused : Boolean default false {
+            ref :> shack.shackLifePort.shackCloseRequest; ref :> shack.stationsRunning; }
+        in linkAtEnd : LinkAtEnd default LinkAtEnd::closesInTime {
+            ref :> shack.radioController.linkClosed; ref :> shack.shackEndLimits; }
+        in shackLogSaving : Boolean default false { ref :> shack.shackLog.saving; }
+        in lotwUploading : Boolean default false { ref :> shack.shackLog.lotwUploadDone; }
+        in settingsSaving : Boolean default false { ref :> shack.settings.saving; }
+        objective { verify 'CL-005-09'; }
+    }
+
+    requirement <'CL-045-04'> 'The state kept and taken up' {
+        subject shack : WstxShack::Shack;
+        doc /* The shack MUST keep its own state and the state of each station with the settings at
+             every change of it, take both up at the next start of the program, and keep nothing
+             that would transmit by itself.
+             At every change, not only at the end, the owner of a kept value gives it to the
+             settings, which keep it whole and durably before they answer ('CL-005-02',
+             'CL-039-01'); so a crash or a loss of power loses no change taken. Such a request
+             of a part is no request of the operator and passes 'CL-119-09'.
+             The shack's own state is the shack's settings (ShackSettings), among them the slice
+             count, where each StationUI shows (stationUIPlaces), the StationUI the frame shows
+             (stationUIShown, 'CL-010-30') and whether the operator paused the stations
+             (stationsPausedAtEnd), which the shack gives at each Pause stations and Start
+             stations; at the program's start the stations start by themselves unless they were
+             paused at the end of the last run ('CL-005-09').
+             Each station's state is its StationRecord, which the station keeps and takes up
+             ('CL-045-01'), its band through its slice twin ('CL-008-11'), and which the slice
+             twin gives the radio at each Start stations ('CL-005-15').
+             Not kept, since it would transmit by itself: Auto, off at every start
+             ('CL-081-01'); a QSO in progress, which is not resumed; a Tune; a transmission.
+             Taking the state up keys nothing ('CL-005-09'). */
+        @DiffersFromSource {
+            what = "WSJT-X keeps its band, mode and offsets for each instance when it closes and "
+                + "follows the rig's dial at its start; the shack keeps the state of the shack "
+                + "and of each station at every change, gives the radio each station's kept "
+                + "band and keeps whether the stations were paused ('CL-045-04').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-045-004'> 'The state kept and taken up at the next start' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def RunEnd { enum closed; enum crashed; enum powerLost; }
+        enum def KeptState {
+            enum stationRecord; enum stationsPaused; enum stationUIShown; enum stationUIPlace;
+            enum sliceCount;
+        }
+        enum def AtEnd { enum idle; enum autoOn; enum qsoInProgress; enum tuneOn; enum onAir; }
+        in runEnd : RunEnd default RunEnd::closed { ref :> shack.settings.saving; }
+        in kept : KeptState default KeptState::stationRecord {
+            ref :> shack.stations.record; ref :> shack.settings.stationsPausedAtEnd;
+            ref :> shack.settings.stationUIShown; ref :> shack.settings.stationUIPlaces;
+            ref :> shack.settings.sliceCount; }
+        in atEnd : AtEnd default AtEnd::idle {
+            ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
+            ref :> shack.stations.transmit.tuneOn; ref :> shack.stations.transmit.onAir; }
+        objective { verify 'CL-045-04'; }
+    }
+
+    requirement <'CL-119-09'> 'A change refused while it would hurt what runs' {
+        subject shack : WstxShack::Shack;
+        doc /* The owner of a value MUST refuse a change of it that the operator or an agent asks
+             for while something that uses the value runs: Auto, a QSO, from the manual selector or
+             from Auto, a transmission, a Tune, a station's selection, a contest selected at a
+             station, for the contest file, and for the values of the stations' whole run the
+             running stations (stationsRunning). A refused change takes nothing half-way and
+             changes nothing, and its refusal names what runs, which the UI shows.
+             The rule stands here once; each owner applies it to its own values, and its rules
+             point here.
+             What uses a value is decided value by value:
+             Auto uses every value of its station that the operator can change, so while Auto is
+             on at a station (autoOn) the station refuses a SetOperatingMode ('CL-008-07'), a
+             SetStrategyOrContest ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
+             SetLogFields; transmit a Tune that switches on and a level finding ('CL-111-06'),
+             and the waterfall's request for a Tx offset; receive the waterfall's request for an
+             Rx offset; ranking a change of its ignore list and the clearing of its alerts
+             ('CL-042-02', 'CL-042-04'); the station's slice twin a ChooseBand ('CL-008-11').
+             The manual selector is not there while Auto is on (autoOrManual), so a double-click
+             and CQ start nothing.
+             A station's band and its OperatingMode are refused only by that station's Auto, QSO
+             active (qsoActive), transmission or Tune; what runs at another station refuses
+             neither.
+             A value the stations share is refused while it is used at any station. What uses
+             each such value: a station's selection uses its operating strategy or contest, so a
+             selected strategy is neither deleted nor renamed (inUse with selection, 'CL-039-01')
+             and the contest file is not replaced while a contest is selected at any station
+             (contestInForce, 'CL-098-02', 'CL-005-18'); the stations' run uses the values of their
+             whole run ('CL-005-02'), refused while the stations run, and the ShackUI says to
+             pause the stations to change them; the callsign is refused while any station has Auto
+             on or a QSO active.
+             A Tune that switches on is refused while its station's QSO is active (qsoActive).
+             The settings directory is never refused: a change of it takes effect at the next
+             start of the program.
+             What always passes: Halt QSO, Emergency halt, a Tune switched off, Auto switched off,
+             Pause stations, the closing of the program, every read and every export; the fetch of
+             the country file and of the most-wanted list, a change of the wanted list and of the
+             working frequencies, and an edit of the values of an operating strategy, a selected
+             one among them, or of a contest's keys ('CL-216-01'), each applied at once: they hurt
+             nothing that runs, and the next period uses them; and a part's own request, which is
+             no request of the operator: Auto's starts and its requests for a Tx offset, the
+             transmitter twin keeping a level it found, a station's update of its StationRecord. */
+        @DiffersFromSource {
+            what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
+                + "(MainWindow::nominalFrequencyChangeAllowed) and reopens the rig at a change of "
+                + "the rig's settings; the shack refuses a band also while Auto is on or the "
+                + "station's QSO is active ('CL-008-11'), and any change while something that "
+                + "uses the value runs ('CL-119-09').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-005-006'> 'Changes while what uses them runs' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 1; }
+        enum def RequestKind {
+            enum changes; enum halts; enum reads; enum exports; enum partOwnRequest;
+        }
+        enum def ValueKind {
+            enum stationValue; enum stationBand; enum sharedValue; enum selectedStrategy;
+            enum contestFile; enum wholeRunValue; enum settingsDirectory; enum alwaysPasses;
+        }
+        enum def RunsAt { enum thisStation; enum otherStationOnly; }
+        in requestKind : RequestKind default RequestKind::changes {
+            ref :> shack.stations.operatingModePort.setOperatingMode;
+            ref :> shack.stations.strategySelectionPort.setStrategyOrContest;
+            ref :> shack.stations.ui.controls.haltQSOPort;
+            ref :> shack.radioController.transmitterTwin; }
+        in valueKind : ValueKind default ValueKind::stationValue {
+            ref :> shack.stations.transmit.tunePort;
+            ref :> shack.stations.receive.receiveWaterfallPort;
+            ref :> shack.stations.slicePort.autoOn; ref :> shack.settings.settingsPort.saveShack;
+            ref :> shack.settings.radio; ref :> shack.settings.settingsPort.updateEntry;
+            ref :> shack.settings.settingsPort.deleteEntry;
+            ref :> shack.settings.settingsPort.replaceContestFile;
+            ref :> shack.settings.settingsPort.updateCountryFile;
+            ref :> shack.settings.settingsPort.updateMostWanted; }
+        in whatRuns : WstxSettings::WhatRuns[0..1] default WstxSettings::WhatRuns::auto {
+            ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
+            ref :> shack.stations.transmit.onAir; ref :> shack.stations.transmit.tuneOn;
+            ref :> shack.settings.selectedStrategies; ref :> shack.settings.contestInForce;
+            ref :> shack.stationsRunning; }
+        in runsAt : RunsAt default RunsAt::thisStation { ref :> shack.stations; }
+        objective { verify 'CL-119-09'; }
+    }
+
+    verification <'TC-005-008'> 'Every part up with the shack and ended before it ends' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        enum def RadioKind { enum cat; enum flexRadio; }
+        in radioKind : RadioKind default RadioKind::cat { ref :> shack.radioController; }
+        objective { verify 'CL-005-09'; }
+    }
+
+    requirement <'CL-003-07'> 'The listener' {
+        subject link : WstxShack::OperatorLink;
+        doc /* From the shack's start, the operator link MUST listen on webBind, with TLS where
+             the environment names both its files, under the shack's origin, take a request only
+             while the shack runs, and end every connection at the shack's end.
+             TLS is used only when WSTX_TLS_CERT and WSTX_TLS_KEY both name files; an empty
+             variable names a file that cannot be read; a relative path counts from the
+             program's folder. A listener beyond loopback (127.0.0.0/8, ::1) needs TLS and
+             webOrigin. No credential is asked: whoever reaches the listener is taken by the
+             rules of the operator link.
+             The origin is webOrigin, whose scheme is the listener's, else the listener's scheme,
+             address and port.
+             The checks, in this order; the first that applies refuses the listener, and the
+             order counts: 1. one TLS file without the other; 2. a listener beyond loopback
+             without TLS or without webOrigin; 3. a webOrigin of the other scheme (each
+             invalidRuntimeConfiguration); 4. a TLS file that cannot be read, or no certificate
+             chain and private key in PEM that belong together (resourceUnavailable); 5. a
+             port another program listens on (endpointInUse), or a listener that cannot be opened
+             otherwise (resourceUnavailable). Every two neighbouring checks can both
+             apply, and the first decides. A refused listener ends the shack's start
+             (listenerRefused), and the code of its check is written to the standard error.
+             It speaks HTTP/1.1, and over TLS offers HTTP/2 and HTTP/1.1 by ALPN; TLS is 1.3 or
+             1.2. Listening, it writes to the standard output 'WSTX address ' with its scheme,
+             :// and its address and port, then 'WSTX listening ' with the origin. Every answer
+             carries AnswerHeaders.
+             At the shack's end every request that waits or is not answered, every socket and
+             every connection ends without an answer and without a close message. */
+        @FollowsSource {
+            reference = "RFC 9110; RFC 9112; RFC 9113; RFC 7301; RFC 8446; RFC 5246; RFC 7468; "
+                + "RFC 5280; RFC 5958, RFC 8017, RFC 5915";
+        }
+        @LeftOpen {
+            what = "HTTP/2 over plain TCP, and the largest request target and header section "
+                + "the listener takes, as the HTTP library gives them";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-003-002'> 'The listener and its refusals' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        enum def ListenSetup { enum plain; enum tls; enum named; enum remote; }
+        enum def ListenRefusal {
+            enum noRefusal; enum oneTlsFile; enum remoteWithoutTls; enum otherScheme;
+            enum unreadableTls; enum portInUse;
+        }
+        in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
+        in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
+        in shackEnds : Boolean default false { ref :> link.ui; }
+        objective { verify 'CL-003-07'; }
+    }
+
+    requirement <'CL-003-08'> 'Every flow of the UI carried' {
+        subject link : WstxShack::OperatorLink;
+        doc /* While the shack runs, the operator link MUST carry every flow between the ShackUI
+             and each StationUI and the BrowserPages: push every change of an owner to each
+             BrowserPage over its socket as it happens ('CL-003-02'), take the operator's acts as
+             requests, and refuse a request not of its form. The BrowserPage polls nothing; its
+             requests are only the operator's acts.
+             It checks each request in this order; the first check that fails answers with the
+             refusal's code and the status of StatusRule, and the order counts: 1. the route,
+             matched exactly (notFound; a method the route has not: 405 with Allow, no body);
+             2. a request other than GET or HEAD without exactly one Origin equal to the shack's
+             origin, or a GET or HEAD with another (forbiddenOrigin); 3. where a body is due,
+             exactly one Content-Type of application/json, with or without ;charset=utf-8, and
+             no Content-Encoding (unsupportedMediaType); 4. a body above its LinkLimits
+             (requestTooLarge); 5. the form: a key not percent-encoded UTF-8, a query not of its
+             form, a GET with a body, a body not of the JSON form (invalidRequest; v an integer
+             other than 1: unsupportedVersion); 6. the upload's checks (CL-003-13); 7. the
+             station's letter, of no station of the shack (notFound). Steps 6 and 7 cannot both
+             apply. Every other two neighbouring steps can both apply, and the first decides. A
+             refused request changes nothing.
+             Every request that passes goes to its owner as the operator's request, and the
+             answer that names it is its answer.
+             At the opening of its socket a BrowserPage is given every value whole and the
+             messages the band picture keeps, in the order of their numbers; from then on each
+             change and each message the band picture takes as it comes. An integer of the link is
+             from 0 to maxCount. */
+        @FollowsSource {
+            reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-003-001'> 'Every flow carried' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        enum def LinkFeature { enum request; enum setting; enum export; enum head; }
+        enum def Pushed {
+            enum atOpening; enum valueChange; enum bandMessage;
+        }
+        enum def UIKind { enum shackUI; enum stationUI; }
+        in feature : LinkFeature default LinkFeature::request { ref :> link.ui; }
+        in pushed : Pushed default Pushed::valueChange { ref :> link.socketProtocol; }
+        in uiKind : UIKind default UIKind::stationUI { ref :> link.ui; }
+        in refused : Boolean default false { ref :> link.statusRule; }
+        objective { verify 'CL-003-08'; }
+    }
+
+    requirement <'CL-003-09'> 'Answers coded for the thin link' {
+        subject link : WstxShack::OperatorLink;
+        doc /* While the shack runs, the operator link MUST code the files of the BrowserPage with
+             gzip where the BrowserPage accepts it, to keep them small on a slow link.
+             A successful GET of a file of the BrowserPage goes with gzip when the request's
+             Accept-Encoding selects it, else without a coding. gzip is selected when
+             Accept-Encoding gives it, by name or by *, a weight above 0 and at least that of
+             identity; identity has the weight 1 unless named, or * names it. A coded answer
+             keeps its content type, names Accept-Encoding in Vary and carries no length of the
+             uncoded body. Every other answer, the BrowserPage itself, its manifest, the export,
+             the upload and the socket's messages go without a coding. */
+        @FollowsSource { reference = "RFC 9110 sections 8.4 and 12.5.3; RFC 1952"; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-003-003'> 'The coding of the answers' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        enum def CodingChoice { enum gzip; enum notChosen; enum neither; }
+        enum def CodedAnswer { enum file; enum other; }
+        in acceptEncoding : CodingChoice default CodingChoice::gzip { ref :> link; }
+        in answer : CodedAnswer default CodedAnswer::file { ref :> link.clientBuild; }
+        objective { verify 'CL-003-09'; }
+    }
+
+    requirement <'CL-003-16'> 'The BrowserPage served' {
+        subject link : WstxShack::OperatorLink;
+        doc /* While the shack runs, the operator link MUST serve the BrowserPage, its files and
+             its manifest, so that a browser loads it from the shack's address and installs it as
+             an app, with nothing else to install.
+             The GET of / gives the BrowserPage, the GET of each script's and style's name that
+             file; each is checked as CL-003-08 checks. They are built into the program and hold
+             no value of a station. The BrowserPage carries its build as data-build of its body
+             (ClientBuild); the station.status the socket sends at its opening carries the
+             program's (SocketProtocol); equal builds mean
+             the BrowserPage is the one served. Every answer to the GET of / carries one header
+             x-wstx-source-commit (SourceCommit). The manifest names the shack, has the origin
+             as start and scope and the display standalone. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-003-007'> 'The BrowserPage, its files and their build' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        enum def PageItem { enum page; enum file; enum manifest; }
+        in served : PageItem default PageItem::page { ref :> link.clientBuild; }
+        in commitKnown : Boolean default true { ref :> link.sourceCommit; }
+        objective { verify 'CL-003-16'; }
+    }
+
+    requirement <'CL-003-12'> 'Every refusal and failure names its cause and the next step' {
+        subject link : WstxShack::OperatorLink;
+        doc /* While the shack runs, the operator link MUST give with every refusal its message:
+             one fixed text per code, and per reason where the code has one, that names the cause
+             and the operator's next step; the BrowserPage shows it. */
+        @NotStated {
+            what = "the fixed text of each code and reason, to stand with the literal that "
+                + "names it in the part that owns it; meanwhile every code is given without a "
+                + "message";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-003-02'> 'One socket for each BrowserPage' {
+        subject link : WstxShack::OperatorLink;
+        doc /* While the shack runs, the operator link MUST hold one socket for each BrowserPage
+             that opens one, push on it every change of an owner and the rows as they happen
+             (SocketProtocol), and close a socket that is silent or does not take its output,
+             without delaying another.
+             An opening is checked in this order, each answered without a body, and the first
+             decides: the Origin (403), the subprotocol wstx.v1 (400), one socket beyond
+             socketsMax (503). A text message is checked in this order, the first that fails
+             answered as a refusal and the socket left open: not JSON (invalidJSON); not an
+             object of exactly v, type and id, id an integer from 0 to maxCount, type a string
+             (invalidRequest); v other than 1 (unsupportedVersion); a type the socket does not
+             take (unknownCommand). The first two cannot both apply; every other two neighbouring
+             checks can both apply, and the first decides.
+             A socket that does not take a message within outputMs is closed; one closed for
+             its silence or its output ends without a close message. No socket ends for its age.
+             A slow socket delays no other. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-005'> 'The sockets, their events and their bounds' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        enum def SpectrumDetail { enum off; enum thin; enum detail; }
+        enum def ValueChange {
+            enum ordinary; enum countdownOnly; enum fast; enum transmittingChange;
+        }
+        in spectrumDetail : SpectrumDetail default SpectrumDetail::detail {
+            ref :> link.socketProtocol; }
+        in change : ValueChange default ValueChange::ordinary { ref :> link.ui; }
+        in slowSocket : Boolean default false { ref :> link.socketProtocol.outputMs; }
+        in transmitRow : Boolean default false { ref :> link.ui; }
+        objective { verify 'CL-003-02'; }
+    }
+
+    requirement <'CL-003-05'> 'The link byte log' {
+        subject link : WstxShack::OperatorLink;
+        doc /* While the shack runs, the operator link MUST write to the link byte log
+             (LinkTrafficLog) one line for each message it pushes, as the message goes out: its
+             time on the shack time, its BrowserPage and its bytes; written to fileName in the
+             program's folder; at rotateBytes the file moves to link-traffic.1.log in the place of
+             the older one.
+             Nothing of it goes on a socket or into an answer; writing it never makes a message
+             wait; a line that cannot be written is lost and nothing else changes. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-080-001'> 'The bytes of the link logged' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        in rotate : Boolean default false { ref :> link.linkTrafficLog.rotateBytes; }
+        in lineNotWritten : Boolean default false { ref :> link.linkTrafficLog.fileName; }
+        objective { verify 'CL-003-05'; }
+    }
+
+    requirement <'CL-003-13'> 'A log file uploaded in parts' {
+        subject link : WstxShack::OperatorLink;
+        doc /* When a BrowserPage reserves an upload of a log file, the operator link MUST take
+             the file in parts, hand it whole once to the ShackUI as its log import (LogImport,
+             via logFiles to the shack log), and push to the BrowserPage its progress and its
+             result.
+             A reservation's checks follow CL-003-08's, in this order, the first that fails
+             answering: 1. an id not a UUID of version 4 in lower case (invalidRequest); 2. a
+             total_bytes not an integer (invalidRequest), 0 (outOfRange), above uploadBytesMax
+             (requestTooLarge); 3. a sha256 not 64 lower-case hexadecimal digits
+             (invalidRequest); 4. another run of the shack (stateConflict); 5. the upload's own
+             id with its size and SHA-256 gives its view, with another stateConflict; 6. another
+             id while the upload is in uploading and had a reservation or part less than
+             UploadLimits::idleSeconds ago (busy). A part: an id not the upload's (notFound); the
+             upload not in uploading (stateConflict); a total not the reserved size, or a start
+             not the bytes taken (stateConflict). Checks 5 and 6 cannot both apply, nor a part's
+             notFound and stateConflict; every other two neighbouring checks can both apply, and
+             the first decides.
+             When the last part has come and the SHA-256 differs, the upload fails with
+             integrityMismatch and nothing is handed on; when it matches, the file goes to the
+             shack log and the last part is answered with its result. While the shack log takes
+             it, every request of the upload waits for the answer. A reservation is answered 201
+             when new and 200 when given again, a part that is not the last 202, the last 201. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-003-005'> 'The upload of a log file' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        enum def UploadProgress { enum betweenParts; enum whileImporting; enum afterEnd; }
+        in again : Boolean default false { ref :> link.uploadLimits; }
+        in afterIdle : Boolean default false { ref :> link.uploadLimits.idleSeconds; }
+        in progressAt : UploadProgress default UploadProgress::betweenParts { ref :> link.ui; }
+        in refused : Boolean default false { ref :> link.ui; }
+        objective { verify 'CL-003-13'; }
+    }
+
+    requirement <'CL-003-10'> 'The link stays within its budget' {
+        subject link : WstxShack::OperatorLink;
+        doc /* The operator link between the shack and its BrowserPages SHOULD stay within
+             ThinLinkBudget. */
+        @DesignGoal;
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-003-008'> 'The link measured against its budget' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        enum def LinkLoad { enum thinBusyBand; enum offIdle; }
+        in load : LinkLoad default LinkLoad::thinBusyBand {
+            ref :> link.thinLinkBudget.thinBytesPerSecond;
+            ref :> link.thinLinkBudget.idleBytesPerSecond; }
+        in valueChanged : Boolean default false { ref :> link.thinLinkBudget.statusShownMs; }
+        objective { verify 'CL-003-10'; }
+    }
+
+    requirement <'CL-003-04'> 'The BrowserPage\'s link to the shack' {
+        subject link : WstxShack::OperatorLink;
+        doc /* While a BrowserPage is open, the operator link MUST keep its one socket to the shack
+             ('CL-003-02'), show every value as stale while the socket is lost, open a new one by
+             itself, and show no value of an earlier socket once the new one has given its
+             values.
+             The BrowserPage opens its socket as SocketProtocol says and is connected from the
+             station.status the shack sends at the opening on; it then asks again the detail of
+             the waterfall it had (spectrum.off, spectrum.thin or spectrum.detail).
+             From a loss of the socket until it is connected again, every UI the BrowserPage
+             shows keeps its last values, each marked stale, and every list of problems shows the
+             entry linkLost alone (CL-037-02); the BrowserPage opens a new socket by itself, one
+             attempt at a time, as long as it is open.
+             At each opening the shack gives every value whole ('CL-003-08'): the BrowserPage
+             drops every value it shows, stale or not, and shows those of the new socket, so that
+             after a new start of the program it equals a freshly loaded one, without a reload.
+             The operator's acts go as requests, not on the socket, and their answers come
+             whatever the socket does ('CL-073-01'). */
+        @LeftOpen {
+            what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
+                + "while it is open";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 3; }
+        enum def ReturnAt { enum firstAttempt; enum afterThree; }
+        in back : ReturnAt default ReturnAt::firstAttempt { ref :> link.socketProtocol; }
+        in newStart : Boolean default false { ref :> link.ui; ref :> link.socketProtocol; }
+        in detailAsked : Boolean default false { ref :> link.socketProtocol; }
+        objective { verify 'CL-003-04'; }
+    }
+
+    requirement <'CL-051-02'> 'A new build of the BrowserPage taken up' {
+        subject link : WstxShack::OperatorLink;
+        doc /* When the station.status of a socket's opening names a build other than the
+             BrowserPage's own (ClientBuild, 'CL-003-16'), the operator link MUST have the
+             BrowserPage load itself again, once for each build in its window, and never while
+             the operator is in the middle of an act.
+             It waits while a station it shows has its QSO active, is on the air or has its Tune
+             on, while a confirmation is open, and while a typed change of the settings has not
+             been given ('CL-227-01'); every list of problems then shows the entry shackUpdated,
+             whose click loads the BrowserPage again. A station.status of a build it has loaded
+             itself for already shows the entry and loads nothing by itself.
+             A load loses nothing the operator chose: where each UI shows and how is kept by the
+             settings (stationUIPlaces, displaySettings). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-051-03'> 'Data not understood' {
+        subject link : WstxShack::OperatorLink;
+        doc /* The operator link MUST have the BrowserPage show nothing of a value, an answer or a
+             row that is not of the form of its item, and tell the operator so.
+             Every list of problems shows the entry dataNotUnderstood, naming the item, whose
+             click loads the BrowserPage again; the next one of that item in its form clears the
+             entry. A message of the socket whose data is not of its item's form is not shown,
+             its entry shows, and the socket stays.
+             The BrowserPage checks nothing else of what the shack gives it: only a BrowserPage of
+             another build than the program's, until it loads itself again ('CL-051-02'), can
+             meet a value, an answer or a row not of the form it reads. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-051-002'> 'A new build and data not understood' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 3; }
+        enum def BuildSeen { enum own; enum other; enum otherReloaded; }
+        enum def ActInWork {
+            enum noAct; enum qsoActive; enum onAir; enum tuneOn; enum confirmationOpen;
+            enum settingsTyped;
+        }
+        enum def DataForm {
+            enum ofItsForm; enum valueNotOfItsForm; enum socketMessageNotOfItsForm;
+        }
+        in build : BuildSeen default BuildSeen::own {
+            ref :> link.clientBuild; ref :> link.socketProtocol; }
+        in hold : ActInWork default ActInWork::noAct { ref :> link.ui; }
+        in form : DataForm default DataForm::ofItsForm { ref :> link.socketProtocol; }
+        objective { verify 'CL-051-02'; verify 'CL-051-03'; }
+    }
+
+    requirement <'CL-103-01'> 'An app window of its own' {
+        subject link : WstxShack::OperatorLink;
+        doc /* The operator link MUST show the BrowserPage in an app window of its own, without
+             tabs, address bar or toolbars, and each detached StationUI ('CL-010-30') in one more
+             such window.
+             On the shack's PC the shack opens that window at its start, once the listener
+             listens ('CL-003-07'), with Microsoft Edge as an app of the shack's origin
+             (msedge --app=<origin>); where Edge cannot be started it opens the origin in the
+             default browser. On another PC, an Android phone or an iPhone the BrowserPage is
+             installed as an app from the shack's address, by the manifest the operator link
+             serves ('CL-003-16'), with nothing else to install; the device trusts the root of
+             the shack's certificate chain (WSTX_TLS_CERT, 'CL-003-07') once.
+             On a PC each window opens at the size and place it had when it was last closed, a
+             detached StationUI's where stationUIPlaces keeps it. The BrowserPage offers no
+             full-screen control: it fills its app window. */
+        @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 4; }
+        enum def WindowDevice { enum shacksPC; enum shacksPCWithoutEdge; enum otherPC; enum phone; }
+        in device : WindowDevice default WindowDevice::shacksPC {
+            ref :> link.ui; ref :> link; }
+        in detached : Boolean default false { ref :> link.ui; }
+        in reopened : Boolean default false { ref :> link.ui; }
+        objective { verify 'CL-103-01'; }
+    }
+
+    requirement <'CL-003-17'> 'Agent requests carried to the agent link' {
+        subject link : WstxShack::OperatorLink;
+        doc /* While the shack runs, the operator link MUST hand every request at the MCP
+             endpoint to the agent link, and its answer back, unchanged.
+             Every request whose path is exactly MCPEndpoint::path, from a browser or a program,
+             goes to the agent link as it came, with the shack's origin ('CL-003-07'); the agent
+             link's answer goes back with its status, fields and body as they came, and
+             AnswerHeaders added. The operator link reads a body at that path up to
+             MCPEndpoint::bodyBytesMax and one byte more and hands on what it read. It checks and
+             refuses nothing of such a request: the checks of 'CL-003-08' are not made, those of
+             'CL-012-01' are. A path with anything after it is the operator link's own
+             ('CL-003-08'). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-003-009'> 'An agent request carried' {
+        subject link : WstxShack::OperatorLink;
+        @CaseLevel { level = 1; }
+        in fromBrowser : Boolean default false { ref :> link; ref :> link.ui; }
+        in oversize : Boolean default false { ref :> link; }
+        in pathExtended : Boolean default false { ref :> link.statusRule; }
+        objective { verify 'CL-003-17'; }
+    }
+
+    requirement <'CL-012-01'> 'The MCP endpoint' {
+        subject link : WstxShack::AgentLink;
+        doc /* While the shack runs, the agent link MUST answer each request the operator link
+             hands it ('CL-003-17') by the Model Context Protocol in the versions of
+             ProtocolVersions, with one answer: it puts the request through the checks below and
+             hands a tools/list or a tools/call to its tools ('CL-012-02').
+             It asks an agent for no authorization: the agent reaches the endpoint with the
+             shack's address alone, as a browser reaches the BrowserPage ('CL-003-07'), and an
+             Authorization field is not read.
+             It serves the protocol's Streamable HTTP at MCPEndpoint::path; a status in this rule
+             is the HTTP status of its answer. It answers a 405 and a notification's 202 without a
+             body and every other request with one JSON object: a JSON-RPC result, also one that
+             carries a tool error ('CL-012-02'), with status 200, and a refusal with the status
+             its check gives. It opens no event stream, gives no session and sends the agent no
+             request of its own; it reads neither Accept nor Mcp-Session-Id nor Last-Event-ID. Of
+             the fields of its answer it sets Content-Type application/json on every answer with a
+             body and Allow POST on a 405, and no other.
+             The checks of a request (MCPRequestFields), in this order; the first that fails
+             answers, and the order counts:
+             1. A method other than POST is answered 405 with Allow POST.
+             2. A request with no Origin passes, and one with exactly one, equal character for
+             character to the shack's origin; any other is refused with forbiddenOrigin.
+             3. A request with a query, also an empty one, is refused with invalidRequest.
+             4. A Content-Type of application/json or application/json;charset=utf-8, with
+             letters in any case and white space around each part ignored, passes; any other,
+             and none, is refused with unsupportedMediaType.
+             5. A body above MCPEndpoint::bodyBytesMax bytes is refused with requestTooLarge.
+             6. The body is one JSON-RPC 2.0 request or notification; otherwise it is refused as
+             JSON-RPC 2.0 says, with the request's id where it has one of a string or an
+             integer, else null. A request without id is a notification: one whose method
+             begins with notifications/ is answered 202 and changes nothing, whatever its version
+             and headers; any other is refused with JSON-RPC 2.0's Invalid Request, with id null.
+             Each refusal of this check has status 400.
+             7. The version. With metaVersionGiven the request is refused as invalid params when
+             metaVersion is absent; as a version not offered, with the versions of
+             ProtocolVersions, when metaVersion is not ProtocolVersions::modern; as headers that
+             do not match when protocolVersionHeader differs from metaVersion, methodHeader from
+             rpcMethod or, for tools/call, nameHeader from rpcName (an absent value differs from
+             a present one); otherwise it is of the modern version. Without metaVersionGiven an
+             initialize is the legacy handshake, answered whatever its headers with the version
+             it asks for when that is a legacy one, else with the first legacy one; any other
+             method is refused as headers that do not match when protocolVersionHeader is absent
+             or ProtocolVersions::modern, as a version not offered when it is no legacy one, and
+             is otherwise of that legacy version. Each of these refusals has status 400. Invalid
+             params and a version not offered cannot both apply: a version that is no string is
+             compared with none. Without metaVersionGiven headers that do not match and a version
+             not offered cannot both apply; with it both can, and the version decides.
+             8. A request of the modern version is answered for server/discover, ping, tools/list
+             and tools/call, one of a legacy version for ping, tools/list and tools/call; any
+             other method is refused as a method not found, with status 404 in the modern version
+             and 200 in a legacy one.
+             Every other two neighbouring checks can both apply, and the first decides.
+             server/discover lists ProtocolVersions in their order. The answers of
+             server/discover and of initialize carry the capabilities: the tools, whose list does
+             not change (listChanged false). They name the endpoint MCPEndpoint::serverName with
+             the program's version (station.status, SocketProtocol), and their instructions name
+             the shack by its callsign and say how to work it: read the values before an act,
+             give with a change of the settings the revision read (SaveShack::expectedRevision),
+             and read anew after a refusal before acting again. */
+        require 'CL-012-02';
+        @FollowsSource {
+            reference = "Model Context Protocol 2026-07-28, 2025-11-25 and 2025-06-18: base "
+                + "protocol, versioning, Streamable HTTP transport, server/discover and "
+                + "initialize, and its authorization, which it makes optional; JSON-RPC 2.0";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-020-005'> 'The MCP endpoint, its versions and its refusals' {
+        subject link : WstxShack::AgentLink;
+        @CaseLevel { level = 3; }
+        enum def RequestVersion { enum modern; enum legacy; }
+        enum def EndpointMethod {
+            enum toolsCall; enum discover; enum ping; enum notification; enum initialize;
+            enum initializeOther;
+        }
+        enum def EndpointRefusal {
+            enum noRefusal; enum notPost; enum otherOrigin; enum withQuery; enum otherContentType;
+            enum bodyTooLarge; enum notJsonRpc; enum noMetaVersion; enum versionNotOffered;
+            enum headersDiffer; enum methodNotFound;
+        }
+        in version : RequestVersion default RequestVersion::modern {
+            ref :> link.protocolVersions; }
+        in method : EndpointMethod default EndpointMethod::toolsCall { ref :> link; }
+        in refusal : EndpointRefusal default EndpointRefusal::noRefusal {
+            ref :> link.mcpEndpoint; ref :> link.statusRule; }
+        objective { verify 'CL-012-01'; }
+    }
+
+    requirement <'CL-012-02'> 'The operator\'s acts as tools' {
+        subject link : WstxShack::AgentLink;
+        doc /* When a tools/list or a tools/call passes the checks of 'CL-012-01', the agent link
+             MUST answer the tools/list with its tools (ToolCatalog), and give each tools/call to
+             the owner of the act it names as that act's request, answering it with the owner's
+             answer as it came (ToolResult).
+             The agent's acts are the operator's: every request the operator link takes from a
+             BrowserPage ('CL-003-08') an agent gives by a tool, to the same owner, which takes,
+             refuses or fails it as the operator's; an agent can do nothing more. What the agent
+             reads is what the operator link gives a BrowserPage whole at its socket's opening
+             ('CL-003-08'): each value as its owner last gave it, and the messages the band picture
+             keeps.
+             The tools: readTool reads one value, named by viewArgument, with stationArgument, a
+             station's letter, for a value of a station; shackTool gives the request of an act in
+             the ShackUI, and stationTool that of an act in the StationUI of the station
+             stationArgument names. Each of the two names its request by requestArgument and
+             carries the request's body as bodyArgument, an object.
+             tools/list gives every tool with its input and output schemas, readTool first.
+             readTool is marked read-only (readOnlyHint), shackTool and stationTool destructive
+             and idempotent (destructiveHint, idempotentHint). Each tool has a title and a
+             description that names what it does and each value or request it takes.
+             Every input and output schema is a JSON Schema object with additionalProperties
+             false. An input schema has exactly the arguments of its tool, all required but
+             stationArgument of readTool; viewArgument is an enumeration of the names of the
+             values the operator link gives, requestArgument one of the requests the operator
+             link takes from the tool's UI, by their routes, stationArgument a letter of A to F.
+             The body's own form is no schema of the tool: it is the request's body as the
+             operator link takes it ('CL-003-08'). The output schema is ToolResult: v the
+             constant 1, tool a string, status an integer and result any JSON value, all four
+             required.
+             The result of a tools/call carries ToolResult as its structuredContent, the same JSON
+             as its one text content, and isError true when ToolResult::status is 400 or more,
+             false otherwise. The bytes of a file in a body are base64 text.
+             The checks of a tools/call, in this order; the first that fails answers, and the
+             order counts; nothing that fails one reaches an owner:
+             1. A tools/call whose rpcName (MCPRequestFields) is no tool's is refused as the
+             protocol refuses an unknown tool.
+             2. A tools/call whose arguments are neither absent nor an object is refused as the
+             protocol refuses invalid params. The refusals of checks 1 and 2 are JSON-RPC errors
+             with status 400 in the modern version and 200 in a legacy one.
+             Checks 3 to 6 answer with a tool error: a JSON-RPC result with status 200 whose
+             ToolResult::status is that of its code by StatusRule.
+             3. The tool's form: arguments that are missing, unknown or of the wrong type, a value
+             no name names and a request the tool's UI does not take are invalidRequest with the
+             field. Of several, the field names an unknown argument first (the first in the order
+             of the names' characters), then a missing one (in the schema's order), then one of
+             the wrong type or value (in the schema's order).
+             4. A body above its LinkLimits, as the operator link refuses it ('CL-003-08'), is
+             requestTooLarge; its bytes are those of its JSON text.
+             5. The body's form, as the operator link checks it ('CL-003-08'): invalidRequest, or
+             unsupportedVersion for a v that is an integer other than 1, with the field of the
+             fault, its path in the body.
+             6. A value not given since the shack's start, and a letter of no station of the
+             shack, is notFound.
+             7. Then the owner.
+             Checks 2 and 3 cannot both fail: arguments that are no object have no form to test,
+             and absent arguments are taken as an empty object, which check 3 tests. Every other
+             two neighbouring checks can both apply, and the first decides.
+             An answer or a value is given whole, whatever its size. A refusal or a failure of an
+             owner is a tool error, never a JSON-RPC error, given as it came with its code and its
+             message ('CL-003-12'), its ToolResult::status by StatusRule. */
+        @FollowsSource {
+            reference = "Model Context Protocol 2026-07-28, 2025-11-25 and 2025-06-18: tools "
+                + "(tools/list, tools/call, inputSchema, outputSchema, structuredContent, "
+                + "isError, annotations); RFC 4648 section 4";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-020-001'> 'The operator\'s acts through the tools' {
+        subject link : WstxShack::AgentLink;
+        @CaseLevel { level = 1; }
+        enum def ToolUse {
+            enum readValue; enum readStationValue; enum shackAct; enum stationAct;
+            enum logFileUploaded; enum list; enum refusedByOwner;
+        }
+        enum def ToolFault {
+            enum noFault; enum unknownTool; enum argumentsNoObject; enum toolForm; enum tooLarge;
+            enum bodyForm; enum notGiven; enum noSuchStation;
+        }
+        in 'use' : ToolUse default ToolUse::readValue { ref :> link.toolCatalog; ref :> link.ui; }
+        in fault : ToolFault default ToolFault::noFault {
+            ref :> link.toolCatalog; ref :> link.statusRule; }
+        objective { verify 'CL-012-02'; }
+    }
+}

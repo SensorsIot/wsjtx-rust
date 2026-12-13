@@ -10,14 +10,14 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/roles/sets.yaml sha256=474ef8def1f228d12154581a0ea50e87d216c05b3b88002acd0b79286a436b06 -->
 <!-- source harness/general/core/tools/roles.py sha256=f4d5a2a9d03088e68c32ba428b8e7059044df3ebb13cd4bc8d54f2e19021c27d -->
 <!-- source harness/general/core/docs/1-principal.md sha256=9753e733860e3c711a7232a2cefe780a40d1f9b44d776f6d22cdd2f7231d113c -->
-<!-- source harness/project/docs/1-principal.project.md sha256=7481e8e08d47a0758f3e2b1c5795e3797910ac799bd43379c7b5e13fd6352b03 -->
+<!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=00e859858ca247e748b1ee324f4753d99171ad89d7cdd018ade31d431598d2e0 -->
-<!-- source harness/project/docs/2-factory.project.md sha256=28dd11754c1c34280bee71f164fcb86ebc940d577e26468fbee28e1a7bbc631f -->
+<!-- source harness/project/docs/2-factory.project.md sha256=76b64937c2f2138c977e1349c10417b1150c273ebc864742e8ff65e6e0efde09 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=086de5d1bdbd847c440c07512a507e9f817b6288f303053326cf0c0c544563d7 -->
-<!-- source harness/project/docs/4-coordinator.project.md sha256=0a269cfbb52a689013889c2899e5ac339ecece03fcea89b1905da63f3dfdcff8 -->
+<!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=7e4dbd559c7cd0bc4c873d9b369dea30fdb15dbc69606efdd2bf6a21c4650838 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=acad517c934b26430dfc8b710560de85a2a31ae0cafcd5f7baf223322d5bb12f -->
-<!-- source harness/project/config.yaml sha256=dd3546ad42b4e2b1eecc0fb51035a8ca33ce59dec8afbff61bd5cb19e1f4d1ab -->
+<!-- source harness/project/config.yaml sha256=328563ea120f607d7e391bc1696394a61eb814fd3c8b25cfbe370234191dc68a -->
 
 # coordinator
 
@@ -112,10 +112,10 @@ This project:
 - **1.3** Requests are the issues of `github.com/SensorsIot/wsjtx-rust`.
 - **1.5** The AlarmChannel is Telegram, through the notifier.
 - **1.5** Before a question about how the product behaves, the source of the reference
-  product, WSJT-X in the release the SysmlModel names, and the code are read and cited
-  (`D:/Github/wsjtx`).
+  product, WSJT-X in the release the SysmlModel names (`D:/Github/wsjtx`), and the old
+  software (`D:/Github/wsjtx-rust-old`, the tag `old-software`) are read and cited.
 - **1.5** A recommendation argues from the future design (six stations, every Hamlib transceiver),
-  not from today's code.
+  not from the old software.
 
 ## 2
 
@@ -385,21 +385,11 @@ This project:
 
 - **2.1** The to-do list is the GitHub issues of `SensorsIot/wsjtx-rust`. The MainBranch is
   `main` on the remote `origin`; the gate compares against `origin/main`.
-- **2.3 coder, TestWriter, tester** The factory runs on one Windows PC, HB9BLA (`DESKTOP-HB9BLA`, `192.168.0.37`),
-  checkout `D:\Github\wsjtx-rust`: the transceiver, the station, the test inputs and the gate.
-  Fortran is never installed on it.
-- **2.3 tester, TestWriter** The station is `https://192.168.0.37:18081`, scheduled task `WSTX Rust Station
-  HB9BLA`.
-- **2.4** There is one install: the Windows release executable built on HB9BLA and installed at
-  user level by the scripts under `tools/deploy/`. The installed commit is the header
-  `x-wstx-source-commit` of `https://192.168.0.37:18081/`.
-- **2.4** Startup: the scheduled task `WSTX Rust Station HB9BLA` starts the station
-  (`station-update.ps1` runs it after the install); `tools/deploy/startup.ps1` proves that it has
-  started, runs the shipped commit and answers.
-- **2.4** GitHub Actions (`windows-rust.yml`) is a manual alternative; pushes trigger nothing,
-  and its artifact `wstx-rust-windows-x64` is build evidence only, never installed.
-- **2.5** The station task runs at High; the gate at BELOW_NORMAL with unbounded build
-  parallelism; the roles at IDLE with `CARGO_BUILD_JOBS` 2.
+- **2.3** The factory runs on one Windows PC, HB9BLA (`DESKTOP-HB9BLA`), checkout
+  `D:\Github\wsjtx-rust`: the transceiver, the test inputs and the gate. Fortran is never
+  installed on it.
+- **2.4** The product has no install and no startup procedure yet: the ShipBay merges only.
+- **2.5** The gate runs at BELOW_NORMAL, the roles at IDLE.
 
 ## 4
 
@@ -563,19 +553,19 @@ This project:
   ProjectSettings are `harness/project/`. Everything under `harness/` and in `harness_paths` is the harness,
   everything else is product. A HarnessChangeRequest has its issue in `SensorsIot/harness`.
 - **4.3** The harness paths are the list `harness_paths` of `harness/project/config.yaml`.
-  `tools/sysml.py`, `tools/sysml/`, `tools/deploy/`, `tools/test/powershell/` and, under
-  `.github/workflows/`, `windows-rust.yml` and `fortran-stage-diagnostics.yml` are product paths. The list declares no product path; the gate cannot see
+  `tools/sysml.py` and `tools/sysml/` are product paths. The list declares no product path; the gate cannot see
   that, so the HarnessExaminer of a change to the list does. The entry of a new TestSuite for new product coverage
   belongs to the ProductChangeRequest.
 - **4.4** The experiment folder is `D:/wstx-tmp/experiments/<issue>/`, never committed. Its
-  scripts read the recordings under `.git/migration-data/recordings/`, the logs and the code;
+  scripts read the recordings under `.git/migration-data/recordings/`, the logs, the old
+  software at `D:/Github/wsjtx-rust-old` and WSJT-X at `D:/Github/wsjtx`;
   one without a RealDevice or a simulator opens no COM port, uses no station client and keys no radio.
 - **4.5** No role reads the station data under `%LOCALAPPDATA%/WstxRust/`, the notifier's
   secrets file `~/.harness/wsjtx-rust/secrets.md` or the credential hand-off
   `%LOCALAPPDATA%\WstxMigration\credential-tools\PRIVATE-CREDENTIAL-HANDOFF.md`; their
   readiness is checked without reading a value.
 - **4.5** The authority over a ProductChangeRequest is not enforced here, by the principal's decision: one Windows
-  user, no branch protection, no required check. AccessHooks, GitHooks, gates, the station scripts and the return guard
+  user, no branch protection, no required check. AccessHooks, GitHooks and gates guard
   against accidents and shortcuts, not against a deliberate swap. Accounts of their own, sandboxes and
   a deploy authority are not proposed.
 
@@ -643,4 +633,4 @@ This project:
   expected. A change to the factory without its effect is proposed for removal.
 - A proposal is recorded as an issue on the harness, like every change to the factory.
 
-<!-- harness-forwarder-v1 sha256=523c35fa7958a8a83faa213a24a4652b558864503044fc4ee323d4ab543c4c04 -->
+<!-- harness-forwarder-v1 sha256=69d868ceb8c6cb281ada5d39a0ae500ba77f4aa6c03e91fdf62a0b3193815b9d -->

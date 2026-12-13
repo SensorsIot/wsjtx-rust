@@ -15,9 +15,6 @@
   # Fingerprint only, never select: a model or source edit changes its evidence, not its
   # selection.
   - docs/sysml/
-  - client/
-  - server/
-  - tests/
   select:
   - tools/sysml.py
   - tools/sysml/Validate.java

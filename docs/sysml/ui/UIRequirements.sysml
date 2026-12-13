@@ -1,0 +1,1319 @@
+package WstxUIRequirements {
+    doc /* The rules of the ShackUI and of the StationUI, and their test cases. */
+    private import ScalarValues::*;
+    private import WstxMarks::*;
+    private import WstxSettings::OperatingMode;
+    private import WstxSettings::Theme;
+    private import WstxSettings::WaterfallRows;
+
+    requirement <'CL-010-16'> 'The operating screen' {
+        subject ui : WstxUI::UI;
+        doc /* Each UI MUST show the values its owners give and turn each act of the operator into
+             one request to the owner of what the act changes; a StationUI shows its station on
+             one screen of its four parts, the ShackUI the shack as CL-010-30 says.
+             In a StationUI the waterfall stands across the width at the top; below it Band
+             Activity, and Rx Frequency to its right; the controls below the two lists.
+             Each part shows the latest value each owner gives it. A value not given yet shows as
+             not known, never as a default or a guess. A UI keeps no value of its own and judges
+             nothing: an order, a colour, a mark, a free slot, a warning and a refusal show as
+             their owner gives them. The one exception is this fixed mapping of an owner's state
+             to a colour or a severity, the same in every UI: the period bar red while onAir,
+             else green (CL-010-14); Tune red while the station's emergencyHaltCause is swrFault
+             or tunePort::transmitterRefusal is swrFaultLasts (CL-037-04); the SWR in the error
+             colour while the transmitter twin gives swrHigh or swrFault (CL-010-31); the Hound
+             mark green while houndVerified, else red (CL-037-04); each ErrorEntry with the
+             EntrySeverity it names (CL-037-02).
+             A refusal of a request shows in words in the result line until the next request; a
+             request taken shows nothing more there. A text of the station, a callsign or a
+             message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
+             While Auto is on (autoPort::autoOn), every control and act of the StationUI whose
+             request its owner refuses while Auto runs ('CL-119-09') is disabled, titled 'Auto
+             is on: only the halts act', and a row, the waterfall and the strip give nothing;
+             Halt QSO, Tune off while a Tune is on and Auto off stay.
+             Every control shows a short help on hover and on focus: what it does and when, and
+             while it is disabled, why.
+             From a window of screenLayout::minWidthPx by screenLayout::minHeightPx on, the screen
+             fits the window and only lists scroll; on a narrower window the parts stack and the
+             screen scrolls up and down, never sideways, down to screenLayout::phoneWidthPx.
+             The controls hold the band selector, which offers the bands the slice twin gives
+             (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which asks the
+             station (SetOperatingMode); the dial frequency the slice actually has; the period
+             bar (CL-010-14); the transmit line (CL-111-04); Settings (CL-227-02), Help and the
+             buttons (CL-037-04).
+             A band or OperatingMode chosen gives its request at once and asks nothing; a refusal
+             ('CL-119-09') shows in words in the result line, as its owner gives it
+             (bandChoicePort::bandRefusal for the band).
+             Erase among the buttons empties Rx Frequency; a double-click on it empties Band
+             Activity too. Each list then shows what comes after: Rx Frequency its next rows,
+             Band Activity the next period (CL-057-03).
+             A StationUI's tab label, and the title of its window when it is detached, show the
+             station's letter (stationLetter), its band (bandChoicePort::band) and the text of
+             txLine of its transmitCondition (CL-111-04), as the station gives them:
+             '<letter> · <band> · <text>'.
+             No UI shows the shack log's records.
+             The theme is the setting theme (displaySettings), chosen by hand. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: on_EraseButton_clicked "
+                + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
+                + "double-click both; no view of the log's records";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-002'> 'The operating screen and its readinesses' {
+        subject ui : WstxUI::StationUI;
+        @CaseLevel { level = 3; }
+        enum def WindowSize { enum wide; enum narrow; }
+        enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
+        enum def SelectionChange { enum 'none'; enum bandTaken; enum modeTaken; enum bandRefused;
+            enum modeRefused; }
+        enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
+        in window : WindowSize default WindowSize::wide { ref :> ui.controls; }
+        in readiness : ReadinessShown default ReadinessShown::allReady {
+            ref :> ui.waterfall.receiveWaterfallPort.receiveReady; }
+        in selection : SelectionChange default SelectionChange::'none' {
+            ref :> ui.controls.bandChoicePort.chooseBand;
+            ref :> ui.controls.bandChoicePort.bandRefusal;
+            ref :> ui.controls.operatingModePort.setOperatingMode; }
+        in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
+        in erase : EraseUsed default EraseUsed::'none' {
+            ref :> ui.bandActivity; ref :> ui.rxFrequency; }
+        in tabLabel : WstxShack::TransmitCondition default WstxShack::TransmitCondition::on {
+            ref :> ui.controls.stationLetter; ref :> ui.controls.bandChoicePort.band;
+            ref :> ui.controls.transmitCondition; }
+        in theme : Theme default Theme::dark {
+            ref :> ui.controls.settingsPort.displaySettings; }
+        objective { verify 'CL-010-16'; verify 'CL-010-07'; }
+    }
+
+    requirement <'CL-010-07'> 'Each readiness shown by itself' {
+        subject ui : WstxUI::UI;
+        doc /* Each UI MUST show the readiness of each owner it is given by itself, from that
+             owner's own value, and a readiness not given as not known.
+             In a StationUI the waterfall shows receive's (receiveReady with its reason); the
+             controls show the slice's (sliceLive), transmit's refusal, the transmitter twin's
+             refusal and the shack log's condition (CL-037-02). The ShackUI shows the shack
+             time's condition and why the radio cannot transmit and the warnings, as the
+             transmitter twin gives them (CL-010-31). No readiness is shown as following from
+             another. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-037-03'> 'One Emergency halt always on screen' {
+        subject shackUI : WstxUI::ShackUI;
+        doc /* The ShackUI MUST keep one Emergency halt on screen at all times and give the
+             EmergencyHaltRequest at once from it, whatever the stations do.
+             It stands on the ShackUI's bar (CL-010-30); it asks nothing and waits behind no
+             other request. While an overlay covers the bar, or a narrow window has scrolled it
+             away, a second Emergency halt stands at the top of the screen; an open question
+             carries one of its own. Each StationUI's controls offer an Emergency halt of their
+             own as well (CL-037-04), so that a detached StationUI has one; both ask for the same
+             one halt of every station. After an emergency halt each station's controls show its
+             cause (CL-037-02). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-010-08'> 'The keyboard' {
+        subject ui : WstxUI::UI;
+        doc /* Each UI MUST be usable by keyboard with the keys of a browser page alone, and offer
+             no shortcut key.
+             Tab moves the focus from control to control, with the focus visible; Enter and Space
+             press the control that has the focus, and Enter on a row of Band Activity is a click
+             on it (CL-037-05); the arrow keys step an offset field that has the focus
+             (CL-050-01); Esc closes the open question, else the open overlay, and does nothing
+             else. Every other key does what the browser does with it; no key gives a request of
+             its own.
+             Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
+             the acts a rule names beyond that (a double-click, a double tap, the other button, a
+             Shift-click, a drag of the divider, the wheel) stand with the part that takes them;
+             every other act on a part does nothing. */
+        @DiffersFromSource {
+            what = "WSJT-X's main window gives keyboard shortcuts (F1 to F5, Alt+1 to Alt+6, "
+                + "Alt+H, Alt+Q, Esc to halt the transmission, F11 and F12 with Shift and Ctrl: "
+                + "widgets/mainwindow.ui, MainWindow::keyPressEvent); each UI offers none and is "
+                + "used by keyboard with the keys of a browser page alone, the rule of "
+                + "'CL-010-08'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-009'> 'The keys tried' {
+        subject ui : WstxUI::StationUI;
+        @CaseLevel { level = 3; }
+        enum def KeyTried {
+            enum 'none'; enum tabAndEnter; enum enterOnRow; enum arrowOnOffset;
+            enum escQuestion; enum escOverlay; enum escNothingOpen; enum otherKey;
+        }
+        in key : KeyTried default KeyTried::'none' { ref :> ui.controls; }
+        objective { verify 'CL-010-08'; }
+    }
+
+    requirement <'CL-010-14'> 'The period on the shack time' {
+        subject controls : WstxUI::Controls;
+        doc /* The controls MUST show the progress of the current period on the shack time, never on
+             another clock.
+             Beside the lists a bar shows the part of the current period gone by as transmit gives
+             it (tunePort::periodGonePct), in the colour CL-010-16 maps to onAir. The ShackUI
+             shows the shack time itself (CL-010-31). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-009'> 'The period bar' {
+        subject stationControls : WstxUI::Controls;
+        @CaseLevel { level = 3; }
+        in onAir : Boolean default false { ref :> stationControls.onAir; }
+        in periodGone : Integer default 0 { ref :> stationControls.tunePort.periodGonePct; }
+        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
+            ref :> stationControls.operatingModePort.operatingMode; }
+        objective { verify 'CL-010-14'; }
+    }
+
+    requirement <'CL-111-04'> 'The transmit line' {
+        subject controls : WstxUI::Controls;
+        doc /* The controls MUST show at all times, at every width, whether the station may transmit
+             and why not, as the station gives it (transmitCondition), and what became of the
+             last transmission or Tune; the line takes no input.
+             Each TransmitCondition shows the text of txLine of its name; halted with the cause
+             in words (emergencyHaltCause).
+             While tunePort::refusal or tunePort::transmitterRefusal is present, ' · not sent: '
+             and the refusal in words follow; while tunePort::tuneOn, ' · Tune'; while onAir,
+             ' · on the air'. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-111-023'> 'Each transmit condition on the transmit line' {
+        subject stationControls : WstxUI::Controls;
+        @CaseLevel { level = 3; }
+        in condition : WstxShack::TransmitCondition default WstxShack::TransmitCondition::off {
+            ref :> stationControls.transmitCondition;
+            ref :> stationControls.emergencyHaltCause; }
+        in refused : Boolean default false {
+            ref :> stationControls.tunePort.refusal;
+            ref :> stationControls.tunePort.transmitterRefusal; }
+        in tuneOn : Boolean default false { ref :> stationControls.tunePort.tuneOn; }
+        in onAir : Boolean default false { ref :> stationControls.onAir; }
+        objective { verify 'CL-111-04'; }
+    }
+
+    requirement <'CL-017-01'> 'The help' {
+        subject ui : WstxUI::StationUI;
+        doc /* The StationUI MUST offer the help: the pointer's acts, the keys, the program's
+             version, the notice, the licence and the sources.
+             Help in the controls opens it over the screen. It shows the keys of CL-010-08 and
+             what the pointer does in the waterfall, in Band Activity and in Rx Frequency; the
+             program's version and build; the notice that this program is an independent port of
+             WSJT-X, not made or endorsed by its authors; its licence, GPL-3.0-only, with its
+             text; the sources it uses: WSJT-X, AD1C's country file, Club Log's most-wanted list
+             and PSK Reporter; links to WSJT-X's online User Guide.
+             A control of a function the radio cannot do over its link (missing from
+             bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
+             a band offered with outsideRadio is disabled, its help 'The radio cannot transmit on
+             <band>'. Each change of either enables or disables them anew. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-017-001'> 'Help, notices and what the radio cannot do' {
+        subject ui : WstxUI::StationUI;
+        @CaseLevel { level = 3; }
+        enum def RadioLimit { enum 'none'; enum lacksFunction; enum bandOutside; }
+        in radio : RadioLimit default RadioLimit::'none' {
+            ref :> ui.controls.bandChoicePort.radioAbilities;
+            ref :> ui.controls.bandChoicePort.bandOffers; }
+        objective { verify 'CL-017-01'; }
+    }
+
+    requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
+        subject bandActivity : WstxUI::BandActivity;
+        doc /* Band Activity MUST show every decoded message of the periods it shows, unranked ones
+             too, each as the RankedMessage ranking gives it, as one row of the columns of
+             RowColumn, in the colour (highlight), with the facts and the tip (why) ranking gives
+             it; a message ranking does not rank (rank absent) shows without a rank.
+             A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
+             the place and the colour of the first.
+             A decoded message that carries a Fox's code ('CL-024-07') shows only while the
+             station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
+             and its code is other than 000000; else it stays hidden.
+             An empty Band Activity shows 'Listening for <OperatingMode>' until ranking gives the
+             first RankedList; 'No stations decoded' for a RankedList without a RankedMessage whose
+             PeriodDecoded has complete true; 'No stations decoded in partial attempt' for one
+             whose PeriodDecoded has complete false.
+             Rows are as tight as the normal size of text allows; with a touch pointer a row stays
+             tall enough to tap; on a narrow window a row is a compact row of two lines without
+             headers. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Band Activity's columns, the a-priori "
+                + "marker and the question mark of a decoded message of low confidence; every "
+                + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    enum def RowColumn {
+        doc /* The columns of a row, left to right, each with its header. */
+        enum utc {
+            doc /* UTC: the start of the message's period, HH:MM:SS in FT8, HH:MM:SS.S in FT4. */
+        }
+        enum db { doc /* dB: the SNR, a plain whole number. */ }
+        enum dt { doc /* DT: signed, one decimal, +0.0 for zero. */ }
+        enum freq { doc /* Freq: the lowest tone in Hz. */ }
+        enum 'message' {
+            doc /* Message: the text of the decoded message, a hashed callsign as <CALLSIGN>;
+                 after it, apart, aN for a message decoded with a-priori help (N up to 8) and
+                 WSJT-X's ? for a message of low confidence. */
+        }
+        enum dxcc {
+            doc /* DXCC: the shown name of the station's DXCC entity as ranking gives it, its
+                 continent and zones on the pointer. */
+        }
+        enum distance {
+            doc /* Dist: gridDistance, the distance and the azimuth to the grid locator in the
+                 message (4523 km 285°); else dxccEntity's km, written ~n km; in miles, written
+                 mi, where ranking gives miles. */
+        }
+    }
+
+    verification <'TC-007-006'> 'A decoded message\'s row' {
+        subject bandActivity : WstxUI::BandActivity;
+        @CaseLevel { level = 3; }
+        enum def MessageKind {
+            enum standardWithGrid; enum hashedCallsign; enum aPriori; enum lowConfidence;
+            enum noGrid; enum dxpedition; enum unranked; enum foxCodeShown; enum foxCodeHidden;
+        }
+        enum def EmptyStatus {
+            enum withDecodedMessages; enum noPeriodYet; enum completeEmpty; enum partialEmpty;
+        }
+        enum def WindowSize { enum wide; enum narrow; }
+        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
+            ref :> bandActivity.operatingMode; }
+        in 'message' : MessageKind default MessageKind::standardWithGrid {
+            ref :> bandActivity.rankingPort.rankedMessage; ref :> bandActivity.activityInForce;
+            ref :> bandActivity.displaySettings; }
+        in empty : EmptyStatus default EmptyStatus::withDecodedMessages {
+            ref :> bandActivity.rankingPort.rankedList; }
+        in miles : Boolean default false { ref :> bandActivity.rankingPort.rankedMessage; }
+        in window : WindowSize default WindowSize::wide { ref :> bandActivity; }
+        objective { verify 'CL-010-09'; }
+    }
+
+    requirement <'CL-057-03'> 'The latest periods' {
+        subject bandActivity : WstxUI::BandActivity;
+        doc /* Band Activity MUST show the latest period on top with all its RankedMessages, and
+             below a divider with its UTC the latest period of the other parity, as ranking's
+             RankedLists give them, each naming its PeriodDecoded.
+             When a period of one parity comes, the older shown period of that parity goes.
+             Older periods are not shown again; after the StationUI starts, and after Erase
+             (CL-010-16), only the periods that come after show.
+             A change of the station's band or OperatingMode begins an empty Band Activity; a loss
+             of the slice audio leaves the shown periods until the next period comes.
+             For a PeriodDecoded with transmitPeriod true, Band Activity shows one row 'Tx <UTC> ·
+             this station transmitted · no decode' on top, and its header reads 'Tx ·
+             <OperatingMode> period <UTC> UTC · this station transmitted, no decode'; the period
+             below stays with its divider, and no 'No stations decoded' is added. When the next
+             period comes the Tx row goes.
+             While the latest RankedList's PeriodDecoded has decodedLate true, the line above Band
+             Activity
+             shows 'Decoding fell behind', until a period decoded in time comes.
+             Each period stands in the order of CL-055-04.
+             While the station's activityInForce is hound, each foxVerificationResult of the QSO
+             shows as one row, Freq its
+             offset and Message '<callsign> verified' or '<callsign> invalid', last in the period
+             of its message while that period is shown; the row has no colour and takes no
+             input. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
+                + "Show OTP messages and the verification line (MainWindow, ShowOTP)";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X keeps a running list in Band Activity; Band Activity shows the latest "
+                + "period of each parity, each in ranking's order, the rule of 'CL-057-03'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-057-004'> 'The latest even and odd periods' {
+        subject bandActivity : WstxUI::BandActivity;
+        @CaseLevel { level = 3; }
+        enum def NextPeriod { enum otherParity; enum sameParity; enum transmitted; enum late; }
+        enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
+        enum def FoxCodeShown { enum notHound; enum verified; enum invalid; }
+        in next : NextPeriod default NextPeriod::otherParity {
+            ref :> bandActivity.rankingPort.rankedList; }
+        in erased : Boolean default false { ref :> bandActivity; }
+        in source : SourceChange default SourceChange::same {
+            ref :> bandActivity.band; ref :> bandActivity.operatingMode; }
+        in scrolled : Boolean default false { ref :> bandActivity; }
+        in foxCode : FoxCodeShown default FoxCodeShown::notHound {
+            ref :> bandActivity.activityInForce; ref :> bandActivity.foxVerificationResult; }
+        objective { verify 'CL-057-03'; verify 'CL-113-01'; }
+    }
+
+    requirement <'CL-057-01'> 'A new period shown at once' {
+        subject bandActivity : WstxUI::BandActivity;
+        doc /* Band Activity MUST show each RankedMessage as soon as ranking gives it, and each
+             period whole at its RankedList; it shows nothing on a timer. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-057-001'> 'A new period at once' {
+        subject bandActivity : WstxUI::BandActivity;
+        @CaseLevel { level = 3; }
+        enum def Arrival { enum beforeRankedList; enum atRankedList; }
+        in arrival : Arrival default Arrival::atRankedList {
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.rankingPort.rankedList; }
+        objective { verify 'CL-057-01'; }
+    }
+
+    requirement <'CL-055-04'> 'The order of Band Activity' {
+        subject bandActivity : WstxUI::BandActivity;
+        doc /* Band Activity MUST show each period in the order ranking gives it, and order nothing
+             itself.
+             Once ranking's RankedList of a period has come, the period stands in its order; until
+             then its RankedMessages stand in the order ranking gave them. It offers no sort by a
+             column, nor by a message's value. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-055-006'> 'Band Activity in ranking\'s order' {
+        subject bandActivity : WstxUI::BandActivity;
+        @CaseLevel { level = 3; }
+        enum def RankedUse { enum come; enum notCome; }
+        in ranked : RankedUse default RankedUse::come {
+            ref :> bandActivity.rankingPort.rankedList; }
+        in headerClicked : Boolean default false { ref :> bandActivity; }
+        objective { verify 'CL-055-04'; }
+    }
+
+    requirement <'CL-037-05'> 'What the pointer and the keys do on a row' {
+        subject bandActivity : WstxUI::BandActivity;
+        doc /* Band Activity MUST give a row's callsign as the DX call on a click, call its station
+             on a double-click and offer on the other button the one choice to ignore it, by one
+             request each.
+             A click, a tap, or Enter on a row with the focus gives the callsign that transmitted
+             the row's message to the shack log as the DX call, with the station's letter
+             (dxCallPort), whether the station transmits or receives and whether a QSO is in
+             progress; it changes no QSO and no transmission.
+             A double-click or a double tap gives the manual selector a StationChosen of the row's
+             RankedMessage (manualChoicePort), whether a QSO is in progress or not; the selector
+             gives its start once that QSO has ended. A double-click whose row is drawn again
+             between its two clicks still calls. A NotForStation that comes back asks, in one
+             line, its why and 'Answer anyway?', with Answer anyway and Cancel; Answer anyway
+             gives the StationChosen again with cqDirectiveConfirmed true.
+             The other button on a row offers one choice, 'Ignore <callsign>', <callsign> the
+             callsign that transmitted the row's message, which gives ranking an IgnoreCommand
+             with that callsign and ignore true; a row offers nothing else.
+             While Auto is on, no act on a row gives anything (CL-010-16). */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
+                + "handleDecodeSelection with quick call";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X's double-click calls at once and ends the QSO in progress, and its "
+                + "single click gives nothing; here a double-click waits for the QSO's end and a "
+                + "single click gives the DX call, the rule of 'CL-037-05'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-037-004'> 'A row\'s actions' {
+        subject bandActivity : WstxUI::BandActivity;
+        @CaseLevel { level = 3; }
+        enum def RowInput {
+            enum click; enum enterOnRow; enum doubleClick; enum doubleTap; enum otherButton;
+            enum redrawnBetweenClicks; enum answerAnyway;
+        }
+        enum def RowKind { enum cq; enum qsoBetweenOthers; enum cqNotForStation; }
+        in qsoInProgress : Boolean default false { ref :> bandActivity.manualChoicePort; }
+        in input : RowInput default RowInput::click {
+            ref :> bandActivity.dxCallPort; ref :> bandActivity.manualChoicePort.stationChosen;
+            ref :> bandActivity.rankingPort.ignoreCommand; }
+        in autoOn : Boolean default false { ref :> bandActivity.autoOn; }
+        in row : RowKind default RowKind::cq {
+            ref :> bandActivity.rankingPort.rankedMessage;
+            ref :> bandActivity.manualChoicePort.notForStation; }
+        objective { verify 'CL-037-05'; }
+    }
+
+    requirement <'CL-039-04'> 'The operating strategy line above Band Activity' {
+        subject ui : WstxUI::StationUI;
+        doc /* The StationUI MUST offer the selection of the operating strategy or contest in the
+             controls, and above Band Activity the ignore list, the OperatorAlerts and, under a
+             contest, its tally.
+             The selector offers the operating strategies of the settings, Default first, and the
+             contests of the file in use (settingsPort::contests), each by its name, grouped
+             'Strategy' and 'Contest', and shows the station's selectedStrategy or selectedContest;
+             a choice gives the station a SetStrategyOrContest and restarts nothing.
+             'Ignored' above Band Activity opens the ignore list over the screen: its entries, a
+             callsign or a pattern each, as ranking gives them, in their order; an entry added
+             gives an IgnoreCommand with ignore true, one removed with ignore false, Clear a
+             ClearIgnoreList; a refusal shows its reason. An entry is also added from a row
+             (CL-037-05).
+             'Alerts' beside it opens the OperatorAlerts (CL-042-07).
+             Under a contest the line shows the contest, the moment it was selected
+             (contestSelectedAt) and the tally of the latest RankedList: QSOs, multipliers and
+             score.
+             While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-039-006'> 'The operating strategy line' {
+        subject ui : WstxUI::StationUI;
+        @CaseLevel { level = 3; }
+        enum def SelectionKind { enum operatingStrategy; enum contest; }
+        enum def IgnoreChange { enum 'none'; enum added; enum removed; enum cleared;
+            enum refused; }
+        in selection : SelectionKind default SelectionKind::operatingStrategy {
+            ref :> ui.controls.strategySelectionPort.selectedStrategy;
+            ref :> ui.controls.strategySelectionPort.selectedContest;
+            ref :> ui.controls.strategySelectionPort.contestSelectedAt;
+            ref :> ui.controls.settingsPort.contests; }
+        in ranked : Boolean default true { ref :> ui.bandActivity.rankingPort.rankedList; }
+        in ignore : IgnoreChange default IgnoreChange::'none' {
+            ref :> ui.bandActivity.rankingPort.ignoreCommand;
+            ref :> ui.bandActivity.rankingPort.rankingRefused; }
+        in continentGiven : Boolean default true {
+            ref :> ui.bandActivity.rankingPort.ownContinent; }
+        objective { verify 'CL-039-04'; }
+    }
+
+    requirement <'CL-113-01'> 'Band Activity\'s rows and its jump to the top' {
+        subject bandActivity : WstxUI::BandActivity;
+        doc /* Band Activity MUST jump to the top, best-ranked first, at each new period; letters
+             are never clipped, a row grows with its text, and at the default text size it shows
+             at least 25 rows without scrolling.
+             It jumps to the top when a period comes (CL-057-03), wherever the operator had
+             scrolled it; between two periods it stays where he scrolls it. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-050-09'> 'Rx Frequency' {
+        subject rxFrequency : WstxUI::RxFrequency;
+        doc /* Rx Frequency MUST show, oldest first and newest at the bottom, every decoded message
+             the band picture gives it, which receive marked for it, and each own transmission, from
+             the StationUI's start or the last Erase on (CL-010-16), and select none itself; and
+             show who hears the station.
+             A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
+             (RowColumn), in the colour of the message's RankedMessage (rankingPort), without one
+             while ranking gives none. While the setting txMessagesToRxFrequency is on, each
+             message transmit gives as it goes on the air (sentMessagePort) shows as one row at
+             its period: its UTC, 'Tx', its Tx offset and its message, in the colour of own
+             transmissions.
+             A double-click or a double tap on a received row gives the manual selector a
+             StationChosen of its RankedMessage (manualChoicePort) and takes NotForStation as
+             Band Activity does (CL-037-05); a row without a RankedMessage, an own transmission
+             and every other act on a row give nothing; while Auto is on no act gives anything
+             (CL-010-16).
+             Above the rows, from the band picture: PSK Reporter's feedCondition; 'Heard by <n>',
+             <n> heardByCount, with the callsigns of heardBy on the pointer; and, while a QSO has
+             an other station, from otherStationHearing: 'Hears us at <HH:MM:SS> · <dB> dB' while
+             heard (' · <dB> dB' only with an SNR); 'Hears us: no' while no; 'Does not report'
+             while notReporting; 'Hears us: unknown' while unknown or absent. While
+             receptionReportLost is true: 'Reception report lost'. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the Rx Frequency pane "
+                + "(DecodeOutputPlan::decideRouting, displayTransmittedText, Tx2QSO)";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
+                + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-050-010'> 'The messages of Rx Frequency' {
+        subject rxFrequency : WstxUI::RxFrequency;
+        @CaseLevel { level = 3; }
+        enum def RowSource { enum marked; enum withoutRankedMessage; enum ownTransmission; }
+        enum def HearingShown { enum heard; enum notHeard; enum doesNotReport; enum unknown; }
+        in row : RowSource default RowSource::marked {
+            ref :> rxFrequency.rxFrequencyPort.decodedMessage;
+            ref :> rxFrequency.rankingPort.rankedMessage;
+            ref :> rxFrequency.sentMessagePort.sentMessage; }
+        in txMessages : Boolean default true { ref :> rxFrequency.displaySettings; }
+        in erased : Boolean default false { ref :> rxFrequency; }
+        in doubleClick : Boolean default false {
+            ref :> rxFrequency.manualChoicePort.stationChosen; ref :> rxFrequency.autoOn; }
+        in hearing : HearingShown default HearingShown::unknown {
+            ref :> rxFrequency.rxFrequencyPort.otherStationHearing;
+            ref :> rxFrequency.rxFrequencyPort.heardBy;
+            ref :> rxFrequency.rxFrequencyPort.heardByCount;
+            ref :> rxFrequency.rxFrequencyPort.feedCondition; }
+        in reportLost : Boolean default false {
+            ref :> rxFrequency.rxFrequencyPort.receptionReportLost; }
+        objective { verify 'CL-050-09'; }
+    }
+
+    requirement <'CL-037-02'> 'The error field' {
+        subject controls : WstxUI::Controls;
+        doc /* The controls MUST list in a small block below them only the problems of their station
+             that apply now and that the operator must act on, each with its EntrySeverity.
+             Their entries are emergencyHalt, sliceNotLive, txRefused, logNotReady, logBlocked,
+             logGivenUp, audioNotReady, audioDrift and externalLogFailed; the ShackUI lists the
+             others (CL-010-31). The operator link's entries linkLost, shackUpdated and
+             dataNotUnderstood stand in every UI's list ('CL-003-04', 'CL-051-02', 'CL-051-03').
+             Each ErrorEntry that applies shows its text while it applies; an entry goes by itself
+             when its owner stops giving its problem; there is no history and no acknowledgement;
+             with none the block shows 'No problems'. The block scrolls inside and never moves the
+             controls. An entry takes no input, but a click on shackUpdated or dataNotUnderstood
+             loads the BrowserPage again. After an emergency halt, the entry of its cause says what
+             clears it: a Tune tone that runs clean for swrFault; a Tune or a save of the settings,
+             each of which tries again, for radioDiffers and radioError; nothing for operatorAsked.
+             Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
+             */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    enum def EntrySeverity {
+        doc /* error: something the station cannot do until the operator acts. warn: it works,
+             worse than it should. */
+        enum error;
+        enum warn;
+    }
+
+    enum def ErrorEntry {
+        doc /* The entries of the error fields, in the order shown; each its source, its severity
+             and its text. */
+        enum linkLost {
+            doc /* The BrowserPage's socket is lost ('CL-003-04'); error; 'No link to the shack ·
+                 reconnecting', alone in its list. */
+        }
+        enum shackUpdated {
+            doc /* The program is of another build than the BrowserPage, which waits to load
+                 itself again ('CL-051-02'); warn; 'Shack updated · reload'. */
+        }
+        enum dataNotUnderstood {
+            doc /* Data the BrowserPage got not of its item's form ('CL-051-03'); error; 'Shack
+                 data not understood (<item>) · reload'. */
+        }
+        enum emergencyHalt {
+            doc /* emergencyHaltCause present; error; 'Emergency halt · <cause in words> · <what
+                 clears it>'. */
+        }
+        enum sliceNotLive { doc /* sliceLive false; error; 'Slice not live · waiting for the
+            radio'. */ }
+        enum radioNotReady {
+            doc /* transmitterStatusPort::radioNotReady not empty; error; 'Radio not ready ·
+                 <reasons in words>', with the wait to the next attempt while retryAfterMs is
+                 present. */
+        }
+        enum txRefused {
+            doc /* tunePort::refusal shackTimeNotSynchronized, packRefused or frequencyOutOfRange;
+                 error; 'Tx refused · <refusal in words>'. */
+        }
+        enum shackTimeOff {
+            doc /* timeCondition other than synchronized; error; 'Shack time <condition in words>
+                 · Tx blocked'. */
+        }
+        enum otherRadioFound {
+            doc /* radioControllerPort::radioDiffers; warn; 'Radio found: <model of radioFound> ·
+                 the settings name <model of radio>'. */
+        }
+        enum alcHigh { doc /* The transmitter twin's warning; warn; 'ALC too high · audio drive
+            lowered'. */ }
+        enum poLow { doc /* The transmitter twin's warning; warn; 'Output power low'. */ }
+        enum swrHigh { doc /* The transmitter twin's warning; warn; 'SWR high'. */ }
+        enum logNotReady {
+            doc /* logAgainPort::logReady false; error; 'Shack log not ready'. */
+        }
+        enum logBlocked {
+            doc /* lastAttempt delayed; error; one entry for all: 'Shack log blocked · <call>
+                 <timeOn> waits · free its store'. */
+        }
+        enum logGivenUp {
+            doc /* lastAttempt givenUp, until a later one is kept; error; 'Not logged · <call>
+                 <qsoDate> <timeOn> · the shack log could not keep it'. */
+        }
+        enum audioNotReady {
+            doc /* bandChoicePort::audioCondition other than audioRunning; error; 'No slice audio ·
+                 <condition in words>'. */
+        }
+        enum audioDrift {
+            doc /* bandChoicePort::audioWarning driftHigh; warn; 'Audio clock drifts · times may
+                 be off'. */
+        }
+        enum externalLogFailed {
+            doc /* logAgainPort::udpConditions not empty; warn; one entry for each UDPTarget:
+                 'External log not reached · <address> · <condition in words>'. */
+        }
+        enum lotwUploadFailed {
+            doc /* logFilePort::lotwUploadFailure present; warn; 'Not uploaded to LoTW · <notSent>
+                 QSOs · <cause in words, with the exit code> · they go at the next closing'. */
+        }
+    }
+
+    verification <'TC-037-002'> 'The problems listed below the controls' {
+        subject stationControls : WstxUI::Controls;
+        @CaseLevel { level = 3; }
+        enum def EntryShown {
+            enum 'none'; enum haltOperatorAsked; enum haltRadioDiffers; enum haltRadioError;
+            enum haltSwrFault; enum sliceNotLive; enum txRefused; enum logNotReady;
+            enum logBlocked; enum logGivenUp; enum audioNotReady; enum audioDrift;
+            enum externalLogFailed;
+        }
+        in shown : EntryShown default EntryShown::'none' {
+            ref :> stationControls.emergencyHaltCause; ref :> stationControls.sliceLive;
+            ref :> stationControls.tunePort;
+            ref :> stationControls.logAgainPort;
+            ref :> stationControls.bandChoicePort.audioCondition;
+            ref :> stationControls.bandChoicePort.audioWarning;
+            ref :> stationControls.logAgainPort.udpConditions; }
+        in clears : Boolean default false { ref :> stationControls; }
+        in many : Boolean default false { ref :> stationControls; }
+        in clicked : Boolean default false { ref :> stationControls; }
+        objective { verify 'CL-037-02'; }
+    }
+
+    requirement <'CL-037-04'> 'The buttons of the controls' {
+        subject controls : WstxUI::Controls;
+        doc /* The controls MUST offer in one row CQ, Auto, Tune, Halt QSO, Log again, Erase and
+             Emergency halt, and show the station's special activity as a mark.
+             Emergency halt gives the shack the EmergencyHaltRequest at once (haltRequestPort),
+             asks nothing and halts every station ('CL-037-03'); it stands in the row while the
+             StationUI is a tab and while it is detached.
+             CQ gives the manual selector a StartCQ (manualCQPort), also during a QSO in
+             progress, after whose end it is given. Auto as CL-039-31 says. Tune gives transmit a
+             SetTune on, and off while tunePort::tuneOn; while on it shows
+             tunePort::tuneRemainingSeconds; its colour is the one CL-010-16 maps to an SWR
+             fault. Halt QSO gives HaltQSO; it is offered at all times, also while Auto is on.
+             Log again gives the shack log its request (LogAgain); its answer shows in the result
+             line: 'Log again: sent again' while given, else 'Log again: no QSO of this station
+             kept in this run'; it logs nothing. Erase as CL-010-16 says.
+             While the station's specialActivity is other than none, its name shows as a mark, as
+             WSJT-X labels the special operation, for hound in the colour CL-010-16 maps to
+             houndVerified. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the label of the special operation "
+                + "and its colour (MainWindow::updateHoundVerificationStyle)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-003'> 'The buttons and the activity\'s mark' {
+        subject stationControls : WstxUI::Controls;
+        @CaseLevel { level = 3; }
+        enum def ButtonPressed {
+            enum 'none'; enum cq; enum cqDuringQSO; enum tuneOn; enum tuneOff; enum haltQSO;
+            enum logAgain; enum logAgainEmpty; enum emergencyHalt;
+        }
+        enum def ActivityShown { enum 'none'; enum fieldDay; enum houndVerified;
+            enum houndNotVerified; }
+        in button : ButtonPressed default ButtonPressed::'none' {
+            ref :> stationControls.manualCQPort.startCQ; ref :> stationControls.tunePort.setTune;
+            ref :> stationControls.haltQSOPort.haltQSO; ref :> stationControls.logAgainPort;
+            ref :> stationControls.haltRequestPort.emergencyHaltRequest; }
+        in swrFault : Boolean default false {
+            ref :> stationControls.emergencyHaltCause;
+            ref :> stationControls.tunePort.transmitterRefusal; }
+        in autoOn : Boolean default false { ref :> stationControls.autoPort.autoOn; }
+        in activity : ActivityShown default ActivityShown::'none' {
+            ref :> stationControls.strategySelectionPort.specialActivity;
+            ref :> stationControls.houndVerified; }
+        objective { verify 'CL-037-04'; }
+    }
+
+    requirement <'CL-050-05'> 'What the station transmits next' {
+        subject controls : WstxUI::Controls;
+        doc /* The controls MUST show in one fixed area the start that waits and what came of each
+             QSO logged.
+             While the manual selector holds a start (waitingStart): 'After this QSO: CQ' for a
+             CQ, else 'After this QSO: call <callsign>'.
+             For each lastAttempt kept: '✓ Logged <call>' for messageLines::loggedSeconds; for one
+             given up, 'Not logged <call>', which stays until the operator closes it. While the
+             shack log is saving: 'saving the log…'.
+             The result line (CL-010-16) stands here. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
+                + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
+                + "write, open until the operator closes it";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-050-005'> 'The lines of the controls' {
+        subject stationControls : WstxUI::Controls;
+        @CaseLevel { level = 3; }
+        enum def StartWaiting { enum 'none'; enum cq; enum call; }
+        enum def LogShown { enum 'none'; enum saved; enum givenUp; enum givenUpTwo; enum saving; }
+        in waiting : StartWaiting default StartWaiting::'none' {
+            ref :> stationControls.manualCQPort.waitingStart; }
+        in log : LogShown default LogShown::'none' {
+            ref :> stationControls.logAgainPort.lastAttempt;
+            ref :> stationControls.logAgainPort.saving; }
+        objective { verify 'CL-050-05'; }
+    }
+
+    requirement <'CL-039-31'> 'Auto in the controls' {
+        subject controls : WstxUI::Controls;
+        doc /* The controls MUST offer Auto as a toggle among the buttons, and show Auto's line.
+             Auto on gives the station SetAuto with on true, off with on false; its title says that
+             Auto off lets a QSO already started run to its end. Nothing asks first.
+             Auto's line shows, from Auto's status: on; waiting with its reason in words; the
+             station Auto calls, or 'calling CQ'; 'off · <offReason in words>' after it was on;
+             the station it last left and why; each retry pause with its end; the CQ pause with
+             its periods left; the leave count; its choice of the Tx offset. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-081-006'> 'The Auto toggle and Auto\'s line' {
+        subject stationControls : WstxUI::Controls;
+        @CaseLevel { level = 3; }
+        enum def AutoSwitch { enum on; enum off; }
+        enum def AutoLine {
+            enum waitingWithReason; enum onWithStation; enum onCallingCQ; enum offWithReason;
+            enum retryPause; enum cqPause; enum stationLeft; enum leaveCount; enum txChoice;
+        }
+        in autoSwitch : AutoSwitch default AutoSwitch::on {
+            ref :> stationControls.autoPort.setAuto; }
+        in autoLine : AutoLine default AutoLine::waitingWithReason {
+            ref :> stationControls.autoStatusPort; ref :> stationControls.autoPort.offReason; }
+        objective { verify 'CL-039-31'; }
+    }
+
+    requirement <'CL-111-09'> 'The special activity' {
+        subject controls : WstxUI::Controls;
+        doc /* The controls MUST offer the station's special activity with its QSO exchange.
+             The choice offers None, NA VHF, EU VHF, WW Digi, ARRL Digi, Field Day, RTTY Roundup
+             and Hound, with the QSO exchange beside it for Field Day and RTTY Roundup; a choice
+             gives the station a SetSpecialActivity. It shows specialActivity and qsoExchange as
+             the station gives them. While a contest is selected the choice is disabled, titled
+             'The contest's activity is in force'. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-024-006'> 'The special activity chosen' {
+        subject stationControls : WstxUI::Controls;
+        @CaseLevel { level = 3; }
+        enum def ActivityTried { enum 'none'; enum fieldDay; enum hound; enum underContest; }
+        in activity : ActivityTried default ActivityTried::'none' {
+            ref :> stationControls.strategySelectionPort.setSpecialActivity;
+            ref :> stationControls.strategySelectionPort.selectedContest; }
+        objective { verify 'CL-111-09'; }
+    }
+
+    requirement <'CL-227-01'> 'The shack\'s settings' {
+        subject shackUI : WstxUI::ShackUI;
+        doc /* The ShackUI MUST offer every setting of the shack in a Settings drawer of the
+             sections of ShackSettingsSection, showing each as the settings give it, and ask the
+             settings for each change.
+             Settings on the bar opens the drawer over the screen; the stations keep running and
+             Emergency halt stays on screen; its close control or a click outside closes it.
+             A change of a value gives the settings one SaveShack with only that value changed; a
+             member of a collection (an entry of the wanted list, a working frequency) is created,
+             changed or deleted by its own request. A refusal shows its reason at the field it
+             names; a change refused while something that uses its value runs ('CL-119-09') says
+             what runs, and for a value of the stations' whole run 'Pause the stations to change
+             this'. A value shows as changed once the settings give it.
+             While a typed change has not been given, a close or a reload of the window brings
+             the browser's own question whether to leave the page; none comes otherwise.
+             The levels, the Tune levels, the output powers and the LevelMode show as the
+             transmitter twin gives them; a level or a power changed gives it SetTxLevel or
+             SetTxPower. The display settings count for every StationUI; the operating
+             strategies are edited in the editor of CL-097-12. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    enum def ShackSettingsSection {
+        doc /* The sections of the ShackUI's drawer, in the order shown; each what it shows. */
+        enum shack {
+            doc /* The shack's callsign, grid locator, continent and CQ words; the operator's
+                 callsign and the QSO comment each CompletedQSO takes from the settings, the
+                 comment with its Retain, and the Retain of the Tx power and of the propagation
+                 mode, with the labels of WSJT-X's Log QSO window. */
+        }
+        enum radio {
+            doc /* The radio, chosen from the list of radios (CL-010-32); the GUIClient; the
+                 FlexRadio's address, the address of its announcements and its registration port;
+                 the split operation; the output power and the audio drive of each band, the
+                 LevelMode, the meters, the warnings and the result of the last level finding, as
+                 the transmitter twin gives them; the two memories of the levels; the working
+                 frequencies; the input and the output AudioEndpoint, chosen from the
+                 AudioEndpoint list with its labels, or why it failed, and Refresh, which gives the
+                 settings ListAudioEndpoints. */
+        }
+        enum operating {
+            doc /* Call 1st, Hold Tx Freq, the repetition limit; Enable AP and
+                 Decode depth, as WSJT-X's Decode menu; F Tol; OTP URL and Show OTP messages. */
+        }
+        enum wantedAndContests {
+            doc /* The wanted list; the most-wanted list with its date and Update; the contest
+                 file. */
+        }
+        enum files {
+            doc /* The import of a log; Export Cabrillo, of the contest the operator chooses
+                 among the contests, with its header; the country file with Update; the
+                 UDPTargets of the external logs, each with its address, enabled, its
+                 UDPMessages, its multicastTtl and its multicastInterface; the operator link's
+                 webBind and webOrigin, shown and not changed, since no SaveShack changes them;
+                 the settings directory, with 'Takes effect at the next start of the program';
+                 the upload to LoTW: the TQSL path and the station location, with 'Without a
+                 station location nothing is uploaded'. */
+        }
+        enum pskReporter {
+            doc /* Listen to PSK Reporter spots, Use PSK Reporter and Enable PSK Reporter
+                 Spotting, as WSJT-X's. */
+        }
+        enum strategies {
+            doc /* The editor of the operating strategies (CL-097-12). */
+        }
+        enum display {
+            doc /* The theme; the waterfall's rows, Detailed, Thin or Off; Flatten and the
+                 spectrum line; distances in km or miles; Tx messages to Rx Frequency; the
+                 OperatorAlerts' Sound and Browser notification, which apply to the ring too. */
+        }
+    }
+
+    verification <'TC-039-021'> 'Every section of the shack\'s settings' {
+        subject shackUI : WstxUI::ShackUI;
+        @CaseLevel { level = 3; }
+        enum def SectionTried {
+            enum shack; enum radio; enum operating; enum wantedAndContests; enum files;
+            enum pskReporter; enum strategies; enum display;
+        }
+        enum def ChangeKind { enum saveShack; enum createMember; enum updateMember;
+            enum deleteMember; enum refused; enum refusedWhileUsed; enum refusedWhileRunning;
+            enum settingsDirectory; enum typedNotGiven; }
+        enum def LevelModeShown { enum manual; enum automatic; }
+        in section : SectionTried default SectionTried::shack {
+            ref :> shackUI.settingsPort; }
+        in change : ChangeKind default ChangeKind::saveShack {
+            ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused;
+            ref :> shackUI.shackLifePort.stationsRunning; }
+        in levelMode : LevelModeShown default LevelModeShown::automatic {
+            ref :> shackUI.transmitterStatusPort.levelMode; }
+        objective { verify 'CL-227-01'; }
+    }
+
+    requirement <'CL-227-02'> 'The station\'s settings' {
+        subject controls : WstxUI::Controls;
+        doc /* The controls MUST offer the station's own values, its Tx power and its propagation
+             mode, in a Settings drawer of the sections of StationSettingsSection, showing each as
+             the station gives it, and ask the station for each change, as CL-227-01 says of the
+             ShackUI's drawer.
+             Settings in the controls opens the drawer over the StationUI; the waterfall keeps
+             running; its close control or a click outside closes it.
+             A change of the Tx power or the propagation mode gives the station a SetLogFields
+             (strategySelectionPort); Set level gives transmit a FindLevel (tunePort), whose
+             refusal shows as transmit gives it. The Retain switches, the display settings and
+             the operating strategies are the shack's settings (CL-227-01). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    enum def StationSettingsSection {
+        doc /* The sections of a station's drawer, in the order shown; each what it shows. */
+        enum logFields {
+            doc /* The station's Tx power and propagation mode, with the labels of WSJT-X's Log
+                 QSO window. */
+        }
+        enum level {
+            doc /* Set level, for the station's band. */
+        }
+    }
+
+    verification <'TC-010-024'> 'Every section of a station\'s settings' {
+        subject stationControls : WstxUI::Controls;
+        @CaseLevel { level = 3; }
+        enum def SectionTried { enum logFields; enum level; }
+        enum def LevelFound { enum 'none'; enum asked; enum refused; }
+        in section : SectionTried default SectionTried::logFields {
+            ref :> stationControls.settingsPort; }
+        in logFields : Boolean default false {
+            ref :> stationControls.strategySelectionPort.setLogFields;
+            ref :> stationControls.strategySelectionPort.txPower; }
+        in level : LevelFound default LevelFound::'none' {
+            ref :> stationControls.tunePort.findLevel;
+            ref :> stationControls.tunePort.transmitterRefusal; }
+        objective { verify 'CL-227-02'; }
+    }
+
+    requirement <'CL-010-30'> 'The shack\'s frame' {
+        subject shackUI : WstxUI::ShackUI;
+        doc /* The ShackUI MUST frame the shack: its bar of the shack's own controls on top, its
+             problems below the bar (CL-010-31), and below them a tab for each active station,
+             tab A always, and place each station's StationUI as a tab or, detached, as its own
+             window, where the settings keep it.
+             A station is active while a slice with its letter is attached to it
+             (radioControllerPort::attachedLetters). The tabs stand in the order of the letters, A
+             first; tab A stands also while station A is not active. A tab chosen shows its
+             StationUI below the bar, with the label of CL-010-16, and gives the settings a
+             SaveShack of stationUIShown with its letter. At the ShackUI's start the tab
+             stationUIShown names is chosen as soon as its station is active, tab A until then and
+             while it names none ('CL-045-04').
+             'Detach' on a tab shows its StationUI as its own window, and the tab stays, a press
+             on it bringing the window to the front; 'Back to the tabs' in that window, or its
+             closing, shows it as a tab again. Each StationUI shows where stationUIPlaces says, as
+             a tab where it names none. Each detach, each return to the tabs and the end of each
+             move or resize of a detached window gives the settings a SaveShack of
+             stationUIPlaces. The StationUI of a station that is not active is not shown, and its
+             place stays kept.
+             The ShackUI places the StationUIs and gives them nothing; each StationUI speaks to its
+             owners itself.
+             The bar holds, left to right: Start stations or Pause stations, the slice count, the
+             shack time, the transmitter's meters (CL-010-31), Settings (CL-227-01), Emergency
+             halt (CL-037-03) and the closing (CL-010-31). */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the positions of its windows kept "
+                + "with its settings";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-021'> 'The frame, its tabs and its Emergency halt' {
+        subject shackUI : WstxUI::ShackUI;
+        @CaseLevel { level = 3; }
+        enum def TabsShown { enum onlyA; enum aNotActive; enum several; }
+        enum def PlaceChange {
+            enum 'none'; enum detached; enum backToTabs; enum windowClosed; enum moved;
+            enum keptPlace; enum notActive;
+        }
+        enum def HaltPlace { enum onBar; enum coveredOrScrolled; enum inQuestion; }
+        enum def ShownAtStart { enum noneKept; enum keptActive; enum keptNotYetActive; }
+        in tabs : TabsShown default TabsShown::onlyA {
+            ref :> shackUI.radioControllerPort.attachedLetters; }
+        in shownAtStart : ShownAtStart default ShownAtStart::noneKept {
+            ref :> shackUI.settingsPort.stationUIShown; ref :> shackUI.settingsPort.saveShack; }
+        in place : PlaceChange default PlaceChange::'none' {
+            ref :> shackUI.settingsPort.stationUIPlaces; ref :> shackUI.settingsPort.saveShack; }
+        in halt : HaltPlace default HaltPlace::onBar {
+            ref :> shackUI.haltRequestPort.emergencyHaltRequest; }
+        objective { verify 'CL-010-30'; verify 'CL-037-03'; }
+    }
+
+    requirement <'CL-010-31'> 'The shack\'s own controls' {
+        subject shackUI : WstxUI::ShackUI;
+        doc /* The ShackUI MUST offer on its bar Start stations, Pause stations, the slice count and
+             the closing, show there the shack time and the transmitter's meters, and list the
+             shack's problems below it.
+             Start stations, shown while the stations do not run (shackLifePort::stationsRunning),
+             gives the shack StartStations; Pause stations, shown while they run, gives
+             PauseStations; neither asks first. While the stations do not run the bar shows
+             'Stations paused'.
+             The slice count, shown only while the radio offers more than one slice
+             (radioControllerPort::slicesOffered), offers 1 to slicesOffered and shows the setting
+             sliceCount; a choice gives the settings a SaveShack of sliceCount.
+             The closing gives the shack a ShackCloseRequest and shows its question
+             (ShackCloseQuestion) with Yes and No, whose press gives the answer
+             (ShackCloseAnswer).
+             The shack time shows as UTC, HH:MM:SS (timeConditionPort::currentTimeMs).
+             The meters show as the transmitter twin gives them (transmitterStatusPort::meters):
+             the SWR with one decimal (swrTimesTen), in the colour CL-010-16 maps to it, the ALC
+             and the output power.
+             Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
+             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh and
+             lotwUploadFailed, and the operator link's entries. A click on lotwUploadFailed opens
+             Settings at files, on any other of the shack's own but shackTimeOff at radio. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
+        subject shackUI : WstxUI::ShackUI;
+        @CaseLevel { level = 3; }
+        enum def StationsAct { enum 'none'; enum start; enum pause; }
+        enum def Closing { enum 'none'; enum confirmed; enum notConfirmed; }
+        enum def ProblemShown {
+            enum 'none'; enum radioNotReady; enum shackTimeOff; enum otherRadioFound;
+            enum alcHigh; enum poLow; enum swrHigh; enum lotwUploadFailed;
+        }
+        enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
+        in stations : StationsAct default StationsAct::'none' {
+            ref :> shackUI.shackLifePort.startStations; ref :> shackUI.shackLifePort.pauseStations;
+            ref :> shackUI.shackLifePort.stationsRunning; }
+        in slicesOffered : Integer default 1 {
+            ref :> shackUI.radioControllerPort.slicesOffered;
+            ref :> shackUI.settingsPort.sliceCount; }
+        in closing : Closing default Closing::'none' {
+            ref :> shackUI.shackLifePort.shackCloseRequest;
+            ref :> shackUI.shackLifePort.shackCloseQuestion;
+            ref :> shackUI.shackLifePort.shackCloseAnswer; }
+        in problem : ProblemShown default ProblemShown::'none' {
+            ref :> shackUI.transmitterStatusPort.radioNotReady;
+            ref :> shackUI.transmitterStatusPort.retryAfterMs;
+            ref :> shackUI.transmitterStatusPort.warnings;
+            ref :> shackUI.timeConditionPort.timeCondition;
+            ref :> shackUI.radioControllerPort.radioDiffers;
+            ref :> shackUI.logFilePort.lotwUploadFailure; }
+        in swr : SwrShown default SwrShown::normal {
+            ref :> shackUI.transmitterStatusPort.meters;
+            ref :> shackUI.transmitterStatusPort.warnings; }
+        in clicked : Boolean default false { ref :> shackUI; }
+        objective { verify 'CL-010-31'; verify 'CL-010-07'; verify 'CL-010-16'; }
+    }
+
+    requirement <'CL-010-32'> 'The radio chosen and a slice lost' {
+        subject shackUI : WstxUI::ShackUI;
+        doc /* The ShackUI MUST ask the operator for the radio while none is named and none is
+             found, warn while the radio found is another than the one named, and ask him whether
+             to open a new slice for each slice of the shack lost from outside it.
+             While the settings name no radio (settingsPort::radio) and the radio controller has
+             found none (radioControllerPort::radioFound), the stations not running, the ShackUI
+             opens Settings at radio with 'Choose the radio'. The radio is chosen from the list of
+             radios, Hamlib's rigs and the FlexRadio models, each with the slices it offers; a
+             choice gives the settings a SaveShack of radio, and Start stations then starts the
+             stations with it.
+             While the radio found differs from the one named (radioDiffers), otherRadioFound
+             stands below the bar (CL-010-31); the setting stays as it is.
+             At each question of the radio controller about a slice lost (sliceLostQuestion) the
+             ShackUI asks in one line: 'Slice <letter> was closed outside the shack, perhaps by
+             SmartSDR. Open a new slice?', with Yes and No; Yes gives the SliceLostAnswer of its
+             letter with openNew true, No with openNew false. Each question stands until it is
+             answered, one below the other. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Settings, Radio, Rig, the list of "
+                + "Hamlib's rigs";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-023'> 'The radio chosen, a radio that differs and a slice lost' {
+        subject shackUI : WstxUI::ShackUI;
+        @CaseLevel { level = 3; }
+        enum def RadioState { enum named; enum noneNamedNoneFound; enum chosen; enum differs; }
+        enum def SliceLost { enum 'none'; enum answeredYes; enum answeredNo; enum two; }
+        in radio : RadioState default RadioState::named {
+            ref :> shackUI.settingsPort.radio; ref :> shackUI.radioControllerPort.radioFound;
+            ref :> shackUI.radioControllerPort.radioDiffers; }
+        in sliceLost : SliceLost default SliceLost::'none' {
+            ref :> shackUI.radioControllerPort.sliceLostQuestion;
+            ref :> shackUI.radioControllerPort.sliceLostAnswer; }
+        objective { verify 'CL-010-32'; }
+    }
+
+    requirement <'CL-073-01'> 'A request given once' {
+        subject ui : WstxUI::UI;
+        doc /* Each UI MUST give each request of the operator once, take its owner's answer as its
+             outcome, and never give a request again by itself.
+             A value the request changes shows as changed only once its owner gives it; a refusal
+             shows as CL-010-16 says. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-073-001'> 'A request taken or refused' {
+        subject ui : WstxUI::StationUI;
+        @CaseLevel { level = 3; }
+        enum def Outcome { enum taken; enum refused; enum noAnswer; }
+        in outcome : Outcome default Outcome::taken { ref :> ui.controls.settingsPort; }
+        objective { verify 'CL-073-01'; }
+    }
+
+    requirement <'CL-097-12'> 'The operating strategies\' editor' {
+        subject shackUI : WstxUI::ShackUI;
+        doc /* The ShackUI MUST offer an editor of the operating strategies of the settings over
+             the screen, whose save selects nothing.
+             It opens from the shack's Settings (CL-227-01); the stations keep running. It lists
+             the
+             operating strategies, Default first: the built-ins, changed or not, and the
+             operator's own.
+             A new operating strategy is made only as a copy of another, '<name> copy'. A
+             built-in is changed in place: its name is not edited, and it has no Delete;
+             'Factory reset', offered for a changed built-in only, asks first, in one line: 'Set
+             <name> back to the values it ships with? Your changes to it are lost.', with Factory
+             reset and Cancel; Factory reset gives the settings its request.
+             An operating strategy shows its decisions in their order, the OperatorAlert among
+             them (Off or a sound, each heard when chosen), the CQ pause and 'CQ calls without an
+             answer'. A refused value shows at its control with its reason.
+             Save gives the settings one request and selects nothing; Delete, of the operator's
+             own only, gives its request; the settings refuse to delete or rename a strategy a
+             station has selected ('CL-119-09'), and the editor shows the refusal. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-097-020'> 'An operating strategy copied, edited or deleted' {
+        subject shackUI : WstxUI::ShackUI;
+        @CaseLevel { level = 3; }
+        enum def EditorAction {
+            enum copySaved; enum editSaved; enum deleted; enum selectedDeleted;
+            enum operatorAlertChosen; enum builtinEdited; enum factoryReset; enum refusedValue;
+        }
+        in edit : EditorAction default EditorAction::copySaved {
+            ref :> shackUI.settingsPort; }
+        objective { verify 'CL-097-12'; }
+    }
+
+    requirement <'CL-042-07'> 'The OperatorAlerts announced and listed' {
+        subject bandActivity : WstxUI::BandActivity;
+        doc /* Band Activity MUST list the station's OperatorAlerts and announce each new one by
+             sound and by the browser's notification, as the settings say.
+             'Alerts' (CL-039-04) opens the history as ranking gives it, newest first, each
+             '<HH:MM:SS> <callsign> <message> · <selection> · <band> <OperatingMode> · <snr> dB',
+             with Clear, which gives ranking a ClearOperatorAlerts.
+             Each OperatorAlert ranking gives as new is announced: it plays its sound while the
+             setting alertSound is on and the page is shown, and gives the notification 'Alert
+             <callsign>' with '<message> · <selection>' while alertNotification is on, also while
+             the
+             page is hidden. One of a station that calls the shack is announced as CL-042-08 says,
+             and in no other way. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-042-007'> 'The OperatorAlert history, its sound and its notification' {
+        subject bandActivity : WstxUI::BandActivity;
+        @CaseLevel { level = 3; }
+        enum def AlertChoice { enum bothOff; enum sound; enum notification; }
+        enum def PageShown { enum shown; enum hidden; }
+        in choice : AlertChoice default AlertChoice::bothOff {
+            ref :> bandActivity.displaySettings; }
+        in page : PageShown default PageShown::shown { ref :> bandActivity; }
+        in clear : Boolean default false {
+            ref :> bandActivity.rankingPort.clearOperatorAlerts; }
+        in ring : Boolean default false { ref :> bandActivity.rankingPort.rankedMessage; }
+        objective { verify 'CL-042-07'; verify 'CL-042-08'; }
+    }
+
+    requirement <'CL-042-08'> 'A station that calls the shack rings' {
+        subject bandActivity : WstxUI::BandActivity;
+        doc /* Band Activity MUST ring with the old phone ring for each new OperatorAlert of a
+             station that calls the shack, and tell it by the browser's notification, as the
+             settings say.
+             Such an OperatorAlert is one ranking gives with callsOwnStation. It plays its sound,
+             the old phone ring, and no other sound, while alertSound is on and the page is shown;
+             alertSound off mutes it. It gives the notification '<callsign> calls you' with its
+             message while alertNotification is on, also while the page is hidden. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-006-08'> 'The waterfall' {
+        subject waterfall : WstxUI::Waterfall;
+        doc /* The waterfall MUST show receive's spectrum rows over 0 to 3000 Hz, newest on top,
+             with the frequency ruler, the strip, the free slots, the receive level and why
+             receive is not ready.
+             Across the screen's width: the frequency ruler of 0 to 3000 Hz, the waterfall below it
+             with a ruler of seconds at its side, the spectrum line above it while the setting
+             spectrumLine is on, the strip below (CL-050-01). The whole span fits the width at
+             every width. The divider below sets the waterfall's height by pointer: it gives the
+             settings a SaveShack of the display setting signalHeightPx, one value for every
+             StationUI; at the default height and speed it shows about two FT8 periods.
+             It shows the rows of the setting waterfallRows: detailed the detailed rows, thin the
+             spectrum rows, off none. A row is drawn as receive gives it, each level in its own
+             cell, without smoothing, older rows moving down at the time scale of CL-054-02. A row
+             receive did not give in its time is a grey gap, and only such a row. A thin line
+             without text crosses the waterfall at the start of each period. Rows are drawn in the
+             order of their samples.
+             Each run of rows with transmitPeriod true is one thin dark red band in the place of
+             its time; the ruler of seconds stays true beyond the band; in every theme the
+             waterfall keeps its dark ground and the band its dark red.
+             A change of the station's band or OperatingMode begins an empty waterfall; after a
+             loss of the slice audio the rows stay, with one grey gap row for the loss.
+             The pointer over the waterfall reads the frequency and the level under it.
+             Each free slot of receive's freeSlotStatus is a green bar,
+             freeSlotMarks::barHeightPx high, in the ruler directly above the waterfall over its
+             range, always; two touching slots show a gap between their bars; the bars carry no
+             text and take no input; their green stands apart from the Rx and Tx lines and the
+             ruler in every theme. Each status redraws them; none, a status without slots and the
+             rows off remove them.
+             Beside the waterfall the receive level in dB, with 'Audio level low' or 'Audio
+             overdriven' while receive gives its levelMark low or high. While receive is not ready
+             the waterfall shows 'Receive not ready · <reason in words>'. */
+        @DiffersFromSource {
+            what = "WSJT-X suspends its audio input while it transmits "
+                + "(suspendAudioInputStream of widgets/mainwindow.cpp) and draws nothing in its "
+                + "waterfall for that time; the waterfall shows each run of rows of a transmit "
+                + "period as one thin dark red band in the place of its time, the rule of "
+                + "'CL-006-08'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-003'> 'The waterfall, its rows and its marks' {
+        subject waterfall : WstxUI::Waterfall;
+        @CaseLevel { level = 3; }
+        enum def RowFlow { enum continuous; enum gap; enum transmitRun; }
+        enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
+        enum def FreeSlotRanges { enum slots; enum touching; enum 'none'; }
+        enum def LevelShown { enum normal; enum low; enum high; enum notReady; }
+        in rows : WaterfallRows default WaterfallRows::detailed {
+            ref :> waterfall.displaySettings; }
+        in rowFlow : RowFlow default RowFlow::continuous {
+            ref :> waterfall.receiveWaterfallPort.detailedSpectrumRow;
+            ref :> waterfall.receiveWaterfallPort.spectrumRow; }
+        in source : SourceChange default SourceChange::same {
+            ref :> waterfall.band; ref :> waterfall.operatingMode; }
+        in freeSlots : FreeSlotRanges default FreeSlotRanges::slots {
+            ref :> waterfall.receiveWaterfallPort.freeSlotStatus; }
+        in level : LevelShown default LevelShown::normal {
+            ref :> waterfall.receiveWaterfallPort.levelMark;
+            ref :> waterfall.receiveWaterfallPort.receiveReady; }
+        in spectrumLine : Boolean default false { ref :> waterfall.displaySettings; }
+        in dividerDragged : Boolean default false { ref :> waterfall; }
+        objective { verify 'CL-006-08'; }
+    }
+
+    requirement <'CL-054-02'> 'The waterfall\'s colours' {
+        subject waterfall : WstxUI::Waterfall;
+        doc /* The waterfall MUST colour each level by one fixed mapping of level to colour, as
+             WSJT-X's Wide Graph.
+             The black of the scale lies displayLevels::referenceDbfs below full scale, moved by
+             the setting zeroDb (WSJT-X's Zero); the scale spans the setting gainDb (WSJT-X's
+             Gain). No level follows the signal over time, and a new source changes none. Below
+             the scale is dark, above it the strongest colour, a gap grey. The spectrum line's
+             scale runs from the scale's black to full scale. The setting speed, in steps of
+             displayLevels::speedStep, sets the time scale.
+             Zero, Gain and Speed sit in a corner of the waterfall with their values, as in
+             WSJT-X, Flatten and the spectrum line in the ShackUI's settings; each choice at the
+             waterfall gives the settings a SaveShack of the shack's display settings, one value
+             for every StationUI, and applies once they give it; every row is coloured again at a
+             change of Zero or Gain. The rows
+             come flattened from receive while Flatten is on ('CL-006-03'). */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the Wide Graph (Zero, Gain)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-006'> 'Levels to colours in the waterfall' {
+        subject waterfall : WstxUI::Waterfall;
+        @CaseLevel { level = 3; }
+        in zero : Integer default 0 { ref :> waterfall.displaySettings; }
+        in gain : Integer default 50 { ref :> waterfall.displaySettings; }
+        in speed : Real default 1.0 { ref :> waterfall.displaySettings; }
+        objective { verify 'CL-054-02'; }
+    }
+
+    requirement <'CL-050-01'> 'The offsets set from the waterfall and the strip' {
+        subject waterfall : WstxUI::Waterfall;
+        doc /* The waterfall MUST ask receive for a new Rx offset and transmit for a new Tx offset
+             from the waterfall and from the strip, by one request each, on one frequency scale.
+             In the waterfall a click gives receive a SetRxOffset of the frequency under the
+             pointer, a Shift-click gives transmit a SetTxOffset of it; any other key held with a
+             click, and the other button, give nothing. The Rx line (green) and the Tx line (red)
+             run over the waterfall's height without text, each at its offset as its owner gives
+             it, with WSJT-X's bracket of its colour at the top over the width the signal takes by
+             the OperatingMode. No act of the pointer starts a transmission.
+             The strip, in one line: Rx with its offset and - and +, Tx with its offset and - and
+             +, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the Tx offset).
+             An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
+             wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each change gives one
+             request; the fields show the offsets only as their owners give them. A typed offset
+             that is not a whole number of Hz is not given; the result line says 'Frequency must
+             be a whole number of Hz'.
+             The waterfall's width carries 0 Hz at its left edge and 3000 Hz at its right; the
+             pointer, the two lines and the ruler's ticks use this one scale. An offset beyond the
+             scale shows in the strip only, and its line is not drawn; a decoded message beyond
+             it shows in the lists alone. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the Wide Graph's click and "
+                + "Shift-click and its Rx and Tx markers (widgets/plotter.cpp)";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X's Wide Graph also sets the Tx offset by a click of the other button "
+                + "and both offsets by a Ctrl-click or a double-click of the other button "
+                + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes the "
+                + "click and the Shift-click only, the rule of 'CL-050-01'.";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-010-008'> 'The offsets from the pointer and the strip' {
+        subject waterfall : WstxUI::Waterfall;
+        @CaseLevel { level = 3; }
+        enum def OffsetInput {
+            enum click; enum shiftClick; enum otherButtonOrKey; enum typed; enum stepped;
+            enum steppedShift; enum txEqualsRx; enum rxEqualsTx; enum notWhole; enum beyondScale;
+        }
+        in input : OffsetInput default OffsetInput::click {
+            ref :> waterfall.receiveWaterfallPort.setRxOffset;
+            ref :> waterfall.txOffsetPort.setTxOffset; }
+        in autoOn : Boolean default false { ref :> waterfall.autoOn; }
+        in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
+            ref :> waterfall.operatingMode; }
+        objective { verify 'CL-050-01'; }
+    }
+}

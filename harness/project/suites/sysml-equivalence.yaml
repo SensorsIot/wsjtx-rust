@@ -7,12 +7,7 @@
   - docs/sysml/
   - tools/sysml.py
   - tools/sysml/
-  - server/
-  - client/
-  - tests/
-  - fixtures/
   - harness/project/
-  - README.md
   select:
   - docs/sysml/
   - tools/sysml.py

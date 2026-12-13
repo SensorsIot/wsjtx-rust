@@ -750,9 +750,9 @@ class ReaderRecognitionTests(unittest.TestCase):
 
     def test_r_real_readers_of_this_repository(self):
         """TV-073 (TR-21): R-real: the architecture tests' fixture trees are fixture readers of the
-        packages they declare; server/src/main.rs reads no model of its own."""
+        packages they declare."""
         integrity, oracle = "tools/sysml/tests/test_architecture_integrity.py", "tools/sysml/tests/test_architecture_oracle.py"
-        texts = {path: (ROOT / path).read_text(encoding="utf-8") for path in (integrity, oracle, "server/src/main.rs")}
+        texts = {path: (ROOT / path).read_text(encoding="utf-8") for path in (integrity, oracle)}
         shared = {"WstxRequirements", "WstxStationLink", "WstxReceiveControl", "WstxCat", "WstxSupervisorPart", "WstxWebPart",
                   "WstxReceivePart", "WstxRadioControlPart", "WstxBrowserClientPart", "WstxProfilePart", "WstxShack",
                   "WstxContext", "WstxModelBindings"}
@@ -761,20 +761,10 @@ class ReaderRecognitionTests(unittest.TestCase):
             "WstxModesPart", "WstxClockPart", "WstxTransmitPart", "WstxOperatingPart", "WstxRankingPart",
             "WstxAutoPart", "WstxQsoPart", "WstxLogPart", "WstxSpotsPart", "WstxUdpPart", "WstxFlexAdapterPart"}))
         self.assertEqual(tool.citation_reader(oracle, texts[oracle]), ("fixture", shared))
-        self.assertIsNone(tool.citation_reader("server/src/main.rs", texts["server/src/main.rs"]))
 
-    def test_r_lookup_readers_of_this_repository(self):
-        """TV-214 (TR-21): R-lookup: the composed names of the profile tests are lookup citations that
-        resolve on HEAD by declaration, and HEAD against itself has no stale citation."""
-        path = "tests/profiles.test.cjs"
-        text = subprocess.run(["git", "-C", str(ROOT), "show", f"HEAD:{path}"], capture_output=True, text=True,
-                              encoding="utf-8", check=True).stdout
-        expected = {}
-        for literal, name in (("access('ProfileConfig::displayName')", "WstxProfileAccess::ProfileConfig::displayName"),
-                              ("access('ShackConfig::grid')", "WstxProfileAccess::ShackConfig::grid")):
-            numbers = [number for number, line in enumerate(text.splitlines(), 1) if literal in line]
-            self.assertEqual(len(numbers), 1, literal)
-            expected[(path, numbers[0], "joined", name)] = name
+    def test_head_against_itself_has_no_stale_citation(self):
+        """TV-214 (TR-21): HEAD against itself reads its citations once and has no stale
+        citation."""
         seen, original = [], tool.Side.citations
 
         def citations(side, tops):
@@ -785,10 +775,6 @@ class ReaderRecognitionTests(unittest.TestCase):
         with mock.patch.object(tool.Side, "citations", autospec=True, side_effect=citations):
             (code, lines), = tool.compare_revisions([("HEAD", "HEAD")], CACHE)[0]
         self.assertEqual(len(seen), 1)
-        side, found = seen[0]
-        for citation, name in expected.items():
-            self.assertIn(citation, found)
-            self.assertTrue(tool.on_side(side, "joined", name), name)
         self.assertEqual(code, 0, "\n".join(line for line in lines if line.startswith("stale-by-change")))
         self.assertFalse([line for line in lines if line.startswith("stale-by-change")])
 

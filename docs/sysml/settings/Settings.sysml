@@ -1,0 +1,1794 @@
+package WstxSettings {
+    doc /* The shack's settings and what they give the stations. */
+    private import ScalarValues::*;
+    private import ISQ::FrequencyValue;
+    private import WstxMarks::*;
+    private import WstxQSO::QSO::Activity;
+    private import WstxRadioController::SplitOperation;
+    private import WstxRadioController::BandLevel;
+    private import WstxRadioController::BandPower;
+    private import WstxShackTime::ShackTimePort;
+    private import WstxCarriers::HTTP;
+
+    part def ShackSettings {
+        attribute callsign : String default "" {
+            doc /* Empty at first, as in WSJT-X ('CL-005-02'). */
+        }
+        attribute gridLocator : String default "" {
+            doc /* Empty at first, as in WSJT-X ('CL-005-02'). */
+        }
+        attribute operatorCallsign : String[0..1] {
+            doc /* The operator's own callsign where it is another than the shack's, which the
+                   QSO writes as operator into each CompletedQSO; absent until he sets it. */
+        }
+        attribute qsoComment : String[0..1] {
+            doc /* The comment the QSO writes as 'comment' into each CompletedQSO; absent until
+                   the operator sets it, and at the shack's start while retainQSOComment is off. */
+        }
+        attribute retainQSOComment : Boolean default false {
+            doc /* qsoComment is kept from one run to the next; off at first. WSJT-X's Retain of
+                   the comment. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: widgets/logqso.cpp, SaveComments "
+                    + "and LogComments of loadSettings and storeSettings, off at the first start";
+            }
+        }
+        attribute retainTxPower : Boolean default false {
+            doc /* A station's Tx power is kept from one run to the next; off at first. WSJT-X's
+                   Retain of the Tx power. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: widgets/logqso.cpp, SaveTxPower "
+                    + "and TxPower of loadSettings and storeSettings, off at the first start";
+            }
+        }
+        attribute retainPropagationMode : Boolean default false {
+            doc /* A station's propagation mode is kept from one run to the next; off at first.
+                   WSJT-X's Retain of the propagation mode. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: widgets/logqso.cpp, SavePropMode "
+                    + "and PropMode of loadSettings and storeSettings, off at the first start";
+            }
+        }
+        attribute stationRecords : StationRecord[0..6] {
+            doc /* What each station keeps from one run to the next, at most one record for a
+                   letter; created and updated by the station's UpdateEntry at each change of a
+                   value it keeps. The settings keep it; at the shack's start a station takes its
+                   own up, the Tx power and the propagation mode each while its retain is on, and
+                   its slice twin the band ('CL-045-01'). */
+        }
+        attribute displaySettings : DisplaySettings {
+            doc /* How every StationUI shows what it is given; set in the ShackUI ('CL-227-01'). */
+        }
+        attribute radio : RadioChoice[0..1] {
+            doc /* The radio of the shack, chosen by the operator from the list as in WSJT-X's
+                   Settings, Radio, or the radio found while none was named; absent at first. */
+        }
+        attribute stationsRunning : Boolean {
+            doc /* The stations run, as the shack gives it; while true a change of a value of the
+                   stations' whole run is refused ('CL-119-09'). */
+        }
+        attribute autoOnAtStations : Boolean[0..6] {
+            doc /* Whether Auto is on, of each station; while one is on a change of a value its
+                   Auto uses is refused ('CL-119-09'). The stations own it; the shack binds the
+                   settings to it. */
+        }
+        attribute qsoActiveAtStations : Boolean[0..6] {
+            doc /* Whether the QSO is active, of each station; while one is active a change of a
+                   value it uses is refused ('CL-119-09'). The stations' QSOs own it; the shack
+                   binds the settings to it. */
+        }
+        attribute slicesOffered : Integer {
+            doc /* The slices the radio offers, as the radio controller gives it: the upper bound
+                   of sliceCount ('CL-005-02'). The radio controller owns it; the shack binds the
+                   settings to it. */
+        }
+        attribute radioList : RadioChoice[0..*] ordered {
+            doc /* The radios the operator chooses from, as WSJT-X's list of rigs: Hamlib's rigs and
+                   the FlexRadio models, each with the slices it offers; shipped with the program.
+                   */
+        }
+        attribute sliceCount : Integer default 1 {
+            doc /* How many slices the radio controller keeps open for the stations: at least 1, at
+                   most slicesOffered. */
+        }
+        assert constraint sliceCountInRange { sliceCount >= 1 and sliceCount <= slicesOffered }
+        attribute guiClient : String[0..1] {
+            doc /* The station name of the FlexRadio's GUIClient the radio controller binds to;
+                   absent: the only GUIClient, or none. */
+        }
+        attribute stationUIPlaces : StationUIPlace[0..6] {
+            doc /* Where each StationUI shows, as a tab or as its own window with its place, as
+                   WSJT-X keeps its window positions. */
+        }
+        attribute stationUIShown : String[0..1] {
+            doc /* The letter of the StationUI the ShackUI's frame shows, kept at each tab chosen
+                   ('CL-010-30'); absent at first. */
+        }
+        attribute stationsPausedAtEnd : Boolean default false {
+            doc /* The operator has paused the stations: true from his Pause stations, false from
+                   his Start stations, kept at each such change, so that the next start of the
+                   program finds whether they were paused at the end of the last run ('CL-005-09');
+                   false at first. */
+        }
+        attribute shackId : String {
+            doc /* The shack's own id: seven lower-case hexadecimal digits drawn at random at the
+                   shack's first start and kept from run to run; shown, and changed by no
+                   SaveShack ('CL-005-01', 'CL-005-02'). It tells the shack from another of the
+                   same callsign ('CL-039-27'). */
+        }
+        attribute settingsDirectory : String[0..1] {
+            doc /* The directory of the settings' file, as the small file in the program's
+                   directory names it; absent: the program's directory. A change takes effect at the
+                   next start of the program: the settings' file there is taken where there is one,
+                   else the settings are written there. */
+        }
+        attribute pskSpotsRead : Boolean default true {
+            doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
+        }
+        attribute pskSpotsUsed : Boolean default true {
+            doc /* Ranking, Auto and the UI are given what the spots say ('CL-039-20'); it counts
+                   only while pskSpotsRead is on; on at first. */
+        }
+        attribute pskSpotsBroker : String[0..1] {
+            doc /* The broker of PSK Reporter's spots, a host name with or without a port after a
+                   colon, where it is another than PSK Reporter's own, for tests; absent at first,
+                   and then PSK Reporter's own ('CL-039-27'). */
+        }
+        attribute receptionReportsSent : Boolean default false {
+            doc /* The band pictures report the other stations decoded to PSK Reporter
+                   ('CL-039-28'); off at first. WSJT-X's Enable PSK Reporter Spotting. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: PSKReporter of Configuration.cpp, "
+                    + "saved with the settings and off at the first start";
+            }
+        }
+        attribute revision : Integer default 0 {
+            doc /* The count of the changes of the settings taken, kept with them; 0 while they
+                   were never kept ('CL-005-07'). */
+        }
+        attribute strategiesRevision : Integer default 0 {
+            doc /* The count of the changes of the operator's operating strategies taken, as
+                   revision ('CL-005-07'). */
+        }
+        attribute wantedListRevision : Integer default 0 {
+            doc /* The count of the changes of the wanted list taken, as revision
+                   ('CL-005-07'). */
+        }
+        attribute unusableSaved : SavedPart[0..*] {
+            doc /* The parts kept at the end of the last run that could not be used at this
+                   start ('CL-005-01'); empty when every part could. */
+        }
+        attribute renamedStrategies : RenamedStrategy[0..*] ordered {
+            doc /* The saved operating strategies read under another name at this start, until
+                   the next change of the strategies ('CL-005-01'). */
+        }
+        attribute operatingStrategies : OperatingStrategy[*] {
+            doc /* Every built-in operating strategy, Default first, in their order, changed or
+                   not, and after them the operator's own, at most
+                   strategyLimits::operatingStrategiesMax of his own. */
+        }
+        attribute contests : Contest[*] {
+            doc /* The contests of the contest file in use, in its order, each with the keys the
+                   settings keep for its id. */
+        }
+        attribute builtinOperatingStrategies : BuiltinOperatingStrategies;
+        attribute contestTable : ContestTable;
+        attribute strategyLimits : StrategyLimits;
+        attribute contestInForce : Boolean;
+        attribute selectedStrategies : OperatingStrategy[0..6] {
+            doc /* The operating strategies selected at the stations; while one is selected it is
+                   neither deleted nor renamed ('CL-119-09'). The stations own them; the shack
+                   binds the settings to them. */
+        }
+        attribute mostWantedListInUse : MostWantedList[0..1] {
+            doc /* Club Log's MostWantedList as the settings keep it; absent until one came. */
+        }
+        attribute mostWantedAttribution : String =
+            "Club Log Most Wanted list, Club Log (c) Michael Wells G7VJR, clublog.org" {
+            doc /* The source line the ShackUI shows with the MostWantedList, with a list and
+                   without one ('CL-039-30'). */
+        }
+        attribute countryFileInUse : CountryFile {
+            doc /* The CountryFile as the settings keep it: the newest from country-files.com,
+                   else the one the shack ships. */
+        }
+        attribute countryFileStatus : CountryFileStatus {
+            doc /* Where the CountryFile in use comes from, its version and its DXCCEntities
+                   ('CL-055-03'). */
+        }
+        attribute wantedList : WantedEntry[0..*] ordered {
+            doc /* The stations the operator wants called first, in the order he put them on,
+                   at most strategyLimits::wantedListMax. */
+        }
+        attribute shackContinent : Continent[0..1] {
+            doc /* The continent the operator sets for the shack; absent until he sets one. */
+        }
+        attribute cqWords : String[0..*] {
+            doc /* The shack's own CQ words: a CQ with one of them is for the station. */
+        }
+        attribute cabrilloHeader : CabrilloHeader;
+        attribute workingFrequencies : WorkingFrequency[*] {
+            doc /* WSJT-X's default working frequencies of FT8 and FT4 at the first start and after
+                   a ResetFrequencies ('CL-039-01'). */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: default_frequency_list of "
+                    + "models/FrequencyList.cpp, its FT8 and FT4 rows";
+            }
+        }
+        attribute callFirst : Boolean default true;
+        attribute holdTx : Boolean default false {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp, "
+                    + "HoldTxFreq saved with the settings and off at the first start";
+            }
+        }
+        attribute repetitionLimit : Integer default 6 {
+            @BuildStatus { build = BuildState::planned; }
+        }
+        assert constraint limitRange { repetitionLimit >= 1 and repetitionLimit <= 99 }
+        attribute foxVerificationURL : String default "https://www.9dx.cc" {
+            doc /* The OTP URL: the address of the Fox verifier, https://www.9dx.cc at first.
+                   WSJT-X's OTP URL. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: OTPUrl of Configuration.cpp, "
+                    + "FOXVERIFIER_DEFAULT_BASE_URL of Network/FoxVerifier.hpp";
+            }
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute enableAP : Boolean default false {
+            doc /* WSJT-X's Enable AP: in FT8 the decoder tries a-priori decoding; off at first. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: the Decode menu's Enable AP "
+                    + "(actionEnable_AP_FT8 and lft8apon of widgets/mainwindow.cpp; FT8AP of "
+                    + "widgets/mainwindow_settings.cpp, off at the first start)";
+            }
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute decodeDepth : DecodeDepth default DecodeDepth::deep {
+            doc /* WSJT-X's Decode depth; deep at first. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: the Decode menu's Fast, Normal "
+                    + "and Deep (m_ndepth of widgets/mainwindow.cpp; NDepth of "
+                    + "widgets/mainwindow_settings.cpp, Deep at the first start)";
+            }
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute superFoxTolerance : Integer default 50 {
+            doc /* WSJT-X's F Tol of a Hound, 1 to 100 Hz, 50 at first: how far from the Rx offset
+                   the decoder looks for a SuperFox signal. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: F Tol in FT8 under the Hound "
+                    + "(sbFtol of widgets/mainwindow.ui; Ftol_SF of widgets/mainwindow.cpp, 50 "
+                    + "at the first start)";
+            }
+            @BuildStatus { build = BuildState::planned; }
+        }
+        assert constraint toleranceRange { superFoxTolerance >= 1 and superFoxTolerance <= 100 }
+        attribute split : SplitOperation default SplitOperation::noSplit {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: Split Operation with None, Rig "
+                    + "and Fake It (split_mode_button_group and SplitMode of Configuration.cpp, "
+                    + "saved with the settings and None at the first start; SplitMode of "
+                    + "Transceiver/TransceiverFactory.hpp)";
+            }
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute rememberTxLevel : Boolean default false {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: Remember power settings by "
+                    + "band, Transmit (checkBoxPwrBandTxMemory and pwrBandTxMemory of "
+                    + "Configuration.cpp, saved with the settings and off at the first start)";
+            }
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute rememberTuneLevel : Boolean default false {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: Remember power settings by "
+                    + "band, Tune (checkBoxPwrBandTuneMemory and pwrBandTuneMemory of "
+                    + "Configuration.cpp, saved with the settings and off at the first start)";
+            }
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute keptTxLevels : BandLevel[0..*] {
+            doc /* The levels of the bands as the settings keep them between runs of the shack. The
+                   settings own it; while rememberTxLevel is on the transmitter twin takes them as
+                   its txLevels at the shack's start and asks the settings to keep its own. */
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute keptTuneLevels : BandLevel[0..*] {
+            doc /* The levels of a Tune tone of the bands as the settings keep them between runs of
+                   the shack. The settings own it; while rememberTuneLevel is on the transmitter
+                   twin takes them as its tuneLevels at the shack's start and asks the settings to
+                   keep its own. */
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute keptTxPowers : BandPower[0..*] {
+            doc /* The output powers of the bands as the settings keep them between runs of the
+                   shack. The settings own it; while rememberTxLevel is on the transmitter twin
+                   takes them as its txPowers at the shack's start and asks the settings to keep its
+                   own. */
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute keptCommonTxLevel : Integer default 0 {
+            doc /* The one audio drive of every band as the settings keep it from one run to the
+                   next, whatever rememberTxLevel is. The settings own it; the transmitter twin
+                   takes it at the shack's start and asks the settings to keep its own. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: OutAttenuation of "
+                    + "widgets/mainwindow_settings.cpp, saved with the settings and 0 at the "
+                    + "first start";
+            }
+            @BuildStatus { build = BuildState::planned; }
+        }
+        attribute saving : Boolean {
+            doc /* A change asked of the settings is not yet kept. The settings own it; the shack
+                   waits for it at its end. */
+        }
+        attribute inputAudioEndpoint : String[0..1] {
+            doc /* The id of the input AudioEndpoint of a radio through CAT; none at first. WSJT-X's
+                   Soundcard Input. */
+        }
+        attribute outputAudioEndpoint : String[0..1] {
+            doc /* The id of the output AudioEndpoint of a radio through CAT; none at first.
+                   WSJT-X's Soundcard Output. */
+        }
+        attribute audioLastNames : NamedAudioEndpoint[0..2] {
+            doc /* The last known name of the input and of the output AudioEndpoint named, at most
+                   one of each direction ('CL-044-07'); kept, not shown. */
+        }
+        attribute audioEndpoints : AudioEndpointEntry[0..*] ordered {
+            doc /* The AudioEndpoints of the PC by name, for the operator's choice of the two
+                   AudioEndpoints ('CL-044-07'); empty while the last list failed. The settings own
+                   it. */
+        }
+        attribute audioEndpointFailure : AudioEndpointFailure[0..1] {
+            doc /* Why the last list of the AudioEndpoints failed; absent when it did not. The
+                   settings own it. */
+        }
+        attribute radioPlace : RadioPlace[0..1] {
+            doc /* Where the radio is attached to the PC, and its model, by which the list of the
+                   AudioEndpoints marks the radio's ('CL-044-07'); absent while it is not known. The
+                   radio controller owns it ('CL-044-24'); the shack binds the settings to it. */
+        }
+        attribute audioEndpointNaming : AudioEndpointNaming;
+        attribute flexRadioAddress : String[0..1] {
+            doc /* The address of the shack's FlexRadio; absent at first, and then the radio is
+                   found by its announcements ('CL-013-02'). */
+        }
+        attribute flexDiscoveryAddress : String[0..1] {
+            doc /* The address at which the announcements of a FlexRadio are listened for; absent
+                   at first, and then every address of the PC ('CL-013-02'). */
+        }
+        attribute flexRegisterPort : Integer[0..1] {
+            doc /* The port the registration of the DAX receive streams goes to with a saved
+                   flexRadioAddress; absent at first, and then the radio's two registration ports
+                   ('CL-013-02'). */
+        }
+        attribute udpTargets : UDPTarget[0..*] ordered {
+            doc /* The UDPTargets, at most ProtocolValues::udpTargetsMax: at first one, 127.0.0.1
+                   at port 2237, enabled, selecting every UDPMessage, with multicastTtl 1 and no
+                   multicastInterface ('CL-040-01'). WSJT-X's UDP Server. */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: UDPServer and UDPServerPort of "
+                    + "Configuration.cpp, 127.0.0.1 and 2237 at the first start";
+            }
+        }
+        attribute tqslPath : String[0..1] {
+            doc /* The path of ARRL's program TQSL on the shack's PC, by which the shack log
+                   uploads to LoTW ('CL-010-33'); absent at first. */
+        }
+        attribute lotwStationLocation : String[0..1] {
+            doc /* The name of the station location in TQSL whose callsign certificate signs the
+                   upload to LoTW; absent at first, and then the shack log uploads nothing
+                   ('CL-010-33'). */
+        }
+        attribute webBind : String default "127.0.0.1:8080" {
+            doc /* The address and port the shack's operator link listens on ('CL-003-07'); a
+                   SaveShack does not change it, since the listener runs from the shack's start. */
+        }
+        attribute webOrigin : String[0..1] {
+            doc /* The origin the operator link answers under, where it is another than its
+                   listener's ('CL-003-07'); absent at first; a SaveShack does not change it. */
+        }
+        port settingsPort : SettingsPort;
+        port shackTimePort : ~ShackTimePort;
+        port mostWantedListPort : MostWantedListPort;
+        port countryFilePort : CountryFilePort;
+        bind settingsPort.operatorCallsign = operatorCallsign;
+        bind settingsPort.qsoComment = qsoComment;
+        bind settingsPort.retainQSOComment = retainQSOComment;
+        bind settingsPort.retainTxPower = retainTxPower;
+        bind settingsPort.retainPropagationMode = retainPropagationMode;
+        bind settingsPort.stationRecords = stationRecords;
+        bind settingsPort.radio = radio;
+        bind settingsPort.radioList = radioList;
+        bind settingsPort.sliceCount = sliceCount;
+        bind settingsPort.guiClient = guiClient;
+        bind settingsPort.stationUIPlaces = stationUIPlaces;
+        bind settingsPort.stationUIShown = stationUIShown;
+        bind settingsPort.stationsPausedAtEnd = stationsPausedAtEnd;
+        bind settingsPort.settingsDirectory = settingsDirectory;
+        bind settingsPort.displaySettings = displaySettings;
+        bind settingsPort.pskSpotsRead = pskSpotsRead;
+        bind settingsPort.pskSpotsUsed = pskSpotsUsed;
+        bind settingsPort.shackId = shackId;
+        bind settingsPort.pskSpotsBroker = pskSpotsBroker;
+        bind settingsPort.receptionReportsSent = receptionReportsSent;
+        bind settingsPort.revision = revision;
+        bind settingsPort.strategiesRevision = strategiesRevision;
+        bind settingsPort.wantedListRevision = wantedListRevision;
+        bind settingsPort.unusableSaved = unusableSaved;
+        bind settingsPort.renamedStrategies = renamedStrategies;
+        bind settingsPort.mostWantedAttribution = mostWantedAttribution;
+        bind settingsPort.countryFileStatus = countryFileStatus;
+        bind settingsPort.mostWantedListInUse = mostWantedListInUse;
+        bind settingsPort.countryFileInUse = countryFileInUse;
+        bind settingsPort.wantedList = wantedList;
+        bind settingsPort.shackContinent = shackContinent;
+        bind settingsPort.cqWords = cqWords;
+        bind settingsPort.cabrilloHeader = cabrilloHeader;
+        bind settingsPort.callsign = callsign;
+        bind settingsPort.gridLocator = gridLocator;
+        bind settingsPort.operatingStrategies = operatingStrategies;
+        bind settingsPort.contests = contests;
+        bind settingsPort.workingFrequencies = workingFrequencies;
+        bind settingsPort.callFirst = callFirst;
+        bind settingsPort.holdTx = holdTx;
+        bind settingsPort.repetitionLimit = repetitionLimit;
+        bind settingsPort.foxVerificationURL = foxVerificationURL;
+        bind settingsPort.enableAP = enableAP;
+        bind settingsPort.decodeDepth = decodeDepth;
+        bind settingsPort.superFoxTolerance = superFoxTolerance;
+        bind settingsPort.split = split;
+        bind settingsPort.rememberTxLevel = rememberTxLevel;
+        bind settingsPort.rememberTuneLevel = rememberTuneLevel;
+        bind settingsPort.keptTxLevels = keptTxLevels;
+        bind settingsPort.keptTuneLevels = keptTuneLevels;
+        bind settingsPort.keptTxPowers = keptTxPowers;
+        bind settingsPort.keptCommonTxLevel = keptCommonTxLevel;
+        bind settingsPort.inputAudioEndpoint = inputAudioEndpoint;
+        bind settingsPort.outputAudioEndpoint = outputAudioEndpoint;
+        bind settingsPort.audioEndpoints = audioEndpoints;
+        bind settingsPort.audioEndpointFailure = audioEndpointFailure;
+        bind settingsPort.flexRadioAddress = flexRadioAddress;
+        bind settingsPort.flexDiscoveryAddress = flexDiscoveryAddress;
+        bind settingsPort.flexRegisterPort = flexRegisterPort;
+        bind settingsPort.udpTargets = udpTargets;
+        bind settingsPort.tqslPath = tqslPath;
+        bind settingsPort.lotwStationLocation = lotwStationLocation;
+        bind settingsPort.webBind = webBind;
+        bind settingsPort.webOrigin = webOrigin;
+    }
+
+    port def SettingsPort {
+        doc /* Written from the settings' side: the values and the answers go out, the changes
+               asked for come in. The parts that use them use the conjugate. */
+        out attribute callsign : String;
+        out attribute gridLocator : String;
+        out attribute operatingStrategies : OperatingStrategy[*];
+        out attribute contests : Contest[*];
+        out attribute workingFrequencies : WorkingFrequency[*];
+        out attribute callFirst : Boolean;
+        out attribute holdTx : Boolean;
+        out attribute repetitionLimit : Integer;
+        out attribute foxVerificationURL : String;
+        out attribute enableAP : Boolean;
+        out attribute decodeDepth : DecodeDepth;
+        out attribute superFoxTolerance : Integer;
+        out attribute split : SplitOperation;
+        out attribute rememberTxLevel : Boolean;
+        out attribute rememberTuneLevel : Boolean;
+        out attribute keptTxLevels : BandLevel[0..*];
+        out attribute keptTuneLevels : BandLevel[0..*];
+        out attribute keptTxPowers : BandPower[0..*];
+        out attribute keptCommonTxLevel : Integer;
+        out attribute mostWantedListInUse : MostWantedList[0..1];
+        out attribute countryFileInUse : CountryFile;
+        out attribute wantedList : WantedEntry[0..*] ordered;
+        out attribute shackContinent : Continent[0..1];
+        out attribute cqWords : String[0..*];
+        out attribute cabrilloHeader : CabrilloHeader;
+        out attribute operatorCallsign : String[0..1];
+        out attribute qsoComment : String[0..1];
+        out attribute retainQSOComment : Boolean;
+        out attribute retainTxPower : Boolean;
+        out attribute retainPropagationMode : Boolean;
+        out attribute stationRecords : StationRecord[0..6];
+        out attribute radio : RadioChoice[0..1];
+        out attribute radioList : RadioChoice[0..*] ordered;
+        out attribute sliceCount : Integer;
+        out attribute guiClient : String[0..1];
+        out attribute stationUIPlaces : StationUIPlace[0..6];
+        out attribute stationUIShown : String[0..1];
+        out attribute stationsPausedAtEnd : Boolean;
+        out attribute settingsDirectory : String[0..1];
+        out attribute displaySettings : DisplaySettings;
+        out attribute pskSpotsRead : Boolean;
+        out attribute pskSpotsUsed : Boolean;
+        out attribute shackId : String;
+        out attribute pskSpotsBroker : String[0..1];
+        out attribute receptionReportsSent : Boolean;
+        out attribute revision : Integer;
+        out attribute strategiesRevision : Integer;
+        out attribute wantedListRevision : Integer;
+        out attribute unusableSaved : SavedPart[0..*];
+        out attribute renamedStrategies : RenamedStrategy[0..*] ordered;
+        out attribute mostWantedAttribution : String;
+        out attribute countryFileStatus : CountryFileStatus;
+        out attribute inputAudioEndpoint : String[0..1];
+        out attribute outputAudioEndpoint : String[0..1];
+        out attribute audioEndpoints : AudioEndpointEntry[0..*] ordered;
+        out attribute audioEndpointFailure : AudioEndpointFailure[0..1];
+        out attribute flexRadioAddress : String[0..1];
+        out attribute flexDiscoveryAddress : String[0..1];
+        out attribute flexRegisterPort : Integer[0..1];
+        out attribute udpTargets : UDPTarget[0..*] ordered;
+        out attribute tqslPath : String[0..1];
+        out attribute lotwStationLocation : String[0..1];
+        out attribute webBind : String;
+        out attribute webOrigin : String[0..1];
+        in item listAudioEndpoints : ListAudioEndpoints {
+            doc /* The operator's request to read the AudioEndpoints of the PC anew. */
+        }
+        in item saveShack : SaveShack {
+            doc /* A change of the settings that a part asks for. */
+        }
+        in item wantedWorked : WantedWorked {
+            doc /* Ranking's report of a worked exact entry of the wanted list. */
+        }
+        in item createEntry : CreateEntry;
+        in item updateEntry : UpdateEntry;
+        in item deleteEntry : DeleteEntry;
+        in item resetFrequencies : ResetFrequencies;
+        in item replaceContestFile : ReplaceContestFile;
+        in item useShippedContests : UseShippedContests;
+        in item updateMostWanted : UpdateMostWanted;
+        in item updateCountryFile : UpdateCountryFile;
+        out item settingsTaken : SettingsTaken;
+        out item settingsRefused : SettingsRefused;
+        out item settingsFailed : SettingsFailed;
+    }
+
+    item def SaveShack {
+        doc /* Save these values in the place of the kept ones: the values it changes, each by
+               its name in ShackSettings with its new value. */
+        attribute expectedRevision : Integer[0..1] {
+            doc /* The revision the change was made from; the operator's and an agent's carry it,
+                   a part's own request none ('CL-005-07'). */
+        }
+    }
+
+    enum def SettingsCollection {
+        doc /* The collections of settings whose members the operator creates, changes and
+               deletes one by one ('CL-039-01'). */
+        enum operatingStrategies;
+        enum wantedList;
+        enum workingFrequencies;
+        enum stationRecords {
+            doc /* Updated by a station alone, under its letter; an update of a letter without a
+                   record creates it. */
+        }
+    }
+
+    item def CreateEntry {
+        doc /* Add this member to a collection; it carries exactly the member of its collection.
+               */
+        attribute collection : SettingsCollection;
+        attribute expectedRevision : Integer;
+        attribute operatingStrategy : OperatingStrategy[0..1];
+        attribute wanted : WantedEntry[0..1] {
+            doc /* Its addedUTCMs is the settings'. */
+        }
+        attribute frequency : WorkingFrequency[0..1];
+    }
+
+    item def UpdateEntry {
+        doc /* Put this member in the place of the member with the key; its own key may differ.
+               A wanted entry is added and deleted, never changed. */
+        attribute collection : SettingsCollection;
+        assert constraint notWanted { collection != SettingsCollection::wantedList }
+        attribute expectedRevision : Integer[0..1] {
+            doc /* The operator's and an agent's carry it, a station's own update of its record
+                   none ('CL-005-07'). */
+        }
+        attribute key : String;
+        attribute operatingStrategy : OperatingStrategy[0..1];
+        attribute frequency : WorkingFrequency[0..1];
+        attribute stationRecord : StationRecord[0..1];
+    }
+
+    item def DeleteEntry {
+        doc /* Take the member with the key out of its collection. */
+        attribute collection : SettingsCollection;
+        attribute expectedRevision : Integer;
+        attribute key : String;
+    }
+
+    item def ResetFrequencies {
+        doc /* Put WSJT-X's default working frequencies in the place of the working
+               frequencies. */
+        attribute expectedRevision : Integer;
+    }
+
+    item def ReplaceContestFile {
+        doc /* Put these contests in the place of the contest file in use ('CL-005-18'). */
+        attribute contests : Contest[1..*] ordered {
+            doc /* The contests of the operator's file, in its order. */
+        }
+    }
+
+    item def UseShippedContests {
+        doc /* Go back to the contest file the shack ships ('CL-005-18'). */
+    }
+
+    item def UpdateMostWanted {
+        doc /* Fetch the MostWantedList anew from Club Log ('CL-039-30'). */
+    }
+
+    item def UpdateCountryFile {
+        doc /* Fetch the newest CountryFile from country-files.com ('CL-055-06'). */
+    }
+
+    item def SettingsTaken {
+        doc /* A request taken and kept: the settings now hold it, and the port gives them as
+               they are. */
+    }
+
+    item def SettingsRefused {
+        doc /* A request refused; it changed nothing. */
+        attribute reason : SettingsRefusal;
+        attribute field : String[0..1] {
+            doc /* The value outside its rule, by its name; absent for another reason. */
+        }
+        attribute whatRuns : WhatRuns[0..1] {
+            doc /* What uses the value and runs, for the reason inUse; absent for another. */
+        }
+    }
+
+    enum def WhatRuns {
+        doc /* What runs that a change would hurt ('CL-119-09'). */
+        enum auto;
+        enum qso;
+        enum transmission;
+        enum tune;
+        enum selection {
+            doc /* A station has the operating strategy selected: it is neither deleted nor
+                   renamed. */
+        }
+        enum stations {
+            doc /* The stations run: a change of a value of their whole run is refused while
+                   the stations run. */
+        }
+    }
+
+    enum def SettingsRefusal {
+        doc /* Why the settings refuse a request: a value outside its rule; made from another
+               revision; a key the collection has; a key it lacks; a full collection; a
+               contest selected at a station. */
+        enum invalidSettings;
+        enum revisionConflict;
+        enum entryExists;
+        enum entryUnknown;
+        enum collectionFull;
+        enum contestInForce;
+        enum inUse {
+            doc /* Something that uses the value runs ('CL-119-09'); whatRuns names it. */
+        }
+    }
+
+    item def SettingsFailed {
+        doc /* A request the settings could not carry out; it changed nothing. */
+        attribute reason : SettingsFailure;
+        attribute detail : String[0..1] {
+            doc /* What failed, as the rule of the request names it. */
+        }
+    }
+
+    enum def SettingsFailure {
+        doc /* Why a request failed: it cannot be kept; a fetch failed; a fetched text does not
+               read as a CountryFile. */
+        enum storageUnavailable;
+        enum downloadFailed;
+        enum invalidCountryFile;
+    }
+
+    enum def SavedPart {
+        doc /* What the settings keep from one run to the next, part by part. */
+        enum shackSettings;
+        enum operatingStrategies;
+        enum wantedList;
+        enum mostWantedList;
+        enum contestFile;
+        enum countryFile;
+    }
+
+    attribute def RenamedStrategy {
+        doc /* A saved operating strategy read under another name than it was kept under. */
+        attribute savedName : String;
+        attribute readName : String;
+    }
+
+    attribute def UDPTarget {
+        doc /* One UDPTarget: its address and port, whether it is enabled, the UDPMessages it
+               selects, and for a multicast address the TTL or hop limit and the interface, an
+               IPv4 address or an IPv6 interface index, absent where the system chooses. */
+        attribute address : String;
+        attribute enabled : Boolean;
+        attribute messages : UDPMessage[0..*];
+        attribute multicastTtl : Integer;
+        attribute multicastInterface : String[0..1];
+    }
+
+    enum def UDPMessage {
+        doc /* The messages of the WSJT-X UDP protocol the shack sends ('CL-040-01'). */
+        enum heartbeat;
+        enum status;
+        enum decode;
+        enum clear;
+        enum qsoLogged;
+        enum loggedADIF;
+        enum close;
+    }
+
+    item def ListAudioEndpoints {
+        doc /* Read the AudioEndpoints of the PC anew ('CL-044-07'). */
+    }
+
+    enum def AudioDirection {
+        doc /* Whether an AudioEndpoint gives audio to the shack or takes it. */
+        enum input;
+        enum output;
+    }
+
+    attribute def AudioEndpointEntry {
+        doc /* One AudioEndpoint as the list gives it ('CL-044-07'): its id, its name and its
+               label, its direction, whether it is present, and the radio's model where it is the
+               radio's. */
+        attribute id : String;
+        attribute name : String[0..1];
+        attribute label : String;
+        attribute direction : AudioDirection;
+        attribute present : Boolean;
+        attribute radioModel : String[0..1];
+    }
+
+    attribute def NamedAudioEndpoint {
+        doc /* The last known name of an AudioEndpoint the settings name. */
+        attribute direction : AudioDirection;
+        attribute id : String;
+        attribute name : String;
+    }
+
+    enum def AudioEndpointFailure {
+        doc /* Why a list of the AudioEndpoints failed ('CL-044-07'). */
+        enum audioEndpointLimit {
+            doc /* An entry has an id or a name that is empty or too long. */
+        }
+        enum audioUnavailable {
+            doc /* The AudioEndpoints could not be read. */
+        }
+    }
+
+    attribute def RadioPlace {
+        doc /* Where the radio is attached to the PC, its container and its USB parent each where
+               known, and its model. */
+        attribute container : String[0..1];
+        attribute usbParent : String[0..1];
+        attribute model : String[0..1];
+    }
+
+    attribute def AudioEndpointNaming {
+        doc /* The limit of an entry's id and name. */
+        attribute maxTextBytes : Integer = 256;
+    }
+
+    connection def MostWantedListLink :> HTTP {
+        doc /* Club Log's MostWantedList to the settings on their query, carried by HTTP to the
+               query's address. */
+        end clubLog : ~MostWantedListPort :>> farSide;
+        end settings : MostWantedListPort :>> shackSide;
+    }
+
+    connection def CountryFileLink :> HTTP {
+        doc /* The newest CountryFile of country-files.com to the settings on their query,
+               carried by HTTP to the query's address. */
+        end countryFiles : ~CountryFilePort :>> farSide;
+        end settings : CountryFilePort :>> shackSide;
+    }
+
+    port def MostWantedListPort {
+        doc /* Written from the settings' side: the query goes out, Club Log's answer comes in.
+               Club Log uses the conjugate. */
+        out item mostWantedQuery : MostWantedQuery;
+        in item mostWantedDownload : MostWantedDownload;
+    }
+
+    item def MostWantedQuery {
+        doc /* A query for Club Log's MostWantedList. */
+        attribute sourceUrl : String = "https://clublog.org/mostwanted.php?api=1";
+        attribute answerMaxSeconds : Integer = 20;
+    }
+
+    item def MostWantedDownload {
+        doc /* Club Log's answer: its status and its text; both absent when none came. */
+        attribute status : Integer[0..1];
+        attribute body : String[0..1];
+    }
+
+    port def CountryFilePort {
+        doc /* Written from the settings' side: the query goes out, the answer of
+               country-files.com comes in. country-files.com uses the conjugate. */
+        out item countryFileQuery : CountryFileQuery;
+        in item countryFileDownload : CountryFileDownload;
+    }
+
+    item def CountryFileQuery {
+        doc /* A query for the newest CountryFile. */
+        attribute sourceUrl : String = "http://www.country-files.com/bigcty/cty.dat";
+        attribute answerMaxSeconds : Integer = 20;
+    }
+
+    item def CountryFileDownload {
+        doc /* The answer of country-files.com: its status and its text; both absent when none
+               came. */
+        attribute status : Integer[0..1];
+        attribute text : String[0..1];
+    }
+
+    attribute def OperatingStrategy {
+        attribute name : String {
+            doc /* 1 to strategyLimits::nameMax printable ASCII characters, without a space at
+                   either end. */
+        }
+        attribute rankingKeys : RankingKeys;
+        attribute autoKeys : AutoKeys;
+        attribute operatorAlertSound : OperatorAlertSound[0..1] {
+            doc /* The sound of its OperatorAlerts; absent for Off: they are recorded all the same
+                   and not heard. */
+        }
+    }
+
+    attribute def Contest {
+        attribute id : String;
+        attribute adifContestId : String[0..1] {
+            doc /* The contest's value of ADIF's Contest ID enumeration; absent where ADIF has
+                   none. A QSO under the contest is logged with it as 'contest_id', else with id
+                   ('CL-085-02'). */
+            @FollowsSource { reference = "ADIF 3.1.6, the enumeration Contest ID"; }
+        }
+        attribute name : String {
+            doc /* As OperatingStrategy::name, and letter case aside another than that of every
+                   other contest of its file and of every built-in operating strategy. */
+        }
+        attribute contestSpecialActivity : Activity {
+            doc /* The special activity the contest is worked in. */
+        }
+        attribute cqWords : String[0..*] {
+            doc /* The contest's own CQ words. */
+        }
+        attribute bands : String[1..*] {
+            doc /* Band names of ADIF 3.1.8, in lower case. */
+        }
+        attribute duplicateQSORule : DuplicateQSORule;
+        attribute pointsRule : PointsRule;
+        attribute multiplierRule : MultiplierRule;
+        attribute countedModes : CountedModes;
+        attribute automationText : String {
+            doc /* What its rules say of automatic operation, for the operator. */
+        }
+        attribute notes : String[0..*] {
+            doc /* What else the operator should know of its rules. */
+        }
+        attribute rankingKeys : RankingKeys {
+            doc /* Of a contest only bands, dxccEntities, states, cqDirectives and
+                   callingStationsFirst count; its other keys are absent and empty. */
+        }
+        attribute autoKeys : AutoKeys;
+        attribute operatorAlertSound : OperatorAlertSound[0..1];
+    }
+
+    attribute def RankingKeys {
+        doc /* The keys ranking ranks by under an operating strategy or a contest. Under an
+               operating strategy workedBeforeScope, workedBeforeBasis, region, workedSince and
+               treat73AsCQ are present. */
+        attribute bands : OperatingStrategyBands[0..1] {
+            doc /* Absent: every band. */
+        }
+        attribute workedBeforeThing : WorkedBeforeThing[0..7] {
+            doc /* Each once; empty: none is asked. */
+        }
+        attribute workedBeforeScope : WorkedBeforeScope[0..1];
+        attribute workedBeforeBasis : WorkedBeforeBasis[0..1];
+        attribute region : RegionKind[0..1];
+        attribute regionContinents : Continent[0..7] {
+            doc /* With region selected: one at least, each once. */
+        }
+        attribute minimumSnrDb : Integer[0..1] {
+            doc /* -50 to 49; absent: no minimum. */
+        }
+        attribute workedSince : WorkedSince[0..1];
+        attribute treat73AsCQ : Boolean[0..1];
+        attribute dxccEntities : DXCCEntityList;
+        attribute states : USStateFilter;
+        attribute cqDirectives : CQDirectiveList;
+        attribute order : QSOValueCriterion[0..*] ordered {
+            doc /* Each criterion once, at most strategyLimits::orderMax; the first decides. */
+        }
+        attribute callingStationsFirst : Boolean {
+            doc /* A station that calls the station is ranked, and before the candidates. */
+        }
+    }
+
+    enum def WorkedBeforeThing {
+        doc /* What of a station must not be WorkedBefore: its DXCCEntity, its callsign, the
+               first four characters of the grid locator in its message, the zones and the
+               continent of its DXCCEntity, the prefix of its callsign. */
+        enum dxcc;
+        enum callsignKey;
+        enum gridKey;
+        enum cqZone;
+        enum ituZone;
+        enum continent;
+        enum prefix;
+    }
+
+    enum def WorkedBeforeScope {
+        doc /* Where a QSO counts: in any QSO, on the station's band in any OperatingMode, on
+               that band in the OperatingMode. */
+        enum ever;
+        enum thisBand;
+        enum bandOperatingMode;
+    }
+
+    enum def WorkedBeforeBasis {
+        doc /* notWorked: no QSO has the thing in the scope. notConfirmed: none has it, or none
+               of them is confirmed. */
+        enum notWorked;
+        enum notConfirmed;
+    }
+
+    enum def RegionKind {
+        doc /* Every station; a station of another continent than the station's; a station of
+               a continent listed. */
+        enum 'all';
+        enum dx;
+        enum selected;
+    }
+
+    enum def WindowKind {
+        doc /* Which QSOs count for WorkedBefore: all, those of the UTC date of the period
+               evaluated, those from a first to a last date. */
+        enum 'all';
+        enum today;
+        enum fromTo;
+    }
+
+    attribute def WorkedSince {
+        attribute kind : WindowKind;
+        attribute firstDate : String[0..1] {
+            doc /* With fromTo: a day from 1930 to 2099, as YYYY-MM-DD. */
+        }
+        attribute lastDate : String[0..1] {
+            doc /* With fromTo: as firstDate, and not before it. */
+        }
+    }
+
+    attribute def OperatingStrategyBands {
+        doc /* Band names of ADIF 3.1.8 in lower case, each once, at most
+               strategyLimits::bandsMax. */
+        @FollowsSource { reference = "ADIF 3.1.8: the Band enumeration"; }
+        attribute bands : String[1..*];
+    }
+
+    enum def DXCCEntityEntryKind {
+        doc /* The entry is the beginning of a callsign, or the name of a DXCCEntity as the
+               CountryFile writes it. */
+        enum prefix;
+        enum dxccEntity;
+    }
+
+    attribute def DXCCEntityEntry {
+        attribute kind : DXCCEntityEntryKind;
+        attribute value : String {
+            doc /* A prefix of 1 to 13 characters of A to Z, 0 to 9 and "/", or a name of 1 to 64
+                   characters. */
+        }
+        attribute bands : OperatingStrategyBands[0..1] {
+            doc /* The bands on which the entry counts; absent for every band. */
+        }
+    }
+
+    attribute def DXCCEntityList {
+        doc /* The prefixes and DXCCEntities taken and left out, at most
+               strategyLimits::dxccEntitiesMax in each list; an entry may stand twice. */
+        attribute included : DXCCEntityEntry[0..*];
+        attribute excluded : DXCCEntityEntry[0..*];
+    }
+
+    attribute def USStateFilter {
+        doc /* The two-letter codes of the 50 states and DC taken and left out, each once in a
+               list. */
+        attribute included : String[0..51];
+        attribute excluded : String[0..51];
+    }
+
+    attribute def CQDirectiveList {
+        doc /* The CQ words taken and left out: words of 1 to 8 characters of A to Z and 0 to 9,
+               each once in a list, at most strategyLimits::cqDirectivesMax in each. */
+        attribute included : String[0..*];
+        attribute excluded : String[0..*];
+    }
+
+    enum def QSOValueCriterion {
+        doc /* The criteria of an order; what each puts first is ranking's 'CL-097-03'. */
+        enum mostWanted;
+        enum notWorkedBeforeDXCCEntity;
+        enum notWorkedBeforeDXCCEntityBand;
+        enum notWorkedBeforeDXCCEntityBandOperatingMode;
+        enum notWorkedBeforeCallsign;
+        enum notWorkedBeforeCallsignBand;
+        enum notWorkedBeforeGrid;
+        enum notWorkedBeforeGridBand;
+        enum notWorkedBeforeCQZone;
+        enum notWorkedBeforeItuZone;
+        enum notWorkedBeforeContinent;
+        enum notWorkedBeforePrefix;
+        enum snrBucket;
+        enum snr;
+        enum distance;
+        enum hearsUs;
+    }
+
+    attribute def AutoKeys {
+        doc /* The keys Auto works by under an operating strategy or a contest; of leaveCalls,
+               leaveCallsHeard, goneMinutes and txChanges only those of its leaveMode are
+               present. */
+        attribute leaveMode : LeaveMode;
+        attribute leaveCalls : Integer[0..1] {
+            doc /* With calls: 1 to 20. */
+        }
+        attribute leaveCallsHeard : Integer[0..1] {
+            doc /* With calls: from leaveCalls to 40. */
+        }
+        attribute goneMinutes : Integer[0..1] {
+            doc /* With untilLogged: 1 to 60. */
+        }
+        attribute txChanges : Integer[0..1] {
+            doc /* With contest: 1 to 20. */
+        }
+        attribute moveEveryHeard : Integer {
+            doc /* 0 to 20: 0 never moves, n moves at every n-th unanswered call. */
+        }
+        attribute moveEveryNotHeard : Integer {
+            doc /* As moveEveryHeard. */
+        }
+        attribute moveEveryNoReports : Integer {
+            doc /* As moveEveryHeard. */
+        }
+        attribute cqWhenIdle : Boolean;
+        attribute cqWaitPeriods : Integer {
+            doc /* 1 to 20. */
+        }
+        attribute retryMinutes : Integer {
+            doc /* 1 to 120. */
+        }
+        attribute cqQuietPeriods : Integer {
+            doc /* 0 to 40. */
+        }
+        attribute cqCalls : Integer {
+            doc /* 1 to 99. */
+        }
+    }
+
+    enum def LeaveMode {
+        doc /* How Auto leaves a station that does not answer: after a number of calls; when he
+               is not decoded for a number of minutes; after a number of Tx offset changes. */
+        enum calls;
+        enum untilLogged;
+        enum contest;
+    }
+
+    enum def OperatorAlertSound {
+        doc /* The sounds of the OperatorAlerts, distinct from one another. */
+        enum oldPhone;
+        enum bell;
+        enum chime;
+        enum beep;
+    }
+
+    attribute def StrategyLimits {
+        doc /* The bounds of the operating strategies and lists the settings keep. */
+        attribute operatingStrategiesMax : Integer = 16;
+        attribute nameMax : Integer = 32;
+        attribute orderMax : Integer = 16;
+        attribute bandsMax : Integer = 32;
+        attribute dxccEntitiesMax : Integer = 64;
+        attribute cqDirectivesMax : Integer = 32;
+        attribute wantedListMax : Integer = 100;
+    }
+
+    attribute def BuiltinOperatingStrategies {
+        doc /* The operating strategies the shack ships, in this order, with their shipped
+               values: Default, DXCC all, New DXCC on band, New DXCC, Casual, POTA/SOTA. base is
+               no built-in: it holds what every built-in has unless it states its own. */
+        attribute defaultName : String = "Default";
+        attribute base : OperatingStrategy {
+            :>> operatorAlertSound default ();
+            :>> rankingKeys {
+                :>> bands default ();
+                :>> region default RegionKind::'all';
+                :>> regionContinents default ();
+                :>> minimumSnrDb default ();
+                :>> workedSince {
+                    :>> kind default WindowKind::'all';
+                    :>> firstDate default ();
+                    :>> lastDate default ();
+                }
+                :>> treat73AsCQ default true;
+                :>> dxccEntities { :>> included default (); :>> excluded default (); }
+                :>> states { :>> included default (); :>> excluded default (); }
+                :>> cqDirectives { :>> included default (); :>> excluded default (); }
+                :>> callingStationsFirst default true;
+            }
+            :>> autoKeys {
+                :>> leaveMode default LeaveMode::calls;
+                :>> leaveCalls default 4;
+                :>> leaveCallsHeard default 8;
+                :>> goneMinutes default ();
+                :>> txChanges default ();
+                :>> moveEveryHeard default 0;
+                :>> moveEveryNotHeard default 1;
+                :>> moveEveryNoReports default 2;
+                :>> cqWhenIdle default false;
+                :>> cqWaitPeriods default 2;
+                :>> retryMinutes default 10;
+                :>> cqQuietPeriods default 8;
+                :>> cqCalls default 6;
+            }
+        }
+        attribute defaultOperatingStrategy :> base {
+            :>> name = defaultName;
+            :>> rankingKeys {
+                :>> workedBeforeThing = ();
+                :>> workedBeforeScope = WorkedBeforeScope::bandOperatingMode;
+                :>> workedBeforeBasis = WorkedBeforeBasis::notConfirmed;
+                :>> order = ();
+            }
+        }
+        attribute dxccAll :> base {
+            :>> name default "DXCC all";
+            :>> rankingKeys {
+                :>> workedBeforeThing default WorkedBeforeThing::dxcc;
+                :>> workedBeforeScope default WorkedBeforeScope::bandOperatingMode;
+                :>> workedBeforeBasis default WorkedBeforeBasis::notConfirmed;
+                :>> order default (QSOValueCriterion::mostWanted, QSOValueCriterion::snr);
+            }
+            :>> autoKeys {
+                :>> leaveMode default LeaveMode::untilLogged;
+                :>> leaveCalls default ();
+                :>> leaveCallsHeard default ();
+                :>> goneMinutes default 10;
+            }
+        }
+        attribute notWorkedBeforeDXCCEntityOnBand :> dxccAll {
+            :>> name = "New DXCC on band";
+            :>> rankingKeys { :>> workedBeforeScope = WorkedBeforeScope::thisBand; }
+        }
+        attribute notWorkedBeforeDXCCEntity :> dxccAll {
+            :>> name = "New DXCC";
+            :>> rankingKeys { :>> workedBeforeScope = WorkedBeforeScope::ever; }
+        }
+        attribute casual :> base {
+            :>> name default "Casual";
+            :>> rankingKeys {
+                :>> workedBeforeThing default WorkedBeforeThing::callsignKey;
+                :>> workedBeforeScope default WorkedBeforeScope::thisBand;
+                :>> workedBeforeBasis default WorkedBeforeBasis::notWorked;
+                :>> order default (QSOValueCriterion::snrBucket, QSOValueCriterion::distance);
+            }
+            :>> autoKeys { :>> cqWhenIdle default true; }
+        }
+        attribute potaSota :> casual {
+            :>> name = "POTA/SOTA";
+            :>> rankingKeys {
+                :>> workedSince { :>> kind = WindowKind::today; }
+                :>> cqDirectives { :>> included = ("POTA", "SOTA"); }
+            }
+            :>> autoKeys { :>> cqWhenIdle = false; }
+        }
+    }
+
+    enum def DuplicateQSORule {
+        doc /* When a second QSO with a station counts nothing, by the contest's rules: on the
+               same band; on the same band in the same class of modes, phone, CW or digital;
+               on any band; on the same band from the same grid
+               locator. */
+        enum perBand;
+        enum perBandClassMode;
+        enum perCallsign;
+        enum perBandGrid;
+    }
+
+    enum def PointsRule {
+        doc /* The points of one QSO; ranking's 'CL-063-09' gives each. */
+        enum onePlusPer3000Km;
+        enum onePlusPer500KmUp;
+        enum fieldDayPoints;
+        enum vhfJanuary;
+        enum vhfJuneSeptember;
+        enum kilometres;
+        enum onePerCallsign;
+    }
+
+    enum def MultiplierRule {
+        doc /* What counts as a Multiplier: nothing; each first two characters of a grid
+               locator on each band; each first four on each band. */
+        enum noMultiplier;
+        enum fieldPerBand;
+        enum gridPerBand;
+    }
+
+    enum def CountedModes {
+        doc /* The ADIF modes whose QSOs a contest counts: FT8 and FT4; every mode that is
+               neither CW nor phone; those without RTTY; every mode. Phone is SSB, USB, LSB, AM,
+               FM and DIGITALVOICE. */
+        enum ft8FT4;
+        enum digital;
+        enum digitalNoRTTY;
+        enum any;
+    }
+
+    attribute def ContestTable {
+        doc /* The contests of the contest file the shack ships, in the order in which they are
+               offered, with their shipped keys. */
+        @NotStated {
+            what = "the 26 contests the shipped contest file holds beside these nine, with the "
+                + "facts of their official rules and the rules of points, Multipliers, duplicate "
+                + "QSOs and QSO exchanges they need beyond these; meanwhile the shipped file "
+                + "holds these nine";
+        }
+        @FollowsSource {
+            reference = "The official rules of each contest: ARRL Field Day 2026; the IARU "
+                + "Region 1 VHF Handbook V10.03 (2026-02) for IARU 50 and 70 MHz MGM; for WW "
+                + "Digi, the ARRL Digital Contest, the ARRL January, June and September VHF "
+                + "contests and FT8 Activity the text at their address, which names no version";
+        }
+        attribute contestRankingKeys : RankingKeys {
+            :>> bands = ();
+            :>> workedBeforeThing = ();
+            :>> workedBeforeScope = ();
+            :>> workedBeforeBasis = ();
+            :>> region = ();
+            :>> regionContinents = ();
+            :>> minimumSnrDb = ();
+            :>> workedSince = ();
+            :>> treat73AsCQ = ();
+            :>> dxccEntities { :>> included = (); :>> excluded = (); }
+            :>> states { :>> included = (); :>> excluded = (); }
+            :>> cqDirectives { :>> included = (); :>> excluded = (); }
+            :>> order = ();
+            :>> callingStationsFirst = true;
+        }
+        attribute contestAutoKeys : AutoKeys {
+            :>> leaveMode = LeaveMode::contest;
+            :>> leaveCalls = ();
+            :>> leaveCallsHeard = ();
+            :>> goneMinutes = ();
+            :>> txChanges = 2;
+            :>> moveEveryHeard = 0;
+            :>> moveEveryNotHeard = 2;
+            :>> moveEveryNoReports = 2;
+            :>> cqWhenIdle = true;
+            :>> cqWaitPeriods = 2;
+            :>> retryMinutes = 10;
+            :>> cqQuietPeriods = 8;
+            :>> cqCalls = 6;
+        }
+        attribute wwDigi : Contest {
+            :>> id = "ww_digi";
+            :>> adifContestId = "WW-DIGI";
+            :>> name = "WW Digi";
+            :>> contestSpecialActivity = Activity::wwDigi;
+            :>> cqWords = "WW";
+            :>> bands = ("160m", "80m", "40m", "20m", "15m", "10m");
+            :>> duplicateQSORule = DuplicateQSORule::perBand;
+            :>> pointsRule = PointsRule::onePlusPer3000Km;
+            :>> multiplierRule = MultiplierRule::fieldPerBand;
+            :>> countedModes = CountedModes::ft8FT4;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+        attribute arrlDigi : Contest {
+            :>> id = "arrl_digi";
+            :>> adifContestId = "ARRL-DIGI";
+            :>> name = "ARRL Digi";
+            :>> contestSpecialActivity = Activity::arrlDigi;
+            :>> cqWords = "TEST";
+            :>> bands = (wwDigi.bands, "6m");
+            :>> duplicateQSORule = DuplicateQSORule::perBand;
+            :>> pointsRule = PointsRule::onePlusPer500KmUp;
+            :>> multiplierRule = MultiplierRule::noMultiplier;
+            :>> countedModes = CountedModes::digitalNoRTTY;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+        attribute arrlFieldDay : Contest {
+            :>> id = "arrl_field_day";
+            :>> adifContestId = "ARRL-FIELD-DAY";
+            :>> name = "ARRL Field Day";
+            :>> contestSpecialActivity = Activity::fieldDay;
+            :>> cqWords = "FD";
+            :>> bands = (wwDigi.bands, arrlVHFJan.bands);
+            :>> duplicateQSORule = DuplicateQSORule::perBandClassMode;
+            :>> pointsRule = PointsRule::fieldDayPoints;
+            :>> multiplierRule = MultiplierRule::noMultiplier;
+            :>> countedModes = CountedModes::any;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+        attribute arrlVHFJan : Contest {
+            :>> id = "arrl_vhf_jan";
+            :>> adifContestId = "ARRL-VHF-JAN";
+            :>> name = "ARRL January VHF";
+            :>> contestSpecialActivity = Activity::naVHF;
+            :>> cqWords = "TEST";
+            :>> bands = ("6m", "5m", "4m", "2m", "1.25m", "70cm", "33cm", "23cm", "13cm",
+                "9cm", "6cm", "3cm", "1.25cm", "6mm", "4mm", "2.5mm", "2mm", "1mm", "submm");
+            :>> duplicateQSORule = DuplicateQSORule::perBandGrid;
+            :>> pointsRule = PointsRule::vhfJanuary;
+            :>> multiplierRule = MultiplierRule::gridPerBand;
+            :>> countedModes = CountedModes::any;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+        attribute arrlVHFJun : Contest {
+            :>> id = "arrl_vhf_jun";
+            :>> adifContestId = "ARRL-VHF-JUN";
+            :>> name = "ARRL June VHF";
+            :>> contestSpecialActivity = Activity::naVHF;
+            :>> cqWords = "TEST";
+            :>> bands = arrlVHFJan.bands;
+            :>> duplicateQSORule = DuplicateQSORule::perBandGrid;
+            :>> pointsRule = PointsRule::vhfJuneSeptember;
+            :>> multiplierRule = MultiplierRule::gridPerBand;
+            :>> countedModes = CountedModes::any;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+        attribute arrlVHFSep : Contest {
+            :>> id = "arrl_vhf_sep";
+            :>> adifContestId = "ARRL-VHF-SEP";
+            :>> name = "ARRL September VHF";
+            :>> contestSpecialActivity = Activity::naVHF;
+            :>> cqWords = "TEST";
+            :>> bands = arrlVHFJan.bands;
+            :>> duplicateQSORule = DuplicateQSORule::perBandGrid;
+            :>> pointsRule = PointsRule::vhfJuneSeptember;
+            :>> multiplierRule = MultiplierRule::gridPerBand;
+            :>> countedModes = CountedModes::any;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+        attribute iaru50Mgm : Contest {
+            :>> id = "iaru_50_mgm";
+            :>> adifContestId = ();
+            :>> name = "IARU R1 50 MHz MGM";
+            :>> contestSpecialActivity = Activity::none;
+            :>> cqWords = ();
+            :>> bands = "6m";
+            :>> duplicateQSORule = DuplicateQSORule::perBand;
+            :>> pointsRule = PointsRule::kilometres;
+            :>> multiplierRule = MultiplierRule::gridPerBand;
+            :>> countedModes = CountedModes::digital;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+        attribute iaru70Mgm : Contest {
+            :>> id = "iaru_70_mgm";
+            :>> adifContestId = ();
+            :>> name = "IARU R1 70 MHz MGM";
+            :>> contestSpecialActivity = Activity::none;
+            :>> cqWords = ();
+            :>> bands = "4m";
+            :>> duplicateQSORule = DuplicateQSORule::perBand;
+            :>> pointsRule = PointsRule::kilometres;
+            :>> multiplierRule = MultiplierRule::gridPerBand;
+            :>> countedModes = CountedModes::digital;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+        attribute ft8Activity : Contest {
+            :>> id = "ft8_activity";
+            :>> adifContestId = ();
+            :>> name = "FT8 Activity";
+            :>> contestSpecialActivity = Activity::none;
+            :>> cqWords = ();
+            :>> bands = ("2m", "70cm", "23cm");
+            :>> duplicateQSORule = DuplicateQSORule::perCallsign;
+            :>> pointsRule = PointsRule::onePerCallsign;
+            :>> multiplierRule = MultiplierRule::gridPerBand;
+            :>> countedModes = CountedModes::digital;
+            :>> rankingKeys = contestRankingKeys;
+            :>> autoKeys = contestAutoKeys;
+            :>> operatorAlertSound = ();
+        }
+    }
+
+    attribute def MostWantedList {
+        doc /* Club Log's MostWantedList: the UTC date it was taken, YYYY-MM-DD, and its rows. */
+        attribute date : String;
+        attribute rows : MostWantedRow[1..*] ordered;
+        attribute unmapped : Integer {
+            doc /* The rows whose ADIF number no name of DXCCEntityNumbers carries. */
+        }
+    }
+
+    attribute def MostWantedRow {
+        doc /* One row of the MostWantedList: the Most Wanted rank and the ADIF number of a
+               DXCCEntity, each a positive whole number. */
+        attribute mostWantedRank : Integer;
+        attribute adifNumber : Integer;
+    }
+
+    attribute def CountryFile {
+        doc /* AD1C's file of the DXCCEntity of each callsign prefix, read as 'CL-055-03' says. */
+        attribute dxccEntities : DXCCEntity[1..*];
+        attribute bundledVersion : String = "VER20250115" {
+            doc /* The version of the file the shack ships: cty.dat as WSJT-X at 0f7d592 ships
+                   it. */
+        }
+    }
+
+    enum def CountryFileSource {
+        doc /* Where the CountryFile in use comes from: shipped with the shack, or fetched. */
+        enum bundled;
+        enum fetched;
+    }
+
+    attribute def CountryFileStatus {
+        doc /* The CountryFile in use, as the ShackUI shows it. */
+        attribute source : CountryFileSource;
+        attribute version : String[0..1] {
+            doc /* Its version entry, VER and eight digits; absent when it has none. */
+        }
+        attribute dxccEntityCount : Integer;
+        attribute dxccEntityNames : String[1..*] {
+            doc /* The names of its DXCCEntities, as the file writes them. */
+        }
+    }
+
+    attribute def DXCCEntityNumbers {
+        doc /* The ADIF DXCC number of each DXCCEntity name, as the shack ships it: 349 pairs of
+               name and number, one for each of the 346 DXCCEntities of the shipped CountryFile,
+               its number by AD1C's cty.csv (its third column), and three for the names a newer
+               file gives three of them: Cabo Verde 409, Juan de Nova & Europa 124, Tristan da
+               Cunha & Gough Islands 274. A DXCCEntity known only to the WAE list carries its
+               DXCCEntity's number. A name the table does not hold has no number. */
+        @FollowsSource {
+            reference = "AD1C's cty.csv of 2026-11, its third column (the ADIF DXCC number); "
+                + "the shipped cty.dat VER20250115";
+        }
+    }
+
+    attribute def DXCCEntity {
+        attribute name : String {
+            doc /* The name as the CountryFile writes it. */
+        }
+        attribute shownName : String {
+            doc /* The name shown: 1 to 40 printable ASCII characters. */
+        }
+        attribute primaryPrefix : String;
+        attribute continent : Continent;
+        attribute cqZone : Integer {
+            doc /* 0 to 40. */
+        }
+        attribute ituZone : Integer {
+            doc /* 0 to 90. */
+        }
+        attribute latitude : Real {
+            doc /* Degrees, positive north. */
+        }
+        attribute longitude : Real {
+            doc /* Degrees, positive east. */
+        }
+        attribute dxccNumber : Integer[0..1] {
+            doc /* Its ADIF number; absent for an entity of the WAE list without one. */
+        }
+    }
+
+    calc def DXCCEntityOf {
+        doc /* The DXCCEntity of a callsign by the CountryFile; none for a callsign no prefix
+               covers ('CL-055-03'). Every part that needs one takes it so. */
+        in ofCallsign : String;
+        in countryFile : CountryFile;
+        return : DXCCEntity[0..1];
+    }
+
+    calc def NearestDXCCEntity {
+        doc /* The DXCCEntity of the CountryFile whose position is nearest to a point
+               ('CL-055-03'). Every part that needs one takes it so. */
+        in latitude : Real;
+        in longitude : Real;
+        in countryFile : CountryFile;
+        return : DXCCEntity;
+    }
+
+    enum def Continent {
+        doc /* The continents as the CountryFile writes them. */
+        enum AF;
+        enum AN;
+        enum AS;
+        enum EU;
+        enum NA;
+        enum OC;
+        enum SA;
+    }
+
+    attribute def WantedEntry {
+        doc /* One entry of the wanted list: a callsign, or a pattern with "*" for any run of
+               characters and "?" for one, of 1 to 13 characters of A to Z, 0 to 9, "/", "*" and
+               "?" with at least one letter; and when it was put on, in ms of UTC. */
+        attribute pattern : String;
+        attribute addedUTCMs : Integer;
+    }
+
+    item def WantedWorked {
+        doc /* An exact entry of the wanted list is worked: the settings take it off. */
+        attribute pattern : String;
+    }
+
+    attribute def CabrilloHeader {
+        doc /* The values of a Cabrillo file's header the operator gives, as WSJT-X's Export
+               Cabrillo keeps them; each absent until he sets it. */
+        attribute location : String[0..1];
+        attribute contestName : String[0..1];
+        attribute headerCallsign : String[0..1];
+        attribute categoryOperator : String[0..1];
+        attribute categoryTransmitter : String[0..1];
+        attribute categoryPower : String[0..1];
+        attribute categoryAssisted : String[0..1];
+        attribute categoryBand : String[0..1];
+        attribute claimedScore : String[0..1];
+        attribute operators : String[0..1];
+        attribute club : String[0..1];
+        attribute operatorName : String[0..1];
+        attribute address1 : String[0..1];
+        attribute address2 : String[0..1];
+    }
+
+    attribute def WorkingFrequency {
+        doc /* One row of the working frequencies. */
+        attribute operatingMode : OperatingMode;
+        attribute band : String;
+        attribute dialFrequency : FrequencyValue;
+    }
+
+    port def OperatingModePort {
+        doc /* Written from the station's side: its OperatingMode and a refusal go out, a request
+               for another comes in. The controls use the conjugate. */
+        out attribute operatingMode : OperatingMode;
+        in item setOperatingMode : SetOperatingMode {
+            doc /* A request for another OperatingMode. */
+        }
+        out item operatingModeRefused : OperatingModeRefused {
+            doc /* The request was refused ('CL-119-09'). */
+        }
+    }
+
+    item def OperatingModeRefused {
+        doc /* The station refused another OperatingMode because something that uses it runs. */
+        attribute whatRuns : WhatRuns;
+    }
+
+    item def SetOperatingMode {
+        doc /* The operator's request to the station for another OperatingMode. */
+        attribute operatingMode : OperatingMode;
+    }
+
+    attribute def StationRecord {
+        doc /* What the settings keep for one station under its letter from one run to the next:
+               its whole state but what would transmit by itself ('CL-045-04'): its band, its
+               OperatingMode, its selected strategy or contest with the moment of the contest's
+               selection,
+               its special activity and QSO exchange, its Rx offset, its Tx offset, its Tx power
+               and its propagation mode. The station and its slice twin own these values while
+               the shack runs; the record is no copy. */
+        attribute stationLetter : String;
+        attribute band : String[0..1];
+        attribute operatingMode : OperatingMode;
+        attribute selectedStrategy : OperatingStrategy[0..1];
+        attribute selectedContest : Contest[0..1];
+        attribute contestSelectedAt : String[0..1];
+        attribute specialActivity : Activity;
+        attribute qsoExchange : String[0..1];
+        attribute rxOffset : FrequencyValue[0..1];
+        attribute txOffset : FrequencyValue[0..1];
+        attribute txPower : String[0..1];
+        attribute propagationMode : String[0..1];
+    }
+
+    attribute def RadioChoice {
+        doc /* A radio of the list: its model as the list names it, how it is reached, and the
+               slices it offers. */
+        attribute model : String;
+        attribute kind : RadioKind;
+        attribute slicesOffered : Integer {
+            doc /* 1 for a radio over CAT; a FlexRadio's slices by its model, at most six
+                counted. */
+        }
+    }
+
+    enum def RadioKind {
+        doc /* How the radio is reached. */
+        enum cat;
+        enum flexRadio;
+    }
+
+    attribute def StationUIPlace {
+        doc /* Where one StationUI shows: as a tab, or detached as its own window at a place. */
+        attribute stationLetter : String;
+        attribute detached : Boolean;
+        attribute windowPlace : String[0..1] {
+            doc /* The detached window's place and size, as the browser gives them. */
+        }
+    }
+
+    attribute def DisplaySettings {
+        doc /* How every StationUI shows what the owners give, one value for every StationUI;
+               the operator chooses each in the ShackUI's settings or at a waterfall. */
+        attribute theme : Theme default Theme::dark;
+        attribute waterfallRows : WaterfallRows default WaterfallRows::detailed;
+        attribute zeroDb : Integer default 0;
+        attribute gainDb : Integer default 50;
+        attribute speed : Real default 1.0;
+        attribute flatten : Boolean default true {
+            doc /* Receive gives the waterfall its rows flattened ('CL-006-03'). */
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: Flatten of widgets/widegraph.cpp, "
+                    + "on at the first start";
+            }
+        }
+        attribute spectrumLine : Boolean default false;
+        attribute signalHeightPx : Integer[0..1];
+        attribute distanceInMiles : Boolean default false {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: Miles of Configuration.cpp, off "
+                    + "at the first start";
+            }
+        }
+        attribute alertSound : Boolean default false;
+        attribute alertNotification : Boolean default false;
+        attribute txMessagesToRxFrequency : Boolean default true {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: Tx2QSO of Configuration.cpp, on "
+                    + "at the first start";
+            }
+        }
+        attribute showFoxCodes : Boolean default false {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: ShowOTP of Configuration.cpp, off "
+                    + "at the first start";
+            }
+        }
+        assert constraint ranges {
+            zeroDb >= -30 and zeroDb <= 30 and gainDb >= 10 and gainDb <= 80 and speed >= 0.5
+                and speed <= 8.0
+        }
+    }
+
+    enum def Theme {
+        enum day;
+        enum dark;
+        enum night;
+    }
+
+    enum def WaterfallRows {
+        doc /* The rows the waterfall shows: receive's detailed rows, its spectrum rows, or none.
+               */
+        enum detailed;
+        enum thin;
+        enum off;
+    }
+
+    enum def OperatingMode {
+        enum ft8;
+        enum ft4;
+    }
+
+    attribute def OperatingModeFigures {
+        doc /* The figures of FT8 and FT4: period, nominal start, frame, bandwidth and decode
+               samples. */
+        @FollowsSource { reference =
+            "WSJT-X at the behaviour baseline, Protocol.md 2.1, 2.8, 3.2.1"; }
+        attribute ft8PeriodMs : Integer = 15000;
+        attribute ft4PeriodMs : Integer = 7500;
+        attribute ft8NominalStartMs : Integer = 500;
+        attribute ft4NominalStartMs : Integer = 500;
+        attribute ft8FrameMs : Integer = 12640;
+        attribute ft4FrameMs : Integer = 5040;
+        attribute ft8BandwidthHz : Real = 50.0;
+        attribute ft4BandwidthHz : Real = 83.333333;
+        attribute ft8DecodeSamples : Integer = 180000;
+        attribute ft4DecodeSamples : Integer = 72576;
+    }
+
+    enum def DecodeDepth {
+        doc /* How deep the decoder searches: WSJT-X's ndepth 1, 2, 3. */
+        enum fast {
+            doc /* Fast, ndepth 1. */
+        }
+        enum normal {
+            doc /* Normal, ndepth 2. */
+        }
+        enum deep {
+            doc /* Deep, ndepth 3. */
+        }
+    }
+
+    port def StrategySelectionPort {
+        doc /* Written from the station's side: its selected operating strategy or contest, its
+               special activity, its QSO exchange, its Tx power, its propagation mode and a refusal
+               go out; a request for another comes in. The controls use the conjugate. */
+        out attribute selectedStrategy : OperatingStrategy[0..1];
+        out attribute selectedContest : Contest[0..1];
+        out attribute contestSelectedAt : String[0..1];
+        out attribute selectionEnd : SelectionEnd[0..1];
+        out attribute specialActivity : Activity;
+        out attribute qsoExchange : String[0..1];
+        out attribute txPower : String[0..1];
+        out attribute propagationMode : String[0..1];
+        in item setStrategyOrContest : SetStrategyOrContest {
+            doc /* A request for another operating strategy or contest. */
+        }
+        in item setSpecialActivity : SetSpecialActivity {
+            doc /* A request for another special activity and QSO exchange. */
+        }
+        in item setLogFields : SetLogFields {
+            doc /* A request for another Tx power and propagation mode. */
+        }
+        out item strategySelectionRefused : StrategySelectionRefused {
+            doc /* A request was refused ('CL-119-09'). */
+        }
+    }
+
+    item def StrategySelectionRefused {
+        doc /* The station refused another operating strategy or contest, special activity or
+               log fields because something that uses them runs. */
+        attribute whatRuns : WhatRuns;
+    }
+
+    item def SetLogFields {
+        doc /* The operator's request to the station for the Tx power and the propagation mode
+               its QSOs are logged with; an absent value takes the station's away. */
+        attribute txPower : String[0..1];
+        attribute propagationMode : String[0..1];
+    }
+
+    item def SetStrategyOrContest {
+        doc /* The operator's request to the station for another operating strategy, by its name,
+               or a contest, by its id. */
+        attribute name : String[0..1];
+        attribute contestId : String[0..1];
+    }
+
+    enum def SelectionEnd {
+        doc /* What ended a station's selection without a request: the contest file in use left
+               its contest out. */
+        enum contestLeftOut;
+    }
+
+    item def SetSpecialActivity {
+        doc /* The operator's request to the station for another special activity, with the QSO
+               exchange that goes with it. */
+        attribute specialActivity : Activity;
+        attribute qsoExchange : String[0..1];
+    }
+}

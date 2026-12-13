@@ -7,7 +7,6 @@
   - docs/sysml/
   - tools/sysml.py
   - tools/sysml/
-  - .github/workflows/windows-rust.yml
   select:
   - tools/sysml.py
   - tools/sysml/

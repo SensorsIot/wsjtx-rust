@@ -1,0 +1,1898 @@
+package WstxRadioControllerRequirements {
+    doc /* The rules of the radio controller, its slice twins and its transmitter twin, and their
+           test cases. */
+    private import ScalarValues::Boolean;
+    private import WstxMarks::*;
+    private import WstxRadioController::SplitOperation;
+    private import WstxRadioController::RadioController;
+
+    requirement <'CL-008-04'> 'The radio link and the shack\'s slices kept' {
+        subject radioController : WstxRadioController::RadioController;
+        doc /* While the stations run (stationsRunning), the radio controller MUST keep its radio
+             link to the shack's radio, make it anew by itself after every loss with a growing
+             wait and without end, halting nothing, poll the radio, and keep the shack's slices
+             open at the slice count, each attached to the station of its letter (linkTimes,
+             life, sliceTwins).
+             The radio link is the control link to the radio (cat) and the audio of each slice
+             and of the transmitter (receiveAudio, transmitAudio). How each is carried stands on
+             its connection (CatLink, SliceAudioLink, TransmitterAudioLink).
+             Each time the stations start (Start stations, also at the program's start) the radio
+             controller makes one attempt at once, after the search for the radio (CL-044-15).
+             An attempt ends within linkTimes::connectMaxMs; the link is there when the radio has
+             reported a dial frequency (CL-008-05).
+             After a failed attempt and after a link that went missing the radio controller is
+             waiting: the next attempt follows linkTimes::firstRetrySeconds after the first
+             failure in a row, and after each further one twice the wait before, up to
+             linkTimes::maxRetrySeconds. The wait starts when the failure is found; a wait that
+             has long passed gives one attempt. One attempt is in work at a time. The row of
+             failures starts anew when a link is there, and not before. A Tune check while the
+             radio controller is waiting makes the attempt at once (CL-009-11).
+             A radio link that goes missing, the control link or an audio, is no cause of an
+             emergency halt and halts nothing: each slice twin keeps its sliceLive as it was, a
+             slice twin without its audio gives none (audioReady false), the transmitter twin
+             refuses the transmitter (radioNotReady, CL-009-09), and every twin keeps its desired
+             values and sets them when the link is back (CL-044-10). An error of the link that
+             trying again cannot cure is a fault (linkError, CL-009-09).
+             A link that cannot be closed is left alone: the radio controller is unclosed,
+             makes no attempt for the rest of the shack's run, and only a new start of the
+             program ends it (linkUnclosed, CL-009-09).
+             While the link is there the radio controller reads once in each linkTimes::pollMs
+             the dial frequency and the RadioMode of each slice and whether the radio transmits;
+             every other value its twins keep once in each period (CL-044-10); while the radio
+             may be keyed nothing but the meters ('CL-008-17'). Nothing else waits for these
+             readings. What the radio controller sends to the radio by itself are these
+             readings, the settings back of CL-044-10 and the releases of CL-008-09.
+             The shack's slices are the slices attached to its stations, and no other: a slice
+             SmartSDR or another client holds is never attached, changed or closed (CL-013-04).
+             The radio controller keeps as many of them open as the slice count (sliceCount of
+             the settings), at most slicesOffered: while fewer are open it opens one more, while
+             more are open it closes the one with the highest letter. The radio gives each new
+             slice its letter, which no client chooses; the slice is attached to the station of
+             that letter, whose slice twin has it (attached). A new slice whose letter no
+             station of the shack has is closed again. A slice the radio does not open, and one
+             closed again so, leaves the count unreached until the radio reports a slice closed or
+             a new link is there; then the radio controller opens again. On a radio through CAT
+             the one slice, A, is the shack's while the link is there, and nothing is opened or
+             closed.
+             A slice of the shack that the radio has lost and the radio controller did not
+             close is lost from outside (closed in SmartSDR, a restart of the radio): its slice
+             twin has none attached, and the radio controller asks the operator in the ShackUI
+             whether to open a new slice (SliceLostQuestion with its letter); before his answer
+             it opens none in its place. Yes opens one new slice; no asks the settings to lower
+             the slice count by one (SaveShack of sliceCount, a part's own request, 'CL-005-07').
+             A link that goes missing loses no slice by itself: when it is back, the shack's
+             slices the radio still has are attached again by their letters (CL-013-02).
+             At Pause stations and at the shack's end (ShackEnds) the radio controller is
+             closing: the transmitter twin releases a radio that may be keyed (CL-008-09), the
+             shack's slices are closed, then the link (linkClosed), and no attempt follows until
+             the stations start again. The shack waits for it at its end within its own bound and
+             ends then whatever the radio does ('CL-005-09').
+             The radio controller gives the transmitter twin the link's condition and the wait to
+             the next attempt (retryAfterMs) at once with every change, for the ShackUI
+             (CL-009-09). */
+        require 'CL-008-05';
+        require 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
+        @DiffersFromSource {
+            what = "WSJT-X halts its transmission and its Enable Tx at a failure of its rig, "
+                + "tries once more and then waits for the operator in an error box "
+                + "(MainWindow::handle_transceiver_failure, MainWindow::rigFailure); the "
+                + "radio controller makes the radio link anew by itself without end and halts "
+                + "nothing ('CL-008-04').";
+        }
+        @DiffersFromSource {
+            what = "In WSJT-X the operator opens each slice in SmartSDR, and each WSJT-X works "
+                + "one; the radio controller opens and closes the shack's slices at the slice "
+                + "count and opens none again that was closed outside before the operator says "
+                + "so ('CL-008-04').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-003'> 'The radio link and the shack\'s slices kept by themselves' {
+        subject radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 1; }
+        enum def LinkEvent {
+            enum noEvent; enum attemptFails; enum linkMissing; enum linkError; enum linkUnclosed;
+            enum stationsPaused; enum shackEnds;
+        }
+        enum def EventMoment { enum linked; enum connecting; enum waiting; }
+        enum def SliceEvent {
+            enum noSliceEvent; enum countRaised; enum countLowered; enum lostAnsweredYes;
+            enum lostAnsweredNo; enum letterWithoutStation; enum noSliceFree;
+        }
+        enum def SearchOutcome {
+            enum namedFound; enum noneNamedFound; enum otherFound; enum namedNotFound;
+            enum noneNamedNoneFound;
+        }
+        enum def SearchAt { enum stationsStart; enum radioSaved; enum savedWhilePaused; }
+        in linkEvent : LinkEvent default LinkEvent::noEvent {
+            ref :> radioController.life; ref :> radioController.retryAfterMs;
+            ref :> radioController.stationsRunning; }
+        in moment : EventMoment default EventMoment::linked { ref :> radioController.life; }
+        in checkWhileWaiting : Boolean default false {
+            ref :> radioController.transmitterTwin.transmitterSlicePort.requestTransmitter; }
+        assert constraint checkNeedsWaiting {
+            not checkWhileWaiting or moment == EventMoment::waiting }
+        in radioKind : WstxSettings::RadioKind default WstxSettings::RadioKind::flexRadio {
+            ref :> radioController.settingsPort.radio; }
+        in sliceEvent : SliceEvent default SliceEvent::noSliceEvent {
+            ref :> radioController.settingsPort.sliceCount;
+            ref :> radioController.sliceTwins.attached;
+            ref :> radioController.radioControllerPort.sliceLostQuestion;
+            ref :> radioController.radioControllerPort.sliceLostAnswer;
+            ref :> radioController.settingsPort.saveShack; }
+        in otherClientSlice : Boolean default false {
+            ref :> radioController.sliceTwins.attached; }
+        assert constraint slicesOfAFlexRadio {
+            radioKind == WstxSettings::RadioKind::flexRadio
+                or (sliceEvent == SliceEvent::noSliceEvent and not otherClientSlice) }
+        in searchOutcome : SearchOutcome default SearchOutcome::namedFound {
+            ref :> radioController.radioFound; ref :> radioController.radioDiffers;
+            ref :> radioController.noRadio; ref :> radioController.slicesOffered;
+            ref :> radioController.settingsPort.saveShack; }
+        in searchAt : SearchAt default SearchAt::stationsStart {
+            ref :> radioController.stationsRunning; ref :> radioController.settingsPort.radio; }
+        objective { verify 'CL-008-04'; verify 'CL-044-15'; }
+    }
+
+    requirement <'CL-044-15'> 'The radio found' {
+        subject radioController : WstxRadioController::RadioController;
+        doc /* Each time the stations start (Start stations, also at the program's start) and
+             after each change of the settings taken that changes a value of the stations' whole
+             run, as 'CL-005-02' lists them, the radio controller MUST find
+             where the radio is and which radio is there, name the radio found in the settings
+             while they name none, and give the ShackUI whether it differs from the one named and
+             how many slices the radio offers (radioFound, radioDiffers, noRadio, slicesOffered).
+             The search runs also while the stations are paused; it opens no slice, keys
+             nothing and makes no radio link.
+             A FlexRadio is found as the first step of a session finds it (CL-013-02), with the
+             model its announcement or its info gives. A radio through CAT is found when it
+             answers the cat connection as the model the settings name; while none is named, no
+             radio through CAT is found.
+             radioFound is the radio the last search found, absent while it found none. Then:
+             - none named and one found: the radio controller asks the settings to name it
+             (SaveShack of radio, a part's own request, 'CL-005-07');
+             - one named and another found: radioDiffers is true, the ShackUI warns, and the
+             setting stays;
+             - none named and none found: noRadio is true, the shack pauses the stations, and
+             the ShackUI asks the operator to choose the radio from the list;
+             - one named and none found: the radio link is missing (CL-008-04).
+             slicesOffered is what the radio found offers, else the radio named, else 1, at most
+             six counted (RadioChoice::slicesOffered): the radio connected is the single source of
+             the slices it offers. The shack has as many stations. */
+        @DiffersFromSource {
+            what = "WSJT-X opens the rig the operator chose and finds no radio by itself; the "
+                + "radio controller finds the radio, names it while none is named, and warns "
+                + "when the one found is another ('CL-044-15').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-008-05'> 'Only what the radio answered' {
+        subject radioController : WstxRadioController::RadioController;
+        doc /* While the shack runs, each twin of the radio controller MUST report of the radio only
+             what the radio itself has reported, keep it apart from the desired value, and mark a
+             reported value unconfirmed from the moment it may cease to be true until the radio
+             reports it again (unconfirmed).
+             A reported value is set by the radio's report of that value and by nothing else: a
+             desired value, a setting asked for and the radio's acknowledgement of a setting set
+             none. The report of one value leaves the others as they are.
+             A reported value becomes unconfirmed and keeps its value: from the moment a setting
+             of it is begun until the radio reports it again (CL-044-09); whether the radio
+             transmits from the moment a key or a release is begun (CL-008-09); and every
+             reported value from the moment the link goes missing or the radio controller is
+             closing (CL-008-04). A report that comes after the link is asked to close sets the
+             value and leaves it unconfirmed.
+             A new link starts with the dial frequency the radio reported as its first reported
+             value and every other one absent. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-006'> 'Values only from the radio\'s answers' {
+        subject radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 1; }
+        enum def ReportEvent { enum reported; enum settingBegun; enum closing; enum lateReport; }
+        in reportEvent : ReportEvent default ReportEvent::reported {
+            ref :> radioController.sliceTwins.actualDialFrequency;
+            ref :> radioController.sliceTwins.unconfirmed;
+            ref :> radioController.transmitterTwin.transmitting;
+            ref :> radioController.transmitterTwin.unconfirmed; }
+        objective { verify 'CL-008-05'; }
+    }
+
+    requirement <'CL-044-09'> 'A value changed only where it differs, confirmed by its readback' {
+        subject radioController : WstxRadioController::RadioController;
+        doc /* When a twin of the radio controller sets a value of the radio, to set back a
+             difference or to take a new desired value (CL-044-10), it MUST read the value
+             first, set it only where it differs from the desired one, and count it set only
+             when the radio reports the desired value.
+             Each setting takes these steps, in this order; the first that ends it decides, and
+             the order counts:
+             1. The value is read. A reading the radio refuses ends the setting with rejected.
+             2. A value that is the desired one is not set; the reading confirms it.
+             3. While the radio transmits, by the transmitter twin's key or not, nothing is set:
+             the setting waits until the radio is confirmed released (CL-008-09).
+             4. The value is set. A refusal of the radio ends the setting with rejected.
+             5. The value is read again. Another value than the desired one ends it with
+             readbackMismatch; no answer and a refused reading end it with indeterminate.
+             Every two neighbouring steps can both apply, and the first decides: a radio whose
+             value is the desired one and that refuses its reading ends the setting with
+             rejected, and nothing is set.
+             Within one setting nothing is set a second time; a value the radio changes later is
+             set back by the next setting (CL-044-10).
+             A slice twin sets the RadioMode with its data and then the dial frequency, each by
+             these steps. When one of them was set, both are read once more at the end and must
+             be the desired ones, else the setting ends with readbackMismatch; one of these
+             readings the radio refuses ends it with rejected, one it does not answer with
+             indeterminate. When none was set, the readings are the confirmation.
+             Keying the transmitter is no setting of a value (CL-008-09). */
+        require 'CL-008-05';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-044-012'> 'A value changed only where it differs, by its readback' {
+        subject radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 1; }
+        enum def ChangedValue { enum dialFrequency; enum outputPower; }
+        in differs : Boolean default true {
+            ref :> radioController.sliceTwins.actualDialFrequency;
+            ref :> radioController.transmitterTwin.actualPowerPct; }
+        in changedValue : ChangedValue default ChangedValue::dialFrequency {
+            ref :> radioController.sliceTwins.desiredDialFrequency;
+            ref :> radioController.transmitterTwin.txPowers; }
+        objective { verify 'CL-044-09'; }
+    }
+
+    requirement <'CL-044-10'> 'The values the twins keep on the radio' {
+        subject radioController : WstxRadioController::RadioController;
+        doc /* While the link is there, the twins of the radio controller MUST keep each value
+             they keep at its desired value on the radio, read it in the polls, and set back
+             every difference at once; the desired value is the only source (RadioValue).
+             A slice twin keeps of its slice: the RadioMode with its data that FT8 and FT4 need
+             (desiredRadioMode), the dial frequency (desiredDialFrequency, CL-008-11), and split
+             on while split is rig and off otherwise. The transmitter twin keeps VOX off and the
+             output power of the band of the slice the transmitter belongs to ('CL-044-12'). A
+             value without a desired one, and a value the radio cannot set over its link
+             (abilities), is not kept. The radio's value is never taken as a desired value. A
+             control of the radio no twin keeps is not read, and nothing reacts to it.
+             The dial frequency and the RadioMode are read in every poll (CL-008-04).
+             Every other kept value is read once in each period of the OperatingMode of the
+             slice's station, for the transmitter twin of the station whose slice the transmitter
+             belongs to, or, while it belongs to none, of the station with the lowest letter whose
+             slice is attached: in the first poll with
+             the radio confirmed released once a period has passed since its last reading.
+             A reported value that differs from its desired one begins a setting back at once
+             (CL-044-09): a value changed at the radio, by the operator at the radio or by another
+             program, is set back after its next reading. One setting back runs at a time, the
+             values in the order of RadioValue; a difference found during it is set back by the
+             next.
+             The first poll of a new link reads every kept value and sets back what
+             differs. A radio the cat connection finds on another port is kept at the same
+             desired values.
+             A new desired value counts at once and is set as a setting back. While the link is
+             missing a twin keeps its desired values and sets them when the link is back.
+             A setting back that the radio refuses or reports with another value (rejected or
+             readbackMismatch, CL-044-09) is a difference the twin cannot set back: the fault
+             valueNotSetBack (CL-009-09), with no setting back of its own until a Tune check
+             (CL-009-11); the desired values may change meanwhile, and the check sets back against
+             those of its moment. A setting back that ends because the link goes missing or is
+             closed is no fault: the first poll of the next link sets back what differs.
+             Nothing is read or set while the radio may be keyed (CL-008-09); a difference that
+             arose then is found and set back after the release. A key due while a setting back
+             runs waits for its readbacks; the radio stays ready meanwhile. */
+        require 'CL-044-09';
+        assume 'CL-008-05';
+        assume 'CL-008-04';
+        assume 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
+        @DiffersFromSource {
+            what = "WSJT-X takes a dial changed at the radio as its operating frequency "
+                + "(OperatingFrequency::observe) and sets nothing back; its Mode is None at the "
+                + "first start (DataMode of Configuration.cpp), and it sets no VOX. "
+                + "The twins keep each value at its desired value and set back every change "
+                + "made at the radio ('CL-044-10').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-044-009'> 'The kept values' {
+        subject radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 1; }
+        enum def KeepTrigger { enum newDesired; enum differenceRead; enum newLink; }
+        enum def SettingBack { enum confirmed; enum notSetBack; enum linkMissing; }
+        in bandChosen : Boolean default true {
+            ref :> radioController.sliceTwins.desiredDialFrequency; }
+        in trigger : KeepTrigger default KeepTrigger::newDesired {
+            ref :> radioController.sliceTwins.desiredDialFrequency;
+            ref :> radioController.sliceTwins.actualRadioMode;
+            ref :> radioController.life; }
+        in keyDuring : Boolean default false {
+            ref :> radioController.transmitterTwin.life; }
+        in settingBack : SettingBack default SettingBack::confirmed {
+            ref :> radioController.sliceTwins.valueNotSetBack;
+            ref :> radioController.radioHaltPort.haltCauseSeen; }
+        objective { verify 'CL-044-10'; }
+    }
+
+    requirement <'CL-008-09'> 'Keying and releasing the transmitter' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* The transmitter twin MUST key the radio when it approves a request for the
+             transmitter, release it when the station gives the transmitter back, when it takes
+             its approval back, at the shack's order and before the link is closed, confirm each
+             by the radio's own report, release every key it did not make, and keep every reading
+             and setting but that of the meters from a radio that may be keyed (keyingLimits,
+             life).
+             A key follows an approval (CL-009-17) after at most the reading or setting in work,
+             after the readbacks of a setting back that runs (CL-044-10), and after the shift of
+             a split operation is set and confirmed ('CL-008-13'), whose failure is that key
+             failing: no key command goes then.
+             A key and a release each take two steps, in this order, and the order counts: the
+             command, which the radio must take; then the reading whether the radio transmits,
+             which confirms the key or the release when the radio reports what was asked. Both
+             steps end within keyingLimits::switchMaxMs. A command the radio refuses fails with
+             rejected; a reading that reports the other state fails with readbackMismatch; no
+             answer and a refused reading leave it unconfirmed (indeterminate). A command that
+             failed is not followed by a reading.
+             A key or a release not confirmed is the fault keyNotConfirmed (CL-009-09): the twin
+             takes its approval back (TransmitterRefused with radioNotReady) and releases. One
+             that fails with rejected or readbackMismatch leaves the link there; one that fails
+             otherwise is a link that goes missing (CL-008-04).
+             While the link is there and the radio transmits without the twin's key, or a release
+             is not confirmed, the twin asks the radio to release, one release at a time, the
+             next when the last has ended. It never keys for it. This holds from the first
+             reading of each link: a radio found transmitting is released.
+             The radio may be keyed from the moment a key command is to go out until a release is
+             confirmed. Meanwhile the next command to the radio is a release or a reading of the
+             meters ('CL-008-17').
+             A ReleaseTransmitter of a station whose key has not gone out drops the key: nothing
+             is keyed. A release while the radio is confirmed released and nothing was keyed
+             since sends nothing.
+             At HaltTransmitter the twin takes every approval back and releases the radio at once,
+             whether or not it may be keyed. Before the link is closed at Pause stations and at
+             the shack's end it sends one release to a radio that may be keyed; its two steps end
+             within keyingLimits::closingReleaseMaxMs, and the close follows whatever its
+             outcome.
+             A link that goes missing is closed without a release: a radio keyed then stays keyed
+             until the next link releases it or the radio's own timer ends its transmission. */
+        require 'CL-008-13';
+        assume 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
+        @DiffersFromSource {
+            what = "WSJT-X leaves a radio that transmits without its PTT command as it is; the "
+                + "transmitter twin releases every key it did not make ('CL-008-09').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-007'> 'Keying and releasing' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def SwitchEvent {
+            enum keyAndRelease; enum releaseOnly; enum releaseBeforeKeyOut; enum haltTransmitter;
+            enum stationsPaused; enum shackEnds; enum releaseWithoutLink;
+        }
+        enum def FirstReading {
+            enum notTransmitting; enum transmittingWithoutKey; enum transmittingAfterLinkMissing;
+        }
+        in switchEvent : SwitchEvent default SwitchEvent::keyAndRelease {
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
+            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter;
+            ref :> transmitterTwin.life; }
+        in firstReading : FirstReading default FirstReading::notTransmitting {
+            ref :> transmitterTwin.transmitting; ref :> transmitterTwin.life; }
+        objective { verify 'CL-008-09'; }
+    }
+
+    requirement <'CL-008-17'> 'The meters read while the radio may be keyed' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* The transmitter twin MUST read the radio's meters only while the radio may be keyed,
+             for each reading of 'CL-044-14', 'CL-044-21' and 'CL-044-23', and take what the radio
+             gives (meters).
+             A reading that falls due while the radio may not be keyed (CL-008-09) is not made,
+             and changes nothing.
+             The meters are read in the order alc, poPct, swrTimesTen (MeterReadings), each in
+             its unit as the cat connection gives it from the radio's count. A meter the radio
+             refuses to give is absent from the reading, and the reading goes on: a refusal is no
+             failure of the reading.
+             A key or a release that comes during a reading ends it as failed
+             (meterReadFailed); so does a reading not ended within txLevel::meterReadMaxMs, and a
+             reading that fails otherwise. A reading ends at the first of these.
+             A reading that fails leaves the link as it is. */
+        assume 'CL-008-09';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-013'> 'The meters read while keyed' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-008-17'; }
+    }
+
+    requirement <'CL-008-13'> 'The split around the key' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* Before it keys for a transmission or a tone in a split operation, the transmitter
+             twin MUST have the radio confirm the shift ('CL-009-07'), and with fakeIt set the
+             dial back after the confirmed release.
+             With rig the radio's second VFO is set to the dial frequency the slice twin last
+             confirmed plus shiftHz; with fakeIt the dial is set to that frequency. Each is read
+             back (CL-044-09); one that is not confirmed is a key that fails (CL-008-09): no key
+             command and no release go.
+             With fakeIt, after the confirmed release of that key, the dial is set back to the
+             slice twin's desired dial frequency and read back.
+             Between the shift and its setting back the slice twin of that slice reads and sets
+             nothing of its slice, and its actualDialFrequency keeps the dial from before. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Settings > Radio, Split Operation; "
+                + "MainWindow::setXIT";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-017'> 'The shift confirmed before the key' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        in splitChosen : WstxRadioController::SplitOperation
+            default WstxRadioController::SplitOperation::rig {
+            ref :> transmitterTwin.transmitterSlicePort.shiftHz; }
+        in shiftConfirmed : Boolean default true {
+            ref :> transmitterTwin.transmitterSlicePort.approved; }
+        objective { verify 'CL-008-13'; }
+    }
+
+    requirement <'CL-009-09'> 'The radio ready to transmit' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* While the shack runs, the transmitter twin MUST refuse the transmitter while the
+             radio cannot transmit for a station, show why, and keep each fault until a Tune check
+             clears it (radioNotReady).
+             The radio cannot transmit for any station while one of these applies, each named by
+             RadioNotReady: linkMissing while the link is missing or not yet there, its first
+             reading of whether the radio transmits is not made, or a release of its first
+             reading is not confirmed (CL-008-04, CL-008-09); cannotKey while the radio cannot
+             be keyed over its link (abilities); and while a fault of the transmitter or of the
+             link lasts: keyNotConfirmed, linkError, linkUnclosed, and valueNotSetBack of the
+             transmitter twin. valueNotSetBack of a slice twin refuses the transmitter to that
+             slice's station only. The twin refuses each such request for the transmitter with
+             radioNotReady, and takes back an approval that holds.
+             The faults: keyNotConfirmed, a key or a release not confirmed (CL-008-09,
+             'CL-008-13'); valueNotSetBack, a value a twin cannot set back (CL-044-10); linkError,
+             an error of the link that trying again cannot cure, as its connection names it:
+             the radio or its audio refuses the format or gives bad data; linkUnclosed, a link
+             that could not be closed (CL-008-04). A link that goes missing is no fault.
+             When a fault begins, the twin that sees it halts the transmitter (CL-008-09) and the
+             radio controller reports the cause to the shack (HaltCauseSeen): radioDiffers for
+             valueNotSetBack, radioError for the others ('CL-008-20').
+             A fault lasts until a Tune check clears it (CL-009-11), also when its cause is gone;
+             linkUnclosed lasts until a new start of the program. A new link made after the
+             operator changes in the settings how the radio is reached (the AudioEndpoints, the
+             FlexRadio's addresses) ends every fault but linkUnclosed. Nothing else ends a fault:
+             not a link made anew by itself, a setting back or a reading that complies, a new
+             desired value, a release confirmed later.
+             The SWR is judged by 'CL-044-14', not here.
+             The transmitter twin gives the ShackUI each reason that applies (radioNotReady) and
+             the wait to the next attempt (retryAfterMs), at the shack's start and with every
+             change. */
+        assume 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
+        assume 'CL-008-09';
+        assume 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
+        assume 'CL-009-11';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-010'> 'The radio ready to transmit or not' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def Fault {
+            enum noFault; enum attemptFailed; enum linkMissing; enum keyNotConfirmed;
+            enum valueNotSetBack; enum linkError; enum linkUnclosed;
+        }
+        enum def ClearedBy { enum notCleared; enum tuneCheck; enum newLinkAfterChange; }
+        enum def FaultOf { enum transmitterOrLink; enum askingStation; enum otherStation; }
+        in fault : Fault default Fault::noFault {
+            ref :> transmitterTwin.radioNotReady;
+            ref :> transmitterTwin.transmitterStatusPort.radioNotReady; }
+        in clearedBy : ClearedBy default ClearedBy::notCleared {
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
+        assert constraint clearingNeedsFault { clearedBy == ClearedBy::notCleared
+            or (fault != Fault::noFault and fault != Fault::linkMissing) }
+        in faultOf : FaultOf default FaultOf::transmitterOrLink {
+            ref :> transmitterTwin.currentSlice.valueNotSetBack;
+            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
+        assert constraint slicesFaultIsValueNotSetBack {
+            faultOf == FaultOf::transmitterOrLink or fault == Fault::valueNotSetBack }
+        objective { verify 'CL-009-09'; }
+    }
+
+    requirement <'CL-009-11'> 'The Tune check' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* On every request for the transmitter for a Tune or a level finding that no other
+             station holds (CL-009-17), the transmitter twin MUST check the link, the release
+             and the kept values once before it approves, clear every fault the check finds
+             gone, and approve only when the check passes.
+             The check takes these steps, in this order, and the order counts; the first that
+             fails ends the check, and no later step is taken:
+             1. without a link, also after linkError, one attempt at once: while waiting at
+             once, while connecting the attempt in work, and then the first reading of whether
+             the radio transmits; while unclosed none, and the step fails;
+             2. one release with its reading (CL-008-09);
+             3. one reading of every value the slice twin of the asking station and the
+             transmitter twin keep (CL-044-10), whether the radio transmits among them; a reading
+             that fails fails the step;
+             4. one setting back of each such value that differs, against the desired values of
+             that moment.
+             Every two neighbouring steps can both fail, and the first decides. So nothing is
+             read or set while the radio may be keyed.
+             A fault ends when the step that checks it passes: linkError with step 1,
+             keyNotConfirmed with step 2, valueNotSetBack with step 4. Every other fault stays,
+             and a step that fails adds the fault its failure makes (CL-009-09).
+             A check that passes approves the request (CL-009-17), also while an SWR fault lasts
+             ('CL-044-21'); the key of the tone follows the approval (CL-008-09). A check that
+             fails refuses it with radioNotReady. The check keys nothing, and judges neither
+             the SWR nor the audio ('CL-044-14').
+             A check ends within linkTimes::connectMaxMs and the bounds of its readings and
+             settings. A ReleaseTransmitter of the asking station ends it, and nothing is
+             approved. Checks are made one at a time, in the order the requests come. A release
+             a check confirms confirms every release that waits (CL-008-09). Without a link, the
+             search for the radio (CL-044-15) runs before the attempt of step 1. */
+        require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
+        require 'CL-008-09';
+        require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-011'> 'The Tune check on request' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def CheckMoment {
+            enum whileLinked; enum afterKeyNotConfirmed; enum whileWaiting;
+            enum afterValueNotSetBack; enum afterLinkError; enum whileConnecting;
+            enum whileUnclosed;
+        }
+        enum def CheckFinding { enum clean; enum faultFound; }
+        enum def CheckUse { enum forTune; enum forLevelFinding; }
+        in atCheck : CheckMoment default CheckMoment::whileLinked {
+            ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.life; }
+        in finding : CheckFinding default CheckFinding::clean {
+            ref :> transmitterTwin.transmitting; ref :> transmitterTwin.actualVox; }
+        in useAsked : CheckUse default CheckUse::forTune {
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
+        in openRelease : Boolean default false {
+            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
+        in otherStationAsks : Boolean default false {
+            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
+        objective { verify 'CL-009-11'; }
+    }
+
+    requirement <'CL-009-12'> 'Keying a FlexRadio' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* The transmitter twin MUST key, release and check a FlexRadio as it does any radio
+             (CL-008-09, CL-009-11), on the slice the transmitter belongs to. */
+        @NotStated {
+            what = "how the key, the release and the audio of the transmitter reach a FlexRadio "
+                + "over the cat and transmitAudio connections ('CL-013-09'); meanwhile the "
+                + "transmitter twin reaches no FlexRadio's transmitter: it refuses every request "
+                + "for the transmitter on a FlexRadio with radioNotReady (cannotKey), and a Tune "
+                + "check fails at its first step";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-018'> 'A FlexRadio keyed, released and checked' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 3; }
+        enum def FlexAct { enum key; enum release; enum check; }
+        enum def SliceOfTransmitter { enum sliceA; enum laterSlice; }
+        in act : FlexAct default FlexAct::key {
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
+            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
+        in slice : SliceOfTransmitter default SliceOfTransmitter::sliceA {
+            ref :> transmitterTwin.transmitterSlicePort; }
+        objective { verify 'CL-009-12'; }
+    }
+
+    requirement <'CL-009-06'> 'The audio of a transmission played' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* On each waveform and tone a station gives it while its approval holds, the
+             transmitter twin MUST play it to the radio's transmitter at the audio drive that
+             counts for the station ('CL-044-12') until all of a waveform is played or the audio
+             is halted, and tell the station when it has started and when it has ended.
+             A waveform plays from its sample skipSamples to its last; one with no sample from
+             there on ends at once. A tone plays until it is halted. With the first sample the
+             twin gives AudioStarted, with the last sample of a waveform AudioEnded
+             (CL-009-15). A HaltAudio ends the audio at once, and nothing more of it plays.
+             A waveform or a tone of a station whose approval does not hold is not played.
+             The audio goes out as transmit gives it, multiplied by the scale of the audio drive
+             (txLevel::playbackScale at 0 dB) and limited to full scale, each sample to every
+             channel of the output AudioEndpoint (CL-009-08). A tone follows a change of the
+             level from its next sample and keeps its phase; a transmission keeps the level of
+             its start ('CL-044-12').
+             While the output AudioEndpoint is open and nothing plays, the twin writes silence to
+             it, at most OutputLimits::silencePrefillMs ahead of what it has played.
+             An audio of the transmitter that goes missing while audio plays, a loss of the
+             output AudioEndpoint and a change of outputAudioEndpoint end that audio at once,
+             and nothing of it plays later, on either AudioEndpoint: the twin takes its approval
+             back with radioNotReady (CL-008-04, CL-009-09, CL-009-14).
+             No time is promised under load: audio given late leaves the radio silent until it
+             comes, and the audio goes on from where it was, unless the output AudioEndpoint
+             counts as lost for its stall (OutputLimits::stallMs, CL-009-08). */
+        @DiffersFromSource {
+            what = "WSJT-X plays the audio under way to its end on the output AudioEndpoint it "
+                + "started on and opens the new one at the next transmission "
+                + "(SoundOutput::setFormat, Modulator::start); the transmitter twin ends it at "
+                + "once ('CL-009-06').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-008-004'> 'A waveform and a tone played' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def AudioKind { enum waveform; enum tone; enum emptyWaveform; }
+        enum def DuringAudio {
+            enum nothingDuring; enum levelChange; enum halted; enum audioMissing;
+            enum audioEndpointChanged; enum lateFrames;
+        }
+        enum def Channels { enum one; enum two; }
+        in audioKind : AudioKind default AudioKind::waveform {
+            ref :> transmitterTwin.transmissionAudioPort.waveform;
+            ref :> transmitterTwin.transmissionAudioPort.tone; }
+        in channels : Channels default Channels::two { ref :> transmitterTwin.outputAudioEndpoint; }
+        in during : DuringAudio default DuringAudio::nothingDuring {
+            ref :> transmitterTwin.transmitterStatusPort.setTxLevel;
+            ref :> transmitterTwin.transmissionAudioPort.haltAudio;
+            ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.outputAudioEndpoint;
+            ref :> transmitterTwin.transmissionAudioPort.waveform; }
+        objective { verify 'CL-009-06'; }
+    }
+
+    requirement <'CL-009-17'> 'One station at a time on the transmitter' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* The transmitter twin MUST give the transmitter to one station at a time, the first
+             to ask, refuse every other at once, and move the transmitter to a slice only while
+             the radio is confirmed released (CatPort::transmitterSliceSet).
+             A request for the transmitter (RequestTransmitter) is refused, and nothing changes,
+             with the first of these that applies, in this order, and the order counts:
+             otherStationTransmits while another station's approval holds or its Tune check runs;
+             radioNotReady while the radio cannot transmit for the station (CL-009-09), for a
+             Tune or a level finding when its Tune check fails (CL-009-11); swrFaultLasts for a
+             message while an SWR fault lasts ('CL-044-14'); for a level finding the refusals of
+             'CL-044-23' after these. Every two neighbouring refusals can both apply, and the
+             first decides.
+             A refused request waits nowhere: there is no queue, and the station asks again in
+             its next own period.
+             A request for a message that is not refused is approved at once (approved) with the
+             shift of its split operation (shiftHz, 'CL-009-07'); one for a Tune or a
+             level finding when its Tune check passes. With the approval the twin sets the
+             transmitter to the station's slice (CatPort::transmitterSliceSet), and keys the
+             radio (CL-008-09) once the radio reports the transmitter there (currentSlice).
+             The approval holds until the station gives the transmitter back
+             (ReleaseTransmitter) or the twin takes it back (TransmitterRefused); then the
+             transmitter is free for the next request. Requests that come together are taken in
+             the order they come. */
+        require 'CL-009-09';
+        require 'CL-009-11';
+        @DiffersFromSource {
+            what = "Each WSJT-X owns its radio alone; the stations of the shack share one "
+                + "transmitter, which the transmitter twin gives to one station at a time "
+                + "('CL-009-17').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-016'> 'One station at a time' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def SecondRequest {
+            enum noSecond; enum whileApproved; enum whileChecking; enum afterRelease;
+        }
+        enum def SecondUse { enum forMessage; enum forTune; }
+        in secondRequest : SecondRequest default SecondRequest::whileApproved {
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
+            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
+        in secondUse : SecondUse default SecondUse::forMessage {
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
+        in otherSlice : Boolean default true { ref :> transmitterTwin.currentSlice; }
+        objective { verify 'CL-009-17'; }
+    }
+
+    requirement <'CL-009-07'> 'The shift of a split operation' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* For every transmission and every Tune tone in a split operation, the transmitter
+             twin MUST have the radio shift its transmit frequency so that the audio is played in
+             one fixed range of audio frequencies, and give the station's transmit the shift
+             (splitRule).
+             The split is the shack's one setting (split of ShackSettings), noSplit at first.
+             Each slice twin reads it and keeps its slice so at the radio; the split that counts
+             is that of the slice the transmitter belongs to (split of currentSlice).
+             With noSplit the radio is not in split and transmits on its dial: the audio is
+             played at the Tx offset. With rig the radio is in split and transmits on its second
+             VFO, at the dial plus the shift. With fakeIt the radio is not in split: its dial is
+             moved by the shift while it is keyed, and set back when it is released.
+             The Tx offset of a transmission or a tone is the txOffset of its request for the
+             transmitter (RequestTransmitter).
+             With rig or fakeIt the shift is that Tx offset rounded down to a multiple of
+             splitRule::shiftStepHz, less splitRule::toneLowHz; with noSplit it is 0.
+             The transmitter twin sets the shift on the radio before it keys ('CL-008-13') and
+             gives it with its approval (shiftHz). The played frequency is the audio frequency in
+             the audio transmit gives: the Tx offset less the shift ('CL-009-03', 'CL-111-06').
+             While the radio is keyed neither the shift nor the radio's frequency changes: a
+             message that changes before its audio starts gets no key of its own. With rig or
+             fakeIt it goes out at the Tx offset the transmitter was asked for, its waveform at
+             the played frequency of that request, and a new txOffset counts from the next
+             transmission; with noSplit it goes out at txOffset as it stands when its audio
+             starts. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: MainWindow::setXIT, "
+                + "requested_xit = (n/500)*500 - 1500";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: Configuration.ui, Rig with both "
+                + "VFOs and Fake It with VFO A only; Transceiver/EmulateSplitTransceiver.cpp, "
+                + "Fake It: the radio's split off and its dial on the transmit frequency while "
+                + "keyed";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: RigFrequencyChangePolicy.hpp, "
+                + "TxPathCorrection, and Configuration.cpp, TxQSYAllowed false by default: "
+                + "no change of the radio's transmit frequency while it transmits";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-009'> 'The shift in the key and in the audio' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def KeyedFor { enum aMessage; enum aTone; enum aFindingTone; enum changedWhileKeyed; }
+        in splitChosen : SplitOperation default SplitOperation::noSplit {
+            ref :> transmitterTwin.currentSlice.split; }
+        in keyedFor : KeyedFor default KeyedFor::aMessage {
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
+        objective { verify 'CL-009-07'; }
+    }
+
+    requirement <'CL-044-12'> 'The audio drive of the station' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* While the shack runs, the transmitter twin MUST keep the audio drive of each band
+             and play each station's audio at the level of that station's band, set by the
+             operator in manual, and in automatic found with the Tune tone (CL-044-23) and
+             corrected from the reading of each transmission (txLevel, levelMonitor).
+             The transmitter twin owns the level of each band (txLevels) and the output power of
+             each band (txPowers), at most one entry for a band in each: the shack has one
+             transmitter, so no station has an audio drive or an output power of its own; the
+             station's Tx power is the value its QSOs are logged with. It keeps the output
+             power of a band at the radio; a band without an entry leaves the radio's power as
+             it is.
+             The shack's settings keep the entries from one run of the shack to the next, each
+             kind while its setting is on: txLevels as keptTxLevels and txPowers as keptTxPowers
+             while rememberTxLevel is on; tuneLevels, the levels of a Tune tone, as
+             keptTuneLevels while rememberTuneLevel is on. While a setting is on, the
+             transmitter twin takes the kept entries as its own at the shack's start, and asks
+             the settings to keep its entries when the setting comes on and with every change
+             of them (SaveShack). While a setting is off, the transmitter twin starts without
+             an entry of that kind and asks for nothing: the kept ones stay as they are.
+             The transmitter twin gives the ShackUI txLevels, tuneLevels and txPowers and takes
+             its requests for another. A SetTxPower is taken at all times
+             for a powerPct from 1 to 100. A SetTxLevel is taken while levelMode is manual, for
+             a driveDb from txLevel::levelMinDb to txLevel::levelMaxDb. A request outside its
+             range, and a SetTxLevel while levelMode is automatic, changes nothing.
+             One step of the level is txLevel::stepDb. A waveform with a peak of 1 is played at
+             the scale txLevel::playbackScale at the level 0 dB.
+             While rememberTxLevel is off, one level counts for every band and every station:
+             commonTxLevel, which the transmitter twin owns, as WSJT-X has one Pwr level for all
+             bands. The settings keep it from one run of the shack to the next as
+             keptCommonTxLevel, whatever rememberTxLevel is, as WSJT-X keeps its OutAttenuation:
+             the transmitter twin takes it at the shack's start and asks the settings to keep it
+             with every change (SaveShack).
+             The level that counts for a station is the entry of its band in txLevels while
+             rememberTxLevel is on, and commonTxLevel while it is off; the station's band is its
+             slice twin's band ('CL-008-11'). While rememberTxLevel is on and the band is
+             unknown or has no entry, commonTxLevel counts, and a band without an entry takes
+             commonTxLevel as its entry when a station's band becomes that band, as WSJT-X does
+             at a change of band.
+             A transmission takes the level at the start of its audio and keeps it to its end.
+             The Tune tone follows a change of the level at once; the level it plays at is
+             toneLevel, absent while no tone plays.
+             While rememberTuneLevel is on, the tone of a SetTune has a level of its own on each
+             band (tuneLevels, at most one entry for a band): it plays at the entry of the
+             station's band; while the band has none it plays at the level that counts for the
+             station, which becomes the band's entry when the tone ends. A SetTxLevel taken for
+             the band of the tone while the tone is on becomes that band's entry of tuneLevels
+             and leaves the level that counts for the station as it is.
+             While rememberTuneLevel is off, the tone plays at the level that counts for the
+             station. A SetTxLevel taken while the tone is on then changes the level it plays at:
+             while rememberTxLevel is off it becomes commonTxLevel and stays after the tone;
+             while rememberTxLevel is on it leaves txLevels as it is, and when the tone ends the
+             band's entry counts again, as WSJT-X sets its Pwr level back to the band's at the
+             end of a Tune.
+             While levelMode is manual the level is the operator's: the transmitter twin finds
+             none and corrects none. levelMode is manual while alcKnown is unavailable, and
+             automatic otherwise.
+             Every level the transmitter twin sets for a station outside a tone, a SetTxLevel
+             taken, a finding or a correction, becomes commonTxLevel at once, and while
+             rememberTxLevel is on also the band's entry of txLevels.
+             While levelMode is automatic a reading of a transmission (CL-044-14) moves the level
+             of the band of the station that transmitted by one step at most; while it is manual
+             the level does not move. A reading of a transmission that arrives while the level is
+             found corrects nothing. While that station's band is unknown a reading corrects
+             nothing.
+             The level goes down, and not below txLevel::levelMinDb, when the ALC is above
+             levelMonitor::alcLimitPct or the output power is above the band's output power (its
+             entry of txPowers).
+             The level goes up, and not above txLevel::levelMaxDb, when the ALC is 0, the output
+             power is below levelMonitor::stepUpBelowPct percent of the band's output power, and
+             the level above is below the ceiling of the band.
+             A ceiling belongs to one band: a level of a band that the reading directly after the
+             one that raised it lowers, both readings made on that band, is that band's ceiling,
+             and its level does not go up to it again. Each band has at most one ceiling; a
+             ceiling caps no other band, and a change of a station's band does not end it.
+             A band's ceiling ends when a finding sets the level of that band, when the band's
+             output power becomes another than the one the ceiling was made under, and at a start
+             of the shack.
+             A correction leaves result and the ceilings as they are. A SetTxLevel taken is a
+             level the operator has set: it makes result absent.
+             The transmitter twin gives the ShackUI txLevels, commonTxLevel, tuneLevels,
+             toneLevel, txPowers, levelMode, alcKnown, finding, result, meters, meterReadFailed
+             and warnings at the shack's start and with every change. */
+        assume 'CL-044-14';
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: m_pwrBandTxMemory and "
+                + "m_pwrBandTuneMemory of widgets/mainwindow.cpp, the level of a band "
+                + "remembered at a change of the Pwr slider, restored when the band is selected "
+                + "and when a Tune starts and ends; widgets/mainwindow_settings.cpp, both kept "
+                + "in the settings file";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: OutAttenuation of "
+                + "widgets/mainwindow_settings.cpp, the one Pwr level kept from one run to the "
+                + "next; MainWindow::end_tuning of widgets/mainwindow.cpp, the level set back "
+                + "to the band's Transmit level when a Tune ends while either memory is on; "
+                + "MainWindow::on_outAttenuation_valueChanged, no Transmit level remembered "
+                + "while a Tune plays";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-044-013'> 'The audio drive in a transmission and a tone' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def BandEntry { enum withEntry; enum withoutEntry; enum bandNotKnown; }
+        enum def LevelChangeAt {
+            enum whileIdle; enum duringTransmission; enum duringTuneTone; enum afterFinding;
+        }
+        enum def CeilingEnd { enum ceilingKept; enum outputPower; enum levelFound; enum otherBand; }
+        enum def DriveReading {
+            enum driveWithin; enum alcAboveLimit; enum alcZeroPoLow; enum raiseThenAboveLimit;
+            enum alcAbsent; enum whileFinding;
+        }
+        enum def LevelAsked { enum levelInRange; enum levelOutOfRange; enum whileAutomatic; }
+        in bandEntry : BandEntry default BandEntry::withoutEntry {
+            ref :> transmitterTwin.currentSlice; ref :> transmitterTwin.txLevels; }
+        in levelChangeAt : LevelChangeAt default LevelChangeAt::whileIdle {
+            ref :> transmitterTwin.txLevels; ref :> transmitterTwin.currentSlice; }
+        in levelAsked : LevelAsked default LevelAsked::levelInRange {
+            ref :> transmitterTwin.transmitterStatusPort.setTxLevel;
+            ref :> transmitterTwin.transmitterStatusPort.setTxPower; }
+        in driveReading : DriveReading default DriveReading::driveWithin {
+            ref :> transmitterTwin.meters; }
+        in powerGiven : Boolean default true { ref :> transmitterTwin.txPowers; }
+        in txLevelRemembered : Boolean default false {
+            ref :> transmitterTwin.rememberTxLevel; ref :> transmitterTwin.keptTxLevels;
+            ref :> transmitterTwin.keptTxPowers; ref :> transmitterTwin.commonTxLevel; }
+        in nextRun : Boolean default false {
+            ref :> transmitterTwin.keptCommonTxLevel; ref :> transmitterTwin.keptTxLevels; }
+        assert constraint entryNeedsRemembering {
+            bandEntry != BandEntry::withEntry or txLevelRemembered }
+        in tuneLevelRemembered : Boolean default false {
+            ref :> transmitterTwin.rememberTuneLevel; ref :> transmitterTwin.tuneLevels;
+            ref :> transmitterTwin.keptTuneLevels; ref :> transmitterTwin.toneLevel; }
+        in ceilingEnd : CeilingEnd default CeilingEnd::ceilingKept {
+            ref :> transmitterTwin.txPowers; ref :> transmitterTwin.txLevels;
+            ref :> transmitterTwin.currentSlice; }
+        assert constraint ceilingNeedsCorrection {
+            ceilingEnd == CeilingEnd::ceilingKept
+                or (powerGiven and bandEntry != BandEntry::bandNotKnown) }
+        assert constraint findingNeedsAutomatic {
+            levelChangeAt != LevelChangeAt::afterFinding
+                or bandEntry != BandEntry::bandNotKnown }
+        assert constraint readingWhileFindingNeedsAutomatic {
+            driveReading != DriveReading::whileFinding
+                or bandEntry != BandEntry::bandNotKnown }
+        objective { verify 'CL-044-12'; }
+    }
+
+    requirement <'CL-044-23'> 'The level found with the Tune tone' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* On every request for the transmitter for a level finding that it approves, the
+             transmitter twin MUST find the audio drive of the station's band with the Tune tone
+             ('CL-111-06') and the radio's meters, set it as the band's level, and tell how the
+             finding ended (levelFinding, result).
+             A request for a level finding is refused with the first of these that applies, in
+             this order, and the order counts: the refusals of CL-009-17 for a level finding;
+             notAutomatic while levelMode is manual (CL-044-12); bandUnknown while the station's
+             band is unknown. Every two neighbouring refusals can both apply, and the first
+             decides. A refused request
+             changes nothing.
+             An approved request starts the Tune tone of 'CL-111-06': the tone from the check to
+             the end of the finding is the finding's tone, and the finding's readings of the
+             meters belong to it. The finding asks the radio to set nothing.
+             The tone of a finding starts at levelFinding::startDb.
+             levelFinding::settleMs after the tone of a finding has started (AudioStarted), and
+             settleMs after each answer to the finding's last reading, the transmitter twin reads
+             the meters and decides by the first of the five rules below that applies, in their
+             order, and the order counts.
+             Without an ALC value the finding ends with noALC. A reading that also has an SWR of
+             levelFinding::swrFaultX10 or more is an SWR fault all the same (CL-044-14).
+             With an SWR of swrFaultX10 or more the finding ends with highSWR, and the reading is
+             an SWR fault (CL-044-14).
+             With an ALC above 0, or an output power above the band's output power, the level one
+             step below the present one, and not below txLevel::levelMinDb, is found, for the
+             result levelSet.
+             At the level txLevel::levelMaxDb that level is found, for the result maxWithoutALC.
+             Otherwise the level goes one step up and the tone follows.
+             Every two neighbouring rules of the first four can both apply, and the first
+             decides; the fifth applies only where none of them applies.
+             A reading of the meters that fails ends the finding with metersNotRead.
+             An end of its tone that the finding did not make ends it with interrupted: a check
+             that does not pass; the radio link missing; a halt of transmission
+             ('CL-009-16'); a SetTune that switches off; the tone's limit; the station's or the
+             shack's end.
+             A finding that ends with metersNotRead or interrupted finds no level.
+             A change of the station's band, also to unknown, while the level is found ends the
+             finding with interrupted; during its check the finding ends when the check ends,
+             and the radio is not keyed for it.
+             A finding ends its tone when it ends: the transmitter twin takes its approval back
+             (TransmitterRefused with findingEnded).
+             The level found becomes the level that counts for the station's band at once
+             (CL-044-12), with the result levelSet or maxWithoutALC, by the rules above.
+             While the level is found, finding is true and result is absent. result is that of
+             the last finding since the shack's start, whatever band it was found on; a change of
+             a station's band leaves it as it is. */
+        require 'CL-044-12';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-044-026'> 'A level found and its result' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def AlcCourse {
+            enum risesBelowTop; enum neverRises; enum alcValueAbsent; enum swrAtFault;
+            enum readingFails;
+        }
+        enum def BandChange {
+            enum bandKept; enum bandChangedInTone; enum bandChangedInCheck;
+            enum bandChangedAfterEnd;
+        }
+        enum def ToneEnded { enum toneKept; enum endedByHalt; }
+        in alcCourse : AlcCourse default AlcCourse::risesBelowTop {
+            ref :> transmitterTwin.meters; }
+        in bandChange : BandChange default BandChange::bandKept {
+            ref :> transmitterTwin.currentSlice; }
+        in toneEnded : ToneEnded default ToneEnded::toneKept {
+            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
+        objective { verify 'CL-044-23'; }
+    }
+
+    verification <'TC-044-028'> 'A level found on request and set' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 3; }
+        objective { verify 'CL-044-23'; }
+    }
+
+    requirement <'CL-044-14'> 'The transmit signal watched' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* While the shack runs, the transmitter twin MUST watch the radio's transmit signal
+             by reading its meters once in every transmission, show trouble that lasts, and halt
+             the transmitter at an SWR fault and approve no transmission from then until a Tune
+             tone runs clean (levelMonitor).
+             The transmitter twin reads the meters once in each transmission, when half of the
+             audio that was left at the start of the audio has played. It reads none when less
+             than levelMonitor::meterMinRemainingMs was left; the readings of a tone are those of
+             CL-044-21 and CL-044-23. Each reading has txLevel::meterReadMaxMs; one reading is
+             open at a time.
+             The transmission, its audio and its release do not wait for the reading, and a
+             reading that fails changes nothing.
+             A reading counts wherever it arrives, also after the audio of its transmission has
+             ended: for the correction of the level (CL-044-12), the warnings and the SWR fault.
+             A condition of a reading that needs a value the reading does not have (alc, poPct,
+             swrTimesTen of MeterReadings), or that needs the band's output power while the band
+             has no entry of txPowers, is not true for that reading: the level does not move by
+             it, the row of readings of a warning that needs it ends with that reading of a
+             transmission, and without an SWR value the reading is no SWR fault and ends none.
+             This applies to every reading the transmitter twin judges: of a transmission, of a
+             tone (CL-044-21) and of a finding (CL-044-23).
+             In both LevelModes a LevelWarning is shown from the reading that makes
+             levelMonitor::consecutiveReadings readings in a row with its condition, until the
+             first reading without it. The row counts the readings of transmissions only: a
+             reading of a tone or of a finding neither adds to it nor ends it. It runs over the
+             readings of every band and starts anew at a start of the shack. alcHigh is shown
+             for an ALC of levelMonitor::alcHighPct or more, poLow for an output power below
+             levelMonitor::poLowPct percent of the band's output power, swrHigh for an SWR of
+             levelMonitor::swrHighX10 or more.
+             In both LevelModes an SWR of levelFinding::swrFaultX10 or more is an SWR fault, also
+             by a late reading of an earlier transmission. The transmitter twin halts the
+             transmitter at once, without waiting for the shack: it takes back the approval of
+             the transmission or the tone under way (TransmitterRefused with swrFaultLasts). The
+             SWR fault is a cause of an emergency halt, which the radio controller reports to
+             the shack (HaltCauseSeen with swrFault, 'CL-008-20').
+             From an SWR fault the transmitter twin refuses every request for a message with
+             swrFaultLasts, on every band, and shows the warning swrFault, until a Tune tone runs
+             clean (CL-044-21). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-044-017'> 'The meters read in a transmission' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def WatchReading {
+            enum readingClean; enum alcAtHigh; enum poAtLow; enum swrAtHigh; enum swrAtFaultLevel;
+            enum swrValueAbsent; enum readingFailed;
+        }
+        enum def StartTime { enum onTime; enum tooLate; }
+        enum def ReadingAt {
+            enum ownAudio; enum afterItsAudio; enum laterTransmission; enum whileTonePlays;
+        }
+        enum def BetweenReadings { enum noneBetween; enum toneBetween; enum bandChangeBetween; }
+        in watchReading : WatchReading default WatchReading::readingClean {
+            ref :> transmitterTwin.meters; }
+        in startTime : StartTime default StartTime::onTime {
+            ref :> transmitterTwin.transmissionAudioPort.waveform; }
+        in powerGiven : Boolean default true { ref :> transmitterTwin.txPowers; }
+        in readingAt : ReadingAt default ReadingAt::ownAudio {
+            ref :> transmitterTwin.meters;
+            ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
+        in betweenReadings : BetweenReadings default BetweenReadings::noneBetween {
+            ref :> transmitterTwin.transmissionAudioPort.tone;
+            ref :> transmitterTwin.currentSlice; }
+        objective { verify 'CL-044-14'; }
+    }
+
+    requirement <'CL-044-21'> 'A fault of the transmitter corrected by a tune' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* The transmitter twin MUST let the operator check the radio's transmit signal with
+             the Tune tone and clear an SWR fault with it: a tune that runs clean clears it; a
+             tune ends at once at a fault-level SWR (levelFinding, txLevel).
+             A request for the transmitter for a Tune (forTune) is approved also while an SWR
+             fault lasts.
+             While the tone of a SetTune is on ('CL-111-06'), the transmitter twin reads the
+             meters when the tone has started (AudioStarted) and then every txLevel::tuneReadMs,
+             whatever levelMode is, and shows them as meters and alcKnown.
+             A reading that falls due while one is open is made when that one is answered; while
+             the level steps up under an SWR fault, the next reading is made
+             levelFinding::settleMs after the answer to the last.
+             A reading of the tone with an SWR of levelFinding::swrFaultX10 or more is an SWR
+             fault (CL-044-14): the tone ends.
+             While an SWR fault lasts, the tone starts at the lower of levelFinding::startDb and
+             its level on the station's band (CL-044-12), and goes one step up after each reading
+             with an SWR value below swrFaultX10, until it has reached that level. At that
+             level, the first reading with an SWR value below swrFaultX10 ends the SWR fault and
+             its warning; the tone goes on.
+             While an SWR fault lasts, a reading that fails ends the tone (TransmitterRefused
+             with swrFaultLasts); at other times it changes nothing but meterReadFailed. */
+        assume 'CL-044-14';
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-044-029'> 'A tune under an SWR fault' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def TuneCourse {
+            enum clean; enum faultAgain; enum tuneReadingFails; enum readingFailsUnderFault;
+        }
+        enum def DueWhileOpen { enum notDue; enum due; }
+        enum def BandLevelAtTune { enum aboveStart; enum belowStart; }
+        in faultPresent : Boolean default false { ref :> transmitterTwin.warnings; }
+        in tuneCourse : TuneCourse default TuneCourse::clean { ref :> transmitterTwin.meters; }
+        assert constraint underFault {
+            faultPresent or (tuneCourse != TuneCourse::faultAgain
+                and tuneCourse != TuneCourse::readingFailsUnderFault) }
+        in bandLevelAtTune : BandLevelAtTune default BandLevelAtTune::aboveStart {
+            ref :> transmitterTwin.txLevels; ref :> transmitterTwin.tuneLevels; }
+        assert constraint belowStartUnderFault {
+            faultPresent or bandLevelAtTune != BandLevelAtTune::belowStart }
+        in dueWhileOpen : DueWhileOpen default DueWhileOpen::notDue {
+            ref :> transmitterTwin.meters; }
+        objective { verify 'CL-044-21'; }
+    }
+
+    requirement <'CL-008-11'> 'The station\'s band chosen and held' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        doc /* When the operator chooses a band for a station, its slice twin MUST make the
+             dial frequency of that band for the station's OperatingMode its desired dial
+             frequency at once, unless it refuses the choice, and keep its slice there;
+             when the OperatingMode changes, it moves the dial on the band; and while the shack
+             runs it MUST give the band of its station: the band taken up at the shack's start
+             until the operator chooses one, then the band chosen (band, desiredDialFrequency).
+             At the shack's start the slice twin takes up as the station's band the band the
+             StationRecord of its letter keeps (stationRecords), else 20m, and its dial frequency
+             for the station's OperatingMode as its desired dial frequency ('CL-045-01'); a band
+             without a dial frequency for that OperatingMode gives the first band of bandOffers,
+             and none while no band is offered. A station whose slice is gone and attached again
+             keeps its band; nothing is taken up again.
+             The dial frequency of a band for an OperatingMode is the first working frequency of
+             that OperatingMode on that band in the shack's working frequencies
+             (workingFrequencies).
+             A ChooseBand is refused, and nothing changes, with the first of these that applies,
+             in this order, and the order counts, the first three by 'CL-119-09': autoOn while
+             Auto is on at the station (stationPort); qsoActive while the station's QSO is active
+             (stationPort); onAir while a transmission or a Tune is on at the station
+             (transmitterKeyed); noWorkingFrequency when that
+             band has no dial frequency for the station's OperatingMode; outsideRadio when that
+             dial frequency lies outside the radio's dial range (dialRange) or, while the radio
+             names transmit ranges (txRanges), outside all of them. Each of the first three can
+             apply with any later one, and the first decides; noWorkingFrequency gives no
+             frequency to check, so the last two cannot both apply. bandRefusal names the refusal
+             of the last ChooseBand.
+             A ChooseBand not refused is taken at once: its band becomes the band and its dial
+             frequency desiredDialFrequency, which the slice twin sets (CL-044-10), and it gives
+             the station the band (stationPort). A ChooseBand taken while the link is missing is
+             set when the link is back.
+             When the station's OperatingMode changes, the slice twin makes the dial frequency of
+             the new OperatingMode on the band its desired dial frequency at once; without one
+             on that band it keeps the desired dial frequency it has, as WSJT-X does.
+             The radio's dial is never taken as the band: a dial frequency changed at the radio
+             changes no band, and the slice twin sets it back (CL-044-10).
+             bandOffers: the bands that have a working frequency of the station's OperatingMode,
+             each once, in the order of their first working frequency, each with outsideRadio
+             true where that dial frequency would be refused outsideRadio; it follows each change
+             of the working frequencies, of the OperatingMode and of the radio's ranges.
+             The slice twin gives the controls the band, the dial frequency its slice actually
+             has, bandRefusal, bandOffers and what the radio can do over its link
+             (radioAbilities, the radio controller's abilities) (bandChoicePort); it gives the
+             station the band (stationPort),
+             and the transmitter twin takes it as the band of the station ('CL-044-12'). */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: models/FrequencyList.cpp, the "
+                + "working frequencies; MainWindow::switch_mode, best_working_frequency, the "
+                + "dial kept on a band without a working frequency of the new mode";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
+                + "(MainWindow::nominalFrequencyChangeAllowed); the slice twin refuses a band "
+                + "also while Auto is on or the station's QSO is active ('CL-008-11').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-008'> 'The station\'s band taken up and chosen' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        @CaseLevel { level = 1; }
+        enum def BandSource {
+            enum chosen; enum kept; enum noRecord; enum keptWithoutFrequency; enum noneOffered;
+            enum dialChangedAtRadio;
+        }
+        enum def ChoiceTrigger { enum chooseBand; enum operatingModeChanged; }
+        enum def ChosenAt { enum linkPresent; enum linkMissing; }
+        enum def ChoiceRefusal {
+            enum notRefused; enum autoOn; enum qsoActive; enum onAir; enum noWorkingFrequency;
+            enum outsideRadio;
+        }
+        enum def OfferedBand { enum insideRadio; enum outsideRadio; }
+        in source : BandSource default BandSource::chosen {
+            ref :> sliceTwin.stationRecords; ref :> sliceTwin.actualDialFrequency;
+            ref :> sliceTwin.band; }
+        in trigger : ChoiceTrigger default ChoiceTrigger::chooseBand {
+            ref :> sliceTwin.bandChoicePort.chooseBand;
+            ref :> sliceTwin.stationPort.operatingMode; }
+        in chosenAt : ChosenAt default ChosenAt::linkPresent {
+            ref :> sliceTwin.desiredDialFrequency; }
+        in refusal : ChoiceRefusal default ChoiceRefusal::notRefused {
+            ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.transmitterKeyed;
+            ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.bandChoicePort.bandRefusal; }
+        in offered : OfferedBand default OfferedBand::insideRadio { ref :> sliceTwin.bandOffers; }
+        objective { verify 'CL-008-11'; }
+    }
+
+    requirement <'CL-005-15'> 'The radio given the wanted dial' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        doc /* At each Start stations, also at the program's start, the slice twin MUST give the
+             radio the dial frequency of its station's band for the station's OperatingMode
+             (desiredDialFrequency) before its slice is live, for a FlexRadio and for a radio over
+             CAT alike, and never take the radio's dial as the station's band.
+             The band is the one taken up at the shack's start or chosen since ('CL-008-11'); a
+             Pause stations and a Start stations change neither the band nor the OperatingMode.
+             On a FlexRadio each slice of the shack is opened and brought to that dial frequency
+             in the session's setup, before it is live (CL-013-02, steps 7, 11 and 12). On a radio
+             over CAT the first poll of the new link sets the dial to it (CL-044-10). A dial the
+             radio had before is set back as any difference. Giving the dial keys nothing
+             ('CL-005-09'). */
+        require 'CL-008-11';
+        require 'CL-044-10' { in :>> radioController = sliceTwin.that as RadioController; }
+        @DiffersFromSource {
+            what = "WSJT-X follows the rig's dial at its start and takes its band from it; the "
+                + "slice twin gives the radio the dial of the band and OperatingMode its station "
+                + "kept at each Start stations ('CL-005-15').";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-005-013'> 'The wanted dial given to the radio' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        @CaseLevel { level = 1; }
+        enum def RadioKind { enum cat; enum flexRadio; }
+        enum def StartMoment { enum programStart; enum afterPause; }
+        enum def DialBefore { enum wanted; enum otherBand; enum noBand; }
+        in radioKind : RadioKind default RadioKind::flexRadio {
+            ref :> sliceTwin.desiredDialFrequency; }
+        in startMoment : StartMoment default StartMoment::programStart {
+            ref :> sliceTwin.stationRecords; ref :> sliceTwin.band; }
+        in dialBefore : DialBefore default DialBefore::otherBand {
+            ref :> sliceTwin.actualDialFrequency; ref :> sliceTwin.sliceLive; }
+        objective { verify 'CL-005-15'; }
+    }
+
+    requirement <'CL-008-14'> 'The input AudioEndpoint opened' {
+        subject link : WstxRadioController::SliceAudioLink;
+        doc /* For a radio through CAT, the receiveAudio connection MUST open the input
+             AudioEndpoint the settings name (inputAudioEndpoint of its slice twin), by its id and
+             by nothing else, and give its buffers to the slice twin as AudioPackets until the
+             AudioEndpoint is lost or closed, the stations pause or the shack ends (inputLimits).
+             The answer to an opening comes when the AudioEndpoint has opened or has failed to
+             open, however long that takes. An opened AudioEndpoint gives its format: a rate of
+             44100 or 48000 Hz, one or two channels.
+             An AudioEndpoint whose format has another rate, another number of channels or an
+             encoding the SoundDevice does not take is not opened: its format is refused. Every
+             other AudioEndpoint that does not open is missing. One that fails or disappears
+             while open is missing. One that gives no buffers and does not fail stays open,
+             however long; its next buffer is taken when it comes.
+             A lost or closed AudioEndpoint is released: no packet of it follows.
+             Each buffer meets two checks in this order, and the order counts: a buffer without
+             frames, with more than InputLimits::maxNativePacketFrames frames, or without
+             samples while it is not marked silent, gives no packet, and the next packet is a
+             loss of unknown length; a buffer with a sample that is not a finite number is bad
+             data and ends the stream.
+             A packet carries the samples of every channel of its frames on full scale 1; a
+             packet the AudioEndpoint marks silent carries none. Its first frame is the
+             AudioEndpoint's position of the buffer; its arrival time is the AudioEndpoint's
+             time of it on the monotonic time, absent where the AudioEndpoint marks that time as
+             wrong; it keeps the AudioEndpoint's marks silent and discontinuity (AudioPacket). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-002-002'> 'An input AudioEndpoint opened by its id' {
+        subject link : WstxRadioController::SliceAudioLink;
+        in ref sliceTwin : WstxRadioController::SliceTwin;
+        @CaseLevel { level = 3; }
+        enum def SampleEncoding { enum float32; enum pcm16; enum pcm24; enum pcm32; }
+        enum def BuffersGiven { enum steady; enum paused; }
+        enum def CloseAt { enum noClose; enum whileOpening; enum whileOpen; }
+        in encoding : SampleEncoding default SampleEncoding::float32 { ref :> link; }
+        in markedSilent : Boolean default false { ref :> link.slice.audioPacket.silent; }
+        in timestampError : Boolean default false { ref :> link.slice.audioPacket.arrivalTimeMs; }
+        in discontinuity : Boolean default false { ref :> link.slice.audioPacket.discontinuity; }
+        in buffers : BuffersGiven default BuffersGiven::steady { ref :> link.slice.audioPacket; }
+        in closeAt : CloseAt default CloseAt::noClose {
+            ref :> sliceTwin.inputAudioEndpoint; }
+        assert constraint noBufferBeforeOpen {
+            closeAt != CloseAt::whileOpening or (not markedSilent and not timestampError
+                and not discontinuity and buffers == BuffersGiven::steady) }
+        objective { verify 'CL-008-14'; }
+    }
+
+    requirement <'CL-008-08'> 'The slice audio kept coming' {
+        subject link : WstxRadioController::SliceAudioLink;
+        doc /* While the stations run, the receiveAudio connection MUST keep the audio of its slice
+             coming to the slice twin: on a radio through CAT from the input AudioEndpoint the
+             settings name (CL-008-14), on a FlexRadio from the slice's DAX receive stream
+             (CL-013-06); the slice twin gives at every moment whether audio comes and why not
+             (audioCondition, SliceAudioPort::audioReady).
+             An input AudioEndpoint that is missing, at its opening or while it runs, is opened
+             again by itself after the wait of reopenWait, without end (audioMissing); it halts
+             nothing.
+             A format refused and bad data (CL-008-14) are errors that trying again cannot cure
+             (audioRefused): the radio controller has the fault linkError and reports a cause of
+             the emergency halt (HaltCause::radioError, CL-009-09), and the AudioEndpoint is
+             opened again only at a Tune check of the radio (CL-009-11) or at a change of the
+             settings that names an input AudioEndpoint, the same one too.
+             A change of inputAudioEndpoint closes the AudioEndpoint in use and opens the one
+             named; with none named nothing is open and no audio comes (noAudioEndpoint). A
+             change that names the AudioEndpoint in use changes nothing while it runs. An answer
+             to an opening sent before a change counts for none.
+             On a FlexRadio the audio comes while the session of the cat connection gives the
+             slice's stream (CL-013-01); no AudioEndpoint is taken.
+             No part switches the audio on or off: it follows from the settings and from the
+             carrier. */
+        @DiffersFromSource {
+            what = "After an error of the input AudioEndpoint WSJT-X opens it no more until "
+                + "settings are accepted (Configuration::invalidate_audio_input_device, "
+                + "MainWindow::showSoundInError); the shack opens a missing one again by itself, "
+                + "and one with an error that trying again cannot cure at a Tune check or a "
+                + "change of the settings ('CL-008-08').";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: accepted settings restart the input "
+                + "only when its AudioEndpoint changed (Configuration::impl::accept, "
+                + "MainWindow::on_actionSettings_triggered, SoundInput::start)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-002-003'> 'The slice audio\'s condition, its loss and its reopening' {
+        subject link : WstxRadioController::SliceAudioLink;
+        in ref sliceTwin : WstxRadioController::SliceTwin;
+        @CaseLevel { level = 1; }
+        enum def AudioSource { enum soundDevice; enum daxStream; enum noSource; }
+        enum def AudioEndpointChange {
+            enum noChange; enum otherWhileRunning; enum noneWhileRunning; enum otherWhileOpening;
+            enum noneWhileOpening; enum otherWhileMissing; enum noneWhileMissing;
+        }
+        enum def AudioFault { enum noFault; enum missing; enum formatRefused; enum badData; }
+        enum def Attempt { enum noAttempt; enum tuneCheck; enum sameNamedAgain; }
+        in source : AudioSource default AudioSource::soundDevice {
+            ref :> link; ref :> sliceTwin.inputAudioEndpoint; }
+        in change : AudioEndpointChange default AudioEndpointChange::noChange {
+            ref :> sliceTwin.inputAudioEndpoint; }
+        in fault : AudioFault default AudioFault::noFault {
+            ref :> sliceTwin.audioCondition; }
+        in attempt : Attempt default Attempt::noAttempt {
+            ref :> sliceTwin.audioCondition; ref :> sliceTwin.inputAudioEndpoint; }
+        assert constraint changeOnSoundDevice {
+            source == AudioSource::soundDevice
+                or (change == AudioEndpointChange::noChange and attempt == Attempt::noAttempt) }
+        objective { verify 'CL-008-08'; }
+    }
+
+    requirement <'CL-013-06'> 'The DAX receive stream given to the slice twin' {
+        subject link : WstxRadioController::SliceAudioLink;
+        doc /* From each setup of a session (CL-013-02) to its end, on a FlexRadio the
+             receiveAudio connection MUST give the slice twin its slice's DAX receive stream as
+             AudioPackets of the form the input AudioEndpoint gives (CL-008-14), with every loss
+             it can tell from the count or from a pause marked; the slice twin gives whether the
+             stream comes (audioCondition) (streamIntake).
+             It takes only the session's own streams (CL-013-04) and one format: two channels of
+             32-bit float at 24 kHz; a packet of another format, or with a sample that is not
+             finite, is dropped. Each frame stands twice in the packet given, one after the
+             other, so that the packets come at StreamIntake::rateHz.
+             The packets are given in the order of their count, 0 to 15 and round again. A packet
+             one to eight places after the newest is new; a missing one is given up when
+             reorderPackets packets wait behind it, and each turn given up becomes a silent
+             packet of the same length. A late packet and one that comes twice are dropped.
+             A pause of more than unknownGapMs is a loss of unknown length: what waits is given
+             first, the count starts over, and the next packet is marked a discontinuity; this
+             goes before the rule of eight, and the order counts. After eight or more lost in a
+             row without such a pause, the next are dropped as late until the count has come
+             round. The first packet of a session that follows a lost one is marked a
+             discontinuity too.
+             The first frame counts every frame given and runs on from one session to the next.
+             The arrival time is that of the first stream packet in or after the packet, less the
+             length of the frames before its end; without a time of the monotonic time, that of
+             the packet before plus this one's length, and absent without one before. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-023-001'> 'The DAX receive stream in order, with its losses' {
+        subject link : WstxRadioController::SliceAudioLink;
+        @CaseLevel { level = 3; }
+        enum def StreamArrival {
+            enum inOrder; enum swappedWithinDepth; enum lostBeyondDepth; enum lostEightInRow;
+            enum pause;
+        }
+        enum def StreamMoment { enum readySession; enum afterLostSession; }
+        in arrival : StreamArrival default StreamArrival::inOrder { ref :> link.slice.audioPacket; }
+        in moment : StreamMoment default StreamMoment::readySession {
+            ref :> link.slice.audioPacket.discontinuity; }
+        objective { verify 'CL-013-06'; }
+    }
+
+    requirement <'CL-009-08'> 'The output AudioEndpoint opened' {
+        subject link : WstxRadioController::TransmitterAudioLink;
+        doc /* For a radio through CAT, the transmitAudio connection MUST open the output
+             AudioEndpoint the settings name (outputAudioEndpoint of the transmitter twin), by
+             its id and by nothing else, and write the frames the transmitter twin plays to it in
+             its encoding, until it is lost or closed, the stations pause or the shack ends
+             (outputLimits).
+             An AudioEndpoint whose rate is not OutputLimits::sampleRateHz, or whose format has
+             no one or two channels or an encoding the SoundDevice does not take, is not opened:
+             its format is refused. Every other AudioEndpoint that does not open, also one not
+             open within openMaxMs, is missing.
+             An AudioEndpoint is lost when it fails or disappears while open, and, while a
+             waveform or a tone plays (CL-009-15), when it has played no frame for longer than
+             stallMs, also while the frames come late; outside them the stall does not count.
+             A lost AudioEndpoint, and one that opens only after openMaxMs, is released: the
+             frames written and not played are dropped and nothing more is written, so nothing
+             of it plays after. A close releases it in the same way.
+             The AudioEndpoint plays the frames in their order; one that has played every frame
+             before the next come plays silence until they come. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-008-006'> 'An output AudioEndpoint opened by its id' {
+        subject link : WstxRadioController::TransmitterAudioLink;
+        in ref transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 3; }
+        enum def SampleEncoding { enum float32; enum pcm16; enum pcm24; enum pcm32; }
+        enum def FramesGiven { enum inTime; enum late; }
+        enum def FramesOf { enum waveformFrames; enum silence; }
+        enum def CloseAt { enum noClose; enum whileOpening; enum whileOpen; }
+        in encoding : SampleEncoding default SampleEncoding::float32 { ref :> link; }
+        in given : FramesGiven default FramesGiven::inTime {
+            ref :> link.transmitterTwin.audioFrames; }
+        in framesOf : FramesOf default FramesOf::waveformFrames {
+            ref :> link.transmitterTwin.audioFrames; }
+        in closeAt : CloseAt default CloseAt::noClose {
+            ref :> transmitterTwin.outputAudioEndpoint; }
+        assert constraint noFramePlayedBeforeOpen {
+            closeAt != CloseAt::whileOpening
+                or (given == FramesGiven::inTime and framesOf == FramesOf::waveformFrames) }
+        objective { verify 'CL-009-08'; }
+    }
+
+    requirement <'CL-009-14'> 'The output AudioEndpoint kept open' {
+        subject link : WstxRadioController::TransmitterAudioLink;
+        doc /* While the stations run on a radio through CAT, the transmitAudio connection MUST
+             keep the output AudioEndpoint the settings name (outputAudioEndpoint) open, so that
+             the transmitter twin knows at every moment whether it can play, and open the
+             AudioEndpoint again by itself after it goes missing or is lost, after the wait of
+             reopenWait, without end; it halts nothing, and meanwhile the transmitter twin
+             refuses the transmitter (radioNotReady linkMissing, CL-009-09).
+             A format refused is an error that trying again cannot cure: the transmitter twin has
+             the fault linkError and the radio controller reports a cause of the emergency halt
+             (HaltCause::radioError, CL-009-09); the AudioEndpoint is opened again only at a Tune
+             check of the radio (CL-009-11) or at a change of the settings that names an output
+             AudioEndpoint, the same one too.
+             A change of outputAudioEndpoint closes the AudioEndpoint in use and opens the one
+             named; with none named nothing is open, which is no fault and no halt, and the
+             transmitter twin refuses the transmitter (radioNotReady linkMissing). A change that
+             names the AudioEndpoint in use changes nothing while it is open. An answer to an
+             opening sent before a change counts for none. An end by a change is no failure of
+             the AudioEndpoint.
+             No part switches the output on or off: it follows from the settings and from the
+             AudioEndpoint. */
+        @DiffersFromSource {
+            what = "WSJT-X opens its output AudioEndpoint at each transmission and each Tune "
+                + "and closes it after (Modulator::start, SoundOutput::restart, "
+                + "Modulator::close); the shack keeps it open while it runs, so that a lost one "
+                + "shows when it is lost ('CL-009-14').";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: accepted settings take up the "
+                + "output AudioEndpoint only when it changed (Configuration::impl::accept)";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-008-007'> 'The output AudioEndpoint\'s state, its loss and its reopening' {
+        subject link : WstxRadioController::TransmitterAudioLink;
+        in ref transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 1; }
+        enum def AudioEndpointChange {
+            enum noChange; enum otherWhileOpen; enum noneWhileOpen; enum otherWhileOpening;
+            enum noneWhileOpening; enum otherWhileMissing; enum noneWhileMissing;
+        }
+        enum def Attempt { enum noAttempt; enum tuneCheck; enum sameNamedAgain; }
+        in outputNamed : Boolean default true {
+            ref :> transmitterTwin.outputAudioEndpoint; }
+        in change : AudioEndpointChange default AudioEndpointChange::noChange {
+            ref :> transmitterTwin.outputAudioEndpoint; }
+        in attempt : Attempt default Attempt::noAttempt {
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
+            ref :> transmitterTwin.outputAudioEndpoint; }
+        assert constraint changeOfNamedAudioEndpoint {
+            outputNamed or (change == AudioEndpointChange::noChange
+                and attempt == Attempt::noAttempt) }
+        objective { verify 'CL-009-14'; }
+    }
+
+    requirement <'CL-013-01'> 'The session with a FlexRadio' {
+        subject link : WstxRadioController::CatLink;
+        doc /* While the stations run on a FlexRadio, the cat connection MUST keep one session at a
+             time with the radio over the FlexRadioAPI, one for the shack, and set up a new one
+             by itself after every failure that trying again can cure (sessionLife,
+             lastSessionEnd).
+             A session is the control connection of the client and the DAX receive streams set
+             up on it. Each attempt is one setup by CL-013-02; it is the radio controller's
+             attempt at the radio link, and the waits between attempts are the radio link's
+             (CL-008-04). Every session keeps to CL-013-04, sends only the commands of CL-013-05
+             and gives each slice's stream by CL-013-06.
+             One command is open at a time: the next is sent when the answer to the one before
+             has come or SessionLife::stepSeconds have passed; an answer that comes later is
+             passed over.
+             A ready session ends with transportLost when the control connection ends, with
+             protocolError when the radio sends what the cat connection cannot follow, and with
+             resourceLost when the radio stops reporting a stream of the session under its
+             handle. Every end of an attempt or a session closes the control connection; the
+             radio then removes the client with its streams. Every end but by an error that
+             trying again cannot cure is a radio link that goes missing (CL-008-04), which
+             halts nothing.
+             incompatibleAPI and protocolError are errors that trying again cannot cure: the
+             fault linkError and a cause of the emergency halt (HaltCause::radioError,
+             CL-009-09); the next attempt begins only at a Tune check of the radio (CL-009-11) or
+             at a change of the FlexRadio's settings.
+             At Pause stations and at the shack's end the shack's slices and then the control
+             connection are closed, and no attempt follows until the stations start again
+             (CL-008-04). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-013-05'> 'Receive only' {
+        subject link : WstxRadioController::CatLink;
+        doc /* In each session, from its first command to its end, the cat connection MUST send a
+             FlexRadio only the commands of its receive session, so that nothing it sends keys
+             the radio or changes what another client has. The one datagram it sends is the
+             registration; to find a radio it sends nothing. No end of an attempt or a session
+             keys the radio. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-023-002'> 'The session kept by itself' {
+        subject link : WstxRadioController::CatLink;
+        in ref radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 3; }
+        enum def EndMoment { enum ready; enum connecting; enum waiting; }
+        enum def FailuresBefore { enum noFailure; enum one; enum toMax; enum readyBetween; }
+        enum def FailureCure { enum byRetry; enum byTuneCheck; enum bySettingsChange; }
+        in endAt : EndMoment default EndMoment::ready { ref :> radioController.linkClosed; }
+        in before : FailuresBefore default FailuresBefore::noFailure {
+            ref :> link.lastSessionEnd; ref :> radioController.retryAfterMs; }
+        in cure : FailureCure default FailureCure::byRetry {
+            ref :> radioController.transmitterTwin.transmitterSlicePort.requestTransmitter;
+            ref :> radioController.settingsPort.flexRadioAddress; }
+        objective { verify 'CL-013-01'; verify 'CL-013-05'; }
+    }
+
+    requirement <'CL-013-02'> 'A session set up from the settings' {
+        subject link : WstxRadioController::CatLink;
+        doc /* For each attempt on a FlexRadio the cat connection MUST set up the session from the
+             settings, with the shack's one FlexRadio where it speaks SessionLife::admittedVersion
+             of the API, bind it to the GUIClient the settings name, open the shack's slices up to
+             the slice count, each attached to the station of the letter the radio gives it, take
+             a DAX channel and a stream only where the radio shows them free or the session's
+             own, and bring each slice of the shack to what its slice twin keeps, until the
+             session is ready or the attempt ends with its failure (lastSessionEnd).
+             The steps follow in this order, and the order counts. A refused command ends the
+             attempt with radioRefused where no other failure is named, and its code is
+             reported; an answer, a greeting or an awaited status that does not come within
+             stepSeconds ends it with timeout.
+             1. With flexRadioAddress the radio at that address is chosen at once. Without it
+             the cat connection listens for announcements for listenSeconds at
+             flexDiscoveryAddress, or on every address of the PC at the source's port, and
+             chooses the one radio it heard that takes a client; it fails with
+             discoveryUnavailable when it could not listen, radioNotFound when it heard none,
+             severalRadios when it heard more than one, capacityClients when the one takes no
+             client.
+             2. The control connection opens within stepSeconds (transportLost) and the greeting
+             is read.
+             3. Another version than admittedVersion ends the attempt with incompatibleAPI
+             before the first command.
+             4. With a saved address the radio's facts come from its info; an info refused or
+             not answered leaves them empty, and the attempt goes on.
+             5. The clients are read, and the session binds to a GUIClient: the one whose station
+             name is guiClient, else the only GUIClient; with none, and with several of which
+             none is named, it stays unbound.
+             6. The slices and the DAX channels are read. The shack's slices from before the
+             attempt that the radio still has, known by their letters, are the shack's again;
+             one it does not have is lost from outside (CL-008-04).
+             7. Slices are opened, one at a time, for the GUIClient bound or unbound, until the
+             shack's slices and its lost slices whose question waits are as many as the slice
+             count, at most slicesOffered (CL-008-04). The radio gives each its letter, and it is
+             attached to the station of that letter. A slice the radio does not open ends no
+             attempt: the session goes on with the slices it has.
+             8. Each slice of the shack without a DAX channel gets the lowest DAX channel no
+             slice uses; while none is free it gets none, and no audio comes from it.
+             9. The stream's UDP port is given, without an address; with a saved address a
+             registration goes from that port at once and every keepAliveSeconds while ready,
+             to flexRegisterPort or to the radio's two registration ports.
+             10. A DAX receive stream is made for the DAX channel of each slice of the shack; it
+             is the session's when the radio shows it under its handle.
+             11. Each slice of the shack is brought to the dial frequency and the RadioMode its
+             slice twin keeps (CL-013-07).
+             12. The session is ready; each slice of the shack is live (sliceLive). */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-023-003'> 'A session set up on a shared radio' {
+        subject link : WstxRadioController::CatLink;
+        in ref radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 3; }
+        enum def RadioPath {
+            enum discovered; enum discoveredAt; enum saved; enum savedWithPort; enum severalHeard;
+        }
+        enum def OtherClients { enum noOther; enum otherClient; enum earlierSession; }
+        enum def GUIClientThere {
+            enum namedThere; enum onlyOne; enum noneThere; enum severalUnnamed;
+        }
+        enum def SlicesBefore { enum noneBefore; enum stillThere; enum goneAtRadio; }
+        in path : RadioPath default RadioPath::discovered {
+            ref :> radioController.settingsPort.flexRadioAddress;
+            ref :> radioController.settingsPort.flexDiscoveryAddress;
+            ref :> radioController.settingsPort.flexRegisterPort; }
+        in others : OtherClients default OtherClients::noOther {
+            ref :> link.radio.slices; ref :> radioController.sliceTwins.attached; }
+        in guiClientThere : GUIClientThere default GUIClientThere::onlyOne {
+            ref :> radioController.settingsPort.guiClient; }
+        in slicesBefore : SlicesBefore default SlicesBefore::noneBefore {
+            ref :> radioController.sliceTwins.attached;
+            ref :> radioController.radioControllerPort.sliceLostQuestion; }
+        in sliceRefused : Boolean default false {
+            ref :> radioController.settingsPort.sliceCount; ref :> link.radio.slices; }
+        in daxChannelFree : Boolean default true {
+            ref :> radioController.sliceTwins.audioCondition; }
+        objective { verify 'CL-013-02'; verify 'CL-013-04'; }
+    }
+
+    requirement <'CL-013-04'> 'Only the shack\'s slices and streams on a shared radio' {
+        subject link : WstxRadioController::CatLink;
+        doc /* In each session the cat connection MUST open, change and close only the slices of
+             the shack on a FlexRadio, the slices attached to its stations, and take samples only
+             from the streams the session made, each as long as the radio reports it so under the
+             handles of that session.
+             A handle and a stream identity of an earlier session count for nothing; a slice of
+             the shack is known again by its letter alone (CL-013-02). A stream packet is taken
+             when it comes from the session's radio and carries the identity of one of its
+             streams; every other datagram at the stream's port is dropped. What another client
+             has stays as it is. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    requirement <'CL-013-07'> 'Tuning a slice of the shack' {
+        subject link : WstxRadioController::CatLink;
+        doc /* On each dial frequency or RadioMode a slice twin sets on a FlexRadio (CL-044-10),
+             and at each setup (CL-013-02 step 11), the cat connection MUST bring the slice to it
+             and confirm it only when the radio's own status of that slice shows it.
+             While the session is ready the mode and the frequency as the radio last reported
+             them are compared with SliceMode::sliceMode and the frequency asked; only what
+             differs is written, and the slices' status is asked again after a write. The setting
+             is confirmed when a status of the slice shows the frequency with sliceMode within
+             stepSeconds; with nothing to write at once. A slice changed by another client is
+             set back so.
+             The answer is the first that applies, and the order counts: refused while the
+             session is not ready or another tuning of that slice is open; then rejected when the
+             radio refuses a command, timeout when no such status comes in time, or lost when
+             the session ends. After rejected and timeout the session stays ready. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-023-008'> 'Tuning a slice' {
+        subject link : WstxRadioController::CatLink;
+        @CaseLevel { level = 3; }
+        enum def SliceBefore {
+            enum otherFrequency; enum sameFrequency; enum otherSliceMode;
+            enum otherSliceModeSameFrequency; enum changedByOtherClient;
+        }
+        in slice : SliceBefore default SliceBefore::otherFrequency {
+            ref :> link.radio.slices.dialFrequencyReported;
+            ref :> link.radio.slices.radioModeReported; }
+        objective { verify 'CL-013-07'; }
+    }
+
+    requirement <'CL-013-09'> 'Transmitting through a FlexRadio' {
+        subject link : WstxRadioController::CatLink;
+        doc /* The cat connection MUST carry the key, the release and the check of a FlexRadio's
+             transmitter for the transmitter twin, and the transmitAudio connection its audio, so
+             that the shack can transmit and make the Tune check on a FlexRadio (CL-009-12). */
+        @NotStated {
+            what = "how the FlexRadioAPI keys, releases and checks the radio, how the audio of "
+                + "the transmitter reaches it, and how the radio is released at every end of a "
+                + "session and of the shack; meanwhile the cat connection keys nothing "
+                + "(CL-013-05), and on a FlexRadio the transmitter twin refuses every request";
+        }
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-013-001'> 'The transmitter of a FlexRadio keyed, released, checked and fed' {
+        subject link : WstxRadioController::CatLink;
+        in ref radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 3; }
+        enum def FlexCarried { enum key; enum release; enum check; enum audio; }
+        in carried : FlexCarried default FlexCarried::key {
+            ref :> link.radio.key;
+            ref :> link.radio.release;
+            ref :> radioController.transmitterTwin.transmissionAudioPort; }
+        objective { verify 'CL-013-09'; }
+    }
+
+    requirement <'CL-008-06'> 'One CAT exchange at a time' {
+        subject link : WstxRadioController::CatLink;
+        doc /* While it is carried by CAT, the cat connection MUST carry one CAT exchange at a
+             time, each one command of the radio controller to the radio through Hamlib and the
+             radio's answer to it, and send the radio nothing but the exchanges of the radio
+             controller's twins and of its search (CL-044-15).
+             A command that comes while an exchange is in work waits for its end and is not
+             refused for it. The cat connection repeats no exchange by itself.
+             An exchange ends at the first of: the radio's answer; the radio's refusal
+             (rejected); an answer the cat connection cannot follow (protocol); no answer within
+             the time Hamlib gives the radio's model (timeout), which nothing that arrives
+             meanwhile extends; the link asked to close (cancelled), but for a key, a release and
+             a meter read, which run to their end (CL-008-09, CL-008-17). No two of them end one
+             exchange.
+             Whether an exchange that fails ends the link is one rule for every exchange, by what
+             it belongs to and how it ended; a link so ended is a radio link that goes missing
+             (CL-008-04):
+             - a change (CL-044-09: a setting back, a new desired value, the shift before a key of
+             CL-008-13), a key and a release (CL-008-09): rejected and readbackMismatch leave the
+             link as it is; every other end ends it, also a refused reading that CL-044-09 or
+             CL-008-09 makes indeterminate;
+             - a reading of a poll (CL-008-04) that fails ends it, whatever its end, a refusal
+             too;
+             - a meter read that fails leaves it as it is (CL-008-17);
+             - an exchange on a serial port the search opens only to ask for the radio
+             (CL-044-15) has no link to end: a refusal, no answer and protocol leave the radio not
+             found on that port, and the search goes on; the port is closed when its asking ends.
+             A serial port that fails ends the link whatever exchange is in work, and is closed.
+             cancelled comes only in closing (CL-008-04) and ends nothing more. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-009-001'> 'The CAT exchanges with the radio' {
+        subject link : WstxRadioController::CatLink;
+        in ref radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 1; }
+        enum def ExchangeOwner {
+            enum poll; enum change; enum keyOrRelease; enum meterRead; enum search;
+        }
+        enum def ExchangeEnd {
+            enum answered; enum rejected; enum protocol; enum timeout; enum cancelled;
+            enum portFailed;
+        }
+        in waits : Boolean default false { ref :> link.radio.slices.dialFrequencySet; }
+        in owner : ExchangeOwner default ExchangeOwner::poll {
+            ref :> link.radio.slices.dialFrequencySet;
+            ref :> link.radio.key; ref :> link.radio.release;
+            ref :> link.radio.meters;
+            ref :> link.radio.model; }
+        in ending : ExchangeEnd default ExchangeEnd::answered {
+            ref :> radioController.life; ref :> radioController.retryAfterMs; }
+        objective { verify 'CL-008-06'; }
+    }
+
+    requirement <'CL-044-22'> 'The serial ports of the PC' {
+        subject link : WstxRadioController::CatLink;
+        doc /* For each search for a radio through CAT (CL-044-15), the cat connection MUST read
+             the serial ports of the shack's PC, each with its name and number, its device
+             instance id, its friendly name, its USB vendor and product, its container and its
+             USB parent, and open none for the reading; the search asks for the radio on these
+             ports in their order (serialPorts).
+             The container and the USB parent are read from the port's device node; a value that
+             cannot be read is absent. A port whose name the PC gives in two ways that differ,
+             whose name is not COMn with n from 1 to 256, or whose instance id is empty, is left
+             out. The ports stand in the order of their numbers; two ports with the same number
+             both stand. Ports that cannot be read give none, and portsUnreadable is true. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-044-025'> 'The serial ports read, none opened' {
+        subject link : WstxRadioController::CatLink;
+        @CaseLevel { level = 3; }
+        enum def PortLeftOut {
+            enum noneLeftOut; enum namesDiffer; enum notCOMn; enum noInstanceId;
+        }
+        in leftOut : PortLeftOut default PortLeftOut::noneLeftOut { ref :> link.serialPorts; }
+        in sameNumber : Boolean default false { ref :> link.serialPorts; }
+        in unreadable : Boolean default false { ref :> link.portsUnreadable; }
+        objective { verify 'CL-044-22'; }
+    }
+
+    requirement <'CL-044-24'> 'Where the radio is attached' {
+        subject link : WstxRadioController::CatLink;
+        doc /* When a search finds the radio through CAT on a serial port (CL-044-15), the cat
+             connection MUST give the radio controller where the radio is attached to the PC
+             (radioPlace), from the serial ports it read for that search (CL-044-22), without
+             opening a port for it; by it the settings mark the radio's AudioEndpoints
+             (CL-044-07).
+             radioPlace is the RadioPlace of that port: its container and its USB parent, with
+             the model found (radioFound). It is absent while the last search found no radio
+             through CAT on a serial port, also for a FlexRadio, and while the serial ports
+             cannot be read. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-044-027'> 'The place of the radio read' {
+        subject link : WstxRadioController::CatLink;
+        in ref radioController : WstxRadioController::RadioController;
+        @CaseLevel { level = 1; }
+        enum def RadioOnPort {
+            enum foundOnPort; enum notFound; enum flexRadio; enum portsUnreadable;
+        }
+        in radioOnPort : RadioOnPort default RadioOnPort::foundOnPort {
+            ref :> radioController.radioPlace; ref :> link.serialPorts;
+            ref :> link.portsUnreadable; }
+        objective { verify 'CL-044-24'; }
+    }
+
+    requirement <'CL-008-02'> 'The slice audio' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        doc /* While the slice audio comes (audioRunning), the slice twin MUST give its station's
+             receive the slice audio as AudioBlocks (SliceAudioPort::audioBlock): one mono stream
+             at CaptureStream::rateHz, channel 0 of the AudioPackets, in which every loss is
+             marked and no sample is made up but the zeros of frames given as silent.
+             The AudioPackets are those of the receiveAudio connection, from the input
+             AudioEndpoint (CL-008-14) or from the slice's DAX receive stream (CL-013-06). The
+             slice audio does not depend on how the packets cut the frames.
+             The first block after the audio starts to come, and the first after a loss of
+             unknown length, is a new start (AudioBlock::newStart); the samples of the old start
+             that receive has not taken are dropped. A block has at most blockSamplesMax
+             samples; none is given while the audio does not come.
+             A gap of known length (a first frame beyond the one expected) leaves the frames of
+             the gap out; the next block gives their number (AudioBlock::gapSamples).
+             The frames of a packet marked silent stand as zeros in their place.
+             A loss of unknown length is, in this order, and the first that applies names it: a
+             loss met before the packet (a packet the slice twin could not take within queueMs, a
+             buffer dropped (CL-008-14), a step of the PC clock against the monotonic time of
+             more than CaptureClock::clockJumpMs), a packet without an arrival time, a packet
+             whose first frame lies before the one expected, a packet marked as a discontinuity
+             whose arrival time is more than glitchToleranceMs from the time expected. The last
+             two cannot both apply: the mark counts only at the place expected. Every other two
+             neighbouring checks can both apply, and the first decides.
+             A packet marked as a discontinuity that goes on from the one before in place and
+             within glitchToleranceMs in time stays in the stream without a mark. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-002-001'> 'The slice audio from packets' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        @CaseLevel { level = 1; }
+        enum def StreamDisturbance {
+            enum noDisturbance; enum knownGap; enum silentPacket; enum flaggedContinuing;
+            enum unknownLoss;
+        }
+        in disturbance : StreamDisturbance default StreamDisturbance::noDisturbance {
+            ref :> sliceTwin.sliceAudioPort.audioBlock; }
+        objective { verify 'CL-008-02'; }
+    }
+
+    requirement <'CL-008-19'> 'The slice audio true to the packets' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        doc /* The slice twin's conversion SHOULD change the level of the slice audio by at most
+             passbandRippleDb up to passbandHighHz, lower it by at least stopbandDb from
+             stopbandLowHz upward, and put each sample at its place in the packets to within one
+             sample of the slice audio (CaptureStream). */
+        @DesignGoal;
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-002-004'> 'The conversion of the slice audio' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        @CaseLevel { level = 1; }
+        enum def PacketRate { enum hz44100; enum hz48000; }
+        in rate : PacketRate default PacketRate::hz48000 { ref :> sliceTwin.captureStream; }
+        objective { verify 'CL-008-19'; }
+    }
+
+    requirement <'CL-007-11'> 'The slice audio tied to the PC clock' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        doc /* For each new start of the slice audio (CL-008-02) the slice twin MUST tie its
+             samples to the PC clock's time of day and the PC's monotonic time the shack time
+             gives it (sliceTwinTimePort), follow the drift of the audio's clock against them, and
+             warn while that drift is high (captureClock, audioWarning).
+             The first sample of a new start stands at the arrival time of its first packet on
+             the time of day the shack time gives; without an arrival time, at the time of day
+             when the slice twin takes the packet.
+             Each block gives the time of day of its first sample (AudioBlock::firstSampleTimeMs).
+             Every packet with an arrival time gives the distance of the audio's clock from the
+             tie; when that distance has moved by more than reanchorMs since the tie was last
+             set, the tie moves by it.
+             The rate of the drift is known after rateKnownSeconds of a start and is measured
+             anew at each start. The warning driftHigh applies while the known rate is beyond
+             driftWarnPpm, faster or slower; without a start, and while the audio does not come,
+             none applies. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-007-011'> 'The tie of the slice audio to the PC clock' {
+        subject sliceTwin : WstxRadioController::SliceTwin;
+        @CaseLevel { level = 1; }
+        enum def AudioDrift { enum steady; enum moving; enum high; }
+        in firstArrival : Boolean default true { ref :> sliceTwin.sliceTwinTimePort.monotonicMs; }
+        in drift : AudioDrift default AudioDrift::steady { ref :> sliceTwin.audioWarning; }
+        objective { verify 'CL-007-11'; }
+    }
+
+    requirement <'CL-009-15'> 'The frames of a transmission\'s audio played' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        doc /* The transmitter twin MUST play the frames of each waveform and tone on the open
+             output AudioEndpoint (CL-009-08) from its first frames until the AudioEndpoint has
+             played every frame written to it and the last of them end a waveform, or until a
+             HaltAudio, a loss or a close of the AudioEndpoint ends it.
+             It gives the station AudioEnded when the AudioEndpoint has played the last frame of
+             a waveform. After a loss or a close nothing of it plays and no end is given. At a
+             HaltAudio the frames written and not played are dropped, and no end is given for
+             them. */
+        @BuildStatus { build = BuildState::planned; }
+    }
+
+    verification <'TC-008-008'> 'The frames of a transmission\'s audio played to their end' {
+        subject transmitterTwin : WstxRadioController::TransmitterTwin;
+        @CaseLevel { level = 3; }
+        enum def FramesEnd { enum waveformEnd; enum halted; enum closed; }
+        in ending : FramesEnd default FramesEnd::waveformEnd {
+            ref :> transmitterTwin.transmissionAudioPort.haltAudio;
+            ref :> transmitterTwin.outputAudioEndpoint; }
+        objective { verify 'CL-009-15'; }
+    }
+}
