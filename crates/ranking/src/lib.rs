@@ -8,9 +8,15 @@ pub mod receive;
 pub mod settings;
 pub mod shack_log;
 
+mod callsign;
+mod contest;
+mod country;
+mod evaluate;
+mod geo;
 mod part;
 mod seams;
 mod types;
+mod worked;
 
 pub use part::{Ranking, RankingSeams};
 pub use seams::{
