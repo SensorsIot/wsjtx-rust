@@ -387,7 +387,7 @@ impl<'a> Evaluation<'a> {
                 Some(_) => {}
             }
         }
-        if let Some(why) = self.wanted_why(view, call, keys) {
+        if let Some(why) = self.wanted_why(view, call) {
             return Outcome::ranked(Group::Wanted, why);
         }
         let calls = view.calls(my_call);
@@ -493,11 +493,16 @@ impl<'a> Evaluation<'a> {
         if !has_band(&contest.bands, band) {
             return Outcome::unranked(WhyText::BAND_NOT_IN_CONTEST);
         }
-        if let Some(why) = self.wanted_why(view, call, keys) {
+        if let Some(why) = self.wanted_why(view, call) {
             let result = self
                 .count
                 .as_ref()
                 .map(|c| self.contest_result(c, view, call));
+            // Of the contest's rankingKeys only their bands take a wanted rank.
+            if self.off_bands(keys) {
+                return Outcome::unranked(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
+                    .with_contest(result);
+            }
             return Outcome::ranked(Group::Wanted, why).with_contest(result);
         }
         let Some(count) = &self.count else {
@@ -630,11 +635,11 @@ impl<'a> Evaluation<'a> {
     }
 
     /// The why of a wanted station whose decoded message can be called ('CL-124-02').
-    fn wanted_why(&self, view: &View, call: &str, keys: &RankingKeys) -> Option<String> {
+    /// The tests before the wanted line, the bands among them, are the caller's.
+    fn wanted_why(&self, view: &View, call: &str) -> Option<String> {
         let my_call = self.inputs.my_call.as_str();
         let callable = passes_guard(call)
-            && (view.cq || view.signoff_to_other(my_call, true) || view.to(my_call))
-            && !self.off_bands(keys);
+            && (view.cq || view.signoff_to_other(my_call, true) || view.to(my_call));
         if !callable {
             return None;
         }
