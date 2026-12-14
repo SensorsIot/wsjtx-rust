@@ -19,7 +19,8 @@ package WstxRankingRequirements {
              decoded message and two for a DXpedition message, given as one RankedList for the
              period.
              Every decoded message has a RankedMessage, whatever its family; one that names an
-             other station is ranked, one that names none has no rank. The other station of a
+             other station is ranked, one that names none has no rank and a why that names that
+             its message names no other station, in the coder's words. The other station of a
              decoded message is the station that transmits it, named by a field of its fields
              (PayloadFields): of StandardFields, RTTYRoundupFields, FieldDayFields and EuVHFFields
              fromCallsign; of NonstandardFields fullCallsign with cq, else hashedCallsign with
@@ -57,6 +58,11 @@ package WstxRankingRequirements {
              station's band and OperatingMode, the settings' lists, the worked sets of CL-010-13
              and the count of CL-063-09, who hears the station (bandPicturePort.heardBy), and as its
              moment the start of the period (periodStartMs). */
+        @LeftOpen {
+            what = "the words of the why of a RankedMessage whose decoded message names no other "
+                + "station: it names that and only that; the coder's words are recorded as a "
+                + "CoderChoice in the candidate that builds them";
+        }
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-097-03' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
@@ -166,16 +172,24 @@ package WstxRankingRequirements {
              included list is not empty, for every decoded message but a CQ whose CQ directive is
              included: cqDirective.
              A station that calls the station and passes has a rank while
-             RankingKeys::callingStationsFirst is on, and none while it is off, why
-             callsOwnCallsign, joiner and notAnswered. The CQ directive list and notAnswered
-             cannot both apply, since the list is not asked of a station that calls the station
-             and notAnswered is only for one that does. Nor can logUnreadable and worked,
-             since without a worked set no callsign is worked. Every other two neighbouring tests
+             RankingKeys::callingStationsFirst is on, with a why that names that it calls the
+             shack's callsign, and none while it is off, why callsOwnCallsign, joiner and
+             notAnswered. The CQ directive list and notAnswered cannot both apply, since the list
+             is not asked of a station that calls the station and notAnswered is only for one that
+             does. Nor can logUnreadable and worked, since without a worked set no callsign is
+             worked. Every other two neighbouring tests
              can both apply, and the first decides.
              A candidate's why names each WorkedBeforeThing for which not WorkedBefore is true in
              the workedBeforeScope by the workedBeforeBasis, and with the scope thisBand the
              station's band, with bandOperatingMode that band and the OperatingMode; with an empty
-             workedBeforeThing it names none. */
+             workedBeforeThing it names none. The words of a candidate's why and of the why of a
+             ranked station that calls the station, and how a why joins its names, are the
+             coder's. */
+        @LeftOpen {
+            what = "the words of a candidate's why and of a ranked caller's why, and how a why "
+                + "joins its names: it names what this rule states and only that; the coder's "
+                + "words are recorded as a CoderChoice in the candidate that builds them";
+        }
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
@@ -201,6 +215,8 @@ package WstxRankingRequirements {
         in signoffAsCQ : SignoffAsCQ default SignoffAsCQ::asCQ {
             ref :> ranking.settingsPort.operatingStrategies; }
         in per : WorkedBeforeScope default WorkedBeforeScope::thisBand {
+            ref :> ranking.settingsPort.operatingStrategies; }
+        in workedBeforeThingEmpty : Boolean default false {
             ref :> ranking.settingsPort.operatingStrategies; }
         in regionKind : RegionKind default RegionKind::'all' {
             ref :> ranking.settingsPort.operatingStrategies;
