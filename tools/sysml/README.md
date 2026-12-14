@@ -658,3 +658,6 @@ run them are those of `harness/project/suites/`.
 | TV-292 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv292_one_root_that_is_not_the_oracles | in the marks form, one root part definition that is not the oracle's root is refused with both names, not as a count. |
 | TV-293 | TR-10, TR-20 | `test_catalog.py` StatedTests.test_tv293_binding_below_each_source_root | a code link to a file below each source root, `crates/` included, is read; one to a file outside them is refused. |
 | TV-294 | TR-14 | `test_tags.py` TagTests.test_tv294_tags_below_crates | below `crates/` a tag of the form gives the tests of its cases, a tag outside the form is refused with its line, and so is one naming an undeclared case. |
+| TV-295 | TR-23 | `test_code_proof.py` InventoryTests.test_tv295_rust_lines_below_crates | a test attribute in a crate's source and in its `tests/` folder gives its line. |
+| TV-296 | TR-27 | `test_model_names.py` ModelNameTests.test_tv296_names_below_crates | a model name a file below `crates/` reads resolves, and a missing one is refused with its file and line. |
+| TV-297 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_tv297_citations_below_crates | below `crates/` a Rust format prefix joined to a literal in a crate's `tests/` folder and in a *_tests.rs module, and a comment, each cite the moved element. |

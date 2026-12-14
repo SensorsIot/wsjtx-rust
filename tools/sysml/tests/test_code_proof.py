@@ -204,6 +204,12 @@ class InventoryTests(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(self.inventory(self.repository.commit({**base, key: text})), RUST_LINES)
 
+    def test_tv295_rust_lines_below_crates(self):
+        """TV-295 (TR-23): a test attribute in a crate's source and in its `tests/` folder gives its
+        line."""
+        files = {"crates/clock/src/lib.rs": RUST, "crates/clock/tests/offset.rs": "#[test]\nfn offset_kept() {}\n"}
+        self.assertEqual(self.inventory(self.repository.commit(files)), sorted(RUST_LINES + ["rust offset_kept"]))
+
     def test_tv178_node_lines(self):
         """TV-178 (TR-23): each call form gives its title, a template as written; a two-line template
         is written with `\\n`; comments, strings, regular expressions, `describe`, a file not named

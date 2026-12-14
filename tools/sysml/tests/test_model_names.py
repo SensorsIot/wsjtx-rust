@@ -62,10 +62,10 @@ RESOLVE = "model name the readers cannot resolve: "
 
 
 class ModelNameTests(unittest.TestCase):
-    def run_rule(self, model: str = MODEL, **changes) -> tuple[list[str], list[str]]:
+    def run_rule(self, model: str = MODEL, files: dict = FILES, **changes) -> tuple[list[str], list[str]]:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for key, text in {"docs/sysml/Demo.sysml": model, **FILES}.items():
+            for key, text in {"docs/sysml/Demo.sysml": model, **files}.items():
                 (root / key).parent.mkdir(parents=True, exist_ok=True)
                 for old, new in changes.get(key, ()):
                     self.assertIn(old, text)
@@ -110,6 +110,15 @@ class ModelNameTests(unittest.TestCase):
         self.assertEqual(self.run_rule(doubled)[0], [f"{RESOLVE}{twice}: server/src/caller.rs:2",
                                                      f"{RESOLVE}{twice}: {rust}:8", f"{RESOLVE}{twice}: {rust}:13",
                                                      f"{RESOLVE}{twice}: {script}:5"])
+
+    def test_tv296_names_below_crates(self):
+        """TV-296 (TR-27): a model name a file below `crates/` reads resolves, and a missing one is
+        refused with its file and line."""
+        crate = "crates/demo/tests/demo.rs"
+        files = {crate if key == "server/src/demo_tests.rs" else key: text for key, text in FILES.items()}
+        self.assertEqual(self.run_rule(files=files), ([], []))
+        self.assertEqual(self.run_rule(files=files, **{crate: [('"WstxDemo::Outcome"', '"WstxGone::Outcome"')]}),
+                         ([f"{RESOLVE}WstxGone::Outcome (no model file has the package WstxGone): {crate}:12"], []))
 
     def test_a_name_built_at_run_time_is_a_note(self):
         """TV-268 (TR-27): a helper passed a variable, a placeholder inside a name and a helper

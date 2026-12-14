@@ -199,6 +199,7 @@ class CommentRuleTest(unittest.TestCase):
             "crates/n3/tests/n3.rs": ('const A: &str = "see #~12";\n', [1]),
             "crates/n3/src/n3/tests.rs": ('const A: &str = "see #~12";\n', [1]),
             "crates/n3/src/n3_tests.rs": ('const A: &str = "see #~12";\n', [1]),
+            "crates/n3/src/n3_test.rs": ('const A: &str = "see #~12";\n', [1]),
             "tools/n3.py": ('A = "see #~12"\n', [1]),
             "fixtures/n3.py": ('A = "see #~12"\n', [1]),
             "tools/n3.ps1": ("$a = 'see #~12'\n$b = @\"\nsee #~12\n\"@\n", [1, 3]),
