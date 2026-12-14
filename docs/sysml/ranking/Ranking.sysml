@@ -15,7 +15,16 @@ package WstxRanking {
     private import WstxQSO::QSO::Activity;
 
     part def Ranking {
-        @ImplementedIn { module = "crates/ranking/src/lib.rs"; }
+        @ImplementedIn {
+            module = "crates/ranking/src/lib.rs; crates/ranking/src/band_picture.rs; "
+                + "crates/ranking/src/callsign.rs; crates/ranking/src/contest.rs; "
+                + "crates/ranking/src/country.rs; crates/ranking/src/evaluate.rs; "
+                + "crates/ranking/src/geo.rs; crates/ranking/src/part.rs; "
+                + "crates/ranking/src/qso.rs; crates/ranking/src/receive.rs; "
+                + "crates/ranking/src/seams.rs; crates/ranking/src/settings.rs; "
+                + "crates/ranking/src/shack_log.rs; crates/ranking/src/types.rs; "
+                + "crates/ranking/src/worked.rs";
+        }
         port settingsPort : ~SettingsPort;
         port bandPicturePort : ~BandPicturePort;
         port workedBeforePort : ~WorkedBeforePort;
