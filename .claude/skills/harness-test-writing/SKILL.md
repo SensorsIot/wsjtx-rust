@@ -18,8 +18,8 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=65e902ff5823d875f071a1b9e4aedbdfc2940ae6876fb8ee647cbf5d1ed38bec -->
-<!-- source harness/project/docs/Skills.md#test-writing sha256=9b289a707bc9204c95f7ed1326e1003ad0ff439c38a80bc6b170b2adb201c9b5 -->
+<!-- canonical-source-sha256=74f3840430be489aba1ec487715b3920dcae2592821ac3e2c7a09181afa965e7 -->
+<!-- source harness/project/docs/Skills.md#test-writing sha256=b7fbcb757993a7c4783d0de76630773faeb20818dc7b57e6939071a7f4cda0ad -->
 
 ## This project
 
@@ -27,9 +27,12 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A TestSuite with a test that reads a value of the SysmlModel names that file of the SysmlModel
   in `paths` and `select`, a TimingTest also in `timing_inputs`.
 - No test uses a secret.
+- The old software is no source for the TestWriter: neither `D:/Github/wsjtx-rust-old`, nor the
+  tag `old-software`, nor its folders `server/` and `client/` in the history of git. The hook
+  refuses the plain forms only; the history of the new code stays open to read.
 - A test of a VerificationCase carries `Proves: <TC>-P`, `-E` or `-N` in a comment on a real
   test that exercises the promise, naming VerificationCases only; a DetailTest carries none.
 - A test uses the code's constant of a value of the SysmlModel and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=ce863b3113ad2ec08e5d7ff60335844c7cad814b764e668b2004b67ed8142b57 -->
+<!-- harness-forwarder-v1 sha256=aaa080cadcbbc0d337f96daa1c140d352008f7768d9ffbcb7f441cae92edee86 -->
