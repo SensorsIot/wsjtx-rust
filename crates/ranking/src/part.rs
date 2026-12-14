@@ -43,6 +43,8 @@ pub struct RankingSeams {
 struct Kept {
     message: DecodedMessage,
     alert: Option<OperatorAlertEntry>,
+    /// The drops before the message was kept.
+    drops: u64,
 }
 
 /// What a worked set depends on of the selection: its window, its contest and the moment
@@ -64,8 +66,13 @@ pub struct Ranking {
     last_alert_id: u64,
     /// Of each callsign and station band, the latest period start of an OperatorAlert.
     alerted: HashMap<(String, Option<String>), i64>,
-    latest_period: Option<PeriodDecoded>,
+    /// The latest PeriodDecoded, with the drops before it was given.
+    latest_period: Option<(PeriodDecoded, u64)>,
     kept: Vec<Kept>,
+    /// The drops so far: each NewSource and each receiveReady going false. Receive numbers
+    /// each source from 0, so a kept message counts for the latest PeriodDecoded only when
+    /// no drop lies between them ('CL-039-02').
+    drops: u64,
     sets_basis: SetsBasis,
 }
 
@@ -82,6 +89,7 @@ impl Ranking {
             alerted: HashMap::new(),
             latest_period: None,
             kept: Vec::new(),
+            drops: 0,
             sets_basis: SetsBasis {
                 window: None,
                 contest: None,
@@ -112,13 +120,14 @@ impl Ranking {
             self.kept.push(Kept {
                 message: decoded_message,
                 alert,
+                drops: self.drops,
             });
         }
     }
 
     /// Ranking::bandPicturePort.periodDecoded.
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
-        self.latest_period = Some(period_decoded);
+        self.latest_period = Some((period_decoded, self.drops));
         self.give_ranked_list();
         self.kept
             .retain(|k| k.message.message_number >= period_decoded.first_number);
@@ -126,15 +135,22 @@ impl Ranking {
 
     /// Ranking::bandPicturePort.newSource.
     pub fn new_source(&mut self, _new_source: NewSource) {
-        self.kept.clear();
+        self.drop_kept();
     }
 
     /// A change of an attribute of Ranking::bandPicturePort.
     pub fn band_picture_changed(&mut self, changed: BandPictureAttribute) {
         if changed == BandPictureAttribute::ReceiveReady && !self.seams.band_picture.receive_ready()
         {
-            self.kept.clear();
+            self.drop_kept();
         }
+    }
+
+    /// The kept messages dropped: none kept before or after counts for the latest
+    /// PeriodDecoded ('CL-039-02').
+    fn drop_kept(&mut self) {
+        self.kept.clear();
+        self.drops += 1;
     }
 
     /// A change of an attribute of Ranking::settingsPort.
@@ -364,19 +380,18 @@ impl Ranking {
         }
     }
 
-    /// The kept decoded messages of the latest PeriodDecoded's span.
+    /// The kept decoded messages of the latest PeriodDecoded's span, of its source and
+    /// receive readiness.
     fn span(&self) -> impl Iterator<Item = &Kept> {
         let period = self.latest_period;
-        self.kept.iter().filter(move |k| {
-            period.is_some_and(|p| {
-                (p.first_number..p.next_number).contains(&k.message.message_number)
-            })
-        })
+        self.kept
+            .iter()
+            .filter(move |k| in_span(period, k.drops, k.message.message_number))
     }
 
     /// The RankedList of the latest PeriodDecoded, on rankedListPort and rankingPort.
     fn give_ranked_list(&mut self) {
-        let Some(period) = self.latest_period else {
+        let Some((period, _)) = self.latest_period else {
             return;
         };
         let messages: Vec<DecodedMessage> = self.span().map(|k| k.message.clone()).collect();
@@ -570,3 +585,14 @@ impl Ranking {
         }
     }
 }
+
+/// Whether a kept message, kept after `drops` drops and numbered `number`, is of the span of
+/// the latest PeriodDecoded: of the same source and receive readiness, and numbered inside it.
+fn in_span(latest_period: Option<(PeriodDecoded, u64)>, drops: u64, number: u32) -> bool {
+    latest_period.is_some_and(|(p, period_drops)| {
+        period_drops == drops && (p.first_number..p.next_number).contains(&number)
+    })
+}
+
+#[cfg(test)]
+mod tests;
