@@ -308,8 +308,8 @@ package WstxSettingsRequirements {
              change taken counts for every station of the shack at once, and no part keeps a
              copy (revision).
              revision counts the changes taken: 0 while the settings were never kept, one higher
-             with each change, a view change and the part's own requests below excepted, kept
-             with them.
+             with each change, kept with them; a view change and a station's update of its
+             StationRecord leave it as it is (below).
              The connection a request comes over decides who sends it. A part's own request is one
              that comes over a part's own connection, and only these, each naming only these
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
