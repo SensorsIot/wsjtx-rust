@@ -89,14 +89,17 @@ roles:
     - 'python (\S*/worktrees/issue-[0-9]+/)?tools/sysml\.py( .*)?'
   coder: &builds
     commands:
+    - '(CARGO_BUILD_JOBS=\d+ )?cargo (build|test|clippy|fmt|check)( .*)?'
     - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
-    reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"]
+    # The rebuild builds from the SysmlModel alone: the old software is no source of the coder's.
+    reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**"]
   reviewer: *builds
   test-writer: &outside_thing
     commands:
+    - '(CARGO_BUILD_JOBS=\d+ )?cargo (build|test|clippy|fmt|check)( .*)?'
     - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     writes: ["D:/wstx-tmp/live/{issue}/**"]
-    reads: ["D:/wstx-tmp/live/{issue}/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"]
+    reads: ["D:/wstx-tmp/live/{issue}/**", "D:/Github/wsjtx/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"]
     tools: ["mcp__ft8-band-simulator__*"]
   tester: *outside_thing
 meter:
