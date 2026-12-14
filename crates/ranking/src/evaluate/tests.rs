@@ -106,6 +106,19 @@ fn a_candidates_why_names_its_things_and_the_scope() {
 }
 
 #[test]
+fn a_candidates_why_names_its_things_in_the_order_of_the_names() {
+    let things = [
+        WorkedBeforeThing::Prefix,
+        WorkedBeforeThing::CqZone,
+        WorkedBeforeThing::CallsignKey,
+    ];
+    assert_eq!(
+        candidate_why(&things, WorkedBeforeScope::Ever, None, OperatingMode::Ft8),
+        "new call, CQ zone, prefix"
+    );
+}
+
+#[test]
 fn the_first_of_two_goes_to_the_shack() {
     let mut first = view(false, None);
     first.addressee = Some(DXpeditionAddressee::FirstCallsign);
