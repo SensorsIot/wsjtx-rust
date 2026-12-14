@@ -13,17 +13,23 @@ package WstxSettingsRequirements {
              built-in keeps its name and is never deleted: operatingStrategies holds every
              built-in, Default first, in their order, changed or not, and after them the
              operator's own.
-             A changed built-in is saved as the operator saves a strategy of his own (CreateEntry or
-             UpdateEntry, 'CL-039-01'): a saved strategy with exactly a built-in's name is that
-             built-in's values, stands in its place, is selected by that name, and is no strategy of
-             its own. Its Factory reset takes the saved values away (DeleteEntry); the UI gives it
-             only with the operator's confirmation, and without the confirmation nothing changes. A
-             built-in without saved values has the values it ships with
-             (builtinOperatingStrategies).
-             The keys of a contest (Contest::rankingKeys, autoKeys and operatorAlertSound) are
-             changed in place and set back in the same way: the settings keep the changed keys by
-             the contest's id (SaveShack, 'CL-005-02'), and a contest without them has the keys it
-             ships with (contestTable).
+             A changed built-in is saved by an UpdateEntry with the built-in's name as its key and
+             a member of that name ('CL-039-01'): a saved strategy with exactly a built-in's name is
+             that built-in's values, stands in its place, is selected by that name, and is no
+             strategy of its own. A CreateEntry with a built-in's name, letter case aside, is
+             refused with entryExists, since every built-in is a member of operatingStrategies.
+             Its Factory reset is a DeleteEntry of the built-in: it takes the saved values away,
+             and the built-in stays in operatingStrategies, so a station's selection of it stays
+             and nothing refuses the reset for the selection; a DeleteEntry of a built-in without
+             saved values is taken and changes nothing but strategiesRevision, one higher. The UI
+             gives the Factory reset only with the operator's confirmation, and without the
+             confirmation nothing changes. A built-in without saved values has the values it
+             ships with (builtinOperatingStrategies).
+             The keys of a contest (ContestKeys) are changed in place and set back in the same way:
+             the settings keep the changed keys by the contest's id (contestKeys) from an
+             UpdateEntry of contestKeys with the contest's id as its key, and its Factory reset is
+             a DeleteEntry of contestKeys, which takes the kept keys away ('CL-039-01'); a contest
+             without kept keys has the keys it ships with (contestTable).
              A change of a built-in's values or of a contest's keys, and its Factory reset, leave
              every station's selection as it is ('CL-063-03'); ranking and Auto read the new
              values over settingsPort at once.
@@ -38,30 +44,29 @@ package WstxSettingsRequirements {
         enum def ChangedThing { enum builtinStrategy; enum contestKeys; }
         in builtinChange : BuiltinChange default BuiltinChange::valuesChanged {
             ref :> settings.settingsPort.updateEntry; ref :> settings.settingsPort.deleteEntry;
-            ref :> settings.settingsPort.saveShack; ref :> settings.operatingStrategies; }
+            ref :> settings.operatingStrategies; }
         in changedThing : ChangedThing default ChangedThing::builtinStrategy {
-            ref :> settings.operatingStrategies; ref :> settings.contests; }
-        in selectedAtAStation : Boolean default false {
-            ref :> settings.settingsPort.operatingStrategies; }
+            ref :> settings.operatingStrategies; ref :> settings.contests;
+            ref :> settings.contestKeys; }
         objective { verify 'CL-216-01'; }
     }
 
-    requirement <'CL-098-02'> 'The contests from the contest file' {
+    requirement <'CL-098-02'> 'The contests from the ContestFile' {
         subject settings : WstxSettings::ShackSettings;
-        doc /* The settings MUST hold the contests of one contest file in use, the one the
+        doc /* The settings MUST hold the contests of one ContestFile in use, the one the
              shack ships or one the operator has put in its place (contests, contestTable).
-             A contest file is a list of Contests, each with the facts of its official rules in
-             the form of Contest, in the order in which they are offered; no two have one id, nor
-             one name letter case aside (Contest::name). The one the shack ships holds the
-             contests of contestTable.
-             A contest file the operator puts in place of the one in use is taken as 'CL-005-18'
+             Each Contest of a ContestFile has the facts of its official rules in the form of
+             Contest; no two have one id, nor one name letter case aside (Contest::name). The one
+             the shack ships holds the contests of contestTable.
+             A ContestFile the operator puts in place of the one in use is taken as 'CL-005-18'
              says, unless 'CL-119-09' refuses it. A return to the shipped file, and a saved
-             contest file that cannot be used, change the file in use also while a contest is
+             ContestFile that cannot be used, change the file in use also while a contest is
              selected. While the
              operator has put no file in place of the shipped one, or the one he put cannot be
              used, the shipped file is in use.
              A change of the file in use applies at once: contests holds its contests, each with
-             the keys the settings keep for its id, else with the keys it ships with (CL-216-01).
+             the keys the settings keep for its id (contestKeys), else with the keys it ships with
+             ('CL-216-01').
              When a new file in use lacks the selected contest of a station, that station's
              selection ends with contestLeftOut ('CL-063-03').
              The keys the operator gave a contest are kept by its id while the file in use lacks
@@ -80,42 +85,54 @@ package WstxSettingsRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-098-021'> 'The contests of the contest file in use' {
+    verification <'TC-098-021'> 'The contests of the ContestFile in use' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
-        enum def FileInUse { enum shipped; enum operatorsFile; }
+        enum def FileInUse {
+            doc /* The ContestFile in use when contests is read. */
+            enum shipped; enum operatorsFile;
+        }
         enum def FileChange {
-            enum fileKept; enum changedKeepsContest; enum leavesOutSelectedContest;
-            enum leavesOutContestWithChangedKeys;
+            enum fileKept;
+            enum leavesOutContestWithChangedKeys {
+                doc /* A contest's keys changed, then a ContestFile in use without that contest,
+                       then a ContestFile in use that holds it again. */
+            }
         }
         in fileInUse : FileInUse default FileInUse::shipped {
             ref :> settings.contests; }
         in fileChange : FileChange default FileChange::fileKept {
+            ref :> settings.settingsPort.updateEntry;
             ref :> settings.settingsPort.replaceContestFile;
-            ref :> settings.settingsPort.useShippedContests; ref :> settings.contests;
-            ref :> settings.contestInForce; }
+            ref :> settings.settingsPort.useShippedContests; ref :> settings.contests; }
         objective { verify 'CL-098-02'; }
     }
 
     requirement <'CL-005-01'> 'The settings of one run of the shack' {
         subject settings : WstxSettings::ShackSettings;
         doc /* At the shack's start the settings MUST take what they kept at the end of the last
-             run (the settings, the saved operating strategies, the wanted list, the most-wanted
-             list, the contest file, the country file, each station's StationRecord and what the
-             parts asked them to keep) from the settingsDirectory, and name what they could not
-             use (unusableSaved, renamedStrategies).
+             run (the settings, the saved operating strategies, the wanted list, the
+             MostWantedList, the ContestFile, the CountryFile, each station's StationRecord and
+             what the parts asked them to keep) from the settingsDirectory, and name what they
+             could not use (unusableSaved, renamedStrategies).
              One shack runs on a PC ('CL-005-09'), so one run holds the settings at a time.
              The settingsDirectory is the directory a small file in the program's directory
              names, and the program's directory while there is no such file. Settings that the
              directory does not hold count as never kept.
              A part that was never kept is as its definition gives it: each setting with WSJT-X's
              value at its first start, shackId drawn at random, no saved operating strategy, an
-             empty wanted list, no most-wanted list, the shipped contest file and the bundled
-             country file. A kept part that cannot be used counts as never kept, and unusableSaved
-             names it, which the ShackUI shows; it is left as it is until its next change. That
-             change first keeps the part that could not be used aside under another name, never read
-             again and never deleted, then keeps the change in its place; a change whose keeping
-             aside fails fails as one that cannot be kept ('CL-005-02').
+             empty wanted list, no MostWantedList, the shipped ContestFile and the bundled
+             CountryFile. A kept part that cannot be used counts as never kept, whole, and
+             unusableSaved names it, which the ShackUI shows; it is left as it is until its next
+             change. That change first keeps the part that could not be used aside under another
+             name, never read again and never deleted, then keeps the change in its place; a change
+             whose keeping aside fails fails as one that cannot be kept ('CL-005-02').
+             The part shackSettings cannot be used when it cannot be read, is not of its form, or
+             holds a value outside the rule of its definition or of 'CL-005-02', but for the two
+             rules that hold for a change only: sliceCount at most slicesOffered and a radio of
+             radioList. The StationRecords, the kept levels and output powers and the kept contest
+             keys are values of shackSettings. A shackSettings that cannot be used gives every
+             setting of it its value at the first start, and shackId is drawn anew.
              The saved operating strategies are read so: one with exactly a built-in's name is
              that built-in changed ('CL-216-01'); one whose name is a built-in's in another
              letter case is read under that name, a blank and "copy", else "copy 2", "copy 3" and
@@ -125,7 +142,7 @@ package WstxSettingsRequirements {
              they are at most strategyLimits::operatingStrategiesMax of the operator's own, each
              within the rules of OperatingStrategy and each name once without regard to letter
              case; else none is taken, and unusableSaved names them.
-             A wanted list, a most-wanted list, a contest file or a country file not of its form
+             A wanted list, a MostWantedList, a ContestFile or a CountryFile not of its form
              counts as never kept ('CL-039-01', 'CL-039-30', 'CL-005-18', 'CL-055-03').
              qsoComment is taken only while retainQSOComment is on; else it is absent, as WSJT-X's
              Log QSO window keeps its comment only while Retain is on. */
@@ -149,7 +166,16 @@ package WstxSettingsRequirements {
             ref :> settings.operatingStrategies; ref :> settings.renamedStrategies; }
         in unusablePart : UnusablePart default UnusablePart::noPart {
             ref :> settings.unusableSaved; }
-        in changedAfter : Boolean default false { ref :> settings.settingsPort.saveShack; }
+        enum def ChangedAfter {
+            enum none;
+            enum ofUnusablePart {
+                doc /* A change after a start with a shackSettings that could not be used: the
+                       part kept aside under another name, the change kept in its place,
+                       unusableSaved as before; its run: unusablePart shackSettings. */
+            }
+        }
+        in changedAfter : ChangedAfter default ChangedAfter::none {
+            ref :> settings.settingsPort.saveShack; ref :> settings.unusableSaved; }
         in commentRetained : Boolean default false {
             ref :> settings.retainQSOComment; ref :> settings.qsoComment; }
         in directoryNamed : Boolean default false { ref :> settings.settingsDirectory; }
@@ -164,17 +190,23 @@ package WstxSettingsRequirements {
              run of the shack to the next, and answer it with the settings as they now are, or
              refuse or fail it and keep the settings as they were (SettingsTaken,
              SettingsRefused, SettingsFailed).
+             The values a SaveShack may name are those of the kinds of SettingChange.
              The first that applies refuses it, in this order, and the order counts: a change of a
              value while something that uses it runs (autoOnAtStations, qsoActiveAtStations,
              stationsRunning), as 'CL-119-09' refuses it and names what runs; invalidSettings, named
-             by its value (SettingsRefused::field): the first value outside the rule its definition
-             gives, in the order of the values of ShackSettings; revisionConflict ('CL-005-07').
+             by its value (SettingsRefused::field); revisionConflict ('CL-005-07').
              Every two neighbouring reasons can both apply, and the first decides.
+             invalidSettings is, first, a name the SaveShack may not name, with that name as the
+             field: a value of ShackSettings that no SettingChange names (shackId, webBind and
+             webOrigin among them, a derived or bound value, a collection with its own requests,
+             mostWantedAttribution) or an unknown name; then the first value outside the rule its
+             definition gives or this requirement states, of the values the change names, in the
+             order of the values of ShackSettings. A value the change does not name is not
+             checked.
              The values of the stations' whole run are radio, flexRadioAddress,
              flexDiscoveryAddress, flexRegisterPort and guiClient: while the stations run, a
              change of one of them is refused by 'CL-119-09'. A part's own request passes it
-             ('CL-005-07'). shackId is no value of a SaveShack: a change that names it is
-             invalidSettings.
+             ('CL-005-07').
              A change that none refuses and that cannot be kept fails with storageUnavailable
              and changes nothing.
              A change that is not refused is kept whole, durably and in one step, and only then
@@ -183,15 +215,17 @@ package WstxSettingsRequirements {
              one after the other. From a request until it is kept, refused or failed, saving is
              true; the shack waits for it at its end ('CL-005-09').
              A change of settingsDirectory is kept in the small file in the program's directory
-             and takes effect at the next start of the program (CL-005-01), also while the
+             and takes effect at the next start of the program ('CL-005-01'), also while the
              stations run; where the new directory holds no settings, the settings as they are
              are written there in the same step. Until the next start the settings stay where
              they are kept.
-             The rules of the values that concern the radio and the stations: sliceCount from 1
-             to the slices the radio offers as the radio controller gives it (slicesOffered,
-             'CL-044-15'); radio absent or one of the radios of the list; stationRecords and
-             stationUIPlaces each at most one for a letter, A to F; stationUIShown absent or a
-             letter, A to F.
+             The rules of the values that concern the radio and the stations: a change of
+             sliceCount names one from 1 to the slices the radio offers as the radio controller
+             gives it (slicesOffered, 'CL-044-15'); radio absent or one of the radios of radioList
+             in the operator's and an agent's SaveShack, and of RadioChoice's form only in the
+             radio controller's own SaveShack of the radio found ('CL-044-15'), so that a radio
+             found is always named; stationRecords and stationUIPlaces each at most one for a
+             letter, A to F; stationUIShown absent or a letter, A to F.
              The rules of the values the records of the shack log take: callsign empty, or 3 to
              12 characters of A to Z, 0 to 9 and "/" with at least one letter and one digit;
              gridLocator empty, or a Maidenhead locator of 4, 6 or 8 characters, two letters A
@@ -210,22 +244,9 @@ package WstxSettingsRequirements {
     verification <'TC-022-001'> 'A change of the settings' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
-        enum def ChangeValues { enum allWithin; enum oneOutside; enum severalOutside; }
-        enum def ChangedWhile { enum nothingRuns; enum aUserRuns; enum stationsRun; }
-        enum def ChangedValue { enum shackValue; enum ofStationsRun; enum directory; }
-        enum def RequestFrom { enum operatorOrAgent; enum partOwn; }
-        in changeValues : ChangeValues default ChangeValues::allWithin {
-            ref :> settings.settingsPort.saveShack; ref :> settings.slicesOffered; }
-        in keepFails : Boolean default false {
-            ref :> settings.revision; ref :> settings.saving; }
-        in changedWhile : ChangedWhile default ChangedWhile::nothingRuns {
-            ref :> settings.autoOnAtStations; ref :> settings.qsoActiveAtStations;
-            ref :> settings.stationsRunning; ref :> settings.settingsPort.settingsRefused; }
+        enum def ChangedValue { enum shackValue; enum directory; }
         in changedValue : ChangedValue default ChangedValue::shackValue {
-            ref :> settings.radio; ref :> settings.flexRadioAddress;
-            ref :> settings.settingsDirectory; ref :> settings.sliceCount; }
-        in requestFrom : RequestFrom default RequestFrom::operatorOrAgent {
-            ref :> settings.settingsPort.saveShack; }
+            ref :> settings.settingsPort.saveShack; ref :> settings.settingsDirectory; }
         in directoryHoldsSettings : Boolean default false { ref :> settings.settingsDirectory; }
         assert constraint holdsNeedsDirectory {
             not directoryHoldsSettings or changedValue == ChangedValue::directory }
@@ -247,28 +268,24 @@ package WstxSettingsRequirements {
              settings to keep, a station's update of its StationRecord, the radio the radio
              controller found while none is named and the slice count it lowers at the
              operator's no ('CL-044-15', 'CL-008-04'), ranking's WantedWorked) names only what it
-             changes, carries no revision, passes 'CL-119-09', and counts as one change, a
-             station's update of its StationRecord excepted: it counts as none, so that no change
-             the operator or an agent asks for is refused for a StationRecord updated meanwhile.
+             changes, carries no revision, passes 'CL-119-09', and counts as one change of the
+             settings, but for two: a station's update of its StationRecord counts as none, so
+             that no change the operator or an agent asks for is refused for a StationRecord
+             updated meanwhile; ranking's WantedWorked counts as one change of the wanted list.
              The members of the operator's operating strategies and of the wanted list are
              counted alike, each collection by its own revision (strategiesRevision,
-             wantedListRevision, 'CL-039-01'); the working frequencies count with the settings.
-             */
+             wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
+             count with the settings. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
-        enum def SettingsChange {
-            enum askedChange; enum otherRevision; enum partRequest; enum recordUpdatedMeanwhile;
-        }
-        enum def ReadAt { enum askingStation; enum otherStation; }
+        enum def SettingsChange { enum askedChange; enum recordUpdatedMeanwhile; }
         in change : SettingsChange default SettingsChange::askedChange {
             ref :> settings.settingsPort.saveShack; ref :> settings.revision;
             ref :> settings.stationRecords; }
-        in readAt : ReadAt default ReadAt::askingStation {
-            ref :> settings.settingsPort.callsign; }
         objective { verify 'CL-005-07'; }
     }
 
@@ -276,7 +293,8 @@ package WstxSettingsRequirements {
         subject settings : WstxSettings::ShackSettings;
         doc /* When the operator or an agent creates, changes or deletes a member of a collection
              of settings, or resets the working frequencies (CreateEntry, UpdateEntry,
-             DeleteEntry, ResetFrequencies), the settings MUST change that member by its key
+             DeleteEntry, ResetFrequencies), and when ranking reports a worked entry of the wanted
+             list (WantedWorked), the settings MUST change that member by its key
              within the rules of its collection, keep the collection from one run of the shack
              to the next and answer with it, or refuse or fail the request and change nothing
              (SettingsCollection).
@@ -287,34 +305,53 @@ package WstxSettingsRequirements {
              WantedEntry::pattern as written, each entry of the form of WantedEntry, at most
              strategyLimits::wantedListMax,
              added and deleted, never changed; workingFrequencies, keyed by OperatingMode, band
-             and dial frequency written as FT8 20m 14074000, each row held to the rules of
+             and dial frequency in Hz, written as FT8 20m 14074000, each row held to the rules of
              WorkingFrequency; stationRecords, keyed by the station's letter, each record held to
              the rules of StationRecord with its stationLetter the key, at most one for each
              station, updated only by the station itself (UpdateEntry without expectedRevision),
-             an update of a letter without a record creating it.
+             an update of a letter without a record creating it; contestKeys, keyed by Contest::id,
+             its keys the ids of the ContestFile in use, each member held to the rules of its
+             features of Contest, its rankingKeys to Contest::rankingKeys', an UpdateEntry of an
+             id without kept keys creating them, a DeleteEntry taking the kept keys away
+             ('CL-216-01').
              The first that applies refuses a request, in this order, and the order counts: a
-             DeleteEntry, or an UpdateEntry that renames, of an operating strategy a station has
-             selected (selectedStrategies), as 'CL-119-09' refuses it (inUse with selection);
+             DeleteEntry, or an UpdateEntry that renames, of an operating strategy of the
+             operator's own that a station has selected (selectedStrategies), as 'CL-119-09'
+             refuses it (inUse with selection);
              entryUnknown: a DeleteEntry, or an UpdateEntry outside stationRecords, whose key the
-             collection lacks;
+             collection lacks, an id the ContestFile in use lacks for contestKeys; a WantedWorked
+             whose pattern the wanted list lacks as written;
              collectionFull: a CreateEntry into a collection that has as many members as its
-             rules allow; invalidSettings: the member outside its rules, with the
-             first value outside (SettingsRefused::field); entryExists: a CreateEntry whose key
-             the collection has, or an UpdateEntry whose member's own key is another member's;
-             revisionConflict: made from another revision than its collection's ('CL-005-07').
+             rules allow; invalidSettings, with the first value outside its rule
+             (SettingsRefused::field): a request its collection does not serve, field collection:
+             an UpdateEntry of wantedList, a CreateEntry or a DeleteEntry of stationRecords, a
+             CreateEntry of contestKeys; an UpdateEntry of stationRecords that carries
+             expectedRevision, or one outside stationRecords without it, field expectedRevision;
+             an UpdateEntry of a built-in whose member's name is not exactly the built-in's, field
+             name ('CL-216-01'); a WantedWorked whose pattern has "*" or "?", field pattern; the
+             member outside its rules; entryExists: a CreateEntry whose key the collection has, or
+             an UpdateEntry whose member's own key is another member's; revisionConflict: made
+             from another revision than its collection's ('CL-005-07').
              The first and entryUnknown cannot both apply, since a selected strategy is held;
              entryUnknown and collectionFull cannot both apply, since they belong to different
              requests; every other two neighbouring reasons can, and the first decides.
              A request none refuses and that cannot be kept fails with storageUnavailable.
              A request that is not refused is kept, with its collection's revision one higher, a
              station's update of its record excepted ('CL-005-07'), and only then answered
-             (SettingsTaken).
+             (SettingsTaken). workingFrequencies and contestKeys count with the settings
+             (revision). A DeleteEntry of contestKeys of an id without kept keys is taken and
+             changes nothing but revision.
              A ResetFrequencies puts WSJT-X's default working frequencies in their place.
              A created wanted entry takes as addedUTCMs the shack time at which the settings take
              it. A WantedWorked of ranking takes the exact entry it names off the wanted list,
-             never a pattern with "*" or "?" ('CL-124-03').
-             A member keeps its place; a new one is added at the end. A saved strategy's DXCC
-             entities are not checked again when another country file comes into use. */
+             never a pattern with "*" or "?" ('CL-124-03'); it counts with wantedListRevision.
+             A member keeps its place; a new one is added at the end. A saved strategy's
+             DXCCEntities are not checked again when another CountryFile comes into use. */
+        @NotStated {
+            what = "which field invalidSettings names when two of its checks of this requirement "
+                + "apply to one request (collection, expectedRevision, name, pattern, a value of "
+                + "the member); meanwhile the first in the order written";
+        }
         require 'CL-216-01' { in :>> settings = settings; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the default working frequencies of "
@@ -334,41 +371,39 @@ package WstxSettingsRequirements {
             ref :> settings.settingsPort.deleteEntry;
             ref :> settings.settingsPort.resetFrequencies;
             ref :> settings.settingsPort.wantedWorked; }
-        in collection : WstxSettings::SettingsCollection
-            default WstxSettings::SettingsCollection::operatingStrategies {
-            ref :> settings.settingsPort.createEntry; }
+        enum def EntryCollection {
+            doc /* The values of SettingsCollection. */
+            enum operatingStrategies;
+            enum wantedList;
+            enum workingFrequencies;
+            enum stationRecords { doc /* its run: request update */ }
+            enum contestKeys { doc /* its run: request update */ }
+        }
+        in collection : EntryCollection default EntryCollection::operatingStrategies {
+            ref :> settings.settingsPort.createEntry; ref :> settings.settingsPort.updateEntry;
+            ref :> settings.settingsPort.deleteEntry; }
         assert constraint resetOfFrequencies {
             request != EntryRequest::reset
-                or collection == WstxSettings::SettingsCollection::workingFrequencies
-        }
-        assert constraint wantedNotUpdated {
-            request != EntryRequest::update
-                or collection != WstxSettings::SettingsCollection::wantedList
+                or collection == EntryCollection::workingFrequencies
         }
         assert constraint workedOfWanted {
             request != EntryRequest::takenOffAsWorked
-                or collection == WstxSettings::SettingsCollection::wantedList
+                or collection == EntryCollection::wantedList
         }
-        assert constraint stationRecordsUpdated {
-            collection != WstxSettings::SettingsCollection::stationRecords
-                or request == EntryRequest::update
-        }
-        in memberInUse : Boolean default false {
-            ref :> settings.settingsPort.settingsRefused; ref :> settings.selectedStrategies; }
         objective { verify 'CL-039-01'; }
     }
 
-    requirement <'CL-005-18'> 'The contest file kept' {
+    requirement <'CL-005-18'> 'The ContestFile kept' {
         subject settings : WstxSettings::ShackSettings;
-        doc /* When the operator or an agent puts a contest file in place of the one in use
-             (ReplaceContestFile), the settings MUST keep its contests as the shack's contest
-             file and answer with it, or refuse or fail it and change nothing; when he asks for
-             the shipped contests (UseShippedContests), they MUST put the shack back on the
-             contest file it ships and answer, or fail; the contest file kept is kept from one
-             run of the shack to the next ('CL-098-02').
+        doc /* When the operator or an agent puts a ContestFile in place of the one in use
+             (ReplaceContestFile), the settings MUST keep its contests as the shack's ContestFile
+             and answer with it, or refuse or fail it and change nothing; when he asks for the
+             shipped contests (UseShippedContests), they MUST put the shack back on the
+             ContestFile it ships and answer, or fail; the ContestFile kept is kept from one run
+             of the shack to the next ('CL-098-02').
              The contests of a ReplaceContestFile are those of his file, in its order. The first
              that applies refuses it, in this order, and the order counts: contestInForce, the
-             refusal of 'CL-119-09' for the contest file; invalidSettings, with the first value
+             refusal of 'CL-119-09' for the ContestFile; invalidSettings, with the first value
              outside its rule (SettingsRefused::field), the contests taken in their order: a
              value of a Contest outside the rule of its definition, or an id, or a name letter
              case aside, that a contest before it has.
@@ -376,33 +411,30 @@ package WstxSettingsRequirements {
              A ReplaceContestFile not refused, and a UseShippedContests, are kept, and only then
              answered; one that cannot be kept fails with storageUnavailable. A
              UseShippedContests is carried out also while a contest is selected and while the
-             shipped file is in use. The later of two stands: the contest file has no
+             shipped file is in use. The later of two stands: the ContestFile has no
              revision. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-022-013'>
-        'The contest file replaced or refused, and the shipped one in use again' {
+        'The ContestFile replaced or refused, and the shipped one in use again' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def ContestFileRequest { enum replace; enum useShipped; }
-        enum def ContestSelectedAt { enum nowhere; enum askingStation; enum otherStation; }
         in request : ContestFileRequest default ContestFileRequest::replace {
             ref :> settings.settingsPort.replaceContestFile;
             ref :> settings.settingsPort.useShippedContests; }
-        in contestAt : ContestSelectedAt default ContestSelectedAt::nowhere {
-            ref :> settings.contestInForce; ref :> settings.settingsPort.settingsRefused; }
         objective { verify 'CL-005-18'; }
     }
 
-    requirement <'CL-055-03'> 'The country file in use' {
+    requirement <'CL-055-03'> 'The CountryFile in use' {
         subject settings : WstxSettings::ShackSettings;
-        doc /* The settings MUST hold the country file in use, the one last fetched and kept
+        doc /* The settings MUST hold the CountryFile in use, the one last fetched and kept
              ('CL-055-06'), else the one bundled with the shack, and give it to every reader with
-             its status (countryFileInUse, countryFileStatus); every reader finds the DXCC
-             entity of a callsign by DXCCEntityOf and the DXCC entity nearest a point by
+             its status (countryFileInUse, countryFileStatus); every reader finds the DXCCEntity
+             of a callsign by DXCCEntityOf and the DXCCEntity nearest a point by
              NearestDXCCEntity, as this rule gives them.
-             Each callsign has one DXCC entity or none, by these steps in this order:
+             Each callsign has one DXCCEntity or none, by these steps in this order:
              1. The callsign is taken without white space at its ends, in capitals.
              2. An empty callsign, a callsign with a character outside ASCII, and a callsign
              that ends in /MM or /AM have none.
@@ -419,36 +451,36 @@ package WstxSettingsRequirements {
              decides, if the entry is not exact or the text is the whole callsign; an exact entry
              of a shorter text is passed over.
              6. When no entry decides, an empty prefix among them, the callsign has none.
-             7. The DXCC entity is that of the deciding entry, with what that entry says in its
+             7. The DXCCEntity is that of the deciding entry, with what that entry says in its
              place for the CQ zone, the ITU zone, the continent and the position; the longitude
              is turned to positive east. When the whole callsign begins with KG4 and has neither
-             3 nor 5 characters, it is the first DXCC entity of the file whose primary prefix is
+             3 nor 5 characters, it is the first DXCCEntity of the file whose primary prefix is
              K, if there is one, still with what the deciding entry says for the zones, the
              continent and the position.
-             Each DXCC entity carries its ADIF number by DXCCEntityNumbers.
+             Each DXCCEntity carries its ADIF number by DXCCEntityNumbers.
              The shown name is the name with these replacements, every occurrence, in this
              order: "Islands" by "Is.", "Island" by "Is.", "North " by "N. ", "Northern " by
              "N. ", "South " by "S. ", "East " by "E. ", "Eastern " by "E. ", "West " by "W. ",
              "Western " by "W. ", "Central " by "C. ", " and " by " & ", "Republic" by "Rep.",
              "United States of America" by "U.S.A.", "United States" by "U.S.A.", "Fed. Rep. of "
              by nothing, "French " by "Fr.", "Asiatic" by "AS", "European" by "EU", "African" by
-             "AF". A DXCC entity known only to the WAE list is then shown as its DXCC entity by
+             "AF". A DXCCEntity known only to the WAE list is then shown as its DXCCEntity by
              these replacements, every occurrence, in this order: "Bear Is." by "Svalbard",
              "Shetland Is." by "Scotland", "AF Italy" by "Italy", "Sicily" by "Italy", "Vienna
              Intl Ctr" by "Austria", "AF Turkey" by "Turkey", "EU Turkey" by "Turkey". The name
              itself stays the file's.
-             The nearest DXCC entity is the one whose position, as its entity line gives it, has
+             The nearest DXCCEntity is the one whose position, as its entity line gives it, has
              the smallest great-circle distance to the point; of two equally near, the first in
              the file.
-             The file in use is the one kept when it reads as a country file, else the bundled
+             The file in use is the one kept when it reads as a CountryFile, else the bundled
              one; a file the settings take by a fetch is in use for every reader at once.
              countryFileStatus gives where it comes from (bundled or fetched), its version entry
-             (VER and eight digits, absent without one), the number and the names of its DXCC
-             entities.
-             A text reads as a country file when it is of this form; a fetch refuses a text that
+             (VER and eight digits, absent without one), the number and the names of its
+             DXCCEntities.
+             A text reads as a CountryFile when it is of this form; a fetch fails a text that
              does not with the line these rules name ('CL-055-06').
              The text is read line by line; a line ends at a line feed, and a carriage return
-             before it is not part of it. A line with at least seven ":" begins a DXCC entity.
+             before it is not part of it. A line with at least seven ":" begins a DXCCEntity.
              Its fields, split at ":" and each without white space at its ends, are the name, the
              CQ zone, the ITU zone, the continent, the latitude, the longitude positive west, the
              offset from UTC and the primary prefix; what follows the eighth field is not read.
@@ -465,20 +497,20 @@ package WstxSettingsRequirements {
              used) is the text after its first opening sign, up to its closing sign or to the end
              of the entry. Keys compare in capitals, and the first entry of a key stands. An exact
              entry of VER and eight digits is the version of the file.
-             A DXCC entity whose primary prefix begins with "*" is known only to the WAE list; the
+             A DXCCEntity whose primary prefix begins with "*" is known only to the WAE list; the
              "*" is not part of the prefix.
-             The file is refused, with the line of the DXCC entity's line counted from 1, for: a
+             The text does not read, with the line of the DXCCEntity's line counted from 1, for: a
              CQ zone not a whole number from 0 to 40, or an ITU zone not from 0 to 90, in the
              entity line or in an entry; a latitude, a longitude or an offset that is not a
              number; a continent that is none of Continent; an empty primary prefix; a shown name
              not 1 to 40 printable ASCII characters; and a text that ends before the entity's
-             ";". A latitude and a longitude are taken as written, whatever their value. A file
-             without an entity line is refused with line 1. Of several faulty DXCC entities the
+             ";". A latitude and a longitude are taken as written, whatever their value. A text
+             without an entity line does not read, with line 1. Of several faulty DXCCEntities the
              first in the file is named. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: AD1CCty lookup and "
                 + "abbreviated_entity_name, Radio effective_prefix, displaytext, and the display "
-                + "of DXCC entities with the extra WAE entities off";
+                + "of DXCCEntities with the extra WAE entities off";
         }
         @FollowsSource {
             reference = "AD1C's cty.dat as WSJT-X at 0f7d592 reads it (logbook/AD1CCty.cpp "
@@ -487,34 +519,32 @@ package WstxSettingsRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-055-001'> 'The country file in use, and the DXCC entity of a callsign' {
+    verification <'TC-055-001'> 'The CountryFile in use, and the DXCCEntity of a callsign' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
         enum def CountryFileUse { enum dxccEntityOf; enum nearest; }
-        enum def FileChange { enum noChange; enum fetched; }
         in kept : Boolean default false { ref :> settings.countryFileInUse; }
         in lookup : CountryFileUse default CountryFileUse::dxccEntityOf {
             ref :> settings.settingsPort.countryFileInUse; }
-        in fileChange : FileChange default FileChange::noChange {
-            ref :> settings.settingsPort.updateCountryFile; }
         objective { verify 'CL-055-03'; }
     }
 
-    requirement <'CL-055-06'> 'The country file fetched' {
+    requirement <'CL-055-06'> 'The CountryFile fetched' {
         subject settings : WstxSettings::ShackSettings;
         doc /* When the operator or an agent asks for it (UpdateCountryFile), the settings MUST
-             fetch the newest country file from country-files.com, keep the one they take, and
-             answer with it, or refuse or fail the request (SettingsTaken, SettingsRefused,
-             SettingsFailed).
+             fetch the newest CountryFile from country-files.com, keep the one they take, and
+             answer with it, or fail the request (SettingsTaken, SettingsFailed).
              Each request sends one CountryFileQuery (countryFilePort); the settings send none by
              themselves.
+             The settings read the body's bytes (CountryFileDownload::body) as UTF-8.
              An answer with another status than 200, a redirect among them, fails with
-             downloadFailed and the detail "status", a blank and the status (status 404); an
-             answer that is not text of UTF-8, a connection that fails, or no answer within
+             downloadFailed and the detail "status", a blank and the status (status 404); a body
+             that is not UTF-8, a connection that fails, or no answer within
              CountryFileQuery::answerMaxSeconds, with downloadFailed and what failed.
-             A text that does not read as a country file ('CL-055-03') fails with
-             invalidCountryFile and its line, counted from 1.
-             A text that reads is kept and is the country file in use from then on, for every
+             A text that does not read as a CountryFile ('CL-055-03') fails with
+             invalidCountryFile and the detail "line", a blank and its line counted from 1
+             (line 17).
+             A text that reads is kept and is the CountryFile in use from then on, for every
              reader; one that cannot be kept fails with storageUnavailable. A failed fetch
              leaves the kept file and the file in use as they are. */
         require 'CL-055-03' { in :>> settings = settings; }
@@ -532,34 +562,30 @@ package WstxSettingsRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-055-009'> 'The country file fetched from country-files.com' {
+    verification <'TC-055-009'> 'The CountryFile fetched from country-files.com' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 3; }
-        enum def CountryFileAnswer {
-            enum readsAsCountryFile; enum otherStatus; enum notUTF8; enum noAnswer;
-            enum notACountryFile; enum keepFails;
-        }
-        in answer : CountryFileAnswer default CountryFileAnswer::readsAsCountryFile {
-            ref :> settings.countryFilePort.countryFileDownload;
-            ref :> settings.countryFileInUse; }
         objective { verify 'CL-055-06'; }
     }
 
-    requirement <'CL-039-30'> 'The most-wanted list fetched' {
+    requirement <'CL-039-30'> 'The MostWantedList fetched' {
         subject settings : WstxSettings::ShackSettings;
         doc /* When the operator or an agent asks for it (UpdateMostWanted), the settings MUST
-             fetch Club Log's most-wanted list, keep the list they take, and answer with it, or
-             refuse or fail the request (mostWantedListInUse, SettingsTaken, SettingsRefused,
-             SettingsFailed).
+             fetch Club Log's MostWantedList, keep the list they take, and answer with it, or
+             fail the request (mostWantedListInUse, SettingsTaken, SettingsFailed).
              Each request sends one MostWantedQuery (mostWantedListPort); the settings send none
              by themselves.
-             A MostWantedDownload of status 200 is taken as a list when it is a JSON object with
-             one member for each row, the rank (a whole number from 1, as text) as its name and
-             the ADIF number of a DXCC entity (a whole number from 1 to 9999, as text or as a
-             number) as its value, at least one row, no number twice. Every other outcome fails
+             The settings read the body's bytes (MostWantedDownload::body) as UTF-8.
+             A MostWantedDownload of status 200 is taken as a list when its body is UTF-8 and a
+             JSON object with one member for each row, the rank (a whole number from 1, as text)
+             as its name and the ADIF number of a DXCCEntity (a whole number from 1 to 9999, as
+             text or as a number) as its value, at least one row, no rank twice (an object that
+             repeats a member's name among them) and no ADIF number twice; its rows stand in the
+             order of their rank, from the lowest. Every other outcome fails
              with downloadFailed and a detail: for another status, a redirect among them,
              "status", a blank and the status (status 404); "the reply is not a Most Wanted list"
-             for an answer of status 200 that is no list; for every other failure (a connection
+             for an answer of status 200 that is no list, a body that is not UTF-8 among them;
+             for every other failure (a connection
              that fails, no answer within MostWantedQuery::answerMaxSeconds, an answer without a
              status line) a text that names it.
              A list taken is kept with the UTC date of the shack time (shackTimePort) when it was
@@ -576,20 +602,17 @@ package WstxSettingsRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-039-055'> 'The most-wanted list fetched from Club Log' {
+    verification <'TC-039-055'> 'The MostWantedList fetched from Club Log' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 3; }
-        enum def ClubLogAnswer { enum listGiven; enum otherStatus; enum notAList; enum noAnswer; }
-        in answer : ClubLogAnswer default ClubLogAnswer::listGiven {
-            ref :> settings.mostWantedListPort.mostWantedDownload; }
         objective { verify 'CL-039-30'; }
     }
 
     requirement <'CL-044-20'> 'The active AudioEndpoints read' {
         subject settings : WstxSettings::ShackSettings;
-        doc /* For each list of the AudioEndpoints (CL-044-07) the settings MUST read the active
-             AudioEndpoints of the PC, each with its id, its name, its container and its USB
-             parent, and open none for it.
+        doc /* For each list of the AudioEndpoints ('CL-044-07') the settings MUST read the
+             active AudioEndpoints of the PC (ReadAudioEndpoints, pcAudioPort), each with its id,
+             its name, its container and its USB parent, and open none for it.
              A container or a USB parent that cannot be read is absent, and its AudioEndpoint is
              listed all the same. When the AudioEndpoints cannot be read, also when the id or
              the name of one of them cannot be read, the reading fails. */
@@ -599,15 +622,17 @@ package WstxSettingsRequirements {
     verification <'TC-044-024'> 'The AudioEndpoints listed, none opened' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 3; }
-        in containerPresent : Boolean default true { ref :> settings.audioEndpoints; }
-        in usbParentPresent : Boolean default true { ref :> settings.audioEndpoints; }
+        in containerPresent : Boolean default true {
+            ref :> settings.pcAudioPort.audioEndpointsReading; ref :> settings.audioEndpoints; }
+        in usbParentPresent : Boolean default true {
+            ref :> settings.pcAudioPort.audioEndpointsReading; ref :> settings.audioEndpoints; }
         objective { verify 'CL-044-20'; }
     }
 
     requirement <'CL-044-07'> 'The AudioEndpoint list' {
         subject settings : WstxSettings::ShackSettings;
         doc /* At the shack's start and on each ListAudioEndpoints, the settings MUST read the
-             AudioEndpoints of the PC (CL-044-20), renew the last known names of the two they
+             AudioEndpoints of the PC ('CL-044-20'), renew the last known names of the two they
              name (audioLastNames), and give the AudioEndpoints by name (audioEndpoints), each
              told apart from the others and the radio's marked, or why they cannot
              (audioEndpointFailure).
@@ -626,8 +651,14 @@ package WstxSettingsRequirements {
              present, without the radio, with its last known name and the label
              "<name> · not present", or "Unknown device · not present" without a name. The other
              entries stand in the order of the reading. The list has no limit of entries.
-             The last known names keep the name of no other AudioEndpoint and are kept anew when
-             a renewal changes them, and only then; one such keeping is open at a time.
+             The last known names keep the name of no other AudioEndpoint. They are kept anew when
+             a renewal leaves audioLastNames other than the kept ones, and only then. One keeping
+             is open at a time; a renewal that changes the names while one is open is kept once
+             that one ends, with the names as they are then, so that no newest names are lost. A
+             keeping is no change of the settings and raises no revision; saving is true while
+             one is open, so the shack waits for it at its end. A keeping that cannot be kept
+             leaves the kept names as they were and audioLastNames as renewed, is not reported,
+             and the next renewal keeps them again.
              The list fails with audioEndpointLimit when an entry has an id or a name that is
              empty or longer than AudioEndpointNaming::maxTextBytes, and with audioUnavailable
              when the reading fails; a failed list renews no name. The radio's place is the
@@ -641,19 +672,17 @@ package WstxSettingsRequirements {
         @CaseLevel { level = 1; }
         enum def ListTrigger { enum listAsked; enum shackStart; }
         enum def RadioMatch { enum one; enum notOne; }
-        enum def NamedAudioEndpoint { enum present; enum absentNamed; enum absentUnnamed; }
+        enum def NamedEndpointCase { enum present; enum absentNamed; enum absentUnnamed; }
         enum def KeepAt { enum nothingOpen; enum whileKeeping; }
         in trigger : ListTrigger default ListTrigger::listAsked {
             ref :> settings.settingsPort.listAudioEndpoints; }
         in sharedName : Boolean default false { ref :> settings.audioEndpoints; }
-        in radio : RadioMatch default RadioMatch::one { ref :> settings.radioPlace; }
-        in named : NamedAudioEndpoint default NamedAudioEndpoint::present {
+        in radioMatch : RadioMatch default RadioMatch::one { ref :> settings.radioPlace; }
+        in named : NamedEndpointCase default NamedEndpointCase::present {
             ref :> settings.inputAudioEndpoint; ref :> settings.audioLastNames; }
         in keepAt : KeepAt default KeepAt::nothingOpen { ref :> settings.saving; }
         assert constraint keepingOnList {
             trigger == ListTrigger::listAsked or keepAt == KeepAt::nothingOpen }
-        assert constraint radioOnList {
-            trigger == ListTrigger::listAsked or radio == RadioMatch::one }
         objective { verify 'CL-044-07'; }
     }
 }

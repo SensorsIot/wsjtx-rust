@@ -98,7 +98,7 @@ package WstxCarriers {
 
     connection def OperatingSystem {
         doc /* The operating system of the shack's PC: the shack reads the PC clock's time of day
-               and its monotonic time through it. */
+               and its monotonic time through it, and the PC's active AudioEndpoints. */
         end port shackSide;
         end port farSide;
     }

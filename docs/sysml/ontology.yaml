@@ -726,11 +726,26 @@ TQSL:
 OperatingSystem:
   group: thing
   is: "The operating system of the shack's PC: the shack reads the PC clock's time of day and its
-    monotonic time through it."
-  for: "The shack takes the PC clock as the PC keeps it, with nothing of its own between."
-  limits: "The shack only reads the clock through it and never sets it."
-  not: [PCClock]
-  source: "the domain (the PC's operating system); WSJT-X reads the PC clock through it too"
+    monotonic time, and the PC's active AudioEndpoints, through it."
+  for: "The shack takes the PC clock and the PC's AudioEndpoints as the PC keeps them, with nothing
+    of its own between."
+  limits: "The shack only reads the clock and the list of the AudioEndpoints through it; it never
+    sets the clock, and a reading opens no AudioEndpoint."
+  not: [PCClock, PCAudio]
+  source: "the domain (the PC's operating system); WSJT-X reads the PC clock and its sound devices
+    through it too"
+
+PCAudio:
+  group: thing
+  is: "The PC's audio system: it gives the active AudioEndpoints of the PC's SoundDevices, each
+    with its id, its friendly name, its direction and where it is attached."
+  for: "The operator chooses the two AudioEndpoints of a radio through CAT by name from what the PC
+    has, and the radio's own are found, as in WSJT-X's Settings, Audio."
+  limits: "The shack only reads its list, through the OperatingSystem; the audio itself goes by
+    the SoundDevice of the radio, not by it."
+  not: [SoundDevice, AudioEndpoint, OperatingSystem]
+  source: "the domain (the PC's audio system, Windows Core Audio's MMDevice API); WSJT-X lists the
+    sound devices through it too"
 
 UDPTarget:
   group: value
@@ -1196,13 +1211,24 @@ Contest:
   is: "An event with its own rules for the QSO exchange, the duplicate QSO and the score, as its
     official rules give them."
   for: "Ranking and the QSO work a contest by its own rules."
-  limits: "The settings keep the contests of one replaceable contest file; a station selects one
+  limits: "The settings keep the contests of one ContestFile in use; a station selects one
     in the place of a strategy while the operator works it: when a contest runs is his to know,
     and the shack keeps no times of it. Each carries its own ranking and Auto keys, changed in
     place and set back as a built-in strategy is; no strategy names a contest. Auto runs under a
     contest too: keeping its rules on automation is the operator's."
   source: "amateur radio usage (each contest's rules)"
 
+ContestFile:
+  group: value
+  is: "A list of Contests in the order in which they are offered: the one the shack ships, or one
+    the operator has put in its place."
+  for: "The operator works the contests he takes part in by their own rules, also one the shack
+    does not ship, without a new program."
+  limits: "One is in use at a time, for every station. The keys the operator gave a contest stay
+    with its id, not with the file."
+  has: [Contest]
+  not: [Contest]
+  source: "ours: WSJT-X has a fixed list of special activities and no contest file"
 selectedStrategy:
   group: value
   is: "The operating strategy a station works by, while it has selected one and no contest."

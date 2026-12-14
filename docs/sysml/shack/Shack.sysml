@@ -8,6 +8,7 @@ package WstxShack {
     private import WstxOperator::Operator;
     private import WstxAgent::ShackAgent;
     private import WstxPCClock::PCClock;
+    private import WstxPCAudio::PCAudio;
     private import WstxPSKReporter::PSKReporter;
     private import WstxExternalLog::ExternalLog;
     private import WstxClubLog::ClubLog;
@@ -58,6 +59,7 @@ package WstxShack {
     private import WstxQSO::FoxVerificationLink;
     private import WstxSettings::MostWantedListLink;
     private import WstxSettings::CountryFileLink;
+    private import WstxSettings::PCAudioLink;
     private import WstxPCClock::PCTimeLink;
     private import WstxNeeds::BehaviorBaseline;
 
@@ -642,6 +644,7 @@ package WstxShack {
         part agent : ShackAgent[0..1];
         assert constraint operatorOrAgent { size(operator) + size(agent) == 1 }
         part pcClock : PCClock;
+        part pcAudio : PCAudio;
         part radio : Radio;
         part pskReporter : PSKReporter;
         part externalLog : ExternalLog[0..1];
@@ -675,6 +678,11 @@ package WstxShack {
             to [1] shack.shackTime.pcTimePort {
             doc /* The PC clock gives the shack time its time of day and its monotonic time, read
                    through the OperatingSystem. */
+        }
+        connection pcAudioEndpoints : PCAudioLink connect [1] pcAudio.pcAudioPort
+            to [1] shack.settings.pcAudioPort {
+            doc /* The PC's audio gives the shack's settings its active AudioEndpoints, on their
+                   read, carried by the OperatingSystem. It flows both ways. */
         }
         connection receiveAudio : SliceAudioLink connect [1] radio.slices.audioPacketPort
             to [1] shack.radioController.sliceTwins.audioPacketPort {
