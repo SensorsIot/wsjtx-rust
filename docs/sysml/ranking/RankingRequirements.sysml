@@ -159,8 +159,9 @@ package WstxRankingRequirements {
              in the QSO exchange of the last RTTY Roundup message of that station among the decoded
              messages of this evaluation (in the evaluation of CL-042-04, that message alone), by
              their messageNumber, else the state the worked set gives for its callsign; a state
-             sent in an earlier period counts only through the worked set. It fails when the state is excluded, or the included list is not empty
-             and the state is unknown or not on it: stateList.
+             sent in an earlier period counts only through the worked set. It fails when the state
+             is excluded, or the included list is not empty and the state is unknown or not on it:
+             stateList.
              The CQ directive list fails for a CQ whose CQ directive is excluded, and, when the
              included list is not empty, for every decoded message but a CQ whose CQ directive is
              included: cqDirective.
