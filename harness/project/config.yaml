@@ -93,8 +93,8 @@ roles:
   coder:
     commands:
     - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
-    deny: &old_software ['\bgit\b.*(\bold-software\b|[\s:](server|client)/)',
-                         "\\bgit\\s+(show|grep|log|diff|ls-tree|cat-file|blame)\\b.*''"]
+    deny: &old_software ['\bgit\b.*(\bold-software\b|[\s:/](server|client)/)',
+                         "\\bgit\\b.*\\b(show|grep|log|diff|ls-tree|cat-file|blame)\\b.*''"]
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**"]
   reviewer:
     commands:

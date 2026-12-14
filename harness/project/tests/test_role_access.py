@@ -47,7 +47,9 @@ class RoleAccessTests(unittest.TestCase):
     def test_the_hook_refuses_the_coder_and_the_test_writer_the_straightforward_git_forms_only(self):
         old = ("git show old-software:server/src/receive/receive.rs", "git grep -n fn old-software -- server/src",
                "git log -p aae195678~1 -- server/src/receive", "git show aae195678~1:client/src/main.ts",
-               "git show 'old-software:server/src/receive/receive.rs'", 'git show "05e1a0e3b:server/src/x.rs"')
+               "git show 'old-software:server/src/receive/receive.rs'", 'git show "05e1a0e3b:server/src/x.rs"',
+               "git -C D:/wstx-tmp/w show 'old-software:server/src/receive/receive.rs'",
+               "git show 05e1a0e3b:./server/src/receive/receive.rs")
         # history search and raw commit ids stay open by the principal's decision (harness#250)
         own = ("git show HEAD:crates/ranking/src/lib.rs", "git log --oneline -3", "git log -p -S decode_ft8",
                "git ls-tree -r 05e1a0e3b")
