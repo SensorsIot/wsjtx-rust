@@ -102,10 +102,21 @@ package WstxRankingRequirements {
         enum def StationBand { enum onBands; enum offStrategyBands; enum offContestBands; }
         enum def DecodedMessageForm {
             enum standardMessage; enum nonstandardCallsign;
-            enum dxpedition { doc /* The Fox's hashed callsign filled in. */ }
+            enum dxpedition {
+                doc /* The Fox's hashed callsign filled in; its run: the shack's callsign as the
+                       second callsign, with stationBand offStrategyBands, so that both
+                       RankedMessages have no rank and every key ties. */
+            }
             enum filledHash; enum unresolvedHash; enum freeText;
         }
-        enum def Meanwhile { enum nothingMeanwhile; enum keysChanged; }
+        enum def Meanwhile {
+            enum nothingMeanwhile;
+            enum keysChanged {
+                doc /* A key of the selected strategy or contest changed in the settings, with a
+                       second contest in the settings; its runs: selectionKind strategySelected
+                       and contestSelected. */
+            }
+        }
         in trigger : EvaluationTrigger default EvaluationTrigger::periodDecodedGiven {
             ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.workedBeforePort.records; }
         in selectionKind : SelectionKind default SelectionKind::strategySelected {
@@ -123,7 +134,7 @@ package WstxRankingRequirements {
             ref :> ranking.bandPicturePort.newSource;
             ref :> ranking.bandPicturePort.receiveReady; }
         in meanwhile : Meanwhile default Meanwhile::nothingMeanwhile {
-            ref :> ranking.settingsPort.operatingStrategies; }
+            ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests; }
         objective { verify 'CL-039-02'; }
     }
 
@@ -321,7 +332,7 @@ package WstxRankingRequirements {
         subject ranking : WstxRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def FirstCriterion {
-            enum mostWanted; enum noCriterion; enum snrBucket; enum notWorkedBeforeThing;
+            enum mostWanted; enum noCriterion; enum snrBucket; enum snr; enum notWorkedBeforeThing;
             enum distance; enum distanceFromDXCCEntity; enum distanceUnknown; enum hearsUs;
             enum hearsUsNotInUse;
         }
@@ -558,8 +569,9 @@ package WstxRankingRequirements {
         enum def OtherStationForm {
             enum standardCallsign; enum nonstandardCallsign;
             enum dxpedition {
-                doc /* The Fox's hashed callsign filled in; its run: the shack's callsign as the
-                       second callsign (rowColour namesShack). */
+                doc /* The Fox's hashed callsign filled in; its runs: the shack's callsign as the
+                       second callsign (rowColour namesShack), and neither callsign the shack's
+                       (rowColour otherMessage). */
             }
             enum filledHash; enum noOtherStation;
         }
@@ -648,7 +660,7 @@ package WstxRankingRequirements {
              evaluated; for fromTo those whose 'qso_date' lies from the first to the last date,
              both included.
              A record counts for its keys of WorkedBeforeThing ever; on its band, when it has one;
-             and on that band in its ADIF mode, the submode where it has one.
+             and on that band in its ADIF mode ('CL-010-04').
              The keys of a record: callsignKey, its callsign in upper case; gridKey, the first four
              characters of its grid locator in upper case, and none for a record without them;
              dxcc, the name of its callsign's DXCCEntity as the CountryFile writes it
@@ -1010,7 +1022,7 @@ package WstxRankingRequirements {
         }
         in alertSelection : AlertSelection default AlertSelection::strategyWithSound {
             ref :> ranking.selectedStrategy; ref :> ranking.selectedContest;
-            ref :> ranking.settingsPort.operatingStrategies; }
+            ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests; }
         in alertResult : AlertCase default AlertCase::candidate {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.otherCallsign;
             ref :> ranking.ignoreList; }
