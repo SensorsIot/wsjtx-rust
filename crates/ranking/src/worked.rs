@@ -185,15 +185,14 @@ impl WorkedSet {
     }
 }
 
-/// The ADIF mode of a record: its submode where it has one, in capitals.
+/// The ADIF mode of a record ('CL-010-04'): its submode in capitals when its mode is MFSK and
+/// it has a submode, else its mode in capitals.
 pub(crate) fn record_mode(record: &ShackLogRecord) -> String {
-    record
-        .submode
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or(&record.mode)
-        .trim()
-        .to_ascii_uppercase()
+    let mode = record.mode.trim().to_ascii_uppercase();
+    match record.submode.as_deref().map(str::trim) {
+        Some(submode) if mode == "MFSK" && !submode.is_empty() => submode.to_ascii_uppercase(),
+        _ => mode,
+    }
 }
 
 /// The ADIF mode of an OperatingMode.

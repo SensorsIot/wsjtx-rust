@@ -134,6 +134,8 @@ struct Station<'v> {
 struct Item {
     entry: Entry,
     group: Option<Group>,
+    /// The decoded message names an other station.
+    names_station: bool,
     criteria: Vec<i64>,
     snr: i32,
     frequency_hz: f64,
@@ -320,13 +322,13 @@ impl<'a> Evaluation<'a> {
             operator_alert: None,
         };
         self.add_facts(&mut rm, view, station.as_ref(), calls_shack);
+        // A message that names no other station is ordered by its own key, not by criteria.
         let criteria = match (&self.inputs.selection, &station) {
+            (_, None) => Vec::new(),
             (Some(Selection::Strategy(s)), Some(st)) => {
                 self.criteria(&s.ranking_keys, message, view, st, distance)
             }
-            // A message that names no station has no value for any criterion: last.
-            (Some(Selection::Strategy(s)), None) => vec![i64::MAX; s.ranking_keys.order.len()],
-            (Some(Selection::Contest { .. }), _) => {
+            (Some(Selection::Contest { .. }), Some(_)) => {
                 let (new_multiplier, points) = rm
                     .contest_result
                     .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
@@ -343,6 +345,7 @@ impl<'a> Evaluation<'a> {
                 dxcc_name: entity.map(|e| e.name.clone()),
             },
             group: outcome.group,
+            names_station: station.is_some(),
             criteria,
             snr: message.snr_db,
             frequency_hz: message.frequency_hz,
@@ -987,13 +990,14 @@ pub(crate) fn first_of_two(views: &[View], my_call: &str) -> Option<DXpeditionAd
     Some(to_shack.unwrap_or(DXpeditionAddressee::FirstCallsign))
 }
 
-/// The order of 'CL-097-03' and 'CL-063-04': the groups, the criteria, the SNR, the
-/// frequency, the callsign, the messageNumber, and of a DXpedition message the first of
-/// its two.
+/// The order of 'CL-097-03' and 'CL-063-04': the groups, a message that names no other
+/// station after every one that names one, the criteria, the SNR, the frequency, the
+/// callsign, the messageNumber, and of a DXpedition message the first of its two.
 fn compare(a: &Item, b: &Item) -> Ordering {
     let group = |i: &Item| i.group.map_or(3, |g| g as u8);
     group(a)
         .cmp(&group(b))
+        .then_with(|| b.names_station.cmp(&a.names_station))
         .then_with(|| a.criteria.cmp(&b.criteria))
         .then_with(|| b.snr.cmp(&a.snr))
         .then_with(|| {
