@@ -44,6 +44,7 @@ parts:
   pcclock: [docs/sysml/pcclock/]
   pskreporter: [docs/sysml/pskreporter/]
   radio: [docs/sysml/radio/]
+  pcaudio: [docs/sysml/pcaudio/]
   shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, fixtures/]
   tools: [tools/]
   workspace: [Cargo.toml, Cargo.lock]
