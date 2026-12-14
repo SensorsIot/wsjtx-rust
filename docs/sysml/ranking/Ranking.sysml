@@ -279,8 +279,7 @@ package WstxRanking {
 
     attribute def WorkedBeforeThingNames {
         doc /* The name of each WorkedBeforeThing in a candidate's why ('CL-097-02'), one feature
-               for each literal; the order of declaration is the order of the names in that
-               why. */
+               for each literal. */
         attribute dxcc : String = "DXCC";
         attribute callsignKey : String = "call";
         attribute gridKey : String = "grid";
