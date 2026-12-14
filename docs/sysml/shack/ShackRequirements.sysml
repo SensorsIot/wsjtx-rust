@@ -214,8 +214,8 @@ package WstxShackRequirements {
              given as 'CL-005-07' names its sender: the shack's stationsPausedAtEnd, a station's
              StationRecord, and the slice count the radio controller lowers and the levels and
              output powers of the transmitter twin are a part's own request, which passes
-             'CL-119-09'; stationUIShown and stationUIPlaces are the operator's view change from
-             the ShackUI and the StationUIs.
+             'CL-119-09'; stationUIShown and stationUIPlaces come as the operator's view change,
+             which the ShackUI gives ('CL-010-30').
              The shack's own state is the shack's settings (ShackSettings), among them the slice
              count, where each StationUI shows (stationUIPlaces), the StationUI the frame shows
              (stationUIShown, 'CL-010-30') and whether the operator paused the stations

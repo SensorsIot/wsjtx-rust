@@ -195,12 +195,13 @@ package WstxSettingsRequirements {
              over settingsUI name only those of their connection's list ('CL-005-07'). A
              SaveShack changes only the values it names; every other value stays as kept.
              The first that applies refuses it, in this order, and the order counts:
+             first, a request its connection does not carry, with invalidSettings and, as the
+             field, the first name of changes that the list of its connection lacks (a part's
+             own connection's, settingsUI's, 'CL-005-07');
              invalidSettings for the request's own form (SettingsRefused::field), its fields in
              the order of SaveShack's features: expectedRevision, absent on the operator's or an
-             agent's SaveShack but a view change, or present on a part's own, on a view change
-             or on one over settingsUI ('CL-005-07'); changes, empty; then the first name of
-             changes that the list of its connection lacks (a part's own connection's,
-             settingsUI's, 'CL-005-07'), with that name as the field;
+             agent's SaveShack over shackSettingsUI but a view change; present on a part's own,
+             on a view change or on one over settingsUI ('CL-005-07'); changes, empty;
              a change of a value while something that uses it runs (autoOnAtStations,
              qsoActiveAtStations, stationsRunning), as 'CL-119-09' refuses it and names what
              runs; invalidSettings, named by its value (SettingsRefused::field); revisionConflict
@@ -210,8 +211,8 @@ package WstxSettingsRequirements {
              that name as the field: a value of ShackSettings that no SettingChange names
              (displaySettings as a whole, shackId, webBind and webOrigin among them, a derived or
              bound value, a collection with its own requests, mostWantedAttribution) or an
-             unknown name; then the first name the change names
-             twice, in the order of changes, with that name as the field; then the first value
+             unknown name; then the first name the change names twice, in the order of changes,
+             with that name as the field; then the first value
              outside the rule its definition gives or this requirement states, of the values the
              change names, in the order of the values of ShackSettings, those of displaySettings
              at its place in the order of DisplaySettings. A value the change does not name is
@@ -241,9 +242,8 @@ package WstxSettingsRequirements {
              ('CL-044-15'), so that a radio found is always named; stationRecords and
              stationUIPlaces each at most one for a letter, A to F; stationUIShown absent or a
              letter, A to F.
-             The radios the operator chooses from ('CL-010-32') are radioList as its definition
-             makes it from hamlibRigs: the fifteen FlexRadio models, each with its slices, and
-             the Hamlib rigs on a serial port only, each model once.
+             The radios the operator chooses from ('CL-010-32') are radioList
+             (ShackSettings::radioList).
              The rules of the values the records of the shack log take: callsign empty, or 3 to
              12 characters of A to Z, 0 to 9 and "/" with at least one letter and one digit;
              gridLocator empty, or a Maidenhead locator of 4, 6 or 8 characters, two letters A
@@ -286,12 +286,17 @@ package WstxSettingsRequirements {
         }
         enum def ShippedRigs {
             enum serialAndOther {
-                doc /* Serial rigs and rigs of another port type, all of different models:
-                       radioList is the fifteen FlexRadio models with their slices, FLEX-6700 with
-                       8, and the serial rigs only, checked whole. */
+                doc /* Serial rigs and rigs of another port type, all of different models,
+                       registered out of the order of their models: radioList is the fifteen
+                       FlexRadio models with their slices, FLEX-6700 with 8, and the serial rigs
+                       only, sorted by model, checked whole. */
             }
             enum sameModelTwice {
-                doc /* Two serial rigs of one model: the one registered last is listed. */
+                doc /* Two serial rigs of one model: the model is listed once. */
+            }
+            enum serialAndOtherSameModel {
+                doc /* A serial and a non-serial rig of one model, the non-serial one registered
+                       last: the model is listed once, of kind cat. */
             }
             enum flexRadioModelName {
                 doc /* A serial rig whose model is that of a FlexRadio model of the list: it is
@@ -331,13 +336,14 @@ package WstxSettingsRequirements {
              a station's update of its StationRecord counts as none, so that no change the
              operator or an agent asks for is refused for a StationRecord updated meanwhile;
              ranking's WantedWorked counts as one change of the wanted list.
-             A request over a part's own connection that is not of its list is refused with
-             invalidSettings: a SaveShack naming another value, with that name as the field, in
-             its form check ('CL-005-02'); an entry request (CreateEntry, UpdateEntry,
-             DeleteEntry) of another collection or kind, with field collection ('CL-039-01'); a
-             request of any other kind, with no field. A WantedWorked is only ranking's: one over
-             another connection than rankingSettings is refused with invalidSettings with no
-             field, as a request its connection does not carry.
+             A request its connection does not carry is refused before every other check, with
+             invalidSettings ('CL-005-02', 'CL-039-01'): a request over a part's own connection
+             that is not of its list, one over settingsUI that is not of settingsUI's (below), and
+             a WantedWorked over another connection than rankingSettings, since a WantedWorked is
+             only ranking's. Its field: for a SaveShack, the first name of its changes that the
+             list of its connection lacks; for an entry request (CreateEntry, UpdateEntry,
+             DeleteEntry) of another collection or kind, collection; for a request of any other
+             kind, none.
              A SaveShack of the operator or an agent that names one view value at least and no
              other is a view change. The view values: stationUIShown, stationUIPlaces,
              displaySettings.zeroDb, displaySettings.gainDb, displaySettings.speed and
@@ -350,10 +356,8 @@ package WstxSettingsRequirements {
              settingsUI carries only the waterfall's adjustments: a SaveShack over it carries no
              expectedRevision, whatever it names, and names only displaySettings.zeroDb,
              displaySettings.gainDb, displaySettings.speed and displaySettings.signalHeightPx, so
-             it is a view change; one naming another value is refused with invalidSettings with
-             that name as the field, in its form check ('CL-005-02'), as a part's own SaveShack
-             naming a value outside its list; a request of another kind over it is refused with
-             invalidSettings with no field.
+             it is a view change. A SaveShack over it naming another value, and a request of
+             another kind over it, are requests its connection does not carry (above).
              Every other SaveShack of the operator or an agent, and each CreateEntry,
              UpdateEntry, DeleteEntry and ResetFrequencies of theirs, carries the revision it was
              made from (expectedRevision) and counts as one change; when that revision differs
@@ -420,15 +424,15 @@ package WstxSettingsRequirements {
              stationRecord for stationRecords, contestKeys for contestKeys; a DeleteEntry carries
              none.
              The first that applies refuses a request, in this order, and the order counts:
+             first, a request its connection does not carry ('CL-005-07');
              invalidSettings for the request's own form (SettingsRefused::field), its fields in
              this order: collection, a collection its sender's request does not serve (an
              UpdateEntry of wantedList, a CreateEntry or a DeleteEntry of stationRecords, a
              CreateEntry of contestKeys, an operator's or an agent's UpdateEntry of
-             stationRecords, an entry request over a part's own connection that is not of its
-             list, 'CL-005-07'), whatever its key; then the request's features against their
-             definitions, in the order of its features: a feature it must carry that is missing,
-             or one it may not carry that is present, with that feature's name as the field (the
-             member its collection takes missing; a member of another collection present;
+             stationRecords, 'CL-005-07'), whatever its key; then the request's features against
+             their definitions, in the order of its features: a feature it must carry that is
+             missing, or one it may not carry that is present, with that feature's name as the
+             field (the member its collection takes missing; a member of another collection present;
              expectedRevision absent on the operator's or an agent's request or present on a
              part's own, 'CL-005-07'); key, a station's UpdateEntry whose key is not the letter
              of the station it came from; pattern, a WantedWorked's pattern with "*" or "?";
@@ -442,11 +446,11 @@ package WstxSettingsRequirements {
              rules allow; invalidSettings for the member: its first value outside its rule, in
              the order of its values, stationLetter for a stationRecord whose stationLetter is not
              the key, and name for an UpdateEntry of a built-in whose member's name is not exactly
-             the built-in's ('CL-216-01'); entryExists: a CreateEntry whose
-             key the collection has, or an UpdateEntry whose member's own key is another
-             member's; revisionConflict: made from another revision than its collection's
-             ('CL-005-07').
-             The check of the form and every later reason can both apply, and the first decides;
+             the built-in's ('CL-216-01'); entryExists: a CreateEntry whose key the collection
+             has, or an UpdateEntry whose member's own key is another member's;
+             revisionConflict: made from another revision than its collection's ('CL-005-07').
+             The first step and every later reason can both apply, and so can the check of the
+             form and every later reason, and the first decides;
              the selection refusal and entryUnknown cannot both apply, since a selected strategy
              is held; entryUnknown and collectionFull cannot both apply, since they belong to
              different requests; every other two neighbouring reasons can, and the first

@@ -53,6 +53,11 @@ package WstxRadioController {
                    of the radio the settings name, else 1. The radio controller owns it; the shack
                    has as many stations. */
         }
+        attribute hamlibRigs : HamlibRig[0..*] ordered {
+            doc /* The rigs of the Hamlib the radio controller links, every rig Hamlib registers,
+                   in the order it registers them. The radio controller owns it; the shack binds
+                   the settings to it. */
+        }
         attribute radioPlace : RadioPlace[0..1] {
             doc /* Where the radio found through CAT is attached to the PC, and its model, as the
                    cat connection gives it ('CL-044-24'); absent while it is not known. The radio
@@ -856,6 +861,19 @@ package WstxRadioController {
         attribute usbProduct : String[0..1];
         attribute container : String[0..1];
         attribute usbParent : String[0..1];
+    }
+
+    attribute def HamlibRig {
+        doc /* One rig the Hamlib the radio controller links registers, as Hamlib registers it. */
+        attribute manufacturer : String {
+            doc /* Hamlib's manufacturer name of the rig. */
+        }
+        attribute modelName : String {
+            doc /* Hamlib's model name of the rig. */
+        }
+        attribute onSerialPort : Boolean {
+            doc /* Hamlib's port type of the rig is serial (RIG_PORT_SERIAL). */
+        }
     }
 
     enum def SessionEnd {

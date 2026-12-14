@@ -161,7 +161,10 @@ package WstxRadioControllerRequirements {
              - one named and none found: the radio link is missing (CL-008-04).
              slicesOffered is what the radio found offers, else the radio named, else 1, at most
              six counted (RadioChoice::slicesOffered): the radio connected is the single source of
-             the slices it offers. The shack has as many stations. */
+             the slices it offers. The shack has as many stations.
+             It gives every rig the Hamlib it links registers, with its manufacturer, model name
+             and whether its port type is serial, in the order Hamlib registers them
+             (hamlibRigs). */
         @DiffersFromSource {
             what = "WSJT-X opens the rig the operator chose and finds no radio by itself; the "
                 + "radio controller finds the radio, names it while none is named, and warns "

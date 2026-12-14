@@ -5,6 +5,7 @@
       ["radioController.stationsRunning", "stationsRunning"],
       ["settings.autoOnAtStations", "stations.autoOn"],
       ["settings.contestInForce", "contestInForce"],
+      ["settings.hamlibRigs", "radioController.hamlibRigs"],
       ["settings.qsoActiveAtStations", "stations.qso.aPrioriContext.qsoActive"],
       ["settings.radioPlace", "radioController.radioPlace"],
       ["settings.selectedStrategies", "stations.selectedStrategy"],

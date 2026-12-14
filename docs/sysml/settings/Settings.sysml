@@ -7,6 +7,7 @@ package WstxSettings {
     private import WstxRadioController::SplitOperation;
     private import WstxRadioController::BandLevel;
     private import WstxRadioController::BandPower;
+    private import WstxRadioController::HamlibRig;
     private import WstxShackTime::ShackTimePort;
     private import WstxCarriers::HTTP;
     private import WstxCarriers::OperatingSystem;
@@ -84,28 +85,32 @@ package WstxSettings {
                    it; the shack binds the settings to it. */
         }
         attribute hamlibRigs : HamlibRig[0..*] ordered {
-            doc /* The rigs of the Hamlib release the program ships, in the order Hamlib registers
-                   them; shipped with the program. The settings make radioList from it and read
-                   nothing else for it. */
+            doc /* The rigs Hamlib registers, as the radio controller gives them. The radio
+                   controller owns it; the shack binds the settings to it. The settings make
+                   radioList from it and read nothing else for it. */
         }
         attribute radioList : RadioChoice[0..*] ordered {
             doc /* The radios the operator chooses from, as WSJT-X's list of rigs: made from
                    hamlibRigs and the FlexRadio models.
-                   The rigs of kind cat, each with slicesOffered 1, are every rig of hamlibRigs
-                   whose port is serial, since a radio through CAT is reached over a serial port
-                   only (CAT, 'CL-044-22'); a rig of another port type (network, USB or none:
-                   rigctl over the network, FLRig and the Dummy among them) is not listed. The
-                   model of such a rig is its manufacturer name and its model name, each without
-                   blanks at its ends, joined by one blank (Icom IC-7300), as WSJT-X names it.
+                   The rigs of kind cat, each with slicesOffered 1, are every rig of hamlibRigs on
+                   a serial port (HamlibRig::onSerialPort), since a radio through CAT is reached
+                   over a serial port only (CAT, 'CL-044-22'); a rig of another port type
+                   (network, USB or none: rigctl over the network, FLRig and the Dummy among them)
+                   is not listed. The model of such a rig is its manufacturer name and its model
+                   name, each without blanks at its ends, joined by one blank (Icom IC-7300), as
+                   WSJT-X names it.
                    The FlexRadio models are each of kind flexRadio with the slices it offers, its
                    independent receivers: FLEX-6300 2, FLEX-6500 4, FLEX-6700 8, FLEX-6400 2,
                    FLEX-6400M 2, FLEX-6600 4, FLEX-6600M 4, FLEX-8400 2, FLEX-8400M 2, FLEX-8600 4,
                    FLEX-8600M 4, AU-510 2, AU-510M 2, AU-520 4, AU-520M 4; the discontinued models
                    among them ('CL-005-09'). Of a model's slices at most six are counted
                    (RadioChoice::slicesOffered).
-                   Each model stands once: of two rigs of hamlibRigs with one model, the one
-                   registered last; a rig whose model is that of a FlexRadio model of the list is
-                   not listed. */
+                   Of the serial rigs of hamlibRigs each model stands once, whatever other rigs of
+                   hamlibRigs have that model; a rig whose model is that of a FlexRadio model of
+                   the list is not listed.
+                   radioList is one list sorted by model, by the codes of its characters, as
+                   WSJT-X shows its rigs sorted by their key; the FlexRadio models stand by their
+                   model among the rigs. */
             @FollowsSource {
                 reference = "FlexRadio's pages, the independent receivers of each model its "
                     + "slices: https://www.flexradio.com/6300-6500-6700-model-comparison/ , "
@@ -642,8 +647,8 @@ package WstxSettings {
                its name with its new value. */
         attribute expectedRevision : Integer[0..1] {
             doc /* The revision the change was made from: present on the operator's and an
-                   agent's SaveShack but a view change; absent on a part's own and on a view
-                   change ('CL-005-07', 'CL-005-02'). */
+                   agent's SaveShack over shackSettingsUI but a view change; absent on a part's
+                   own, on a view change and on one over settingsUI ('CL-005-07', 'CL-005-02'). */
         }
         attribute changes : SettingChange[0..*] ordered {
             doc /* The changes in the order the request gives them, each the name of a value with
@@ -898,7 +903,8 @@ package WstxSettings {
                    at contests (contests[3].bands); a feature of the request itself is its own
                    name (collection, expectedRevision, operatingStrategy, changes, key, pattern).
                    Absent for another reason than invalidSettings, and for a request its
-                   connection does not carry ('CL-005-07'). */
+                   connection does not carry that is neither a SaveShack nor an entry request
+                   ('CL-005-07'). */
         }
         attribute whatRuns : WhatRuns[0..1] {
             doc /* What uses the value and runs, for the reason inUse; absent for another. */
@@ -2027,19 +2033,6 @@ package WstxSettings {
         }
         attribute propagationMode : String[0..1] {
             doc /* Free text. */
-        }
-    }
-
-    attribute def HamlibRig {
-        doc /* One rig of the Hamlib release the program ships, as Hamlib registers it. */
-        attribute manufacturer : String {
-            doc /* Hamlib's manufacturer name of the rig. */
-        }
-        attribute modelName : String {
-            doc /* Hamlib's model name of the rig. */
-        }
-        attribute serialPort : Boolean {
-            doc /* Hamlib's port type of the rig is serial (RIG_PORT_SERIAL). */
         }
     }
 

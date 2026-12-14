@@ -94,6 +94,7 @@ package WstxShack {
         bind settings.autoOnAtStations = stations.autoOn;
         bind settings.qsoActiveAtStations = stations.qso.aPrioriContext.qsoActive;
         bind settings.slicesOffered = radioController.slicesOffered;
+        bind settings.hamlibRigs = radioController.hamlibRigs;
         bind settings.radioPlace = radioController.radioPlace;
         attribute startRefusal : ShackStartRefusal[0..1] {
             doc /* Why the shack's start ended; absent while the shack runs. The shack owns it. */
@@ -167,8 +168,10 @@ package WstxShack {
         connection shackOwnSettings connect [1] settings.settingsPort to [1] ownSettingsPort {
             doc /* The shack's own request: its SaveShack of stationsPausedAtEnd, true at Pause
                    stations and false at Start stations, without expectedRevision, a part's own
-                   request ('CL-005-07', 'CL-045-04'); and the settings' answer to it. Nothing
-                   else goes over it. It flows both ways. */
+                   request ('CL-005-07', 'CL-045-04'); and the settings' answer to it. Of the
+                   requests only this one goes over it; the settings' values stand at it as on
+                   every SettingsPort, and the shack reads none of them there. It flows both
+                   ways. */
         }
         connection radioControllerUI connect [1] radioController.radioControllerPort
             to [1] shackUI.radioControllerPort {
