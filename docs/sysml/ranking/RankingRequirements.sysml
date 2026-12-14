@@ -1203,8 +1203,8 @@ package WstxRankingRequirements {
              neighbouring keys both differ, the first decides, and every two neighbouring keys can
              both differ. The results without a rank follow by the same keys, without the groups;
              a decoded message among them that names no other station stands where CL-097-03
-             puts it. Unknown points count as 0, and a decoded message without a ContestRankingResult as no
-             new Multiplier and 0 points. */
+             puts it. Unknown points count as 0, and a decoded message without a
+             ContestRankingResult as no new Multiplier and 0 points. */
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
