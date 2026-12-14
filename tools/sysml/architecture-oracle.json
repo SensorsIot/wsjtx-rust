@@ -457,7 +457,7 @@
     "WstxRadioController::TransmitterStatusPort": {"items": {"setTxLevel": ["in", "WstxRadioController::SetTxLevel"], "setTxPower": ["in", "WstxRadioController::SetTxPower"]}},
     "WstxRanking::RankedListPort": {"items": {"rankedList": ["out", "WstxRanking::RankedList"]}},
     "WstxRanking::RankedMessagePort": {"items": {"rankedMessage": ["out", "WstxRanking::RankedMessage"]}},
-    "WstxRanking::RankingPort": {"items": {"clearIgnoreList": ["in", "WstxRanking::ClearIgnoreList"], "clearOperatorAlerts": ["in", "WstxRanking::ClearOperatorAlerts"], "evaluateAnswer": ["out", "WstxRanking::EvaluateAnswer"], "evaluateRequest": ["in", "WstxRanking::EvaluateRequest"], "ignoreCommand": ["in", "WstxRanking::IgnoreCommand"], "rankedList": ["out", "WstxRanking::RankedList"], "rankedMessage": ["out", "WstxRanking::RankedMessage"], "rankingRefused": ["out", "WstxRanking::RankingRefused"]}},
+    "WstxRanking::RankingPort": {"items": {"clearIgnoreList": ["in", "WstxRanking::ClearIgnoreList"], "clearOperatorAlerts": ["in", "WstxRanking::ClearOperatorAlerts"], "ignoreCommand": ["in", "WstxRanking::IgnoreCommand"], "rankedList": ["out", "WstxRanking::RankedList"], "rankedMessage": ["out", "WstxRanking::RankedMessage"], "rankingRefused": ["out", "WstxRanking::RankingRefused"]}},
     "WstxReceive::DecodingPort": {"items": {"decodedMessage": ["out", "WstxBandPicture::DecodedMessage"], "newSource": ["out", "WstxReceive::NewSource"], "periodDecoded": ["out", "WstxReceive::PeriodDecoded"]}},
     "WstxReceive::FreeSlotsPort": {"items": {}},
     "WstxReceive::HashedCallsignsPort": {"items": {"packedText": ["in", "WstxReceive::PackedText"]}},

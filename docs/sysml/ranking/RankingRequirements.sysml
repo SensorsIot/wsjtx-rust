@@ -90,53 +90,6 @@ package WstxRankingRequirements {
         objective { verify 'CL-039-02'; }
     }
 
-    requirement <'CL-097-14'> 'Decoded messages evaluated on request' {
-        subject ranking : WstxRanking::Ranking;
-        doc /* When the operator or an agent asks ranking to evaluate a span of decoded messages
-             (EvaluateRequest via rankingPort), ranking MUST answer with the RankedMessage of each
-             decoded message it names, under the request's draft or else the selected operating
-             strategy or contest, in the order of the RankedList, as one EvaluateAnswer.
-             The request names the messages from firstNumber up to, not including, nextNumber, not
-             below firstNumber and at most rankingLimits::evaluateMax above it. The answer
-             names the request and carries the RankedMessage of every one of them that the band
-             picture keeps when the request comes and that has a RankedMessage by CL-039-02, in the
-             order of RankedList: under the draft (an OperatingStrategy or a Contest with its
-             keys), and without one under the selection; the why of each only when the request
-             asks for it (explain).
-             Under an operating strategy the RankedMessages are found by CL-097-02 and ordered by
-             CL-097-03; under a contest both by CL-063-04. EvaluateAnswer::evaluatedName is the
-             name of the strategy or contest evaluated; ownContinent is the station's continent of
-             CL-039-33; tally is the contest's count (CL-063-09), absent without one.
-             A request is evaluated with the worked sets and the count for the window and the
-             contest of its draft, with what ranking reads when it takes the request, and at the
-             start of the newest period the band picture keeps. A span of which nothing is kept
-             gives an answer without results. A request changes nothing. */
-        require 'CL-097-02' { in :>> ranking = ranking; }
-        require 'CL-097-03' { in :>> ranking = ranking; }
-        require 'CL-063-04' { in :>> ranking = ranking; }
-        require 'CL-010-13' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-097-022'> 'A request evaluated' {
-        subject ranking : WstxRanking::Ranking;
-        @CaseLevel { level = 1; }
-        enum def SelectionKind { enum strategySelected; enum contestSelected; }
-        enum def DraftGiven { enum noDraft; enum withDraft; }
-        enum def WhyAsked { enum notAsked; enum asked; }
-        enum def RequestSpan { enum withinKept; enum beyondKept; }
-        in selectionKind : SelectionKind default SelectionKind::strategySelected {
-            ref :> ranking.selectedStrategy; ref :> ranking.selectedContest; }
-        in draftGiven : DraftGiven default DraftGiven::noDraft {
-            ref :> ranking.rankingPort.evaluateRequest; }
-        in whyAsked : WhyAsked default WhyAsked::notAsked {
-            ref :> ranking.rankingPort.evaluateRequest; }
-        in requestSpan : RequestSpan default RequestSpan::withinKept {
-            ref :> ranking.rankingPort.evaluateRequest;
-            ref :> ranking.bandPicturePort.decodedMessage; }
-        objective { verify 'CL-097-14'; }
-    }
-
     requirement <'CL-097-02'>
     'Ranked only on the operating strategy\'s bands and through every line of its filter'
     {
@@ -578,8 +531,8 @@ package WstxRankingRequirements {
              regard to letter case; a record whose band is unknown is never on this band.
              Ranking reads the records over workedBeforePort while the shack log is ready
              (logReady), and forms the worked set and the contest's count (CL-063-09) from them for
-             the window and the contest of the selection, or of the draft of a request
-             (CL-097-14). While the shack log is not ready ranking has no worked set and no count.
+             the window and the contest of the selection. While the shack log is not ready ranking
+             has no worked set and no count.
              A worked set changes when the records change, by a QSO any station of the shack logs
              or by records taken in from a file ('FR-034'); when the shack log becomes ready or
              not ready; when the CountryFile changes; when the selection brings another window,
@@ -610,7 +563,7 @@ package WstxRankingRequirements {
         }
         enum def ChangeTrigger {
             enum setsKept; enum recordsChanged; enum countryFileChanged; enum logNotReady;
-            enum dateChanged; enum selectionChanged; enum draftWindow;
+            enum dateChanged; enum selectionChanged;
         }
         in windowKind : WindowKind default WindowKind::'all' {
             ref :> ranking.settingsPort.operatingStrategies; }
@@ -620,8 +573,8 @@ package WstxRankingRequirements {
             ref :> ranking.workedBeforePort.records; ref :> ranking.workedBeforePort.logReady;
             ref :> ranking.settingsPort.countryFileInUse;
             ref :> ranking.bandPicturePort.periodDecoded;
-            ref :> ranking.rankingPort.evaluateRequest; ref :> ranking.selectedStrategy;
-            ref :> ranking.selectedContest; ref :> ranking.contestSelectedAt; }
+            ref :> ranking.selectedStrategy; ref :> ranking.selectedContest;
+            ref :> ranking.contestSelectedAt; }
         objective { verify 'CL-010-13'; }
     }
 
@@ -895,15 +848,12 @@ package WstxRankingRequirements {
         doc /* While the station is active under a selected contest, ranking MUST keep the QSOs
              logged under the contest since its selection counted by the rules of the contest,
              each station once as its DuplicateQSORule says, and tell the QSOs, the Multipliers,
-             the points and the score (ContestTally); and count them for a request's draft of
-             another contest.
+             the points and the score (ContestTally).
              The contest is the selected one, a Contest of the settings (settingsPort.contests),
-             since the moment the station selected it (contestSelectedAt); for a draft that is a
-             contest, the selected contest since that moment when it is the draft's, and else the
-             draft's contest with no moment.
+             since the moment the station selected it (contestSelectedAt).
              A record of the shack log (CL-010-13) is counted when its 'contest_id' is the one
              the contest's QSOs are logged with ('CL-085-02'), its start ('qso_date' and
-             'time_on') lies at or after that moment where there is one, whichever station logged
+             'time_on') lies at or after that moment, whichever station logged
              it, its ADIF mode is one of the contest's CountedModes, its band is one of the
              contest's bands, and it is no duplicate QSO of a record counted before it by the
              contest's DuplicateQSORule; the records are taken in the order of their start, and
@@ -926,8 +876,8 @@ package WstxRankingRequirements {
              four-character square, otherwise 1 and the whole kilometres, with 111.2 km for a
              degree; onePerCallsign, 1.
              There is a count while the shack log is ready, made from its records (CL-010-13).
-             RankedList::tally and EvaluateAnswer::tally are the count's tally, under a contest, and
-             absent without a count. */
+             RankedList::tally is the count's tally, under a contest, and absent without a
+             count. */
         @FollowsSource {
             reference = "The official rules of each contest of the contest file in use, in the "
                 + "version that the file names for it ('CL-098-02')";
@@ -952,9 +902,6 @@ package WstxRankingRequirements {
             enum withoutBand; enum adifModeNotCounted;
             enum bandNotInContest; enum withoutGrid; enum sameStartAsCounted;
         }
-        enum def CountedContest {
-            enum selectedContest; enum draftOfSelectedContest; enum draftOfOtherContest;
-        }
         in contestDuplicateRule : DuplicateQSORule default DuplicateQSORule::perBand {
             ref :> ranking.settingsPort.contests; }
         in contestPointsRule : PointsRule default PointsRule::onePlusPer3000Km {
@@ -965,8 +912,6 @@ package WstxRankingRequirements {
             ref :> ranking.settingsPort.contests; }
         in contestRecord : ContestRecord default ContestRecord::sinceSelection {
             ref :> ranking.workedBeforePort.records; ref :> ranking.contestSelectedAt; }
-        in countedContest : CountedContest default CountedContest::selectedContest {
-            ref :> ranking.selectedContest; ref :> ranking.rankingPort.evaluateRequest; }
         in logReady : Boolean default true { ref :> ranking.workedBeforePort.logReady; }
         objective { verify 'CL-063-09'; }
     }

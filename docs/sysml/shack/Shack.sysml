@@ -1224,8 +1224,8 @@ package WstxShack {
         connection rankingUI connect [1] ranking.rankingPort to [1] ui.bandActivity.rankingPort {
             doc /* Ranking gives Band Activity each RankedMessage, the RankedList of each period,
                    the ignore list, the continents and the alert history; Band Activity gives
-                   ranking the changes of the ignore list, the clearing of the alerts and requests
-                   to evaluate, and gets their answers and refusals. It flows both ways. */
+                   ranking the changes of the ignore list and the clearing of the alerts, and gets
+                   their refusals. It flows both ways. */
         }
         connection autoSwitch connect [1] ui.controls.autoPort to [1] autoPort {
             doc /* The station gives its controls whether Auto is on and why it went off; the

@@ -72,8 +72,8 @@ package WstxRanking {
     port def RankingPort {
         doc /* Written from ranking's side: each RankedMessage, the RankedList of each period, the
                ignore list, the continents and the alert history go out; changes of the ignore
-               list, the clearing of the alerts and a request to evaluate come in, and the answer
-               and a refusal go out. Band Activity uses the conjugate. */
+               list and the clearing of the alerts come in, and a refusal goes out. Band Activity
+               uses the conjugate. */
         out item rankedList : RankedList;
         out item rankedMessage : RankedMessage;
         out attribute ignoreList : String[0..*] ordered;
@@ -83,8 +83,6 @@ package WstxRanking {
         in item ignoreCommand : IgnoreCommand;
         in item clearIgnoreList : ClearIgnoreList;
         in item clearOperatorAlerts : ClearOperatorAlerts;
-        in item evaluateRequest : EvaluateRequest;
-        out item evaluateAnswer : EvaluateAnswer;
         out item rankingRefused : RankingRefused;
     }
 
@@ -272,9 +270,8 @@ package WstxRanking {
     }
 
     attribute def RankingLimits {
-        doc /* The bounds of what ranking keeps and evaluates. */
+        doc /* The bounds of what ranking keeps. */
         attribute ignoreListMax : Integer = 20;
-        attribute evaluateMax : Integer = 2048;
         attribute operatorAlertHistoryMax : Integer = 100;
         attribute operatorAlertDedupeMinutes : Integer = 10;
     }
@@ -298,25 +295,6 @@ package WstxRanking {
 
     item def ClearOperatorAlerts {
         doc /* Empty the history of OperatorAlerts. */
-    }
-
-    item def EvaluateRequest {
-        doc /* Evaluate the decoded messages from firstNumber up to, not including, nextNumber,
-               under a draft or the selection, with or without the why. */
-        attribute firstNumber : Integer;
-        attribute nextNumber : Integer;
-        attribute draftStrategy : OperatingStrategy[0..1];
-        attribute draftContest : Contest[0..1];
-        attribute explain : Boolean;
-    }
-
-    item def EvaluateAnswer {
-        doc /* The answer to an EvaluateRequest. */
-        ref item evaluateRequest : EvaluateRequest;
-        attribute evaluatedName : String;
-        item rankedMessages : RankedMessage[0..*] ordered;
-        attribute ownContinent : Continent[0..1];
-        attribute tally : ContestTally[0..1];
     }
 
     item def RankingRefused {
