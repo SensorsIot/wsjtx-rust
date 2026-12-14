@@ -314,7 +314,8 @@ pub struct Bench {
     pub period_start: i64,
     /// The messageNumber of the first message given since the last PeriodDecoded.
     pub period_first: u32,
-    /// The messageNumber the next message given gets.
+    /// The messageNumber the next message given gets: 0 for the first of a source
+    /// ('CL-007-01').
     pub next_number: u32,
 }
 
@@ -381,8 +382,8 @@ impl Bench {
             station,
             out,
             period_start: T0,
-            period_first: 1,
-            next_number: 1,
+            period_first: 0,
+            next_number: 0,
         }
     }
 
@@ -435,8 +436,11 @@ impl Bench {
         self.period_start = period_start;
     }
 
+    /// Gives a NewSource; the new source numbers its messages from 0 ('CL-007-01').
     pub fn new_source(&mut self) {
         self.ranking.new_source(NewSource);
+        self.next_number = 0;
+        self.period_first = 0;
     }
 
     pub fn settings(&mut self, changed: SettingsAttribute, f: impl FnOnce(&mut SettingsState)) {

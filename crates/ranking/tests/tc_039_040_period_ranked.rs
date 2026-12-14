@@ -303,6 +303,32 @@ fn after_a_drop_the_list_given_again_names_the_period_and_holds_nothing() {
     }
 }
 
+// Factor: trigger=setsChanged, spanKept=notKept, message of the new source numbered inside the
+// dropped span ('CL-007-01': each source numbers from 0)
+// Proves: TC-039-040-E
+#[test]
+fn after_a_new_source_a_message_numbered_inside_the_old_span_is_not_in_the_list_given_again() {
+    let mut bench = Bench::start(base());
+    bench.give(cq("K1ABC", Some("FN42")));
+    bench.give(cq("DL1ABC", Some("JO51")));
+    let list = bench.end_period();
+    assert_eq!(list.ranked_messages.len(), 2);
+    bench.new_source();
+    let of_new_source = bench.give(cq("JA1XYZ", Some("PM95")));
+    assert!(
+        (list.period_decoded.first_number..list.period_decoded.next_number)
+            .contains(&of_new_source.message_number),
+        "the new source's message is numbered inside the old span"
+    );
+    bench.log(WorkedBeforeAttribute::Records, |l| {
+        l.records.push(rec("W1AW", Some("20m"), T0_DATE, "110000"));
+    });
+    let again = bench.last_list();
+    assert_eq!(bench.lists().len(), 2);
+    assert_eq!(again.period_decoded, list.period_decoded);
+    assert!(again.ranked_messages.is_empty(), "{again:#?}");
+}
+
 // Factor: spanKept=message given before NewSource or while receive not ready
 // Proves: TC-039-040-N
 #[test]
