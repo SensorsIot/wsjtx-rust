@@ -52,7 +52,7 @@ pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
 // ---------------------------------------------------------------------------------------------
 // The words of WhyText::noOtherStation, newText, thingSeparator and onText, of
 // WorkedBeforeThingNames and of OperatingModeNames, as the SysmlModel states them
-// (docs/sysml/ranking/Ranking.sysml); the ModuleAPI carries no constant of them in this worktree.
+// (docs/sysml/ranking/Ranking.sysml); the values are the SysmlModel's.
 
 /// WhyText::noOtherStation.
 pub const NO_OTHER_STATION: &str = "names no other station";
