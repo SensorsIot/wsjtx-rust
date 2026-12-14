@@ -17,7 +17,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=7e4dbd559c7cd0bc4c873d9b369dea30fdb15dbc69606efdd2bf6a21c4650838 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=acad517c934b26430dfc8b710560de85a2a31ae0cafcd5f7baf223322d5bb12f -->
-<!-- source harness/project/config.yaml sha256=6e2e6ca692ae267aa60581331cce30bfe43a89234ed47f2d3421bb1a8278c7e4 -->
+<!-- source harness/project/config.yaml sha256=f5cb199fcc2895368f076a881ca103ee16b3e29096948395000de756dbb0dfa0 -->
 
 # coordinator
 
@@ -645,4 +645,4 @@ This project:
   expected. A change to the factory without its effect is proposed for removal.
 - A proposal is recorded as an issue on the harness, like every change to the factory.
 
-<!-- harness-forwarder-v1 sha256=3159794c14a9e4074dac48985f7e35d39a70f1b88252be6e2f12d125f1365b0f -->
+<!-- harness-forwarder-v1 sha256=4b7a9244da706781149d79bdd9c82c0877a89d3f2872a79e3126bffc793f2ece -->

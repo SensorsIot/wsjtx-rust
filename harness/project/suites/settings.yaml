@@ -1,0 +1,14 @@
+- suite: settings
+  run: cargo test --locked -p wstx-settings
+  filter: >-
+    python harness/project/tools/filter_run.py settings {filter}
+    @libtest cargo test --locked -p wstx-settings
+  paths:
+  - crates/settings/
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/settings/
+  - Cargo.toml
+  - Cargo.lock
+  needs: "Rust (cargo) on the Windows PC. The tests of the part settings: its VerificationCases at CaseLevel 1 with TestFakes, and the tests of its inside. No radio and no live service."
