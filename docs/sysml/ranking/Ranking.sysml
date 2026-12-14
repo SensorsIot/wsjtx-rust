@@ -110,8 +110,8 @@ package WstxRanking {
             doc /* The place among the ranked, from 0; absent for one not ranked. */
         }
         attribute resultKind : RankingResultKind[0..1] {
-            doc /* Present exactly when rank is: a station that calls the station and is not
-                   answered, a result whose rank the contest's rankingKeys take and every result
+            doc /* Present exactly when rank is; so a station that calls the station and is not
+                   answered, a result whose rank the contest's rankingKeys take, and every result
                    without a rank have none. */
             @CoderChoice { what = "when a RankedMessage has a kind"; }
         }
@@ -265,15 +265,25 @@ package WstxRanking {
         attribute newText : String = "new ";
         attribute thingSeparator : String = ", ";
         attribute onText : String = " on ";
-        attribute dxccName : String = "DXCC";
-        attribute callsignKeyName : String = "call";
-        attribute gridKeyName : String = "grid";
-        attribute cqZoneName : String = "CQ zone";
-        attribute ituZoneName : String = "ITU zone";
-        attribute continentName : String = "continent";
-        attribute prefixName : String = "prefix";
-        attribute ft8Name : String = "FT8";
-        attribute ft4Name : String = "FT4";
+    }
+
+    attribute def WorkedBeforeThingNames {
+        doc /* The name of each WorkedBeforeThing in a candidate's why ('CL-097-02'), one feature
+               for each literal; the order of declaration is the order of the names in that
+               why. */
+        attribute dxcc : String = "DXCC";
+        attribute callsignKey : String = "call";
+        attribute gridKey : String = "grid";
+        attribute cqZone : String = "CQ zone";
+        attribute ituZone : String = "ITU zone";
+        attribute continent : String = "continent";
+        attribute prefix : String = "prefix";
+    }
+
+    attribute def OperatingModeNames {
+        doc /* The name of each OperatingMode in a candidate's why ('CL-097-02'). */
+        attribute ft8 : String = "FT8";
+        attribute ft4 : String = "FT4";
     }
 
     attribute def OperatorAlertEntry {
