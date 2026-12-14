@@ -1,6 +1,7 @@
 [
   {"path": "crates/ranking/src/worked.rs", "text": "1970-01-01", "kind": "D1"},
   {"path": "crates/ranking/tests/common/mod.rs", "text": "2026-12-14", "kind": "D3"},
+  {"path": "crates/ranking/tests/fakes.rs", "text": "2000-03-01", "kind": "D3"},
   {"path": "crates/ranking/tests/tc_011_003_worked_set.rs", "text": "2026-12-14", "kind": "D3"},
   {"path": "crates/ranking/tests/tc_011_003_worked_set.rs", "text": "2026-12-15", "kind": "D3"},
   {"path": "crates/ranking/tests/tc_124_001_wanted_first.rs", "text": "2026-12-14", "kind": "D3"}
