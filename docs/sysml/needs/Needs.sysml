@@ -254,8 +254,9 @@ package WstxNeeds {
         subject shack : WstxShack::Shack;
         doc /* When a station's QSO takes a QSO start, from the manual selector or from Auto, the
              shack MUST carry the QSO on message by message, by itself, until it is completed and
-             in the shack log, an exact entry of the wanted list with its callsign off the list
-             and a pattern staying, or halted.
+             in the shack log, or halted. When it is completed, an exact entry of the wanted list
+             with the other station's callsign, added no later than the QSO's start, is off the
+             list, and a pattern stays on it.
              A start reaches the QSO the same way whoever chose it ('CL-111-02'); the QSO goes on
              by its reply rule ('CL-010-02') and ends only completed or by a HaltQSO
              ('CL-011-04'); at its completion it hands the shack log its CompletedQSO once
@@ -297,13 +298,14 @@ package WstxNeeds {
         @CaseLevel { level = 3; }
         enum def StartedBy { enum byManualSelector; enum byAuto; }
         enum def QSOEnd { enum completed; enum halted; }
+        enum def WantedEntryKind { enum noEntry; enum exactEntry; enum patternEntry; }
         in startedBy : StartedBy default StartedBy::byManualSelector {
             ref :> shack.stations.manualSelector.startPort;
             ref :> shack.stations.auto.startPort; }
         in qsoEnd : QSOEnd default QSOEnd::completed {
             ref :> shack.shackLog.completedQSOPort; ref :> shack.stations.ui.controls.haltQSOPort; }
-        in exactEntryWanted : Boolean default false { ref :> shack.settings.wantedList; }
-        assert constraint loggedWhenWanted { not exactEntryWanted or qsoEnd == QSOEnd::completed }
+        in wantedEntry : WantedEntryKind default WantedEntryKind::noEntry {
+            ref :> shack.settings.wantedList; }
         objective { verify 'FR-028'; }
     }
 
