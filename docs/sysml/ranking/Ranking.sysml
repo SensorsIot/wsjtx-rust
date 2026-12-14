@@ -91,7 +91,7 @@ package WstxRanking {
         ref item periodDecoded : PeriodDecoded;
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {
-            doc /* The station's band is unknown or none of the selection's bands. */
+            doc /* The station is off the bands of the selection ('CL-039-02'). */
         }
         attribute tally : ContestTally[0..1] {
             doc /* The contest's count; absent without one. */
@@ -107,7 +107,7 @@ package WstxRanking {
         }
         attribute resultKind : RankingResultKind[0..1];
         attribute grey : Boolean {
-            doc /* The message is a CQ that is not for the station. */
+            doc /* The message is shown grey, a CQ left to others ('CL-039-03', 'CL-055-02'). */
         }
         attribute why : String[0..1] {
             doc /* The tip: why it has its rank or has none; absent, it has no tip. */
@@ -153,9 +153,8 @@ package WstxRanking {
     }
 
     enum def NotWorkedBeforeFlag {
-        doc /* For what of a station not WorkedBefore is true by the basis notWorked: its
-               callsign, the grid locator of its message, its DXCCEntity and the continent and
-               zones of that DXCCEntity, each ever and, with the ending Band, on the band. */
+        doc /* The WorkedBeforeThings of a station that a flag can name as not WorkedBefore, each
+               ever and, with the ending Band, on the band ('CL-055-02'). */
         enum notWorkedBeforeCallsign;
         enum notWorkedBeforeCallsignBand;
         enum notWorkedBeforeGrid;

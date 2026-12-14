@@ -510,8 +510,9 @@ Ranking:
     Auto it chooses whom to answer."
   limits: "It only advises: it starts no QSO and transmits nothing. It ranks every sender whose
     callsign is known, keeps a station already worked from being called under every strategy
-    and contest, and ranks a wanted station first. It gives Band Activity and Rx Frequency a
-    RankedMessage for each message and Auto the order of each period. It owns its station's
+    and contest, and ranks a wanted station first. It gives Band Activity and Auto the order of
+    each period, with a RankedMessage for each message of the period, and Band Activity and Rx
+    Frequency the facts at once for each message that names a station. It owns its station's
     ignoreList for one run, and refuses a change of it while Auto is on."
   not: [Auto, BandActivity, BandPicture]
   source: "ours: WSJT-X answers the first station that calls"

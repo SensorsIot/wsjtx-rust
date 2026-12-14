@@ -62,6 +62,9 @@ package WstxRankingRequirements {
         require 'CL-063-04' { in :>> ranking = ranking; }
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-055-02' { in :>> ranking = ranking; }
+        require 'CL-042-02' { in :>> ranking = ranking; }
+        require 'CL-039-33' { in :>> ranking = ranking; }
+        require 'CL-124-03' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -176,7 +179,6 @@ package WstxRankingRequirements {
         require 'CL-039-03' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
         require 'CL-124-02' { in :>> ranking = ranking; }
-        require 'CL-039-33' { in :>> ranking = ranking; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: with the CQ response None it "
                 + "replies by itself to no station that calls it, which "
@@ -264,6 +266,13 @@ package WstxRankingRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/azdist.f90, the distance in "
                 + "whole kilometres rounded to the nearest";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X's azdist measures on the Clarke 1866 ellipsoid (lib/geodist.f90) "
+                + "from the centre of the six-character square, padding a four-character grid "
+                + "locator with 'mm'; the station measures on a sphere of earthRadiusKm to the "
+                + "centre of the four-character square of the message's grid locator, the rule "
+                + "of 'CL-097-03'.";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -377,7 +386,7 @@ package WstxRankingRequirements {
             ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests;
             ref :> ranking.selectedContest; }
         in stationContinent : StationContinent default StationContinent::continentKnown {
-            ref :> ranking.ownContinent; }
+            ref :> ranking.settingsPort.shackContinent; ref :> ranking.settingsPort.callsign; }
         in otherStationContinent : OtherStationContinent default OtherStationContinent::differs {
             ref :> ranking.settingsPort.countryFileInUse; }
         objective { verify 'CL-039-03'; }
@@ -410,11 +419,12 @@ package WstxRankingRequirements {
         }
         in continentSource : ContinentSource default ContinentSource::continentSet {
             ref :> ranking.settingsPort.shackContinent; ref :> ranking.settingsPort.callsign;
-            ref :> ranking.settingsPort.gridLocator; }
+            ref :> ranking.settingsPort.gridLocator;
+            ref :> ranking.settingsPort.countryFileInUse; }
         in trigger : ContinentTrigger default ContinentTrigger::shackStart {
             ref :> ranking.settingsPort.shackContinent;
             ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.rankingPort.ownContinent; }
+            ref :> ranking.settingsPort.callsign; ref :> ranking.settingsPort.gridLocator; }
         objective { verify 'CL-039-33'; }
     }
 
@@ -504,12 +514,11 @@ package WstxRankingRequirements {
         in bandKnown : Boolean default true { ref :> ranking.band; }
         in gridInMessage : Boolean default true { ref :> ranking.bandPicturePort.decodedMessage; }
         in dxccEntityKnown : Boolean default true { ref :> ranking.settingsPort.countryFileInUse; }
-        in shackGrid : Boolean default true { ref :> ranking.settingsPort.gridLocator;
-            ref :> ranking.rankingPort.rankedMessage; }
+        in shackGrid : Boolean default true { ref :> ranking.settingsPort.gridLocator; }
         in milesOn : Boolean default false { ref :> ranking.settingsPort.displaySettings; }
         in trigger : FactsTrigger default FactsTrigger::decodedMessageGiven {
             ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
-            ref :> ranking.band; ref :> ranking.rankingPort.rankedMessage; }
+            ref :> ranking.band; }
         in workedSetMade : Boolean default true { ref :> ranking.workedBeforePort.logReady; }
         in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
             ref :> ranking.workedBeforePort.records; }
@@ -560,7 +569,6 @@ package WstxRankingRequirements {
              UTC date of the period evaluated changes.
              Ranking takes a callsign's DXCCEntity from the CountryFile of the settings
              (settingsPort.countryFileInUse, 'CL-055-03'). */
-        require 'CL-063-09' { in :>> ranking = ranking; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: WorkedBefore and LogBook::match "
                 + "with highlighting by mode off, which the scope of a band in any OperatingMode "
@@ -656,8 +664,7 @@ package WstxRankingRequirements {
             enum ignoreInvalid;
         }
         in trigger : IgnoreTrigger default IgnoreTrigger::ignoreOn {
-            ref :> ranking.rankingPort.ignoreCommand; ref :> ranking.rankingPort.clearIgnoreList;
-            ref :> ranking.ignoreList; }
+            ref :> ranking.rankingPort.ignoreCommand; ref :> ranking.rankingPort.clearIgnoreList; }
         in underAuto : Boolean default false { ref :> ranking.autoOn; }
         objective { verify 'CL-042-02'; }
     }
@@ -677,7 +684,6 @@ package WstxRankingRequirements {
              WhyText::ignoredBy, the entry and close. The entry that is the callsign itself is
              named before a pattern, and of several patterns the first in the order of callsigns
              of CL-097-03. */
-        require 'CL-042-02' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -689,7 +695,8 @@ package WstxRankingRequirements {
             enum twoPatterns;
         }
         enum def IgnoredStation { enum plain; enum callsOwnCallsign; enum greyCQ; }
-        in entryForm : EntryForm default EntryForm::exactCallsign { ref :> ranking.ignoreList; }
+        in entryForm : EntryForm default EntryForm::exactCallsign {
+            ref :> ranking.rankingPort.ignoreCommand; }
         in ignoredStation : IgnoredStation default IgnoredStation::plain {
             ref :> ranking.bandPicturePort.decodedMessage; }
         objective { verify 'CL-042-09'; }
@@ -722,7 +729,6 @@ package WstxRankingRequirements {
              callsign itself is named before a pattern, and of several patterns the first in the
              order of callsigns of CL-097-03. Every other decoded message of a wanted station is
              ranked as that of any other station. */
-        require 'CL-124-03' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -779,8 +785,7 @@ package WstxRankingRequirements {
         in listEntry : WorkedEntry default WorkedEntry::exactWorked {
             ref :> ranking.settingsPort.wantedList; ref :> ranking.workedBeforePort.records; }
         in trigger : WorkedTrigger default WorkedTrigger::recordsChanged {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.wantedList;
-            ref :> ranking.settingsPort.wantedWorked; }
+            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.wantedList; }
         objective { verify 'CL-124-03'; }
     }
 
@@ -867,7 +872,7 @@ package WstxRankingRequirements {
             alertRepeat != RepeatMoment::ringAgain or alertResult == AlertCase::callsOwnStation }
         in historyCleared : Boolean default false {
             ref :> ranking.rankingPort.clearOperatorAlerts; }
-        in historyFull : Boolean default false { ref :> ranking.operatorAlertHistory; }
+        in historyFull : Boolean default false { ref :> ranking.bandPicturePort.decodedMessage; }
         in selectedAfter : Boolean default false { ref :> ranking.selectedStrategy; }
         objective { verify 'CL-042-04'; }
     }
@@ -1007,6 +1012,8 @@ package WstxRankingRequirements {
              new Multiplier and 0 points. */
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
+        require 'CL-124-02' { in :>> ranking = ranking; }
+        require 'CL-063-09' { in :>> ranking = ranking; }
         @DiffersFromSource {
             what = "WSJT-X replies to the first decoded station that calls; under a contest "
                 + "the station ranks every station that can be called, a new Multiplier before "
@@ -1033,7 +1040,7 @@ package WstxRankingRequirements {
             ref :> ranking.settingsPort.contests; }
         in qsoValue : ContestQSOValue default ContestQSOValue::newMultiplier {
             ref :> ranking.workedBeforePort.records;
-            ref :> ranking.bandPicturePort.decodedMessage; }
+            ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests; }
         objective { verify 'CL-063-04'; }
     }
 }

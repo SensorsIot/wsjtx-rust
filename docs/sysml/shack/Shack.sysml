@@ -231,8 +231,9 @@ package WstxShack {
             to [*] stations.ranking.settingsPort {
             doc /* The settings give every station's ranking the operating strategies, the contests,
                    the MostWantedList, the CountryFile, the wantedList, the shack's continent,
-                   its CQ words, its callsign and its grid locator; ranking reports each worked
-                   exact entry of the wanted list. It flows both ways. */
+                   its CQ words, its callsign, its grid locator and the display settings
+                   (distanceInMiles); ranking reports each worked exact entry of the wanted list.
+                   It flows both ways. */
         }
         connection autoSettings connect [1] settings.settingsPort
             to [*] stations.auto.settingsPort {
