@@ -103,7 +103,7 @@ impl Count {
             };
             let call = record.call.trim().to_ascii_uppercase();
             let grid = record.gridsquare.as_deref().and_then(grid4);
-            let class = mode_class(&record_mode(record), &record.mode);
+            let class = mode_class(&record.mode);
             if count.duplicate(&call, &band, class, grid.as_deref()) {
                 continue;
             }
@@ -239,11 +239,11 @@ fn vhf_tier(band: &str) -> usize {
 }
 
 /// The class of modes of an ADIF mode.
-pub(crate) fn mode_class(mode: &str, base_mode: &str) -> ModeClass {
-    let base = base_mode.trim().to_ascii_uppercase();
-    if base == "CW" || mode == "CW" {
+pub(crate) fn mode_class(mode: &str) -> ModeClass {
+    let mode = mode.trim().to_ascii_uppercase();
+    if mode == "CW" {
         ModeClass::Cw
-    } else if PHONE_MODES.contains(&base.as_str()) || PHONE_MODES.contains(&mode) {
+    } else if PHONE_MODES.contains(&mode.as_str()) {
         ModeClass::Phone
     } else {
         ModeClass::Digital
@@ -256,9 +256,9 @@ fn counted_mode(modes: CountedModes, record: &ShackLogRecord) -> bool {
     match modes {
         CountedModes::Any => true,
         CountedModes::Ft8Ft4 => mode == "FT8" || mode == "FT4",
-        CountedModes::Digital => mode_class(&mode, &base) == ModeClass::Digital,
+        CountedModes::Digital => mode_class(&base) == ModeClass::Digital,
         CountedModes::DigitalNoRtty => {
-            mode_class(&mode, &base) == ModeClass::Digital && base != "RTTY" && mode != "RTTY"
+            mode_class(&base) == ModeClass::Digital && base != "RTTY" && mode != "RTTY"
         }
     }
 }

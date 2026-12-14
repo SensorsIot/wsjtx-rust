@@ -324,7 +324,6 @@ impl<'a> Evaluation<'a> {
         self.add_facts(&mut rm, view, station.as_ref(), calls_shack);
         // A message that names no other station is ordered by its own key, not by criteria.
         let criteria = match (&self.inputs.selection, &station) {
-            (_, None) => Vec::new(),
             (Some(Selection::Strategy(s)), Some(st)) => {
                 self.criteria(&s.ranking_keys, message, view, st, distance)
             }

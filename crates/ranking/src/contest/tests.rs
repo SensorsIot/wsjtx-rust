@@ -290,7 +290,7 @@ fn the_points_rules() {
 
 #[test]
 fn the_classes_of_modes() {
-    assert_eq!(mode_class("CW", "CW"), ModeClass::Cw);
-    assert_eq!(mode_class("USB", "SSB"), ModeClass::Phone);
-    assert_eq!(mode_class("FT4", "MFSK"), ModeClass::Digital);
+    assert_eq!(mode_class("CW"), ModeClass::Cw);
+    assert_eq!(mode_class("SSB"), ModeClass::Phone);
+    assert_eq!(mode_class("MFSK"), ModeClass::Digital);
 }
