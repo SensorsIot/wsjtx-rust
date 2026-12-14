@@ -19,8 +19,8 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=5523526fb67aa1dd5fa85fac7319f2d17e2cf656325b8cdf4bca9b5efa3b6261 -->
-<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=f478087183923fc76591564871ae56692d616c59d250f852d24f6c6d2d22e8e3 -->
+<!-- canonical-source-sha256=e4fee79c2ad32ac868ba4fecb582c0715986f9bbdb7440700b1c061cb1a472b7 -->
+<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=1669f184c3320ed4dbbfb99a1ab3d22a86902e3669d714e8d0fa29a4f0380f9e -->
 
 ## This project
 
@@ -38,7 +38,7 @@ If the source is missing, stop and report it; do not substitute another checkout
   own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
   `WstxNeeds::BehaviorBaseline`.
 - No word of the work's process in the SysmlModel: no person, issue number, date or
-  "permission"; "planned" only as a BuildState.
+  "permission"; "planned" only as a BuildProgress.
 - `@BuildStatus` takes `planned`, `partial` or `built`; a VerificationCase carries none. A
   `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
   and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
@@ -46,4 +46,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
-<!-- harness-forwarder-v1 sha256=7238ec869c0b79ee63ff2db11a29df3d1719f10c2f5550ccba5955661e6ec4da -->
+<!-- harness-forwarder-v1 sha256=9ffc36b5dfb451e28c6e38e458bcaf49cb054d015fe95be2a53e1643f9ca2953 -->
