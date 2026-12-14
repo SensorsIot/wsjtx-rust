@@ -828,8 +828,9 @@ package WstxShackRequirements {
              not change (listChanged false). They name the endpoint MCPEndpoint::serverName with
              the program's version (station.status, SocketProtocol), and their instructions name
              the shack by its callsign and say how to work it: read the values before an act,
-             give with a change of the settings the revision read (SaveShack::expectedRevision),
-             and read anew after a refusal before acting again. */
+             give with a change of the settings the revision read (SaveShack::expectedRevision)
+             but for a view change ('CL-005-07'), and read anew after a refusal before acting
+             again. */
         require 'CL-012-02' { in :>> link = link; }
         @FollowsSource {
             reference = "Model Context Protocol 2026-07-28, 2025-11-25 and 2025-06-18: base "

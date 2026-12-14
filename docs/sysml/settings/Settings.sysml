@@ -79,34 +79,40 @@ package WstxSettings {
                    binds the settings to it. */
         }
         attribute slicesOffered : Integer {
-            doc /* The slices the radio offers, as the radio controller gives it: the upper bound
-                   of sliceCount ('CL-005-02'). The radio controller owns it; the shack binds the
-                   settings to it. */
+            doc /* The slices the radio offers, as the radio controller gives it, at most six
+                   counted: the upper bound of sliceCount ('CL-005-02'). The radio controller owns
+                   it; the shack binds the settings to it. */
         }
         attribute radioList : RadioChoice[0..*] ordered {
             doc /* The radios the operator chooses from, shipped with the program, as WSJT-X's list
                    of rigs: the rigs of the Hamlib release the program ships and the FlexRadio
                    models.
                    The rigs of kind cat, each with slicesOffered 1, are every rig of that release
-                   whose port type is serial (Hamlib's RIG_PORT_SERIAL), since the cat connection
-                   reaches a radio on a serial port only ('CL-044-22'); a rig of another port type
-                   (network, USB or none: rigctl over the network, FLRig and the Dummy among them)
-                   is not listed. The model of such a rig is Hamlib's manufacturer name and model
-                   name, each without blanks at its ends, joined by one blank (Icom IC-7300), as
-                   WSJT-X names it.
-                   The FlexRadio models are each of kind flexRadio with the slices it offers:
-                   FLEX-6400 with 2, FLEX-6600 with 4 ('CL-005-09').
+                   whose port type is serial (Hamlib's RIG_PORT_SERIAL), since a radio through CAT
+                   is reached over a serial port only (CAT, 'CL-044-22'); a rig of another port
+                   type (network, USB or none: rigctl over the network, FLRig and the Dummy among
+                   them) is not listed. The model of such a rig is Hamlib's manufacturer name and
+                   model name, each without blanks at its ends, joined by one blank (Icom
+                   IC-7300), as WSJT-X names it.
+                   The FlexRadio models are each of kind flexRadio with the slices it offers, its
+                   independent receivers: FLEX-6300 2, FLEX-6500 4, FLEX-6700 8, FLEX-6400 2,
+                   FLEX-6400M 2, FLEX-6600 4, FLEX-6600M 4, FLEX-8400 2, FLEX-8400M 2, FLEX-8600 4,
+                   FLEX-8600M 4, AU-510 2, AU-510M 2, AU-520 4, AU-520M 4; the discontinued models
+                   among them ('CL-005-09'). Of a model's slices at most six are counted
+                   (RadioChoice::slicesOffered).
                    Each model stands once: of two Hamlib rigs with one model, the one Hamlib
                    registers last; a Hamlib rig whose model is that of a FlexRadio model of the
                    list is not listed. */
-            @NotStated {
-                what = "the other FlexRadio models with the slices each offers; meanwhile the "
-                    + "list holds FLEX-6400 and FLEX-6600";
-            }
-            @NotStated {
-                what = "whether the radios through CAT over the network (Hamlib's rigs of port "
-                    + "type network, rigctld and FLRig among them) are listed, with an address "
-                    + "to reach them; meanwhile only the rigs on a serial port";
+            @FollowsSource {
+                reference = "FlexRadio's pages, the independent receivers of each model its "
+                    + "slices: https://www.flexradio.com/6300-6500-6700-model-comparison/ , "
+                    + "https://www.flexradio.com/6400-6600-model-comparison/ , "
+                    + "https://www.flexradio.com/aurora-model-comparison/ , "
+                    + "and the product pages below https://www.flexradio.com/products/ : "
+                    + "flex-8400-signature-series-sdr-transceiver/ , "
+                    + "flex-8400m-signature-series-sdr-transceiver/ , "
+                    + "flex-8600-signature-series-sdr-transceiver/ , "
+                    + "flex-8600m-signature-series-sdr-transceiver/";
             }
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: Transceiver/HamlibTransceiver.cpp "
@@ -115,8 +121,8 @@ package WstxSettings {
             }
             @DiffersFromSource {
                 what = "WSJT-X lists every Hamlib rig, those of the network and None among them; "
-                    + "radioList lists only those on a serial port, since the shack keeps no "
-                    + "address of a rig on the network ('CL-044-22').";
+                    + "radioList lists only those on a serial port, since a radio through CAT is "
+                    + "reached over a serial port only (CAT, 'CL-044-22').";
             }
         }
         attribute sliceCount : Integer default 1 {
@@ -632,13 +638,8 @@ package WstxSettings {
                its name with its new value. */
         attribute expectedRevision : Integer[0..1] {
             doc /* The revision the change was made from: present on the operator's and an
-                   agent's SaveShack, absent on a part's own ('CL-005-07', 'CL-005-02'). */
-            @NotStated {
-                what = "whether the ShackUI's SaveShack of stationUIShown and of stationUIPlaces, "
-                    + "and the waterfall's SaveShack of displaySettings over settingsUI, carry a "
-                    + "revision and count as a change; meanwhile they are the operator's "
-                    + "requests, as every request over settingsUI and shackSettingsUI";
-            }
+                   agent's SaveShack but a view change; absent on a part's own and on a view
+                   change ('CL-005-07', 'CL-005-02'). */
         }
         attribute changes : SettingChange[0..*] ordered {
             doc /* The changes in the order the request gives them, each the name of a value with
@@ -649,9 +650,11 @@ package WstxSettings {
 
     abstract attribute def SettingChange {
         doc /* One value a SaveShack changes, by its name with its new value: each kind carries
-               the value of ShackSettings of its name, with that value's type and multiplicity
-               and held to its rule. On the wire a change is that name with the new value. No
-               other value of ShackSettings is named by a SaveShack ('CL-005-02'). */
+               the value of ShackSettings of its name, or for a DisplaySettingChange the value of
+               displaySettings of its path, with that value's type and multiplicity and held to
+               its rule. On the wire a change is that name with the new value. No other value of
+               ShackSettings is named by a SaveShack, displaySettings as a whole among them
+               ('CL-005-02'). */
     }
     attribute def CallsignChange :> SettingChange { attribute callsign : String; }
     attribute def GridLocatorChange :> SettingChange { attribute gridLocator : String; }
@@ -666,8 +669,38 @@ package WstxSettings {
     attribute def RetainPropagationModeChange :> SettingChange {
         attribute retainPropagationMode : Boolean;
     }
-    attribute def DisplaySettingsChange :> SettingChange {
-        attribute displaySettings : DisplaySettings;
+    abstract attribute def DisplaySettingChange :> SettingChange {
+        doc /* A change of one value of DisplaySettings, named by its path displaySettings.<value>
+               (displaySettings.zeroDb); each kind carries that value with its type. The other
+               values of displaySettings stay as kept; the ranges of DisplaySettings are checked
+               for the value named ('CL-005-02'). */
+    }
+    attribute def ThemeChange :> DisplaySettingChange { attribute theme : Theme; }
+    attribute def WaterfallRowsChange :> DisplaySettingChange {
+        attribute waterfallRows : WaterfallRows;
+    }
+    attribute def ZeroDbChange :> DisplaySettingChange { attribute zeroDb : Integer; }
+    attribute def GainDbChange :> DisplaySettingChange { attribute gainDb : Integer; }
+    attribute def SpeedChange :> DisplaySettingChange { attribute speed : Real; }
+    attribute def FlattenChange :> DisplaySettingChange { attribute flatten : Boolean; }
+    attribute def SpectrumLineChange :> DisplaySettingChange {
+        attribute spectrumLine : Boolean;
+    }
+    attribute def SignalHeightPxChange :> DisplaySettingChange {
+        attribute signalHeightPx : Integer[0..1];
+    }
+    attribute def DistanceInMilesChange :> DisplaySettingChange {
+        attribute distanceInMiles : Boolean;
+    }
+    attribute def AlertSoundChange :> DisplaySettingChange { attribute alertSound : Boolean; }
+    attribute def AlertNotificationChange :> DisplaySettingChange {
+        attribute alertNotification : Boolean;
+    }
+    attribute def TxMessagesToRxFrequencyChange :> DisplaySettingChange {
+        attribute txMessagesToRxFrequency : Boolean;
+    }
+    attribute def ShowFoxCodesChange :> DisplaySettingChange {
+        attribute showFoxCodes : Boolean;
     }
     attribute def RadioChange :> SettingChange { attribute radio : RadioChoice[0..1]; }
     attribute def SliceCountChange :> SettingChange { attribute sliceCount : Integer; }
@@ -987,12 +1020,9 @@ package WstxSettings {
 
     item def ReadAudioEndpoints {
         doc /* A read of the PC's active AudioEndpoints ('CL-044-20'). */
-        attribute answerMaxSeconds : Integer {
+        attribute answerMaxSeconds : Integer = 5 {
             doc /* The seconds within which the reading comes; else the reading fails
                    ('CL-044-20'). */
-            @NotStated {
-                what = "the value of answerMaxSeconds, proposed 5; meanwhile it is 5";
-            }
         }
     }
 
@@ -2003,8 +2033,10 @@ package WstxSettings {
         }
         attribute kind : RadioKind;
         attribute slicesOffered : Integer {
-            doc /* 1 for a radio over CAT; a FlexRadio's slices by its model, at most six
-                counted. */
+            doc /* 1 for a radio over CAT; a FlexRadio's slices by its model as FlexRadio gives
+                   them, FLEX-6700's 8 among them. Of these at most six are counted: the radio
+                   controller's slicesOffered, and with it the stations and the upper bound of
+                   sliceCount, is at most 6 ('CL-044-15', 'CL-005-02'). */
         }
     }
 

@@ -316,8 +316,9 @@ package WstxShack {
             doc /* The settings give each station's controls the settings its views need: its
                    StationRecord, the display settings, the operating strategies and the contests of
                    the file in use, in its order. What goes back over it is exactly the waterfall's
-                   adjustments, Zero, Gain, Speed and its height, each a SaveShack of the shack's
-                   display settings, and the settings answer that they took, refused or failed it;
+                   adjustments, Zero, Gain, Speed and its height, each a SaveShack of its one
+                   display value, a view change without a revision ('CL-005-07'), and the settings
+                   answer that they took, refused or failed it;
                    the station's own Tx power and propagation mode, the only values its drawer
                    changes, go to the station (strategySelection). It flows both ways. */
         }

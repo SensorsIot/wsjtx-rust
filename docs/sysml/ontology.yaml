@@ -621,10 +621,10 @@ FoxVerifier:
 
 CAT:
   group: thing
-  is: "The control protocol of a radio through CAT, reached through Hamlib over the radio's serial
-    port or its network port; it carries the cat connection of such a radio."
-  for: "Every radio Hamlib knows serves the shack alike, as with WSJT-X, without a line of the
-    shack written for one make."
+  is: "The control protocol of a radio through CAT, reached through Hamlib over a serial port of
+    the shack's PC only; it carries the cat connection of such a radio."
+  for: "Every radio Hamlib knows on a serial port serves the shack alike, as with WSJT-X, without a
+    line of the shack written for one make."
   limits: "Only the radio controller speaks it, and only over the cat connection. A radio through
     CAT has one slice; its audio goes over a SoundDevice."
   not: [FlexRadioAPI]

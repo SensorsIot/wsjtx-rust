@@ -803,7 +803,8 @@ package WstxUIRequirements {
              settings for each change.
              Settings on the bar opens the drawer over the screen; the stations keep running and
              Emergency halt stays on screen; its close control or a click outside closes it.
-             A change of a value gives the settings one SaveShack with only that value changed; a
+             A change of a value gives the settings one SaveShack with only that value changed, a
+             display setting named by its path (displaySettings.theme, 'CL-005-02'); a
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request. A refusal shows its reason at the field it
              names; a change refused while something that uses its value runs ('CL-119-09') says
@@ -942,16 +943,16 @@ package WstxUIRequirements {
              (radioControllerPort::attachedLetters). The tabs stand in the order of the letters, A
              first; tab A stands also while station A is not active. A tab chosen shows its
              StationUI below the bar, with the label of CL-010-16, and gives the settings a
-             SaveShack of stationUIShown with its letter. At the ShackUI's start the tab
-             stationUIShown names is chosen as soon as its station is active, tab A until then and
-             while it names none ('CL-045-04').
+             SaveShack of stationUIShown with its letter, a view change without a revision
+             (CL-005-07). At the ShackUI's start the tab stationUIShown names is chosen as soon as
+             its station is active, tab A until then and while it names none ('CL-045-04').
              'Detach' on a tab shows its StationUI as its own window, and the tab stays, a press
              on it bringing the window to the front; 'Back to the tabs' in that window, or its
              closing, shows it as a tab again. Each StationUI shows where stationUIPlaces says, as
              a tab where it names none. Each detach, each return to the tabs and the end of each
              move or resize of a detached window gives the settings a SaveShack of
-             stationUIPlaces. The StationUI of a station that is not active is not shown, and its
-             place stays kept.
+             stationUIPlaces, a view change without a revision (CL-005-07). The StationUI of a
+             station that is not active is not shown, and its place stays kept.
              The ShackUI places the StationUIs and gives them nothing; each StationUI speaks to its
              owners itself.
              The bar holds, left to right: Start stations or Pause stations, the slice count, the
@@ -1189,8 +1190,9 @@ package WstxUIRequirements {
              with a ruler of seconds at its side, the spectrum line above it while the setting
              spectrumLine is on, the strip below (CL-050-01). The whole span fits the width at
              every width. The divider below sets the waterfall's height by pointer: it gives the
-             settings a SaveShack of the display setting signalHeightPx, one value for every
-             StationUI; at the default height and speed it shows about two FT8 periods.
+             settings a SaveShack of displaySettings.signalHeightPx, a view change without a
+             revision (CL-005-07), one value for every StationUI; at the default height and speed
+             it shows about two FT8 periods.
              It shows the rows of the setting waterfallRows: detailed the detailed rows, thin the
              spectrum rows, off none. A row is drawn as receive gives it, each level in its own
              cell, without smoothing, older rows moving down at the time scale of CL-054-02. A row
@@ -1260,10 +1262,11 @@ package WstxUIRequirements {
              displayLevels::speedStep, sets the time scale.
              Zero, Gain and Speed sit in a corner of the waterfall with their values, as in
              WSJT-X, Flatten and the spectrum line in the ShackUI's settings; each choice at the
-             waterfall gives the settings a SaveShack of the shack's display settings, one value
-             for every StationUI, and applies once they give it; every row is coloured again at a
-             change of Zero or Gain. The rows
-             come flattened from receive while Flatten is on ('CL-006-03'). */
+             waterfall gives the settings a SaveShack of that one value (displaySettings.zeroDb,
+             gainDb or speed), a view change without a revision (CL-005-07), one value for every
+             StationUI, and applies once they give it; every row is coloured again at a change of
+             Zero or Gain. The rows come flattened from receive while Flatten is on
+             ('CL-006-03'). */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Wide Graph (Zero, Gain)";
         }

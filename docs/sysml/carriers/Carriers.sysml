@@ -21,8 +21,12 @@ package WstxCarriers {
     }
 
     connection def CAT :> RadioControlCarrier {
-        doc /* The radio's CAT, reached through Hamlib over a serial port of the shack's PC or over
-               its network, as WSJT-X reaches it. */
+        doc /* The radio's CAT, reached through Hamlib over a serial port of the shack's PC only;
+               only a FlexRadio is reached over the network (FlexRadioAPI). */
+        @DiffersFromSource {
+            what = "WSJT-X reaches a rig through Hamlib also over the network (rigctld, FLRig); "
+                + "a radio through CAT is reached over a serial port only ('CL-044-22').";
+        }
     }
 
     connection def FlexRadioAPI :> RadioControlCarrier {

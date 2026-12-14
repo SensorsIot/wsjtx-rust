@@ -190,26 +190,31 @@ package WstxSettingsRequirements {
              its rule, keep it from one run of the shack to the next, and answer it with the
              settings as they now are, or refuse or fail it and keep the settings as they were
              (SettingsTaken, SettingsRefused, SettingsFailed).
-             The values a SaveShack may name are those of the kinds of SettingChange; a part's
-             own SaveShack names only those of its list ('CL-005-07').
+             The values a SaveShack may name are those of the kinds of SettingChange, a value of
+             displaySettings by its path (displaySettings.theme); a part's own SaveShack and one
+             over settingsUI name only those of their lists ('CL-005-07'). A SaveShack changes
+             only the values it names; every other value stays as kept.
              The first that applies refuses it, in this order, and the order counts:
              invalidSettings for the request's own form (SettingsRefused::field), its fields in
              the order of SaveShack's features: expectedRevision, absent on the operator's or an
-             agent's SaveShack or present on a part's own ('CL-005-07'); changes, empty;
+             agent's SaveShack but a view change, or present on a part's own, on a view change
+             or on one over settingsUI ('CL-005-07'); changes, empty;
              a change of a value while something that uses it runs (autoOnAtStations,
              qsoActiveAtStations, stationsRunning), as 'CL-119-09' refuses it and names what
              runs; invalidSettings, named by its value (SettingsRefused::field); revisionConflict
              ('CL-005-07').
              Every two neighbouring reasons can both apply, and the first decides.
              invalidSettings by its value is, first, a name the SaveShack may not name, with that
-             name as the field: a name a part's own SaveShack's list lacks ('CL-005-07'), a value
-             of ShackSettings that no SettingChange names (shackId, webBind and webOrigin among
-             them, a derived or bound value, a collection with its own requests,
+             name as the field: a name the list of its connection lacks (a part's own
+             SaveShack's, settingsUI's, 'CL-005-07'), a value of ShackSettings that no
+             SettingChange names (displaySettings as a whole, shackId, webBind and webOrigin
+             among them, a derived or bound value, a collection with its own requests,
              mostWantedAttribution) or an unknown name; then the first name the change names
              twice, in the order of changes, with that name as the field; then the first value
              outside the rule its definition gives or this requirement states, of the values the
-             change names, in the order of the values of ShackSettings. A value the change does
-             not name is not checked.
+             change names, in the order of the values of ShackSettings, those of displaySettings
+             at its place in the order of DisplaySettings. A value the change does not name is
+             not checked.
              The values of the stations' whole run are radio, flexRadioAddress,
              flexDiscoveryAddress, flexRegisterPort and guiClient: while the stations run, a
              change of one of them is refused by 'CL-119-09'. A part's own request passes it
@@ -219,7 +224,8 @@ package WstxSettingsRequirements {
              A change that is not refused is kept whole, durably and in one step, and only then
              answered; until then the kept settings are those before, and a run that ends during
              the change finds them as they were or as the change leaves them. Changes are taken
-             one after the other. From a request until it is kept, refused or failed, saving is
+             one after the other, so of two changes of one value, from two places or not, the
+             one taken last stands. From a request until it is kept, refused or failed, saving is
              true; the shack waits for it at its end ('CL-005-09').
              A change of settingsDirectory is kept in the small file in the program's directory
              and takes effect at the next start of the program ('CL-005-01'), also while the
@@ -228,11 +234,15 @@ package WstxSettingsRequirements {
              they are kept.
              The rules of the values that concern the radio and the stations: a change of
              sliceCount names one from 1 to the slices the radio offers as the radio controller
-             gives it (slicesOffered, 'CL-044-15'); radio absent or one of the radios of radioList
-             in a SaveShack of the operator or an agent, of RadioChoice's form in the radio
-             controller's ('CL-044-15'), so that a radio found is always named; stationRecords
-             and stationUIPlaces each at most one for a letter, A to F; stationUIShown absent or
-             a letter, A to F.
+             gives it, at most six counted (slicesOffered, 'CL-044-15'), so 1 to 6 for a
+             FLEX-6700 of 8 slices; radio absent or one of the radios of radioList in a SaveShack
+             of the operator or an agent, of RadioChoice's form in the radio controller's
+             ('CL-044-15'), so that a radio found is always named; stationRecords and
+             stationUIPlaces each at most one for a letter, A to F; stationUIShown absent or a
+             letter, A to F.
+             The radios the operator chooses from ('CL-010-32') are radioList as its definition
+             gives it: the fifteen FlexRadio models, each with its slices, and the Hamlib rigs on
+             a serial port only, each model once.
              The rules of the values the records of the shack log take: callsign empty, or 3 to
              12 characters of A to Z, 0 to 9 and "/" with at least one letter and one digit;
              gridLocator empty, or a Maidenhead locator of 4, 6 or 8 characters, two letters A
@@ -257,6 +267,37 @@ package WstxSettingsRequirements {
         in directoryHoldsSettings : Boolean default false { ref :> settings.settingsDirectory; }
         assert constraint holdsNeedsDirectory {
             not directoryHoldsSettings or changedValue == ChangedValue::directory }
+        enum def EarlierChange {
+            enum noEarlier;
+            enum otherValue {
+                doc /* The gain set from 50 to 70 at the waterfall, then the theme changed in the
+                       settings form and saved: the theme takes effect and the gain stays 70. */
+            }
+            enum sameValue {
+                doc /* One value changed in two places, one after the other: the change taken
+                       last stands. */
+            }
+        }
+        in earlierChange : EarlierChange default EarlierChange::noEarlier {
+            ref :> settings.settingsPort.saveShack; ref :> settings.displaySettings; }
+        assert constraint earlierOfShackValue {
+            earlierChange == EarlierChange::noEarlier or changedValue == ChangedValue::shackValue
+        }
+        enum def RadioListPart {
+            enum flexRadioModels {
+                doc /* Each of the fifteen FlexRadio models in radioList with its slices, FLEX-6700
+                       with 8. */
+            }
+            enum serialRigsOnly {
+                doc /* The Hamlib rigs on a serial port, and no rig of another port type. */
+            }
+            enum modelOnce {
+                doc /* Each model once: a Hamlib rig named as a FlexRadio model not listed; of two
+                       Hamlib rigs of one model, the one Hamlib registers last. */
+            }
+        }
+        in radioListPart : RadioListPart default RadioListPart::flexRadioModels {
+            ref :> settings.radioList; ref :> settings.settingsPort.radioList; }
         objective { verify 'CL-005-02'; }
     }
 
@@ -267,7 +308,8 @@ package WstxSettingsRequirements {
              change taken counts for every station of the shack at once, and no part keeps a
              copy (revision).
              revision counts the changes taken: 0 while the settings were never kept, one higher
-             with each change, kept with them.
+             with each change, a view change and the part's own requests below excepted, kept
+             with them.
              The connection a request comes over decides who sends it. A part's own request is one
              that comes over a part's own connection, and only these, each naming only these
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
@@ -288,10 +330,27 @@ package WstxSettingsRequirements {
              than rankingSettings is refused with invalidSettings with no field, as a request its
              connection does not carry.
              Every other request is the operator's or an agent's, over settingsUI and
-             shackSettingsUI among them: 'CL-119-09' holds for it; a SaveShack, CreateEntry,
-             UpdateEntry, DeleteEntry and ResetFrequencies carries the revision it was made from
-             (expectedRevision), and when that revision differs from
-             revision, or from its collection's ('CL-039-01'), it is refused with
+             shackSettingsUI among them: 'CL-119-09' holds for it.
+             A SaveShack of the operator or an agent that names one view value at least and no
+             other is a view change. The view values: stationUIShown, stationUIPlaces,
+             displaySettings.zeroDb, displaySettings.gainDb, displaySettings.speed and
+             displaySettings.signalHeightPx (the tab chosen, the places of the StationUIs, the
+             waterfall's Zero, Gain, Speed and height: 'CL-010-30', 'CL-054-02', 'CL-006-08'). A
+             view change carries no revision, is never refused with revisionConflict, and leaves
+             revision as it is; one that carries expectedRevision is refused with invalidSettings,
+             field expectedRevision ('CL-005-02'); otherwise it is checked, kept and answered as
+             every SaveShack.
+             settingsUI carries only the waterfall's adjustments: a SaveShack over it carries no
+             expectedRevision, whatever it names, and names only displaySettings.zeroDb,
+             displaySettings.gainDb, displaySettings.speed and displaySettings.signalHeightPx, so
+             it is a view change; one naming another value is
+             refused with invalidSettings with that name as the field ('CL-005-02'), as a part's
+             own SaveShack naming a value outside its list; a request of another kind over it is
+             refused with invalidSettings with no field.
+             Every other SaveShack of the operator or an agent, and each CreateEntry,
+             UpdateEntry, DeleteEntry and ResetFrequencies of theirs, carries the revision it was
+             made from (expectedRevision) and counts as one change; when that revision differs
+             from revision, or from its collection's ('CL-039-01'), it is refused with
              revisionConflict; the settings as they now are stand on settingsPort, from which the
              change can be asked again.
              The members of the operator's operating strategies and of the wanted list are
@@ -308,6 +367,27 @@ package WstxSettingsRequirements {
         in change : SettingsChange default SettingsChange::askedChange {
             ref :> settings.settingsPort.saveShack; ref :> settings.revision;
             ref :> settings.stationRecords; }
+        enum def ViewChange {
+            enum noViewChange;
+            enum taken {
+                doc /* A view change, the operator's or an agent's: the tab chosen, a window
+                       place, a waterfall adjustment, taken without a revision; revision stays,
+                       and a change of the settings form made from the revision before it is
+                       taken. */
+            }
+            enum withRevision {
+                doc /* A view change that carries expectedRevision: refused with
+                       invalidSettings, field expectedRevision. */
+            }
+            enum otherOverSettingsUI {
+                doc /* A SaveShack over settingsUI of a value other than the waterfall's
+                       adjustments: refused with invalidSettings, field that name. */
+            }
+        }
+        in viewChange : ViewChange default ViewChange::noViewChange {
+            ref :> settings.settingsPort.saveShack; ref :> settings.revision;
+            ref :> settings.settingsPort.settingsRefused; ref :> settings.stationUIShown;
+            ref :> settings.stationUIPlaces; ref :> settings.displaySettings; }
         objective { verify 'CL-005-07'; }
     }
 
@@ -659,6 +739,12 @@ package WstxSettingsRequirements {
             ref :> settings.pcAudioPort.audioEndpointsReading; ref :> settings.audioEndpoints; }
         in usbParentPresent : Boolean default true {
             ref :> settings.pcAudioPort.audioEndpointsReading; ref :> settings.audioEndpoints; }
+        in readingInTime : Boolean default true {
+            doc /* false: no reading within ReadAudioEndpoints::answerMaxSeconds; the reading
+                   fails, and audioEndpointFailure is audioUnavailable. */
+            ref :> settings.pcAudioPort.readAudioEndpoints;
+            ref :> settings.pcAudioPort.audioEndpointsReading;
+            ref :> settings.audioEndpointFailure; }
         objective { verify 'CL-044-20'; }
     }
 
