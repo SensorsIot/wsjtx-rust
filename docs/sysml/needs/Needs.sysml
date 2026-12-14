@@ -298,7 +298,13 @@ package WstxNeeds {
         @CaseLevel { level = 3; }
         enum def StartedBy { enum byManualSelector; enum byAuto; }
         enum def QSOEnd { enum completed; enum halted; }
-        enum def WantedEntryKind { enum noEntry; enum exactEntry; enum patternEntry; }
+        enum def WantedEntryKind {
+            enum noEntry;
+            enum exactEntry { doc /* The other station's exact callsign, added no later than the
+                QSO's start. */ }
+            enum patternEntry { doc /* A pattern that matches the other station's callsign, added
+                no later than the QSO's start. */ }
+        }
         in startedBy : StartedBy default StartedBy::byManualSelector {
             ref :> shack.stations.manualSelector.startPort;
             ref :> shack.stations.auto.startPort; }
