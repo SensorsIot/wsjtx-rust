@@ -44,6 +44,18 @@ class RoleAccessTests(unittest.TestCase):
         for role in READERS:
             self.assertEqual(self.reads(role, OLD), role not in BUILDERS, role)
 
+    def test_the_coder_and_the_test_writer_reach_the_old_software_through_git_neither(self):
+        old = ("git show old-software:server/src/receive/receive.rs", "git grep -n fn old-software -- server/src",
+               "git log -p aae195678~1 -- server/src/receive", "git show aae195678~1:client/src/main.ts")
+        own = ("git show HEAD:crates/ranking/src/lib.rs", "git log --oneline -3")
+        for role in READERS:
+            policy = self.limits[role]
+            for command in old:
+                refused = role_guard.shell_refusal(role, policy, command, dict(SCOPE))
+                self.assertEqual(bool(refused), role in BUILDERS, f"{role}: {command}: {refused}")
+            for command in own:
+                self.assertIsNone(role_guard.shell_refusal(role, policy, command, dict(SCOPE)), f"{role}: {command}")
+
     def test_no_role_writes_the_old_software_or_wsjtx(self):
         for role in self.limits:
             for path in (OLD, WSJTX):

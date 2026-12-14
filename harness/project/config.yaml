@@ -86,10 +86,12 @@ roles:
   modeller:
     commands:
     - 'python (\S*/worktrees/issue-[0-9]+/)?tools/sysml\.py( .*)?'
-  # The coder and the TestWriter build each part anew and read no old software.
+  # The coder and the TestWriter build each part anew and read no old software: not its folder, not
+  # its tag, and not its folders server/ and client/ in the history of git.
   coder:
     commands:
     - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
+    deny: &old_software ['\bgit\b.*(\bold-software\b|[\s:](server|client)/)']
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**"]
   reviewer:
     commands:
@@ -99,6 +101,7 @@ roles:
     commands:
     - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     writes: ["D:/wstx-tmp/live/{issue}/**"]
+    deny: *old_software
     reads: ["D:/wstx-tmp/live/{issue}/**", "D:/Github/wsjtx/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"]
     tools: ["mcp__ft8-band-simulator__*"]
   tester:
