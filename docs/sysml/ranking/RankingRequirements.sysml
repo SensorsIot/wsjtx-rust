@@ -196,12 +196,13 @@ package WstxRankingRequirements {
              can both apply, and the first decides.
              A candidate's why is newText and the names of the strategy's workedBeforeThing for
              which not WorkedBefore is true in the workedBeforeScope by the workedBeforeBasis,
-             each as WorkedBeforeThingNames names it and in its order, joined by thingSeparator;
+             each as WorkedBeforeThingNames names it, in the order of declaration of
+             WorkedBeforeThingNames, joined by thingSeparator;
              then with the scope thisBand onText and the station's band as ranking reads it
              (band); with bandOperatingMode onText, the band, a space and the OperatingMode as
              OperatingModeNames names it; with the scope ever, nothing more: "new DXCC, grid on
-             20m", "new DXCC on 20m FT4", "new DXCC". With an empty workedBeforeThing the
-             candidate's own part of the why is "". CL-097-03 adds the Most Wanted mark at the
+             20m", "new DXCC on 20m FT4", "new DXCC". With an empty workedBeforeThing a
+             candidate's why is "" where CL-097-03 gives it no Most Wanted mark. CL-097-03 adds the Most Wanted mark at the
              end of a ranked result's why. */
         @CoderChoice { what = "the why of a ranked station that calls the station"; }
         require 'CL-042-09' { in :>> ranking = ranking; }
@@ -906,7 +907,11 @@ package WstxRankingRequirements {
             enum patternWorked;
         }
         enum def WorkedTrigger {
-            enum recordsChanged; enum wantedListChanged; enum shackStart;
+            enum recordsChanged; enum wantedListChanged;
+            enum shackStart {
+                doc /* At the shack's start the records already hold the QSO and the wanted list
+                       already holds the entry. */
+            }
             enum logReadyChanged { doc /* The shack log becomes ready. */ }
         }
         in listEntry : WorkedEntry default WorkedEntry::exactWorked {
@@ -1004,8 +1009,11 @@ package WstxRankingRequirements {
         enum def RepeatMoment {
             enum firstAlert; enum sameCallsignBandWithin; enum wantedWithin; enum ringAgain;
             enum candidateAfterRing {
-                doc /* The candidate's callsign rang on the same band within the dedupe time; no
-                       OperatorAlert. */
+                doc /* The candidate's callsign rang on the same band within the dedupe time. */
+            }
+            enum candidateAfterWanted {
+                doc /* The station's entry is taken off the wanted list after its OperatorAlert
+                       of the kind wanted, on the same band within the dedupe time. */
             }
         }
         in alertSelection : AlertSelection default AlertSelection::strategyWithSound {
@@ -1015,13 +1023,17 @@ package WstxRankingRequirements {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.otherCallsign;
             ref :> ranking.ignoreList; }
         in alertRepeat : RepeatMoment default RepeatMoment::firstAlert {
-            ref :> ranking.bandPicturePort.decodedMessage; }
+            ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.settingsPort.wantedList; }
         assert constraint wantedWithinOnlyForWanted {
             alertRepeat != RepeatMoment::wantedWithin or alertResult == AlertCase::wanted }
         assert constraint ringAgainOnlyForRing {
             alertRepeat != RepeatMoment::ringAgain or alertResult == AlertCase::callsOwnStation }
         assert constraint afterRingOnlyForCandidate {
             alertRepeat != RepeatMoment::candidateAfterRing
+                or alertResult == AlertCase::candidate }
+        assert constraint afterWantedOnlyForCandidate {
+            alertRepeat != RepeatMoment::candidateAfterWanted
                 or alertResult == AlertCase::candidate }
         in receiveReadyAtMessage : Boolean default true {
             doc /* Its run false: the decoded message is given while receive is not ready. */
