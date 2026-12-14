@@ -232,6 +232,47 @@ impl WhyText {
     pub const CQ_PREFIX: &str = "CQ ";
     /// close.
     pub const CLOSE: &str = ")";
+    /// noOtherStation.
+    pub const NO_OTHER_STATION: &str = "names no other station";
+    /// newText.
+    pub const NEW_TEXT: &str = "new ";
+    /// thingSeparator.
+    pub const THING_SEPARATOR: &str = ", ";
+    /// onText.
+    pub const ON_TEXT: &str = " on ";
+}
+
+/// WstxRanking::WorkedBeforeThingNames; the order of the constants is the order of the
+/// names in a candidate's why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct WorkedBeforeThingNames;
+
+impl WorkedBeforeThingNames {
+    /// dxcc.
+    pub const DXCC: &str = "DXCC";
+    /// callsignKey.
+    pub const CALLSIGN_KEY: &str = "call";
+    /// gridKey.
+    pub const GRID_KEY: &str = "grid";
+    /// cqZone.
+    pub const CQ_ZONE: &str = "CQ zone";
+    /// ituZone.
+    pub const ITU_ZONE: &str = "ITU zone";
+    /// continent.
+    pub const CONTINENT: &str = "continent";
+    /// prefix.
+    pub const PREFIX: &str = "prefix";
+}
+
+/// WstxRanking::OperatingModeNames.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OperatingModeNames;
+
+impl OperatingModeNames {
+    /// ft8.
+    pub const FT8: &str = "FT8";
+    /// ft4.
+    pub const FT4: &str = "FT4";
 }
 
 /// WstxRanking::OperatorAlertEntry.

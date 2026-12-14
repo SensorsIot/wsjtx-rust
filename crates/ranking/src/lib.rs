@@ -27,7 +27,7 @@ pub use seams::{
 pub use types::{
     ClearIgnoreList, ClearOperatorAlerts, ContestRankingResult, ContestTally, DXpeditionAddressee,
     DisplayedDXCCEntity, GridDistance, Highlight, IgnoreCommand, NotWorkedBeforeFlag,
-    OperatorAlertEntry, QSOValueOrder, RankedList, RankedMessage, RankingLimits,
-    RankingRefusalReason, RankingRefused, RankingRequest, RankingResultKind, WhyText,
-    WorkedBeforeResult,
+    OperatingModeNames, OperatorAlertEntry, QSOValueOrder, RankedList, RankedMessage,
+    RankingLimits, RankingRefusalReason, RankingRefused, RankingRequest, RankingResultKind,
+    WhyText, WorkedBeforeResult, WorkedBeforeThingNames,
 };

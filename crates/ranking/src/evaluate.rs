@@ -19,13 +19,10 @@ use crate::settings::{
 use crate::shack_log::ShackLogRecord;
 use crate::types::{
     ContestRankingResult, ContestTally, DXpeditionAddressee, DisplayedDXCCEntity, GridDistance,
-    Highlight, NotWorkedBeforeFlag, QSOValueOrder, RankedMessage, RankingResultKind, WhyText,
-    WorkedBeforeResult,
+    Highlight, NotWorkedBeforeFlag, OperatingModeNames, QSOValueOrder, RankedMessage,
+    RankingResultKind, WhyText, WorkedBeforeResult, WorkedBeforeThingNames,
 };
-use crate::worked::{mode_name, record_start_ms, Key, WorkedSet};
-
-/// The why of a RankedMessage whose decoded message names no other station (CoderChoice).
-pub(crate) const NO_OTHER_STATION: &str = "names no other station";
+use crate::worked::{record_start_ms, Key, WorkedSet};
 
 /// The DXCCEntities whose stations have a US state ('CL-097-02'), as the CountryFile names
 /// them.
@@ -296,7 +293,7 @@ impl<'a> Evaluation<'a> {
             entity: self.country.entity_of(call),
         });
         let outcome = match (&station, &self.inputs.selection) {
-            (None, _) => Outcome::unranked(NO_OTHER_STATION),
+            (None, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
             (Some(_), None) => Outcome::default(),
             (Some(st), Some(Selection::Strategy(s))) => {
                 self.strategy(&s.ranking_keys, view, st, message, messages)
@@ -1019,8 +1016,9 @@ fn cq_directive_fails(keys: &RankingKeys, view: &View) -> bool {
     listed(&list.excluded) || (!list.included.is_empty() && !listed(&list.included))
 }
 
-/// A candidate's why (CoderChoice): "new", the WorkedBeforeThings not WorkedBefore, and
-/// the band, or the band and the OperatingMode, of the scope; empty when it names none.
+/// A candidate's why ('CL-097-02'): WhyText::newText, the names of the WorkedBeforeThings
+/// not WorkedBefore in the order of WorkedBeforeThingNames, and the band, or the band and
+/// the OperatingMode, of the scope; empty when it names none.
 fn candidate_why(
     things: &[WorkedBeforeThing],
     scope: WorkedBeforeScope,
@@ -1030,27 +1028,57 @@ fn candidate_why(
     if things.is_empty() {
         return String::new();
     }
-    let names: Vec<&str> = things.iter().map(|t| thing_name(*t)).collect();
-    let mut why = format!("new {}", names.join(", "));
+    let mut ordered = things.to_vec();
+    ordered.sort_by_key(|t| thing_order(*t));
+    ordered.dedup();
+    let names: Vec<&str> = ordered.iter().map(|t| thing_name(*t)).collect();
+    let mut why = format!(
+        "{}{}",
+        WhyText::NEW_TEXT,
+        names.join(WhyText::THING_SEPARATOR)
+    );
     match (scope, band) {
-        (WorkedBeforeScope::ThisBand, Some(band)) => why.push_str(&format!(" on {band}")),
+        (WorkedBeforeScope::ThisBand, Some(band)) => {
+            why.push_str(&format!("{}{band}", WhyText::ON_TEXT));
+        }
         (WorkedBeforeScope::BandOperatingMode, Some(band)) => {
-            why.push_str(&format!(" on {band} {}", mode_name(mode)));
+            why.push_str(&format!("{}{band} {}", WhyText::ON_TEXT, mode_name(mode)));
         }
         _ => {}
     }
     why
 }
 
+/// The place of a WorkedBeforeThing in WorkedBeforeThingNames.
+fn thing_order(thing: WorkedBeforeThing) -> u8 {
+    match thing {
+        WorkedBeforeThing::Dxcc => 0,
+        WorkedBeforeThing::CallsignKey => 1,
+        WorkedBeforeThing::GridKey => 2,
+        WorkedBeforeThing::CqZone => 3,
+        WorkedBeforeThing::ItuZone => 4,
+        WorkedBeforeThing::Continent => 5,
+        WorkedBeforeThing::Prefix => 6,
+    }
+}
+
 fn thing_name(thing: WorkedBeforeThing) -> &'static str {
     match thing {
-        WorkedBeforeThing::Dxcc => "DXCC",
-        WorkedBeforeThing::CallsignKey => "call",
-        WorkedBeforeThing::GridKey => "grid",
-        WorkedBeforeThing::CqZone => "CQ zone",
-        WorkedBeforeThing::ItuZone => "ITU zone",
-        WorkedBeforeThing::Continent => "continent",
-        WorkedBeforeThing::Prefix => "prefix",
+        WorkedBeforeThing::Dxcc => WorkedBeforeThingNames::DXCC,
+        WorkedBeforeThing::CallsignKey => WorkedBeforeThingNames::CALLSIGN_KEY,
+        WorkedBeforeThing::GridKey => WorkedBeforeThingNames::GRID_KEY,
+        WorkedBeforeThing::CqZone => WorkedBeforeThingNames::CQ_ZONE,
+        WorkedBeforeThing::ItuZone => WorkedBeforeThingNames::ITU_ZONE,
+        WorkedBeforeThing::Continent => WorkedBeforeThingNames::CONTINENT,
+        WorkedBeforeThing::Prefix => WorkedBeforeThingNames::PREFIX,
+    }
+}
+
+/// The name of an OperatingMode in a candidate's why ('CL-097-02').
+fn mode_name(mode: OperatingMode) -> &'static str {
+    match mode {
+        OperatingMode::Ft8 => OperatingModeNames::FT8,
+        OperatingMode::Ft4 => OperatingModeNames::FT4,
     }
 }
 
