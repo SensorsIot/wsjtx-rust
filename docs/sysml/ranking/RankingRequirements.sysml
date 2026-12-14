@@ -213,8 +213,8 @@ package WstxRankingRequirements {
              (band); with bandOperatingMode onText, the band, a space and the OperatingMode as
              OperatingModeNames names it; with the scope ever, nothing more: "new DXCC, grid on
              20m", "new DXCC on 20m FT4", "new DXCC". With an empty workedBeforeThing a
-             candidate's why is "" where CL-097-03 gives it no Most Wanted mark. CL-097-03 adds the Most Wanted mark at the
-             end of a ranked result's why. */
+             candidate's why is "" where CL-097-03 gives it no Most Wanted mark. CL-097-03 adds
+             the Most Wanted mark at the end of a ranked result's why. */
         @CoderChoice { what = "the why of a ranked station that calls the station"; }
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
