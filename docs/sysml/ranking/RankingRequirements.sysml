@@ -103,18 +103,18 @@ package WstxRankingRequirements {
         enum def DecodedMessageForm {
             enum standardMessage; enum nonstandardCallsign;
             enum dxpedition {
-                doc /* The Fox's hashed callsign filled in; its run: the shack's callsign as the
-                       second callsign, with stationBand offStrategyBands, so that both
-                       RankedMessages have no rank and every key ties. */
+                doc /* The Fox's hashed callsign filled in; its runs: neither callsign the
+                       shack's, and the shack's callsign as the second callsign with stationBand
+                       offStrategyBands. */
             }
             enum filledHash; enum unresolvedHash; enum freeText;
         }
         enum def Meanwhile {
             enum nothingMeanwhile;
             enum keysChanged {
-                doc /* A key of the selected strategy or contest changed in the settings, with a
-                       second contest in the settings; its runs: selectionKind strategySelected
-                       and contestSelected. */
+                doc /* A key of the selected strategy or contest changed in the settings; its
+                       runs: selectionKind strategySelected, and contestSelected with a second
+                       contest in the settings. */
             }
         }
         in trigger : EvaluationTrigger default EvaluationTrigger::periodDecodedGiven {
