@@ -19,13 +19,15 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=bf1636b72930ba5b64770fd9bc7c1faed66f2eaa6e4ec3a2743956f6af3ed992 -->
-<!-- source harness/project/docs/Skills.md#coding sha256=533aa1239575fd817bcc36c37e05a9d71bc9ee60c48fe41691056caf66cd251b -->
+<!-- source harness/project/docs/Skills.md#coding sha256=383e61046d26ef9a6de6e5d7f38fcdd32cfe77afb178c21f58dfebcbdb870986 -->
 
 ## This project
 
-- The product has no code; it is built from the SysmlModel. The old software (the tag
-  `old-software`, read-only at `D:/Github/wsjtx-rust-old`) and WSJT-X in the release the SysmlModel
-  names (`D:/Github/wsjtx`) are sources: read and cited, never built on.
+- The product is built from the SysmlModel. WSJT-X in the release the SysmlModel names
+  (`D:/Github/wsjtx`) is a source: read and cited, never built on. The old software is none for
+  the coder: neither `D:/Github/wsjtx-rust-old`, nor the tag `old-software`, nor its folders
+  `server/` and `client/` in the history of git. The hook refuses the plain forms only; the
+  history of the new code stays open to read.
 - Upstream WSJT-X (remote `upstream`) is read for reference only; nothing is pushed
   there. Its code is adapted only inside the ChangeScope, with its provenance and licence kept
   (README, "License and attribution").
@@ -34,4 +36,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=4b69bae871ef1bf4c02620968c09356d4a11d994630f0319e683c79b7cd7ca75 -->
+<!-- harness-forwarder-v1 sha256=eb39785823f69f55ad85d6c531d02f904710080e87160a2aaf58ad68afa814fe -->

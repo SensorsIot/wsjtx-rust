@@ -5,9 +5,11 @@ for this project only stands here. `empty` means the project adds nothing to tha
 
 ## coding
 
-- The product has no code; it is built from the SysmlModel. The old software (the tag
-  `old-software`, read-only at `D:/Github/wsjtx-rust-old`) and WSJT-X in the release the SysmlModel
-  names (`D:/Github/wsjtx`) are sources: read and cited, never built on.
+- The product is built from the SysmlModel. WSJT-X in the release the SysmlModel names
+  (`D:/Github/wsjtx`) is a source: read and cited, never built on. The old software is none for
+  the coder: neither `D:/Github/wsjtx-rust-old`, nor the tag `old-software`, nor its folders
+  `server/` and `client/` in the history of git. The hook refuses the plain forms only; the
+  history of the new code stays open to read.
 - Upstream WSJT-X (remote `upstream`) is read for reference only; nothing is pushed
   there. Its code is adapted only inside the ChangeScope, with its provenance and licence kept
   (README, "License and attribution").
@@ -40,6 +42,10 @@ empty
 ## documentation
 
 - The UserDocumentation is `README.md`.
+
+## first-version
+
+empty
 
 ## fsd-from-model
 
@@ -146,6 +152,9 @@ empty
 - A TestSuite with a test that reads a value of the SysmlModel names that file of the SysmlModel
   in `paths` and `select`, a TimingTest also in `timing_inputs`.
 - No test uses a secret.
+- The old software is no source for the TestWriter: neither `D:/Github/wsjtx-rust-old`, nor the
+  tag `old-software`, nor its folders `server/` and `client/` in the history of git. The hook
+  refuses the plain forms only; the history of the new code stays open to read.
 - A test of a VerificationCase carries `Proves: <TC>-P`, `-E` or `-N` in a comment on a real
   test that exercises the promise, naming VerificationCases only; a DetailTest carries none.
 - A test uses the code's constant of a value of the SysmlModel and writes no value of the
