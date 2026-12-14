@@ -239,6 +239,74 @@ fn vhf_june_september_points_by_band() {
     assert_eq!(tally(contest, vhf_records(), true), expect(4, 4, 7));
 }
 
+// Factor: contestPointsRule=vhfJanuary or vhfJuneSeptember, a band of a lower frequency than 6m
+// Proves: TC-063-005-E
+#[test]
+fn vhf_rules_give_one_point_below_6m() {
+    for rule in [PointsRule::VhfJanuary, PointsRule::VhfJuneSeptember] {
+        for band in ["10m", "160m"] {
+            let mut contest = contest(&[band]);
+            contest.points_rule = rule;
+            let t =
+                tally(contest, vec![c("F1ABC", band, "JN18", "111000")], true).expect("a count");
+            assert_eq!((t.qsos, t.points), (1, 1), "{rule:?} on {band}");
+        }
+    }
+}
+
+/// The tally of one QSO from `grid` under `rule`, the shack at `shack_grid`.
+fn one_qso_points(rule: PointsRule, shack_grid: &str, grid: &str) -> u64 {
+    let mut contest = base_contest();
+    contest.points_rule = rule;
+    let mut bench = Bench::start(Setup {
+        grid_locator: shack_grid.into(),
+        contest: Some(contest),
+        records: vec![c("K1ABC", "20m", grid, "111000")],
+        ..Setup::default()
+    });
+    let t = bench
+        .period(vec![cq("PY1ABC", Some("GG66"))])
+        .tally
+        .expect("a count");
+    t.points
+}
+
+// Factor: contestPointsRule=onePlusPer3000Km or onePlusPer500KmUp, a distance within half a
+// kilometre of a step
+// Proves: TC-063-005-E
+#[test]
+fn points_count_the_distance_not_rounded() {
+    // By hand from the reference distances of `common`:
+    // JN46 to HP53 is 2999.63 km: no full 3000 km, 1 point; rounded first (3000 km) it would be 2.
+    // JN47 to IP68 is 2500.07 km: six 500 km begun, 1 + 6 = 7 points; rounded first (2500 km)
+    // it would be 1 + 5 = 6.
+    let rows = [
+        (
+            PointsRule::OnePlusPer3000Km,
+            "JN46",
+            "HP53",
+            (2999.5, 3000.0),
+            1u64,
+        ),
+        (
+            PointsRule::OnePlusPer500KmUp,
+            "JN47",
+            "IP68",
+            (2500.0, 2500.5),
+            7u64,
+        ),
+    ];
+    for (rule, shack, grid, (low, high), expected) in rows {
+        let km = km_raw(grid_centre(shack), grid_centre(grid));
+        assert!(low < km && km < high, "{shack} to {grid}: {km} km");
+        assert_eq!(
+            one_qso_points(rule, shack, grid),
+            expected,
+            "{rule:?} {grid}"
+        );
+    }
+}
+
 // Factor: contestPointsRule=kilometres
 // Proves: TC-063-005-P
 #[test]

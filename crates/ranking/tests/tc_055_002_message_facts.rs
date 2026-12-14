@@ -346,15 +346,16 @@ fn without_a_worked_set_no_flag_and_no_callsign_standing() {
 #[test]
 fn callsign_worked_on_the_band_in_another_mode() {
     let mut setup = base();
-    setup
-        .records
-        .push(rec("JA1XYZ", Some("20m"), "20250102", "120000").ft4());
+    setup.records.push(
+        rec("JA1XYZ", Some("20m"), "20250102", "120000")
+            .grid("PM95")
+            .ft4(),
+    );
     let r = facts(setup, base_message());
     assert_eq!(
         r.callsign_standing,
         Some(WorkedBeforeResult::WorkedOtherBandOrOperatingMode)
     );
-    // The worked record of JA1XYZ has no grid locator: no grid flag (CL-042-01).
     assert_eq!(flags(&r), set(&[]));
     assert_eq!(r.highlight, Some(Highlight::Cq));
 }
@@ -366,13 +367,37 @@ fn callsign_worked_on_the_band_in_the_mode() {
     let mut setup = base();
     setup
         .records
-        .push(rec("JA1XYZ", Some("20m"), "20250102", "120000"));
+        .push(rec("JA1XYZ", Some("20m"), "20250102", "120000").grid("PM95"));
     let r = facts(setup, base_message());
     assert_eq!(
         r.callsign_standing,
         Some(WorkedBeforeResult::WorkedThisBandAndOperatingMode)
     );
+    assert_eq!(flags(&r), set(&[]));
     assert_eq!(r.highlight, Some(Highlight::Cq));
+}
+
+// Factor: trigger=decodedMessageWhileReceiveNotReady
+// Proves: TC-055-002-P
+#[test]
+fn message_given_while_receive_is_not_ready_gets_its_ranked_message() {
+    let setup = Setup {
+        receive_ready: false,
+        ..base()
+    };
+    let mut bench = Bench::start(setup);
+    let given = bench.give(base_message());
+    // direct() asserts that Rx Frequency got the same RankedMessages as Band Activity.
+    let direct = bench.direct();
+    assert_eq!(direct.len(), 1, "{direct:#?}");
+    let r = &direct[0];
+    assert_eq!(r.decoded_message, given);
+    assert_eq!(
+        r.dxcc_entity.as_ref().map(|d| d.shown_name.as_str()),
+        Some("Japan")
+    );
+    assert_eq!(r.callsign_standing, Some(WorkedBeforeResult::NotWorked));
+    assert_eq!(r.highlight, Some(Highlight::Dxcc));
 }
 
 // Factor: rowColour=toShack

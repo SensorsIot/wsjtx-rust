@@ -129,7 +129,8 @@ fn cq_dx_from_the_same_continent_or_none_leaves_the_station_out() {
     }
 }
 
-// Factor: cqDirectiveCarried=dx, stationContinent=continentUnknown
+// Factor: cqDirectiveCarried=dx, stationContinent=continentUnknown,
+// otherStationContinent=notDiffering
 // Proves: TC-039-002-E
 #[test]
 fn cq_dx_while_the_stations_continent_is_unknown_names_this_station() {

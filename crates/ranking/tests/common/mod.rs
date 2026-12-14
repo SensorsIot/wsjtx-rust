@@ -50,6 +50,50 @@ pub const CONTEST_ADIF_ID: &str = "TEST-DIGI";
 pub const CONTEST_SELECTED_AT: &str = "2026-12-14T11:00:00Z";
 
 // ---------------------------------------------------------------------------------------------
+// The words of WhyText::noOtherStation, newText, thingSeparator and onText, of
+// WorkedBeforeThingNames and of OperatingModeNames, as the SysmlModel states them
+// (docs/sysml/ranking/Ranking.sysml); the ModuleAPI carries no constant of them in this worktree.
+
+/// WhyText::noOtherStation.
+pub const NO_OTHER_STATION: &str = "names no other station";
+/// WhyText::newText.
+pub const NEW_TEXT: &str = "new ";
+/// WhyText::thingSeparator.
+pub const THING_SEPARATOR: &str = ", ";
+/// WhyText::onText.
+pub const ON_TEXT: &str = " on ";
+
+/// WorkedBeforeThingNames, in its order of declaration.
+pub const WORKED_BEFORE_THING_NAMES: [(WorkedBeforeThing, &str); 7] = [
+    (WorkedBeforeThing::Dxcc, "DXCC"),
+    (WorkedBeforeThing::CallsignKey, "call"),
+    (WorkedBeforeThing::GridKey, "grid"),
+    (WorkedBeforeThing::CqZone, "CQ zone"),
+    (WorkedBeforeThing::ItuZone, "ITU zone"),
+    (WorkedBeforeThing::Continent, "continent"),
+    (WorkedBeforeThing::Prefix, "prefix"),
+];
+
+/// OperatingModeNames.
+pub fn operating_mode_name(mode: OperatingMode) -> &'static str {
+    match mode {
+        OperatingMode::Ft8 => "FT8",
+        OperatingMode::Ft4 => "FT4",
+    }
+}
+
+/// The names of these WorkedBeforeThings in a candidate's why: in the order of declaration of
+/// WorkedBeforeThingNames, joined by thingSeparator, after newText ('CL-097-02').
+pub fn new_things(things: &[WorkedBeforeThing]) -> String {
+    let names: Vec<&str> = WORKED_BEFORE_THING_NAMES
+        .iter()
+        .filter(|(t, _)| things.contains(t))
+        .map(|(_, n)| *n)
+        .collect();
+    format!("{NEW_TEXT}{}", names.join(THING_SEPARATOR))
+}
+
+// ---------------------------------------------------------------------------------------------
 // The TestFakes.
 
 /// The values of SettingsPort, and the WantedWorked the settings received.

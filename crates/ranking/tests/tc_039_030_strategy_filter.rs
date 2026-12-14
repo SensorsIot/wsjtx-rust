@@ -1,25 +1,32 @@
 //! TC-039-030 'A decoded message ranked only on the operating strategy's bands and through
 //! every filter line', verifying CL-097-02.
 //!
-//! Base run: a CQ of K1ABC (United States) under a strategy that treats an RR73 or 73 as a CQ,
-//! asks for a callsign not WorkedBefore on this band by the basis notConfirmed, takes every
-//! region and only the US state CT; the state comes from the worked set (a record of 2020 that
-//! names CT, outside the strategy's window of 2026); the callsign is not worked in the window;
-//! the shack log is ready.
+//! Base run: a CQ of K1ABC (United States) on 20m in FT8 under a strategy that treats an RR73 or
+//! 73 as a CQ, asks for the callsign and the DXCCEntity not WorkedBefore on this band by the
+//! basis notConfirmed (its list names the callsign first, against the order of
+//! WorkedBeforeThingNames), takes every region and only the US state CT; the state comes from
+//! the worked set (a record of 2020 that names CT, outside the strategy's window of 2026);
+//! neither the callsign nor the DXCCEntity is worked in the window; the shack log is ready; no
+//! Most Wanted list.
 
 mod common;
 
 use common::*;
 use wstx_ranking::settings::{
-    Continent, DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands, RegionKind,
-    WindowKind, WorkedBeforeScope, WorkedSince,
+    Continent, DXCCEntityEntry, DXCCEntityEntryKind, OperatingMode, OperatingStrategyBands,
+    RegionKind, WindowKind, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 use wstx_ranking::{RankedMessage, RankingResultKind, WhyText};
 
 const CQ_K1ABC: &str = "CQ K1ABC FN42";
 
+/// The base strategy's workedBeforeThing, in its list's order.
+const BASE_THINGS: [WorkedBeforeThing; 2] =
+    [WorkedBeforeThing::CallsignKey, WorkedBeforeThing::Dxcc];
+
 fn base() -> Setup {
     let mut setup = Setup::default();
+    setup.keys.worked_before_thing = BASE_THINGS.to_vec();
     setup.keys.worked_since = Some(WorkedSince {
         kind: WindowKind::FromTo,
         first_date: Some("2026-01-01".into()),
@@ -75,10 +82,32 @@ fn dxcc_entry(kind: DXCCEntityEntryKind, value: &str, bands: Option<&[&str]>) ->
 
 // Proves: TC-039-030-P
 #[test]
-fn cq_passing_every_line_is_a_ranked_candidate() {
+fn cq_passing_every_line_is_a_ranked_candidate_naming_its_new_things_in_their_order() {
     let r = rank_alone(base(), cq("K1ABC", Some("FN42")));
     assert_candidate(&r);
     assert!(!r.grey);
+    // "new DXCC, call on 20m": the names in the order of WorkedBeforeThingNames, not in the
+    // order of the strategy's list.
+    let expected = format!("{}{ON_TEXT}20m", new_things(&BASE_THINGS));
+    assert_eq!(why(&r), expected, "{r:#?}");
+}
+
+// Factor: workedStanding=the DXCCEntity worked and confirmed on 20m, the callsign not
+// Proves: TC-039-030-P
+#[test]
+fn candidates_why_names_only_the_things_not_worked_before() {
+    let mut setup = base();
+    setup.records.push(in_window("W1AW", "20m").confirmed());
+    let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
+    assert_candidate(&r);
+    assert_eq!(
+        why(&r),
+        format!(
+            "{}{ON_TEXT}20m",
+            new_things(&[WorkedBeforeThing::CallsignKey])
+        ),
+        "{r:#?}"
+    );
 }
 
 // Factor: rankedMessage=callsOwnCallsign
@@ -88,7 +117,7 @@ fn station_that_calls_the_station_is_ranked_while_callers_come_first() {
     let r = rank_alone(base(), std_msg(SHACK_CALL, "K1ABC", exch_report(-10)));
     assert_eq!(r.rank, Some(0));
     assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
-    assert!(r.why.as_deref().is_some_and(|w| !w.is_empty()));
+    assert_eq!(why(&r), WhyText::CALLS_OWN_CALLSIGN_TEXT, "{r:#?}");
 }
 
 // Factor: rankedMessage=an RR73 or 73 to another callsign
@@ -128,10 +157,6 @@ fn without_treat73_as_cq_a_cq_stays_a_candidate() {
     assert_candidate(&rank_alone(setup, cq("K1ABC", Some("FN42"))));
 }
 
-fn base_why() -> String {
-    rank_alone(base(), cq("K1ABC", Some("FN42"))).why.unwrap()
-}
-
 // Factor: per=ever
 // Proves: TC-039-030-P
 #[test]
@@ -140,42 +165,38 @@ fn candidates_why_in_scope_ever_names_no_band() {
     setup.keys.worked_before_scope = Some(WorkedBeforeScope::Ever);
     let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
     assert_candidate(&r);
-    assert_ne!(
-        why(&r),
-        base_why(),
-        "thisBand names the band, ever does not"
-    );
+    assert_eq!(why(&r), new_things(&BASE_THINGS), "{r:#?}");
 }
 
 // Factor: per=bandOperatingMode
 // Proves: TC-039-030-P
 #[test]
 fn candidates_why_in_scope_band_operating_mode_also_names_the_operating_mode() {
-    let mut setup = base();
-    setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
-    let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
-    assert_candidate(&r);
-    assert_ne!(
-        why(&r),
-        base_why(),
-        "bandOperatingMode names the OperatingMode too"
-    );
+    for mode in [OperatingMode::Ft8, OperatingMode::Ft4] {
+        let mut setup = base();
+        setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
+        setup.mode = mode;
+        let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
+        assert_candidate(&r);
+        let expected = format!(
+            "{}{ON_TEXT}20m {}",
+            new_things(&BASE_THINGS),
+            operating_mode_name(mode)
+        );
+        assert_eq!(why(&r), expected, "{mode:?}: {r:#?}");
+    }
 }
 
 // Factor: workedBeforeThingEmpty=true
 // Proves: TC-039-030-P
 #[test]
-fn with_no_worked_before_thing_the_candidates_why_names_none() {
+fn with_no_worked_before_thing_the_candidates_why_is_empty() {
     let mut setup = base();
     setup.keys.worked_before_thing.clear();
     let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
     assert_eq!(r.rank, Some(0));
     assert_eq!(r.result_kind, Some(RankingResultKind::Candidate));
-    assert_ne!(
-        r.why.as_deref(),
-        Some(base_why().as_str()),
-        "it names no WorkedBeforeThing"
-    );
+    assert_eq!(r.why.as_deref(), Some(""), "{r:#?}");
 }
 
 // Factor: regionKind=dx
@@ -478,6 +499,7 @@ fn caller_not_answered_while_callers_do_not_come_first() {
         &r,
         &joined(WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::NOT_ANSWERED),
     );
+    assert_eq!(r.result_kind, None, "no kind without a rank: {r:#?}");
 }
 
 // Factor: rankedMessage=callsOwnCallsign, halted by a line

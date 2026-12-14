@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use wstx_ranking::settings::{OperatingStrategyBands, RankingKeys};
 use wstx_ranking::{
-    BandPictureAttribute, DXpeditionAddressee, RankingResultKind, SettingsAttribute,
+    BandPictureAttribute, DXpeditionAddressee, RankedList, RankingResultKind, SettingsAttribute,
     StationAttribute, WhyText, WorkedBeforeAttribute,
 };
 
@@ -250,10 +250,7 @@ fn unresolved_hashed_callsign_names_no_station_and_has_no_rank() {
     assert_eq!(r.rank, None);
     assert_eq!(r.result_kind, None);
     assert!(!r.grey);
-    assert!(
-        r.why.as_deref().is_some_and(|w| !w.is_empty()),
-        "a why: names no other station"
-    );
+    assert_eq!(r.why.as_deref(), Some(NO_OTHER_STATION), "{r:#?}");
 }
 
 // Factor: messageForm=freeText
@@ -271,40 +268,49 @@ fn message_of_no_station_has_a_ranked_message_without_rank_whatever_its_family()
         let r = &list.ranked_messages[0];
         assert_eq!(r.rank, None, "{m:?}");
         assert!(!r.grey);
-        assert!(r.why.as_deref().is_some_and(|w| !w.is_empty()), "{m:?}");
+        assert_eq!(r.why.as_deref(), Some(NO_OTHER_STATION), "{m:?}");
     }
 }
 
-// Factor: trigger=setsChanged, spanKept=notKept
+/// Ranks one CQ in a period, drops it by `drop`, changes the worked set and returns the period's
+/// first RankedList and the one given again.
+fn ranked_then_dropped(drop: fn(&mut Bench)) -> (RankedList, RankedList) {
+    let mut bench = Bench::start(base());
+    bench.give(cq("K1ABC", Some("FN42")));
+    let list = bench.end_period();
+    assert_eq!(list.ranked_messages.len(), 1);
+    drop(&mut bench);
+    bench.log(WorkedBeforeAttribute::Records, |l| {
+        l.records.push(rec("W1AW", Some("20m"), T0_DATE, "110000"));
+    });
+    assert_eq!(bench.lists().len(), 2, "the RankedList is given again");
+    (list, bench.last_list())
+}
+
+// Factor: spanKept=newSourceAfterPeriodDecoded, trigger=setsChanged
 // Proves: TC-039-040-E
 #[test]
-fn after_a_drop_the_list_given_again_names_the_period_and_holds_nothing() {
-    type Drop = fn(&mut Bench);
-    let drops: [(&str, Drop); 2] = [
-        ("NewSource", |b| b.new_source()),
-        ("receiveReady false", |b| {
-            b.band_picture(BandPictureAttribute::ReceiveReady, |p| {
-                p.receive_ready = false
-            })
-        }),
-    ];
-    for (name, drop) in drops {
-        let mut bench = Bench::start(base());
-        bench.give(cq("K1ABC", Some("FN42")));
-        let list = bench.end_period();
-        drop(&mut bench);
-        bench.log(WorkedBeforeAttribute::Records, |l| {
-            l.records.push(rec("W1AW", Some("20m"), T0_DATE, "110000"));
-        });
-        let again = bench.last_list();
-        assert_eq!(bench.lists().len(), 2, "{name}");
-        assert_eq!(again.period_decoded, list.period_decoded, "{name}");
-        assert!(again.ranked_messages.is_empty(), "{name}: {again:#?}");
-    }
+fn after_a_new_source_the_list_given_again_names_the_period_and_holds_nothing() {
+    let (list, again) = ranked_then_dropped(|b| b.new_source());
+    assert_eq!(again.period_decoded, list.period_decoded);
+    assert!(again.ranked_messages.is_empty(), "{again:#?}");
 }
 
-// Factor: trigger=setsChanged, spanKept=notKept, message of the new source numbered inside the
-// dropped span ('CL-007-01': each source numbers from 0)
+// Factor: spanKept=receiveNotReadyAfterPeriodDecoded, trigger=setsChanged
+// Proves: TC-039-040-E
+#[test]
+fn after_receive_becomes_not_ready_the_list_given_again_names_the_period_and_holds_nothing() {
+    let (list, again) = ranked_then_dropped(|b| {
+        b.band_picture(BandPictureAttribute::ReceiveReady, |p| {
+            p.receive_ready = false
+        })
+    });
+    assert_eq!(again.period_decoded, list.period_decoded);
+    assert!(again.ranked_messages.is_empty(), "{again:#?}");
+}
+
+// Factor: spanKept=newSourceAfterPeriodDecoded, trigger=setsChanged, a message of the new
+// source numbered inside the dropped span ('CL-007-01': each source numbers from 0)
 // Proves: TC-039-040-E
 #[test]
 fn after_a_new_source_a_message_numbered_inside_the_old_span_is_not_in_the_list_given_again() {
@@ -329,18 +335,29 @@ fn after_a_new_source_a_message_numbered_inside_the_old_span_is_not_in_the_list_
     assert!(again.ranked_messages.is_empty(), "{again:#?}");
 }
 
-// Factor: spanKept=message given before NewSource or while receive not ready
+// Factor: spanKept=givenBeforeNewSource
 // Proves: TC-039-040-N
 #[test]
-fn message_not_given_since_new_source_while_ready_has_no_ranked_message() {
-    // Given before the NewSource.
+fn message_given_before_the_latest_new_source_has_no_ranked_message() {
     let mut bench = Bench::start(base());
-    bench.give(cq("K1ABC", Some("FN42")));
+    let before = bench.give(cq("K1ABC", Some("FN42")));
     bench.new_source();
+    let of_new_source = bench.give(cq("JA1XYZ", Some("PM95")));
+    let period = bench.period_decoded();
+    let span = period.first_number..period.next_number;
+    assert!(
+        span.contains(&before.message_number) && span.contains(&of_new_source.message_number),
+        "both numbers lie in the span"
+    );
     let list = bench.end_period();
-    assert!(list.ranked_messages.is_empty(), "{list:#?}");
+    assert_eq!(list.ranked_messages.len(), 1, "{list:#?}");
+    assert_eq!(list.ranked_messages[0].decoded_message, of_new_source);
+}
 
-    // Given while receive was not ready.
+// Factor: spanKept=receiveNotReady
+// Proves: TC-039-040-N
+#[test]
+fn message_given_while_receive_was_not_ready_has_no_ranked_message() {
     let mut setup = base();
     setup.receive_ready = false;
     let mut bench = Bench::start(setup);

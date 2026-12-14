@@ -10,7 +10,7 @@ use wstx_ranking::band_picture::DecodedMessage;
 use wstx_ranking::settings::{OperatingMode, OperatorAlertSound};
 use wstx_ranking::{
     ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand, OperatorAlertEntry, RankingLimits,
-    RankingRefusalReason, RankingRefused, RankingRequest, StationAttribute,
+    RankingRefusalReason, RankingRefused, RankingRequest, SettingsAttribute, StationAttribute,
 };
 
 fn ja_cq() -> DecodedMessage {
@@ -315,6 +315,62 @@ fn each_call_of_the_station_rings() {
         twice(Setup::default(), ja_calls(), PERIOD_MS, Some("20m")),
         2
     );
+}
+
+// Factor: alertRepeat=sameCallsignBandWithin, the second period before the first
+// Proves: TC-042-006-E
+#[test]
+fn candidate_of_an_earlier_period_than_its_alert_does_not_alert_again() {
+    // The difference is minus the dedupe time: negative, so less than the dedupe time.
+    let dedupe = RankingLimits::OPERATOR_ALERT_DEDUPE_MINUTES * MINUTE_MS;
+    assert_eq!(twice(Setup::default(), ja_cq(), -dedupe, Some("20m")), 1);
+}
+
+// Factor: alertRepeat=candidateAfterRing
+// Proves: TC-042-006-N
+#[test]
+fn candidate_after_its_ring_on_the_band_does_not_alert() {
+    let mut bench = Bench::new();
+    bench.give(ja_calls());
+    bench.end_period();
+    assert_eq!(history(&bench).len(), 1, "the ring");
+    bench.give(ja_cq());
+    let h = history(&bench);
+    assert_eq!(h.len(), 1, "{h:#?}");
+    assert!(h[0].calls_own_station);
+}
+
+// Factor: alertRepeat=candidateAfterWanted
+// Proves: TC-042-006-N
+#[test]
+fn candidate_after_its_wanted_alert_on_the_band_does_not_alert() {
+    let mut bench = Bench::start(Setup {
+        wanted: vec![wanted("JA1XYZ", T0 - 60 * MINUTE_MS)],
+        ..Setup::default()
+    });
+    bench.give(ja_cq());
+    bench.end_period();
+    assert_eq!(history(&bench).len(), 1, "the wanted alert");
+    bench.settings(SettingsAttribute::WantedList, |s| s.wanted_list.clear());
+    bench.give(ja_cq());
+    assert_eq!(history(&bench).len(), 1, "{:#?}", history(&bench));
+}
+
+// Factor: receiveReadyAtMessage=false
+// Proves: TC-042-006-P
+#[test]
+fn message_given_while_receive_is_not_ready_is_judged() {
+    let mut bench = Bench::start(Setup {
+        receive_ready: false,
+        ..Setup::default()
+    });
+    bench.give(ja_cq());
+    let h = history(&bench);
+    assert_eq!(h.len(), 1, "{h:#?}");
+    assert_eq!(h[0].callsign, "JA1XYZ");
+    let direct = bench.direct();
+    assert_eq!(direct.len(), 1);
+    assert_eq!(direct[0].operator_alert.as_ref(), h.first());
 }
 
 // Factor: historyCleared=true

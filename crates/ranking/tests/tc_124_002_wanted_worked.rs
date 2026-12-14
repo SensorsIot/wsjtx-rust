@@ -91,6 +91,43 @@ fn changed_wanted_list_reports_an_entry_already_worked() {
     assert_eq!(bench.wanted_worked(), vec![worked("K1ABC")]);
 }
 
+// Factor: trigger=shackStart
+// Proves: TC-124-002-N
+#[test]
+fn shack_start_with_the_qso_and_the_entry_already_held_reports_nothing() {
+    let setup = Setup {
+        records: vec![k1abc_at("113000")],
+        ..base()
+    };
+    let mut bench = Bench::start(setup);
+    // A period evaluated after the start: ranking has read the records and the wanted list.
+    bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
+    assert!(
+        bench.wanted_worked().is_empty(),
+        "{:?}",
+        bench.wanted_worked()
+    );
+}
+
+// Factor: trigger=logReadyChanged
+// Proves: TC-124-002-N
+#[test]
+fn shack_log_becoming_ready_reports_nothing() {
+    let setup = Setup {
+        log_ready: false,
+        records: vec![k1abc_at("113000")],
+        ..base()
+    };
+    let mut bench = Bench::start(setup);
+    bench.log(WorkedBeforeAttribute::LogReady, |l| l.log_ready = true);
+    bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
+    assert!(
+        bench.wanted_worked().is_empty(),
+        "{:?}",
+        bench.wanted_worked()
+    );
+}
+
 // Factor: listEntry=exactWorked on another band, in another mode, by another station
 // Proves: TC-124-002-E
 #[test]

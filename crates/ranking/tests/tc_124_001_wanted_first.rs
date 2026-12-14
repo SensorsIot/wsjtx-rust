@@ -9,7 +9,9 @@ mod common;
 use common::*;
 use wstx_ranking::band_picture::DecodedMessage;
 use wstx_ranking::settings::{DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands};
-use wstx_ranking::{IgnoreCommand, RankedList, RankedMessage, RankingResultKind, WhyText};
+use wstx_ranking::{
+    ContestRankingResult, IgnoreCommand, RankedList, RankedMessage, RankingResultKind, WhyText,
+};
 
 /// 11:00:00 on 2026-12-14, a whole second.
 const ADDED: i64 = T0 - 60 * MINUTE_MS;
@@ -154,6 +156,45 @@ fn wanted_station_off_the_strategys_bands_has_no_rank() {
     assert_eq!(
         r.why.as_deref(),
         Some(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
+    );
+}
+
+// Factor: wantedMessage=offRankingKeysBandsUnderContest, wantedUnderContest=true
+// Proves: TC-124-001-N
+#[test]
+fn wanted_station_off_the_contests_ranking_keys_bands_has_no_rank_and_keeps_its_contest_result() {
+    // The contest on 20m, its rankingKeys on 40m only; a QSO with K1ABC on 20m under the
+    // contest since its selection (11:00) and before the entry was added (11:45): a duplicate
+    // QSO by the count, and K1ABC stays wanted.
+    let mut contest = contest(&["20m"]);
+    contest.ranking_keys.bands = Some(OperatingStrategyBands {
+        bands: vec!["40m".into()],
+    });
+    let setup = Setup {
+        contest: Some(contest),
+        wanted: vec![wanted("K1ABC", T0 - 15 * MINUTE_MS)],
+        records: vec![rec("K1ABC", Some("20m"), T0_DATE, "113000")
+            .grid("FN42")
+            .in_contest()],
+        ..base()
+    };
+    let list = period(setup, k1abc_cq());
+    let r = ranked(&list, "CQ K1ABC FN42");
+    assert_eq!(r.rank, None, "{r:#?}");
+    assert_eq!(r.result_kind, None, "{r:#?}");
+    assert_eq!(
+        r.why.as_deref(),
+        Some(WhyText::BAND_NOT_IN_OPERATING_STRATEGY),
+        "{r:#?}"
+    );
+    assert_eq!(
+        r.contest_result,
+        Some(ContestRankingResult {
+            duplicate_qso: true,
+            new_multiplier: false,
+            points: None,
+        }),
+        "{r:#?}"
     );
 }
 
