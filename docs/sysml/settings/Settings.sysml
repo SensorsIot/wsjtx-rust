@@ -103,6 +103,11 @@ package WstxSettings {
                 what = "the other FlexRadio models with the slices each offers; meanwhile the "
                     + "list holds FLEX-6400 and FLEX-6600";
             }
+            @NotStated {
+                what = "whether the radios through CAT over the network (Hamlib's rigs of port "
+                    + "type network, rigctld and FLRig among them) are listed, with an address "
+                    + "to reach them; meanwhile only the rigs on a serial port";
+            }
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: Transceiver/HamlibTransceiver.cpp "
                     + "register_callback, the key of a rig its manufacturer and model name "

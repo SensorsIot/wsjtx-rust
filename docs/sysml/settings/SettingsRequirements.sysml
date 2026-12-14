@@ -284,7 +284,9 @@ package WstxSettingsRequirements {
              invalidSettings: a SaveShack naming another value, with that name as the field
              ('CL-005-02'); an entry request (CreateEntry, UpdateEntry, DeleteEntry) of another
              collection or kind, with field collection ('CL-039-01'); a request of any other
-             kind, with no field.
+             kind, with no field. A WantedWorked is only ranking's: one over another connection
+             than rankingSettings is refused with invalidSettings with no field, as a request its
+             connection does not carry.
              Every other request is the operator's or an agent's, over settingsUI and
              shackSettingsUI among them: 'CL-119-09' holds for it; a SaveShack, CreateEntry,
              UpdateEntry, DeleteEntry and ResetFrequencies carries the revision it was made from
