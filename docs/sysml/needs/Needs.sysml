@@ -206,7 +206,8 @@ package WstxNeeds {
              every change at once and polls nothing ('CL-003-08'); how the agent reaches the UIs is
              postponed. */
         require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
-        require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
+        require constraint shackUIOperatingScreen :> WstxUIRequirements::'CL-010-16' {
+            in :>> ui = environment.shack.shackUI; }
         require WstxUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
         require WstxUIRequirements::'CL-017-01' { in :>> ui = environment.shack.stations.ui; }
         require WstxUIRequirements::'CL-010-14' {
@@ -230,11 +231,14 @@ package WstxNeeds {
         require WstxUIRequirements::'CL-006-08' {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
         require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
-        require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
+        require constraint operatorStationsFlowsCarried :> WstxShackRequirements::'CL-003-08' {
+            in :>> link = environment.operatorStations; }
         require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }
-        require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
+        require constraint operatorStationsBudget :> WstxShackRequirements::'CL-003-10' {
+            in :>> link = environment.operatorStations; }
         require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
-        require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
+        require constraint agentStationsMCPEndpoint :> WstxShackRequirements::'CL-012-01' {
+            in :>> link = environment.agentStations; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -302,7 +306,7 @@ package WstxNeeds {
     }
 
     requirement <'FR-032'> 'Auto works the station' {
-        subject shack : WstxShack::Shack;
+        subject environment : WstxShack::ShackEnvironment;
         doc /* When the operator switches Auto on at a station, under any operating strategy or
              contest, the shack MUST have that station call the stations ranking puts first, or
              call CQ, one QSO after another, and leave a station by the selected strategy's or
@@ -312,37 +316,45 @@ package WstxNeeds {
              ('CL-097-04', 'CL-097-06'); it chooses the Tx offset among the free slots
              ('CL-039-09', 'CL-097-05', 'CL-097-13'); it waits when it cannot work the contest
              ('CL-098-08'). What it does when switched on and what switches it off are
-             'CL-039-22' and 'CL-081-01'; whom to call is ranking's ('CL-039-02'). */
-        require WstxShackRequirements::'CL-008-20' { in :>> shack = shack; }
-        require WstxStationRequirements::'CL-081-01' { in :>> station = shack.stations; }
-        require WstxRankingRequirements::'CL-039-02' { in :>> ranking = shack.stations.ranking; }
-        require WstxAutoRequirements::'CL-039-22' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-08' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-11' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-04' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-06' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-039-09' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-05' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-097-13' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-098-08' { in :>> auto = shack.stations.auto; }
-        require WstxAutoRequirements::'CL-039-34' { in :>> auto = shack.stations.auto; }
-        require WstxReceiveRequirements::'CL-065-01' { in :>> receive = shack.stations.receive; }
+             'CL-039-22' and 'CL-081-01'; whom to call is ranking's ('CL-039-02'), with who hears
+             the station from the spots the band picture takes from PSK Reporter ('CL-039-20')
+             over the pskSpots connection ('CL-039-27'). */
+        require WstxShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
+        require WstxStationRequirements::'CL-081-01' {
+            in :>> station = environment.shack.stations; }
+        require WstxRankingRequirements::'CL-039-02' {
+            in :>> ranking = environment.shack.stations.ranking; }
+        require WstxAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-039-05' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-08' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-11' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-04' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-06' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-039-09' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-05' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-097-13' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-098-08' { in :>> auto = environment.shack.stations.auto; }
+        require WstxAutoRequirements::'CL-039-34' { in :>> auto = environment.shack.stations.auto; }
+        require WstxReceiveRequirements::'CL-065-01' {
+            in :>> receive = environment.shack.stations.receive; }
         require WstxBandPictureRequirements::'CL-039-20' {
-            in :>> bandPicture = shack.stations.bandPicture; }
-        require WstxUIRequirements::'CL-039-31' { in :>> controls = shack.stations.ui.controls; }
+            in :>> bandPicture = environment.shack.stations.bandPicture; }
+        require WstxBandPictureRequirements::'CL-039-27' { in :>> link = environment.pskSpots; }
+        require WstxUIRequirements::'CL-039-31' {
+            in :>> controls = environment.shack.stations.ui.controls; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-000-007'> 'Auto works stations one after another' {
-        subject shack : WstxShack::Shack;
+        subject environment : WstxShack::ShackEnvironment;
         @CaseLevel { level = 3; }
         enum def AutoCourse { enum callRanked; enum callCQ; }
         enum def SelectedKind { enum aStrategy; enum aContest; }
         in course : AutoCourse default AutoCourse::callRanked {
-            ref :> shack.stations.auto.startPort; }
+            ref :> environment.shack.stations.auto.startPort; }
         in selectedKind : SelectedKind default SelectedKind::aStrategy {
-            ref :> shack.stations.selectedStrategy; ref :> shack.stations.selectedContest; }
+            ref :> environment.shack.stations.selectedStrategy;
+            ref :> environment.shack.stations.selectedContest; }
         objective { verify 'FR-032'; }
     }
 
@@ -463,5 +475,98 @@ package WstxNeeds {
             ref :> shack.shackLog.logFilePort.exportLog;
             ref :> shack.shackLog.logFilePort.exportCabrillo; }
         objective { verify 'FR-035'; }
+    }
+
+    requirement <'FR-036'> 'The stations given to the external logs' {
+        subject environment : WstxShack::ShackEnvironment;
+        doc /* The shack MUST give each external log, for each station as one instance of the
+             WSJT-X UDP protocol, the station's status, its decoded messages and each QSO it
+             logs, as WSJT-X gives them to its UDP server.
+             The externalLogMessages connection keeps a link to every enabled UDPTarget of the
+             settings and sends each the messages it selects ('CL-040-01'): the Status of each
+             station ('CL-040-07'), each decoded message once as Decode ('CL-040-04'), Clear at
+             each change of a station's band ('CL-040-10'), and each QSO the shack log keeps as
+             QSO Logged and Logged ADIF ('CL-112-05'). The shack takes no command from an
+             external log. */
+        require WstxShackLogRequirements::'CL-040-01' {
+            in :>> link = environment.externalLogMessages; }
+        require WstxShackLogRequirements::'CL-040-07' {
+            in :>> link = environment.externalLogMessages; }
+        require WstxShackLogRequirements::'CL-040-04' {
+            in :>> shackLog = environment.shack.shackLog; }
+        require WstxShackLogRequirements::'CL-040-10' {
+            in :>> shackLog = environment.shack.shackLog; }
+        require WstxShackLogRequirements::'CL-112-05' {
+            in :>> shackLog = environment.shack.shackLog; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-000-011'> 'Each station given to an external log' {
+        subject environment : WstxShack::ShackEnvironment;
+        @CaseLevel { level = 3; }
+        enum def GivenMessage {
+            enum status; enum decodedMessage; enum bandChanged; enum qsoLogged;
+        }
+        enum def StationsRunning { enum oneStation; enum severalStations; }
+        in given : GivenMessage default GivenMessage::qsoLogged {
+            ref :> environment.shack.shackLog.externalLogPort.stationStatus;
+            ref :> environment.shack.shackLog.externalLogPort.stationDecode;
+            ref :> environment.shack.shackLog.externalLogPort.decodesCleared;
+            ref :> environment.shack.shackLog.externalLogPort.completedQSO; }
+        in stations : StationsRunning default StationsRunning::oneStation {
+            ref :> environment.shack.stations; }
+        in externalLogListens : Boolean default true {
+            ref :> environment.externalLog; ref :> environment.externalLogMessages; }
+        objective { verify 'FR-036'; }
+    }
+
+    requirement <'FR-037'> 'The logged QSOs uploaded to LoTW' {
+        subject environment : WstxShack::ShackEnvironment;
+        doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
+             that LoTW can confirm it.
+             At the shack's end the shack log uploads every record not yet sent and marks those
+             LoTW took as sent; a record an upload leaves not yet sent goes with the next end of
+             the shack, and the ShackUI shows why the upload failed ('CL-010-33'). */
+        require WstxShackLogRequirements::'CL-010-33' {
+            in :>> shackLog = environment.shack.shackLog; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
+        subject environment : WstxShack::ShackEnvironment;
+        @CaseLevel { level = 3; }
+        enum def UploadEnd { enum taken; enum failed; enum noStationLocation; }
+        in uploadEnd : UploadEnd default UploadEnd::taken {
+            ref :> environment.lotwUpload;
+            ref :> environment.shack.shackLog.settingsPort.lotwStationLocation;
+            ref :> environment.shack.shackLog.lotwUploadFailure; }
+        in leftFromBefore : Boolean default false { ref :> environment.shack.shackLog.records; }
+        objective { verify 'FR-037'; }
+    }
+
+    requirement <'FR-038'> 'The decoded stations reported to PSK Reporter' {
+        subject environment : WstxShack::ShackEnvironment;
+        doc /* While the operator allows it (receptionReportsSent), the shack MUST report to PSK
+             Reporter the other stations its stations decode, as WSJT-X does, and send it nothing
+             else: each station's band picture sends them in reception reports over the
+             receptionReports connection ('CL-039-28'). */
+        require WstxBandPictureRequirements::'CL-039-28' {
+            in :>> bandPicture = environment.shack.stations.bandPicture; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-000-014'> 'The decoded stations reported while the operator allows it' {
+        subject environment : WstxShack::ShackEnvironment;
+        @CaseLevel { level = 3; }
+        enum def ReportsAllowed {
+            enum allowed; enum notAllowed; enum switchedOn; enum switchedOff;
+        }
+        enum def StationsRunning { enum oneStation; enum severalStations; }
+        in allowed : ReportsAllowed default ReportsAllowed::allowed {
+            ref :> environment.shack.settings.receptionReportsSent;
+            ref :> environment.receptionReports; }
+        in stations : StationsRunning default StationsRunning::oneStation {
+            ref :> environment.shack.stations.bandPicture; }
+        objective { verify 'FR-038'; }
     }
 }

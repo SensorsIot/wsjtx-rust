@@ -457,7 +457,7 @@ package WstxShackRequirements {
         in pushed : Pushed default Pushed::valueChange { ref :> link.socketProtocol; }
         in uiKind : UIKind default UIKind::stationUI { ref :> link.ui; }
         in refused : Boolean default false { ref :> link.statusRule; }
-        objective { verify 'CL-003-08'; }
+        objective { verify 'CL-003-08'; verify 'CL-003-12'; }
     }
 
     requirement <'CL-003-09'> 'Answers coded for the thin link' {

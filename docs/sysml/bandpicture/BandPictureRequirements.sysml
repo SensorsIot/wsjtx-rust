@@ -49,10 +49,10 @@ package WstxBandPictureRequirements {
     requirement <'CL-039-20'> 'Who hears the station' {
         subject bandPicture : WstxBandPicture::BandPicture;
         doc /* While its station is active, the band picture MUST keep the PSK spots it takes from
-             PSK Reporter and uses, tell from those that count which other stations hear the
-             station, whether the other station of its QSO hears it and whether he sends spots,
-             and mark what PSK Reporter cannot tell (heardBy, sendingPSKSpots,
-             otherStationHearing, pskSpotsInUse).
+             PSK Reporter over its pskSpots connection ('CL-039-27') and uses, tell from
+             those that count which other stations hear the station, whether the other station
+             of its QSO hears it and whether he sends spots, and mark what PSK Reporter cannot
+             tell (heardBy, sendingPSKSpots, otherStationHearing, pskSpotsInUse).
              The band picture asks PSK Reporter for the spots of the shack's callsign while
              pskSpotsRead is on, and for those received by the QSO's other station while
              pskSpotsRead and pskSpotsUsed are on and the QSO has one (spotsWanted via
