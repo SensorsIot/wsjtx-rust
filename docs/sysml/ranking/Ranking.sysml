@@ -15,6 +15,7 @@ package WstxRanking {
     private import WstxQSO::QSO::Activity;
 
     part def Ranking {
+        @ImplementedIn { module = "crates/ranking/src/lib.rs"; }
         port settingsPort : ~SettingsPort;
         port bandPicturePort : ~BandPicturePort;
         port workedBeforePort : ~WorkedBeforePort;
