@@ -83,26 +83,29 @@ package WstxSettings {
                    counted: the upper bound of sliceCount ('CL-005-02'). The radio controller owns
                    it; the shack binds the settings to it. */
         }
+        attribute hamlibRigs : HamlibRig[0..*] ordered {
+            doc /* The rigs of the Hamlib release the program ships, in the order Hamlib registers
+                   them; shipped with the program. The settings make radioList from it and read
+                   nothing else for it. */
+        }
         attribute radioList : RadioChoice[0..*] ordered {
-            doc /* The radios the operator chooses from, shipped with the program, as WSJT-X's list
-                   of rigs: the rigs of the Hamlib release the program ships and the FlexRadio
-                   models.
-                   The rigs of kind cat, each with slicesOffered 1, are every rig of that release
-                   whose port type is serial (Hamlib's RIG_PORT_SERIAL), since a radio through CAT
-                   is reached over a serial port only (CAT, 'CL-044-22'); a rig of another port
-                   type (network, USB or none: rigctl over the network, FLRig and the Dummy among
-                   them) is not listed. The model of such a rig is Hamlib's manufacturer name and
-                   model name, each without blanks at its ends, joined by one blank (Icom
-                   IC-7300), as WSJT-X names it.
+            doc /* The radios the operator chooses from, as WSJT-X's list of rigs: made from
+                   hamlibRigs and the FlexRadio models.
+                   The rigs of kind cat, each with slicesOffered 1, are every rig of hamlibRigs
+                   whose port is serial, since a radio through CAT is reached over a serial port
+                   only (CAT, 'CL-044-22'); a rig of another port type (network, USB or none:
+                   rigctl over the network, FLRig and the Dummy among them) is not listed. The
+                   model of such a rig is its manufacturer name and its model name, each without
+                   blanks at its ends, joined by one blank (Icom IC-7300), as WSJT-X names it.
                    The FlexRadio models are each of kind flexRadio with the slices it offers, its
                    independent receivers: FLEX-6300 2, FLEX-6500 4, FLEX-6700 8, FLEX-6400 2,
                    FLEX-6400M 2, FLEX-6600 4, FLEX-6600M 4, FLEX-8400 2, FLEX-8400M 2, FLEX-8600 4,
                    FLEX-8600M 4, AU-510 2, AU-510M 2, AU-520 4, AU-520M 4; the discontinued models
                    among them ('CL-005-09'). Of a model's slices at most six are counted
                    (RadioChoice::slicesOffered).
-                   Each model stands once: of two Hamlib rigs with one model, the one Hamlib
-                   registers last; a Hamlib rig whose model is that of a FlexRadio model of the
-                   list is not listed. */
+                   Each model stands once: of two rigs of hamlibRigs with one model, the one
+                   registered last; a rig whose model is that of a FlexRadio model of the list is
+                   not listed. */
             @FollowsSource {
                 reference = "FlexRadio's pages, the independent receivers of each model its "
                     + "slices: https://www.flexradio.com/6300-6500-6700-model-comparison/ , "
@@ -539,8 +542,9 @@ package WstxSettings {
                part that sent it, over the connection it came over. A ListAudioEndpoints is
                answered with SettingsTaken once audioEndpoints and audioEndpointFailure are
                renewed, also when the list failed, which audioEndpointFailure then says; it never
-               fails, and is refused only over a part's own connection. The list at the shack's
-               start has no request and no answer.
+               fails. It is the operator's request over shackSettingsUI only, and is refused over
+               every other connection ('CL-005-07'). The list at the shack's start has no request
+               and no answer.
                The connection a request comes over decides whether it is a part's own request or
                the operator's or an agent's ('CL-005-07'). */
         out attribute callsign : String;
@@ -1012,8 +1016,9 @@ package WstxSettings {
     port def PCAudioPort {
         doc /* Written from the settings' side: a read of the active AudioEndpoints goes out, the
                reading comes in. The PC's audio uses the conjugate. Nothing on it opens an
-               AudioEndpoint. One read is open at a time; a reading that names another read than
-               the open one is not taken. */
+               AudioEndpoint. One read is open at a time. A read is open until its reading comes
+               or ReadAudioEndpoints::answerMaxSeconds pass; a later reading is not taken. A
+               reading that names another read than the open one is not taken. */
         out item readAudioEndpoints : ReadAudioEndpoints;
         in item audioEndpointsReading : AudioEndpointsReading;
     }
@@ -2022,6 +2027,19 @@ package WstxSettings {
         }
         attribute propagationMode : String[0..1] {
             doc /* Free text. */
+        }
+    }
+
+    attribute def HamlibRig {
+        doc /* One rig of the Hamlib release the program ships, as Hamlib registers it. */
+        attribute manufacturer : String {
+            doc /* Hamlib's manufacturer name of the rig. */
+        }
+        attribute modelName : String {
+            doc /* Hamlib's model name of the rig. */
+        }
+        attribute serialPort : Boolean {
+            doc /* Hamlib's port type of the rig is serial (RIG_PORT_SERIAL). */
         }
     }
 

@@ -28,6 +28,8 @@ package WstxShack {
     private import WstxShackLog::ShackLog;
     private import WstxSettings::ShackSettings;
     private import WstxSettings::SettingsPort;
+    private import WstxSettings::SaveShack;
+    private import WstxSettings::StationsPausedAtEndChange;
     private import WstxSettings::OperatingMode;
     private import WstxSettings::OperatingModePort;
     private import WstxSettings::SetOperatingMode;
@@ -78,6 +80,10 @@ package WstxShack {
         port radioHaltPort : ~RadioHaltPort;
         port emergencyHaltPort : EmergencyHaltPort;
         port shackLifePort : ~ShackLifePort;
+        port ownSettingsPort : ~SettingsPort {
+            doc /* The shack's own requests to its settings: only its SaveShack of
+                   stationsPausedAtEnd ('CL-005-07'). */
+        }
         attribute stationsRunning : Boolean {
             doc /* The stations run: the shack's life is in stationsStarted. The shack owns it; the
                    radio controller and the ShackUI read it. */
@@ -157,6 +163,12 @@ package WstxShack {
         connection emergencyHalt connect [1] emergencyHaltPort
             to [1..6] stations.emergencyHaltPort {
             doc /* The shack gives every station the emergency halt with its HaltCause. */
+        }
+        connection shackOwnSettings connect [1] settings.settingsPort to [1] ownSettingsPort {
+            doc /* The shack's own request: its SaveShack of stationsPausedAtEnd, true at Pause
+                   stations and false at Start stations, without expectedRevision, a part's own
+                   request ('CL-005-07', 'CL-045-04'); and the settings' answer to it. Nothing
+                   else goes over it. It flows both ways. */
         }
         connection radioControllerUI connect [1] radioController.radioControllerPort
             to [1] shackUI.radioControllerPort {
@@ -410,8 +422,11 @@ package WstxShack {
             transition pauseAsked first stationsStarted
                 accept PauseStations via shackLifePort
                 do action pauseKept {
-                    doc /* The shack gives the settings a SaveShack of stationsPausedAtEnd true, a
-                           part's own request ('CL-045-04'). */
+                    doc /* The shack gives the settings a SaveShack of stationsPausedAtEnd true
+                           over shackOwnSettings, a part's own request ('CL-005-07',
+                           'CL-045-04'). */
+                    send new SaveShack(changes = new StationsPausedAtEndChange(
+                        stationsPausedAtEnd = true)) via ownSettingsPort;
                 }
                 then stationsPaused;
             transition noRadio first stationsStarted
@@ -420,8 +435,11 @@ package WstxShack {
             transition startAsked first stationsPaused
                 accept StartStations via shackLifePort
                 do action startKept {
-                    doc /* The shack gives the settings a SaveShack of stationsPausedAtEnd false, a
-                           part's own request ('CL-045-04'). */
+                    doc /* The shack gives the settings a SaveShack of stationsPausedAtEnd false
+                           over shackOwnSettings, a part's own request ('CL-005-07',
+                           'CL-045-04'). */
+                    send new SaveShack(changes = new StationsPausedAtEndChange(
+                        stationsPausedAtEnd = false)) via ownSettingsPort;
                 }
                 then stationsStarted;
             transition closeAsked first stationsStarted

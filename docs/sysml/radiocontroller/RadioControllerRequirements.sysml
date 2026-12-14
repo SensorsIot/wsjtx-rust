@@ -1747,7 +1747,7 @@ package WstxRadioControllerRequirements {
              the serial ports of the shack's PC, each with its name and number, its device
              instance id, its friendly name, its USB vendor and product, its container and its
              USB parent, and open none for the reading; the search asks for the radio on these
-             ports in their order (serialPorts).
+             ports only, in their order (serialPorts).
              The container and the USB parent are read from the port's device node; a value that
              cannot be read is absent. A port whose name the PC gives in two ways that differ,
              whose name is not COMn with n from 1 to 256, or whose instance id is empty, is left

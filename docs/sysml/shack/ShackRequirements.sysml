@@ -210,8 +210,12 @@ package WstxShackRequirements {
              that would transmit by itself.
              At every change, not only at the end, the owner of a kept value gives it to the
              settings, which keep it whole and durably before they answer ('CL-005-02',
-             'CL-039-01'); so a crash or a loss of power loses no change taken. Such a request
-             of a part is no request of the operator and passes 'CL-119-09'.
+             'CL-039-01'); so a crash or a loss of power loses no change taken. Each kept value is
+             given as 'CL-005-07' names its sender: the shack's stationsPausedAtEnd, a station's
+             StationRecord, and the slice count the radio controller lowers and the levels and
+             output powers of the transmitter twin are a part's own request, which passes
+             'CL-119-09'; stationUIShown and stationUIPlaces are the operator's view change from
+             the ShackUI and the StationUIs.
              The shack's own state is the shack's settings (ShackSettings), among them the slice
              count, where each StationUI shows (stationUIPlaces), the StationUI the frame shows
              (stationUIShown, 'CL-010-30') and whether the operator paused the stations
