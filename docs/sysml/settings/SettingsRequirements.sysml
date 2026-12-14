@@ -195,9 +195,7 @@ package WstxSettingsRequirements {
              over settingsUI name only those of their connection's list ('CL-005-07'). A
              SaveShack changes only the values it names; every other value stays as kept.
              The first that applies refuses it, in this order, and the order counts:
-             first, a request its connection does not carry, with invalidSettings and, as the
-             field, the first name of changes that the list of its connection lacks (a part's
-             own connection's, settingsUI's, 'CL-005-07');
+             first, a request its connection does not carry ('CL-005-07');
              invalidSettings for the request's own form (SettingsRefused::field), its fields in
              the order of SaveShack's features: expectedRevision, absent on the operator's or an
              agent's SaveShack over shackSettingsUI but a view change; present on a part's own,
@@ -327,8 +325,8 @@ package WstxSettingsRequirements {
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
              is named, 'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'),
              and of keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the
-             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords
-             with its own letter as the key; over rankingSettings a WantedWorked; over
+             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords,
+             its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
              shackOwnSettings the shack's own SaveShack of stationsPausedAtEnd ('CL-045-04');
              over qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
              shackLogSettings none, since they flow one way. A part's own request carries no
@@ -341,9 +339,9 @@ package WstxSettingsRequirements {
              that is not of its list, one over settingsUI that is not of settingsUI's (below), and
              a WantedWorked over another connection than rankingSettings, since a WantedWorked is
              only ranking's. Its field: for a SaveShack, the first name of its changes that the
-             list of its connection lacks; for an entry request (CreateEntry, UpdateEntry,
-             DeleteEntry) of another collection or kind, collection; for a request of any other
-             kind, none.
+             list of its connection lacks, changes when it names none; for an entry request
+             (CreateEntry, UpdateEntry, DeleteEntry), collection; for a request of any other kind,
+             none.
              A SaveShack of the operator or an agent that names one view value at least and no
              other is a view change. The view values: stationUIShown, stationUIPlaces,
              displaySettings.zeroDb, displaySettings.gainDb, displaySettings.speed and
@@ -413,8 +411,9 @@ package WstxSettingsRequirements {
              and dial frequency in Hz, written as FT8 20m 14074000, each row held to the rules of
              WorkingFrequency; stationRecords, keyed by the station's letter, each record held to
              the rules of StationRecord with its stationLetter the key, at most one for each
-             station, updated only by the station itself over its own connection, with its own
-             letter as the key ('CL-005-07'), an update of a letter without a record creating it;
+             station, updated only by the station itself over its own connection ('CL-005-07'),
+             with its own letter as the key (key, below), an update of a letter without a record
+             creating it;
              contestKeys, keyed by Contest::id, its keys the ids of the ContestFile in use, each
              member held to the rules of its features of Contest, its rankingKeys to
              Contest::rankingKeys, an UpdateEntry of an id without kept keys creating them, a
@@ -449,12 +448,9 @@ package WstxSettingsRequirements {
              the built-in's ('CL-216-01'); entryExists: a CreateEntry whose key the collection
              has, or an UpdateEntry whose member's own key is another member's;
              revisionConflict: made from another revision than its collection's ('CL-005-07').
-             The first step and every later reason can both apply, and so can the check of the
-             form and every later reason, and the first decides;
-             the selection refusal and entryUnknown cannot both apply, since a selected strategy
-             is held; entryUnknown and collectionFull cannot both apply, since they belong to
-             different requests; every other two neighbouring reasons can, and the first
-             decides.
+             Every two neighbouring reasons can both apply, and the first decides, but for: the
+             selection refusal and entryUnknown, since a selected strategy is held; entryUnknown
+             and collectionFull, since they belong to different requests.
              A request none refuses and that cannot be kept fails with storageUnavailable.
              A request that is not refused is kept, with its collection's revision one higher, a
              station's update of its record excepted ('CL-005-07'), and only then answered

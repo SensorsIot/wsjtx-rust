@@ -223,7 +223,9 @@ package WstxShack {
             to [*] stations.settingsPort {
             doc /* The settings give each station the StationRecord they keep under its letter and
                    the retain switches; the station updates its StationRecord at each change of a
-                   value the record keeps. It flows both ways. */
+                   value the record keeps. Each station's request comes over its own end of the
+                   connection, so the settings know the station it came from ('CL-039-01'). It
+                   flows both ways. */
         }
         connection radioControllerSettings connect [1] settings.settingsPort
             to [1] radioController.settingsPort {

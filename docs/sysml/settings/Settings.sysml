@@ -108,9 +108,9 @@ package WstxSettings {
                    Of the serial rigs of hamlibRigs each model stands once, whatever other rigs of
                    hamlibRigs have that model; a rig whose model is that of a FlexRadio model of
                    the list is not listed.
-                   radioList is one list sorted by model, by the codes of its characters, as
-                   WSJT-X shows its rigs sorted by their key; the FlexRadio models stand by their
-                   model among the rigs. */
+                   radioList is one list sorted by model, by Unicode code point, a model before
+                   every longer one it begins, as WSJT-X shows its rigs sorted by their key; the
+                   FlexRadio models stand by their model among the rigs. */
             @FollowsSource {
                 reference = "FlexRadio's pages, the independent receivers of each model its "
                     + "slices: https://www.flexradio.com/6300-6500-6700-model-comparison/ , "
