@@ -196,6 +196,9 @@ class CommentRuleTest(unittest.TestCase):
                              "test('ticks #~12',()=>{});\n", [1, 2, 3, 4]),
             "server/src/n3_tests.rs": ('const A: &str = "see #~12";\n', [1]),
             "server/src/n3_test.rs": ('const A: &str = "see #~12";\n', [1]),
+            "crates/n3/tests/n3.rs": ('const A: &str = "see #~12";\n', [1]),
+            "crates/n3/src/n3/tests.rs": ('const A: &str = "see #~12";\n', [1]),
+            "crates/n3/src/n3_tests.rs": ('const A: &str = "see #~12";\n', [1]),
             "tools/n3.py": ('A = "see #~12"\n', [1]),
             "fixtures/n3.py": ('A = "see #~12"\n', [1]),
             "tools/n3.ps1": ("$a = 'see #~12'\n$b = @\"\nsee #~12\n\"@\n", [1, 3]),
@@ -307,6 +310,8 @@ class CommentRuleTest(unittest.TestCase):
         cases = {
             "server/src/n12.rs": t("// see #~12\n"),
             "client/n12.js": t("// see #~12\n"),
+            "crates/n12/src/lib.rs": t("// see #~12\n"),
+            "crates/n12/Cargo.toml": comment,
             "tests/n12.cjs": t("// see #~12\n"),
             "tools/n12.py": comment,
             "fixtures/n12.py": comment,

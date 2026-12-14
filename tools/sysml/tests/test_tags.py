@@ -67,6 +67,18 @@ class TagTests(unittest.TestCase):
             "TC-001-002": [f"{TEST_KEY}::keeps_time", f"{SCRIPT_KEY}::TC-001-002 offset shown"],
         })
 
+    def test_tv294_tags_below_crates(self):
+        """TV-294 (TR-14): below `crates/` a tag of the form gives the tests of its cases, a tag
+        outside the form is refused with its line, and so is one naming an undeclared case."""
+        key = "crates/clock/tests/offset.rs"
+        write(self.root / key, "// Proves: TC-001-002-P\n#[test]\nfn offset_kept() {}\n")
+        self.assertEqual(tool.tag_faults(self.entries, self.root), [])
+        self.assertIn(f"{key}::offset_kept", tool.case_tests(self.root)["TC-001-002"])
+        write(self.root / key, "// Proves: TC-001-002 offset kept\n#[test]\nfn offset_kept() {}\n\n"
+                               "// Proves: TC-001-009\n#[test]\nfn none() {}\n")
+        self.assertEqual(tool.tag_faults(self.entries, self.root),
+                         [f"Invalid Proves tag: {key}:1", f"Proves tag names an undeclared case: TC-001-009: {key}:5"])
+
 
 if __name__ == "__main__":
     unittest.main()

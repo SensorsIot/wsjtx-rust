@@ -120,7 +120,9 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   build = ImplementationStatus::<target|partial|implemented>; }`, in the marks form
   `@BuildStatus { build = BuildProgress::<planned|partlyBuilt|built>; }` (`Missing or invalid
   declared model state: <ID>`), and at most one `@ImplementedIn { module = "<path>[;
-  <path>]"; }`; a case states neither (`VerificationCase
+  <path>]"; }`, each path an existing file below a source root, `client/`, `crates/`,
+  `server/` or `tests/` (`Binding outside declared source inputs: <key>: <path>; update HOW
+  input coverage before admitting a new root`); a case states neither (`VerificationCase
   states a BuildStatus or a code link: <TC>`) and `verify`s declared requirements only
   (`Undefined or absent verification target: <TC>`). A requirement's entry holds what it
   `require`s and `assume`s and the cases that verify it, and the line of its declaration. A
@@ -231,7 +233,7 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   revisions as unchanged, moved, changed, added or removed.
 - **TR-22 History in comments.** `traces` reads every tracked `.rs`, `.js`, `.cjs`, `.mjs`,
   `.css`, `.html`, `.py`, `.ps1`, `.java`, `.sysml`, `.toml`, `.yml` and `.md` file below
-  `server/` (not `server/third-party/`), `client/`, `tests/`, `tools/` and `fixtures/`, the
+  `server/` (not `server/third-party/`), `client/`, `crates/`, `tests/`, `tools/` and `fixtures/`, the
   workflows of `.github/workflows/` that are no `harness_paths` of
   `harness/project/config.yaml`, and `README.md`, `Cargo.toml`, `server/Cargo.toml` and
   `rust-toolchain.toml`. A comment (line, block and doc comments, Python comments and
@@ -239,7 +241,8 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   Markdown prose hold no issue pointer, date or change story (`history in a comment: issue
   pointer <text>`, `history in a comment: date <text>`, `history in a comment: change story
   <text>`). The string literals of test and tool code (below `tests/`, `server/tests/`,
-  `tools/` and `fixtures/`, and the `*_tests.rs` and `*_test.rs` files below `server/`: Rust
+  `tools/`, `fixtures/` and `crates/*/tests/`, the `*_tests.rs` and `*_test.rs` files below
+  `server/` and `crates/`, and the `tests.rs` files below `crates/`: Rust
   strings and raw strings, JavaScript quoted and template strings, Python strings, PowerShell
   strings and here-strings), Markdown code spans and fenced code blocks, and the names of Rust
   and Python test functions hold no issue pointer (`issue pointer in a string: <text>`,
@@ -270,8 +273,7 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   - `tests <rev>` prints one line per product test of the commit `<rev>` names, sorted,
     and exits 0; a test that occurs twice is printed twice, and no line holds a path. A
     Rust line is `rust <function name>`, for every function under `#[test]` or
-    `#[tokio::test…]` (`#[ignore]` included) in every `.rs` file below `client/`, `server/`
-    and `tests/`. A Node line is `node <title>`, for every call of `test`, `it`,
+    `#[tokio::test…]` (`#[ignore]` included) in every `.rs` file below the source roots. A Node line is `node <title>`, for every call of `test`, `it`,
     `test.skip`, `test.only`, `test.todo` or `.test` (a subtest) whose first argument is a
     string or template literal, in the files named `*.test.js`, `*.test.cjs` or
     `*.test.mjs` below those roots; a quoted title is its value with its escapes resolved,
@@ -393,7 +395,7 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   `specializes`) is named through its supertype; a `metadata def` waits for its first use.
 
 - **TR-27 Model names read.** Each model name a code or test file of the source roots
-  (`client/`, `server/`, `tests/`) that names a reader of TR-20 reads resolves by the
+  that names a reader of TR-20 reads resolves by the
   readers' rules: the one model file whose package is the first segment, then each segment
   declared once in the body before it (`model name the readers cannot resolve: <name>
   (<reason>)`, the reason in the readers' words). A name is a string literal that is a whole
@@ -654,3 +656,5 @@ run them are those of `harness/project/suites/`.
 | TV-290 | TR-02, TR-09, TR-14, TR-28 | `test_marks_form.py` OnePassTests.test_tv290_every_fault_of_a_run_in_one_pass | a tag naming an undeclared case stops neither `traces` nor `check`: each prints it beside the run's other faults (a code link; the oracle's difference or, after a Pilot refusal, `Semantic validation failed`; the faults of the model text) and exits 2 with the count of all. |
 | TV-291 | TR-10 | `test_marks_form.py` CatalogTests.test_tv291_each_entry_at_its_declaration_line_after_a_comment_of_several_lines | a comment of several lines above the declarations leaves each entry at the line of its declaration. |
 | TV-292 | TR-09 | `test_a_marks_root.py` MarksRootTests.test_tv292_one_root_that_is_not_the_oracles | in the marks form, one root part definition that is not the oracle's root is refused with both names, not as a count. |
+| TV-293 | TR-10, TR-20 | `test_catalog.py` StatedTests.test_tv293_binding_below_each_source_root | a code link to a file below each source root, `crates/` included, is read; one to a file outside them is refused. |
+| TV-294 | TR-14 | `test_tags.py` TagTests.test_tv294_tags_below_crates | below `crates/` a tag of the form gives the tests of its cases, a tag outside the form is refused with its line, and so is one naming an undeclared case. |
