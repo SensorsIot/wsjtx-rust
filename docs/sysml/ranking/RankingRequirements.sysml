@@ -552,6 +552,10 @@ package WstxRankingRequirements {
             ref :> ranking.band; }
         in workedSetMade : Boolean default true { ref :> ranking.workedBeforePort.logReady; }
         in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
+            doc /* A worked callsign is built as worked on the station's band, for
+                   workedOtherBandOrOperatingMode in another OperatingMode, so that its DXCCEntity,
+                   continent and zones have no flag (CL-010-13: a record counts on its band in any
+                   OperatingMode). */
             ref :> ranking.workedBeforePort.records; }
         in rowColour : RowColour default RowColour::cqNewDXCCEntity {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.callsign; }
