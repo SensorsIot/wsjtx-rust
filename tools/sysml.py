@@ -53,7 +53,7 @@ TOOLCHAIN = Path(__file__).with_name("sysml") / "toolchain.json"
 # after the Pilot validation and the fixed rules pass (TR-09).
 ORACLE = Path(__file__).with_name("sysml") / "architecture-oracle.json"
 ID = re.compile(r"\b(?:FR-\d{3}|CL-\d{3}-\d{2}|TC-\d{3}-\d{3})\b")
-SOURCE_BINDING_ROOTS = ("client", "server", "tests")
+SOURCE_BINDING_ROOTS = ("client", "crates", "server", "tests")
 # The model file of the FRs in the notes form.
 REQUIREMENTS_FILE = "needs/Requirements.sysml"
 IDENTITY = r"(?:FR-\d{3}|CL-\d{3}-\d{2}|TC-\d{3}-\d{3})"
@@ -1370,7 +1370,7 @@ QNAME_SEGMENT = re.compile(r"(?:[A-Za-z_]\w*|'[^'\r\n]+')(?:::|$)")
 MODEL_PATH = re.compile(r"docs/sysml/[\w./-]*[\w/]")
 LINK = re.compile(r"\]\(\s*<?([^)\s>]+)>?\s*\)")
 # The tracked files at <head> whose model citations `equivalence` checks.
-CITATION_ROOTS = ("server", "client", "tests", "tools", "fixtures", "harness/project", "docs/harness", ".harness", "README.md")
+CITATION_ROOTS = ("server", "client", "crates", "tests", "tools", "fixtures", "harness/project", "docs/harness", ".harness", "README.md")
 # P6: the tests below READERS that judge their own fixture model.
 READERS = "tools/sysml/tests/"
 FIXTURE_PACKAGE = re.compile(r"\bpackage\s+([A-Za-z_]\w*)\s*\{")
@@ -2917,14 +2917,14 @@ def closing(code: str, opening: int) -> int:
 # ---- History in comments, names and test strings (TR-22) ----
 
 HISTORY_SUFFIXES = (".rs", ".js", ".cjs", ".mjs", ".css", ".html", ".py", ".ps1", ".java", ".sysml", ".toml", ".yml", ".md")
-HISTORY_ROOTS = ("server/", "client/", "tests/", "tools/", "fixtures/")
+HISTORY_ROOTS = ("server/", "client/", "crates/", "tests/", "tools/", "fixtures/")
 HISTORY_FILES = ("README.md", "Cargo.toml", "server/Cargo.toml", "rust-toolchain.toml")
 HISTORY_OUTSIDE = ("server/third-party/",)
 WORKFLOWS = ".github/workflows/"
 HARNESS_CONFIG = "harness/project/config.yaml"
 # The places whose string literals are test or tool code.
 STRING_PLACES = ("tests/", "server/tests/", "tools/", "fixtures/")
-TEST_MODULE = re.compile(r"server/(?:.*/)?[^/]*_tests?\.rs")
+TEST_MODULE = re.compile(r"server/(?:.*/)?[^/]*_tests?\.rs|crates/[^/]+/tests/.+|crates/(?:.*/)?(?:[^/]*_tests?|tests)\.rs")
 STRING_SUFFIXES = (".rs", ".js", ".cjs", ".mjs", ".py", ".ps1")
 COMMENT_EXCEPTIONS = "tools/sysml/comment-exceptions.json"
 EXCEPTION_KINDS = ("D1", "D2", "D3", "M", "S", "I")

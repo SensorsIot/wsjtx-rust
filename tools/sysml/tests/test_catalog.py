@@ -171,6 +171,23 @@ class StatedTests(unittest.TestCase):
                     self.catalog(MODEL[CLOCK_KEY].replace(old, new, 1))
                 self.assertEqual(str(raised.exception), message)
 
+    def test_tv293_binding_below_each_source_root(self):
+        """TV-293 (TR-20): a code link to a file below each source root, `crates/` included, is
+        read; one to a file outside them is refused."""
+        link = 'module = "server/src/clock/offset.rs";'
+        for path in ("client/clock.js", "crates/clock/src/lib.rs", "server/src/clock/offset.rs", "tests/clock.rs"):
+            with self.subTest(path):
+                root = make_tree(self, {**MODEL, CLOCK_KEY: MODEL[CLOCK_KEY].replace(link, f'module = "{path}";')},
+                                 {**CODE, path: "pub fn offset() {}\n"})
+                self.assertEqual(tool.canonical_catalog(root / "docs/sysml", root)["CL-001-02"]["own"], [path])
+        root = make_tree(self, {**MODEL, CLOCK_KEY: MODEL[CLOCK_KEY].replace(link, 'module = "tools/clock.rs";')},
+                         {**CODE, "tools/clock.rs": "pub fn offset() {}\n"})
+        with self.assertRaises(ValueError) as raised:
+            tool.canonical_catalog(root / "docs/sysml", root)
+        self.assertEqual(str(raised.exception),
+                         f"Binding outside declared source inputs: {CLOCK_KEY}: tools/clock.rs; "
+                         "update HOW input coverage before admitting a new root")
+
 
 class LevelTests(unittest.TestCase):
     def catalog(self, clock: str):
