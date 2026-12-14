@@ -19,8 +19,8 @@ package WstxRankingRequirements {
              decoded message and two for a DXpedition message, given as one RankedList for the
              period.
              Every decoded message has a RankedMessage, whatever its family; one that names an
-             other station is ranked, one that names none has no rank and a why that names that
-             its message names no other station, in the coder's words. The other station of a
+             other station is ranked, one that names none has no rank and the why
+             WhyText::noOtherStation. The other station of a
              decoded message is the station that transmits it, named by a field of its fields
              (PayloadFields): of StandardFields, RTTYRoundupFields, FieldDayFields and EuVHFFields
              fromCallsign; of NonstandardFields fullCallsign with cq, else hashedCallsign with
@@ -61,9 +61,8 @@ package WstxRankingRequirements {
              station's band and OperatingMode, the settings' lists, the worked sets of CL-010-13
              and the count of CL-063-09, who hears the station (bandPicturePort.heardBy), and as its
              moment the start of the period (periodStartMs). */
-        @LeftOpen {
-            what = "the words of the why of a RankedMessage whose decoded message names no other "
-                + "station: it names that and only that";
+        @CoderChoice {
+            what = "the why of a RankedMessage whose decoded message names no other station";
         }
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-097-03' { in :>> ranking = ranking; }
@@ -80,7 +79,19 @@ package WstxRankingRequirements {
         @CaseLevel { level = 1; }
         enum def EvaluationTrigger { enum periodDecodedGiven; enum setsChanged; }
         enum def SelectionKind { enum strategySelected; enum contestSelected; }
-        enum def SpanKept { enum allKept; enum notKept; }
+        enum def SpanKept {
+            enum allKept;
+            enum givenBeforeNewSource {
+                doc /* A decoded message with a number in the span given before the latest
+                       NewSource, and one of the new source with a number in the span after it;
+                       with trigger setsChanged the NewSource and that message come after the
+                       PeriodDecoded. */
+            }
+            enum receiveNotReady {
+                doc /* A decoded message of the span given while receive was not ready; with
+                       trigger setsChanged receive becomes not ready after the PeriodDecoded. */
+            }
+        }
         enum def StationBand { enum onBands; enum offStrategyBands; enum offContestBands; }
         enum def DecodedMessageForm {
             enum standardMessage; enum nonstandardCallsign;
@@ -104,8 +115,6 @@ package WstxRankingRequirements {
             ref :> ranking.bandPicturePort.decodedMessage;
             ref :> ranking.bandPicturePort.newSource;
             ref :> ranking.bandPicturePort.receiveReady; }
-        assert constraint notKeptOnlyWhenSetsChanged {
-            spanKept != SpanKept::notKept or trigger == EvaluationTrigger::setsChanged }
         in meanwhile : Meanwhile default Meanwhile::nothingMeanwhile {
             ref :> ranking.settingsPort.operatingStrategies; }
         objective { verify 'CL-039-02'; }
@@ -171,23 +180,26 @@ package WstxRankingRequirements {
              included list is not empty, for every decoded message but a CQ whose CQ directive is
              included: cqDirective.
              A station that calls the station and passes has a rank while
-             RankingKeys::callingStationsFirst is on, with a why that names that it calls the
-             shack's callsign, and none while it is off, why callsOwnCallsignText, joiner and
-             notAnswered. The CQ directive list and notAnswered cannot both apply, since the list
-             is not asked of a station that calls the station and notAnswered is only for one that
-             does. Nor can logUnreadable and worked, since without a worked set no callsign is
-             worked. Every other two neighbouring tests
+             RankingKeys::callingStationsFirst is on, with the why callsOwnCallsignText, and none
+             while it is off, why callsOwnCallsignText, joiner and notAnswered. The CQ directive
+             list and notAnswered cannot both apply, since the list is not asked of a station
+             that calls the station and notAnswered is only for one that does. Nor can
+             logUnreadable and worked, since without a worked set no callsign is worked. Every
+             other two neighbouring tests
              can both apply, and the first decides.
-             A candidate's why names each WorkedBeforeThing for which not WorkedBefore is true in
-             the workedBeforeScope by the workedBeforeBasis, and with the scope thisBand the
-             station's band, with bandOperatingMode that band and the OperatingMode; with an empty
-             workedBeforeThing it names none. The words of a candidate's why and of the why of a
-             ranked station that calls the station, and how a why joins its names, are the
-             coder's. */
-        @LeftOpen {
-            what = "the words of a candidate's why and of a ranked caller's why, and how a why "
-                + "joins its names: it names what this rule states and only that";
-        }
+             A candidate's why is newText and the names of the WorkedBeforeThings for which not
+             WorkedBefore is true in the workedBeforeScope by the workedBeforeBasis, in the order
+             of the literals of WorkedBeforeThing, joined by thingSeparator; then with the scope
+             thisBand onText and the station's band as ranking reads it (band), with
+             bandOperatingMode onText, the band, a space and the name of the OperatingMode, with
+             ever nothing more: "new DXCC, grid on 20m", "new DXCC on 20m FT4", "new DXCC". The
+             names: dxcc dxccName, callsignKey callsignKeyName, gridKey gridKeyName, cqZone
+             cqZoneName, ituZone ituZoneName, continent continentName, prefix prefixName; ft8
+             ft8Name, ft4 ft4Name. With an empty workedBeforeThing the why is "". CL-097-03's
+             Most Wanted mark stands at the end of a candidate's why and of a ranked caller's why
+             where it applies. */
+        @CoderChoice { what = "the words of a candidate's why and how they are joined"; }
+        @CoderChoice { what = "the why of a ranked station that calls the station"; }
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
         require 'CL-042-01' { in :>> ranking = ranking; }
@@ -394,8 +406,14 @@ package WstxRankingRequirements {
             enum noDirective; enum dx; enum shackWord; enum rankingKeysWord;
             enum contestWordUnderContest; enum otherWord;
         }
-        enum def StationContinent { enum continentKnown; enum continentUnknown; }
-        enum def OtherStationContinent { enum differs; enum notDiffering; }
+        enum def StationContinent {
+            enum continentKnown;
+            enum continentUnknown { doc /* Its run: cqDirectiveCarried dx. */ }
+        }
+        enum def OtherStationContinent {
+            enum differs;
+            enum notDiffering { doc /* Its run: cqDirectiveCarried dx. */ }
+        }
         in cqDirectiveCarried : CQDirectiveCarried default CQDirectiveCarried::noDirective {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.cqWords;
             ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests;
@@ -457,6 +475,9 @@ package WstxRankingRequirements {
              picture gives the message and again on the occasions the last rule below names
              (rankedMessage via rankingPort), and give Rx Frequency the same RankedMessage
              (rxFrequencyRankingPort).
+             The RankedMessage is given, and the message judged (CL-042-04), also for a decoded
+             message the band picture gives while receive is not ready, which ranking does not
+             keep (CL-039-02).
              A decoded message that names no other station (CL-039-02) gets none. This
              RankedMessage carries the OperatorAlert the message caused (CL-042-04), and no rank,
              no kind and no contest facts. It is grey when CL-039-03 leaves its CQ to others,
@@ -561,9 +582,10 @@ package WstxRankingRequirements {
             doc /* Its run false: rowColour cqNoFlag. */
             ref :> ranking.workedBeforePort.logReady; }
         in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
-            doc /* A worked callsign is worked on the station's band,
-                   workedOtherBandOrOperatingMode in another OperatingMode; their runs: rowColour
-                   cqNoFlag. */
+            doc /* A worked callsign is worked by one record, on the station's band, with the
+                   grid locator of the message: workedThisBandAndOperatingMode in the
+                   OperatingMode, workedOtherBandOrOperatingMode in another OperatingMode; their
+                   runs: rowColour cqNoFlag. */
             ref :> ranking.workedBeforePort.records; }
         in rowColour : RowColour default RowColour::cqNewDXCCEntity {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.callsign; }
@@ -779,9 +801,9 @@ package WstxRankingRequirements {
     requirement <'CL-124-02'> 'A wanted station ranked first' {
         subject ranking : WstxRanking::Ranking;
         doc /* In each evaluation it makes, ranking MUST give a wanted station whose decoded
-             message can be called a rank before every station that is not wanted, under every
-             operating strategy and contest, so that Auto calls it first, until a QSO with it is
-             logged.
+             message can be called, and under a contest is on the rankingKeys' bands while they
+             have bands, a rank before every station that is not wanted, under every operating
+             strategy and contest, so that Auto calls it first, until a QSO with it is logged.
              The wanted list is the settings' (settingsPort.wantedList) as ranking reads it for
              the evaluation. An entry matches a callsign as an entry of the ignore list matches it
              (CL-042-09). A station is wanted while an entry matches its callsign and the shack
@@ -790,19 +812,23 @@ package WstxRankingRequirements {
              OperatingMode; while the shack log is not ready every station that an entry matches
              is wanted.
              A decoded message of a wanted station can be called when the tests made before the
-             wanted line (CL-097-02, under a contest CL-063-04) pass it: no entry of the ignore
-             list matches the callsign, the message is no CQ that CL-039-03 leaves to others, the
-             callsign is not the shack's, the station's band is one of the rankingKeys' bands
-             while they have bands, and under a contest the band is known and one of the
-             contest's; and when its callsign passes the callsign guard of CL-097-02 and it is a
-             CQ, an RR73, an RRR or a 73 to another callsign than the shack's, or a message to the
-             shack's callsign. Every other test, treat73AsCQ, callingStationsFirst, the other
-             lines of the filter and the contest's tests after the wanted line, leaves it its
-             rank. Its RankedMessage is of the kind wanted (RankingResultKind::wanted), and its
-             why is WhyText::wantedText, the entry and close; of several entries that match, the
-             callsign itself is named before a pattern, and of several patterns the first in the
-             order of callsigns of CL-097-03. Every other decoded message of a wanted station is
-             ranked as that of any other station. */
+             wanted line pass it: under an operating strategy those of CL-097-02, no entry of the
+             ignore list matches the callsign, the message is no CQ that CL-039-03 leaves to
+             others, the callsign is not the shack's, and the station's band is one of the
+             rankingKeys' bands while they have bands; under a contest those of CL-063-04, the
+             same first three, and the station's band is known and one of the contest's; and
+             when its callsign passes the callsign guard of CL-097-02 and it is a CQ, an RR73, an
+             RRR or a 73 to another callsign than the shack's, or a message to the shack's
+             callsign. Under a contest the rankingKeys' bands are asked after the wanted line:
+             while they have bands and the station's band is none of them, they take the wanted
+             rank, as CL-063-04 says. Every other test, treat73AsCQ, callingStationsFirst, the
+             other lines of the filter, the contest's tests after the wanted line and the
+             contest's other rankingKeys lines, leaves it its rank. Its RankedMessage is of the
+             kind wanted (RankingResultKind::wanted), and its why is WhyText::wantedText, the
+             entry and close; of several entries that match, the callsign itself is named before
+             a pattern, and of several patterns the first in the order of callsigns of CL-097-03.
+             Every other decoded message of a wanted station is ranked as that of any other
+             station. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -839,11 +865,14 @@ package WstxRankingRequirements {
              An entry is exact when it contains neither "*" nor "?"; it matches that callsign
              only (CL-124-02), so that a QSO with K1ABC/P leaves the entry K1ABC on the list.
              Ranking gives WantedWorked, naming the entry, for each exact entry of the wanted list
-             for which the shack log's records (CL-010-13) hold such a QSO: whenever the records
-             change and whenever the wanted list changes, for as long as the entry is on the list.
+             for which the shack log's records (CL-010-13) hold such a QSO, for as long as the
+             entry is on the list, on two occasions only: a change of the records while the shack
+             log is ready, and a change of the wanted list; not at the shack's start and not when
+             logReady changes.
              A QSO counts whichever station of the shack logged it, also one taken in from another
              log program's ADIF file ('FR-034'). A pattern is never named: a station it matches
              halts being wanted by CL-124-02. */
+        @CoderChoice { what = "the occasions on which ranking gives WantedWorked"; }
         require 'CL-010-13' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -895,9 +924,11 @@ package WstxRankingRequirements {
              OperatorAlerts of these other decoded messages are recorded all the same, without a
              sound, and are not heard; a ring keeps its sound.
              A candidate causes no OperatorAlert when one was recorded for the same callsign on
-             the same station band, an unknown band counting as a band of its own, whose decoded
-             message's period started less than rankingLimits::operatorAlertDedupeMinutes
-             before the period of this decoded message. A decoded message of the kind wanted
+             the same station band, an unknown band counting as a band of its own, when the start
+             of this decoded message's period minus the start of the period of that OperatorAlert's
+             decoded message is less than rankingLimits::operatorAlertDedupeMinutes, also when it
+             is negative. Every recorded OperatorAlert counts, a ring and one of the kind wanted
+             among them. A decoded message of the kind wanted
              causes one whenever it is ranked, whatever was recorded before it.
              An OperatorAlert is one OperatorAlertEntry at the end of operatorAlertHistory, also
              given with the RankedMessage of its decoded message (operatorAlert), for a DXpedition
@@ -915,6 +946,7 @@ package WstxRankingRequirements {
              The history and the OperatorAlerts that the dedupe time counts are ranking's until
              the shack ends and are empty at the shack's start. Ranking gives the history over
              rankingPort. */
+        @CoderChoice { what = "which recorded OperatorAlerts the dedupe time counts, and how"; }
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -992,9 +1024,10 @@ package WstxRankingRequirements {
              MultiplierRule::noMultiplier. PointsRule: onePlusPer3000Km, 1 and 1 more for each full
              3000 km, and onePlusPer500KmUp, 1 and 1 more for each 500 km begun, one at least, the
              distance being that between the centres of the two four-character squares on a
-             sphere of qsoValueOrder::earthRadiusKm; fieldDayPoints, 1 in phone, 2 in CW and in
-             digital; vhfJanuary, 1 on 6m, 5m, 4m and 2m, 2 on 1.25m and 70cm, 4 on 33cm and 23cm, 8
-             above; vhfJuneSeptember, 1, 2, 3 and 4 on the same bands; kilometres, 50 within one
+             sphere of qsoValueOrder::earthRadiusKm, not rounded before the points are counted;
+             fieldDayPoints, 1 in phone, 2 in CW and in digital; vhfJanuary, 1 on 6m, 5m, 4m and
+             2m, 2 on 1.25m and 70cm, 4 on 33cm and 23cm, 8 above; vhfJuneSeptember, 1, 2, 3 and 4
+             on the same bands; under both a band below 6m gives 1; kilometres, 50 within one
              four-character square, otherwise 1 and the great-circle angle between the centres of
              the two four-character squares, in degrees, times 111.2 km, rounded down to whole
              kilometres; onePerCallsign, 1.
@@ -1004,6 +1037,9 @@ package WstxRankingRequirements {
         @FollowsSource {
             reference = "The official rules of each contest of the contest file in use, in the "
                 + "version that the file names for it ('CL-098-02')";
+        }
+        @CoderChoice {
+            what = "the points of a band below 6m under vhfJanuary and vhfJuneSeptember";
         }
         @DiffersFromSource {
             what = "WSJT-X keeps the QSOs of a contest in a log of their own, which holds what "
