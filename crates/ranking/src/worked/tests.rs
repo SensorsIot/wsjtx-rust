@@ -130,6 +130,23 @@ fn the_submode_is_the_mode_and_a_confirmation_counts() {
 }
 
 #[test]
+fn a_submode_counts_only_under_mode_mfsk() {
+    let mut mfsk = record("K1ABC", "20261214", Some("20m"), "mfsk");
+    mfsk.submode = Some("ft4".to_string());
+    assert_eq!(record_mode(&mfsk), "FT4");
+    let mut cw = record("K1ABC", "20261214", Some("20m"), "CW");
+    cw.submode = Some("PCW".to_string());
+    assert_eq!(record_mode(&cw), "CW");
+    let mut bare = record("K1ABC", "20261214", Some("20m"), "MFSK");
+    bare.submode = Some(" ".to_string());
+    assert_eq!(record_mode(&bare), "MFSK");
+    assert_eq!(
+        record_mode(&record("K1ABC", "20261214", None, "ft8")),
+        "FT8"
+    );
+}
+
+#[test]
 fn a_window_takes_its_records_and_the_state_takes_every_record() {
     let file = empty_file();
     let index = CountryIndex::new(&file);

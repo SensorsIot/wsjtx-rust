@@ -94,8 +94,7 @@ pub(crate) fn views(message: &DecodedMessage) -> Vec<View> {
                     .exchange
                     .text_value
                     .as_deref()
-                    .and_then(|t| grid4(t.trim_start_matches("R ")))
-                    .or_else(|| content_grid(&message.content)),
+                    .and_then(|t| grid4(t.trim_start_matches("R "))),
                 _ => None,
             };
             vec![pair_view(
@@ -290,11 +289,6 @@ fn content_directive(content: &str, other: Option<&str>) -> Option<String> {
     } else {
         None
     }
-}
-
-/// The grid locator that ends a message's text.
-fn content_grid(content: &str) -> Option<String> {
-    content.split_whitespace().last().and_then(grid4)
 }
 
 fn signoff_word(word: Option<&str>) -> Option<Signoff> {

@@ -79,6 +79,78 @@ fn endings_are_taken_off_and_the_shorter_side_is_the_prefix() {
 }
 
 #[test]
+fn step_2_none_for_empty_non_ascii_maritime_and_aeronautical() {
+    let f = file();
+    let index = CountryIndex::new(&f);
+    assert_eq!(index.entity_of(" dl1abc ").unwrap().name, "Germany");
+    assert!(index.entity_of("   ").is_none());
+    assert!(index.entity_of("DL1ÄBC").is_none());
+    assert!(index.entity_of("K1XYZ/MM").is_none());
+    assert!(index.entity_of("k1xyz/am").is_none());
+}
+
+#[test]
+fn step_3_every_ending_and_a_digit_is_taken_off() {
+    let f = file();
+    let index = CountryIndex::new(&f);
+    for ending in DROPPED_ENDINGS {
+        let call = format!("K1XYZ/{ending}/7");
+        assert_eq!(effective_prefix(&call), "K1XYZ", "{call}");
+        assert_eq!(
+            index.entity_of(&call).unwrap().name,
+            "United States",
+            "{call}"
+        );
+    }
+    // Two digits are no digit: the shorter side "12" is the prefix.
+    assert_eq!(effective_prefix("K1XYZ/12"), "12");
+    assert!(index.entity_of("K1XYZ/12").is_none());
+}
+
+#[test]
+fn step_3_the_split_at_the_first_slash() {
+    let f = file();
+    let index = CountryIndex::new(&f);
+    // Sides of equal length: the left side.
+    assert_eq!(effective_prefix("DL/K1"), "DL");
+    assert_eq!(index.entity_of("DL/K1").unwrap().name, "Germany");
+    // The longer left side: the right side, which holds a "/".
+    assert_eq!(effective_prefix("K1XYZ/DL/X"), "DL/X");
+    assert_eq!(index.entity_of("K1XYZ/DL/X").unwrap().name, "Germany");
+    // An empty side is a prefix of its own.
+    assert_eq!(effective_prefix("/K1XYZ"), "");
+    assert!(index.entity_of("/K1XYZ").is_none());
+}
+
+#[test]
+fn step_4_an_exact_entry_of_the_whole_callsign_decides() {
+    let mut f = file();
+    let germany = f.dxcc_entities[1].clone();
+    f.entries.push(entry("K1XYZ/P", true, &germany));
+    f.entries.push(entry("K2XYZ/P", false, &germany));
+    let index = CountryIndex::new(&f);
+    assert_eq!(index.entity_of("K1XYZ/P").unwrap().name, "Germany");
+    // An entry that is not exact does not decide by step 4.
+    assert_eq!(index.entity_of("K2XYZ/P").unwrap().name, "United States");
+}
+
+#[test]
+fn of_two_equally_near_the_first_in_the_file() {
+    let first = entity("First", "AA", Continent::Eu, 40.0, 10.0);
+    let second = entity("Second", "BB", Continent::Eu, 40.0, 10.0);
+    let f = CountryFile {
+        dxcc_entities: vec![first, second],
+        entries: Vec::new(),
+    };
+    let index = CountryIndex::new(&f);
+    let point = Point {
+        lat_deg: 30.0,
+        lon_deg: 0.0,
+    };
+    assert_eq!(index.nearest(point).unwrap().name, "First");
+}
+
+#[test]
 fn kg4_with_neither_three_nor_five_characters_is_the_entity_of_k() {
     let f = file();
     let index = CountryIndex::new(&f);
