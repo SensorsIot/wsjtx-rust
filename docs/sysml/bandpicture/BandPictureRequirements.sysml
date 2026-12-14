@@ -13,7 +13,7 @@ package WstxBandPictureRequirements {
              messages, at most maximumKept of them; the oldest may leave earlier, and at least
              minimumKept of the latest stay. It keeps the latest PeriodDecoded with them, and gives
              its readers: the QSO and ranking each decoded message as it takes it, ranking each
-             PeriodDecoded and the kept ones, Rx Frequency each one receive marks for it
+             PeriodDecoded, Rx Frequency each one receive marks for it
              (forRxFrequency, 'CL-007-17'), and the shack log each one once, with its station's
              letter and OperatingMode (StationDecode via stationReportsPort); each time the
              station's band changes it gives the shack log a DecodesCleared with its station's

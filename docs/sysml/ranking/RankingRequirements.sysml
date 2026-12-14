@@ -31,11 +31,16 @@ package WstxRankingRequirements {
              names: as an RR73 to the first, with a signal report to the second.
              For each PeriodDecoded the band picture gives (bandPicturePort.periodDecoded,
              'CL-007-01'), ranking evaluates the decoded messages of its span, from firstNumber up
-             to, not including, nextNumber, that the band picture keeps then ('CL-008-03'), and
+             to, not including, nextNumber, that the band picture gave it (decodedMessage) since
+             the latest NewSource (newSource) and while receive was ready (receiveReady), and
              gives one RankedList that names that PeriodDecoded (rankedListPort, rankingPort); a
-             decoded message of the span that is not kept then has no RankedMessage in the list.
+             decoded message of the span not given so has no RankedMessage in the list.
+             Ranking keeps the latest PeriodDecoded and the decoded messages of its span, and
+             drops those messages with each NewSource and when receiveReady becomes false, as the
+             band picture drops its own ('CL-008-03').
              When a worked set changes (CL-010-13) ranking evaluates the latest
-             PeriodDecoded again, with what it reads then, and gives its RankedList again.
+             PeriodDecoded again, with what it reads then, and gives its RankedList again; after
+             such a drop that RankedList names the PeriodDecoded and holds no RankedMessage.
              Under a selected operating strategy the RankedMessages are found by CL-097-02 and
              ordered by CL-097-03; under a selected contest both by CL-063-04. The keys are the
              rankingKeys of the selected strategy or contest as the settings hold them
@@ -48,8 +53,7 @@ package WstxRankingRequirements {
              Ranking evaluates with what it reads at that moment: the selection and its keys, the
              station's band and OperatingMode, the settings' lists, the worked sets of CL-010-13
              and the count of CL-063-09, who hears the station (bandPicturePort.heardBy), and as its
-             moment the start of the period (periodStartMs). A RankedList is given also when a
-             NewSource of receive came meanwhile; it names its PeriodDecoded. */
+             moment the start of the period (periodStartMs). */
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-097-03' { in :>> ranking = ranking; }
         require 'CL-063-04' { in :>> ranking = ranking; }
@@ -69,7 +73,7 @@ package WstxRankingRequirements {
             enum standardMessage; enum nonstandardCallsign; enum dxpedition; enum filledHash;
             enum unresolvedHash; enum freeText;
         }
-        enum def Meanwhile { enum nothingMeanwhile; enum keysChanged; enum sourceChanged; }
+        enum def Meanwhile { enum nothingMeanwhile; enum keysChanged; }
         enum def FoxCodeCase { enum noFoxCode; enum foxCode; }
         in trigger : EvaluationTrigger default EvaluationTrigger::periodDecodedGiven {
             ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.workedBeforePort.records; }
@@ -81,10 +85,12 @@ package WstxRankingRequirements {
             ref :> ranking.bandPicturePort.decodedMessage; }
         in spanKept : SpanKept default SpanKept::allKept {
             ref :> ranking.bandPicturePort.decodedMessage;
+            ref :> ranking.bandPicturePort.newSource;
             ref :> ranking.bandPicturePort.receiveReady; }
+        assert constraint notKeptOnlyWhenSetsChanged {
+            spanKept != SpanKept::notKept or trigger == EvaluationTrigger::setsChanged }
         in meanwhile : Meanwhile default Meanwhile::nothingMeanwhile {
-            ref :> ranking.settingsPort.operatingStrategies;
-            ref :> ranking.bandPicturePort.newSource; }
+            ref :> ranking.settingsPort.operatingStrategies; }
         in foxCode : FoxCodeCase default FoxCodeCase::noFoxCode {
             ref :> ranking.bandPicturePort.decodedMessage; }
         objective { verify 'CL-039-02'; }
@@ -414,9 +420,12 @@ package WstxRankingRequirements {
              rests on (rankedMessage via rankingPort), and give Rx Frequency the same RankedMessage
              (rxFrequencyRankingPort).
              A decoded message that names no other station (CL-039-02) gets none. This
-             RankedMessage carries the OperatorAlert the message caused (CL-042-04) and no rank;
-             the RankedMessages of a RankedList carry these facts as well, with the rank, the
-             kind, grey, the why and the contest facts of the evaluation (CL-039-02).
+             RankedMessage carries the OperatorAlert the message caused (CL-042-04), and no rank,
+             no kind and no contest facts. It is grey when CL-039-03 leaves its CQ to others,
+             judged as in the evaluation of that message alone (CL-042-04), and then has the why
+             CL-039-03 gives a grey RankedMessage; every other such RankedMessage is not grey and
+             has no why. The RankedMessages of a RankedList carry these facts as well, with the
+             rank, the kind, grey, the why and the contest facts of the evaluation (CL-039-02).
              dxccEntity: the station's DXCCEntity, with its shown name, continent and zones, and
              km, the distance of CL-097-03 to the DXCCEntity's position, also for a message with
              a grid locator; km is absent while the shack has no grid locator.

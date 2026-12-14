@@ -72,8 +72,8 @@ package WstxRanking {
     port def RankingPort {
         doc /* Written from ranking's side: each RankedMessage, the RankedList of each period, the
                ignore list, the continents and the alert history go out; changes of the ignore
-               list and the clearing of the alerts come in, and a refusal goes out. Band Activity
-               uses the conjugate. */
+               list and the clearing of the alerts come in, and a refusal goes out, naming the
+               request it refuses (request). Band Activity uses the conjugate. */
         out item rankedList : RankedList;
         out item rankedMessage : RankedMessage;
         out attribute ignoreList : String[0..*] ordered;
@@ -110,7 +110,7 @@ package WstxRanking {
             doc /* The message is a CQ that is not for the station. */
         }
         attribute why : String[0..1] {
-            doc /* The tip: why it has its rank or has none. */
+            doc /* The tip: why it has its rank or has none; absent, it has no tip. */
         }
         attribute contestResult : ContestRankingResult[0..1];
         attribute dxccEntity : DisplayedDXCCEntity[0..1];
@@ -283,22 +283,27 @@ package WstxRanking {
         attribute earthRadiusKm : Integer = 6371;
     }
 
-    item def IgnoreCommand {
+    abstract item def RankingRequest {
+        doc /* A request of ranking, which ranking may refuse. */
+    }
+
+    item def IgnoreCommand :> RankingRequest {
         doc /* Put an entry on the ignore list, or with ignore false take it off. */
         attribute ignoreEntry : String;
         attribute ignore : Boolean;
     }
 
-    item def ClearIgnoreList {
+    item def ClearIgnoreList :> RankingRequest {
         doc /* Take every entry off the ignore list. */
     }
 
-    item def ClearOperatorAlerts {
+    item def ClearOperatorAlerts :> RankingRequest {
         doc /* Empty the history of OperatorAlerts. */
     }
 
     item def RankingRefused {
         doc /* A request ranking does not carry out, with its reason. */
+        ref item request : RankingRequest;
         attribute refusalReason : RankingRefusalReason;
     }
 

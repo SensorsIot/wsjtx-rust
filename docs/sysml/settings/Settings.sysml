@@ -1439,11 +1439,41 @@ package WstxSettings {
     }
 
     attribute def CountryFile {
-        doc /* AD1C's file of the DXCCEntity of each callsign prefix, read as 'CL-055-03' says. */
-        attribute dxccEntities : DXCCEntity[1..*];
+        doc /* AD1C's file of the DXCCEntity of each callsign prefix, read as 'CL-055-03' says:
+               its DXCCEntities and their entries. */
+        attribute dxccEntities : DXCCEntity[1..*] ordered {
+            doc /* In the order of the file. */
+        }
+        attribute entries : CountryFileEntry[0..*] {
+            doc /* One for each key. */
+        }
         attribute bundledVersion : String = "VER20250115" {
             doc /* The version of the file the shack ships: cty.dat as WSJT-X at 0f7d592 ships
                    it. */
+        }
+    }
+
+    attribute def CountryFileEntry {
+        doc /* One entry of the CountryFile: its key, whether it is exact, the DXCCEntity it
+               belongs to, and what it says in its place for the CQ zone, the ITU zone, the
+               continent and the position, each absent where it says nothing. */
+        attribute key : String {
+            doc /* In capitals. */
+        }
+        attribute exact : Boolean {
+            doc /* "=" stands before it: an entry for a whole callsign. */
+        }
+        attribute dxccEntity : DXCCEntity {
+            doc /* One of the file's dxccEntities. */
+        }
+        attribute cqZone : Integer[0..1];
+        attribute ituZone : Integer[0..1];
+        attribute continent : Continent[0..1];
+        attribute latitude : Real[0..1] {
+            doc /* Degrees, positive north. */
+        }
+        attribute longitude : Real[0..1] {
+            doc /* Degrees, positive east. */
         }
     }
 
