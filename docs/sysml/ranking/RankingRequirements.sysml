@@ -281,6 +281,10 @@ package WstxRankingRequirements {
              message's messageNumber, the lower first. The order of the keys counts: where two
              neighbouring keys both differ, the first decides, and every two neighbouring keys can
              both differ.
+             In the group without a rank, a decoded message that names no other station comes
+             after every one that names one; among themselves these decide, in this order: the
+             SNR, the stronger first; the frequency, the lower first; the messageNumber, the lower
+             first.
              mostWanted: a station whose DXCCEntity is on the MostWantedList (CL-039-10) before
              one that is not, the lower Most Wanted rank first.
              notWorkedBeforeDXCCEntity, notWorkedBeforeDXCCEntityBand,
@@ -334,8 +338,12 @@ package WstxRankingRequirements {
         @CaseLevel { level = 1; }
         enum def FirstCriterion {
             enum mostWanted; enum noCriterion; enum snrBucket; enum snr; enum notWorkedBeforeThing;
-            enum distance; enum distanceFromDXCCEntity; enum distanceUnknown; enum hearsUs;
-            enum hearsUsNotInUse;
+            enum distance; enum distanceFromDXCCEntity;
+            enum distanceUnknown {
+                doc /* Its runs: a station whose distance is unknown, and a decoded message that
+                       names no other station. */
+            }
+            enum hearsUs; enum hearsUsNotInUse;
         }
         enum def CallersFirst { enum callersRanked; enum callersNotRanked; }
         in criterion : FirstCriterion default FirstCriterion::mostWanted {
@@ -1193,8 +1201,9 @@ package WstxRankingRequirements {
              the other station's callsign in the order of callsigns of CL-097-03; the decoded
              message's messageNumber, the lower first. The order of the keys counts: where two
              neighbouring keys both differ, the first decides, and every two neighbouring keys can
-             both differ. The results without a rank follow by the same keys, without the groups.
-             Unknown points count as 0, and a decoded message without a ContestRankingResult as no
+             both differ. The results without a rank follow by the same keys, without the groups;
+             a decoded message among them that names no other station stands where CL-097-03
+             puts it. Unknown points count as 0, and a decoded message without a ContestRankingResult as no
              new Multiplier and 0 points. */
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
