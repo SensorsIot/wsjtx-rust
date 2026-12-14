@@ -83,7 +83,11 @@ package WstxRankingRequirements {
         in selectionKind : SelectionKind default SelectionKind::strategySelected {
             ref :> ranking.selectedStrategy; ref :> ranking.selectedContest; }
         in stationBand : StationBand default StationBand::onBands {
-            ref :> ranking.band; ref :> ranking.settingsPort.operatingStrategies; }
+            ref :> ranking.band; ref :> ranking.settingsPort.operatingStrategies;
+            ref :> ranking.settingsPort.contests; }
+        assert constraint contestBandsOnlyUnderContest {
+            stationBand != StationBand::offContestBands
+                or selectionKind == SelectionKind::contestSelected }
         in messageForm : DecodedMessageForm default DecodedMessageForm::standardMessage {
             ref :> ranking.bandPicturePort.decodedMessage; }
         in spanKept : SpanKept default SpanKept::allKept {
@@ -857,6 +861,10 @@ package WstxRankingRequirements {
             ref :> ranking.ignoreList; }
         in alertRepeat : RepeatMoment default RepeatMoment::firstAlert {
             ref :> ranking.bandPicturePort.decodedMessage; }
+        assert constraint wantedWithinOnlyForWanted {
+            alertRepeat != RepeatMoment::wantedWithin or alertResult == AlertCase::wanted }
+        assert constraint ringAgainOnlyForRing {
+            alertRepeat != RepeatMoment::ringAgain or alertResult == AlertCase::callsOwnStation }
         in historyCleared : Boolean default false {
             ref :> ranking.rankingPort.clearOperatorAlerts; }
         in historyFull : Boolean default false { ref :> ranking.operatorAlertHistory; }
