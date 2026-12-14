@@ -1,5 +1,8 @@
 - suite: ranking
   run: cargo test --locked -p wstx-ranking
+  filter: >-
+    python harness/project/tools/filter_run.py ranking {filter}
+    @libtest cargo test --locked -p wstx-ranking
   paths:
   - crates/ranking/
   - Cargo.toml
