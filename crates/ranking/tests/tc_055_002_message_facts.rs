@@ -354,10 +354,8 @@ fn callsign_worked_on_the_band_in_another_mode() {
         r.callsign_standing,
         Some(WorkedBeforeResult::WorkedOtherBandOrOperatingMode)
     );
-    assert_eq!(
-        flags(&r),
-        set(&[F::NotWorkedBeforeGrid, F::NotWorkedBeforeGridBand])
-    );
+    // The worked record of JA1XYZ has no grid locator: no grid flag (CL-042-01).
+    assert_eq!(flags(&r), set(&[]));
     assert_eq!(r.highlight, Some(Highlight::Cq));
 }
 
