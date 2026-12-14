@@ -308,9 +308,11 @@ package WstxRanking {
     }
 
     enum def RankingRefusalReason {
-        doc /* The ignore list holds its maximum; Auto is on. */
-        enum ignoreListFull;
+        doc /* Auto is on; the entry has not the form of an entry of the ignore list; the ignore
+               list holds its maximum. */
         enum autoIsOn;
+        enum invalidEntry;
+        enum ignoreListFull;
     }
 
     attribute def Standing {

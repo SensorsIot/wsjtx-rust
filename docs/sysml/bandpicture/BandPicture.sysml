@@ -310,6 +310,7 @@ package WstxBandPicture {
 
     item def DecodedMessage :> Message {
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1.4"; }
+        attribute :>> snrDb : Integer[1];
         attribute dt : Real;
         attribute aPriori : Integer[0..1];
         attribute lowConfidence : Boolean;

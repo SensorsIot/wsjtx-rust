@@ -18,17 +18,18 @@ package WstxRankingRequirements {
              ranked under the selected operating strategy or contest, one RankedMessage for each
              decoded message, given as one RankedList for the period.
              Every decoded message has a RankedMessage, whatever its family; one that names an
-             other station is ranked. The other station of a decoded message is the station that
-             transmits it,
-             named by its callsign: of a standard message, a contest's QSO exchange and a message
-             with a nonstandard or compound callsign the callsign that transmits it; of a
-             DXpedition message the callsign of the DXpedition; a hashed callsign counts once
-             receive has filled it in. A decoded message whose transmitting callsign is a hashed
-             callsign not filled in ('<...>'), a free text and telemetry name no other station:
-             their RankedMessage has no rank. A decoded message that carries a Fox's code
-             ('CL-024-07') has a RankedMessage without a rank too; whether it shows is Band
-             Activity's ('CL-010-09'). A DXpedition message goes to each of the two callsigns it
-             names: as an RR73 to the first, with a signal report to the second.
+             other station is ranked, one that names none has no rank. The other station of a
+             decoded message is the station that transmits it, named by a field of its fields
+             (PayloadFields): of StandardFields, RTTYRoundupFields, FieldDayFields and EuVHFFields
+             fromCallsign; of NonstandardFields fullCallsign with cq, else hashedCallsign with
+             hashSecond, else fullCallsign; of DXpeditionFields hashedCallsign, the DXpedition. A
+             field names a station only when it holds a callsign (CallsignFieldKind::isCallsign)
+             or a hashed callsign receive has filled in. Every other decoded message names no
+             other station: one of FreeTextFields, a Fox's code of 'CL-024-07' among them, or of
+             TelemetryFields, and one without fields, of the family wspr or a SuperFox's free text
+             or verification code ('CL-007-16'); whether a Fox's code shows is Band Activity's
+             ('CL-010-09'). A DXpedition message goes to each of the two callsigns it names: as an
+             RR73 to the first, with a signal report to the second.
              For each PeriodDecoded the band picture gives (bandPicturePort.periodDecoded,
              'CL-007-01'), ranking evaluates the decoded messages of its span, from firstNumber up
              to, not including, nextNumber, that the band picture gave it (decodedMessage) since
@@ -622,12 +623,16 @@ package WstxRankingRequirements {
              Ranking owns the list: it is not saved, it is empty at the shack's start, and it
              applies on every band; a change of the station's band leaves it as it is.
              An IgnoreCommand with ignore true puts its entry at the end; an entry that is listed
-             is taken off first. With rankingLimits::ignoreListMax entries listed, one for an
-             entry that is not among them is refused with ignoreListFull (RankingRefused). With
-             ignore false it takes its entry off; one that is not listed changes nothing.
-             ClearIgnoreList takes every entry off.
-             While Auto is on (autoOn) an IgnoreCommand and a ClearIgnoreList are refused with
-             autoIsOn and change nothing ('CL-119-09'). Auto itself never writes the list.
+             is taken off first. With ignore false it takes its entry off; one that is not listed
+             changes nothing. ClearIgnoreList takes every entry off.
+             A request is refused and changes nothing (RankingRefused) by these tests, made in
+             this order, the first that applies deciding; the order counts, and each two
+             neighbouring tests can both apply. While Auto is on (autoOn) an IgnoreCommand and a
+             ClearIgnoreList are refused with autoIsOn ('CL-119-09'). An IgnoreCommand with ignore
+             true whose entry has not that form is refused with invalidEntry. With
+             rankingLimits::ignoreListMax entries listed, one with ignore true for an entry that
+             is not among them is refused with ignoreListFull. Auto itself never writes the
+             list.
              Ranking gives the list over rankingPort, in the order in which its entries were put
              on it. */
         @BuildStatus { build = BuildProgress::planned; }
@@ -638,6 +643,7 @@ package WstxRankingRequirements {
         @CaseLevel { level = 1; }
         enum def IgnoreTrigger {
             enum ignoreOn; enum ignoreAgain; enum ignoreOff; enum ignoreOffUnlisted; enum clearList;
+            enum ignoreInvalid;
         }
         in trigger : IgnoreTrigger default IgnoreTrigger::ignoreOn {
             ref :> ranking.rankingPort.ignoreCommand; ref :> ranking.rankingPort.clearIgnoreList;
