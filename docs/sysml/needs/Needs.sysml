@@ -206,8 +206,7 @@ package WstxNeeds {
              every change at once and polls nothing ('CL-003-08'); how the agent reaches the UIs is
              postponed. */
         require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
-        require constraint shackUIOperatingScreen :> WstxUIRequirements::'CL-010-16' {
-            in :>> ui = environment.shack.shackUI; }
+        require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WstxUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
         require WstxUIRequirements::'CL-017-01' { in :>> ui = environment.shack.stations.ui; }
         require WstxUIRequirements::'CL-010-14' {
@@ -231,14 +230,11 @@ package WstxNeeds {
         require WstxUIRequirements::'CL-006-08' {
             in :>> waterfall = environment.shack.stations.ui.waterfall; }
         require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorShack; }
-        require constraint operatorStationsFlowsCarried :> WstxShackRequirements::'CL-003-08' {
-            in :>> link = environment.operatorStations; }
+        require WstxShackRequirements::'CL-003-08' { in :>> link = environment.operatorStations; }
         require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorShack; }
-        require constraint operatorStationsBudget :> WstxShackRequirements::'CL-003-10' {
-            in :>> link = environment.operatorStations; }
+        require WstxShackRequirements::'CL-003-10' { in :>> link = environment.operatorStations; }
         require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentShack; }
-        require constraint agentStationsMCPEndpoint :> WstxShackRequirements::'CL-012-01' {
-            in :>> link = environment.agentStations; }
+        require WstxShackRequirements::'CL-012-01' { in :>> link = environment.agentStations; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
