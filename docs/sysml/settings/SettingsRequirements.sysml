@@ -199,7 +199,8 @@ package WstxSettingsRequirements {
              invalidSettings is, first, a name the SaveShack may not name, with that name as the
              field: a value of ShackSettings that no SettingChange names (shackId, webBind and
              webOrigin among them, a derived or bound value, a collection with its own requests,
-             mostWantedAttribution) or an unknown name; then the first value outside the rule its
+             mostWantedAttribution) or an unknown name; then the first name the change names
+             twice, with that name as the field; then the first value outside the rule its
              definition gives or this requirement states, of the values the change names, in the
              order of the values of ShackSettings. A value the change does not name is not
              checked.
@@ -314,27 +315,31 @@ package WstxSettingsRequirements {
              features of Contest, its rankingKeys to Contest::rankingKeys', an UpdateEntry of an
              id without kept keys creating them, a DeleteEntry taking the kept keys away
              ('CL-216-01').
-             The first that applies refuses a request, in this order, and the order counts: a
-             DeleteEntry, or an UpdateEntry that renames, of an operating strategy of the
+             The first that applies refuses a request, in this order, and the order counts:
+             invalidSettings for the request's own form (SettingsRefused::field), its fields in
+             this order: collection, a request its collection does not serve (an UpdateEntry of
+             wantedList, a CreateEntry or a DeleteEntry of stationRecords, a CreateEntry of
+             contestKeys), whatever its key; expectedRevision, present on a station's UpdateEntry
+             of stationRecords or absent on another UpdateEntry; pattern, a WantedWorked's pattern
+             with "*" or "?";
+             a DeleteEntry, or an UpdateEntry that renames, of an operating strategy of the
              operator's own that a station has selected (selectedStrategies), as 'CL-119-09'
              refuses it (inUse with selection);
              entryUnknown: a DeleteEntry, or an UpdateEntry outside stationRecords, whose key the
              collection lacks, an id the ContestFile in use lacks for contestKeys; a WantedWorked
              whose pattern the wanted list lacks as written;
              collectionFull: a CreateEntry into a collection that has as many members as its
-             rules allow; invalidSettings, with the first value outside its rule
-             (SettingsRefused::field): a request its collection does not serve, field collection:
-             an UpdateEntry of wantedList, a CreateEntry or a DeleteEntry of stationRecords, a
-             CreateEntry of contestKeys; an UpdateEntry of stationRecords that carries
-             expectedRevision, or one outside stationRecords without it, field expectedRevision;
-             an UpdateEntry of a built-in whose member's name is not exactly the built-in's, field
-             name ('CL-216-01'); a WantedWorked whose pattern has "*" or "?", field pattern; the
-             member outside its rules; entryExists: a CreateEntry whose key the collection has, or
-             an UpdateEntry whose member's own key is another member's; revisionConflict: made
-             from another revision than its collection's ('CL-005-07').
-             The first and entryUnknown cannot both apply, since a selected strategy is held;
-             entryUnknown and collectionFull cannot both apply, since they belong to different
-             requests; every other two neighbouring reasons can, and the first decides.
+             rules allow; invalidSettings for the member: its first value outside its rule, in
+             the order of its values, and name for an UpdateEntry of a built-in whose member's
+             name is not exactly the built-in's ('CL-216-01'); entryExists: a CreateEntry whose
+             key the collection has, or an UpdateEntry whose member's own key is another
+             member's; revisionConflict: made from another revision than its collection's
+             ('CL-005-07').
+             The check of the form and every later reason can both apply, and the first decides;
+             the selection refusal and entryUnknown cannot both apply, since a selected strategy
+             is held; entryUnknown and collectionFull cannot both apply, since they belong to
+             different requests; every other two neighbouring reasons can, and the first
+             decides.
              A request none refuses and that cannot be kept fails with storageUnavailable.
              A request that is not refused is kept, with its collection's revision one higher, a
              station's update of its record excepted ('CL-005-07'), and only then answered
@@ -347,11 +352,6 @@ package WstxSettingsRequirements {
              never a pattern with "*" or "?" ('CL-124-03'); it counts with wantedListRevision.
              A member keeps its place; a new one is added at the end. A saved strategy's
              DXCCEntities are not checked again when another CountryFile comes into use. */
-        @NotStated {
-            what = "which field invalidSettings names when two of its checks of this requirement "
-                + "apply to one request (collection, expectedRevision, name, pattern, a value of "
-                + "the member); meanwhile the first in the order written";
-        }
         require 'CL-216-01' { in :>> settings = settings; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the default working frequencies of "

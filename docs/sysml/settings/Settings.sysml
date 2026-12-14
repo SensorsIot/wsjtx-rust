@@ -601,11 +601,7 @@ package WstxSettings {
         doc /* Save these values in the place of the kept ones: the values it changes, each by
                its name with its new value. */
         attribute changes : SettingChange[1..*] {
-            doc /* One at least. */
-            @NotStated {
-                what = "what a SaveShack that names one value twice does; meanwhile no test "
-                    + "sends one";
-            }
+            doc /* One at least; a name that stands twice is refused ('CL-005-02'). */
         }
         attribute expectedRevision : Integer[0..1] {
             doc /* The revision the change was made from; the operator's and an agent's carry it.
