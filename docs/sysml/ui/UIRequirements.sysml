@@ -232,7 +232,7 @@ package WstxUIRequirements {
              RowColumn, in the colour (highlight), with the facts and the tip (why) ranking gives
              it; a message ranking does not rank (rank absent) shows without a rank.
              A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
-             the place and the colour of the first.
+             the place and the colour of the first of them ('CL-039-02').
              A decoded message that carries a Fox's code ('CL-024-07') shows only while the
              station's activityInForce is hound, the setting showFoxCodes is on (displaySettings)
              and its code is other than 000000; else it stays hidden.

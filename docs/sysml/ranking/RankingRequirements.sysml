@@ -32,7 +32,10 @@ package WstxRankingRequirements {
              or verification code ('CL-007-16'); whether a Fox's code shows is Band Activity's
              ('CL-010-09'). Of the two RankedMessages of a DXpedition message one is the message
              as an RR73 to its first callsign, the other the message with the signal report to its
-             second (dxpeditionAddressee); both name the DXpedition as the other station.
+             second (dxpeditionAddressee); both name the DXpedition as the other station. The
+             first of the two is the one that goes to the shack's callsign, else the one to its
+             first callsign; where every key of CL-097-03 or CL-063-04 ties, it stands before the
+             other.
              For each PeriodDecoded the band picture gives (bandPicturePort.periodDecoded,
              'CL-007-01'), ranking evaluates the decoded messages of its span, from firstNumber up
              to, not including, nextNumber, that the band picture gave it (decodedMessage) since
@@ -60,8 +63,7 @@ package WstxRankingRequirements {
              moment the start of the period (periodStartMs). */
         @LeftOpen {
             what = "the words of the why of a RankedMessage whose decoded message names no other "
-                + "station: it names that and only that; the coder's words are recorded as a "
-                + "CoderChoice in the candidate that builds them";
+                + "station: it names that and only that";
         }
         require 'CL-097-02' { in :>> ranking = ranking; }
         require 'CL-097-03' { in :>> ranking = ranking; }
@@ -70,7 +72,6 @@ package WstxRankingRequirements {
         require 'CL-055-02' { in :>> ranking = ranking; }
         require 'CL-042-02' { in :>> ranking = ranking; }
         require 'CL-039-33' { in :>> ranking = ranking; }
-        require 'CL-124-03' { in :>> ranking = ranking; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -86,7 +87,6 @@ package WstxRankingRequirements {
             enum unresolvedHash; enum freeText;
         }
         enum def Meanwhile { enum nothingMeanwhile; enum keysChanged; }
-        enum def FoxCodeCase { enum noFoxCode; enum foxCode; }
         in trigger : EvaluationTrigger default EvaluationTrigger::periodDecodedGiven {
             ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.workedBeforePort.records; }
         in selectionKind : SelectionKind default SelectionKind::strategySelected {
@@ -107,8 +107,6 @@ package WstxRankingRequirements {
             spanKept != SpanKept::notKept or trigger == EvaluationTrigger::setsChanged }
         in meanwhile : Meanwhile default Meanwhile::nothingMeanwhile {
             ref :> ranking.settingsPort.operatingStrategies; }
-        in foxCode : FoxCodeCase default FoxCodeCase::noFoxCode {
-            ref :> ranking.bandPicturePort.decodedMessage; }
         objective { verify 'CL-039-02'; }
     }
 
@@ -173,7 +171,7 @@ package WstxRankingRequirements {
              included: cqDirective.
              A station that calls the station and passes has a rank while
              RankingKeys::callingStationsFirst is on, with a why that names that it calls the
-             shack's callsign, and none while it is off, why callsOwnCallsign, joiner and
+             shack's callsign, and none while it is off, why callsOwnCallsignText, joiner and
              notAnswered. The CQ directive list and notAnswered cannot both apply, since the list
              is not asked of a station that calls the station and notAnswered is only for one that
              does. Nor can logUnreadable and worked, since without a worked set no callsign is
@@ -187,8 +185,7 @@ package WstxRankingRequirements {
              coder's. */
         @LeftOpen {
             what = "the words of a candidate's why and of a ranked caller's why, and how a why "
-                + "joins its names: it names what this rule states and only that; the coder's "
-                + "words are recorded as a CoderChoice in the candidate that builds them";
+                + "joins its names: it names what this rule states and only that";
         }
         require 'CL-042-09' { in :>> ranking = ranking; }
         require 'CL-039-03' { in :>> ranking = ranking; }
@@ -485,7 +482,8 @@ package WstxRankingRequirements {
              highlight: myCall for a message whose first callsign is the shack's; tx for one that
              names the shack's callsign elsewhere; for a CQ the first of continent, continentBand,
              cqZone, cqZoneBand, dxcc and dxccBand whose flag it has, else cq; absent for every
-             other message.
+             other message. Both RankedMessages of a DXpedition message have myCall when either of
+             its two callsigns is the shack's.
              Ranking gives a decoded message's RankedMessage once, when the band picture gives the
              message; and again for every decoded message of the latest PeriodDecoded when a worked
              set changes (CL-010-13) and when the station's band changes. The facts
@@ -500,9 +498,11 @@ package WstxRankingRequirements {
                 + "and for the band";
         }
         @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: widgets/displaytext.cpp and "
-                + "models/DecodeHighlightingModel.cpp, the highlighting of a decoded message "
-                + "with the default order and the types it enables";
+            reference = "WSJT-X at the behaviour baseline: widgets/displaytext.cpp "
+                + "(DisplayText::displayDecodedText, MyCall for a first word or a '; ' before "
+                + "the shack's callsign) and models/DecodeHighlightingModel.cpp, the "
+                + "highlighting of a decoded message with the default order and the types it "
+                + "enables";
         }
         @DiffersFromSource {
             what = "WSJT-X looks a decoded message up when it prints it and colours it at "
@@ -678,7 +678,6 @@ package WstxRankingRequirements {
         @CaseLevel { level = 1; }
         enum def IgnoreTrigger {
             enum ignoreOn; enum ignoreAgain; enum ignoreOff; enum ignoreOffUnlisted; enum clearList;
-            enum ignoreInvalid;
         }
         in trigger : IgnoreTrigger default IgnoreTrigger::ignoreOn {
             ref :> ranking.rankingPort.ignoreCommand; ref :> ranking.rankingPort.clearIgnoreList; }
@@ -818,7 +817,8 @@ package WstxRankingRequirements {
              history (operatorAlertHistory).
              Each decoded message is judged once, when the band picture gives it ('CL-007-01'), as
              an evaluation of that message alone by CL-097-02 or CL-063-04, with what ranking reads
-             then; a later change of the selection causes no OperatorAlert for it any more.
+             then, a DXpedition message by the first of its two RankedMessages (CL-039-02); a
+             later change of the selection causes no OperatorAlert for it any more.
              A decoded message of a station that calls the station is one of CL-097-02. It rings,
              and causes no other OperatorAlert, whatever is selected and whatever its
              RankedMessage: a ring is one OperatorAlert with callsOwnStation and the sound
@@ -842,9 +842,10 @@ package WstxRankingRequirements {
              before the period of this decoded message. A decoded message of the kind wanted
              causes one whenever it is ranked, whatever was recorded before it.
              An OperatorAlert is one OperatorAlertEntry at the end of operatorAlertHistory, also
-             given with the RankedMessage of its decoded message (operatorAlert), a ring
-             with its own sound and every other with the sound of the selection; with
-             rankingLimits::operatorAlertHistoryMax kept, one more drops the oldest. An
+             given with the RankedMessage of its decoded message (operatorAlert), for a DXpedition
+             message only with its first one, a ring with its own sound and every other with the
+             sound of the selection; with rankingLimits::operatorAlertHistoryMax kept, one more
+             drops the oldest. An
              entry carries its id (1 for the first since the shack's start, one higher for
              each), the start of the message's period, the callsign, the message's text, the name
              of the selected strategy or contest, the station's band (absent while unknown), the
@@ -870,7 +871,8 @@ package WstxRankingRequirements {
         }
         enum def AlertCase {
             enum candidate; enum notCandidate; enum wanted; enum callsOwnStation;
-            enum callsFromQSOOtherStation; enum ignoredCallsOwnStation;
+            enum callsFromQSOOtherStation; enum ignoredCallsOwnStation; enum dxpeditionToShack;
+            enum dxpeditionToOthers;
         }
         enum def RepeatMoment {
             enum firstAlert; enum sameCallsignBandWithin; enum wantedWithin; enum ringAgain;
@@ -924,9 +926,9 @@ package WstxRankingRequirements {
              sphere of qsoValueOrder::earthRadiusKm; fieldDayPoints, 1 in phone, 2 in CW and in
              digital; vhfJanuary, 1 on 6m, 5m, 4m and 2m, 2 on 1.25m and 70cm, 4 on 33cm and 23cm, 8
              above; vhfJuneSeptember, 1, 2, 3 and 4 on the same bands; kilometres, 50 within one
-             four-character square, otherwise 1 and the whole kilometres of the great-circle angle
-             between the centres of the two four-character squares, in degrees, times 111.2 km;
-             onePerCallsign, 1.
+             four-character square, otherwise 1 and the great-circle angle between the centres of
+             the two four-character squares, in degrees, times 111.2 km, rounded down to whole
+             kilometres; onePerCallsign, 1.
              There is a count while the shack log is ready, made from its records (CL-010-13).
              RankedList::tally is the count's tally, under a contest, and absent without a
              count. */
@@ -1013,8 +1015,8 @@ package WstxRankingRequirements {
              when their DXCCEntity, US-state or CQ directive list fails as CL-097-02 says, with
              that line's why; and from a station that calls the station while callingStationsFirst
              is off, notAnswered. For a station that calls the station a list line and notAnswered
-             are written after callsOwnCallsign and joiner. The CQ directive list is not asked of
-             a station that calls the station, so it and notAnswered cannot both apply. The order
+             are written after callsOwnCallsignText and joiner. The CQ directive list is not asked
+             of a station that calls the station, so it and notAnswered cannot both apply. The order
              of all these tests counts: every other two neighbouring ones can both apply, and the
              first decides.
              The ranked decoded messages: those of the kind wanted first, then with

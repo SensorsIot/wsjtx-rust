@@ -314,11 +314,14 @@ package WstxNeeds {
              ('CL-098-08'). What it does when switched on and what switches it off are
              'CL-039-22' and 'CL-081-01'; whom to call is ranking's ('CL-039-02'), with who hears
              the station from the spots the band picture takes from PSK Reporter ('CL-039-20')
-             over the pskSpots connection ('CL-039-27'). */
+             over the pskSpots connection ('CL-039-27'), and a worked exact entry leaves the
+             wanted list ('CL-124-03'). */
         require WstxShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WstxStationRequirements::'CL-081-01' {
             in :>> station = environment.shack.stations; }
         require WstxRankingRequirements::'CL-039-02' {
+            in :>> ranking = environment.shack.stations.ranking; }
+        require WstxRankingRequirements::'CL-124-03' {
             in :>> ranking = environment.shack.stations.ranking; }
         require WstxAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.stations.auto; }
         require WstxAutoRequirements::'CL-039-05' { in :>> auto = environment.shack.stations.auto; }
