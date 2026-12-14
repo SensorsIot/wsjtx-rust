@@ -16,7 +16,8 @@ package WstxRankingRequirements {
         subject ranking : WstxRanking::Ranking;
         doc /* While the station is active, ranking MUST keep the decoded messages of each period
              ranked under the selected operating strategy or contest, one RankedMessage for each
-             decoded message, given as one RankedList for the period.
+             decoded message and two for a DXpedition message, given as one RankedList for the
+             period.
              Every decoded message has a RankedMessage, whatever its family; one that names an
              other station is ranked, one that names none has no rank. The other station of a
              decoded message is the station that transmits it, named by a field of its fields
@@ -28,8 +29,9 @@ package WstxRankingRequirements {
              other station: one of FreeTextFields, a Fox's code of 'CL-024-07' among them, or of
              TelemetryFields, and one without fields, of the family wspr or a SuperFox's free text
              or verification code ('CL-007-16'); whether a Fox's code shows is Band Activity's
-             ('CL-010-09'). A DXpedition message goes to each of the two callsigns it names: as an
-             RR73 to the first, with a signal report to the second.
+             ('CL-010-09'). Of the two RankedMessages of a DXpedition message one is the message
+             as an RR73 to its first callsign, the other the message with the signal report to its
+             second; both name the DXpedition as the other station.
              For each PeriodDecoded the band picture gives (bandPicturePort.periodDecoded,
              'CL-007-01'), ranking evaluates the decoded messages of its span, from firstNumber up
              to, not including, nextNumber, that the band picture gave it (decodedMessage) since
@@ -148,8 +150,9 @@ package WstxRankingRequirements {
              The US-state list is asked when one of its lists is not empty. A station's state is
              known only for one whose DXCCEntity is the United States, Alaska or Hawaii: the state
              in the QSO exchange of the last RTTY Roundup message of that station among the decoded
-             messages evaluated, by their messageNumber, else the state the worked set gives for
-             its callsign. It fails when the state is excluded, or the included list is not empty
+             messages of this evaluation (in the evaluation of CL-042-04, that message alone), by
+             their messageNumber, else the state the worked set gives for its callsign; a state
+             sent in an earlier period counts only through the worked set. It fails when the state is excluded, or the included list is not empty
              and the state is unknown or not on it: stateList.
              The CQ directive list fails for a CQ whose CQ directive is excluded, and, when the
              included list is not empty, for every decoded message but a CQ whose CQ directive is
@@ -414,11 +417,12 @@ package WstxRankingRequirements {
     requirement <'CL-055-02'> 'What ranking adds to each decoded message' {
         subject ranking : WstxRanking::Ranking;
         doc /* While the station is active, ranking MUST give Band Activity, for each decoded
-             message whose other station it can name, a RankedMessage with the station's DXCCEntity,
-             for which WorkedBeforeThing of the station not WorkedBefore is true against the shack
-             log by the basis notWorked, the WorkedBeforeResult of its callsign and the colour of
-             its row, when the band picture gives the message and again at each change of what that
-             rests on (rankedMessage via rankingPort), and give Rx Frequency the same RankedMessage
+             message whose other station it can name, a RankedMessage, two for a DXpedition
+             message (CL-039-02), with the station's DXCCEntity, for which WorkedBeforeThing of
+             the station not WorkedBefore is true against the shack log by the basis notWorked,
+             the WorkedBeforeResult of its callsign and the colour of its row, when the band
+             picture gives the message and again on the occasions the last rule below names
+             (rankedMessage via rankingPort), and give Rx Frequency the same RankedMessage
              (rxFrequencyRankingPort).
              A decoded message that names no other station (CL-039-02) gets none. This
              RankedMessage carries the OperatorAlert the message caused (CL-042-04), and no rank,
@@ -454,7 +458,9 @@ package WstxRankingRequirements {
              Ranking gives a decoded message's RankedMessage once, when the band picture gives the
              message; and again for every decoded message of the latest PeriodDecoded when a worked
              set changes (CL-010-13) and when the station's band changes. The facts
-             of an older period stay as they were given. */
+             of an older period stay as they were given. A change of the shack's grid locator, of
+             distanceInMiles or of the shack's callsign gives no RankedMessage again: the next
+             decoded message uses it. */
         require 'CL-010-13' { in :>> ranking = ranking; }
         require 'CL-042-04' { in :>> ranking = ranking; }
         @FollowsSource {
@@ -882,14 +888,15 @@ package WstxRankingRequirements {
              locator giving none; points the sum of their points by the contest's PointsRule, with
              the shack's grid locator as the station's and 0 for a record whose points need a grid
              locator that is not known; score points times multipliers, and the points alone under
-             MultiplierRule::noMultiplier. PointsRule, a distance being that between the centres of
-             the two four-character squares on a sphere of qsoValueOrder::earthRadiusKm:
-             onePlusPer3000Km, 1 and 1 more for each full 3000 km; onePlusPer500KmUp, 1 and 1 more
-             for each 500 km begun, one at least; fieldDayPoints, 1 in phone, 2 in CW and in
+             MultiplierRule::noMultiplier. PointsRule: onePlusPer3000Km, 1 and 1 more for each full
+             3000 km, and onePlusPer500KmUp, 1 and 1 more for each 500 km begun, one at least, the
+             distance being that between the centres of the two four-character squares on a
+             sphere of qsoValueOrder::earthRadiusKm; fieldDayPoints, 1 in phone, 2 in CW and in
              digital; vhfJanuary, 1 on 6m, 5m, 4m and 2m, 2 on 1.25m and 70cm, 4 on 33cm and 23cm, 8
              above; vhfJuneSeptember, 1, 2, 3 and 4 on the same bands; kilometres, 50 within one
-             four-character square, otherwise 1 and the whole kilometres, with 111.2 km for a
-             degree; onePerCallsign, 1.
+             four-character square, otherwise 1 and the whole kilometres of the great-circle angle
+             between the centres of the two four-character squares, in degrees, times 111.2 km;
+             onePerCallsign, 1.
              There is a count while the shack log is ready, made from its records (CL-010-13).
              RankedList::tally is the count's tally, under a contest, and absent without a
              count. */
