@@ -254,13 +254,15 @@ package WstxNeeds {
         subject shack : WstxShack::Shack;
         doc /* When a station's QSO takes a QSO start, from the manual selector or from Auto, the
              shack MUST carry the QSO on message by message, by itself, until it is completed and
-             in the shack log, or halted.
+             in the shack log, an exact entry of the wanted list with its callsign off the list
+             and a pattern staying, or halted.
              A start reaches the QSO the same way whoever chose it ('CL-111-02'); the QSO goes on
              by its reply rule ('CL-010-02') and ends only completed or by a HaltQSO
              ('CL-011-04'); at its completion it hands the shack log its CompletedQSO once
              ('CL-085-02'), which the shack log always takes and keeps ('CL-010-04'). The manual
              selector gives the starts the operator asks for ('CL-010-29'), Auto its own
-             ('CL-039-05'). */
+             ('CL-039-05'). Ranking reports the worked exact entry ('CL-124-03'), and the
+             settings take it off the list ('CL-039-01'). */
         require WstxQSORequirements::'CL-111-02' { in :>> qso = shack.stations.qso; }
         require WstxQSORequirements::'CL-010-02' { in :>> qso = shack.stations.qso; }
         require WstxQSORequirements::'CL-011-04' { in :>> qso = shack.stations.qso; }
@@ -285,6 +287,8 @@ package WstxNeeds {
         require WstxReceiveRequirements::'CL-057-02' { in :>> receive = shack.stations.receive; }
         require WstxRadioControllerRequirements::'CL-008-19' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
+        require WstxRankingRequirements::'CL-124-03' { in :>> ranking = shack.stations.ranking; }
+        require WstxSettingsRequirements::'CL-039-01' { in :>> settings = shack.settings; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -298,6 +302,8 @@ package WstxNeeds {
             ref :> shack.stations.auto.startPort; }
         in qsoEnd : QSOEnd default QSOEnd::completed {
             ref :> shack.shackLog.completedQSOPort; ref :> shack.stations.ui.controls.haltQSOPort; }
+        in exactEntryWanted : Boolean default false { ref :> shack.settings.wantedList; }
+        assert constraint loggedWhenWanted { not exactEntryWanted or qsoEnd == QSOEnd::completed }
         objective { verify 'FR-028'; }
     }
 
@@ -314,14 +320,11 @@ package WstxNeeds {
              ('CL-098-08'). What it does when switched on and what switches it off are
              'CL-039-22' and 'CL-081-01'; whom to call is ranking's ('CL-039-02'), with who hears
              the station from the spots the band picture takes from PSK Reporter ('CL-039-20')
-             over the pskSpots connection ('CL-039-27'), and a worked exact entry leaves the
-             wanted list ('CL-124-03'). */
+             over the pskSpots connection ('CL-039-27'). */
         require WstxShackRequirements::'CL-008-20' { in :>> shack = environment.shack; }
         require WstxStationRequirements::'CL-081-01' {
             in :>> station = environment.shack.stations; }
         require WstxRankingRequirements::'CL-039-02' {
-            in :>> ranking = environment.shack.stations.ranking; }
-        require WstxRankingRequirements::'CL-124-03' {
             in :>> ranking = environment.shack.stations.ranking; }
         require WstxAutoRequirements::'CL-039-22' { in :>> auto = environment.shack.stations.auto; }
         require WstxAutoRequirements::'CL-039-05' { in :>> auto = environment.shack.stations.auto; }

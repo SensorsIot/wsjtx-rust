@@ -403,6 +403,10 @@ package WstxRankingRequirements {
             ref :> ranking.settingsPort.shackContinent; ref :> ranking.settingsPort.callsign; }
         in otherStationContinent : OtherStationContinent default OtherStationContinent::differs {
             ref :> ranking.settingsPort.countryFileInUse; }
+        assert constraint noDifferenceFromUnknown {
+            stationContinent != StationContinent::continentUnknown
+                or otherStationContinent == OtherStationContinent::notDiffering
+        }
         objective { verify 'CL-039-03'; }
     }
 
@@ -523,8 +527,18 @@ package WstxRankingRequirements {
         }
         enum def FactsTrigger { enum decodedMessageGiven; enum setsChanged; enum bandChanged; }
         enum def RowColour {
-            enum toShack; enum namesShack; enum cqNewContinent; enum cqNewDXCCEntity;
-            enum cqWorked; enum otherMessage;
+            enum toShack {
+                doc /* The message's first callsign is the shack's, of a DXpedition message too. */
+            }
+            enum namesShack {
+                doc /* The message names the shack's callsign elsewhere; of a DXpedition message,
+                       as its second callsign. */
+            }
+            enum cqNewContinent; enum cqNewDXCCEntity;
+            enum cqNoFlag {
+                doc /* A CQ with none of the six flags of the highlight. */
+            }
+            enum otherMessage;
         }
         in otherStationForm : OtherStationForm default OtherStationForm::standardCallsign {
             ref :> ranking.bandPicturePort.decodedMessage; }
@@ -541,6 +555,26 @@ package WstxRankingRequirements {
             ref :> ranking.workedBeforePort.records; }
         in rowColour : RowColour default RowColour::cqNewDXCCEntity {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.callsign; }
+        assert constraint dxpeditionNamesShack {
+            otherStationForm != OtherStationForm::dxpedition
+                or (rowColour == RowColour::namesShack and not gridInMessage)
+        }
+        assert constraint nonstandardWithoutGrid {
+            otherStationForm != OtherStationForm::nonstandardCallsign or not gridInMessage
+        }
+        assert constraint noOtherStationNoFacts {
+            otherStationForm != OtherStationForm::noOtherStation
+                or (rowColour == RowColour::otherMessage and not gridInMessage
+                    and not dxccEntityKnown)
+        }
+        assert constraint noDXCCEntityPlainCQ {
+            dxccEntityKnown or otherStationForm == OtherStationForm::noOtherStation
+                or rowColour == RowColour::cqNoFlag
+        }
+        assert constraint noWorkedSetPlainCQ { workedSetMade or rowColour == RowColour::cqNoFlag }
+        assert constraint workedCallsignPlainCQ {
+            callsignStanding == WorkedBeforeResult::notWorked or rowColour == RowColour::cqNoFlag
+        }
         objective { verify 'CL-055-02'; }
     }
 
@@ -644,6 +678,9 @@ package WstxRankingRequirements {
         in listedEntity : MostWantedDXCCEntity default MostWantedDXCCEntity::onList {
             ref :> ranking.settingsPort.countryFileInUse;
             ref :> ranking.settingsPort.mostWantedListInUse; }
+        assert constraint notRankedWithoutList {
+            listGiven or listedEntity == MostWantedDXCCEntity::notRanked
+        }
         in mostWantedListChanged : Boolean default false {
             ref :> ranking.settingsPort.mostWantedListInUse; }
         objective { verify 'CL-039-10'; }
@@ -871,8 +908,20 @@ package WstxRankingRequirements {
         }
         enum def AlertCase {
             enum candidate; enum notCandidate; enum wanted; enum callsOwnStation;
-            enum callsFromQSOOtherStation; enum ignoredCallsOwnStation; enum dxpeditionToShack;
-            enum dxpeditionToOthers;
+            enum callsFromQSOOtherStation; enum ignoredCallsOwnStation;
+            enum dxpeditionRR73ToShack {
+                doc /* The shack's callsign is the DXpedition message's first callsign: its first
+                       RankedMessage is the RR73 to the shack, no call and no CQ. */
+            }
+            enum dxpeditionReportToShack {
+                doc /* The shack's callsign is the DXpedition message's second callsign: its first
+                       RankedMessage is the report to the shack, a call. */
+            }
+            enum dxpeditionToOthersAsCQ {
+                doc /* Under an operating strategy with treat73AsCQ on: the first RankedMessage,
+                       the RR73 to the first callsign, is a candidate and causes the
+                       OperatorAlert; the second, the report, is notCQ. */
+            }
         }
         enum def RepeatMoment {
             enum firstAlert; enum sameCallsignBandWithin; enum wantedWithin; enum ringAgain;
@@ -1060,6 +1109,11 @@ package WstxRankingRequirements {
         in qsoValue : ContestQSOValue default ContestQSOValue::newMultiplier {
             ref :> ranking.workedBeforePort.records;
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests; }
+        assert constraint keyUnknownWithoutGrid {
+            (contestMessage != ContestMessage::fieldDayQSOExchangeToMe
+                and contestMessage != ContestMessage::signoffToOther)
+                or qsoValue == ContestQSOValue::keyUnknown
+        }
         objective { verify 'CL-063-04'; }
     }
 }
