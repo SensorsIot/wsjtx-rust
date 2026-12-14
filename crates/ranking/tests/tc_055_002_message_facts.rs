@@ -152,6 +152,57 @@ fn dxpedition_message_gets_two_ranked_messages_both_my_call() {
     }
 }
 
+// Factor: otherStationForm=dxpedition, rowColour=otherMessage, gridInMessage=false
+// Proves: TC-055-002-P
+#[test]
+fn dxpedition_message_to_two_other_stations_has_no_colour() {
+    let mut bench = Bench::start(base());
+    bench.give(dxpedition("K1ABC", "JA1XYZ", "KH1/KH7Z", -12));
+    let direct = bench.direct();
+    assert_eq!(direct.len(), 2, "{direct:#?}");
+    let addressees: HashSet<_> = direct.iter().map(|r| r.dxpedition_addressee).collect();
+    assert_eq!(
+        addressees,
+        HashSet::from([
+            Some(DXpeditionAddressee::FirstCallsign),
+            Some(DXpeditionAddressee::SecondCallsign)
+        ])
+    );
+    for r in &direct {
+        assert_eq!(r.highlight, None, "{r:#?}");
+    }
+}
+
+// Factor: shackGrid=true, a grid locator of six characters
+// Proves: TC-055-002-E
+#[test]
+fn six_character_shack_grid_measures_from_the_centre_of_its_subsquare() {
+    const SHACK_SIX: &str = "JN47PK";
+    let from = locator_centre(SHACK_SIX);
+    let to = grid_centre("PM95");
+    let km = round_half_up(km_raw(from, to));
+    assert_ne!(
+        km,
+        round_half_up(km_raw(shack(), to)),
+        "the subsquare's centre gives another distance than the square's"
+    );
+    let r = facts(
+        Setup {
+            grid_locator: SHACK_SIX.into(),
+            ..base()
+        },
+        base_message(),
+    );
+    let grid = r.grid_distance.expect("the distance to the grid locator");
+    assert_eq!(grid.km, km);
+    assert_eq!(grid.azimuth_deg, azimuth_deg(from, to));
+    let dxcc = r.dxcc_entity.expect("the DXCCEntity");
+    assert_eq!(
+        dxcc.km,
+        Some(round_half_up(km_raw(from, position("Japan"))))
+    );
+}
+
 // Factor: otherStationForm=filledHash, rowColour=otherMessage
 // Proves: TC-055-002-P
 #[test]

@@ -377,6 +377,32 @@ fn digital_counts_every_mode_but_cw_and_phone() {
     );
 }
 
+// Factor: contestCountedModes=digital, records whose submode is not under MFSK
+// Proves: TC-063-005-E
+#[test]
+fn class_of_a_record_is_that_of_its_adif_mode() {
+    // CW with the submode PCW is CW, DIGITALVOICE with FREEDV is phone: neither is counted.
+    let mut contest = base_contest();
+    contest.counted_modes = CountedModes::Digital;
+    let mut records = records();
+    records.push(c("W2ABC", "20m", "FN20", "122500").mode("CW", Some("PCW")));
+    records.push(c("VE2ABC", "20m", "FN35", "123000").mode("DIGITALVOICE", Some("FREEDV")));
+    let mut grids = BASE_COUNTED.to_vec();
+    grids.extend(["FN31", "EM12"]);
+    assert_eq!(
+        tally(contest, records, true),
+        expect(7, 6, sum(PointsRule::OnePlusPer3000Km, &grids))
+    );
+
+    // Under fieldDayPoints DIGITALVOICE with FREEDV gives the 1 point of phone.
+    let mut contest = base_contest();
+    contest.counted_modes = CountedModes::Any;
+    contest.points_rule = PointsRule::FieldDayPoints;
+    let records = vec![c("VE2ABC", "20m", "FN35", "111000").mode("DIGITALVOICE", Some("FREEDV"))];
+    let t = tally(contest, records, true).expect("a count");
+    assert_eq!((t.qsos, t.points), (1, 1));
+}
+
 // Factor: contestCountedModes=digitalNoRTTY
 // Proves: TC-063-005-P
 #[test]
@@ -437,6 +463,28 @@ fn record_that_starts_at_the_selection_is_counted() {
         tally(base_contest(), records_with(r), true),
         expect(5, 4, points)
     );
+}
+
+// Factor: contestRecord=sinceSelection and beforeSelection, a selection moment and record
+// starts with minutes and seconds
+// Proves: TC-063-005-E
+#[test]
+fn record_start_and_selection_moment_compare_to_the_second() {
+    // Selected at 11:23:45; (time_on, counted).
+    let rows = [("112344", false), ("112345", true), ("112346", true)];
+    for (time_on, counted) in rows {
+        let mut bench = Bench::start(Setup {
+            contest: Some(base_contest()),
+            contest_selected_at: "2026-12-14T11:23:45Z".into(),
+            records: vec![c("UA9ABC", "20m", "MO05", time_on)],
+            ..Setup::default()
+        });
+        let t = bench
+            .period(vec![cq("PY1ABC", Some("GG66"))])
+            .tally
+            .expect("a count");
+        assert_eq!(t.qsos, u32::from(counted), "{time_on}");
+    }
 }
 
 // Factor: contestRecord=otherContest

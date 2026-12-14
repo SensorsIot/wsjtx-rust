@@ -289,8 +289,10 @@ pub struct Setup {
     /// The rankingKeys of the selected strategy STRATEGY_NAME.
     pub keys: RankingKeys,
     pub sound: Option<OperatorAlertSound>,
-    /// Some: this contest is selected at CONTEST_SELECTED_AT, and no strategy.
+    /// Some: this contest is selected at `contest_selected_at`, and no strategy.
     pub contest: Option<Contest>,
+    /// The moment of the contest's selection as the station writes it; CONTEST_SELECTED_AT.
+    pub contest_selected_at: String,
     pub other_strategies: Vec<OperatingStrategy>,
     pub most_wanted: Option<MostWantedList>,
     pub country_file: CountryFile,
@@ -318,6 +320,7 @@ impl Default for Setup {
             keys: strategy_keys(),
             sound: Some(OperatorAlertSound::Bell),
             contest: None,
+            contest_selected_at: CONTEST_SELECTED_AT.into(),
             other_strategies: Vec::new(),
             most_wanted: None,
             country_file: country_file(),
@@ -395,7 +398,7 @@ impl Bench {
             records: setup.records.clone(),
         }));
         let (selected_strategy, contest_selected_at) = match &setup.contest {
-            Some(_) => (None, Some(CONTEST_SELECTED_AT.to_string())),
+            Some(_) => (None, Some(setup.contest_selected_at.clone())),
             None => (Some(setup.strategy()), None),
         };
         let station = Rc::new(RefCell::new(StationState {
@@ -1319,6 +1322,46 @@ pub fn grid_centre(grid: &str) -> (f64, f64) {
     let lon = (b[0] - b'A') as f64 * 20.0 - 180.0 + (b[2] - b'0') as f64 * 2.0 + 1.0;
     let lat = (b[1] - b'A') as f64 * 10.0 - 90.0 + (b[3] - b'0') as f64 + 0.5;
     (lat, lon)
+}
+
+/// The centre of a grid locator of four or six characters: of its square, or of its subsquare
+/// (2/24 degree of longitude by 1/24 degree of latitude).
+pub fn locator_centre(grid: &str) -> (f64, f64) {
+    let (lat, lon) = grid_centre(grid);
+    let b = grid.as_bytes();
+    if b.len() < 6 {
+        return (lat, lon);
+    }
+    let sub_lon = (b[4].to_ascii_uppercase() - b'A') as f64;
+    let sub_lat = (b[5].to_ascii_uppercase() - b'A') as f64;
+    (
+        lat - 0.5 + sub_lat / 24.0 + 1.0 / 48.0,
+        lon - 1.0 + sub_lon / 12.0 + 1.0 / 24.0,
+    )
+}
+
+/// The ms of UTC of a civil date and time, by counting the days of every year and month since
+/// 1970-01-01: a reference independent of ranking's conversion of dates.
+pub fn utc_ms(year: i64, month: usize, day: i64, hour: i64, minute: i64, second: i64) -> i64 {
+    let leap = |y: i64| (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let mut days: i64 = (1970..year).map(|y| if leap(y) { 366 } else { 365 }).sum();
+    let month_days = [
+        31,
+        if leap(year) { 29 } else { 28 },
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+    ];
+    days += month_days[..month - 1].iter().sum::<i64>();
+    days += day - 1;
+    (((days * 24 + hour) * 60 + minute) * 60 + second) * 1000
 }
 
 /// The great-circle angle in radians.

@@ -17,6 +17,37 @@ fn grid_centre_is_the_middle_of_the_four_character_square() {
 }
 
 #[test]
+fn locator_centre_of_six_characters_is_the_middle_of_the_subsquare() {
+    assert_eq!(locator_centre("JN47"), grid_centre("JN47"));
+    let close = |a: (f64, f64), b: (f64, f64)| (a.0 - b.0).abs() < 1e-9 && (a.1 - b.1).abs() < 1e-9;
+    assert!(close(
+        locator_centre("JN47AA"),
+        (47.0 + 1.0 / 48.0, 8.0 + 1.0 / 24.0)
+    ));
+    assert!(close(locator_centre("JN47PK"), (47.4375, 9.0 + 7.0 / 24.0)));
+    assert!(close(
+        locator_centre("JN47XX"),
+        (48.0 - 1.0 / 48.0, 10.0 - 1.0 / 24.0)
+    ));
+}
+
+#[test]
+fn utc_ms_counts_the_days_of_every_year_and_month() {
+    assert_eq!(utc_ms(1970, 1, 1, 0, 0, 0), 0);
+    assert_eq!(utc_ms(2026, 12, 14, 12, 0, 0), T0);
+    // 2000-03-01T00:00:00Z is 951868800 s, after the leap day of a year divisible by 400.
+    assert_eq!(utc_ms(2000, 3, 1, 0, 0, 0), 951_868_800_000);
+    assert_eq!(
+        utc_ms(2027, 3, 1, 0, 0, 0) - utc_ms(2027, 2, 28, 0, 0, 0),
+        86_400_000
+    );
+    assert_eq!(
+        utc_ms(2026, 12, 14, 11, 23, 45) - utc_ms(2026, 12, 14, 0, 0, 0),
+        41_025_000
+    );
+}
+
+#[test]
 fn reference_distance_and_azimuth_on_the_sphere() {
     // A quarter of a great circle: pi/2 * 6371 = 10007.54 km.
     let quarter = km_raw((0.0, 0.0), (0.0, 90.0));

@@ -177,6 +177,20 @@ fn snr_bucket_middle_holds_both_of_its_edges() {
     );
 }
 
+// Factor: criterion=snr
+// Proves: TC-097-008-P
+#[test]
+fn snr_criterion_puts_the_stronger_first_before_a_later_criterion() {
+    // Distance after it would put the farther, weaker JA1XYZ first.
+    let order = two(
+        vec![QSOValueCriterion::Snr, QSOValueCriterion::Distance],
+        |_| {},
+        cq("JA1XYZ", Some("PM95")).snr(-15),
+        cq("DL1ABC", Some("JO51")).snr(-5),
+    );
+    assert_eq!(order, vec!["CQ DL1ABC JO51", "CQ JA1XYZ PM95"]);
+}
+
 // Factor: criterion=notWorkedBeforeThing
 // Proves: TC-097-008-P
 #[test]
@@ -227,6 +241,53 @@ fn unknown_distance_comes_last() {
         cq("DL1ABC", Some("JO51")).snr(-15),
     );
     assert_eq!(order, vec!["CQ DL1ABC JO51", "CQ ZZ1ABC"]);
+}
+
+// Factor: criterion=distanceUnknown, a decoded message that names no other station
+// Proves: TC-097-008-P
+#[test]
+fn message_that_names_no_station_comes_after_every_unranked_station() {
+    // ZZ1ABC is worked, so without a rank, and its distance is unknown (no grid locator, no
+    // DXCCEntity); the free text is stronger and given first.
+    let mut setup = Setup::default();
+    setup.keys.order = vec![QSOValueCriterion::Distance];
+    setup.records = vec![rec("ZZ1ABC", Some("20m"), T0_DATE, "110000")];
+    let mut bench = Bench::start(setup);
+    let list = bench.period(vec![
+        free_text("TNX 73 GL").snr(-1),
+        cq("ZZ1ABC", None).snr(-20),
+    ]);
+    assert_eq!(
+        order(&list),
+        vec![
+            ("CQ ZZ1ABC".to_string(), None),
+            ("TNX 73 GL".to_string(), None)
+        ]
+    );
+}
+
+// Factor: decoded messages that name no other station, two neighbouring keys differing
+// Proves: TC-097-008-E
+#[test]
+fn among_messages_of_no_station_snr_then_frequency_then_message_number_decide() {
+    let rows: Vec<(&str, DecodedMessage, DecodedMessage, [&str; 2])> = vec![
+        (
+            "SNR before frequency",
+            free_text("AAA").snr(-10).hz(500.0),
+            free_text("BBB").snr(-5).hz(2000.0),
+            ["BBB", "AAA"],
+        ),
+        (
+            "frequency before messageNumber",
+            free_text("AAA").hz(1000.0),
+            free_text("BBB").hz(500.0),
+            ["BBB", "AAA"],
+        ),
+    ];
+    for (name, first_given, second_given, expected) in rows {
+        let order = two(vec![], |_| {}, first_given, second_given);
+        assert_eq!(order, expected, "{name}");
+    }
 }
 
 // Factor: criterion=distanceUnknown, the shack without a grid locator

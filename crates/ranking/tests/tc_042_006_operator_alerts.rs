@@ -65,7 +65,13 @@ fn candidate_records_one_operator_alert_given_with_its_ranked_message() {
     assert_eq!(history(&bench), vec![expected.clone()]);
     let direct = bench.direct();
     assert_eq!(direct.len(), 1);
-    assert_eq!(direct[0].operator_alert, Some(expected));
+    assert_eq!(direct[0].operator_alert, Some(expected.clone()));
+    // The RankedMessage of the period's RankedList carries it as well ('CL-055-02').
+    let list = bench.end_period();
+    assert_eq!(
+        ranked(&list, "CQ JA1XYZ PM95").operator_alert,
+        Some(expected)
+    );
 }
 
 // Factor: alertSelection=soundOff
@@ -223,6 +229,13 @@ fn dxpedition_report_to_the_shack_rings_with_the_first_ranked_message_only() {
     let direct = bench.direct();
     assert_eq!(direct.len(), 2);
     for r in &direct {
+        let first = r.dxpedition_addressee == Some(DXpeditionAddressee::SecondCallsign);
+        assert_eq!(r.operator_alert.is_some(), first, "{r:#?}");
+    }
+    // In the period's RankedList too, only the first of the two carries it ('CL-055-02').
+    let list = bench.end_period();
+    assert_eq!(list.ranked_messages.len(), 2);
+    for r in &list.ranked_messages {
         let first = r.dxpedition_addressee == Some(DXpeditionAddressee::SecondCallsign);
         assert_eq!(r.operator_alert.is_some(), first, "{r:#?}");
     }

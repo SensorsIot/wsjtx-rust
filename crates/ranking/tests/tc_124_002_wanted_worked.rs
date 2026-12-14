@@ -55,6 +55,32 @@ fn qso_that_starts_at_the_moment_the_entry_was_added_is_reported() {
     assert_eq!(logged(base(), k1abc_at("110000")), vec![worked("K1ABC")]);
 }
 
+// Factor: listEntry=exactWorked and exactWorkedBeforeAdded, dates in January and April
+// Proves: TC-124-002-E
+#[test]
+fn qso_start_is_compared_with_the_moment_added_on_dates_outside_december() {
+    // (the entry added at, the record's qso_date and time_on, reported)
+    let rows = [
+        (utc_ms(2027, 1, 10, 12, 0, 0), "20270109", "120000", false),
+        (utc_ms(2027, 1, 10, 12, 0, 0), "20270110", "120000", true),
+        (utc_ms(2026, 4, 15, 12, 0, 0), "20260415", "120000", true),
+        (utc_ms(2026, 4, 15, 12, 0, 0), "20260415", "115959", false),
+    ];
+    for (added, date, time_on, reported) in rows {
+        let setup = Setup {
+            wanted: vec![wanted("K1ABC", added)],
+            ..Setup::default()
+        };
+        let record = rec("K1ABC", Some("20m"), date, time_on);
+        let expected = if reported {
+            vec![worked("K1ABC")]
+        } else {
+            vec![]
+        };
+        assert_eq!(logged(setup, record), expected, "{date} {time_on}");
+    }
+}
+
 // Factor: listEntry=exactWorkedWithSuffix
 // Proves: TC-124-002-N
 #[test]

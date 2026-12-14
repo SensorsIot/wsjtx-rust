@@ -6,7 +6,9 @@
 mod common;
 
 use common::*;
-use wstx_ranking::settings::{OperatingStrategyBands, RankingKeys};
+use wstx_ranking::settings::{
+    DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands, RankingKeys,
+};
 use wstx_ranking::{
     BandPictureAttribute, DXpeditionAddressee, RankedList, RankingResultKind, SettingsAttribute,
     StationAttribute, WhyText, WorkedBeforeAttribute,
@@ -195,7 +197,7 @@ fn nonstandard_callsign_cq_is_ranked() {
     );
 }
 
-// Factor: messageForm=dxpedition
+// Factor: messageForm=dxpedition, neither callsign the shack's
 // Proves: TC-039-040-P
 #[test]
 fn dxpedition_message_has_two_ranked_messages_the_first_callsigns_first() {
@@ -220,6 +222,37 @@ fn dxpedition_message_has_two_ranked_messages_the_first_callsigns_first() {
         assert_eq!(r.rank, None, "no CQ without treat73AsCQ");
         assert_eq!(r.why.as_deref(), Some(WhyText::NOT_CQ));
     }
+}
+
+// Factor: messageForm=dxpedition, the shack's callsign as the second callsign,
+// stationBand=offStrategyBands
+// Proves: TC-039-040-P
+#[test]
+fn dxpedition_message_to_the_shack_as_second_callsign_puts_that_ranked_message_first() {
+    let mut setup = base();
+    setup.keys.bands = bands(&["40m"]);
+    let mut bench = Bench::start(setup);
+    let list = bench.period(vec![dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12)]);
+    assert_eq!(list.ranked_messages.len(), 2, "{list:#?}");
+    for r in &list.ranked_messages {
+        assert_eq!(r.rank, None, "{r:#?}");
+        assert_eq!(
+            r.why.as_deref(),
+            Some(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
+        );
+    }
+    let addressees: Vec<_> = list
+        .ranked_messages
+        .iter()
+        .map(|r| r.dxpedition_addressee)
+        .collect();
+    assert_eq!(
+        addressees,
+        vec![
+            Some(DXpeditionAddressee::SecondCallsign),
+            Some(DXpeditionAddressee::FirstCallsign)
+        ]
+    );
 }
 
 // Factor: messageForm=filledHash
@@ -390,6 +423,39 @@ fn changed_keys_count_from_the_next_evaluation_as_the_settings_hold_them() {
         next.ranked_messages[0].why.as_deref(),
         Some(WhyText::BELOW_MIN_SNR)
     );
+}
+
+// Factor: meanwhile=keysChanged, selectionKind=contestSelected
+// Proves: TC-039-040-P
+#[test]
+fn changed_keys_of_the_selected_contest_count_from_the_next_evaluation() {
+    let mut bench = Bench::start(base_contest(&["20m", "40m"]));
+    // A second contest stands before the selected one in the settings, its keys unchanged.
+    let mut other = contest(&["20m", "40m"]);
+    other.id = "OTHERC".into();
+    other.name = "Other contest".into();
+    bench.settings(SettingsAttribute::Contests, |s| s.contests.insert(0, other));
+    let first = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
+    assert_eq!(first.ranked_messages[0].rank, Some(0));
+
+    // The settings change the selected contest's keys; the station's copy of the selection
+    // stays as it was: the keys are those the settings hold for the selected contest.
+    bench.settings(SettingsAttribute::Contests, |s| {
+        let selected = s
+            .contests
+            .iter_mut()
+            .find(|c| c.name == CONTEST_NAME)
+            .expect("the selected contest in the settings");
+        selected.ranking_keys.dxcc_entities.excluded = vec![DXCCEntityEntry {
+            kind: DXCCEntityEntryKind::Prefix,
+            value: "JA".into(),
+            bands: None,
+        }];
+    });
+    let next = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
+    let r = &next.ranked_messages[0];
+    assert_eq!(r.rank, None, "{r:#?}");
+    assert_eq!(r.why.as_deref(), Some(WhyText::DXCC_ENTITY_LIST));
 }
 
 // Factor: stationBand=band changed to one off the strategy's bands

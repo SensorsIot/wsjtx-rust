@@ -101,6 +101,25 @@ fn new_multiplier_comes_before_none_with_its_points() {
     assert_eq!(dk.why.as_deref(), Some(pts(p3000("JO52")).as_str()));
 }
 
+// Factor: a decoded message that names no other station among the results without a rank
+// Proves: TC-063-006-E
+#[test]
+fn message_that_names_no_station_comes_after_every_unranked_station() {
+    // Both without a rank, no new Multiplier and 0 points: the stronger free text, given first,
+    // still comes after the station's message (CL-097-03).
+    let list = period(
+        base(),
+        vec![
+            free_text("TNX 73 GL").snr(-1),
+            std_msg("W1AW", "JA1XYZ", exch_report(-10)).snr(-20),
+        ],
+    );
+    assert_eq!(contents(&list), vec!["W1AW JA1XYZ -10", "TNX 73 GL"]);
+    for r in &list.ranked_messages {
+        assert_eq!(r.rank, None, "{r:#?}");
+    }
+}
+
 // Factor: contestMessage=callsOwnCallsign
 // Proves: TC-063-006-P
 #[test]

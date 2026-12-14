@@ -88,6 +88,32 @@ fn window_today_counts_only_records_of_the_periods_utc_date() {
     assert_new(&rank(setup, cq("JA1XYZ", Some("PM95"))));
 }
 
+// Factor: windowKind=today, a period in February
+// Proves: TC-011-003-E
+#[test]
+fn window_today_counts_the_records_of_a_utc_date_in_february() {
+    // (the period's start, the record's date, counted)
+    let rows = [
+        (utc_ms(2027, 2, 14, 12, 0, 0), "20270214", true),
+        (utc_ms(2027, 2, 14, 12, 0, 0), "20270213", false),
+        (utc_ms(2027, 2, 28, 12, 0, 0), "20270228", true),
+        (utc_ms(2027, 2, 28, 12, 0, 0), "20270227", false),
+    ];
+    for (start, date, counted) in rows {
+        let mut setup = base();
+        setup.keys.worked_since = window(WindowKind::Today, None, None);
+        setup.records = vec![rec("JA2ABC", Some("20m"), date, "110000").confirmed()];
+        let mut bench = Bench::start(setup);
+        bench.skip_to(start);
+        let list = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
+        if counted {
+            assert_worked(only(&list));
+        } else {
+            assert_new(only(&list));
+        }
+    }
+}
+
 // Factor: windowKind=fromTo
 // Proves: TC-011-003-P
 #[test]
@@ -195,6 +221,32 @@ fn callsign_in_lower_case_counts_as_in_upper_case() {
     let r = rank(with_record(record), cq("JA1XYZ", Some("PM95")));
     assert_eq!(r.rank, None);
     assert_eq!(r.why.as_deref(), Some(WhyText::WORKED));
+}
+
+// Factor: recordKind=a record with a submode
+// Proves: TC-011-003-E
+#[test]
+fn record_counts_in_its_adif_mode_the_submode_only_under_mfsk() {
+    // The station is in FT8; the record of JA1XYZ on 20m is not confirmed.
+    // (mode, submode, worked on the band in FT8)
+    let rows = [
+        ("FT8", Some("FT4"), true),   // the mode FT8: its submode does not count
+        ("MFSK", Some("FT4"), false), // under MFSK the submode FT4 counts
+    ];
+    for (mode, submode, worked) in rows {
+        let record = rec("JA1XYZ", Some("20m"), YESTERDAY, "120000").mode(mode, submode);
+        let r = rank(with_record(record), cq("JA1XYZ", Some("PM95")));
+        if worked {
+            assert_eq!(r.rank, None, "{mode} {submode:?}: {r:#?}");
+            assert_eq!(
+                r.why.as_deref(),
+                Some(WhyText::WORKED),
+                "{mode} {submode:?}"
+            );
+        } else {
+            assert_new(&r);
+        }
+    }
 }
 
 fn state_setup(records: Vec<ShackLogRecord>) -> Setup {
@@ -326,6 +378,9 @@ fn prefix_key_is_formed_by_the_rule_of_cq_wpx() {
         ("DL1XYZ", "DL1ABC/QRP", true), // QRP dropped
         ("K4XYZ", "K1ABC/4", true),     // a part and a single digit
         ("KH6XX", "KH6/K1ABC", true),   // the shorter of the first two parts
+        ("KH6XX", "K1ABC/KH6", true),   // the shorter, on the right
+        ("KH6XX", "KH6/VE3", true),     // equally long: the left one
+        ("9XYZ", "9A/K1ABC", true),     // a part that begins with a digit is no single digit
         ("JA4XYZ", "JA3DEF", false),
     ];
     for (record_call, station, same) in rows {

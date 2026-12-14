@@ -73,22 +73,28 @@ fn pattern_entry_makes_its_stations_wanted() {
 // Proves: TC-124-001-P
 #[test]
 fn of_several_entries_the_callsign_itself_is_named() {
-    let setup = Setup {
-        wanted: vec![wanted("K1*", ADDED), wanted("K1ABC", ADDED)],
-        ..base()
-    };
-    assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1ABC");
+    // In either order of the wanted list.
+    for entries in [["K1*", "K1ABC"], ["K1ABC", "K1*"]] {
+        let setup = Setup {
+            wanted: entries.iter().map(|e| wanted(e, ADDED)).collect(),
+            ..base()
+        };
+        assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1ABC");
+    }
 }
 
 // Factor: wantedEntryForm=twoPatterns
 // Proves: TC-124-001-E
 #[test]
 fn of_several_patterns_the_first_in_the_order_of_callsigns_is_named() {
-    let setup = Setup {
-        wanted: vec![wanted("K1A*", ADDED), wanted("K1*", ADDED)],
-        ..base()
-    };
-    assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1*");
+    // In either order of the wanted list.
+    for entries in [["K1A*", "K1*"], ["K1*", "K1A*"]] {
+        let setup = Setup {
+            wanted: entries.iter().map(|e| wanted(e, ADDED)).collect(),
+            ..base()
+        };
+        assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1*");
+    }
 }
 
 // Factor: wantedMessage=signoffToOther

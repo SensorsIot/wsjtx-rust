@@ -98,17 +98,22 @@ fn entry_must_match_the_whole_callsign() {
 // Proves: TC-042-008-P
 #[test]
 fn entry_of_the_callsign_itself_is_named_before_a_pattern() {
-    let list = period(&["K1*", "K1ABC"], cq("K1ABC", Some("FN42")));
-    assert_ignored(&list, "CQ K1ABC FN42", &exact_why("K1ABC"));
+    // In either order the entries are put on.
+    for entries in [["K1*", "K1ABC"], ["K1ABC", "K1*"]] {
+        let list = period(&entries, cq("K1ABC", Some("FN42")));
+        assert_ignored(&list, "CQ K1ABC FN42", &exact_why("K1ABC"));
+    }
 }
 
 // Factor: entryForm=twoPatterns
 // Proves: TC-042-008-P
 #[test]
 fn of_two_patterns_the_first_in_the_order_of_callsigns_is_named() {
-    // '*' (0x2A) comes before 'A': K1* before K1A*, though put on after it.
-    let list = period(&["K1A*", "K1*"], cq("K1ABC", Some("FN42")));
-    assert_ignored(&list, "CQ K1ABC FN42", &pattern_why("K1ABC", "K1*"));
+    // '*' (0x2A) comes before 'A': K1* before K1A*, in either order the entries are put on.
+    for entries in [["K1A*", "K1*"], ["K1*", "K1A*"]] {
+        let list = period(&entries, cq("K1ABC", Some("FN42")));
+        assert_ignored(&list, "CQ K1ABC FN42", &pattern_why("K1ABC", "K1*"));
+    }
 }
 
 // Factor: ignoredStation=callsOwnCallsign
