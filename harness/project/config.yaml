@@ -86,12 +86,15 @@ roles:
   modeller:
     commands:
     - 'python (\S*/worktrees/issue-[0-9]+/)?tools/sysml\.py( .*)?'
-  # The coder and the TestWriter build each part anew and read no old software: not its folder, not
-  # its tag, and not its folders server/ and client/ in the history of git.
+  # The coder and the TestWriter build each part anew and read no old software. The hook refuses the
+  # straightforward access only: its folder, a git command that names its tag or its folders server/
+  # and client/, and a git read command with a quoted argument (quoted text is not searched).
+  # History search and raw commit ids stay open.
   coder:
     commands:
     - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
-    deny: &old_software ['\bgit\b.*(\bold-software\b|[\s:](server|client)/)']
+    deny: &old_software ['\bgit\b.*(\bold-software\b|[\s:](server|client)/)',
+                         "\\bgit\\s+(show|grep|log|diff|ls-tree|cat-file|blame)\\b.*''"]
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**"]
   reviewer:
     commands:

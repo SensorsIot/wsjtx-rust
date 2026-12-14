@@ -44,10 +44,13 @@ class RoleAccessTests(unittest.TestCase):
         for role in READERS:
             self.assertEqual(self.reads(role, OLD), role not in BUILDERS, role)
 
-    def test_the_coder_and_the_test_writer_reach_the_old_software_through_git_neither(self):
+    def test_the_hook_refuses_the_coder_and_the_test_writer_the_straightforward_git_forms_only(self):
         old = ("git show old-software:server/src/receive/receive.rs", "git grep -n fn old-software -- server/src",
-               "git log -p aae195678~1 -- server/src/receive", "git show aae195678~1:client/src/main.ts")
-        own = ("git show HEAD:crates/ranking/src/lib.rs", "git log --oneline -3")
+               "git log -p aae195678~1 -- server/src/receive", "git show aae195678~1:client/src/main.ts",
+               "git show 'old-software:server/src/receive/receive.rs'", 'git show "05e1a0e3b:server/src/x.rs"')
+        # history search and raw commit ids stay open by the principal's decision (harness#250)
+        own = ("git show HEAD:crates/ranking/src/lib.rs", "git log --oneline -3", "git log -p -S decode_ft8",
+               "git ls-tree -r 05e1a0e3b")
         for role in READERS:
             policy = self.limits[role]
             for command in old:
@@ -55,6 +58,9 @@ class RoleAccessTests(unittest.TestCase):
                 self.assertEqual(bool(refused), role in BUILDERS, f"{role}: {command}: {refused}")
             for command in own:
                 self.assertIsNone(role_guard.shell_refusal(role, policy, command, dict(SCOPE)), f"{role}: {command}")
+        for role in BUILDERS:   # a quoted argument of a command that reads no revision is no matter of the deny
+            refused = role_guard.shell_refusal(role, self.limits[role], 'git commit -m "ranking: a message"', dict(SCOPE))
+            self.assertFalse((refused or "").startswith("command refused"), f"{role}: {refused}")
 
     def test_no_role_writes_the_old_software_or_wsjtx(self):
         for role in self.limits:
