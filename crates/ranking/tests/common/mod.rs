@@ -217,7 +217,10 @@ impl BandActivitySeam for RecordingBandActivity {
         self.0.borrow_mut().band_activity_lists.push(ranked_list);
     }
     fn ranked_message(&mut self, ranked_message: RankedMessage) {
-        self.0.borrow_mut().band_activity_messages.push(ranked_message);
+        self.0
+            .borrow_mut()
+            .band_activity_messages
+            .push(ranked_message);
     }
 }
 
@@ -225,7 +228,10 @@ pub struct RecordingRxFrequency(pub Rc<RefCell<Outputs>>);
 
 impl RxFrequencySeam for RecordingRxFrequency {
     fn ranked_message(&mut self, ranked_message: RankedMessage) {
-        self.0.borrow_mut().rx_frequency_messages.push(ranked_message);
+        self.0
+            .borrow_mut()
+            .rx_frequency_messages
+            .push(ranked_message);
     }
 }
 
@@ -409,7 +415,10 @@ impl Bench {
         self.period_start += PERIOD_MS;
         self.period_first = self.next_number;
         let list = self.last_list();
-        assert_eq!(list.period_decoded, period, "the RankedList names its PeriodDecoded");
+        assert_eq!(
+            list.period_decoded, period,
+            "the RankedList names its PeriodDecoded"
+        );
         list
     }
 
@@ -465,7 +474,10 @@ impl Bench {
     }
 
     pub fn last_list(&self) -> RankedList {
-        self.lists().last().cloned().expect("a RankedList was given")
+        self.lists()
+            .last()
+            .cloned()
+            .expect("a RankedList was given")
     }
 
     /// The RankedMessages given to Band Activity on their own, after asserting that Rx
@@ -497,7 +509,11 @@ pub fn ranked<'a>(list: &'a RankedList, content: &str) -> &'a RankedMessage {
         .iter()
         .filter(|r| r.decoded_message.content == content)
         .collect();
-    assert_eq!(found.len(), 1, "one RankedMessage of {content:?} in {list:#?}");
+    assert_eq!(
+        found.len(),
+        1,
+        "one RankedMessage of {content:?} in {list:#?}"
+    );
     found[0]
 }
 
@@ -684,21 +700,147 @@ type EntityRow = (
 );
 
 const ENTITIES: &[EntityRow] = &[
-    ("Switzerland", &["HB"], Continent::Eu, 14, 28, 47.0, 8.0, Some(287)),
-    ("Germany", &["DL", "DK"], Continent::Eu, 14, 28, 51.0, 10.0, Some(230)),
-    ("France", &["F"], Continent::Eu, 14, 27, 46.0, 2.0, Some(227)),
-    ("Italy", &["I"], Continent::Eu, 15, 28, 42.0, 12.0, Some(248)),
-    ("Sicily", &["IT9"], Continent::Eu, 15, 28, 37.5, 14.0, Some(248)),
-    ("Vienna Intl Ctr", &["4U1V"], Continent::Eu, 15, 28, 48.2, 16.4, None),
-    ("Japan", &["JA"], Continent::As, 25, 45, 36.0, 138.0, Some(339)),
-    ("Ogasawara", &["JD1"], Continent::As, 27, 45, 27.0, 142.0, Some(192)),
-    ("Republic of Korea", &["HL"], Continent::As, 25, 44, 37.5, 127.0, Some(137)),
-    ("Asiatic Russia", &["UA9"], Continent::As, 17, 30, 55.0, 73.0, Some(15)),
-    ("United States", &["K", "W", "N"], Continent::Na, 5, 8, 37.0, -91.0, Some(291)),
-    ("Alaska", &["KL"], Continent::Na, 1, 1, 61.0, -150.0, Some(6)),
+    (
+        "Switzerland",
+        &["HB"],
+        Continent::Eu,
+        14,
+        28,
+        47.0,
+        8.0,
+        Some(287),
+    ),
+    (
+        "Germany",
+        &["DL", "DK"],
+        Continent::Eu,
+        14,
+        28,
+        51.0,
+        10.0,
+        Some(230),
+    ),
+    (
+        "France",
+        &["F"],
+        Continent::Eu,
+        14,
+        27,
+        46.0,
+        2.0,
+        Some(227),
+    ),
+    (
+        "Italy",
+        &["I"],
+        Continent::Eu,
+        15,
+        28,
+        42.0,
+        12.0,
+        Some(248),
+    ),
+    (
+        "Sicily",
+        &["IT9"],
+        Continent::Eu,
+        15,
+        28,
+        37.5,
+        14.0,
+        Some(248),
+    ),
+    (
+        "Vienna Intl Ctr",
+        &["4U1V"],
+        Continent::Eu,
+        15,
+        28,
+        48.2,
+        16.4,
+        None,
+    ),
+    (
+        "Japan",
+        &["JA"],
+        Continent::As,
+        25,
+        45,
+        36.0,
+        138.0,
+        Some(339),
+    ),
+    (
+        "Ogasawara",
+        &["JD1"],
+        Continent::As,
+        27,
+        45,
+        27.0,
+        142.0,
+        Some(192),
+    ),
+    (
+        "Republic of Korea",
+        &["HL"],
+        Continent::As,
+        25,
+        44,
+        37.5,
+        127.0,
+        Some(137),
+    ),
+    (
+        "Asiatic Russia",
+        &["UA9"],
+        Continent::As,
+        17,
+        30,
+        55.0,
+        73.0,
+        Some(15),
+    ),
+    (
+        "United States",
+        &["K", "W", "N"],
+        Continent::Na,
+        5,
+        8,
+        37.0,
+        -91.0,
+        Some(291),
+    ),
+    (
+        "Alaska",
+        &["KL"],
+        Continent::Na,
+        1,
+        1,
+        61.0,
+        -150.0,
+        Some(6),
+    ),
     ("Canada", &["VE"], Continent::Na, 5, 9, 45.0, -75.0, Some(1)),
-    ("Brazil", &["PY"], Continent::Sa, 11, 15, -10.0, -53.0, Some(108)),
-    ("Baker & Howland Islands", &["KH1"], Continent::Oc, 31, 61, 0.0, -176.0, Some(20)),
+    (
+        "Brazil",
+        &["PY"],
+        Continent::Sa,
+        11,
+        15,
+        -10.0,
+        -53.0,
+        Some(108),
+    ),
+    (
+        "Baker & Howland Islands",
+        &["KH1"],
+        Continent::Oc,
+        31,
+        61,
+        0.0,
+        -176.0,
+        Some(20),
+    ),
 ];
 
 pub fn entity(name: &str) -> DXCCEntity {
@@ -906,7 +1048,11 @@ pub fn std_msg(to: &str, from: &str, exchange: QSOExchange) -> DecodedMessage {
 
 /// "CQ <from> [grid]".
 pub fn cq(from: &str, grid: Option<&str>) -> DecodedMessage {
-    std_fields(token("CQ"), call(from), grid.map(exch_grid).unwrap_or_else(exch_blank))
+    std_fields(
+        token("CQ"),
+        call(from),
+        grid.map(exch_grid).unwrap_or_else(exch_blank),
+    )
 }
 
 /// "CQ <word> <from> [grid]": a CQ with a CQ directive.
@@ -983,7 +1129,9 @@ pub fn free_text(text: &str) -> DecodedMessage {
     decoded(
         text,
         Some(MessageFamily::FreeText),
-        Some(PayloadFields::FreeText(FreeTextFields { value: text.into() })),
+        Some(PayloadFields::FreeText(FreeTextFields {
+            value: text.into(),
+        })),
     )
 }
 
@@ -991,7 +1139,9 @@ pub fn telemetry(hex: &str) -> DecodedMessage {
     decoded(
         hex,
         Some(MessageFamily::Telemetry),
-        Some(PayloadFields::Telemetry(TelemetryFields { value: hex.into() })),
+        Some(PayloadFields::Telemetry(TelemetryFields {
+            value: hex.into(),
+        })),
     )
 }
 
@@ -1063,10 +1213,7 @@ pub fn rec(callsign: &str, band: Option<&str>, qso_date: &str, time_on: &str) ->
         qsl_rcvd_via: None,
         eqsl_qsl_rcvd: None,
         eqsl_qslrdate: None,
-        app_wstxrust_contact_id: format!(
-            "test-{}",
-            CONTACT_ID.fetch_add(1, Ordering::Relaxed)
-        ),
+        app_wstxrust_contact_id: format!("test-{}", CONTACT_ID.fetch_add(1, Ordering::Relaxed)),
     }
 }
 

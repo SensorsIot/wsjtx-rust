@@ -65,7 +65,9 @@ fn without_setting_dxcc_entity_and_grid_the_continent_is_unknown() {
 #[test]
 fn changed_setting_changes_the_stations_continent() {
     let mut bench = Bench::start(base());
-    bench.settings(SettingsAttribute::ShackContinent, |s| s.shack_continent = Some(Continent::Sa));
+    bench.settings(SettingsAttribute::ShackContinent, |s| {
+        s.shack_continent = Some(Continent::Sa)
+    });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Sa));
     assert_eq!(bench.ranking.derived_continent(), Some(Continent::Eu));
 }
@@ -91,7 +93,9 @@ fn changed_country_file_changes_the_derived_continent_not_the_set_one() {
 #[test]
 fn change_that_keeps_the_continent_keeps_both() {
     let mut bench = Bench::start(base());
-    bench.settings(SettingsAttribute::Callsign, |s| s.callsign = "DL1ABC".into());
+    bench.settings(SettingsAttribute::Callsign, |s| {
+        s.callsign = "DL1ABC".into()
+    });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Oc));
     assert_eq!(bench.ranking.derived_continent(), Some(Continent::Eu));
 }
@@ -101,7 +105,9 @@ fn change_that_keeps_the_continent_keeps_both() {
 #[test]
 fn changed_callsign_changes_the_continent_taken_from_it() {
     let mut bench = Bench::start(Setup::default());
-    bench.settings(SettingsAttribute::Callsign, |s| s.callsign = "JA1XYZ".into());
+    bench.settings(SettingsAttribute::Callsign, |s| {
+        s.callsign = "JA1XYZ".into()
+    });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::As));
     assert_eq!(bench.ranking.derived_continent(), Some(Continent::As));
 }
@@ -116,7 +122,9 @@ fn changed_grid_changes_the_continent_taken_from_it() {
         ..Setup::default()
     });
     // FN42's centre (42.5 N, 71 W) is nearest Canada's position (45 N, 75 W).
-    bench.settings(SettingsAttribute::GridLocator, |s| s.grid_locator = "FN42".into());
+    bench.settings(SettingsAttribute::GridLocator, |s| {
+        s.grid_locator = "FN42".into()
+    });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Na));
 }
 
@@ -125,6 +133,8 @@ fn changed_grid_changes_the_continent_taken_from_it() {
 #[test]
 fn setting_taken_away_falls_back_to_the_callsign() {
     let mut bench = Bench::start(base());
-    bench.settings(SettingsAttribute::ShackContinent, |s| s.shack_continent = None);
+    bench.settings(SettingsAttribute::ShackContinent, |s| {
+        s.shack_continent = None
+    });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Eu));
 }

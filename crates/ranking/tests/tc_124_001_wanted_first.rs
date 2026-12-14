@@ -1,0 +1,290 @@
+//! TC-124-001 'A wanted station ranked first while it can be called', verifying CL-124-02.
+//!
+//! Base run: the wanted list holds the exact entry K1ABC, added an hour before the period; no
+//! QSO with K1ABC is logged; under the test strategy a weak CQ of K1ABC and a strong CQ of
+//! JA1XYZ.
+
+mod common;
+
+use common::*;
+use wstx_ranking::band_picture::DecodedMessage;
+use wstx_ranking::settings::{DXCCEntityEntry, DXCCEntityEntryKind, OperatingStrategyBands};
+use wstx_ranking::{IgnoreCommand, RankedList, RankedMessage, RankingResultKind, WhyText};
+
+/// 11:00:00 on 2026-12-14, a whole second.
+const ADDED: i64 = T0 - 60 * MINUTE_MS;
+
+fn base() -> Setup {
+    Setup {
+        wanted: vec![wanted("K1ABC", ADDED)],
+        ..Setup::default()
+    }
+}
+
+fn period(setup: Setup, message: DecodedMessage) -> RankedList {
+    let mut bench = Bench::start(setup);
+    bench.period(vec![message.snr(-20), cq("JA1XYZ", Some("PM95")).snr(-5)])
+}
+
+fn wanted_why(entry: &str) -> String {
+    format!("{}{entry}{}", WhyText::WANTED_TEXT, WhyText::CLOSE)
+}
+
+fn assert_wanted_first(list: &RankedList, content: &str, entry: &str) {
+    let r = &list.ranked_messages[0];
+    assert_eq!(r.decoded_message.content, content, "{list:#?}");
+    assert_eq!(r.rank, Some(0));
+    assert_eq!(r.result_kind, Some(RankingResultKind::Wanted));
+    assert_eq!(r.why.as_deref(), Some(wanted_why(entry).as_str()));
+}
+
+fn assert_not_wanted(r: &RankedMessage) {
+    assert_ne!(r.result_kind, Some(RankingResultKind::Wanted), "{r:#?}");
+}
+
+fn k1abc_cq() -> DecodedMessage {
+    cq("K1ABC", Some("FN42"))
+}
+
+// Proves: TC-124-001-P
+#[test]
+fn wanted_station_is_ranked_before_every_other() {
+    let list = period(base(), k1abc_cq());
+    assert_wanted_first(&list, "CQ K1ABC FN42", "K1ABC");
+    let other = ranked(&list, "CQ JA1XYZ PM95");
+    assert_eq!(other.rank, Some(1));
+    assert_eq!(other.result_kind, Some(RankingResultKind::Candidate));
+}
+
+// Factor: wantedEntryForm=pattern
+// Proves: TC-124-001-P
+#[test]
+fn pattern_entry_makes_its_stations_wanted() {
+    let setup = Setup {
+        wanted: vec![wanted("K1*", ADDED)],
+        ..base()
+    };
+    assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1*");
+}
+
+// Factor: wantedEntryForm=exactAndPattern
+// Proves: TC-124-001-P
+#[test]
+fn of_several_entries_the_callsign_itself_is_named() {
+    let setup = Setup {
+        wanted: vec![wanted("K1*", ADDED), wanted("K1ABC", ADDED)],
+        ..base()
+    };
+    assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1ABC");
+}
+
+// Factor: wantedEntryForm=twoPatterns
+// Proves: TC-124-001-E
+#[test]
+fn of_several_patterns_the_first_in_the_order_of_callsigns_is_named() {
+    let setup = Setup {
+        wanted: vec![wanted("K1A*", ADDED), wanted("K1*", ADDED)],
+        ..base()
+    };
+    assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1*");
+}
+
+// Factor: wantedMessage=signoffToOther
+// Proves: TC-124-001-P
+#[test]
+fn signoff_to_another_callsign_can_be_called() {
+    for word in ["RR73", "RRR", "73"] {
+        let m = std_msg("W1AW", "K1ABC", exch_roger(word));
+        let content = m.content.clone();
+        assert_wanted_first(&period(base(), m), &content, "K1ABC");
+    }
+}
+
+// Factor: wantedMessage=callsOwnCallsign
+// Proves: TC-124-001-P
+#[test]
+fn wanted_station_that_calls_the_station_is_wanted() {
+    let m = std_msg(SHACK_CALL, "K1ABC", exch_report(-10));
+    assert_wanted_first(&period(base(), m), "HB9BLA K1ABC -10", "K1ABC");
+}
+
+// Factor: wantedMessage=greyCQ
+// Proves: TC-124-001-N
+#[test]
+fn wanted_station_calling_a_cq_left_to_others_is_grey_without_rank() {
+    let list = period(base(), cq_word("ASIA", "K1ABC", Some("FN42")));
+    let r = ranked(&list, "CQ ASIA K1ABC FN42");
+    assert!(r.grey);
+    assert_eq!(r.rank, None);
+    assert_not_wanted(r);
+}
+
+// Factor: wantedMessage=ignored
+// Proves: TC-124-001-N
+#[test]
+fn ignored_wanted_station_has_no_rank() {
+    let mut bench = Bench::start(base());
+    bench
+        .ranking
+        .ignore_command(IgnoreCommand {
+            ignore_entry: "K1ABC".into(),
+            ignore: true,
+        })
+        .unwrap();
+    let list = bench.period(vec![k1abc_cq()]);
+    let r = ranked(&list, "CQ K1ABC FN42");
+    assert_eq!(r.rank, None);
+    assert_eq!(
+        r.why.as_deref(),
+        Some(format!("K1ABC{}", WhyText::IGNORED_TEXT).as_str())
+    );
+}
+
+// Factor: wantedMessage=offBand
+// Proves: TC-124-001-N
+#[test]
+fn wanted_station_off_the_strategys_bands_has_no_rank() {
+    let mut setup = base();
+    setup.keys.bands = Some(OperatingStrategyBands {
+        bands: vec!["40m".into()],
+    });
+    let list = period(setup, k1abc_cq());
+    let r = ranked(&list, "CQ K1ABC FN42");
+    assert_eq!(r.rank, None);
+    assert_eq!(
+        r.why.as_deref(),
+        Some(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
+    );
+}
+
+// Factor: wantedMessage=a message that cannot be called
+// Proves: TC-124-001-N
+#[test]
+fn wanted_stations_message_that_cannot_be_called_is_ranked_as_any_other() {
+    let list = period(base(), std_msg("W1AW", "K1ABC", exch_report(-10)));
+    let r = ranked(&list, "W1AW K1ABC -10");
+    assert_eq!(r.rank, None);
+    assert_eq!(r.why.as_deref(), Some(WhyText::NOT_CQ));
+
+    let setup = Setup {
+        wanted: vec![wanted("K1ABC/R", ADDED)],
+        ..base()
+    };
+    let list = period(setup, cq("K1ABC/R", None));
+    let r = ranked(&list, "CQ K1ABC/R");
+    assert_eq!(r.rank, None);
+    assert_eq!(r.why.as_deref(), Some(WhyText::CALLSIGN_GUARD));
+}
+
+// Factor: wantedMessage=a line after the wanted line fails
+// Proves: TC-124-001-E
+#[test]
+fn every_test_after_the_wanted_line_leaves_it_its_rank() {
+    type Prepare = fn(&mut Setup);
+    let rows: [(&str, Prepare, DecodedMessage); 3] = [
+        (
+            "minimum SNR",
+            |s| s.keys.minimum_snr_db = Some(-5),
+            k1abc_cq(),
+        ),
+        (
+            "DXCCEntity list",
+            |s| {
+                s.keys.dxcc_entities.excluded = vec![DXCCEntityEntry {
+                    kind: DXCCEntityEntryKind::Prefix,
+                    value: "K".into(),
+                    bands: None,
+                }]
+            },
+            k1abc_cq(),
+        ),
+        (
+            "callers not first",
+            |s| s.keys.calling_stations_first = false,
+            std_msg(SHACK_CALL, "K1ABC", exch_report(-10)),
+        ),
+    ];
+    for (name, prepare, message) in rows {
+        let mut setup = base();
+        prepare(&mut setup);
+        let content = message.content.clone();
+        let list = period(setup, message);
+        let r = ranked(&list, &content);
+        assert_eq!(
+            r.result_kind,
+            Some(RankingResultKind::Wanted),
+            "{name}: {r:#?}"
+        );
+        assert_eq!(r.rank, Some(0), "{name}");
+    }
+}
+
+// Factor: wantedLog=loggedBeforeAdded
+// Proves: TC-124-001-P
+#[test]
+fn qso_logged_before_the_entry_was_added_keeps_the_station_wanted() {
+    let setup = Setup {
+        records: vec![rec("K1ABC", Some("40m"), T0_DATE, "105959")],
+        ..base()
+    };
+    assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1ABC");
+}
+
+// Factor: wantedLog=loggedAfterAdded
+// Proves: TC-124-001-P
+#[test]
+fn qso_logged_after_the_entry_was_added_ends_wanted() {
+    let setup = Setup {
+        records: vec![rec("K1ABC", Some("40m"), T0_DATE, "113000").ft4()],
+        ..base()
+    };
+    let list = period(setup, k1abc_cq());
+    let r = ranked(&list, "CQ K1ABC FN42");
+    assert_not_wanted(r);
+    assert_eq!(
+        r.result_kind,
+        Some(RankingResultKind::Candidate),
+        "ranked as any other"
+    );
+}
+
+// Factor: wantedLog=logged at the second of addedUTCMs
+// Proves: TC-124-001-E
+#[test]
+fn qso_starting_at_the_moment_the_entry_was_added_ends_wanted() {
+    let setup = Setup {
+        records: vec![rec("K1ABC", Some("40m"), T0_DATE, "110000")],
+        ..base()
+    };
+    assert_not_wanted(ranked(&period(setup, k1abc_cq()), "CQ K1ABC FN42"));
+}
+
+// Factor: wantedLog=logNotReady
+// Proves: TC-124-001-P
+#[test]
+fn while_the_shack_log_is_not_ready_every_matching_station_is_wanted() {
+    let setup = Setup {
+        log_ready: false,
+        records: vec![rec("K1ABC", Some("40m"), T0_DATE, "113000")],
+        ..base()
+    };
+    let list = period(setup, k1abc_cq());
+    assert_wanted_first(&list, "CQ K1ABC FN42", "K1ABC");
+    assert_eq!(
+        ranked(&list, "CQ JA1XYZ PM95").why.as_deref(),
+        Some(WhyText::LOG_UNREADABLE)
+    );
+}
+
+// Factor: wantedUnderContest=true
+// Proves: TC-124-001-P
+#[test]
+fn wanted_station_is_ranked_first_under_a_contest_too() {
+    let setup = Setup {
+        contest: Some(contest(&["20m"])),
+        ..base()
+    };
+    let list = period(setup, k1abc_cq());
+    assert_wanted_first(&list, "CQ K1ABC FN42", "K1ABC");
+    assert_eq!(ranked(&list, "CQ JA1XYZ PM95").rank, Some(1));
+}

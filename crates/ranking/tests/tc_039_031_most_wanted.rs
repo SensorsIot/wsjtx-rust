@@ -21,11 +21,17 @@ fn base() -> Setup {
 }
 
 fn messages() -> Vec<wstx_ranking::band_picture::DecodedMessage> {
-    vec![cq("DL1ABC", Some("JO51")).snr(-5), cq("JA1XYZ", Some("PM95")).snr(-15)]
+    vec![
+        cq("DL1ABC", Some("JO51")).snr(-5),
+        cq("JA1XYZ", Some("PM95")).snr(-15),
+    ]
 }
 
 fn contents(list: &RankedList) -> Vec<String> {
-    list.ranked_messages.iter().map(|r| r.decoded_message.content.clone()).collect()
+    list.ranked_messages
+        .iter()
+        .map(|r| r.decoded_message.content.clone())
+        .collect()
 }
 
 fn why(list: &RankedList, content: &str) -> String {
@@ -34,7 +40,13 @@ fn why(list: &RankedList, content: &str) -> String {
 
 fn assert_no_mark(list: &RankedList) {
     for r in &list.ranked_messages {
-        assert!(!r.why.clone().unwrap_or_default().contains(WhyText::MOST_WANTED_MARK), "{r:#?}");
+        assert!(
+            !r.why
+                .clone()
+                .unwrap_or_default()
+                .contains(WhyText::MOST_WANTED_MARK),
+            "{r:#?}"
+        );
     }
 }
 
@@ -80,7 +92,10 @@ fn dxcc_entity_without_a_number_has_none() {
         most_wanted: Some(most_wanted(&[(9, 339)])),
         ..base()
     });
-    let list = bench.period(vec![cq("4U1VIC", None).snr(-5), cq("JA1XYZ", Some("PM95")).snr(-15)]);
+    let list = bench.period(vec![
+        cq("4U1VIC", None).snr(-5),
+        cq("JA1XYZ", Some("PM95")).snr(-15),
+    ]);
     assert_eq!(contents(&list), vec!["CQ JA1XYZ PM95", "CQ 4U1VIC"]);
     assert!(!why(&list, "CQ 4U1VIC").contains(WhyText::MOST_WANTED_MARK));
 }
@@ -107,6 +122,9 @@ fn lower_most_wanted_rank_comes_first() {
     let mut setup = base();
     setup.most_wanted = Some(most_wanted(&[(7, 339), (2, 230)]));
     let mut bench = Bench::start(setup);
-    let list = bench.period(vec![cq("DL1ABC", Some("JO51")).snr(-15), cq("JA1XYZ", Some("PM95")).snr(-5)]);
+    let list = bench.period(vec![
+        cq("DL1ABC", Some("JO51")).snr(-15),
+        cq("JA1XYZ", Some("PM95")).snr(-5),
+    ]);
     assert_eq!(contents(&list), vec!["CQ DL1ABC JO51", "CQ JA1XYZ PM95"]);
 }

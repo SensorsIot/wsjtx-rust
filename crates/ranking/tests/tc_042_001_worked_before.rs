@@ -20,7 +20,9 @@ fn base() -> Setup {
     setup.keys.worked_before_scope = Some(WorkedBeforeScope::ThisBand);
     setup.keys.worked_before_basis = Some(WorkedBeforeBasis::NotConfirmed);
     setup.records = vec![
-        rec("JA2ABC", Some("40m"), "20250101", "120000").grid("PM95").confirmed(),
+        rec("JA2ABC", Some("40m"), "20250101", "120000")
+            .grid("PM95")
+            .confirmed(),
         rec("JA4GHI", Some("20m"), "20250102", "120000").grid("PM97"),
     ];
     setup
@@ -84,7 +86,11 @@ fn in_scope_band_operating_mode_only_that_band_in_that_mode_counts() {
     // A confirmed QSO on this band in FT4 does not count in FT8.
     let mut setup = base();
     setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
-    setup.records.push(rec("JA5XYZ", Some("20m"), "20250103", "120000").ft4().confirmed());
+    setup.records.push(
+        rec("JA5XYZ", Some("20m"), "20250103", "120000")
+            .ft4()
+            .confirmed(),
+    );
     assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
@@ -96,7 +102,11 @@ fn callsign_key_is_the_stations_own_callsign() {
     assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 
     let mut setup = with_thing(WorkedBeforeThing::CallsignKey);
-    setup.records.push(rec("JA3DEF", Some("20m"), "20250103", "120000").ft4().confirmed());
+    setup.records.push(
+        rec("JA3DEF", Some("20m"), "20250103", "120000")
+            .ft4()
+            .confirmed(),
+    );
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
@@ -108,7 +118,11 @@ fn grid_key_is_the_first_four_characters_of_the_messages_grid_locator() {
     assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 
     let mut setup = with_thing(WorkedBeforeThing::GridKey);
-    setup.records.push(rec("W1AW", Some("20m"), "20250103", "120000").grid("PM96aa").confirmed());
+    setup.records.push(
+        rec("W1AW", Some("20m"), "20250103", "120000")
+            .grid("PM96aa")
+            .confirmed(),
+    );
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
@@ -120,7 +134,9 @@ fn prefix_key_is_the_prefix_of_the_stations_callsign() {
     assert_not_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 
     let mut setup = with_thing(WorkedBeforeThing::Prefix);
-    setup.records.push(rec("JA3XYZ", Some("20m"), "20250103", "120000").confirmed());
+    setup
+        .records
+        .push(rec("JA3XYZ", Some("20m"), "20250103", "120000").confirmed());
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
@@ -166,7 +182,9 @@ fn message_without_grid_claims_no_grid_key() {
 #[test]
 fn record_with_the_station_without_grid_claims_no_grid_key() {
     let mut setup = with_thing(WorkedBeforeThing::GridKey);
-    setup.records.push(rec("JA3DEF", Some("40m"), "20250103", "120000"));
+    setup
+        .records
+        .push(rec("JA3DEF", Some("40m"), "20250103", "120000"));
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 

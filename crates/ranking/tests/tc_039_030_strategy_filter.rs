@@ -140,7 +140,11 @@ fn candidates_why_in_scope_ever_names_no_band() {
     setup.keys.worked_before_scope = Some(WorkedBeforeScope::Ever);
     let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
     assert_candidate(&r);
-    assert_ne!(why(&r), base_why(), "thisBand names the band, ever does not");
+    assert_ne!(
+        why(&r),
+        base_why(),
+        "thisBand names the band, ever does not"
+    );
 }
 
 // Factor: per=bandOperatingMode
@@ -151,7 +155,11 @@ fn candidates_why_in_scope_band_operating_mode_also_names_the_operating_mode() {
     setup.keys.worked_before_scope = Some(WorkedBeforeScope::BandOperatingMode);
     let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
     assert_candidate(&r);
-    assert_ne!(why(&r), base_why(), "bandOperatingMode names the OperatingMode too");
+    assert_ne!(
+        why(&r),
+        base_why(),
+        "bandOperatingMode names the OperatingMode too"
+    );
 }
 
 // Factor: workedBeforeThingEmpty=true
@@ -163,7 +171,11 @@ fn with_no_worked_before_thing_the_candidates_why_names_none() {
     let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
     assert_eq!(r.rank, Some(0));
     assert_eq!(r.result_kind, Some(RankingResultKind::Candidate));
-    assert_ne!(r.why.as_deref(), Some(base_why().as_str()), "it names no WorkedBeforeThing");
+    assert_ne!(
+        r.why.as_deref(),
+        Some(base_why().as_str()),
+        "it names no WorkedBeforeThing"
+    );
 }
 
 // Factor: regionKind=dx
@@ -340,7 +352,9 @@ fn snr_at_the_minimum_passes() {
 #[test]
 fn worked_before_for_every_thing_is_not_new() {
     let mut setup = base();
-    setup.records.push(in_window("K1ABC", "20m").ft4().confirmed());
+    setup
+        .records
+        .push(in_window("K1ABC", "20m").ft4().confirmed());
     let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
     assert_halted(&r, WhyText::NOT_NEW);
 }
@@ -352,13 +366,25 @@ fn dxcc_entity_list_fails_for_an_excluded_match_or_no_included_match() {
     use DXCCEntityEntryKind::{DxccEntity, Prefix};
     let rows: Vec<(Vec<DXCCEntityEntry>, Vec<DXCCEntityEntry>, &str)> = vec![
         (vec![], vec![dxcc_entry(Prefix, "K", None)], "K1ABC"),
-        (vec![], vec![dxcc_entry(DxccEntity, "united states", None)], "K1ABC"),
+        (
+            vec![],
+            vec![dxcc_entry(DxccEntity, "united states", None)],
+            "K1ABC",
+        ),
         (vec![dxcc_entry(Prefix, "JA", None)], vec![], "K1ABC"),
         (vec![dxcc_entry(DxccEntity, "Japan", None)], vec![], "K1ABC"),
         // An entry with bands matches only on them.
-        (vec![dxcc_entry(Prefix, "K", Some(&["40m"]))], vec![], "K1ABC"),
+        (
+            vec![dxcc_entry(Prefix, "K", Some(&["40m"]))],
+            vec![],
+            "K1ABC",
+        ),
         // A DXCCEntity entry matches no station without a DXCCEntity.
-        (vec![dxcc_entry(DxccEntity, "United States", None)], vec![], "ZZ1ABC"),
+        (
+            vec![dxcc_entry(DxccEntity, "United States", None)],
+            vec![],
+            "ZZ1ABC",
+        ),
     ];
     for (included, excluded, callsign) in rows {
         let mut setup = base();
@@ -448,7 +474,10 @@ fn caller_not_answered_while_callers_do_not_come_first() {
     let mut setup = base();
     setup.keys.calling_stations_first = false;
     let r = rank_alone(setup, std_msg(SHACK_CALL, "K1ABC", exch_report(-10)));
-    assert_halted(&r, &joined(WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::NOT_ANSWERED));
+    assert_halted(
+        &r,
+        &joined(WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::NOT_ANSWERED),
+    );
 }
 
 // Factor: rankedMessage=callsOwnCallsign, halted by a line
@@ -458,8 +487,14 @@ fn caller_halted_by_a_line_has_its_why_with_or_without_the_prefix() {
     // A filter line: with the prefix.
     let mut setup = base();
     setup.keys.minimum_snr_db = Some(-5);
-    let r = rank_alone(setup, std_msg(SHACK_CALL, "K1ABC", exch_report(-10)).snr(-12));
-    assert_halted(&r, &joined(WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::BELOW_MIN_SNR));
+    let r = rank_alone(
+        setup,
+        std_msg(SHACK_CALL, "K1ABC", exch_report(-10)).snr(-12),
+    );
+    assert_halted(
+        &r,
+        &joined(WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::BELOW_MIN_SNR),
+    );
 
     // logUnreadable: without the prefix.
     let mut setup = base();
@@ -474,7 +509,9 @@ fn caller_halted_by_a_line_has_its_why_with_or_without_the_prefix() {
 fn guard_and_cq_lines_are_not_asked_of_a_caller() {
     let mut setup = base();
     setup.keys.cq_directives.included = vec!["POTA".into()];
-    setup.records.push(rec("K1ABC/R", Some("40m"), "20200101", "120000").state("CT"));
+    setup
+        .records
+        .push(rec("K1ABC/R", Some("40m"), "20200101", "120000").state("CT"));
     let r = rank_alone(setup, std_msg(SHACK_CALL, "K1ABC/R", exch_report(-10)));
     assert_eq!(r.rank, Some(0), "{r:#?}");
     assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
@@ -484,7 +521,12 @@ fn guard_and_cq_lines_are_not_asked_of_a_caller() {
 // Proves: TC-039-030-E
 #[test]
 fn of_two_neighbouring_tests_that_both_apply_the_first_decides() {
-    type Row = (&'static str, fn(&mut Setup), wstx_ranking::band_picture::DecodedMessage, String);
+    type Row = (
+        &'static str,
+        fn(&mut Setup),
+        wstx_ranking::band_picture::DecodedMessage,
+        String,
+    );
     let rows: Vec<Row> = vec![
         (
             "grey CQ before own message",

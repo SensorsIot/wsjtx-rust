@@ -18,7 +18,11 @@ fn rank(setup: Setup, message: DecodedMessage) -> RankedMessage {
 }
 
 fn grey_why(directive: &str, continent: &str) -> String {
-    format!("{}{directive}{}{continent}", WhyText::CQ_PREFIX, WhyText::NOT_FOR)
+    format!(
+        "{}{directive}{}{continent}",
+        WhyText::CQ_PREFIX,
+        WhyText::NOT_FOR
+    )
 }
 
 fn assert_for_the_station(r: &RankedMessage) {
@@ -51,7 +55,10 @@ fn cq_without_directive_is_for_the_station() {
 // Proves: TC-039-002-P
 #[test]
 fn cq_dx_from_another_continent_is_for_the_station() {
-    assert_for_the_station(&rank(Setup::default(), cq_word("DX", "K1ABC", Some("FN42"))));
+    assert_for_the_station(&rank(
+        Setup::default(),
+        cq_word("DX", "K1ABC", Some("FN42")),
+    ));
 }
 
 // Factor: cqDirectiveCarried=shackWord
@@ -135,11 +142,18 @@ fn cq_dx_while_the_stations_continent_is_unknown_names_this_station() {
 #[test]
 fn under_a_strategy_a_contests_word_and_the_special_activity_add_no_cq_word() {
     // A contest held by the settings but not selected.
-    let mut setup = Setup::default();
-    setup.activity = Activity::FieldDay;
+    let setup = Setup {
+        activity: Activity::FieldDay,
+        ..Setup::default()
+    };
     let mut bench = Bench::start(setup);
-    bench.settings(SettingsAttribute::Contests, |s| s.contests = vec![contest(&["20m"])]);
-    let list = bench.period(vec![cq_word("TEST", "K1ABC", Some("FN42")), cq_word("FD", "W1AW", Some("FN31"))]);
+    bench.settings(SettingsAttribute::Contests, |s| {
+        s.contests = vec![contest(&["20m"])]
+    });
+    let list = bench.period(vec![
+        cq_word("TEST", "K1ABC", Some("FN42")),
+        cq_word("FD", "W1AW", Some("FN31")),
+    ]);
     assert_grey(ranked(&list, "CQ TEST K1ABC FN42"), &grey_why("TEST", "EU"));
     assert_grey(ranked(&list, "CQ FD W1AW FN31"), &grey_why("FD", "EU"));
 }

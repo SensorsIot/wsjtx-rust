@@ -79,7 +79,9 @@ fn fake_station_and_log_give_their_values() {
 
     let log = Rc::new(RefCell::new(LogState {
         log_ready: true,
-        records: vec![rec("K1ABC", Some("20m"), T0_DATE, "120000").confirmed().ft4()],
+        records: vec![rec("K1ABC", Some("20m"), T0_DATE, "120000")
+            .confirmed()
+            .ft4()],
     }));
     let fake = FakeWorkedBefore(log);
     let records = fake.records();
@@ -106,8 +108,14 @@ fn test_country_file_has_one_entry_for_each_key() {
 #[test]
 fn message_builders_write_the_text_as_wsjtx_shows_it() {
     assert_eq!(cq("K1ABC", Some("FN42")).content, "CQ K1ABC FN42");
-    assert_eq!(cq_word("DX", "K1ABC", Some("FN42")).content, "CQ DX K1ABC FN42");
-    assert_eq!(std_msg(SHACK_CALL, "K1ABC", exch_report(-10)).content, "HB9BLA K1ABC -10");
+    assert_eq!(
+        cq_word("DX", "K1ABC", Some("FN42")).content,
+        "CQ DX K1ABC FN42"
+    );
+    assert_eq!(
+        std_msg(SHACK_CALL, "K1ABC", exch_report(-10)).content,
+        "HB9BLA K1ABC -10"
+    );
     assert_eq!(
         std_fields(call(SHACK_CALL), hash_unresolved(), exch_report(-5)).content,
         "HB9BLA <...> -05"

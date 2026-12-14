@@ -35,7 +35,12 @@ fn base_messages() -> Vec<DecodedMessage> {
 }
 
 /// Ranks two candidates under this order; returns the contents in the list's order.
-fn two(order: Vec<QSOValueCriterion>, prepare: impl FnOnce(&mut Setup), a: DecodedMessage, b: DecodedMessage) -> Vec<String> {
+fn two(
+    order: Vec<QSOValueCriterion>,
+    prepare: impl FnOnce(&mut Setup),
+    a: DecodedMessage,
+    b: DecodedMessage,
+) -> Vec<String> {
     let mut setup = Setup::default();
     setup.keys.order = order;
     prepare(&mut setup);
@@ -45,7 +50,10 @@ fn two(order: Vec<QSOValueCriterion>, prepare: impl FnOnce(&mut Setup), a: Decod
 }
 
 fn contents(list: &RankedList) -> Vec<String> {
-    list.ranked_messages.iter().map(|r| r.decoded_message.content.clone()).collect()
+    list.ranked_messages
+        .iter()
+        .map(|r| r.decoded_message.content.clone())
+        .collect()
 }
 
 fn ranks(list: &RankedList) -> Vec<Option<u32>> {
@@ -78,8 +86,15 @@ fn wanted_then_callers_then_candidates_by_most_wanted_then_the_unranked() {
             Some(RankingResultKind::Candidate),
         ]
     );
-    let whys: Vec<String> = list.ranked_messages.iter().map(|r| r.why.clone().unwrap_or_default()).collect();
-    assert_eq!(whys[0], format!("{}W1AW{}", WhyText::WANTED_TEXT, WhyText::CLOSE));
+    let whys: Vec<String> = list
+        .ranked_messages
+        .iter()
+        .map(|r| r.why.clone().unwrap_or_default())
+        .collect();
+    assert_eq!(
+        whys[0],
+        format!("{}W1AW{}", WhyText::WANTED_TEXT, WhyText::CLOSE)
+    );
     assert!(whys[1].ends_with(&mark(5)), "{}", whys[1]);
     assert!(whys[2].ends_with(&mark(3)), "{}", whys[2]);
     assert!(!whys[3].contains(WhyText::MOST_WANTED_MARK), "{}", whys[3]);
@@ -95,10 +110,21 @@ fn without_a_criterion_the_stronger_snr_comes_first_and_no_most_wanted_mark() {
     let list = bench.period(base_messages());
     assert_eq!(
         contents(&list)[..4],
-        ["CQ W1AW FN31", "HB9BLA JA1XYZ -10", "CQ DL1ABC JO51", "CQ PY1ABC GG66"]
+        [
+            "CQ W1AW FN31",
+            "HB9BLA JA1XYZ -10",
+            "CQ DL1ABC JO51",
+            "CQ PY1ABC GG66"
+        ]
     );
     for r in &list.ranked_messages {
-        assert!(!r.why.clone().unwrap_or_default().contains(WhyText::MOST_WANTED_MARK), "{r:#?}");
+        assert!(
+            !r.why
+                .clone()
+                .unwrap_or_default()
+                .contains(WhyText::MOST_WANTED_MARK),
+            "{r:#?}"
+        );
     }
 }
 
@@ -118,7 +144,12 @@ fn snr_bucket_orders_by_bucket_equal_within_one() {
     ]);
     assert_eq!(
         contents(&list),
-        vec!["CQ DL1ABC JO51", "CQ JA1XYZ PM95", "CQ DK2XY JO52", "CQ PY1ABC GG66"]
+        vec![
+            "CQ DL1ABC JO51",
+            "CQ JA1XYZ PM95",
+            "CQ DK2XY JO52",
+            "CQ PY1ABC GG66"
+        ]
     );
 }
 
@@ -137,7 +168,12 @@ fn snr_bucket_middle_holds_both_of_its_edges() {
     ]);
     assert_eq!(
         contents(&list),
-        vec!["CQ DL1ABC JO51", "CQ JA1XYZ PM95", "CQ DK2XY JO52", "CQ PY1ABC GG66"]
+        vec![
+            "CQ DL1ABC JO51",
+            "CQ JA1XYZ PM95",
+            "CQ DK2XY JO52",
+            "CQ PY1ABC GG66"
+        ]
     );
 }
 
@@ -203,7 +239,11 @@ fn every_distance_is_unknown_while_the_shack_has_no_grid_locator() {
         cq("DL1ABC", Some("JO51")).snr(-5),
         cq("JA1XYZ", Some("PM95")).snr(-15),
     );
-    assert_eq!(order, vec!["CQ DL1ABC JO51", "CQ JA1XYZ PM95"], "equal: the SNR decides");
+    assert_eq!(
+        order,
+        vec!["CQ DL1ABC JO51", "CQ JA1XYZ PM95"],
+        "equal: the SNR decides"
+    );
 }
 
 // Factor: criterion=hearsUs
@@ -258,7 +298,15 @@ fn callers_not_ranked_stand_among_the_unranked() {
     assert_eq!(caller.rank, None);
     assert_eq!(
         caller.why.as_deref(),
-        Some(format!("{}{}{}", WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::JOINER, WhyText::NOT_ANSWERED).as_str())
+        Some(
+            format!(
+                "{}{}{}",
+                WhyText::CALLS_OWN_CALLSIGN_TEXT,
+                WhyText::JOINER,
+                WhyText::NOT_ANSWERED
+            )
+            .as_str()
+        )
     );
     let unranked: Vec<&str> = list.ranked_messages[3..]
         .iter()
@@ -271,7 +319,12 @@ fn callers_not_ranked_stand_among_the_unranked() {
 // Proves: TC-097-008-E
 #[test]
 fn after_the_criteria_snr_then_frequency_then_callsign_then_message_number_decide() {
-    type Row = (&'static str, DecodedMessage, DecodedMessage, [&'static str; 2]);
+    type Row = (
+        &'static str,
+        DecodedMessage,
+        DecodedMessage,
+        [&'static str; 2],
+    );
     let rows: Vec<Row> = vec![
         (
             "SNR before frequency",
@@ -291,9 +344,24 @@ fn after_the_criteria_snr_then_frequency_then_callsign_then_message_number_decid
             cq("K1ABC", None),
             ["CQ K1ABC", "CQ W1AW"],
         ),
-        ("the beginning of a longer callsign first", cq("K1ABC", None), cq("K1AB", None), ["CQ K1AB", "CQ K1ABC"]),
-        ("'/' before the digits", cq("W1AW7", None), cq("W1AW/7", None), ["CQ W1AW/7", "CQ W1AW7"]),
-        ("the digits before the letters", cq("W1AWB", None), cq("W1AW2", None), ["CQ W1AW2", "CQ W1AWB"]),
+        (
+            "the beginning of a longer callsign first",
+            cq("K1ABC", None),
+            cq("K1AB", None),
+            ["CQ K1AB", "CQ K1ABC"],
+        ),
+        (
+            "'/' before the digits",
+            cq("W1AW7", None),
+            cq("W1AW/7", None),
+            ["CQ W1AW/7", "CQ W1AW7"],
+        ),
+        (
+            "the digits before the letters",
+            cq("W1AWB", None),
+            cq("W1AW2", None),
+            ["CQ W1AW2", "CQ W1AWB"],
+        ),
     ];
     for (name, first_given, second_given, expected) in rows {
         let order = two(vec![], |_| {}, first_given, second_given);
@@ -309,7 +377,11 @@ fn equal_in_every_other_key_the_lower_message_number_comes_first() {
     let a = bench.give(cq("K1ABC", Some("FN42")));
     let b = bench.give(cq("K1ABC", Some("FN42")));
     let list = bench.end_period();
-    let numbers: Vec<u32> = list.ranked_messages.iter().map(|r| r.decoded_message.message_number).collect();
+    let numbers: Vec<u32> = list
+        .ranked_messages
+        .iter()
+        .map(|r| r.decoded_message.message_number)
+        .collect();
     assert_eq!(numbers, vec![a.message_number, b.message_number]);
 }
 
@@ -323,5 +395,8 @@ fn results_without_a_rank_follow_in_one_group_by_the_same_keys() {
         free_text("STRONG TEXT").snr(-2),
         cq("K1ABC", Some("FN42")).snr(-24),
     ]);
-    assert_eq!(contents(&list), vec!["CQ K1ABC FN42", "STRONG TEXT", "WEAK TEXT"]);
+    assert_eq!(
+        contents(&list),
+        vec!["CQ K1ABC FN42", "STRONG TEXT", "WEAK TEXT"]
+    );
 }

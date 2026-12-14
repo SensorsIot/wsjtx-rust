@@ -103,7 +103,10 @@ fn worked_set_change_ranks_the_latest_period_again() {
     assert_eq!(again.period_decoded, list.period_decoded);
     assert_eq!(again.ranked_messages.len(), 1);
     assert_eq!(again.ranked_messages[0].rank, None);
-    assert_eq!(again.ranked_messages[0].why.as_deref(), Some(WhyText::WORKED));
+    assert_eq!(
+        again.ranked_messages[0].why.as_deref(),
+        Some(WhyText::WORKED)
+    );
 }
 
 // Factor: selectionKind=contestSelected
@@ -131,7 +134,10 @@ fn off_the_strategys_bands_the_list_is_off_band_and_ranks_none() {
     assert!(list.off_band);
     for r in &list.ranked_messages {
         assert_eq!(r.rank, None);
-        assert_eq!(r.why.as_deref(), Some(WhyText::BAND_NOT_IN_OPERATING_STRATEGY));
+        assert_eq!(
+            r.why.as_deref(),
+            Some(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
+        );
     }
 }
 
@@ -157,7 +163,10 @@ fn unknown_band_under_a_strategy_with_bands_is_off_band() {
     let list = bench.period(vec![cq("K1ABC", Some("FN42"))]);
     assert!(list.off_band);
     assert_eq!(list.ranked_messages[0].rank, None);
-    assert_eq!(list.ranked_messages[0].why.as_deref(), Some(WhyText::UNKNOWN_BAND));
+    assert_eq!(
+        list.ranked_messages[0].why.as_deref(),
+        Some(WhyText::UNKNOWN_BAND)
+    );
 }
 
 // Factor: stationBand=band unknown, rankingKeys.bands=absent
@@ -180,7 +189,10 @@ fn nonstandard_callsign_cq_is_ranked() {
     let list = bench.period(vec![nonstandard_cq("PJ4/K1ABC")]);
     assert_eq!(list.ranked_messages.len(), 1);
     assert_eq!(list.ranked_messages[0].rank, Some(0));
-    assert_eq!(list.ranked_messages[0].result_kind, Some(RankingResultKind::Candidate));
+    assert_eq!(
+        list.ranked_messages[0].result_kind,
+        Some(RankingResultKind::Candidate)
+    );
 }
 
 // Factor: messageForm=dxpedition
@@ -190,7 +202,11 @@ fn dxpedition_message_has_two_ranked_messages_the_first_callsigns_first() {
     let mut bench = Bench::start(base());
     let m = dxpedition("K1ABC", "JA1XYZ", "KH1/KH7Z", -12);
     let list = bench.period(vec![m.clone()]);
-    assert_eq!(list.ranked_messages.len(), 2, "two RankedMessages for a DXpedition message");
+    assert_eq!(
+        list.ranked_messages.len(),
+        2,
+        "two RankedMessages for a DXpedition message"
+    );
     assert_eq!(
         list.ranked_messages[0].dxpedition_addressee,
         Some(DXpeditionAddressee::FirstCallsign)
@@ -214,7 +230,11 @@ fn filled_hashed_callsign_names_the_other_station() {
     let m = std_fields(call(SHACK_CALL), hash_filled("JA1XYZ"), exch_report(-10));
     let list = bench.period(vec![m]);
     let r = &list.ranked_messages[0];
-    assert_eq!(r.rank, Some(0), "a station that calls the station, callers ranked");
+    assert_eq!(
+        r.rank,
+        Some(0),
+        "a station that calls the station, callers ranked"
+    );
     assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
 }
 
@@ -230,15 +250,21 @@ fn unresolved_hashed_callsign_names_no_station_and_has_no_rank() {
     assert_eq!(r.rank, None);
     assert_eq!(r.result_kind, None);
     assert!(!r.grey);
-    assert!(r.why.as_deref().is_some_and(|w| !w.is_empty()), "a why: names no other station");
+    assert!(
+        r.why.as_deref().is_some_and(|w| !w.is_empty()),
+        "a why: names no other station"
+    );
 }
 
 // Factor: messageForm=freeText
 // Proves: TC-039-040-P
 #[test]
 fn message_of_no_station_has_a_ranked_message_without_rank_whatever_its_family() {
-    for m in [free_text("TNX BOB 73 GL"), telemetry("0123456789ABCDEF01"), wspr("K1ABC FN42 37")]
-    {
+    for m in [
+        free_text("TNX BOB 73 GL"),
+        telemetry("0123456789ABCDEF01"),
+        wspr("K1ABC FN42 37"),
+    ] {
         let mut bench = Bench::start(base());
         let list = bench.period(vec![m.clone()]);
         assert_eq!(list.ranked_messages.len(), 1, "{m:?}");
@@ -257,7 +283,9 @@ fn after_a_drop_the_list_given_again_names_the_period_and_holds_nothing() {
     let drops: [(&str, Drop); 2] = [
         ("NewSource", |b| b.new_source()),
         ("receiveReady false", |b| {
-            b.band_picture(BandPictureAttribute::ReceiveReady, |p| p.receive_ready = false)
+            b.band_picture(BandPictureAttribute::ReceiveReady, |p| {
+                p.receive_ready = false
+            })
         }),
     ];
     for (name, drop) in drops {
@@ -291,7 +319,9 @@ fn message_not_given_since_new_source_while_ready_has_no_ranked_message() {
     setup.receive_ready = false;
     let mut bench = Bench::start(setup);
     bench.give(cq("K1ABC", Some("FN42")));
-    bench.band_picture(BandPictureAttribute::ReceiveReady, |p| p.receive_ready = true);
+    bench.band_picture(BandPictureAttribute::ReceiveReady, |p| {
+        p.receive_ready = true
+    });
     let kept = bench.give(cq("JA1XYZ", Some("PM95")));
     let list = bench.end_period();
     assert_eq!(list.ranked_messages.len(), 1, "{list:#?}");
@@ -313,7 +343,10 @@ fn changed_keys_count_from_the_next_evaluation_as_the_settings_hold_them() {
     });
     let next = bench.period(vec![cq("K1ABC", Some("FN42")).snr(-12)]);
     assert_eq!(next.ranked_messages[0].rank, None);
-    assert_eq!(next.ranked_messages[0].why.as_deref(), Some(WhyText::BELOW_MIN_SNR));
+    assert_eq!(
+        next.ranked_messages[0].why.as_deref(),
+        Some(WhyText::BELOW_MIN_SNR)
+    );
 }
 
 // Factor: stationBand=band changed to one off the strategy's bands
