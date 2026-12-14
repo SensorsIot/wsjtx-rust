@@ -102,6 +102,10 @@ package WstxRanking {
         doc /* One decoded message as ranking treats it: its rank, the tip, its colour, its facts
                and the OperatorAlert it caused. */
         ref item decodedMessage : DecodedMessage;
+        attribute dxpeditionAddressee : DXpeditionAddressee[0..1] {
+            doc /* Of a DXpedition message, which of its two RankedMessages this is; absent for
+                   every other decoded message. */
+        }
         attribute rank : Integer[0..1] {
             doc /* The place among the ranked, from 0; absent for one not ranked. */
         }
@@ -126,6 +130,13 @@ package WstxRanking {
         attribute operatorAlert : OperatorAlertEntry[0..1] {
             doc /* The OperatorAlert it caused; absent for none. */
         }
+    }
+
+    enum def DXpeditionAddressee {
+        doc /* The callsign of a DXpedition message a RankedMessage goes to: the first, with RR73;
+               the second, with the signal report. */
+        enum firstCallsign;
+        enum secondCallsign;
     }
 
     enum def RankingResultKind {

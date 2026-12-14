@@ -31,7 +31,7 @@ package WstxRankingRequirements {
              or verification code ('CL-007-16'); whether a Fox's code shows is Band Activity's
              ('CL-010-09'). Of the two RankedMessages of a DXpedition message one is the message
              as an RR73 to its first callsign, the other the message with the signal report to its
-             second; both name the DXpedition as the other station.
+             second (dxpeditionAddressee); both name the DXpedition as the other station.
              For each PeriodDecoded the band picture gives (bandPicturePort.periodDecoded,
              'CL-007-01'), ranking evaluates the decoded messages of its span, from firstNumber up
              to, not including, nextNumber, that the band picture gave it (decodedMessage) since
