@@ -226,8 +226,8 @@ package WstxShack {
         connection qsoSettings connect [1] settings.settingsPort to [*] stations.qso.settingsPort {
             doc /* The settings give every station's QSO the settings it needs: the callsign, the
                    grid locator, the operator's callsign, the QSO comment, Call 1st, Hold Tx, the
-                   repetition limit and the Fox verifier's address; the QSO may ask for a change.
-                   It flows both ways. */
+                   repetition limit and the Fox verifier's address. It flows one way: the QSO sends
+                   the settings no request. */
         }
         connection rankingSettings connect [1] settings.settingsPort
             to [*] stations.ranking.settingsPort {

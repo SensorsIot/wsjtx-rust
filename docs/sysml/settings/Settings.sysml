@@ -85,13 +85,33 @@ package WstxSettings {
         }
         attribute radioList : RadioChoice[0..*] ordered {
             doc /* The radios the operator chooses from, shipped with the program, as WSJT-X's list
-                   of rigs: every rig of the Hamlib release the program ships, each of kind cat
-                   with slicesOffered 1 and its model as Hamlib names it, its manufacturer and its
-                   model name; and the FlexRadio models, each of kind flexRadio with the slices it
-                   offers: FLEX-6400 with 2, FLEX-6600 with 4 ('CL-005-09'). */
+                   of rigs: the rigs of the Hamlib release the program ships and the FlexRadio
+                   models.
+                   The rigs of kind cat, each with slicesOffered 1, are every rig of that release
+                   whose port type is serial (Hamlib's RIG_PORT_SERIAL), since the cat connection
+                   reaches a radio on a serial port only ('CL-044-22'); a rig of another port type
+                   (network, USB or none: rigctl over the network, FLRig and the Dummy among them)
+                   is not listed. The model of such a rig is Hamlib's manufacturer name and model
+                   name, each without blanks at its ends, joined by one blank (Icom IC-7300), as
+                   WSJT-X names it.
+                   The FlexRadio models are each of kind flexRadio with the slices it offers:
+                   FLEX-6400 with 2, FLEX-6600 with 4 ('CL-005-09').
+                   Each model stands once: of two Hamlib rigs with one model, the one Hamlib
+                   registers last; a Hamlib rig whose model is that of a FlexRadio model of the
+                   list is not listed. */
             @NotStated {
                 what = "the other FlexRadio models with the slices each offers; meanwhile the "
                     + "list holds FLEX-6400 and FLEX-6600";
+            }
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: Transceiver/HamlibTransceiver.cpp "
+                    + "register_callback, the key of a rig its manufacturer and model name "
+                    + "joined by a blank, kept in a map by that key";
+            }
+            @DiffersFromSource {
+                what = "WSJT-X lists every Hamlib rig, those of the network and None among them; "
+                    + "radioList lists only those on a serial port, since the shack keeps no "
+                    + "address of a rig on the network ('CL-044-22').";
             }
         }
         attribute sliceCount : Integer default 1 {
@@ -101,7 +121,7 @@ package WstxSettings {
         }
         attribute guiClient : String[0..1] {
             doc /* The station name of the FlexRadio's GUIClient the radio controller binds to;
-                   absent: the only GUIClient, or none. */
+                   absent: the only GUIClient, or none. Else not empty. */
         }
         attribute stationUIPlaces : StationUIPlace[0..6] {
             doc /* Where each StationUI shows, as a tab or as its own window with its place, as
@@ -355,11 +375,13 @@ package WstxSettings {
         }
         attribute inputAudioEndpoint : String[0..1] {
             doc /* The id of the input AudioEndpoint of a radio through CAT; none at first. WSJT-X's
-                   Soundcard Input. */
+                   Soundcard Input. Absent, or an id of 1 to AudioEndpointNaming::maxTextBytes
+                   bytes; an id that is not present is taken, and the list shows it not present
+                   ('CL-044-07'). */
         }
         attribute outputAudioEndpoint : String[0..1] {
             doc /* The id of the output AudioEndpoint of a radio through CAT; none at first.
-                   WSJT-X's Soundcard Output. */
+                   WSJT-X's Soundcard Output. Its rule is inputAudioEndpoint's. */
         }
         attribute audioLastNames : NamedAudioEndpoint[0..2] {
             doc /* The last known name of the input and of the output AudioEndpoint named, at most
@@ -406,12 +428,13 @@ package WstxSettings {
         }
         attribute tqslPath : String[0..1] {
             doc /* The path of ARRL's program TQSL on the shack's PC, by which the shack log
-                   uploads to LoTW ('CL-010-33'); absent at first. */
+                   uploads to LoTW ('CL-010-33'); absent at first. Else not empty; none is
+                   given by an empty path. */
         }
         attribute lotwStationLocation : String[0..1] {
             doc /* The name of the station location in TQSL whose callsign certificate signs the
                    upload to LoTW; absent at first, and then the shack log uploads nothing
-                   ('CL-010-33'). */
+                   ('CL-010-33'). Else not empty; none is given by an empty name. */
         }
         attribute webBind : String default "127.0.0.1:8080" {
             doc /* The address and port the shack's operator link listens on ('CL-003-07'): an IPv4
@@ -504,9 +527,11 @@ package WstxSettings {
                SettingsRefused and SettingsFailed, which names it (request) and goes only to the
                part that sent it, over the connection it came over. A ListAudioEndpoints is
                answered with SettingsTaken once audioEndpoints and audioEndpointFailure are
-               renewed, also when the list failed, which audioEndpointFailure then says; it is
-               never refused and never fails. The list at the shack's start has no request and no
-               answer. */
+               renewed, also when the list failed, which audioEndpointFailure then says; it never
+               fails, and is refused only over a part's own connection. The list at the shack's
+               start has no request and no answer.
+               The connection a request comes over decides whether it is a part's own request or
+               the operator's or an agent's ('CL-005-07'). */
         out attribute callsign : String;
         out attribute gridLocator : String;
         out attribute operatingStrategies : OperatingStrategy[*];
@@ -600,13 +625,20 @@ package WstxSettings {
     item def SaveShack :> SettingsRequest {
         doc /* Save these values in the place of the kept ones: the values it changes, each by
                its name with its new value. */
-        attribute changes : SettingChange[1..*] {
-            doc /* One at least; a name that stands twice is refused ('CL-005-02'). */
-        }
         attribute expectedRevision : Integer[0..1] {
-            doc /* The revision the change was made from; the operator's and an agent's carry it.
-                   Its absence decides that the SaveShack is a part's own request: it passes
-                   'CL-119-09' and no revision is compared ('CL-005-07'). */
+            doc /* The revision the change was made from: present on the operator's and an
+                   agent's SaveShack, absent on a part's own ('CL-005-07', 'CL-005-02'). */
+            @NotStated {
+                what = "whether the ShackUI's SaveShack of stationUIShown and of stationUIPlaces, "
+                    + "and the waterfall's SaveShack of displaySettings over settingsUI, carry a "
+                    + "revision and count as a change; meanwhile they are the operator's "
+                    + "requests, as every request over settingsUI and shackSettingsUI";
+            }
+        }
+        attribute changes : SettingChange[0..*] ordered {
+            doc /* The changes in the order the request gives them, each the name of a value with
+                   its new value; one at least, and a name that stands twice is refused
+                   ('CL-005-02'). */
         }
     }
 
@@ -734,10 +766,14 @@ package WstxSettings {
     }
 
     item def CreateEntry :> SettingsRequest {
-        doc /* Add this member to a collection; it carries exactly the member of its collection.
-               */
+        doc /* Add this member to a collection. It carries exactly the one member its collection
+               takes: operatingStrategy for operatingStrategies, wanted for wantedList, frequency
+               for workingFrequencies ('CL-039-01'). */
         attribute collection : SettingsCollection;
-        attribute expectedRevision : Integer;
+        attribute expectedRevision : Integer[0..1] {
+            doc /* Present on the operator's and an agent's request, absent on a part's own
+                   ('CL-005-07', 'CL-039-01'). */
+        }
         attribute operatingStrategy : OperatingStrategy[0..1];
         attribute wanted : WantedEntry[0..1] {
             doc /* Its addedUTCMs is the settings'. */
@@ -747,12 +783,13 @@ package WstxSettings {
 
     item def UpdateEntry :> SettingsRequest {
         doc /* Put this member in the place of the member with the key; its own key may differ.
-               A wanted entry is added and deleted, never changed. */
+               A wanted entry is added and deleted, never changed. It carries exactly the one
+               member its collection takes: operatingStrategy for operatingStrategies,
+               frequency for workingFrequencies, stationRecord for stationRecords, contestKeys
+               for contestKeys ('CL-039-01'). */
         attribute collection : SettingsCollection;
-        assert constraint notWanted { collection != SettingsCollection::wantedList }
         attribute expectedRevision : Integer[0..1] {
-            doc /* The operator's and an agent's carry it, a station's own update of its record
-                   none ('CL-005-07'). */
+            doc /* As CreateEntry::expectedRevision. */
         }
         attribute key : String;
         attribute operatingStrategy : OperatingStrategy[0..1];
@@ -764,16 +801,20 @@ package WstxSettings {
     }
 
     item def DeleteEntry :> SettingsRequest {
-        doc /* Take the member with the key out of its collection. */
+        doc /* Take the member with the key out of its collection; it carries no member. */
         attribute collection : SettingsCollection;
-        attribute expectedRevision : Integer;
+        attribute expectedRevision : Integer[0..1] {
+            doc /* As CreateEntry::expectedRevision. */
+        }
         attribute key : String;
     }
 
     item def ResetFrequencies :> SettingsRequest {
         doc /* Put WSJT-X's default working frequencies in the place of the working
                frequencies. */
-        attribute expectedRevision : Integer;
+        attribute expectedRevision : Integer[0..1] {
+            doc /* As CreateEntry::expectedRevision. */
+        }
     }
 
     item def ReplaceContestFile :> SettingsRequest {
@@ -813,8 +854,9 @@ package WstxSettings {
                    udpTargets[2].address); a CreateEntry's and an UpdateEntry's at the member
                    (name, rankingKeys.minimumSnrDb, rankingKeys.order[3]); a ReplaceContestFile's
                    at contests (contests[3].bands); a feature of the request itself is its own
-                   name (collection, key, expectedRevision, pattern). Absent for another reason
-                   than invalidSettings. */
+                   name (collection, expectedRevision, operatingStrategy, changes, key, pattern).
+                   Absent for another reason than invalidSettings, and for a request its
+                   connection does not carry ('CL-005-07'). */
         }
         attribute whatRuns : WhatRuns[0..1] {
             doc /* What uses the value and runs, for the reason inUse; absent for another. */
@@ -889,8 +931,8 @@ package WstxSettings {
         doc /* One UDPTarget: its address and port, whether it is enabled, the UDPMessages it
                selects, and for a multicast address the TTL or hop limit and the interface. */
         attribute address : String {
-            doc /* An IPv4 address, an IPv6 address, or a host name as pskSpotsBroker's, without
-                   a port. */
+            doc /* An IPv4 address, an IPv6 address without brackets, or a host name as
+                   pskSpotsBroker's, without a port. */
         }
         attribute 'port' : Integer {
             doc /* A whole number from 0 to 65534, 2237 at first; 0 sends the target nothing. */
@@ -932,18 +974,29 @@ package WstxSettings {
     port def PCAudioPort {
         doc /* Written from the settings' side: a read of the active AudioEndpoints goes out, the
                reading comes in. The PC's audio uses the conjugate. Nothing on it opens an
-               AudioEndpoint. */
+               AudioEndpoint. One read is open at a time; a reading that names another read than
+               the open one is not taken. */
         out item readAudioEndpoints : ReadAudioEndpoints;
         in item audioEndpointsReading : AudioEndpointsReading;
     }
 
     item def ReadAudioEndpoints {
         doc /* A read of the PC's active AudioEndpoints ('CL-044-20'). */
+        attribute answerMaxSeconds : Integer {
+            doc /* The seconds within which the reading comes; else the reading fails
+                   ('CL-044-20'). */
+            @NotStated {
+                what = "the value of answerMaxSeconds, proposed 5; meanwhile it is 5";
+            }
+        }
     }
 
     item def AudioEndpointsReading {
         doc /* The PC's answer to a read: each active AudioEndpoint, or that the reading failed:
                the AudioEndpoints, or the id or the name of one of them, cannot be read. */
+        ref item read : ReadAudioEndpoints {
+            doc /* The read it answers. */
+        }
         attribute endpoints : ReadAudioEndpoint[0..*] ordered {
             doc /* In the order the PC gives them; empty when the reading failed. */
         }
@@ -1846,7 +1899,9 @@ package WstxSettings {
 
     attribute def CabrilloHeader {
         doc /* The values of a Cabrillo file's header the operator gives, as WSJT-X's Export
-               Cabrillo keeps them; each absent until he sets it. */
+               Cabrillo keeps them; each absent until he sets it. Each value present is not
+               empty and holds no line feed and no carriage return: a header value of Cabrillo
+               3.0 is one line. */
         attribute location : String[0..1];
         attribute contestName : String[0..1];
         attribute headerCallsign : String[0..1];
@@ -1938,7 +1993,9 @@ package WstxSettings {
     attribute def RadioChoice {
         doc /* A radio of the list: its model as the list names it, how it is reached, and the
                slices it offers. */
-        attribute model : String;
+        attribute model : String {
+            doc /* Unique in radioList. */
+        }
         attribute kind : RadioKind;
         attribute slicesOffered : Integer {
             doc /* 1 for a radio over CAT; a FlexRadio's slices by its model, at most six

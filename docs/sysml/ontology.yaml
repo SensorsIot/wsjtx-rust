@@ -1227,8 +1227,8 @@ ContestFile:
   limits: "One is in use at a time, for every station. The keys the operator gave a contest stay
     with its id, not with the file."
   has: [Contest]
-  not: [Contest]
   source: "ours: WSJT-X has a fixed list of special activities and no contest file"
+
 selectedStrategy:
   group: value
   is: "The operating strategy a station works by, while it has selected one and no contest."

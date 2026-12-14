@@ -185,25 +185,31 @@ package WstxSettingsRequirements {
 
     requirement <'CL-005-02'> 'A change of the settings saved' {
         subject settings : WstxSettings::ShackSettings;
-        doc /* When the operator or an agent asks for a change of the settings (SaveShack), the
-             settings MUST take it only when every value lies within its rule, keep it from one
-             run of the shack to the next, and answer it with the settings as they now are, or
-             refuse or fail it and keep the settings as they were (SettingsTaken,
-             SettingsRefused, SettingsFailed).
-             The values a SaveShack may name are those of the kinds of SettingChange.
-             The first that applies refuses it, in this order, and the order counts: a change of a
-             value while something that uses it runs (autoOnAtStations, qsoActiveAtStations,
-             stationsRunning), as 'CL-119-09' refuses it and names what runs; invalidSettings, named
-             by its value (SettingsRefused::field); revisionConflict ('CL-005-07').
+        doc /* When the operator, an agent or a part asks for a change of the settings
+             (SaveShack, 'CL-005-07'), the settings MUST take it only when every value lies within
+             its rule, keep it from one run of the shack to the next, and answer it with the
+             settings as they now are, or refuse or fail it and keep the settings as they were
+             (SettingsTaken, SettingsRefused, SettingsFailed).
+             The values a SaveShack may name are those of the kinds of SettingChange; a part's
+             own SaveShack names only those of its list ('CL-005-07').
+             The first that applies refuses it, in this order, and the order counts:
+             invalidSettings for the request's own form (SettingsRefused::field), its fields in
+             the order of SaveShack's features: expectedRevision, absent on the operator's or an
+             agent's SaveShack or present on a part's own ('CL-005-07'); changes, empty;
+             a change of a value while something that uses it runs (autoOnAtStations,
+             qsoActiveAtStations, stationsRunning), as 'CL-119-09' refuses it and names what
+             runs; invalidSettings, named by its value (SettingsRefused::field); revisionConflict
+             ('CL-005-07').
              Every two neighbouring reasons can both apply, and the first decides.
-             invalidSettings is, first, a name the SaveShack may not name, with that name as the
-             field: a value of ShackSettings that no SettingChange names (shackId, webBind and
-             webOrigin among them, a derived or bound value, a collection with its own requests,
+             invalidSettings by its value is, first, a name the SaveShack may not name, with that
+             name as the field: a name a part's own SaveShack's list lacks ('CL-005-07'), a value
+             of ShackSettings that no SettingChange names (shackId, webBind and webOrigin among
+             them, a derived or bound value, a collection with its own requests,
              mostWantedAttribution) or an unknown name; then the first name the change names
-             twice, with that name as the field; then the first value outside the rule its
-             definition gives or this requirement states, of the values the change names, in the
-             order of the values of ShackSettings. A value the change does not name is not
-             checked.
+             twice, in the order of changes, with that name as the field; then the first value
+             outside the rule its definition gives or this requirement states, of the values the
+             change names, in the order of the values of ShackSettings. A value the change does
+             not name is not checked.
              The values of the stations' whole run are radio, flexRadioAddress,
              flexDiscoveryAddress, flexRegisterPort and guiClient: while the stations run, a
              change of one of them is refused by 'CL-119-09'. A part's own request passes it
@@ -223,10 +229,10 @@ package WstxSettingsRequirements {
              The rules of the values that concern the radio and the stations: a change of
              sliceCount names one from 1 to the slices the radio offers as the radio controller
              gives it (slicesOffered, 'CL-044-15'); radio absent or one of the radios of radioList
-             in the operator's and an agent's SaveShack, and of RadioChoice's form only in the
-             radio controller's own SaveShack of the radio found ('CL-044-15'), so that a radio
-             found is always named; stationRecords and stationUIPlaces each at most one for a
-             letter, A to F; stationUIShown absent or a letter, A to F.
+             in a SaveShack of the operator or an agent, of RadioChoice's form in the radio
+             controller's ('CL-044-15'), so that a radio found is always named; stationRecords
+             and stationUIPlaces each at most one for a letter, A to F; stationUIShown absent or
+             a letter, A to F.
              The rules of the values the records of the shack log take: callsign empty, or 3 to
              12 characters of A to Z, 0 to 9 and "/" with at least one letter and one digit;
              gridLocator empty, or a Maidenhead locator of 4, 6 or 8 characters, two letters A
@@ -261,18 +267,31 @@ package WstxSettingsRequirements {
              change taken counts for every station of the shack at once, and no part keeps a
              copy (revision).
              revision counts the changes taken: 0 while the settings were never kept, one higher
-             with each change, kept with them. A change the operator or an agent asks for carries
-             the revision it was made from (SaveShack::expectedRevision); when that differs from
-             revision the change is refused with revisionConflict; the settings as they now are
-             stand on settingsPort, from which the change can be asked again.
-             A part's own request (the levels and output powers the transmitter twin asks the
-             settings to keep, a station's update of its StationRecord, the radio the radio
-             controller found while none is named and the slice count it lowers at the
-             operator's no ('CL-044-15', 'CL-008-04'), ranking's WantedWorked) names only what it
-             changes, carries no revision, passes 'CL-119-09', and counts as one change of the
-             settings, but for two: a station's update of its StationRecord counts as none, so
-             that no change the operator or an agent asks for is refused for a StationRecord
-             updated meanwhile; ranking's WantedWorked counts as one change of the wanted list.
+             with each change, kept with them.
+             The connection a request comes over decides who sends it. A part's own request is one
+             that comes over a part's own connection, and only these, each naming only these
+             values: over radioControllerSettings a SaveShack of radio (the radio found while none
+             is named, 'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'),
+             and of keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the
+             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords
+             with its own letter as the key; over rankingSettings a WantedWorked; and the shack's
+             own SaveShack of stationsPausedAtEnd ('CL-045-04'). A part's own request carries no
+             revision, passes 'CL-119-09', and counts as one change of the settings, but for two:
+             a station's update of its StationRecord counts as none, so that no change the
+             operator or an agent asks for is refused for a StationRecord updated meanwhile;
+             ranking's WantedWorked counts as one change of the wanted list.
+             A request over a part's own connection that is not of its list is refused with
+             invalidSettings: a SaveShack naming another value, with that name as the field
+             ('CL-005-02'); an entry request (CreateEntry, UpdateEntry, DeleteEntry) of another
+             collection or kind, with field collection ('CL-039-01'); a request of any other
+             kind, with no field.
+             Every other request is the operator's or an agent's, over settingsUI and
+             shackSettingsUI among them: 'CL-119-09' holds for it; a SaveShack, CreateEntry,
+             UpdateEntry, DeleteEntry and ResetFrequencies carries the revision it was made from
+             (expectedRevision), and when that revision differs from
+             revision, or from its collection's ('CL-039-01'), it is refused with
+             revisionConflict; the settings as they now are stand on settingsPort, from which the
+             change can be asked again.
              The members of the operator's operating strategies and of the wanted list are
              counted alike, each collection by its own revision (strategiesRevision,
              wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
@@ -294,11 +313,11 @@ package WstxSettingsRequirements {
         subject settings : WstxSettings::ShackSettings;
         doc /* When the operator or an agent creates, changes or deletes a member of a collection
              of settings, or resets the working frequencies (CreateEntry, UpdateEntry,
-             DeleteEntry, ResetFrequencies), and when ranking reports a worked entry of the wanted
-             list (WantedWorked), the settings MUST change that member by its key
-             within the rules of its collection, keep the collection from one run of the shack
-             to the next and answer with it, or refuse or fail the request and change nothing
-             (SettingsCollection).
+             DeleteEntry, ResetFrequencies), when a station updates its StationRecord, and when
+             ranking reports a worked entry of the wanted list (WantedWorked), the settings MUST
+             change that member by its key within the rules of its collection, keep the
+             collection from one run of the shack to the next and answer with it, or refuse or
+             fail the request and change nothing (SettingsCollection).
              The collections: operatingStrategies, keyed by name without regard to letter case,
              each member held to the rules of OperatingStrategy and of its keys, checked in the
              order of their values, at most strategyLimits::operatingStrategiesMax of the
@@ -309,19 +328,29 @@ package WstxSettingsRequirements {
              and dial frequency in Hz, written as FT8 20m 14074000, each row held to the rules of
              WorkingFrequency; stationRecords, keyed by the station's letter, each record held to
              the rules of StationRecord with its stationLetter the key, at most one for each
-             station, updated only by the station itself (UpdateEntry without expectedRevision),
-             an update of a letter without a record creating it; contestKeys, keyed by Contest::id,
-             its keys the ids of the ContestFile in use, each member held to the rules of its
-             features of Contest, its rankingKeys to Contest::rankingKeys', an UpdateEntry of an
-             id without kept keys creating them, a DeleteEntry taking the kept keys away
-             ('CL-216-01').
+             station, updated only by the station itself over its own connection, with its own
+             letter as the key ('CL-005-07'), an update of a letter without a record creating it;
+             contestKeys, keyed by Contest::id, its keys the ids of the ContestFile in use, each
+             member held to the rules of its features of Contest, its rankingKeys to
+             Contest::rankingKeys, an UpdateEntry of an id without kept keys creating them, a
+             DeleteEntry taking the kept keys away ('CL-216-01').
+             The member a request carries is the one its collection takes: operatingStrategy for
+             operatingStrategies, wanted for wantedList, frequency for workingFrequencies,
+             stationRecord for stationRecords, contestKeys for contestKeys; a DeleteEntry carries
+             none.
              The first that applies refuses a request, in this order, and the order counts:
              invalidSettings for the request's own form (SettingsRefused::field), its fields in
-             this order: collection, a request its collection does not serve (an UpdateEntry of
-             wantedList, a CreateEntry or a DeleteEntry of stationRecords, a CreateEntry of
-             contestKeys), whatever its key; expectedRevision, present on a station's UpdateEntry
-             of stationRecords or absent on another UpdateEntry; pattern, a WantedWorked's pattern
-             with "*" or "?";
+             this order: collection, a collection its sender's request does not serve (an
+             UpdateEntry of wantedList, a CreateEntry or a DeleteEntry of stationRecords, a
+             CreateEntry of contestKeys, an operator's or an agent's UpdateEntry of
+             stationRecords, an entry request over a part's own connection that is not of its
+             list, 'CL-005-07'), whatever its key; then the request's features against their
+             definitions, in the order of its features: a feature it must carry that is missing,
+             or one it may not carry that is present, with that feature's name as the field (the
+             member its collection takes missing; a member of another collection present;
+             expectedRevision absent on the operator's or an agent's request or present on a
+             part's own, 'CL-005-07'); key, a station's UpdateEntry whose key is not the letter
+             of the station it came from; pattern, a WantedWorked's pattern with "*" or "?";
              a DeleteEntry, or an UpdateEntry that renames, of an operating strategy of the
              operator's own that a station has selected (selectedStrategies), as 'CL-119-09'
              refuses it (inUse with selection);
@@ -330,8 +359,9 @@ package WstxSettingsRequirements {
              whose pattern the wanted list lacks as written;
              collectionFull: a CreateEntry into a collection that has as many members as its
              rules allow; invalidSettings for the member: its first value outside its rule, in
-             the order of its values, and name for an UpdateEntry of a built-in whose member's
-             name is not exactly the built-in's ('CL-216-01'); entryExists: a CreateEntry whose
+             the order of its values, stationLetter for a stationRecord whose stationLetter is not
+             the key, and name for an UpdateEntry of a built-in whose member's name is not exactly
+             the built-in's ('CL-216-01'); entryExists: a CreateEntry whose
              key the collection has, or an UpdateEntry whose member's own key is another
              member's; revisionConflict: made from another revision than its collection's
              ('CL-005-07').
@@ -615,7 +645,8 @@ package WstxSettingsRequirements {
              its name, its container and its USB parent, and open none for it.
              A container or a USB parent that cannot be read is absent, and its AudioEndpoint is
              listed all the same. When the AudioEndpoints cannot be read, also when the id or
-             the name of one of them cannot be read, the reading fails. */
+             the name of one of them cannot be read, and when the reading does not come within
+             ReadAudioEndpoints::answerMaxSeconds, the reading fails. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -636,6 +667,9 @@ package WstxSettingsRequirements {
              name (audioLastNames), and give the AudioEndpoints by name (audioEndpoints), each
              told apart from the others and the radio's marked, or why they cannot
              (audioEndpointFailure).
+             The list at the shack's start is read before the settings take their first request.
+             A ListAudioEndpoints is taken in the line of the requests, one after the other, as
+             every request ('CL-005-02'); its answer comes once its list stands.
              The inputs and the outputs are its two directions; each rule applies to each by
              itself. An entry's name is the friendly name with each run of blanks made one,
              without blanks at its ends, after an opening bracket or before a closing one. Its
@@ -646,7 +680,10 @@ package WstxSettingsRequirements {
              place when its container and the radio's are both present and equal, or its USB
              parent and the radio's are both present, equal without regard to case, and name no
              root hub (no ROOT_HUB in them, without regard to case). With none or several at the
-             place, without a radio's place or without a model, none is the radio's.
+             place, without a radio's place or without a model, none is the radio's. The radio's
+             AudioEndpoints are marked by radioPlace as it stands: each change of radioPlace marks
+             the last list anew, without a read, and renews no name; a failed list has nothing
+             to mark.
              An AudioEndpoint the settings name that is not present is one more entry, last, not
              present, without the radio, with its last known name and the label
              "<name> · not present", or "Unknown device · not present" without a name. The other
@@ -670,12 +707,18 @@ package WstxSettingsRequirements {
     verification <'TC-044-006'> 'The names, labels and remembered names of the AudioEndpoints' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
-        enum def ListTrigger { enum listAsked; enum shackStart; }
+        enum def ListTrigger {
+            enum listAsked;
+            enum shackStart;
+            enum radioPlaceChanged {
+                doc /* radioPlace changes after a list: the list marked anew, without a read */
+            }
+        }
         enum def RadioMatch { enum one; enum notOne; }
         enum def NamedEndpointCase { enum present; enum absentNamed; enum absentUnnamed; }
         enum def KeepAt { enum nothingOpen; enum whileKeeping; }
         in trigger : ListTrigger default ListTrigger::listAsked {
-            ref :> settings.settingsPort.listAudioEndpoints; }
+            ref :> settings.settingsPort.listAudioEndpoints; ref :> settings.radioPlace; }
         in sharedName : Boolean default false { ref :> settings.audioEndpoints; }
         in radioMatch : RadioMatch default RadioMatch::one { ref :> settings.radioPlace; }
         in named : NamedEndpointCase default NamedEndpointCase::present {
