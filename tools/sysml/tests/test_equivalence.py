@@ -286,6 +286,9 @@ def lookup_cases() -> dict:
         "L1": (BASE, {**run_moved, "tests/lookup.cjs": reader(JS_READER)}),
         "L2 tests": (BASE, {**run_moved, "server/tests/lookup.rs": reader(RUST_READER)}),
         "L2 module": (BASE, {**run_moved, "server/src/lookup_tests.rs": reader(RUST_READER)}),
+        "L2 crates": (BASE, {**run_moved, "crates/demo/tests/lookup.rs": reader(RUST_READER),
+                             "crates/demo/src/lookup_tests.rs": reader(RUST_READER),
+                             "crates/demo/src/lib.rs": "// See Core::Run.\n"}),
         "L3 format": (BASE, {**run_moved, "tools/probe_lookup.py": reader(FSTRING_READER)}),
         "L3 joined": (BASE, {**run_moved, "tools/probe_joined.py": reader(JOINED_READER)}),
         "L4 prefix": (BASE, {**limits_moved(BASE), "tests/lookup.cjs": reader(JS_READER, "Core::Limits", "bufferBytes")}),
@@ -497,6 +500,13 @@ class SyntheticEquivalenceTests(unittest.TestCase):
         """TV-204 (TR-21): L2: a Rust format prefix joined to a literal, below server/tests/ and in a *_tests.rs module."""
         self.outcome("L2 tests", 1, "stale-by-change server/tests/lookup.rs:2 Core::Run")
         self.outcome("L2 module", 1, "stale-by-change server/src/lookup_tests.rs:2 Core::Run")
+
+    def test_tv297_citations_below_crates(self):
+        """TV-297 (TR-21): below `crates/` a Rust format prefix joined to a literal in a crate's
+        `tests/` folder and in a *_tests.rs module, and a comment, each cite the moved element."""
+        self.outcome("L2 crates", 1, "stale-by-change crates/demo/src/lib.rs:1 Core::Run",
+                     "stale-by-change crates/demo/src/lookup_tests.rs:2 Core::Run",
+                     "stale-by-change crates/demo/tests/lookup.rs:2 Core::Run")
 
     def test_l3_python_prefix_and_joined_string(self):
         """TV-205 (TR-21): L3: a Python f-string prefix and a prefix ending its string, each joined to a literal."""
