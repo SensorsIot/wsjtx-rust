@@ -15,6 +15,8 @@ harness_paths:
 machines:
   HB9BLA: {hostname: DESKTOP-HB9BLA}
 reservations: [simulator, IC-7300]
+# The identity of each simulator, for the reuse of a TestRun on it.
+simulators: {simulator: {identity: python tools/test/simulator_identity.py}}
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
   shack: [docs/sysml/shack/]
@@ -43,6 +45,8 @@ parts:
   pskreporter: [docs/sysml/pskreporter/]
   radio: [docs/sysml/radio/]
   shared: [docs/sysml/shared/, docs/sysml/ontology.yaml, fixtures/]
+  tools: [tools/]
+  repository: [.gitattributes, .gitignore, AUTHORS, COPYING, README.md, THANKS, TRADEMARK.md]
 model:
   paths: [docs/sysml/, tools/sysml/architecture-oracle.json]
   needs: [docs/sysml/needs/]
