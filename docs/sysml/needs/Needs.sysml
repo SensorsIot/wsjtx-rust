@@ -255,8 +255,8 @@ package WstxNeeds {
         doc /* When a station's QSO takes a QSO start, from the manual selector or from Auto, the
              shack MUST carry the QSO on message by message, by itself, until it is completed and
              in the shack log, or halted. When it is completed, an exact entry of the wanted list
-             with the other station's callsign, added no later than the QSO's start, is off the
-             list, and a pattern stays on it.
+             with the other station's callsign, added before the second in which the QSO starts,
+             is off the list, and a pattern stays on it.
              A start reaches the QSO the same way whoever chose it ('CL-111-02'); the QSO goes on
              by its reply rule ('CL-010-02') and ends only completed or by a HaltQSO
              ('CL-011-04'); at its completion it hands the shack log its CompletedQSO once
@@ -300,10 +300,10 @@ package WstxNeeds {
         enum def QSOEnd { enum completed; enum halted; }
         enum def WantedEntryKind {
             enum noEntry;
-            enum exactEntry { doc /* The other station's exact callsign, added no later than the
-                QSO's start. */ }
+            enum exactEntry { doc /* The other station's exact callsign, added before the second
+                in which the QSO starts. */ }
             enum patternEntry { doc /* A pattern that matches the other station's callsign, added
-                no later than the QSO's start. */ }
+                before the second in which the QSO starts. */ }
         }
         in startedBy : StartedBy default StartedBy::byManualSelector {
             ref :> shack.stations.manualSelector.startPort;
