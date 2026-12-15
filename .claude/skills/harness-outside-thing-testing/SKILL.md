@@ -15,7 +15,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=85c32a49ea286ca20d8e3bd6241e035c63ec88bb59c2e098c0430298152d1819 -->
-<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=8e4ac741844b1d240dfaf7dd673069520da96e6b71ddebdb5e4ebb338224342f -->
+<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=060d2a79b744df27101f723566bee7cd942617162746196744db0d9ac9bc5556 -->
 
 ## This project
 
@@ -59,5 +59,10 @@ The simulators of this project:
   unless agreed.
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
 - A live run writes only under `D:/wstx-tmp/live/<issue>/`, removed when the issue closes.
+- The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
+  reservation `live-service`. A TestSuite that reaches one names `reservations: live-service`
+  and runs only on the principal's request, between `capacity.py device live-service on` and
+  `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
+  ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
-<!-- harness-forwarder-v1 sha256=7f59fd41941ba266f846fed15600f98cead06b993fa35ebde4a378c5075f3ae4 -->
+<!-- harness-forwarder-v1 sha256=a2b466d56cc7ae73fdeae7dac6531de173482373fe2e17740e373912738b4e24 -->

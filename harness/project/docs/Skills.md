@@ -105,6 +105,11 @@ The simulators of this project:
   unless agreed.
 - An experiment on a RealDevice or a simulator ends after three runs without an answer, and that is reported.
 - A live run writes only under `D:/wstx-tmp/live/<issue>/`, removed when the issue closes.
+- The live services a test downloads from (Club Log, country-files.com) are RealDevices of the
+  reservation `live-service`. A TestSuite that reaches one names `reservations: live-service`
+  and runs only on the principal's request, between `capacity.py device live-service on` and
+  `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
+  ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
 ## prototype
 
