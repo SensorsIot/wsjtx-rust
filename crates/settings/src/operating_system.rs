@@ -56,11 +56,11 @@ impl PcAudioSeam for OperatingSystemPcAudio {
 /// The PC's active AudioEndpoints, in the order Windows gives them; `None` where they, or the
 /// id or the name of one of them, cannot be read within `limit`.
 pub(crate) fn read_endpoints(limit: Duration) -> Option<Vec<ReadAudioEndpoint>> {
-    run_script(limit).ok()
+    run_script(READ_SCRIPT, limit).ok()
 }
 
-/// The reading of the script, or why there is none: what went wrong and the script's errors.
-pub(crate) fn run_script(limit: Duration) -> Result<Vec<ReadAudioEndpoint>, String> {
+/// The reading `script` prints, or why there is none: what went wrong and the script's errors.
+pub(crate) fn run_script(script: &str, limit: Duration) -> Result<Vec<ReadAudioEndpoint>, String> {
     let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
     let powershell = std::path::Path::new(&root)
         .join("System32")
@@ -75,7 +75,7 @@ pub(crate) fn run_script(limit: Duration) -> Result<Vec<ReadAudioEndpoint>, Stri
             "-ExecutionPolicy",
             "Bypass",
             "-EncodedCommand",
-            &encoded_command(READ_SCRIPT),
+            &encoded_command(script),
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -132,6 +132,11 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>
 /// gives none or its null container. The USB parent is the parent of the USB device node the
 /// AudioEndpoint belongs to: the node above it, and above a USB interface of a composite device
 /// (`&MI_` in its instance id) the composite device; absent where that node is no USB node.
+///
+/// `-ThrottleLimit 1` asks Plug and Play for one device node after the other: asked for several
+/// at once, Get-PnpDeviceProperty gives the answer of some nodes twice and that of others not at
+/// all, without an error. An active AudioEndpoint is left out only where Windows says that its
+/// device node is not found; without an answer for it the script fails.
 pub(crate) const READ_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -152,7 +157,7 @@ $present = @{}; $name = @{}; $container = @{}; $parent = @{}
 if ($active.Count -gt 0) {
     $nodes = @($active | ForEach-Object { $_[2] })
     $keys = 'DEVPKEY_Device_FriendlyName', 'DEVPKEY_Device_ContainerId', 'DEVPKEY_Device_Parent'
-    foreach ($p in @(Get-PnpDeviceProperty -InstanceId $nodes -KeyName $keys -ErrorAction SilentlyContinue)) {
+    foreach ($p in @(Get-PnpDeviceProperty -InstanceId $nodes -KeyName $keys -ThrottleLimit 1 -ErrorAction SilentlyContinue -ErrorVariable unread)) {
         $present[$p.InstanceId] = $true
         if ($null -eq $p.Data -or "$($p.Data)" -eq '') { continue }
         if ($p.KeyName -eq 'DEVPKEY_Device_FriendlyName') { $name[$p.InstanceId] = "$($p.Data)" }
@@ -161,6 +166,10 @@ if ($active.Count -gt 0) {
             if ('{' + $c + '}' -ne $noContainer) { $container[$p.InstanceId] = '{' + $c + '}' }
         }
         else { $parent[$p.InstanceId] = "$($p.Data)" }
+    }
+    $absent = @($unread | Where-Object { $_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*' } | ForEach-Object { "$($_.TargetObject)" })
+    foreach ($n in $nodes) {
+        if (-not $present.ContainsKey($n) -and $absent -notcontains $n) { throw "no answer for $n" }
     }
 }
 $found = New-Object System.Collections.ArrayList
@@ -185,7 +194,7 @@ for ($round = 0; $round -lt 16; $round++) {
     }
     $ask = @($ask | Select-Object -Unique)
     if ($ask.Count -gt 0) {
-        foreach ($p in @(Get-PnpDeviceProperty -InstanceId $ask -KeyName 'DEVPKEY_Device_Parent' -ErrorAction SilentlyContinue)) {
+        foreach ($p in @(Get-PnpDeviceProperty -InstanceId $ask -KeyName 'DEVPKEY_Device_Parent' -ThrottleLimit 1 -ErrorAction SilentlyContinue)) {
             if ($null -ne $p.Data -and "$($p.Data)" -ne '') { $parent[$p.InstanceId] = "$($p.Data)" }
         }
         foreach ($a in $ask) { if (-not $parent.ContainsKey($a)) { $parent[$a] = $null } }
