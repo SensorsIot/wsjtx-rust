@@ -215,7 +215,7 @@ package WstxShackRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-005-014'> 'The program started from a working directory with other settings' {
+    verification <'TC-005-014'> 'The program started from another working directory' {
         subject shack : WstxShack::Shack;
         @CaseLevel { level = 3; }
         objective { verify 'CL-005-19'; }

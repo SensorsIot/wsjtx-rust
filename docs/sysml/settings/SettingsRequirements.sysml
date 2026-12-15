@@ -163,23 +163,26 @@ package WstxSettingsRequirements {
              settings write, create, rename and remove nothing in it or in a directory inside it,
              but for the small file where the program's directory is the missing one or lies inside
              it.
+             A path names the missing directory, or one inside it at any depth, when its text does
+             so without regard to letter case, "/" for "\", a closing separator, "." and "..", or
+             when the PC leads it there at the change (a junction, a short name, a mapped drive).
+             A path the PC cannot resolve at the change counts by its text alone.
              Every request that nothing refuses then fails with storageUnavailable and changes
              nothing, also one that names the value already held, a part's own request and a
              UseShippedContests among them; what fails a download comes first. Excepted are a
              ListAudioEndpoints, answered as ever, and one change: a SaveShack that names
              settingsDirectory and no other value.
-             Where this change names the missing directory, however its path is written (for
-             example in another letter case, with "/" for "\", with a closing separator, with "."
-             or ".." in it), it is taken and only the small file is written, whatever that
-             directory holds and whether it is there or not.
-             Where it names another directory, or is absent, 'CL-005-02' holds for it, and a
-             missing directory fails no change to a directory outside it. A directory inside the
-             missing one, at any depth and however its path is written, is another directory:
-             where it holds settings at the change (SettingsFiles), the change is taken and only
-             the small file is written; where it holds none or does not exist, the change fails
-             with storageUnavailable and changes nothing. The same holds for a change to absent
-             where the program's directory is the missing one or lies inside it; where that change
-             is taken, only the small file is taken away.
+             Where this change names the missing directory, it is taken, whatever that directory
+             holds and whether it is there or not, and only the small file is written. A change to
+             absent names the missing directory where the program's directory is the missing one,
+             and then only takes the small file away.
+             Where it names another directory, 'CL-005-02' holds for it, and a missing directory
+             fails no change to a directory outside it. A directory inside the missing one is
+             another directory: where it holds settings at the change (SettingsFiles), the change
+             is taken and only the small file is written; where it holds none or does not exist,
+             the change fails with storageUnavailable and changes nothing. The same holds for a
+             change to absent where the program's directory lies inside the missing one; where
+             that change is taken, it only takes the small file away.
              The change taken raises revision as every change does ('CL-005-07'). The raised value
              is kept only where this change writes the settings; otherwise the next start has the
              revision found in its directory. The rest of the run goes on by this rule.
