@@ -850,17 +850,21 @@ package WstxRadioController {
 
     attribute def SerialPortEntry {
         doc /* One serial port of the shack's PC as the PC gives it ('CL-044-22'): its name COMn
-               and its number n, its device instance id and friendly name, its USB vendor and
-               product, the container of its device and its USB parent, each where the PC gives
-               it. */
+               and its number n, its device instance id, its friendly name and its USB vendor and
+               product, these three each where the PC gives it, its container and its USB
+               parent. */
         attribute name : String;
         attribute number : Integer;
         attribute instanceId : String;
         attribute friendlyName : String[0..1];
         attribute usbVendor : String[0..1];
         attribute usbProduct : String[0..1];
-        attribute container : String[0..1];
-        attribute usbParent : String[0..1];
+        attribute container : String[0..1] {
+            doc /* The port's container, present and absent as RadioPlace::container. */
+        }
+        attribute usbParent : String[0..1] {
+            doc /* The port's USB parent, present and absent as RadioPlace::usbParent. */
+        }
     }
 
     attribute def HamlibRig {

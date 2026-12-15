@@ -911,12 +911,30 @@ package WstxSettings {
         attribute field : String[0..1] {
             doc /* The value outside its rule, as a path: the names of the features from the value
                    the request names down to the value outside its rule, joined by ".", with the
-                   place of a member of a list in brackets, counted from 1. A SaveShack's path
-                   begins at the setting's name (callsign, displaySettings.zeroDb,
-                   udpTargets[2].address); a CreateEntry's and an UpdateEntry's at the member
-                   (name, rankingKeys.minimumSnrDb, rankingKeys.order[3]); a ReplaceContestFile's
-                   at contests (contests[3].bands); a feature of the request itself is its own
-                   name (collection, expectedRevision, operatingStrategy, changes, key, pattern).
+                   place of a member of a list in brackets, counted from 1 in the order the request
+                   gives them. A SaveShack's path begins at the setting's name (callsign,
+                   displaySettings.zeroDb, udpTargets[2].address); a CreateEntry's and an
+                   UpdateEntry's at the member (name, rankingKeys.minimumSnrDb,
+                   rankingKeys.bands.bands[2]); a ReplaceContestFile's at contests
+                   (contests[3].name); a feature of the request itself is its own name
+                   (collection, expectedRevision, operatingStrategy, changes, key, pattern).
+                   In every list a request carries but changes ('CL-005-02'), a member outside its
+                   rule is named by its place, and so is, where each stands once, a member that
+                   repeats an earlier one: the later of the two (cqWords[2], contests[1].bands[2],
+                   udpTargets[1].messages[3], rankingKeys.regionContinents[2]). Where what repeats
+                   is one value of the member, the path goes down to that value
+                   (stationUIPlaces[3].stationLetter, keptTxLevels[2].band, contests[3].id).
+                   The list itself is named, without a place, when it has more members than the
+                   limit its rule names (strategyLimits,
+                   WstxShackLog::ProtocolValues::udpTargetsMax), when it is empty and needs a
+                   member, and when it has members and must be empty (cqWords,
+                   contests[2].cqWords, udpTargets, rankingKeys.regionContinents,
+                   contests[2].rankingKeys.order). A number of members that follows only from each
+                   standing once (stationUIPlaces, workedBeforeThing, regionContinents,
+                   USStateFilter) is no limit of its own: the member that repeats is named.
+                   Of several values outside their rule, the first in the order of the features on
+                   the way down is named, a list itself before its members, its members in their
+                   order.
                    Absent for another reason than invalidSettings, and for a request its
                    connection does not carry that is neither a SaveShack nor an entry request
                    ('CL-005-07'). */
@@ -981,7 +999,9 @@ package WstxSettings {
         enum operatingStrategies;
         enum wantedList;
         enum mostWantedList;
-        enum contestFile;
+        enum contestFile {
+            doc /* The ContestFile the operator put in place of the shipped one ('CL-098-02'). */
+        }
         enum countryFile;
     }
 
@@ -1074,10 +1094,10 @@ package WstxSettings {
         attribute friendlyName : String;
         attribute direction : AudioDirection;
         attribute containerId : String[0..1] {
-            doc /* Absent where it cannot be read. */
+            doc /* The AudioEndpoint's container, present and absent as RadioPlace::container. */
         }
         attribute usbParent : String[0..1] {
-            doc /* Absent where it cannot be read. */
+            doc /* The AudioEndpoint's USB parent, present and absent as RadioPlace::usbParent. */
         }
     }
 
@@ -1125,9 +1145,28 @@ package WstxSettings {
 
     attribute def RadioPlace {
         doc /* Where the radio is attached to the PC, its container and its USB parent each where
-               known, and its model. */
-        attribute container : String[0..1];
-        attribute usbParent : String[0..1];
+               known, and its model. The container and the USB parent are defined here for each
+               thing they are read of, a serial port or an AudioEndpoint, since 'CL-044-07'
+               compares those of the one with those of the other. */
+        attribute container : String[0..1] {
+            doc /* The device container Windows puts the thing's device in: its GUID in braces, in
+                   lower case. Absent where Windows gives one of the two that name no device of
+                   their own, {00000000-0000-0000-ffff-ffffffffffff} and
+                   {00000000-0000-0000-0000-000000000000}, and where it cannot be read. */
+        }
+        attribute usbParent : String[0..1] {
+            doc /* The device instance id, as Windows gives it, of the device directly above the
+                   thing's USB device: the hub the USB device is plugged into.
+                   The thing's USB device is the nearest device, going up from the thing's own
+                   device node, that node first, whose instance id begins with USB\ and has no
+                   &MI_ in it, both without regard to case. Devices on the way that are no USB
+                   devices are passed over (a serial port of an FTDI converter stands below an
+                   FTDIBUS\ node), and so are the interfaces of a composite device (&MI_): the
+                   composite device itself is the USB device.
+                   Absent where there is no such USB device, where nothing stands above it, and
+                   where it cannot be read. A root hub is given as it is; 'CL-044-07' leaves it
+                   out of the comparison. */
+        }
         attribute model : String[0..1];
     }
 
@@ -1302,8 +1341,8 @@ package WstxSettings {
         attribute workedBeforeBasis : WorkedBeforeBasis[0..1];
         attribute region : RegionKind[0..1];
         attribute regionContinents : Continent[0..7] {
-            doc /* Present only with region selected, empty otherwise: with another region a
-                   continent is outside its rule; with selected one at least, each once. */
+            doc /* With region selected one at least, each once; with another region, or without
+                   one, empty. */
         }
         attribute minimumSnrDb : Integer[0..1] {
             doc /* -50 to 49; absent: no minimum. */

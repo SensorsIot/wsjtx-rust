@@ -1751,8 +1751,8 @@ package WstxRadioControllerRequirements {
              instance id, its friendly name, its USB vendor and product, its container and its
              USB parent, and open none for the reading; the search asks for the radio on these
              ports only, in their order (serialPorts).
-             The container and the USB parent are read from the port's device node; a value that
-             cannot be read is absent. A port whose name the PC gives in two ways that differ,
+             The container and the USB parent are those RadioPlace defines; a value that cannot
+             be read is absent. A port whose name the PC gives in two ways that differ,
              whose name is not COMn with n from 1 to 256, or whose instance id is empty, is left
              out. The ports stand in the order of their numbers; two ports with the same number
              both stand. Ports that cannot be read give none, and portsUnreadable is true. */
