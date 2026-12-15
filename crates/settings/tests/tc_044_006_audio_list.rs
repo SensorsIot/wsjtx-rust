@@ -484,6 +484,86 @@ fn renewal_while_a_keeping_is_open_is_kept_once_it_ends_with_the_newest_names() 
     assert!(!bench.settings.saving());
 }
 
+/// "Mic A" kept as the name of in-1; then a list with "Mic B", whose keeping stays open, and a
+/// list with "Mic A" again. Also the count of the keepings of the names begun so far.
+fn kept_name_back_while_a_keeping_is_open() -> (Bench, usize) {
+    let with_name = |name: &str| {
+        let mut endpoints = pc();
+        endpoints[0].friendly_name = name.into();
+        endpoints
+    };
+    let mut bench = Bench::new();
+    assert_taken(&bench.save(vec![SettingChange::InputAudioEndpoint(Some("in-1".into()))]));
+    assert_taken(&bench.list(with_name("Mic A")));
+    assert_eq!(
+        names_kept(&bench).last(),
+        Some(&vec![named(AudioDirection::Input, "in-1", "Mic A")]),
+        "Mic A is the kept name"
+    );
+    let kept = names_kept(&bench).len();
+    for name in ["Mic B", "Mic A"] {
+        let answers = bench.answer_count();
+        bench.send(op(), list_request());
+        let read = bench.last_read();
+        bench
+            .settings
+            .audio_endpoints_reading(AudioEndpointsReading {
+                read,
+                endpoints: with_name(name),
+                failed: false,
+            });
+        assert_taken(&bench.answer_since(answers, op(), &list_request()));
+        assert_eq!(bench.pending_keepings(), 1, "the keeping of Mic B open");
+    }
+    (bench, kept + 1)
+}
+
+/// The label of in-1 at the next start, which does not find it present.
+fn label_at_the_next_start(bench: &Bench) -> Option<String> {
+    let v = bench.restart_with(Some(vec![])).values();
+    v.audio_endpoints.last().map(|e| e.label.clone())
+}
+
+// Factor: keepAt=whileKeeping
+// Proves: TC-044-006-E
+#[test]
+fn kept_name_that_comes_back_while_another_is_being_kept_is_kept_again() {
+    let (mut bench, begun) = kept_name_back_while_a_keeping_is_open();
+    bench.finish_one_keeping();
+    assert_eq!(
+        names_kept(&bench)[begun..],
+        [vec![named(AudioDirection::Input, "in-1", "Mic A")]],
+        "Mic B is kept now, so the name as it is then is kept anew"
+    );
+    assert!(bench.settings.saving(), "saving while that keeping is open");
+    bench.finish_keepings();
+    assert!(!bench.settings.saving());
+    assert_eq!(
+        label_at_the_next_start(&bench).as_deref(),
+        Some("Mic A · not present")
+    );
+}
+
+// Factor: keepAt=whileKeeping, the open keeping fails
+// Proves: TC-044-006-E
+#[test]
+fn kept_name_that_comes_back_while_a_keeping_fails_is_still_kept_and_not_kept_again() {
+    let (mut bench, begun) = kept_name_back_while_a_keeping_is_open();
+    bench.fail_keepings();
+    bench.finish_one_keeping();
+    assert_eq!(
+        names_kept(&bench).len(),
+        begun,
+        "Mic A is still the kept name: nothing to keep"
+    );
+    assert!(!bench.settings.saving());
+    bench.keep_keepings();
+    assert_eq!(
+        label_at_the_next_start(&bench).as_deref(),
+        Some("Mic A · not present")
+    );
+}
+
 // Proves: TC-044-006-E
 #[test]
 fn names_keeping_and_a_requests_keeping_are_open_together_and_neither_undoes_the_other() {

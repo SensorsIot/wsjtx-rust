@@ -233,6 +233,72 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
     assert_eq!(v.revision, rev + n, "each counts as one change");
 }
 
+// Proves: TC-022-011-E
+#[test]
+fn radio_controllers_kept_levels_and_powers_take_their_rule_at_each_edge() {
+    type Levels = fn(Vec<BandLevel>) -> SettingChange;
+    let mut rows: Vec<(SettingChange, Option<String>)> = Vec::new();
+    let level = |band: &str, db: i64| BandLevel {
+        band: band.into(),
+        drive_db: db,
+    };
+    let lists: [(&str, Levels); 2] = [
+        ("keptTxLevels", SettingChange::KeptTxLevels),
+        ("keptTuneLevels", SettingChange::KeptTuneLevels),
+    ];
+    let (min, max) = (tx_level::LEVEL_MIN_DB, tx_level::LEVEL_MAX_DB);
+    for (name, list) in lists {
+        let every = adif_bands().iter().map(|b| level(b, max)).collect();
+        let at = |path: &str| Some(format!("{name}{path}"));
+        rows.extend([
+            (list(vec![]), None),
+            (list(every), None),
+            (list(vec![level("20m", min)]), None),
+            (list(vec![level("20m", max)]), None),
+            (list(vec![level("20m", min - 1)]), at("[1].driveDb")),
+            (
+                list(vec![level("40m", max), level("20m", max + 1)]),
+                at("[2].driveDb"),
+            ),
+            (list(vec![level("20M", max)]), at("[1].band")),
+            (list(vec![level("", max)]), at("[1].band")),
+            (
+                list(vec![level("20m", max), level("20m", min)]),
+                at("[2].band"),
+            ),
+        ]);
+    }
+    let power = |band: &str, pct: i64| BandPower {
+        band: band.into(),
+        power_pct: pct,
+    };
+    let powers = SettingChange::KeptTxPowers;
+    let at = |path: &str| Some(format!("keptTxPowers{path}"));
+    rows.extend([
+        (powers(vec![power("20m", 1)]), None),
+        (powers(vec![power("20m", 100)]), None),
+        (powers(vec![power("20m", 0)]), at("[1].powerPct")),
+        (
+            powers(vec![power("40m", 50), power("20m", 101)]),
+            at("[2].powerPct"),
+        ),
+        (powers(vec![power("20M", 50)]), at("[1].band")),
+        (
+            powers(vec![power("20m", 50), power("20m", 60)]),
+            at("[2].band"),
+        ),
+    ]);
+    let mut bench = Bench::new();
+    for (change, field) in rows {
+        let before = bench.values();
+        let answer = bench.ask(C::RadioControllerSettings, save(None, vec![change.clone()]));
+        assert_row(&answer, field.as_deref(), &format!("{change:?}"));
+        if field.is_some() {
+            assert_eq!(bench.values(), before, "{change:?} changed nothing");
+        }
+    }
+}
+
 // Proves: TC-022-011-N
 #[test]
 fn parts_own_request_with_a_revision_is_refused_by_its_form() {

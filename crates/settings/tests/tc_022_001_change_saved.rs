@@ -749,15 +749,9 @@ fn check_rows_as(bench: &mut Bench, rows: Vec<Row>, view: bool) {
         } else {
             bench.save(vec![change.clone()])
         };
-        match field {
-            None => assert!(
-                matches!(answer, SettingsAnswer::Taken(_)),
-                "{change:?}: {answer:?}"
-            ),
-            Some(field) => {
-                assert_eq!(refusal(&answer), invalid(field), "{change:?}");
-                assert_eq!(bench.values(), before, "{change:?} changed nothing");
-            }
+        assert_row(&answer, field, &format!("{change:?}"));
+        if field.is_some() {
+            assert_eq!(bench.values(), before, "{change:?} changed nothing");
         }
     }
 }
@@ -805,6 +799,14 @@ fn callsign_grid_operator_and_comment_take_their_rule_at_each_edge() {
         ),
         (SettingChange::OperatorCallsign(Some(s("123"))), None),
         (
+            SettingChange::OperatorCallsign(Some(s("K1"))),
+            Some("operatorCallsign"),
+        ),
+        (
+            SettingChange::OperatorCallsign(Some(s("k1abc"))),
+            Some("operatorCallsign"),
+        ),
+        (
             SettingChange::OperatorCallsign(Some(s("ABC"))),
             Some("operatorCallsign"),
         ),
@@ -827,6 +829,17 @@ fn callsign_grid_operator_and_comment_take_their_rule_at_each_edge() {
             SettingChange::QsoComment(Some(s("two\nlines"))),
             Some("qsoComment"),
         ),
+        // The first and the last printable ASCII character, and the ones beyond.
+        (SettingChange::QsoComment(Some(s("a ~"))), None),
+        (
+            SettingChange::QsoComment(Some(s("a\u{1f}"))),
+            Some("qsoComment"),
+        ),
+        (
+            SettingChange::QsoComment(Some(s("a\u{7f}"))),
+            Some("qsoComment"),
+        ),
+        (SettingChange::QsoComment(Some(s("é"))), Some("qsoComment")),
     ];
     check_rows(&mut bench, rows);
 }
@@ -1051,6 +1064,11 @@ fn display_values_take_their_ranges_at_each_edge() {
             d(DisplaySettingChange::Speed(0.5 - step / 2.0)),
             Some("displaySettings.speed"),
         ),
+        // A multiple of the step, so refused by the lower limit alone.
+        (
+            d(DisplaySettingChange::Speed(0.5 - step)),
+            Some("displaySettings.speed"),
+        ),
         (
             d(DisplaySettingChange::Speed(8.0 + step)),
             Some("displaySettings.speed"),
@@ -1183,6 +1201,230 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
             SettingChange::FoxVerificationUrl(s("ftp://fox.example")),
             Some("foxVerificationURL"),
         ),
+        (
+            SettingChange::FoxVerificationUrl(s("https://fox.example")),
+            None,
+        ),
+        (
+            SettingChange::FoxVerificationUrl(s("https://")),
+            Some("foxVerificationURL"),
+        ),
+        (
+            SettingChange::FoxVerificationUrl(s("")),
+            Some("foxVerificationURL"),
+        ),
+        (SettingChange::LotwStationLocation(Some(s("H"))), None),
+        (SettingChange::GuiClient(Some(s("S"))), None),
+        (SettingChange::GuiClient(Some(s(""))), Some("guiClient")),
     ];
     check_rows(&mut bench, rows);
+}
+
+/// A host name of this many characters, from 193 on, its labels of at most 63.
+fn host_name(characters: usize) -> String {
+    let label = "a".repeat(63);
+    let name = [
+        label.as_str(),
+        &label,
+        &label,
+        &"a".repeat(characters - 192),
+    ]
+    .join(".");
+    assert_eq!(name.len(), characters);
+    name
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn hosts_and_ipv4_addresses_take_their_rule_at_each_edge() {
+    let mut bench = Bench::new();
+    let mut rows: Vec<Row> = Vec::new();
+    for (broker, taken) in [
+        (host_name(253), true),
+        (host_name(254), false),
+        (s("a"), true),
+        (s("bad_host"), false),
+        (s("broker.local:1"), true),
+        (s("broker.local:65535"), true),
+        (s("broker.local:"), false),
+        (s(":1883"), false),
+        (s("[::1]"), true),
+        (s("::1"), false),
+        (s("[broker.local]"), false),
+        (s("[::1"), false),
+    ] {
+        rows.push((
+            SettingChange::PskSpotsBroker(Some(broker)),
+            (!taken).then_some("pskSpotsBroker"),
+        ));
+    }
+    for (address, taken) in [
+        (host_name(253), true),
+        (host_name(254), false),
+        (s("::1"), true),
+        (s("[::1]"), false),
+        (s("239.255.0.1"), true),
+        (s("127.0.0.1:2237"), false),
+        (s("bad_host"), false),
+        (s(""), false),
+    ] {
+        rows.push((
+            SettingChange::UdpTargets(vec![udp(&address, 2237)]),
+            (!taken).then_some("udpTargets[1].address"),
+        ));
+    }
+    rows.push((
+        SettingChange::UdpTargets(vec![udp("127.0.0.1", -1)]),
+        Some("udpTargets[1].port"),
+    ));
+    type Address = fn(Option<String>) -> SettingChange;
+    let addresses: [(Address, &str); 2] = [
+        (SettingChange::FlexRadioAddress, "flexRadioAddress"),
+        (SettingChange::FlexDiscoveryAddress, "flexDiscoveryAddress"),
+    ];
+    for (change, field) in addresses {
+        rows.push((change(None), None));
+        for taken in ["0.0.0.0", "255.255.255.255"] {
+            rows.push((change(Some(s(taken))), None));
+        }
+        for outside in [
+            "",
+            "256.1.1.1",
+            "192.168.1",
+            "192.168.1.2.3",
+            "::1",
+            "radio",
+        ] {
+            rows.push((change(Some(s(outside))), Some(field)));
+        }
+    }
+    check_rows(&mut bench, rows);
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn udp_targets_multicast_values_take_their_rule_at_each_edge() {
+    let mut bench = Bench::new();
+    let ttl = |n: i64| {
+        let mut target = udp("239.255.0.1", 2237);
+        target.multicast_ttl = n;
+        SettingChange::UdpTargets(vec![target])
+    };
+    let interface = |text: Option<&str>| {
+        let mut target = udp("239.255.0.1", 2237);
+        target.multicast_interface = text.map(String::from);
+        SettingChange::UdpTargets(vec![udp("127.0.0.1", 2238), target])
+    };
+    let mut rows: Vec<Row> = vec![
+        (ttl(0), None),
+        (ttl(255), None),
+        (ttl(-1), Some("udpTargets[1].multicastTtl")),
+        (ttl(256), Some("udpTargets[1].multicastTtl")),
+    ];
+    // Absent, an IPv4 address in dotted decimal form, an IPv6 interface index from 1.
+    for taken in [
+        None,
+        Some("192.168.1.2"),
+        Some("255.255.255.255"),
+        Some("1"),
+        Some("12"),
+    ] {
+        rows.push((interface(taken), None));
+    }
+    for outside in [
+        "",
+        "0",
+        "-1",
+        "1.5",
+        "192.168.1.256",
+        "192.168.1",
+        "::1",
+        "eth0",
+    ] {
+        rows.push((
+            interface(Some(outside)),
+            Some("udpTargets[2].multicastInterface"),
+        ));
+    }
+    check_rows(&mut bench, rows);
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn audio_endpoint_ids_take_their_rule_at_each_edge() {
+    let mut bench = Bench::new();
+    let max = audio_endpoint_naming::MAX_TEXT_BYTES;
+    type Endpoint = fn(Option<String>) -> SettingChange;
+    let endpoints: [(Endpoint, &str); 2] = [
+        (SettingChange::InputAudioEndpoint, "inputAudioEndpoint"),
+        (SettingChange::OutputAudioEndpoint, "outputAudioEndpoint"),
+    ];
+    let mut rows: Vec<Row> = Vec::new();
+    for (change, field) in endpoints {
+        rows.extend([
+            (change(Some(s("i"))), None),
+            (change(Some("i".repeat(max))), None),
+            (change(Some("é".repeat(max / 2))), None),
+            (change(None), None),
+            (change(Some(s(""))), Some(field)),
+            (change(Some("i".repeat(max + 1))), Some(field)),
+            // No more characters than the limit, but more bytes.
+            (change(Some("é".repeat(max / 2 + 1))), Some(field)),
+        ]);
+    }
+    check_rows(&mut bench, rows);
+}
+
+type HeaderValue = fn(&mut CabrilloHeader) -> &mut Option<String>;
+
+/// Every value of CabrilloHeader by its name.
+const HEADER_VALUES: [(&str, HeaderValue); 14] = [
+    ("location", |h| &mut h.location),
+    ("contestName", |h| &mut h.contest_name),
+    ("headerCallsign", |h| &mut h.header_callsign),
+    ("categoryOperator", |h| &mut h.category_operator),
+    ("categoryTransmitter", |h| &mut h.category_transmitter),
+    ("categoryPower", |h| &mut h.category_power),
+    ("categoryAssisted", |h| &mut h.category_assisted),
+    ("categoryBand", |h| &mut h.category_band),
+    ("claimedScore", |h| &mut h.claimed_score),
+    ("operators", |h| &mut h.operators),
+    ("club", |h| &mut h.club),
+    ("operatorName", |h| &mut h.operator_name),
+    ("address1", |h| &mut h.address1),
+    ("address2", |h| &mut h.address2),
+];
+
+// Proves: TC-022-001-E
+#[test]
+fn cabrillo_header_values_are_absent_or_one_line_that_is_not_empty() {
+    let mut bench = Bench::new();
+    let absent = bench.values().cabrillo_header;
+    let mut full = absent.clone();
+    for (_, value) in HEADER_VALUES {
+        assert_eq!(*value(&mut full), None, "each absent until he sets it");
+        *value(&mut full) = Some(s("x"));
+    }
+    let save = |bench: &mut Bench, header: &CabrilloHeader| {
+        bench.save(vec![SettingChange::CabrilloHeader(Box::new(
+            header.clone(),
+        ))])
+    };
+    assert_row(
+        &save(&mut bench, &full),
+        None,
+        "every value of one character",
+    );
+    assert_eq!(bench.values().cabrillo_header, full);
+    for (name, value) in HEADER_VALUES {
+        for outside in ["", "\n", "\r", "one\ntwo", "one\rtwo", "one\r\n"] {
+            let mut header = full.clone();
+            *value(&mut header) = Some(s(outside));
+            let field = format!("cabrilloHeader.{name}");
+            let row = format!("{field} = {outside:?}");
+            assert_row(&save(&mut bench, &header), Some(&field), &row);
+        }
+    }
+    assert_eq!(bench.values().cabrillo_header, full, "nothing changed");
+    assert_row(&save(&mut bench, &absent), None, "every value absent");
 }

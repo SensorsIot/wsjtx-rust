@@ -795,6 +795,26 @@ pub fn refusal(answer: &SettingsAnswer) -> (SettingsRefusal, Option<String>) {
     (r.reason, r.field)
 }
 
+/// A row of data got its answer: without a field SettingsTaken, else SettingsRefused with
+/// invalidSettings and that field. A failure names the row.
+#[track_caller]
+pub fn assert_row(answer: &SettingsAnswer, field: Option<&str>, row: &str) {
+    let got = match answer {
+        SettingsAnswer::Taken(_) => "taken".to_string(),
+        SettingsAnswer::Refused(r) => format!("refused {:?} {:?}", r.reason, r.field),
+        SettingsAnswer::Failed(f) => format!("failed {:?} {:?}", f.reason, f.detail),
+    };
+    let expected = match field {
+        None => "taken".to_string(),
+        Some(_) => format!(
+            "refused {:?} {:?}",
+            SettingsRefusal::InvalidSettings,
+            field.map(String::from)
+        ),
+    };
+    assert_eq!(got, expected, "row: {row}");
+}
+
 #[track_caller]
 pub fn invalid(field: &str) -> (SettingsRefusal, Option<String>) {
     (SettingsRefusal::InvalidSettings, Some(field.to_string()))

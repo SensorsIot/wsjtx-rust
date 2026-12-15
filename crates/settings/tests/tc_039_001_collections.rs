@@ -669,6 +669,26 @@ const THINGS: [WorkedBeforeThing; 7] = [
     WorkedBeforeThing::Prefix,
 ];
 
+/// Every QSOValueCriterion.
+const CRITERIA: [QSOValueCriterion; 16] = [
+    QSOValueCriterion::MostWanted,
+    QSOValueCriterion::NotWorkedBeforeDXCCEntity,
+    QSOValueCriterion::NotWorkedBeforeDXCCEntityBand,
+    QSOValueCriterion::NotWorkedBeforeDXCCEntityBandOperatingMode,
+    QSOValueCriterion::NotWorkedBeforeCallsign,
+    QSOValueCriterion::NotWorkedBeforeCallsignBand,
+    QSOValueCriterion::NotWorkedBeforeGrid,
+    QSOValueCriterion::NotWorkedBeforeGridBand,
+    QSOValueCriterion::NotWorkedBeforeCQZone,
+    QSOValueCriterion::NotWorkedBeforeItuZone,
+    QSOValueCriterion::NotWorkedBeforeContinent,
+    QSOValueCriterion::NotWorkedBeforePrefix,
+    QSOValueCriterion::SnrBucket,
+    QSOValueCriterion::Snr,
+    QSOValueCriterion::Distance,
+    QSOValueCriterion::HearsUs,
+];
+
 fn entity_entry(bands: Option<OperatingStrategyBands>) -> DXCCEntityEntry {
     DXCCEntityEntry {
         kind: DXCCEntityEntryKind::Prefix,
@@ -692,6 +712,10 @@ fn lists_of_ranking_keys_are_taken_at_their_limits() {
         }),
         with_keys("Words", |k| {
             k.cq_directives.excluded = cq_words(strategy_limits::CQ_DIRECTIVES_MAX)
+        }),
+        with_keys("Order", |k| {
+            assert_eq!(CRITERIA.len(), strategy_limits::ORDER_MAX);
+            k.order = CRITERIA.to_vec()
         }),
     ] {
         assert_taken(&bench.create_strategy(s));
@@ -783,6 +807,537 @@ fn list_of_ranking_keys_or_its_member_outside_its_rule_is_refused_by_its_path() 
         );
     }
     assert_eq!(own_names(&bench.values()), Vec::<String>::new());
+}
+
+/// A row: its name, the operating strategy, and None where it is taken, else the field of its
+/// refusal.
+type StrategyRow<'a> = (String, OperatingStrategy, Option<&'a str>);
+
+/// The name of the operating strategy the rows change.
+const EDGE: &str = "Edge";
+
+/// Each row as an UpdateEntry of one operating strategy of the operator's own, so that the
+/// collection never fills.
+fn check_strategies(rows: Vec<StrategyRow>) {
+    let mut bench = Bench::new();
+    assert_taken(&bench.create_strategy(own_strategy(EDGE)));
+    for (row, strategy, field) in rows {
+        let before = bench.values();
+        let answer = bench.update_strategy(EDGE, strategy.clone());
+        assert_row(&answer, field, &row);
+        let v = bench.values();
+        match field {
+            None => assert_eq!(v.operating_strategies.last(), Some(&strategy), "{row}"),
+            Some(_) => assert_eq!(v, before, "{row}: changed nothing"),
+        }
+    }
+}
+
+const LEAVE_MODES: [LeaveMode; 3] = [LeaveMode::Calls, LeaveMode::UntilLogged, LeaveMode::Contest];
+
+/// Auto keys within their rules, with the keys of this leaveMode and no other.
+fn auto_keys(mode: LeaveMode) -> AutoKeys {
+    let mut keys = own_strategy(EDGE).auto_keys;
+    keys.leave_mode = mode;
+    keys.leave_calls = (mode == LeaveMode::Calls).then_some(4);
+    keys.leave_calls_heard = (mode == LeaveMode::Calls).then_some(8);
+    keys.gone_minutes = (mode == LeaveMode::UntilLogged).then_some(10);
+    keys.tx_changes = (mode == LeaveMode::Contest).then_some(2);
+    keys
+}
+
+fn with_auto(keys: AutoKeys) -> OperatingStrategy {
+    let mut strategy = own_strategy(EDGE);
+    strategy.auto_keys = keys;
+    strategy
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn auto_keys_take_their_limits_and_refuse_the_first_value_beyond() {
+    use LeaveMode::{Calls, Contest, UntilLogged};
+    type Set = fn(&mut AutoKeys, i64);
+    // The field, the leaveMode it is tried with, the last value taken on each side.
+    let limits: [(&str, LeaveMode, i64, i64, Set); 12] = [
+        ("autoKeys.leaveCalls", Calls, 1, 20, |k, n| {
+            k.leave_calls = Some(n);
+            k.leave_calls_heard = Some(40);
+        }),
+        // From leaveCalls, with leaveCalls inside its range and at its upper limit.
+        ("autoKeys.leaveCallsHeard", Calls, 4, 40, |k, n| {
+            k.leave_calls = Some(4);
+            k.leave_calls_heard = Some(n);
+        }),
+        ("autoKeys.leaveCallsHeard", Calls, 20, 40, |k, n| {
+            k.leave_calls = Some(20);
+            k.leave_calls_heard = Some(n);
+        }),
+        ("autoKeys.goneMinutes", UntilLogged, 1, 60, |k, n| {
+            k.gone_minutes = Some(n)
+        }),
+        ("autoKeys.txChanges", Contest, 1, 20, |k, n| {
+            k.tx_changes = Some(n)
+        }),
+        ("autoKeys.moveEveryHeard", Calls, 0, 20, |k, n| {
+            k.move_every_heard = n
+        }),
+        ("autoKeys.moveEveryNotHeard", Calls, 0, 20, |k, n| {
+            k.move_every_not_heard = n
+        }),
+        ("autoKeys.moveEveryNoReports", Calls, 0, 20, |k, n| {
+            k.move_every_no_reports = n
+        }),
+        ("autoKeys.cqWaitPeriods", Calls, 1, 20, |k, n| {
+            k.cq_wait_periods = n
+        }),
+        ("autoKeys.retryMinutes", Calls, 1, 120, |k, n| {
+            k.retry_minutes = n
+        }),
+        ("autoKeys.cqQuietPeriods", Calls, 0, 40, |k, n| {
+            k.cq_quiet_periods = n
+        }),
+        ("autoKeys.cqCalls", Calls, 1, 99, |k, n| k.cq_calls = n),
+    ];
+    let mut rows = Vec::new();
+    for (field, mode, low, high, set) in limits {
+        for (value, refused) in [
+            (low, None),
+            (high, None),
+            (low - 1, Some(field)),
+            (high + 1, Some(field)),
+        ] {
+            let mut keys = auto_keys(mode);
+            set(&mut keys, value);
+            let row = format!("{field} = {value}, leaveCalls {:?}", keys.leave_calls);
+            rows.push((row, with_auto(keys), refused));
+        }
+    }
+    check_strategies(rows);
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn keys_of_a_leave_mode_are_present_exactly_with_it() {
+    type Set = fn(&mut AutoKeys, Option<i64>);
+    // Each key with its leaveMode and a value within its range.
+    let keys: [(&str, LeaveMode, i64, Set); 4] = [
+        ("autoKeys.leaveCalls", LeaveMode::Calls, 4, |k, n| {
+            k.leave_calls = n
+        }),
+        ("autoKeys.leaveCallsHeard", LeaveMode::Calls, 8, |k, n| {
+            k.leave_calls_heard = n
+        }),
+        (
+            "autoKeys.goneMinutes",
+            LeaveMode::UntilLogged,
+            10,
+            |k, n| k.gone_minutes = n,
+        ),
+        ("autoKeys.txChanges", LeaveMode::Contest, 2, |k, n| {
+            k.tx_changes = n
+        }),
+    ];
+    let mut rows = Vec::new();
+    for mode in LEAVE_MODES {
+        let row = format!("{mode:?} with its own keys");
+        rows.push((row, with_auto(auto_keys(mode)), None));
+        for (field, own_mode, value, set) in keys {
+            let mut changed = auto_keys(mode);
+            let given = (mode != own_mode).then_some(value);
+            set(&mut changed, given);
+            let row = format!("{field} = {given:?} with {mode:?}");
+            rows.push((row, with_auto(changed), Some(field)));
+        }
+    }
+    check_strategies(rows);
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn name_takes_every_printable_ascii_character_and_none_beyond() {
+    let mut bench = Bench::new();
+    for (name, field) in [
+        ("a ~", None),
+        ("!", None),
+        ("a\u{1f}b", Some("name")),
+        ("a\u{7f}b", Some("name")),
+    ] {
+        let answer = bench.create_strategy(own_strategy(name));
+        assert_row(&answer, field, &format!("name {name:?}"));
+    }
+}
+
+// Proves: TC-039-001-N
+#[test]
+fn ranking_key_an_operating_strategy_needs_is_refused_when_it_is_absent() {
+    type Clear = fn(&mut RankingKeys);
+    let needed: [(&str, Clear); 5] = [
+        ("rankingKeys.workedBeforeScope", |k| {
+            k.worked_before_scope = None
+        }),
+        ("rankingKeys.workedBeforeBasis", |k| {
+            k.worked_before_basis = None
+        }),
+        ("rankingKeys.region", |k| k.region = None),
+        ("rankingKeys.workedSince", |k| k.worked_since = None),
+        ("rankingKeys.treat73AsCQ", |k| k.treat73_as_cq = None),
+    ];
+    check_strategies(
+        needed
+            .into_iter()
+            .map(|(field, clear)| {
+                (
+                    format!("{field} absent"),
+                    with_keys(EDGE, clear),
+                    Some(field),
+                )
+            })
+            .collect(),
+    );
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn worked_since_takes_only_days_the_calendar_has() {
+    let day = |first: &str| {
+        with_keys(EDGE, |k| {
+            k.worked_since = Some(worked_since(
+                WindowKind::FromTo,
+                Some(first),
+                Some("2099-12-31"),
+            ))
+        })
+    };
+    let field = Some("rankingKeys.workedSince.firstDate");
+    check_strategies(
+        [
+            ("2024-02-29", None),
+            ("2025-02-29", field),
+            ("2025-04-31", field),
+            ("2025-13-01", field),
+            ("2025-00-10", field),
+            ("2025-01-00", field),
+            ("2025-1-1", field),
+            ("20250101", field),
+            ("", field),
+        ]
+        .map(|(first, refused)| (format!("firstDate {first:?}"), day(first), refused))
+        .to_vec(),
+    );
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn dxcc_entity_entries_take_their_rule_at_each_edge() {
+    use DXCCEntityEntryKind::{DxccEntity, Prefix};
+    let entry = |kind, value: &str| DXCCEntityEntry {
+        kind,
+        value: value.into(),
+        bands: None,
+    };
+    let values = [
+        (Prefix, "H".to_string(), true),
+        (Prefix, "ABCDEFGHIJ/09".to_string(), true),
+        (Prefix, "ABCDEFGHIJ/090".to_string(), false),
+        (Prefix, "YZ".to_string(), true),
+        (Prefix, String::new(), false),
+        (Prefix, "hb".to_string(), false),
+        (Prefix, "HB*".to_string(), false),
+        (DxccEntity, "x".to_string(), true),
+        // Characters, not bytes.
+        (DxccEntity, "é".repeat(64), true),
+        (DxccEntity, "é".repeat(65), false),
+        (DxccEntity, "x".repeat(65), false),
+        (DxccEntity, String::new(), false),
+    ];
+    type List = fn(&mut RankingKeys) -> &mut Vec<DXCCEntityEntry>;
+    let lists: [(&str, &str, List); 2] = [
+        (
+            "rankingKeys.dxccEntities.included",
+            "rankingKeys.dxccEntities.included[2].value",
+            |k| &mut k.dxcc_entities.included,
+        ),
+        (
+            "rankingKeys.dxccEntities.excluded",
+            "rankingKeys.dxccEntities.excluded[2].value",
+            |k| &mut k.dxcc_entities.excluded,
+        ),
+    ];
+    let max = strategy_limits::DXCC_ENTITIES_MAX;
+    let mut rows = Vec::new();
+    for (path, value_path, list) in lists {
+        for (kind, value, taken) in &values {
+            let entries = vec![entity_entry(None), entry(*kind, value)];
+            rows.push((
+                format!("{path} {kind:?} {value:?}"),
+                with_keys(EDGE, |k| *list(k) = entries),
+                (!taken).then_some(value_path),
+            ));
+        }
+        for (n, refused) in [(max, None), (max + 1, Some(path))] {
+            rows.push((
+                format!("{path} of {n}"),
+                with_keys(EDGE, |k| *list(k) = vec![entity_entry(None); n]),
+                refused,
+            ));
+        }
+    }
+    check_strategies(rows);
+}
+
+/// The two-letter codes of the 50 states and DC.
+const STATES: &str = "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO \
+                      MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY \
+                      DC";
+
+// Proves: TC-039-001-E
+#[test]
+fn states_and_cq_words_take_their_rule_at_each_edge_in_both_lists() {
+    type List = fn(&mut RankingKeys) -> &mut Vec<String>;
+    let every: Vec<&str> = STATES.split_whitespace().collect();
+    assert_eq!(every.len(), 51);
+    let states: [(&str, List); 2] = [
+        ("rankingKeys.states.included", |k| &mut k.states.included),
+        ("rankingKeys.states.excluded", |k| &mut k.states.excluded),
+    ];
+    let words: [(&str, List); 2] = [
+        ("rankingKeys.cqDirectives.included", |k| {
+            &mut k.cq_directives.included
+        }),
+        ("rankingKeys.cqDirectives.excluded", |k| {
+            &mut k.cq_directives.excluded
+        }),
+    ];
+    // Each list, its members, and what follows its path in the field of the refusal.
+    let mut cases: Vec<(&str, List, Vec<String>, Option<&str>)> = Vec::new();
+    for (path, list) in states {
+        cases.push((path, list, texts(&every), None));
+        for outside in ["PR", "ca", "C", "CAL", ""] {
+            cases.push((path, list, texts(&["CA", outside]), Some("[2]")));
+        }
+        cases.push((path, list, texts(&["CA", "CA"]), Some("[2]")));
+    }
+    let max = strategy_limits::CQ_DIRECTIVES_MAX;
+    for (path, list) in words {
+        cases.push((path, list, texts(&["A", "Z", "0", "9", "ABCDEFG8"]), None));
+        for outside in ["ABCDEFGH9", "dx", "D-X", ""] {
+            cases.push((path, list, texts(&["DX", outside]), Some("[2]")));
+        }
+        cases.push((path, list, texts(&["DX", "DX"]), Some("[2]")));
+        cases.push((path, list, cq_words(max), None));
+        cases.push((path, list, cq_words(max + 1), Some("")));
+    }
+    let fields: Vec<Option<String>> = cases
+        .iter()
+        .map(|(path, _, _, after)| after.map(|after| format!("{path}{after}")))
+        .collect();
+    let rows = cases
+        .into_iter()
+        .zip(&fields)
+        .map(|((path, list, members, _), field)| {
+            let row = format!("{path} = {members:?}");
+            let strategy = with_keys(EDGE, |k| *list(k) = members);
+            (row, strategy, field.as_deref())
+        })
+        .collect();
+    check_strategies(rows);
+}
+
+// Factor: request=update, collection=contestKeys
+// Proves: TC-039-001-N
+#[test]
+fn contest_keys_outside_their_rule_are_refused_by_their_path() {
+    type Change = fn(&mut ContestKeys);
+    let rows: [(&str, Change); 7] = [
+        ("rankingKeys.workedBeforeThing", |k| {
+            k.ranking_keys.worked_before_thing = vec![WorkedBeforeThing::Dxcc]
+        }),
+        ("rankingKeys.workedBeforeScope", |k| {
+            k.ranking_keys.worked_before_scope = Some(WorkedBeforeScope::Ever)
+        }),
+        ("rankingKeys.workedBeforeBasis", |k| {
+            k.ranking_keys.worked_before_basis = Some(WorkedBeforeBasis::NotWorked)
+        }),
+        ("rankingKeys.region", |k| {
+            k.ranking_keys.region = Some(RegionKind::All)
+        }),
+        ("rankingKeys.workedSince", |k| {
+            k.ranking_keys.worked_since = Some(worked_since(WindowKind::All, None, None))
+        }),
+        ("rankingKeys.treat73AsCQ", |k| {
+            k.ranking_keys.treat73_as_cq = Some(true)
+        }),
+        ("autoKeys.cqCalls", |k| k.auto_keys.cq_calls = 100),
+    ];
+    let mut bench = Bench::new();
+    let contest = contest_table()[0].clone();
+    let before = bench.values();
+    for (field, change) in rows {
+        let mut keys = keys_of(&contest);
+        change(&mut keys);
+        let answer = bench.update_contest_keys(&contest.id, keys);
+        assert_row(&answer, Some(field), &format!("a contest's {field}"));
+    }
+    assert_eq!(bench.values(), before);
+}
+
+/// The limits of the bands in Hz: WSJT-X's table of the ADIF bands (ADIF_bands of
+/// models/Bands.cpp), taken from ADIF 3.0.6. Without 2.5mm and 2mm, whose limits ADIF has changed
+/// since, and submm, which that table lacks.
+const BAND_LIMITS: [(&str, i64, i64); 30] = [
+    ("2190m", 135_700, 137_800),
+    ("630m", 472_000, 479_000),
+    ("560m", 501_000, 504_000),
+    ("160m", 1_800_000, 2_000_000),
+    ("80m", 3_500_000, 4_000_000),
+    ("60m", 5_060_000, 5_450_000),
+    ("40m", 7_000_000, 7_300_000),
+    ("30m", 10_100_000, 10_150_000),
+    ("20m", 14_000_000, 14_350_000),
+    ("17m", 18_068_000, 18_168_000),
+    ("15m", 21_000_000, 21_450_000),
+    ("12m", 24_890_000, 24_990_000),
+    ("10m", 28_000_000, 29_700_000),
+    ("8m", 40_000_000, 45_000_000),
+    ("6m", 50_000_000, 54_000_000),
+    ("5m", 54_000_001, 69_900_000),
+    ("4m", 70_000_000, 71_000_000),
+    ("2m", 144_000_000, 148_000_000),
+    ("1.25m", 222_000_000, 225_000_000),
+    ("70cm", 420_000_000, 450_000_000),
+    ("33cm", 902_000_000, 928_000_000),
+    ("23cm", 1_240_000_000, 1_300_000_000),
+    ("13cm", 2_300_000_000, 2_450_000_000),
+    ("9cm", 3_300_000_000, 3_500_000_000),
+    ("6cm", 5_650_000_000, 5_925_000_000),
+    ("3cm", 10_000_000_000, 10_500_000_000),
+    ("1.25cm", 24_000_000_000, 24_250_000_000),
+    ("6mm", 47_000_000_000, 47_200_000_000),
+    ("4mm", 75_500_000_000, 81_000_000_000),
+    ("1mm", 241_000_000_000, 250_000_000_000),
+];
+
+// Factor: collection=workingFrequencies
+// Proves: TC-039-001-E
+#[test]
+fn working_frequency_takes_the_limits_of_each_band_and_refuses_the_next_hz() {
+    let mut rows = Vec::new();
+    for (band, low, high) in BAND_LIMITS {
+        rows.extend([
+            (band, low, None),
+            (band, high, None),
+            (band, low - 1, Some("dialFrequency")),
+            (band, high + 1, Some("dialFrequency")),
+        ]);
+    }
+    rows.push(("20M", 14_074_000, Some("band")));
+    rows.push(("", 14_074_000, Some("band")));
+    let mut bench = Bench::new();
+    for (band, hz, field) in rows {
+        let rev = bench.values().revision;
+        let row = frequency(OperatingMode::Ft8, band, hz);
+        let answer = bench.ask(op(), create_frequency(Some(rev), row));
+        assert_row(&answer, field, &format!("{band:?} {hz} Hz"));
+    }
+}
+
+// Factor: request=update, collection=stationRecords
+// Proves: TC-039-001-E
+#[test]
+fn station_record_takes_its_rule_at_each_edge() {
+    type Change = fn(&mut StationRecord);
+    let select_contest: Change = |r| {
+        r.selected_contest = Some(own_contest("alpha_test", "Alpha Test"));
+        r.contest_selected_at = Some("2026-12-14T12:00:00Z".into());
+    };
+    let rows: [(&str, bool, Change, Option<&str>); 16] = [
+        ("rxOffset 0", false, |r| r.rx_offset_hz = Some(0), None),
+        (
+            "rxOffset -1",
+            false,
+            |r| r.rx_offset_hz = Some(-1),
+            Some("rxOffset"),
+        ),
+        ("rxOffset absent", false, |r| r.rx_offset_hz = None, None),
+        ("txOffset 0", false, |r| r.tx_offset_hz = Some(0), None),
+        (
+            "txOffset -1",
+            false,
+            |r| r.tx_offset_hz = Some(-1),
+            Some("txOffset"),
+        ),
+        ("txOffset absent", false, |r| r.tx_offset_hz = None, None),
+        ("band absent", false, |r| r.band = None, None),
+        (
+            "band in capitals",
+            false,
+            |r| r.band = Some("20M".into()),
+            Some("band"),
+        ),
+        (
+            "a strategy of its rules, off the operator's list",
+            false,
+            |r| r.selected_strategy = Some(own_strategy("Mine")),
+            None,
+        ),
+        (
+            "a strategy with cqCalls 100",
+            false,
+            |r| {
+                let mut strategy = own_strategy("Mine");
+                strategy.auto_keys.cq_calls = 100;
+                r.selected_strategy = Some(strategy);
+            },
+            Some("selectedStrategy.autoKeys.cqCalls"),
+        ),
+        ("a contest with its moment", true, |_| (), None),
+        (
+            "a contest with a bad id",
+            true,
+            |r| r.selected_contest = Some(own_contest("Alpha-Test", "Alpha Test")),
+            Some("selectedContest.id"),
+        ),
+        (
+            "a contest together with a strategy",
+            true,
+            |r| r.selected_strategy = Some(own_strategy("Mine")),
+            Some("selectedContest"),
+        ),
+        (
+            "a contest without its moment",
+            true,
+            |r| r.contest_selected_at = None,
+            Some("contestSelectedAt"),
+        ),
+        (
+            "a moment without a contest",
+            true,
+            |r| r.selected_contest = None,
+            Some("contestSelectedAt"),
+        ),
+        (
+            "a moment without its T and Z",
+            true,
+            |r| r.contest_selected_at = Some("2026-12-14 12:00:00".into()),
+            Some("contestSelectedAt"),
+        ),
+    ];
+    let mut bench = Bench::new();
+    for (row, with_contest, change, field) in rows {
+        let mut r = record("A");
+        if with_contest {
+            select_contest(&mut r);
+        }
+        change(&mut r);
+        let before = bench.values();
+        let answer = bench.ask(station(A), update_record(None, "A", r.clone()));
+        assert_row(&answer, field, row);
+        let v = bench.values();
+        match field {
+            None => assert_eq!(v.station_records, vec![r], "{row}"),
+            Some(_) => assert_eq!(v, before, "{row}: changed nothing"),
+        }
+    }
 }
 
 // Proves: TC-039-001-N
