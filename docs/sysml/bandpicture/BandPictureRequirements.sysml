@@ -585,15 +585,16 @@ package WstxBandPictureRequirements {
             enum dialChangedInRun {
                 doc /* The dial frequency changed from one value to another after the decoder run
                        was made, and the decoded message comes more than dialSettleFt8Seconds after
-                       the change: no SenderRecord of it. The other SenderRecords of waiting were
-                       kept before, and go out. */
+                       the change, counted as in dialTaken: no SenderRecord of it. The other
+                       SenderRecords of waiting were kept before, and go out. */
             }
             enum dialChangedBeforeRun {
                 doc /* The dial frequency changed from one value to another less than
                        dialTakenFt8Ms before the decoder run was made, so that the period's dial
                        frequency was still the old one, and the decoded message comes more than
-                       dialSettleFt8Seconds after the change: no SenderRecord of it. The other
-                       SenderRecords of waiting were kept before, and go out. */
+                       dialSettleFt8Seconds after the change, counted as in dialTaken: no
+                       SenderRecord of it. The other SenderRecords of waiting were kept before, and
+                       go out. */
             }
             enum stationNotActive {
                 doc /* The station is not active at a send moment's time and active again later:
