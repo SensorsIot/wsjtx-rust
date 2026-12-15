@@ -572,10 +572,10 @@ package WstxBandPictureRequirements {
             enum dialTaken {
                 doc /* The dial frequency changed from one value to another, the decoder run was
                        made after the period's dial frequency had taken the new value, and the
-                       decoded message comes more than dialSettleFt8Seconds after the change, counted
-                       in whole seconds as 'CL-039-28' counts them: a SenderRecord of it with the new
-                       dial frequency. The other SenderRecords of waiting were kept before, with the
-                       dial frequency of then. */
+                       decoded message comes more than dialSettleFt8Seconds after the change,
+                       counted in whole seconds as 'CL-039-28' counts them: a SenderRecord of it
+                       with the new dial frequency. The other SenderRecords of waiting were kept
+                       before, with the dial frequency of then. */
             }
             enum dialJustChanged {
                 doc /* As dialTaken, but the decoded message comes less than dialSettleFt8Seconds
