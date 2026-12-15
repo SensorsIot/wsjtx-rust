@@ -19,7 +19,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=86e041ab7c1c9bae920912a78cef205bc9b7cef6fa84a5ee26ed2cc8095e9c4b -->
-<!-- source harness/project/docs/Skills.md#coding sha256=383e61046d26ef9a6de6e5d7f38fcdd32cfe77afb178c21f58dfebcbdb870986 -->
+<!-- source harness/project/docs/Skills.md#coding sha256=553987abc6210b49b6892328d303f46ea6e33fc3e576410a166d043846098e5c -->
 
 ## This project
 
@@ -35,5 +35,8 @@ If the source is missing, stop and report it; do not substitute another checkout
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
   `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
+- The crates that need `unsafe`: `wstx-shacktime` (`crates/shacktime/`), only to read Windows'
+  performance counter and its frequency (`QueryPerformanceCounter`,
+  `QueryPerformanceFrequency`) for the PC's monotonic time (`PCTimePort::monotonicMs`).
 
-<!-- harness-forwarder-v1 sha256=9f4d0b4f2c5a3a57ad0e982f2ac5432803d7ed2ec1fa776b60c917277a851e5f -->
+<!-- harness-forwarder-v1 sha256=7927d7a7578974231828d2208d46867b5339cd8b9d2f53e5da0b9fb89da505b2 -->
