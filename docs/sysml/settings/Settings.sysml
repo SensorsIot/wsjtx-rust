@@ -1046,7 +1046,9 @@ package WstxSettings {
                without shackId or revision the file is not of its form.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames and
-               a part kept aside do not count.
+               a part kept aside do not count. A directory that does not exist holds none. The
+               settings cannot tell whether a directory holds settings when they find no file of a
+               SavedPart there and the PC does not say of one at least whether it is there.
                The small file cannot be used when it cannot be read, is not of its form or names no
                settingsDirectory within its rule. It is not kept aside: the next change of
                settingsDirectory takes its place, and a change to absent takes it away.

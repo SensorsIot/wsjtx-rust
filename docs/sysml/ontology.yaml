@@ -422,8 +422,9 @@ settingsDirectory:
     without it the program's directory."
   for: "The operator keeps his settings where he wants and can switch between setups."
   limits: "A change takes effect at the next start of the program. Settings found there are taken
-    then; where it holds none, the change itself writes the settings there, but never into a
-    directory that was missing or could not be read at the start of this run."
+    then; where it holds none, the change itself writes the settings there, but never into the
+    missing directory: so is called the directory named at the start of this run when it did not
+    exist or could not be read then."
   source: "ours: WSJT-X keeps its settings in the user's application data"
 
 ShackLog:

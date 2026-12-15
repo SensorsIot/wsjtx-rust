@@ -207,7 +207,7 @@ package WstxShackRequirements {
         subject shack : WstxShack::Shack;
         doc /* When the program starts, the shack MUST take as the program's directory the one in
              which the file of the running program stands, whatever the working directory of the
-             process, and give it to its parts that use it: the settings ('CL-005-01'), the link
+             process, and give it to all that uses it: the settings ('CL-005-01'), the link
              byte log ('CL-003-05') and the listener for the relative paths of its TLS files
              ('CL-003-07').
              They take nothing from another working directory and write nothing there, unless

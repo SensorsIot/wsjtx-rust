@@ -123,24 +123,29 @@ package WstxSettingsRequirements {
              ('CL-005-19') names, and the program's directory while there is no such file or it
              cannot be used. SettingsFiles gives the form of the files, when the small file cannot
              be used, and the name of a part kept aside.
-             Settings that the directory does not hold count as never kept, all of them where the
-             small file names a directory that does not exist or cannot be read. Otherwise, and
-             always in the program's directory, each part counts by itself: one whose file is
-             there and cannot be read is a kept part that cannot be used.
+             A missing directory is one the small file names at the start, be it the program's
+             directory by its path, and that does not exist or cannot be read then.
+             Settings that the settingsDirectory does not hold count as never kept, and with a
+             missing directory all settings do. Without one each part counts by itself, also in a
+             program's directory that cannot be read: one whose file is there and cannot be read
+             is a kept part that cannot be used.
+             A file of which the settings cannot tell at the start whether it is there counts
+             then as there: a part with such a file is a kept part that cannot be used, and such
+             a small file cannot be used.
              unusableSaved names settingsDirectory when the small file is there and cannot be
-             used, and when it names a directory that does not exist or cannot be read. Without a
-             small file unusableSaved does not name settingsDirectory.
+             used, and with a missing directory, then settingsDirectory only. Without a small
+             file unusableSaved does not name settingsDirectory.
              A part that was never kept is as its definition gives it: each setting with WSJT-X's
              value at its first start, shackId drawn at random, no saved operating strategy, an
              empty wanted list, no MostWantedList, the shipped ContestFile and the bundled
              CountryFile. A kept part that cannot be used counts as never kept, whole, but for
-             settingsDirectory where the directory it names does not exist or cannot be read, whose
-             value stays; unusableSaved names the part, which the ShackUI shows, and it is left as
-             it is until its next change. That change first keeps the part that could not be used
-             aside under another name, never read again and never deleted, then keeps the change in
-             its place, a UseShippedContests nothing ('CL-005-18'); a change whose keeping aside
-             fails fails as one that cannot be kept ('CL-005-02'). The small file is not kept
-             aside (SettingsFiles).
+             settingsDirectory with a missing directory, whose value stays; unusableSaved names
+             the part, which the ShackUI shows, and it is left as it is until its next change.
+             That change first keeps the part that could not be used aside under another name,
+             never read again and never deleted, then keeps the change in its place, a
+             UseShippedContests nothing ('CL-005-18'); a change whose keeping aside fails fails as
+             one that cannot be kept ('CL-005-02'). The small file is not kept aside
+             (SettingsFiles).
              The part shackSettings cannot be used when it cannot be read, is not of its form, or
              holds a value outside the rule of its definition or of 'CL-005-02', but for the two
              rules that hold for a change only: sliceCount at most slicesOffered and a radio of
@@ -158,37 +163,39 @@ package WstxSettingsRequirements {
              case; else none is taken, and unusableSaved names them.
              A wanted list, a MostWantedList, a ContestFile or a CountryFile not of its form
              counts as never kept ('CL-039-01', 'CL-039-30', 'CL-005-18', 'CL-055-03').
-             A missing directory is one the small file names at the start and that does not exist
-             or cannot be read then. For the whole run, also once the directory is there again, the
-             settings write, create, rename and remove nothing in it or in a directory inside it,
-             but for the small file where the program's directory is the missing one or lies inside
-             it.
+             With a missing directory the settings write, create, rename and remove nothing in it
+             or in a directory inside it, for the whole run, also once the directory is there
+             again, but for the small file where the program's directory is the missing one or
+             lies inside it.
              A path names the missing directory, or one inside it at any depth, when its text does
              so without regard to letter case, "/" for "\", a closing separator, "." and "..", or
              when the PC leads it there at the change (a junction, a short name, a mapped drive).
              Of a path that does not exist whole at the change, the PC leads the part that exists,
-             and the rest counts by its text. A path of which no part exists counts by its text
-             alone.
-             Every request that nothing refuses then fails with storageUnavailable and changes
-             nothing, also one that names the value already held, a part's own request and a
-             UseShippedContests among them; what fails a download comes first. Excepted are a
-             ListAudioEndpoints, answered as ever, and one change: a SaveShack that names
-             settingsDirectory and no other value.
+             and the rest counts by its text. A junction or another link exists also while its
+             target does not, and leads to that target. A path of which no part exists counts by
+             its text alone. A change to absent names the program's directory.
+             In a run with a missing directory every request that nothing refuses fails with
+             storageUnavailable and changes nothing, also one that names the value already held, a
+             part's own request and a UseShippedContests among them; what fails a download comes
+             first. Excepted are a ListAudioEndpoints, answered as ever, and one change: a
+             SaveShack that names settingsDirectory and no other value.
              Where this change names the missing directory, it is taken, whatever that directory
-             holds and whether it is there or not, and only the small file is written. A change to
-             absent names the missing directory where the program's directory is the missing one,
-             and then only takes the small file away.
+             holds and whether it is there, is not or the PC does not say, and only the small file
+             changes.
              Where it names another directory, 'CL-005-02' holds for it, and the missing directory
              fails no change whose path names neither it nor a directory inside it. A directory
              inside the missing one is another directory: where it holds settings at the change
-             (SettingsFiles), the change is taken and only the small file is written; where it
-             holds none or does not exist, the change fails with storageUnavailable and changes
-             nothing. The same holds for a change to absent where the program's directory lies
-             inside the missing one; where that change is taken, it only takes the small file
-             away.
+             (SettingsFiles), the change is taken and only the small file changes; where it holds
+             none, does not exist, or the settings cannot tell whether it holds any, the change
+             fails with storageUnavailable and changes nothing.
+             Where the text of the path names neither the missing directory nor one inside it, and
+             the PC refuses to say where it leads the path, the change fails with
+             storageUnavailable and changes nothing; that a part of the path does not exist is no
+             refusal.
              The change taken raises revision as every change does ('CL-005-07'). The raised value
              is kept only where this change writes the settings; otherwise the next start has the
-             revision found in its directory. The rest of the run goes on by this rule.
+             revision as it finds it kept, 0 where none is. The rest of the run goes on by this
+             rule.
              qsoComment is taken only while retainQSOComment is on; else it is absent, as WSJT-X's
              Log QSO window keeps its comment only while Retain is on. */
         @FollowsSource {
@@ -235,8 +242,9 @@ package WstxSettingsRequirements {
                        run: directoryNamed namedAndMissing. */
             }
             enum otherDirectoryWhileMissing {
-                doc /* Another directory named: taken, the missing one untouched, and the next
-                       start uses the new one; its run: directoryNamed namedAndMissing. */
+                doc /* Another directory named, neither the missing one nor inside it: taken, the
+                       missing one untouched, and the next start uses the new one; its run:
+                       directoryNamed namedAndMissing. */
             }
         }
         in changedAfter : ChangedAfter default ChangedAfter::none {
@@ -330,11 +338,14 @@ package WstxSettingsRequirements {
              and takes effect at the next start of the program ('CL-005-01'), also while the
              stations run. A SaveShack that names it is kept whole in one step: the other values
              it names in the settings where they are kept now, the small file, and, where the
-             new directory holds no settings (SettingsFiles), the settings as they are after this
-             change written there, audioLastNames with them, and a ContestFile among them only
-             where the operator's is in use ('CL-098-02'), the directory created in that step
-             where it does not exist. All of it is kept, or nothing: a directory that cannot be
-             created or written fails the change with storageUnavailable, and nothing changes.
+             new directory, for a change to absent the program's directory, holds no settings
+             (SettingsFiles), the settings as they are after this change written there,
+             audioLastNames with them, and a ContestFile among them only where the operator's is
+             in use ('CL-098-02'), the directory created in that step where it does not exist. All
+             of it is kept, or nothing: a directory that cannot be created or written fails the
+             change with storageUnavailable, and nothing changes. Where the settings cannot tell
+             whether the new directory holds settings (SettingsFiles), the change fails in the
+             same way.
              Where the new directory holds settings, nothing is written there, and the next start
              takes those; the other values of this change then stay in the old directory only.
              Until the next start the settings stay where they are kept.
