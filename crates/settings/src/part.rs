@@ -666,11 +666,12 @@ impl ShackSettings {
     /// Keeps audioLastNames where they differ from the kept ones, once no keeping of them is
     /// open; never in a missing directory.
     fn keep_audio_names(&mut self) {
-        if self.missing || self.audio_names == self.kept_audio_names {
+        if self.audio_keeping.is_some() {
+            // Which names are the kept ones is known only once that keeping has ended.
+            self.audio_renewed = true;
             return;
         }
-        if self.audio_keeping.is_some() {
-            self.audio_renewed = true;
+        if self.missing || self.audio_names == self.kept_audio_names {
             return;
         }
         let names = self.audio_names.clone();
