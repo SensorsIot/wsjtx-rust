@@ -258,7 +258,7 @@ fn a_directory_change_with_another_value_is_kept_whole_in_one_step_or_not_at_all
     assert_eq!(current, ["HB9BLA"]);
     let written: Vec<_> = parts.iter().filter_map(callsign_of).collect();
     assert_eq!(written, ["HB9BLA"]);
-    assert!(parts.iter().any(|p| matches!(p, KeptPart::ContestFile(_))));
+    assert!(!parts.iter().any(|p| matches!(p, KeptPart::ContestFile(_))));
 
     settings.kept(last_keeping(&world), KeepOutcome::Failed);
     assert_eq!(settings.values().callsign, "");
@@ -305,6 +305,57 @@ fn a_directory_step_sets_unusable_parts_aside_and_writes_nothing_where_settings_
     );
     settings.kept(last_keeping(&world), KeepOutcome::Kept);
     assert!(settings.values().hold_tx);
+}
+
+#[test]
+fn the_shipped_contests_take_the_operators_file_away_or_aside() {
+    use crate::contest::contest_table;
+    use crate::port::UseShippedContests;
+    let use_shipped = SettingsRequest::UseShippedContests(UseShippedContests);
+    let his = vec![contest_table().remove(1)];
+    for (read, aside, away) in [
+        (
+            KeptRead::Unreadable,
+            vec![KeptPartKind::ContestFile],
+            vec![],
+        ),
+        (
+            KeptRead::Read(KeptPart::ContestFile(his)),
+            vec![],
+            vec![KeptPartKind::ContestFile],
+        ),
+    ] {
+        let (mut settings, world) = start(World {
+            kept: vec![(KeptPartKind::ContestFile, read)],
+            ..World::default()
+        });
+        read_endpoints(&mut settings, &world, Vec::new());
+        let before = settings.values().contests.clone();
+        settings.request(UI, use_shipped.clone());
+        let step = KeepStep::Parts {
+            directory: None,
+            set_aside: aside,
+            removed: away,
+            parts: Vec::new(),
+        };
+        assert_eq!(world.borrow().keeps.last().unwrap().1, step);
+        settings.kept(last_keeping(&world), KeepOutcome::Failed);
+        assert_eq!(settings.values().contests, before);
+        settings.request(UI, use_shipped.clone());
+        assert_eq!(world.borrow().keeps.last().unwrap().1, step);
+        settings.kept(last_keeping(&world), KeepOutcome::Kept);
+        assert_eq!(settings.values().contests, contest_table());
+        settings.request(UI, use_shipped.clone());
+        assert_eq!(
+            world.borrow().keeps.len(),
+            2,
+            "nothing is left to take away"
+        );
+        let answers = &world.borrow().answers;
+        assert!(matches!(answers[0].1, SettingsAnswer::Failed(_)));
+        assert!(matches!(answers[1].1, SettingsAnswer::Taken(_)));
+        assert!(matches!(answers[2].1, SettingsAnswer::Taken(_)));
+    }
 }
 
 #[test]

@@ -57,7 +57,7 @@ pub enum KeptPart {
     /// SavedPart::mostWantedList.
     MostWantedList(MostWantedList),
     /// SavedPart::contestFile: the contests of the operator's ContestFile in use, in its
-    /// order.
+    /// order; the shipped file is never kept ('CL-098-02').
     ContestFile(Vec<Contest>),
     /// SavedPart::countryFile: the text of the CountryFile last fetched and kept.
     CountryFile(String),
@@ -189,8 +189,14 @@ pub enum KeepStep {
         /// The directory; absent: the program's directory.
         directory: Option<String>,
         /// The parts kept aside under another name first, never read again and never
-        /// deleted ('CL-005-01').
+        /// deleted ('CL-005-01'). A part kept aside no longer stands under its own name: a
+        /// read finds it KeptRead::Absent unless `parts` holds it anew.
         set_aside: Vec<KeptPartKind>,
+        /// The parts taken out of the directory in the same step and not kept aside: a later
+        /// read finds them KeptRead::Absent. A part that is not there is no failure. A kind
+        /// stands in at most one of `set_aside` and `removed`, and never in both `removed` and
+        /// `parts`.
+        removed: Vec<KeptPartKind>,
         /// The parts kept in the place of those kept before.
         parts: Vec<KeptPart>,
     },

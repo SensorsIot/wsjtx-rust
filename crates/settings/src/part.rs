@@ -490,8 +490,9 @@ impl ShackSettings {
     }
 
     /// Keeps the parts of a change in one step, the parts that could not be used kept aside
-    /// first, and with `directory` the small file naming it and the settings written there
-    /// where it holds none ('CL-005-02'); the change is answered once all is kept.
+    /// first, a part the change leaves without content taken away, and with `directory` the
+    /// small file naming it and the settings written there where it holds none ('CL-005-02');
+    /// the change is answered once all is kept, at once where there is nothing to do.
     fn begin_keeping(
         &mut self,
         origin: Origin,
@@ -508,10 +509,29 @@ impl ShackSettings {
             .iter()
             .filter_map(|&kind| after.part(kind, &self.audio_names))
             .collect();
+        let removed: Vec<KeptPartKind> = parts
+            .iter()
+            .copied()
+            .filter(|&kind| {
+                !set_aside.contains(&kind)
+                    && after.part(kind, &self.audio_names).is_none()
+                    && self.store.part(kind, &self.audio_names).is_some()
+            })
+            .collect();
+        if directory.is_none()
+            && set_aside.is_empty()
+            && removed.is_empty()
+            && current_parts.is_empty()
+        {
+            let (connection, request) = origin;
+            self.answer(connection, SettingsAnswer::Taken(SettingsTaken { request }));
+            return;
+        }
         let step = match directory {
             None => KeepStep::Parts {
                 directory: self.directory.clone(),
                 set_aside: set_aside.clone(),
+                removed,
                 parts: current_parts,
             },
             Some(directory) => {
@@ -634,6 +654,7 @@ impl ShackSettings {
         let keeping = self.keep(KeepStep::Parts {
             directory: self.directory.clone(),
             set_aside: Vec::new(),
+            removed: Vec::new(),
             parts: vec![KeptPart::AudioLastNames(names.clone())],
         });
         self.audio_keeping = Some((keeping, names));

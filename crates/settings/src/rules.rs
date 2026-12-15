@@ -564,7 +564,7 @@ fn each_once<T: Eq + std::hash::Hash>(items: &[T], prefix: &str, name: &str) -> 
 /// RankingKeys under an operating strategy (`of_contest` false) or a contest.
 pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -> Check {
     if let Some(b) = &keys.bands {
-        bands(b, prefix)?;
+        bands(b, &join(prefix, "bands"))?;
     }
     if of_contest {
         rule(keys.worked_before_thing.is_empty(), || {
@@ -586,9 +586,6 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
         rule(keys.worked_since.is_none(), || join(prefix, "workedSince"))?;
         rule(keys.treat73_as_cq.is_none(), || join(prefix, "treat73AsCQ"))?;
     } else {
-        rule(keys.worked_before_thing.len() <= 7, || {
-            join(prefix, "workedBeforeThing")
-        })?;
         each_once(&keys.worked_before_thing, prefix, "workedBeforeThing")?;
         rule(keys.worked_before_scope.is_some(), || {
             join(prefix, "workedBeforeScope")
@@ -597,18 +594,10 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
             join(prefix, "workedBeforeBasis")
         })?;
         rule(keys.region.is_some(), || join(prefix, "region"))?;
-        rule(keys.region_continents.len() <= 7, || {
+        let selected = keys.region == Some(RegionKind::Selected);
+        rule(keys.region_continents.is_empty() != selected, || {
             join(prefix, "regionContinents")
         })?;
-        if keys.region == Some(RegionKind::Selected) {
-            rule(!keys.region_continents.is_empty(), || {
-                join(prefix, "regionContinents")
-            })?;
-        } else {
-            rule(keys.region_continents.is_empty(), || {
-                member(prefix, "regionContinents", 0)
-            })?;
-        }
         each_once(&keys.region_continents, prefix, "regionContinents")?;
         let snr_ok = keys
             .minimum_snr_db
@@ -747,15 +736,22 @@ pub(crate) fn is_adif_contest_id(id: &str) -> bool {
         .any(|value| value.eq_ignore_ascii_case(id))
 }
 
-/// A Contest held to its rules, alone in its file.
-pub(crate) fn contest(contest: &Contest, prefix: &str) -> Check {
+/// A Contest held to its rules, `name_free` whether no contest before it in its file has its
+/// name.
+pub(crate) fn contest(
+    contest: &Contest,
+    prefix: &str,
+    name_free: impl FnOnce(&str) -> bool,
+) -> Check {
     rule(contest_id_ok(&contest.id), || join(prefix, "id"))?;
     let adif_ok = contest
         .adif_contest_id
         .as_deref()
         .map_or(true, is_adif_contest_id);
     rule(adif_ok, || join(prefix, "adifContestId"))?;
-    let name_ok = strategy_name_ok(&contest.name) && builtin_name_of(&contest.name).is_none();
+    let name_ok = strategy_name_ok(&contest.name)
+        && builtin_name_of(&contest.name).is_none()
+        && name_free(&contest.name);
     rule(name_ok, || join(prefix, "name"))?;
     cq_words(&contest.cq_words, &join(prefix, "cqWords"))?;
     let bands_ok = !contest.bands.is_empty() && contest.bands.len() <= strategy_limits::BANDS_MAX;
@@ -779,10 +775,7 @@ pub(crate) fn contest_file(contests: &[Contest], name: &str) -> Check {
         let at = member("", name, i);
         rule(contest_id_ok(&c.id), || format!("{at}.id"))?;
         rule(ids.insert(c.id.clone()), || format!("{at}.id"))?;
-        contest(c, &at)?;
-        rule(names.insert(c.name.to_ascii_lowercase()), || {
-            format!("{at}.name")
-        })?;
+        contest(c, &at, |name| names.insert(name.to_ascii_lowercase()))?;
     }
     Ok(())
 }
@@ -824,7 +817,7 @@ pub(crate) fn station_record(record: &StationRecord, prefix: &str, key: Option<&
         rule(record.selected_strategy.is_none(), || {
             join(prefix, "selectedContest")
         })?;
-        contest(selected, &join(prefix, "selectedContest"))?;
+        contest(selected, &join(prefix, "selectedContest"), |_| true)?;
     }
     let at_ok = match (&record.selected_contest, &record.contest_selected_at) {
         (Some(_), Some(at)) => moment_ok(at),

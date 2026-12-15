@@ -70,6 +70,28 @@ fn nothing_kept_is_the_first_start() {
 }
 
 #[test]
+fn only_the_operators_contest_file_is_a_part_also_when_it_equals_the_shipped_one() {
+    let contest_part = |store: &Store| {
+        store
+            .all_parts(&[])
+            .into_iter()
+            .find(|p| matches!(p, KeptPart::ContestFile(_)))
+    };
+    let shipped = Store::first_start("1234567".into(), &[]);
+    assert_eq!(contest_part(&shipped), None);
+    let his = KeptPart::ContestFile(contest_table());
+    let started = start(
+        |kind| match kind {
+            KeptPartKind::ContestFile => KeptRead::Read(his.clone()),
+            _ => KeptRead::Absent,
+        },
+        || "1234567".into(),
+        &[],
+    );
+    assert_eq!(contest_part(&started.store), Some(his));
+}
+
+#[test]
 fn a_part_that_cannot_be_used_is_named_and_counts_as_never_kept() {
     let started = start(
         |kind| match kind {

@@ -168,7 +168,7 @@ impl Store {
             KeptPartKind::MostWantedList => {
                 KeptPart::MostWantedList(v.most_wanted_list_in_use.clone()?)
             }
-            KeptPartKind::ContestFile => KeptPart::ContestFile(self.file_in_use()),
+            KeptPartKind::ContestFile => KeptPart::ContestFile(self.contest_file.clone()?),
             KeptPartKind::CountryFile => KeptPart::CountryFile(self.country_text.clone()?),
             KeptPartKind::AudioLastNames => KeptPart::AudioLastNames(audio_names.to_vec()),
         })
@@ -392,7 +392,7 @@ pub(crate) fn start(
         KeptRead::Read(KeptPart::ContestFile(contests))
             if rules::contest_file(&contests, "contests").is_ok() =>
         {
-            store.contest_file = (contests != contest_table()).then_some(contests);
+            store.contest_file = Some(contests);
         }
         _ => unusable.push(KeptPartKind::ContestFile),
     }

@@ -164,6 +164,12 @@ fn a_contest_file_refuses_a_repeated_id_or_name() {
         contest_file(&file, "contests"),
         Err("contests[3].name".into())
     );
+    file[2].bands = vec!["11m".into()];
+    assert_eq!(
+        contest_file(&file, "contests"),
+        Err("contests[3].name".into()),
+        "the name stands before the bands"
+    );
     let mut file = contest_table();
     file[0].name = "default".into();
     assert_eq!(
@@ -298,13 +304,41 @@ fn region_continents_stand_with_a_selected_region_only() {
     let at = |s: &OperatingStrategy| operating_strategy(s, "", strategy_name_ok);
     assert_ne!(s.ranking_keys.region, Some(RegionKind::Selected));
     s.ranking_keys.region_continents = vec![Continent::Eu];
-    assert_eq!(at(&s), Err("rankingKeys.regionContinents[1]".into()));
+    assert_eq!(at(&s), Err("rankingKeys.regionContinents".into()));
     s.ranking_keys.region = Some(RegionKind::Selected);
     assert_eq!(at(&s), Ok(()));
     s.ranking_keys.region_continents = vec![];
     assert_eq!(at(&s), Err("rankingKeys.regionContinents".into()));
-    s.ranking_keys.region_continents = vec![Continent::Eu, Continent::Eu];
-    assert_eq!(at(&s), Err("rankingKeys.regionContinents[2]".into()));
+    for n in [2, 8] {
+        s.ranking_keys.region_continents = vec![Continent::Eu; n];
+        assert_eq!(at(&s), Err("rankingKeys.regionContinents[2]".into()), "{n}");
+    }
+}
+
+#[test]
+fn ranking_keys_name_a_band_and_a_repeated_thing_by_their_place() {
+    use crate::strategy::WorkedBeforeThing;
+    let mut s = builtin_operating_strategies().remove(0);
+    let at = |s: &OperatingStrategy| operating_strategy(s, "", strategy_name_ok);
+    let bands = |names: &[&str]| {
+        Some(OperatingStrategyBands {
+            bands: names.iter().map(|&b| b.into()).collect(),
+        })
+    };
+    s.ranking_keys.worked_before_thing = vec![WorkedBeforeThing::Dxcc; 8];
+    assert_eq!(at(&s), Err("rankingKeys.workedBeforeThing[2]".into()));
+    for (names, field) in [
+        (&["20m", "20m"][..], "rankingKeys.bands.bands[2]"),
+        (&["11m"][..], "rankingKeys.bands.bands[1]"),
+        (&[][..], "rankingKeys.bands.bands"),
+        (
+            &["20m"; strategy_limits::BANDS_MAX + 1][..],
+            "rankingKeys.bands.bands",
+        ),
+    ] {
+        s.ranking_keys.bands = bands(names);
+        assert_eq!(at(&s), Err(field.into()), "{names:?}");
+    }
 }
 
 #[test]

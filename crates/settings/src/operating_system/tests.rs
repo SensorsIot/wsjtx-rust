@@ -39,7 +39,7 @@ fn a_reading_gives_each_line_with_absent_places() {
         b64("{c0}"),
         b64("{0.0.0.00000000}.{b}"),
         b64(""),
-        b64("USB\\VID_0451&PID_2046\\5&1"),
+        b64("SWD\\MMDEVAPI\\{b}\nUSB\\VID_08BB&PID_2901\\7\nUSB\\VID_0451&PID_2046\\5&1"),
     );
     assert_eq!(
         parse_reading(&text),
@@ -121,6 +121,35 @@ fn an_active_endpoint_is_left_out_only_when_its_node_is_not_found() {
     }
 }
 
+#[test]
+fn the_container_is_in_lower_case_and_absent_for_the_two_null_ones() {
+    let own = "{0abcdef0-1111-2222-3333-444444444444}";
+    assert_eq!(container_of(&own.to_uppercase()).as_deref(), Some(own));
+    for null in NULL_CONTAINERS {
+        assert_eq!(container_of(&null.to_uppercase()), None);
+    }
+}
+
+#[test]
+fn the_usb_parent_stands_above_the_nearest_usb_device_that_is_no_interface() {
+    for (nodes, parent) in [
+        (
+            "SWD\\MMDEVAPI\\{a}\nFTDIBUS\\PORT\nusb\\vid_1&pid_2&mi_01\\7\nusb\\vid_1&pid_2\\6\nUSB\\Hub\\5\nUSB\\ROOT_HUB30\\4\nPCI\\XHCI\\3",
+            Some("USB\\Hub\\5"),
+        ),
+        (
+            "USB\\VID_4\\1\nUSB\\ROOT_HUB30\\4\nPCI\\XHCI\\3",
+            Some("USB\\ROOT_HUB30\\4"),
+        ),
+        ("SWD\\MMDEVAPI\\{a}\nHDAUDIO\\FUNC\\1\nPCI\\HDA\\1", None),
+        ("SWD\\MMDEVAPI\\{a}\nUSB\\VID_3\\1", None),
+        ("USB\\VID_1&MI_00\\1", None),
+        ("", None),
+    ] {
+        assert_eq!(usb_parent_of(nodes).as_deref(), parent, "{nodes}");
+    }
+}
+
 #[cfg(windows)]
 #[test]
 fn the_script_reads_this_pc_with_its_places() {
@@ -141,5 +170,6 @@ fn the_script_reads_this_pc_with_its_places() {
             "{container}"
         );
         assert_ne!(container, "{00000000-0000-0000-ffff-ffffffffffff}");
+        assert_ne!(container, "{00000000-0000-0000-0000-000000000000}");
     }
 }

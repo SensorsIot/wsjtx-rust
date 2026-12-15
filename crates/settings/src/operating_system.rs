@@ -3,7 +3,8 @@
 //!
 //! Windows PowerShell reads them where Windows keeps them: each AudioEndpoint of the registry
 //! of Windows' audio (MMDevices) whose state is active and whose device node is present, by its
-//! id; its friendly name, its container and its device node's parents from Plug and Play.
+//! id; its friendly name and its container from Plug and Play; the device nodes above it from
+//! Windows' Configuration Manager.
 //! Nothing is opened for it.
 
 use std::io::Read;
@@ -123,15 +124,14 @@ fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>
 }
 
 /// The script that prints each active AudioEndpoint as a line `E`, its direction (`I` input,
-/// `O` output), its id, its friendly name, its container and its USB parent, separated by
-/// tabs, each value in base64 of its UTF-8 (empty for an empty value) and `-` where it cannot
-/// be read; then `END`.
+/// `O` output), its id, its friendly name, its container and the instance ids of its device node
+/// and of each one above it, the nearest first, a line each; separated by tabs, each value in
+/// base64 of its UTF-8 (empty for an empty value) and `-` where it cannot be read; then `END`.
 ///
 /// The friendly name is Plug and Play's; where it has none, the audio registry's description
-/// and interface name, as "description (interface)". The container is absent where Windows
-/// gives none or its null container. The USB parent is the parent of the USB device node the
-/// AudioEndpoint belongs to: the node above it, and above a USB interface of a composite device
-/// (`&MI_` in its instance id) the composite device; absent where that node is no USB node.
+/// and interface name, as "description (interface)". The device nodes above come from the
+/// Configuration Manager: Get-PnpDeviceProperty takes over 0.1 s for each of them, more in all
+/// than ReadAudioEndpoints::ANSWER_MAX_SECONDS leaves.
 ///
 /// `-ThrottleLimit 1` asks Plug and Play for one device node after the other: asked for several
 /// at once, Get-PnpDeviceProperty gives the answer of some nodes twice and that of others not at
@@ -142,8 +142,29 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 function B([string]$t) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($t)) }
 function V($t) { if ($null -eq $t) { '-' } else { B "$t" } }
+Add-Type -Namespace Wstx -Name Nodes -MemberDefinition @'
+[DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+public static extern int CM_Locate_DevNodeW(out uint node, string id, int flags);
+[DllImport("cfgmgr32.dll")]
+public static extern int CM_Get_Parent(out uint parent, uint node, int flags);
+[DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+public static extern int CM_Get_Device_IDW(uint node, System.Text.StringBuilder id, int length, int flags);
+'@
+function Chain([string]$id) {
+    [uint32]$node = 0
+    if ([Wstx.Nodes]::CM_Locate_DevNodeW([ref]$node, $id, 0) -ne 0) { return $null }
+    $chain = @()
+    do {
+        $text = New-Object System.Text.StringBuilder 201
+        if ([Wstx.Nodes]::CM_Get_Device_IDW($node, $text, $text.Capacity, 0) -ne 0) { break }
+        $chain += $text.ToString()
+        [uint32]$above = 0
+        $more = [Wstx.Nodes]::CM_Get_Parent([ref]$above, $node, 0) -eq 0
+        $node = $above
+    } while ($more)
+    $chain -join "`n"
+}
 $root = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\'
-$noContainer = '{00000000-0000-0000-ffff-ffffffffffff}'
 $active = New-Object System.Collections.ArrayList
 foreach ($flow in @(@('Capture', '1', 'I'), @('Render', '0', 'O'))) {
     foreach ($key in @(Get-ChildItem -LiteralPath ($root + $flow[0]))) {
@@ -153,19 +174,15 @@ foreach ($flow in @(@('Capture', '1', 'I'), @('Render', '0', 'O'))) {
         [void]$active.Add(@($flow[2], $id, ('SWD\MMDEVAPI\' + $id), $key.PSPath))
     }
 }
-$present = @{}; $name = @{}; $container = @{}; $parent = @{}
+$present = @{}; $name = @{}; $container = @{}
 if ($active.Count -gt 0) {
     $nodes = @($active | ForEach-Object { $_[2] })
-    $keys = 'DEVPKEY_Device_FriendlyName', 'DEVPKEY_Device_ContainerId', 'DEVPKEY_Device_Parent'
+    $keys = 'DEVPKEY_Device_FriendlyName', 'DEVPKEY_Device_ContainerId'
     foreach ($p in @(Get-PnpDeviceProperty -InstanceId $nodes -KeyName $keys -ThrottleLimit 1 -ErrorAction SilentlyContinue -ErrorVariable unread)) {
         $present[$p.InstanceId] = $true
         if ($null -eq $p.Data -or "$($p.Data)" -eq '') { continue }
         if ($p.KeyName -eq 'DEVPKEY_Device_FriendlyName') { $name[$p.InstanceId] = "$($p.Data)" }
-        elseif ($p.KeyName -eq 'DEVPKEY_Device_ContainerId') {
-            $c = "$($p.Data)".Trim('{', '}').ToLowerInvariant()
-            if ('{' + $c + '}' -ne $noContainer) { $container[$p.InstanceId] = '{' + $c + '}' }
-        }
-        else { $parent[$p.InstanceId] = "$($p.Data)" }
+        else { $container[$p.InstanceId] = "$($p.Data)" }
     }
     $absent = @($unread | Where-Object { $_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound*' } | ForEach-Object { "$($_.TargetObject)" })
     foreach ($n in $nodes) {
@@ -182,36 +199,9 @@ foreach ($f in $found) {
     $face = $props.'{b3f8fa53-0004-438e-9003-51a46e139bfc},6'
     if ($desc -and $face) { $name[$f[2]] = "$desc ($face)" }
 }
-$cursor = @{}; $usb = @{}
-for ($k = 0; $k -lt $found.Count; $k++) { $cursor[$k] = $parent[$found[$k][2]] }
-for ($round = 0; $round -lt 16; $round++) {
-    $ask = @()
-    for ($k = 0; $k -lt $found.Count; $k++) {
-        $c = $cursor[$k]
-        if ($usb.ContainsKey($k) -or -not $c) { continue }
-        if ($c -notlike 'USB\*') { $usb[$k] = $null; continue }
-        if (-not $parent.ContainsKey($c)) { $ask += $c }
-    }
-    $ask = @($ask | Select-Object -Unique)
-    if ($ask.Count -gt 0) {
-        foreach ($p in @(Get-PnpDeviceProperty -InstanceId $ask -KeyName 'DEVPKEY_Device_Parent' -ThrottleLimit 1 -ErrorAction SilentlyContinue)) {
-            if ($null -ne $p.Data -and "$($p.Data)" -ne '') { $parent[$p.InstanceId] = "$($p.Data)" }
-        }
-        foreach ($a in $ask) { if (-not $parent.ContainsKey($a)) { $parent[$a] = $null } }
-    }
-    $moved = $false
-    for ($k = 0; $k -lt $found.Count; $k++) {
-        $c = $cursor[$k]
-        if ($usb.ContainsKey($k) -or -not $c) { continue }
-        if ($c -like 'USB\*' -and $c -notlike '*&MI_*') { $usb[$k] = $parent[$c] }
-        else { $cursor[$k] = $parent[$c]; $moved = $true }
-    }
-    if (-not $moved) { break }
-}
 $lines = New-Object System.Collections.ArrayList
-for ($k = 0; $k -lt $found.Count; $k++) {
-    $f = $found[$k]
-    [void]$lines.Add('E' + "`t" + $f[0] + "`t" + (V $f[1]) + "`t" + (V $name[$f[2]]) + "`t" + (V $container[$f[2]]) + "`t" + (V $usb[$k]))
+foreach ($f in $found) {
+    [void]$lines.Add('E' + "`t" + $f[0] + "`t" + (V $f[1]) + "`t" + (V $name[$f[2]]) + "`t" + (V $container[$f[2]]) + "`t" + (V (Chain $f[2])))
 }
 [void]$lines.Add('END')
 [Console]::Out.Write(($lines -join "`n") + "`n")
@@ -237,7 +227,7 @@ pub(crate) fn parse_reading(text: &str) -> Option<Vec<ReadAudioEndpoint>> {
         .into_iter()
         .map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
-            let [kind, direction, id, name, container, usb] = fields[..] else {
+            let [kind, direction, id, name, container, nodes] = fields[..] else {
                 return None;
             };
             if kind != "E" {
@@ -252,11 +242,35 @@ pub(crate) fn parse_reading(text: &str) -> Option<Vec<ReadAudioEndpoint>> {
                 id: value(id)??,
                 friendly_name: value(name)??,
                 direction,
-                container_id: value(container)?,
-                usb_parent: value(usb)?,
+                container_id: value(container)?.and_then(|c| container_of(&c)),
+                usb_parent: value(nodes)?.and_then(|n| usb_parent_of(&n)),
             })
         })
         .collect()
+}
+
+/// The containers Windows gives devices that have none of their own.
+const NULL_CONTAINERS: [&str; 2] = [
+    "{00000000-0000-0000-ffff-ffffffffffff}",
+    "{00000000-0000-0000-0000-000000000000}",
+];
+
+/// RadioPlace::container of a thing whose device Windows puts in `container`.
+fn container_of(container: &str) -> Option<String> {
+    let guid = container.trim_matches(['{', '}']).to_ascii_lowercase();
+    let container = format!("{{{guid}}}");
+    (!NULL_CONTAINERS.contains(&container.as_str())).then_some(container)
+}
+
+/// RadioPlace::usbParent of a thing whose device node and those above it are `nodes`, an
+/// instance id a line, the nearest first.
+fn usb_parent_of(nodes: &str) -> Option<String> {
+    let mut nodes = nodes.lines();
+    nodes.find(|id| {
+        let id = id.to_ascii_uppercase();
+        id.starts_with("USB\\") && !id.contains("&MI_")
+    })?;
+    nodes.next().map(str::to_owned)
 }
 
 /// A field: `Some(None)` where it cannot be read (`-`), `None` where it is not base64 of UTF-8.
