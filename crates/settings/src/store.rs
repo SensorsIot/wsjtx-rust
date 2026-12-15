@@ -477,7 +477,7 @@ pub(crate) fn read_strategies(saved: &[OperatingStrategy]) -> Option<ReadStrateg
     let mut names = HashSet::new();
     for strategy in saved {
         let mut strategy = strategy.clone();
-        if builtins.contains(&strategy.name.as_str()) {
+        if builtins.contains(&strategy.name) {
             rules::operating_strategy(&strategy, "", |_| true).ok()?;
             if !names.insert(strategy.name.to_ascii_lowercase()) {
                 return None;
@@ -560,13 +560,13 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
         rules::working_frequency(row, &at)?;
         rule(keys.insert(rules::frequency_key(row)), || at.clone())?;
     }
-    rule((1..=99).contains(&k.repetition_limit), || {
+    rule(rules::repetition_limit_ok(k.repetition_limit), || {
         "repetitionLimit".into()
     })?;
     rule(rules::url_ok(&k.fox_verification_url), || {
         "foxVerificationURL".into()
     })?;
-    rule((1..=100).contains(&k.super_fox_tolerance), || {
+    rule(rules::super_fox_tolerance_ok(k.super_fox_tolerance), || {
         "superFoxTolerance".into()
     })?;
     rules::band_levels(&k.kept_tx_levels, "keptTxLevels")?;
@@ -597,11 +597,9 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
             .map_or(true, rules::ipv4_ok),
         || "flexDiscoveryAddress".into(),
     )?;
-    rule(
-        k.flex_register_port
-            .map_or(true, |p| (1..=65535).contains(&p)),
-        || "flexRegisterPort".into(),
-    )?;
+    rule(rules::flex_register_port_ok(k.flex_register_port), || {
+        "flexRegisterPort".into()
+    })?;
     rules::udp_targets(&k.udp_targets, "udpTargets")?;
     rule(
         k.tqsl_path.as_deref().map_or(true, |p| !p.is_empty()),

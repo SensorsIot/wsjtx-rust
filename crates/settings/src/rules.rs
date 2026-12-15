@@ -3,14 +3,15 @@
 
 use std::collections::HashSet;
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::sync::OnceLock;
 
 use crate::audio::audio_endpoint_naming;
 use crate::contest::{Contest, ContestKeys, KeptContestKeys};
 use crate::neighbours::{log_limits, protocol_values, tx_level, BandLevel, BandPower};
 use crate::strategy::{
-    strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind,
-    DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands, RankingKeys, RegionKind,
-    USStateFilter, WindowKind, WorkedSince,
+    builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,
+    DXCCEntityEntryKind, DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands,
+    RankingKeys, RegionKind, USStateFilter, WindowKind, WorkedSince,
 };
 use crate::values::{
     CabrilloHeader, DisplaySettings, RadioChoice, RadioKind, StationRecord, StationUIPlace,
@@ -327,12 +328,36 @@ pub(crate) fn letter_ok(text: &str) -> bool {
 }
 
 pub(crate) fn display_settings(d: &DisplaySettings, prefix: &str) -> Check {
-    rule((-30..=30).contains(&d.zero_db), || join(prefix, "zeroDb"))?;
-    rule((10..=80).contains(&d.gain_db), || join(prefix, "gainDb"))?;
+    rule(zero_db_ok(d.zero_db), || join(prefix, "zeroDb"))?;
+    rule(gain_db_ok(d.gain_db), || join(prefix, "gainDb"))?;
     rule(speed_ok(d.speed), || join(prefix, "speed"))?;
-    rule(d.signal_height_px.map_or(true, |h| h >= 1), || {
+    rule(signal_height_ok(d.signal_height_px), || {
         join(prefix, "signalHeightPx")
     })
+}
+
+pub(crate) fn zero_db_ok(db: i64) -> bool {
+    (-30..=30).contains(&db)
+}
+
+pub(crate) fn gain_db_ok(db: i64) -> bool {
+    (10..=80).contains(&db)
+}
+
+pub(crate) fn signal_height_ok(px: Option<i64>) -> bool {
+    px.map_or(true, |h| h >= 1)
+}
+
+pub(crate) fn repetition_limit_ok(limit: i64) -> bool {
+    (1..=99).contains(&limit)
+}
+
+pub(crate) fn super_fox_tolerance_ok(tolerance: i64) -> bool {
+    (1..=100).contains(&tolerance)
+}
+
+pub(crate) fn flex_register_port_ok(port: Option<i64>) -> bool {
+    port.map_or(true, |p| (1..=65535).contains(&p))
 }
 
 /// speed: from 0.5 to 8.0, a multiple of speedStep.
@@ -697,24 +722,19 @@ pub(crate) fn operating_strategy(
 }
 
 pub(crate) fn builtin_name_of(name: &str) -> Option<&'static str> {
-    BUILTIN_NAMES
+    builtin_names()
         .iter()
-        .copied()
+        .map(String::as_str)
         .find(|b| b.eq_ignore_ascii_case(name))
 }
 
-const BUILTIN_NAMES: &[&str] = &[
-    "Default",
-    "DXCC all",
-    "New DXCC on band",
-    "New DXCC",
-    "Casual",
-    "POTA/SOTA",
-];
-
 /// The names of the built-ins, in their order.
-pub(crate) fn builtin_names() -> &'static [&'static str] {
-    BUILTIN_NAMES
+pub(crate) fn builtin_names() -> &'static [String] {
+    static NAMES: OnceLock<Vec<String>> = OnceLock::new();
+    NAMES.get_or_init(|| {
+        let builtins = builtin_operating_strategies();
+        builtins.into_iter().map(|b| b.name).collect()
+    })
 }
 
 fn contest_id_ok(id: &str) -> bool {
