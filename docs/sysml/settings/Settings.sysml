@@ -16,10 +16,14 @@ package WstxSettings {
         @ImplementedIn {
             module = "crates/settings/src/lib.rs; crates/settings/src/audio.rs; "
                 + "crates/settings/src/contest.rs; crates/settings/src/country.rs; "
-                + "crates/settings/src/most_wanted.rs; crates/settings/src/neighbours.rs; "
+                + "crates/settings/src/defaults.rs; crates/settings/src/http.rs; "
+                + "crates/settings/src/json.rs; crates/settings/src/most_wanted.rs; "
+                + "crates/settings/src/neighbours.rs; crates/settings/src/operating_system.rs; "
                 + "crates/settings/src/part.rs; crates/settings/src/port.rs; "
+                + "crates/settings/src/requests.rs; crates/settings/src/rules.rs; "
                 + "crates/settings/src/seams.rs; crates/settings/src/storage.rs; "
-                + "crates/settings/src/strategy.rs; crates/settings/src/values.rs";
+                + "crates/settings/src/store.rs; crates/settings/src/strategy.rs; "
+                + "crates/settings/src/values.rs";
         }
         attribute callsign : String default "" {
             doc /* Empty at first, as in WSJT-X ('CL-005-02'). */
@@ -297,9 +301,7 @@ package WstxSettings {
                     + "HoldTxFreq saved with the settings and off at the first start";
             }
         }
-        attribute repetitionLimit : Integer default 6 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute repetitionLimit : Integer default 6;
         assert constraint limitRange { repetitionLimit >= 1 and repetitionLimit <= 99 }
         attribute foxVerificationURL : String default "https://www.9dx.cc" {
             doc /* The OTP URL: the address of the Fox verifier, https://www.9dx.cc at first.
@@ -309,7 +311,6 @@ package WstxSettings {
                 reference = "WSJT-X at the behaviour baseline: OTPUrl of Configuration.cpp, "
                     + "FOXVERIFIER_DEFAULT_BASE_URL of Network/FoxVerifier.hpp";
             }
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute enableAP : Boolean default false {
             doc /* WSJT-X's Enable AP: in FT8 the decoder tries a-priori decoding; off at first. */
@@ -318,7 +319,6 @@ package WstxSettings {
                     + "(actionEnable_AP_FT8 and lft8apon of widgets/mainwindow.cpp; FT8AP of "
                     + "widgets/mainwindow_settings.cpp, off at the first start)";
             }
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute decodeDepth : DecodeDepth default DecodeDepth::deep {
             doc /* WSJT-X's Decode depth; deep at first. */
@@ -327,7 +327,6 @@ package WstxSettings {
                     + "and Deep (m_ndepth of widgets/mainwindow.cpp; NDepth of "
                     + "widgets/mainwindow_settings.cpp, Deep at the first start)";
             }
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute superFoxTolerance : Integer default 50 {
             doc /* WSJT-X's F Tol of a Hound, 1 to 100 Hz, 50 at first: how far from the Rx offset
@@ -337,7 +336,6 @@ package WstxSettings {
                     + "(sbFtol of widgets/mainwindow.ui; Ftol_SF of widgets/mainwindow.cpp, 50 "
                     + "at the first start)";
             }
-            @BuildStatus { build = BuildProgress::planned; }
         }
         assert constraint toleranceRange { superFoxTolerance >= 1 and superFoxTolerance <= 100 }
         attribute split : SplitOperation default SplitOperation::noSplit {
@@ -347,7 +345,6 @@ package WstxSettings {
                     + "saved with the settings and None at the first start; SplitMode of "
                     + "Transceiver/TransceiverFactory.hpp)";
             }
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute rememberTxLevel : Boolean default false {
             @FollowsSource {
@@ -355,7 +352,6 @@ package WstxSettings {
                     + "band, Transmit (checkBoxPwrBandTxMemory and pwrBandTxMemory of "
                     + "Configuration.cpp, saved with the settings and off at the first start)";
             }
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute rememberTuneLevel : Boolean default false {
             @FollowsSource {
@@ -363,7 +359,6 @@ package WstxSettings {
                     + "band, Tune (checkBoxPwrBandTuneMemory and pwrBandTuneMemory of "
                     + "Configuration.cpp, saved with the settings and off at the first start)";
             }
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptTxLevels : BandLevel[0..*] {
             doc /* The audio drives of the bands as the settings keep them between runs of the
@@ -371,14 +366,12 @@ package WstxSettings {
                    takes them as its txLevels at the shack's start and asks the settings to keep its
                    own. Each band once, a band name of ADIF 3.1.8 in lower case, its driveDb as
                    keptCommonTxLevel. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptTuneLevels : BandLevel[0..*] {
             doc /* The levels of a Tune tone of the bands as the settings keep them between runs of
                    the shack. The settings own it; while rememberTuneLevel is on the transmitter
                    twin takes them as its tuneLevels at the shack's start and asks the settings to
                    keep its own. Each band once, as keptTxLevels. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptTxPowers : BandPower[0..*] {
             doc /* The output powers of the bands as the settings keep them between runs of the
@@ -386,7 +379,6 @@ package WstxSettings {
                    takes them as its txPowers at the shack's start and asks the settings to keep its
                    own. Each band once, as keptTxLevels; its powerPct from 1 to 100, as a
                    SetTxPower takes it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute keptCommonTxLevel : Integer default 0 {
             doc /* The one audio drive of every band as the settings keep it from one run to the
@@ -400,7 +392,6 @@ package WstxSettings {
                     + "widgets/mainwindow_settings.cpp, saved with the settings and 0 at the "
                     + "first start";
             }
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute saving : Boolean {
             doc /* A request is not yet kept, or a keeping of the names of the AudioEndpoints is
@@ -1219,7 +1210,10 @@ package WstxSettings {
 
     attribute def AnswerBody {
         doc /* The body of an HTTP answer as it came: its bytes in their order, each a whole
-               number from 0 to 255. The settings read it as UTF-8. */
+               number from 0 to 255. The settings read it as UTF-8. It has at most 16 777 216
+               bytes (16 MiB); the answer whose body is longer is given as one that broke off
+               before its body came whole. */
+        @CoderChoice { what = "the longest body taken, and what a longer one counts as"; }
         attribute bytes : Integer[0..*] ordered;
     }
 
@@ -1273,8 +1267,10 @@ package WstxSettings {
             doc /* The contest's value of ADIF's Contest ID enumeration, letter case aside, as ADIF
                    compares enumeration values, kept and logged as the file writes it; absent where
                    ADIF has none. A QSO under the contest is logged with it as 'contest_id', else
-                   with id ('CL-085-02'). */
+                   with id ('CL-085-02'); a value ADIF keeps for import only (EA-RTTY, RAC, URE-DX,
+                   VIRGINIA QSO PARTY) is therefore outside its rule. */
             @FollowsSource { reference = "ADIF 3.1.6, the enumeration Contest ID"; }
+            @CoderChoice { what = "a value of the enumeration that ADIF keeps for import only"; }
         }
         attribute name : String {
             doc /* As OperatingStrategy::name, and letter case aside another than that of every

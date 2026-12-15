@@ -34,7 +34,7 @@ package WstxSettingsRequirements {
              every station's selection as it is ('CL-063-03'); ranking and Auto read the new
              values over settingsPort at once.
              A strategy the operator created has no shipped values and no Factory reset. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-216-001'> 'A built-in changed, and set back by its Factory reset' {
@@ -85,7 +85,7 @@ package WstxSettingsRequirements {
              contests. */
         require 'CL-216-01' { in :>> settings = settings; }
         require 'CL-005-18' { in :>> settings = settings; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-098-021'> 'The contests of the ContestFile in use' {
@@ -155,7 +155,7 @@ package WstxSettingsRequirements {
             reference = "WSJT-X at the behaviour baseline: widgets/logqso.cpp, LogComments kept "
                 + "and restored only while SaveComments is on";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -268,7 +268,7 @@ package WstxSettingsRequirements {
                 + "its main window when the program closes; the settings keep each change at "
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
@@ -394,7 +394,7 @@ package WstxSettingsRequirements {
              counted alike, each collection by its own revision (strategiesRevision,
              wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
              count with the settings. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
@@ -496,7 +496,7 @@ package WstxSettingsRequirements {
             reference = "WSJT-X at the behaviour baseline: the default working frequencies of "
                 + "Configuration.cpp (Reset of the Frequencies tab)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-001'> 'A member of a collection created, changed and deleted' {
@@ -556,7 +556,7 @@ package WstxSettingsRequirements {
              fails the request with storageUnavailable. While no ContestFile is kept, there is
              nothing to take away, and the request is taken.
              The later of two requests stands: the ContestFile has no revision. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-013'>
@@ -659,7 +659,7 @@ package WstxSettingsRequirements {
             reference = "AD1C's cty.dat as WSJT-X at 0f7d592 reads it (logbook/AD1CCty.cpp "
                 + "load_cty); the format has no version of its own";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-001'> 'The CountryFile in use, and the DXCCEntity of a callsign' {
@@ -706,7 +706,7 @@ package WstxSettingsRequirements {
                 + "after the other and every change of a setting waits behind the fetch "
                 + "('CL-055-06').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-055-009'> 'The CountryFile fetched from country-files.com' {
@@ -757,7 +757,7 @@ package WstxSettingsRequirements {
             reference = "The Club Log service, mostwanted.php with api=1: a JSON object from rank "
                 + "to ADIF DXCC number";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-055'> 'The MostWantedList fetched from Club Log' {
@@ -782,7 +782,7 @@ package WstxSettingsRequirements {
              the name of one of them cannot be read, and when the reading does not come before
              ReadAudioEndpoints::answerMaxSeconds pass, the reading fails; a reading that comes
              when they have passed, or later, is not taken (PCAudioPort) and renews nothing. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-024'> 'The AudioEndpoints listed, none opened' {
@@ -847,7 +847,7 @@ package WstxSettingsRequirements {
              when the reading fails; a failed list renews no name. The radio's place is the
              radio controller's ('CL-044-24'). */
         require 'CL-044-20' { in :>> settings = settings; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-006'> 'The names, labels and remembered names of the AudioEndpoints' {
