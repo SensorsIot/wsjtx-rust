@@ -1280,9 +1280,10 @@ package WstxSettings {
 
     attribute def AnswerBody {
         doc /* The body of an HTTP answer as it came: its bytes in their order, each a whole
-               number from 0 to 255. The settings read it as UTF-8. An answer whose body is
-               longer than the most bytes an AnswerBody has (16 MiB) is given as one that broke
-               off before its body came whole, with and without a status line. */
+               number from 0 to 255. The settings read it as UTF-8. The most bytes are 16 MiB for
+               an answer with a status line and 64 KiB (65536 bytes) for one without. An answer
+               whose body is longer is given as one that broke off before its body came whole,
+               with and without a status line. */
         @CoderChoice { what = "the longest body taken, and what a longer one counts as"; }
         attribute bytes : Integer[0..16777216] ordered nonunique;
     }

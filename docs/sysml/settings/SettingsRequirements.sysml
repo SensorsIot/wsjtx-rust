@@ -167,10 +167,12 @@ package WstxSettingsRequirements {
              first. Excepted are a ListAudioEndpoints, answered as ever, and one change: a
              SaveShack that names settingsDirectory and no other value.
              This change names the missing directory when the written text of its path does,
-             without regard to letter case, "/" for "\", a closing separator, "." and ".."; a
-             change to absent names the program's directory, by the text of its path. Every other
-             path names another directory, also one inside the missing directory and one that
-             leads to the missing directory another way (a link, a short name, a mapped drive).
+             without regard to letter case, "/" for "\", several separators in a row for one
+             (D:\\wstx for D:\wstx, but for the two that begin a network path), a closing
+             separator, "." and ".."; a change to absent names the program's directory, by the
+             text of its path. Every other path names another directory, also one inside the
+             missing directory and one that leads to the missing directory another way (a link, a
+             short name, a mapped drive).
              Where it names the missing directory, it is kept in the small file alone, whatever
              that directory holds and whether it is there or not, and fails, as 'CL-005-02' says,
              only where the small file cannot be written or taken away.
@@ -189,7 +191,8 @@ package WstxSettingsRequirements {
             reference = "WSJT-X at the behaviour baseline: widgets/logqso.cpp, LogComments kept "
                 + "and restored only while SaveComments is on";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -358,7 +361,7 @@ package WstxSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
@@ -647,7 +650,7 @@ package WstxSettingsRequirements {
              nothing to take away, and the request is taken, but in a run with a missing directory
              ('CL-005-01').
              The later of two requests stands: the ContestFile has no revision. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-022-013'>
