@@ -14,8 +14,12 @@ package WstxPCClock {
             doc /* The PC clock's time of day, in ms since 1970-01-01 UTC, without leap seconds. */
         }
         out attribute monotonicMs : Integer {
-            doc /* The PC's monotonic time, in ms, which no step of the PC clock moves. The PC clock
-                   gives it; the shack time passes it on to receive and to each slice twin. */
+            doc /* The PC's monotonic time, which no step of the PC clock moves: the PC's
+                   performance counter (Windows QueryPerformanceCounter) in ms, counted from the
+                   counter's own origin, not from the start of the program. The arrival times of
+                   the SoundDevice (the QPC position WASAPI gives with each buffer) are on the same
+                   clock and origin, so that the two can be compared. The PC clock gives it; the
+                   shack time passes it on to receive and to each slice twin. */
         }
     }
 

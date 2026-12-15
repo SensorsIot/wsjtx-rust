@@ -13,20 +13,39 @@ package WstxShackTime {
         port txBeginPort : TxBeginPort;
 
         attribute currentTimeMs : Integer;
-        attribute clockCorrection : Integer;
+        attribute timeOfDayMs : Integer {
+            doc /* The time of day in the pair of the latest reading of the PC clock
+                   ('CL-043-01'). */
+        }
+        attribute monotonicMs : Integer {
+            doc /* The monotonic time in the same pair. */
+        }
+        attribute clockCorrection : Integer {
+            doc /* What the shack time adds to the PC clock's time of day, in ms. */
+        }
         attribute timeCondition : ShackTimeCondition;
-        attribute evidenceGiven : Boolean;
-        attribute latestRequestCounts : Boolean;
+        attribute evidenceGiven : Boolean {
+            doc /* Whether a request that is not coarse has been taken from any station since the
+                   shack's start. */
+        }
+        attribute latestRequestCounts : Boolean {
+            doc /* Whether the latest request taken that is not coarse still decides the condition
+                   ('CL-043-01'); false before the first. */
+        }
+        attribute requestDropped : Boolean {
+            doc /* Whether the request that comes notices a step of the PC clock and is dropped
+                   ('CL-043-01'). */
+        }
         attribute clockCorrectionLimits : ClockCorrectionLimits;
         attribute pcReadingLimits : PCReadingLimits;
         bind shackTimePort.currentTimeMs = currentTimeMs;
         bind receiveShackTimePort.currentTimeMs = currentTimeMs;
         bind receiveShackTimePort.clockCorrection = clockCorrection;
         bind receiveShackTimePort.timeCondition = timeCondition;
-        bind receiveShackTimePort.monotonicMs = pcTimePort.monotonicMs;
+        bind receiveShackTimePort.monotonicMs = monotonicMs;
         bind receiveShackTimePort.txBoundMs = clockCorrectionLimits.txBoundMs;
-        bind sliceTwinTimePort.timeOfDayMs = pcTimePort.timeOfDayMs;
-        bind sliceTwinTimePort.monotonicMs = pcTimePort.monotonicMs;
+        bind sliceTwinTimePort.timeOfDayMs = timeOfDayMs;
+        bind sliceTwinTimePort.monotonicMs = monotonicMs;
         bind timeConditionPort.timeCondition = timeCondition;
         bind timeConditionPort.clockCorrection = clockCorrection;
         bind timeConditionPort.currentTimeMs = currentTimeMs;
@@ -35,6 +54,8 @@ package WstxShackTime {
         bind txBeginPort.clockCorrection = clockCorrection;
 
         exhibit state life {
+            doc /* The condition of the shack time. A request or a reading without a transition
+                   leaves the state as it is; what it does to clockCorrection, 'CL-043-01' says. */
             entry; then synchronized;
             state synchronized;
             state unsynchronized;
@@ -42,13 +63,13 @@ package WstxShackTime {
 
             transition foundOff first synchronized
                 accept request : ClockCorrectionRequest via receiveShackTimePort
-                if not request.coarseChange
+                if not requestDropped and not request.coarseChange
                     and (request.differenceMs > clockCorrectionLimits.txBoundMs
                         or request.differenceMs < -clockCorrectionLimits.txBoundMs)
                 then unsynchronized;
             transition foundAgreeing first unsynchronized
                 accept request : ClockCorrectionRequest via receiveShackTimePort
-                if not request.coarseChange
+                if not requestDropped and not request.coarseChange
                     and request.differenceMs <= clockCorrectionLimits.txBoundMs
                     and request.differenceMs >= -clockCorrectionLimits.txBoundMs
                 then synchronized;
@@ -56,16 +77,17 @@ package WstxShackTime {
                 accept when not latestRequestCounts then synchronized;
             transition coarseCorrected first synchronized
                 accept request : ClockCorrectionRequest via receiveShackTimePort
-                if request.coarseChange and not evidenceGiven then coarse;
+                if not requestDropped and request.coarseChange and not evidenceGiven
+                then coarse;
             transition confirmedAgreeing first coarse
                 accept request : ClockCorrectionRequest via receiveShackTimePort
-                if not request.coarseChange
+                if not requestDropped and not request.coarseChange
                     and request.differenceMs <= clockCorrectionLimits.txBoundMs
                     and request.differenceMs >= -clockCorrectionLimits.txBoundMs
                 then synchronized;
             transition confirmedOff first coarse
                 accept request : ClockCorrectionRequest via receiveShackTimePort
-                if not request.coarseChange
+                if not requestDropped and not request.coarseChange
                     and (request.differenceMs > clockCorrectionLimits.txBoundMs
                         or request.differenceMs < -clockCorrectionLimits.txBoundMs)
                 then unsynchronized;
@@ -103,7 +125,8 @@ package WstxShackTime {
 
     port def SliceTwinTimePort {
         doc /* Written from the shack time's side: the PC clock's time of day and the PC's
-               monotonic time go out ('CL-043-01'). Each slice twin uses the conjugate. */
+               monotonic time go out, the pair of one reading ('CL-043-01'). Each slice twin uses
+               the conjugate. */
         out attribute timeOfDayMs : Integer;
         out attribute monotonicMs : Integer;
     }
@@ -127,14 +150,22 @@ package WstxShackTime {
     item def ClockCorrectionRequest {
         doc /* Receive's request to the shack time to correct itself: by the difference to the
                stations heard, or coarsely to the rhythm of the band. */
-        attribute differenceMs : Integer;
-        attribute coarseChange : Boolean;
-        attribute periodMs : Integer;
+        attribute differenceMs : Integer {
+            doc /* How much later the period start of the stations heard, with coarseChange the
+                   rhythm's, is than the shack time's, in ms; positive while the shack time is
+                   ahead. */
+        }
+        attribute coarseChange : Boolean {
+            doc /* Whether the request is coarse: to the rhythm of the band ('CL-043-04'), not to
+                   the stations heard ('CL-043-02'). */
+        }
+        attribute periodMs : Integer {
+            doc /* The period length of the asking station's OperatingMode, in ms. */
+        }
     }
 
     item def PCClockStepped {
-        doc /* A step of the PC clock: it moved by more than maxStepMs against the PC's monotonic
-               time. */
+        doc /* A step of the PC clock, noticed and taken up ('CL-043-01'). */
     }
 
     enum def ShackTimeCondition {
