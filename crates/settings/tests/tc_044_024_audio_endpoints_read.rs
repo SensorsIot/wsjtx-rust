@@ -134,10 +134,19 @@ fn from_base64(text: &str) -> String {
 }
 
 /// The container and the USB parent of an AudioEndpoint, as RadioPlace defines them.
-#[derive(Debug, PartialEq)]
+#[derive(Debug)]
 struct Place {
     container: Option<String>,
     usb_parent: Option<String>,
+}
+
+impl Place {
+    /// The container to the letter, as RadioPlace::container sets its case; the USB parent
+    /// without regard to case, as CL-044-07 compares it: Windows spells one id in two ways.
+    fn is(&self, other: &Place) -> bool {
+        let usb_parent = |p: &Place| p.usb_parent.as_ref().map(|id| id.to_ascii_uppercase());
+        self.container == other.container && usb_parent(self) == usb_parent(other)
+    }
 }
 
 /// The place of an AudioEndpoint with this container ("" where none is read), its device and
@@ -237,7 +246,7 @@ fn the_pcs_active_endpoints_are_listed_in_time_and_none_is_opened() {
             container: e.container_id.clone(),
             usb_parent: e.usb_parent.clone(),
         };
-        if place != k.place {
+        if !place.is(&k.place) {
             faults.push(format!("another container or USB parent: {e:?} of {k:?}"));
         }
     }
@@ -293,6 +302,35 @@ fn place_of_follows_the_rules_of_radio_place() {
     for (given, container) in containers {
         let place = place_of(given, &[]);
         assert_eq!(place.container.as_deref(), container, "{given}");
+    }
+}
+
+/// The own test of Place::is: only the letter case of the USB parent is set aside.
+#[test]
+fn place_is_the_same_whatever_the_case_of_its_usb_parent() {
+    let place = |container: &str, usb_parent: Option<&str>| Place {
+        container: Some(container.into()),
+        usb_parent: usb_parent.map(String::from),
+    };
+    let parent = r"USB\VID_0451&PID_2046\b&105b71f3&0&2";
+    let known = place("{3c9a}", Some(parent));
+    let rows = [
+        (
+            "{3c9a}",
+            Some(r"USB\VID_0451&PID_2046\B&105B71F3&0&2"),
+            true,
+        ),
+        (
+            "{3c9a}",
+            Some(r"USB\VID_0451&PID_2046\B&105B71F3&0&3"),
+            false,
+        ),
+        ("{3c9a}", None, false),
+        ("{3C9A}", Some(parent), false),
+    ];
+    for (container, usb_parent, same) in rows {
+        let read = place(container, usb_parent);
+        assert_eq!(read.is(&known), same, "{read:?}");
     }
 }
 

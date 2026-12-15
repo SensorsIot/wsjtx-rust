@@ -170,7 +170,7 @@ impl StorageState {
             .unwrap_or(KeptRead::Absent)
     }
 
-    /// Keeps a part aside under another name: it no longer stands under its own.
+    /// Keeps a part aside under another name; under its own it is absent.
     fn put_aside(&mut self, directory: &Option<String>, kind: KeptPartKind) {
         let was = self
             .parts
