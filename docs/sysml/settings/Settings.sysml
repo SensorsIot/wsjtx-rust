@@ -1198,9 +1198,10 @@ package WstxSettings {
 
     item def MostWantedDownload {
         doc /* Club Log's answer: its status and its body. Without status and body: no answer
-               came, the connection failed. Without a status, with a body: an answer without a
-               status line, its body the bytes that came. With a status, without a body: the
-               answer broke off before its body came whole. */
+               came, the connection failed, or an answer without a status line broke off before
+               its body came whole. Without a status, with a body: an answer without a status
+               line that came whole, its body the bytes that came. With a status, without a body:
+               the answer broke off before its body came whole. */
         ref item query : MostWantedQuery {
             doc /* The query it answers. */
         }
@@ -1210,11 +1211,11 @@ package WstxSettings {
 
     attribute def AnswerBody {
         doc /* The body of an HTTP answer as it came: its bytes in their order, each a whole
-               number from 0 to 255. The settings read it as UTF-8. It has at most 16 777 216
-               bytes (16 MiB); the answer whose body is longer is given as one that broke off
-               before its body came whole. */
+               number from 0 to 255. The settings read it as UTF-8. An answer whose body is
+               longer than the most bytes an AnswerBody has (16 MiB) is given as one that broke
+               off before its body came whole, with and without a status line. */
         @CoderChoice { what = "the longest body taken, and what a longer one counts as"; }
-        attribute bytes : Integer[0..*] ordered;
+        attribute bytes : Integer[0..16777216] ordered;
     }
 
     port def CountryFilePort {
@@ -1236,14 +1237,20 @@ package WstxSettings {
 
     item def CountryFileDownload {
         doc /* The answer of country-files.com: its status and its body. Without status and
-               body: no answer came, the connection failed. Without a status, with a body: an
-               answer without a status line, its body the bytes that came. With a status, without
-               a body: the answer broke off before its body came whole. */
+               body: no answer came, the connection failed, or an answer without a status line
+               broke off before its body came whole. Without a status, with a body: an answer
+               without a status line that came whole, its body the bytes that came. With a status,
+               without a body: the answer broke off before its body came whole. */
         ref item query : CountryFileQuery {
             doc /* The query it answers. */
         }
         attribute status : Integer[0..1];
         attribute body : AnswerBody[0..1];
+    }
+
+    metadata brokenOffWithoutStatusLine : CoderChoice about MostWantedDownload,
+        CountryFileDownload {
+        what = "the form of an answer without a status line that broke off";
     }
 
     attribute def OperatingStrategy {
