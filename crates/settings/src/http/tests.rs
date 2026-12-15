@@ -46,6 +46,16 @@ fn an_answer_without_a_status_line_is_taken_up_to_its_most_bytes() {
 }
 
 #[test]
+fn an_answer_with_a_status_is_taken_up_to_its_most_bytes() {
+    let most = BODY_MAX_BYTES as usize;
+    for (length, taken) in [(most, true), (most + 1, false)] {
+        let answer = answer_of(Some(0), b"200", vec![b'x'; length]);
+        assert_eq!(answer.status, Some(200));
+        assert_eq!(answer.body.is_some(), taken, "{length}");
+    }
+}
+
+#[test]
 fn a_broken_answer_gives_its_status_alone_and_no_connection_neither() {
     assert_eq!(
         answer_of(Some(18), b"200", b"par".to_vec()),
@@ -67,14 +77,15 @@ fn a_broken_answer_gives_its_status_alone_and_no_connection_neither() {
 }
 
 #[test]
-fn the_arguments_name_the_address_last_and_its_time() {
+fn the_arguments_pass_over_the_pcs_curlrc_name_the_address_last_and_outlast_the_query() {
     let args = curl_arguments("https://clublog.org/mostwanted.php?api=1", 20);
+    assert_eq!(args[0], "--disable", "curl takes it as the first one only");
     assert_eq!(
         args.last().map(String::as_str),
         Some("https://clublog.org/mostwanted.php?api=1")
     );
     let at = args.iter().position(|a| a == "--max-time").unwrap();
-    assert_eq!(args[at + 1], "20");
+    assert!(args[at + 1].parse::<i64>().unwrap() > 20);
 }
 
 #[test]

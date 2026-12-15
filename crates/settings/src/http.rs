@@ -81,8 +81,11 @@ const BODY_MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// The largest body of an answer without a status line. It is below the 100 KB at which curl
 /// gives up an answer whose first line has no end yet, and then gives none of it.
 const BARE_BODY_MAX_BYTES: usize = 64 * 1024;
+/// How much longer than a query is open curl waits for its answer: the settings' own timer ends
+/// the query first, and what curl then gives is not taken.
+const SECONDS_BEYOND_THE_QUERY: i64 = 5;
 
-/// The answer of a GET of `url` itself, a redirect among them, given up after `max_seconds`.
+/// The answer of a GET of `url` itself, a redirect among them, for a query open `max_seconds`.
 pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
     let none = Answer {
         status: None,
@@ -109,10 +112,11 @@ pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
         text
     });
     let mut body = Vec::new();
-    let read = child
-        .stdout
-        .take()
-        .map_or(Ok(0), |mut out| out.read_to_end(&mut body));
+    // One byte more than the most shows that the body is longer; the pipe then closes, and curl
+    // ends by itself.
+    let read = child.stdout.take().map_or(Ok(0), |out| {
+        out.take(BODY_MAX_BYTES + 1).read_to_end(&mut body)
+    });
     let exit = child.wait();
     let status_text = status_reader.join().unwrap_or_default();
     match (read, exit) {
@@ -127,17 +131,18 @@ const CURL: &str = "curl.exe";
 
 /// The arguments of one fetch: the body to stdout, the status code alone to stderr.
 ///
-/// `--no-location` stands against a `.curlrc` of the PC that follows redirects.
+/// `--disable` leaves the PC's `.curlrc` unread, which could follow redirects or leave the
+/// certificate unchecked; curl takes it as the first argument only.
 pub(crate) fn curl_arguments(url: &str, max_seconds: i64) -> Vec<String> {
     vec![
+        "--disable".into(),
         "--silent".into(),
         "--globoff".into(),
-        "--no-location".into(),
         "--proto".into(),
         "=http,https".into(),
         "--http0.9".into(),
         "--max-time".into(),
-        max_seconds.max(1).to_string(),
+        (max_seconds + SECONDS_BEYOND_THE_QUERY).to_string(),
         "--max-filesize".into(),
         BODY_MAX_BYTES.to_string(),
         "--output".into(),
@@ -160,7 +165,7 @@ pub(crate) fn answer_of(exit_code: Option<i32>, status_text: &[u8], body: Vec<u8
         .and_then(|t| t.parse::<i64>().ok())
         .filter(|&code| code != 0);
     match (exit_code, status) {
-        (Some(0), Some(code)) => Answer {
+        (Some(0), Some(code)) if body.len() as u64 <= BODY_MAX_BYTES => Answer {
             status: Some(code),
             body: Some(AnswerBody { bytes: body }),
         },
