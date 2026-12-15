@@ -1094,10 +1094,10 @@ package WstxSettings {
         attribute friendlyName : String;
         attribute direction : AudioDirection;
         attribute containerId : String[0..1] {
-            doc /* Absent where it cannot be read. */
+            doc /* The AudioEndpoint's container, present and absent as RadioPlace::container. */
         }
         attribute usbParent : String[0..1] {
-            doc /* Absent where it cannot be read. */
+            doc /* The AudioEndpoint's USB parent, present and absent as RadioPlace::usbParent. */
         }
     }
 
@@ -1145,9 +1145,28 @@ package WstxSettings {
 
     attribute def RadioPlace {
         doc /* Where the radio is attached to the PC, its container and its USB parent each where
-               known, and its model. */
-        attribute container : String[0..1];
-        attribute usbParent : String[0..1];
+               known, and its model. The container and the USB parent are defined here for each
+               thing they are read of, a serial port or an AudioEndpoint, since 'CL-044-07'
+               compares those of the one with those of the other. */
+        attribute container : String[0..1] {
+            doc /* The device container Windows puts the thing's device in: its GUID in braces, in
+                   lower case. Absent where Windows gives one of the two that name no device of
+                   their own, {00000000-0000-0000-ffff-ffffffffffff} and
+                   {00000000-0000-0000-0000-000000000000}, and where it cannot be read. */
+        }
+        attribute usbParent : String[0..1] {
+            doc /* The device instance id, as Windows gives it, of the device directly above the
+                   thing's USB device: the hub the USB device is plugged into.
+                   The thing's USB device is the nearest device, going up from the thing's own
+                   device node, that node first, whose instance id begins with USB\ and has no
+                   &MI_ in it, both without regard to case. Devices on the way that are no USB
+                   devices are passed over (a serial port of an FTDI converter stands below an
+                   FTDIBUS\ node), and so are the interfaces of a composite device (&MI_): the
+                   composite device itself is the USB device.
+                   Absent where there is no such USB device, where nothing stands above it, and
+                   where it cannot be read. A root hub is given as it is; 'CL-044-07' leaves it
+                   out of the comparison. */
+        }
         attribute model : String[0..1];
     }
 
