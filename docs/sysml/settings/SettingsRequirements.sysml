@@ -166,11 +166,12 @@ package WstxSettingsRequirements {
              download come first. A ListAudioEndpoints is answered as ever, and a keeping of the
              last known names is one that cannot be kept ('CL-044-07').
              One change is taken in such a run: a SaveShack that names settingsDirectory and no
-             other value. Where it names the missing directory, only the small file is written,
-             whatever that directory holds and whether it is there or not. Where it names another
-             directory, or is absent, it is kept as 'CL-005-02' says, with nothing written in the
-             missing directory, which therefore cannot fail it. The rest of the run goes on by
-             this rule.
+             other value. Where it names the missing directory, however its path is written (letter
+             case and a closing separator do not make another directory), only the small file is
+             written, whatever that directory holds and whether it is there or not. Where it names
+             another directory, or is absent, it is kept as 'CL-005-02' says, with nothing written
+             in the missing directory, which therefore cannot fail it. The rest of the run goes on
+             by this rule.
              qsoComment is taken only while retainQSOComment is on; else it is absent, as WSJT-X's
              Log QSO window keeps its comment only while Retain is on. */
         @FollowsSource {
