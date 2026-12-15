@@ -468,6 +468,7 @@ fn a_path_is_compared_by_its_written_text_alone() {
         r"D:\x\..\wstx",
         r"D:\.\wstx\.",
         r"D:\..\wstx",
+        r"D:\\wstx",
     ] {
         assert!(same_path(&place(same), &place(r"D:\wstx")), "{same}");
     }

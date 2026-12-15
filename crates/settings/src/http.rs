@@ -78,6 +78,9 @@ pub(crate) struct Answer {
 
 /// The largest body taken; a longer one counts as broken off.
 const BODY_MAX_BYTES: u64 = 16 * 1024 * 1024;
+/// The largest body of an answer without a status line. It is below the 100 KB at which curl
+/// gives up an answer whose first line has no end yet, and then gives none of it.
+const BARE_BODY_MAX_BYTES: usize = 64 * 1024;
 
 /// The answer of a GET of `url` itself, a redirect among them, given up after `max_seconds`.
 pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
@@ -161,7 +164,7 @@ pub(crate) fn answer_of(exit_code: Option<i32>, status_text: &[u8], body: Vec<u8
             status: Some(code),
             body: Some(AnswerBody { bytes: body }),
         },
-        (Some(0), None) => Answer {
+        (Some(0), None) if body.len() <= BARE_BODY_MAX_BYTES => Answer {
             status: None,
             body: Some(AnswerBody { bytes: body }),
         },

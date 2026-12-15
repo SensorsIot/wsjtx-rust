@@ -34,6 +34,18 @@ fn an_answer_without_a_status_line_gives_its_bytes() {
 }
 
 #[test]
+fn an_answer_without_a_status_line_is_taken_up_to_its_most_bytes() {
+    let bytes_given = |length| {
+        let answer = answer_of(Some(0), b"000", vec![b'x'; length]);
+        assert_eq!(answer.status, None);
+        answer.body.map(|body| body.bytes.len())
+    };
+    let most = BARE_BODY_MAX_BYTES;
+    assert_eq!(bytes_given(most), Some(most));
+    assert_eq!(bytes_given(most + 1), None);
+}
+
+#[test]
 fn a_broken_answer_gives_its_status_alone_and_no_connection_neither() {
     assert_eq!(
         answer_of(Some(18), b"200", b"par".to_vec()),
