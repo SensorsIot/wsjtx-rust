@@ -648,11 +648,12 @@ package WstxSettingsRequirements {
              Each request sends one CountryFileQuery (countryFilePort); the settings send none by
              themselves.
              The settings read the body's bytes (CountryFileDownload::body) as UTF-8.
-             An answer with another status than 200, a redirect among them, fails with
-             downloadFailed and the detail "status", a blank and the status (status 404); a body
-             that is not UTF-8, a connection that fails, an answer without a status line, or no
-             answer before CountryFileQuery::answerMaxSeconds pass, with downloadFailed and what
-             failed. A download that comes when they have passed, or later, is not taken
+             A download fails with downloadFailed and a detail, the first that holds: without
+             status and body, "no connection"; without a status, "no status line"; another status
+             than 200, a redirect among them, "status", a blank and the status (status 404);
+             without a body, "no body"; a body that is not UTF-8, "not UTF-8". No answer before
+             CountryFileQuery::answerMaxSeconds pass fails with downloadFailed and "no answer".
+             A download that comes when they have passed, or later, is not taken
              (CountryFilePort) and changes nothing: it answers no request, is not kept and is not
              the CountryFile in use.
              A text that does not read as a CountryFile ('CL-055-03') fails with
@@ -701,13 +702,13 @@ package WstxSettingsRequirements {
              as its name and the ADIF number of a DXCCEntity (a whole number from 1 to 9999, as
              text or as a number) as its value, at least one row, no rank twice (an object that
              repeats a member's name among them) and no ADIF number twice; its rows stand in the
-             order of their rank, from the lowest. Every other outcome fails
-             with downloadFailed and a detail: for another status, a redirect among them,
-             "status", a blank and the status (status 404); "the reply is not a Most Wanted list"
-             for an answer of status 200 that is no list, a body that is not UTF-8 among them;
-             for every other failure (a connection that fails, no answer before
-             MostWantedQuery::answerMaxSeconds pass, an answer without a status line) a text that
-             names it. A download that comes when they have passed, or later, is not taken
+             order of their rank, from the lowest. Every other outcome fails with downloadFailed
+             and a detail, the first that holds: without status and body, "no connection";
+             without a status, "no status line"; another status than 200, a redirect among them,
+             "status", a blank and the status (status 404); without a body, "no body"; a body
+             that is no list, one not UTF-8 among them, "the reply is not a Most Wanted list".
+             No answer before MostWantedQuery::answerMaxSeconds pass fails with downloadFailed
+             and "no answer". A download that comes when they have passed, or later, is not taken
              (MostWantedListPort) and changes nothing: it answers no request, is not kept and is
              not the list in use.
              A list taken is kept with the UTC date of the shack time (shackTimePort) when it was
@@ -759,9 +760,9 @@ package WstxSettingsRequirements {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
         in containerPresent : Boolean default true {
-            ref :> settings.pcAudioPort.audioEndpointsReading; ref :> settings.audioEndpoints; }
+            ref :> settings.pcAudioPort.audioEndpointsReading; }
         in usbParentPresent : Boolean default true {
-            ref :> settings.pcAudioPort.audioEndpointsReading; ref :> settings.audioEndpoints; }
+            ref :> settings.pcAudioPort.audioEndpointsReading; }
         objective { verify 'CL-044-20'; }
     }
 
@@ -824,7 +825,8 @@ package WstxSettingsRequirements {
         enum def KeepAt { enum nothingOpen; enum whileKeeping; }
         in trigger : ListTrigger default ListTrigger::listAsked {
             ref :> settings.settingsPort.listAudioEndpoints; ref :> settings.radioPlace; }
-        in sharedName : Boolean default false { ref :> settings.audioEndpoints; }
+        in sharedName : Boolean default false {
+            ref :> settings.pcAudioPort.audioEndpointsReading; }
         in radioMatch : RadioMatch default RadioMatch::one { ref :> settings.radioPlace; }
         in named : NamedEndpointCase default NamedEndpointCase::present {
             ref :> settings.inputAudioEndpoint; ref :> settings.audioLastNames; }

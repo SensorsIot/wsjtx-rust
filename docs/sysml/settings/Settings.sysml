@@ -955,7 +955,8 @@ package WstxSettings {
         ref item request : SettingsRequest;
         attribute reason : SettingsFailure;
         attribute detail : String[0..1] {
-            doc /* What failed, as the rule of the request names it. */
+            doc /* What failed, word for word as the rule of the request writes it; absent where
+                   the rule writes none. */
         }
     }
 
@@ -1157,7 +1158,10 @@ package WstxSettings {
     }
 
     item def MostWantedDownload {
-        doc /* Club Log's answer: its status and its body; both absent when none came. */
+        doc /* Club Log's answer: its status and its body. Without status and body: no answer
+               came, the connection failed. Without a status, with a body: an answer without a
+               status line, its body the bytes that came. With a status, without a body: the
+               answer broke off before its body came whole. */
         ref item query : MostWantedQuery {
             doc /* The query it answers. */
         }
@@ -1189,8 +1193,10 @@ package WstxSettings {
     }
 
     item def CountryFileDownload {
-        doc /* The answer of country-files.com: its status and its body; both absent when none
-               came. */
+        doc /* The answer of country-files.com: its status and its body. Without status and
+               body: no answer came, the connection failed. Without a status, with a body: an
+               answer without a status line, its body the bytes that came. With a status, without
+               a body: the answer broke off before its body came whole. */
         ref item query : CountryFileQuery {
             doc /* The query it answers. */
         }
