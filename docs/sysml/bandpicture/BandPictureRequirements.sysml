@@ -160,7 +160,8 @@ package WstxBandPictureRequirements {
             enum sendsSpots {
                 doc /* The QSO's other station received the spot of source, whether it counts or
                        not; where source is ownCallsignElsewhere or unrelated, he received one more
-                       spot, its heard callsign not the shack's, and that counts. */
+                       spot, its heard callsign not the shack's, and that counts unless context is
+                       noBand. */
             }
             enum sendsNone {
                 doc /* The QSO's other station received no spot, so that he is notReporting where
@@ -464,8 +465,9 @@ package WstxBandPictureRequirements {
              The period's dial frequency takes the last dial frequency of the station
              ReceptionReportLimits::dialTakenFt8Ms or dialTakenFt4Ms after each change of the dial
              frequency, by the station's OperatingMode at that change, on the monotonic time; a
-             later change neither moves nor cancels this moment. While it is absent, it takes it
-             also when a decoder run is made.
+             later change neither moves nor cancels this moment. While the period's dial frequency
+             is absent, it takes the last dial frequency of the station also when a decoder run is
+             made.
              The base of the shack's callsign is the callsign in capitals with each "/" and the
              text after it taken off its end, one after the other, while that text is one of the
              endings of step 3 of 'CL-055-03'; where a "/" is left, it is the side after
@@ -570,9 +572,10 @@ package WstxBandPictureRequirements {
             enum dialTaken {
                 doc /* The dial frequency changed from one value to another, the decoder run was
                        made after the period's dial frequency had taken the new value, and the
-                       decoded message comes more than dialSettleFt8Seconds after the change: a
-                       SenderRecord of it with the new dial frequency. The other SenderRecords of
-                       waiting were kept before, with the dial frequency of then. */
+                       decoded message comes more than dialSettleFt8Seconds after the change, counted
+                       in whole seconds as 'CL-039-28' counts them: a SenderRecord of it with the new
+                       dial frequency. The other SenderRecords of waiting were kept before, with the
+                       dial frequency of then. */
             }
             enum dialJustChanged {
                 doc /* As dialTaken, but the decoded message comes less than dialSettleFt8Seconds
