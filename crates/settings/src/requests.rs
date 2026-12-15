@@ -1,0 +1,937 @@
+//! Each request of settingsPort: what refuses it, in the order its rule gives, and the change
+//! it makes ('CL-005-02', 'CL-005-07', 'CL-039-01', 'CL-005-18').
+
+use std::collections::HashSet;
+
+use crate::contest::KeptContestKeys;
+use crate::defaults;
+use crate::port::{
+    CreateEntry, DeleteEntry, DisplaySettingChange, SaveShack, SettingChange, SettingsCollection,
+    SettingsConnection, SettingsRefusal, SettingsRequest, UpdateEntry, WantedWorked, WhatRuns,
+};
+use crate::rules::{self, builtin_name_of, rule, Check};
+use crate::seams::ShackSeam;
+use crate::storage::KeptPartKind;
+use crate::store::Store;
+use crate::strategy::strategy_limits;
+use crate::values::WantedEntry;
+
+/// Why a request is refused.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Refusal {
+    pub(crate) reason: SettingsRefusal,
+    pub(crate) field: Option<String>,
+    pub(crate) what_runs: Option<WhatRuns>,
+}
+
+fn invalid(field: Option<String>) -> Refusal {
+    Refusal {
+        reason: SettingsRefusal::InvalidSettings,
+        field,
+        what_runs: None,
+    }
+}
+
+fn refused(reason: SettingsRefusal) -> Refusal {
+    Refusal {
+        reason,
+        field: None,
+        what_runs: None,
+    }
+}
+
+fn in_use(what_runs: WhatRuns) -> Refusal {
+    Refusal {
+        reason: SettingsRefusal::InUse,
+        field: None,
+        what_runs: Some(what_runs),
+    }
+}
+
+fn invalid_at(check: Check) -> Result<(), Refusal> {
+    check.map_err(|field| invalid(Some(field)))
+}
+
+/// What a request not refused does.
+#[derive(Debug)]
+pub(crate) enum Action {
+    /// The settings as `after` holds them, kept part by part; with `directory` the small file
+    /// names that settingsDirectory too.
+    Keep {
+        after: Box<Store>,
+        parts: Vec<KeptPartKind>,
+        directory: Option<Option<String>>,
+    },
+    /// Read the AudioEndpoints anew.
+    List,
+    /// Fetch the MostWantedList.
+    FetchMostWanted,
+    /// Fetch the CountryFile.
+    FetchCountryFile,
+}
+
+/// What a request is judged against.
+pub(crate) struct Context<'a> {
+    pub(crate) store: &'a Store,
+    pub(crate) shack: &'a dyn ShackSeam,
+    pub(crate) now_ms: i64,
+}
+
+fn is_operator(connection: SettingsConnection) -> bool {
+    matches!(
+        connection,
+        SettingsConnection::SettingsUI(_) | SettingsConnection::ShackSettingsUI
+    )
+}
+
+/// The request judged; the change it makes where none refuses it.
+pub(crate) fn decide(
+    ctx: &Context<'_>,
+    connection: SettingsConnection,
+    request: &SettingsRequest,
+) -> Result<Action, Refusal> {
+    let operator_only = |action: Action| operator_connection(connection).map(|()| action);
+    match request {
+        SettingsRequest::ListAudioEndpoints(_) => operator_only(Action::List),
+        SettingsRequest::UpdateMostWanted(_) => operator_only(Action::FetchMostWanted),
+        SettingsRequest::UpdateCountryFile(_) => operator_only(Action::FetchCountryFile),
+        SettingsRequest::SaveShack(save) => save_shack(ctx, connection, save),
+        SettingsRequest::WantedWorked(worked) => wanted_worked(ctx, connection, worked),
+        SettingsRequest::CreateEntry(create) => create_entry(ctx, connection, create),
+        SettingsRequest::UpdateEntry(update) => update_entry(ctx, connection, update),
+        SettingsRequest::DeleteEntry(delete) => delete_entry(ctx, connection, delete),
+        SettingsRequest::ResetFrequencies(reset) => {
+            operator_connection(connection)?;
+            revision_form(connection, reset.expected_revision)?;
+            revision_matches(reset.expected_revision, ctx.store.values.revision)?;
+            let mut after = ctx.store.clone();
+            after.values.working_frequencies = defaults::working_frequencies();
+            after.values.revision += 1;
+            Ok(keep(after, KeptPartKind::ShackSettings))
+        }
+        SettingsRequest::ReplaceContestFile(replace) => {
+            operator_connection(connection)?;
+            if ctx.shack.contest_in_force() {
+                return Err(refused(SettingsRefusal::ContestInForce));
+            }
+            invalid_at(rules::contest_file(&replace.contests, "contests"))?;
+            let mut after = ctx.store.clone();
+            after.contest_file = Some(replace.contests.clone());
+            after.derive();
+            Ok(keep(after, KeptPartKind::ContestFile))
+        }
+        SettingsRequest::UseShippedContests(_) => {
+            operator_connection(connection)?;
+            let mut after = ctx.store.clone();
+            after.contest_file = None;
+            after.derive();
+            Ok(keep(after, KeptPartKind::ContestFile))
+        }
+    }
+}
+
+/// A request of a kind only the operator's and an agent's ShackUI carries.
+fn operator_connection(connection: SettingsConnection) -> Result<(), Refusal> {
+    if connection == SettingsConnection::ShackSettingsUI {
+        Ok(())
+    } else {
+        Err(invalid(None))
+    }
+}
+
+fn keep(mut after: Store, part: KeptPartKind) -> Action {
+    after.derive();
+    Action::Keep {
+        after: Box::new(after),
+        parts: vec![part],
+        directory: None,
+    }
+}
+
+/// expectedRevision present exactly on the operator's and an agent's request.
+fn revision_form(connection: SettingsConnection, expected: Option<i64>) -> Result<(), Refusal> {
+    let wanted = is_operator(connection);
+    rule(expected.is_some() == wanted, || "expectedRevision".into()).map_err(|f| invalid(Some(f)))
+}
+
+fn revision_matches(expected: Option<i64>, revision: i64) -> Result<(), Refusal> {
+    match expected {
+        Some(r) if r != revision => Err(refused(SettingsRefusal::RevisionConflict)),
+        _ => Ok(()),
+    }
+}
+
+/// The name a SaveShack writes for a change.
+pub(crate) fn change_name(change: &SettingChange) -> String {
+    use SettingChange as C;
+    let name = match change {
+        C::OtherName(name) => return name.clone(),
+        C::DisplaySetting(d) => return format!("displaySettings.{}", display_name(d)),
+        C::Callsign(_) => "callsign",
+        C::GridLocator(_) => "gridLocator",
+        C::OperatorCallsign(_) => "operatorCallsign",
+        C::QsoComment(_) => "qsoComment",
+        C::RetainQsoComment(_) => "retainQSOComment",
+        C::RetainTxPower(_) => "retainTxPower",
+        C::RetainPropagationMode(_) => "retainPropagationMode",
+        C::Radio(_) => "radio",
+        C::SliceCount(_) => "sliceCount",
+        C::GuiClient(_) => "guiClient",
+        C::StationUIPlaces(_) => "stationUIPlaces",
+        C::StationUIShown(_) => "stationUIShown",
+        C::StationsPausedAtEnd(_) => "stationsPausedAtEnd",
+        C::SettingsDirectory(_) => "settingsDirectory",
+        C::PskSpotsRead(_) => "pskSpotsRead",
+        C::PskSpotsUsed(_) => "pskSpotsUsed",
+        C::PskSpotsBroker(_) => "pskSpotsBroker",
+        C::ReceptionReportsSent(_) => "receptionReportsSent",
+        C::ShackContinent(_) => "shackContinent",
+        C::CqWords(_) => "cqWords",
+        C::CabrilloHeader(_) => "cabrilloHeader",
+        C::CallFirst(_) => "callFirst",
+        C::HoldTx(_) => "holdTx",
+        C::RepetitionLimit(_) => "repetitionLimit",
+        C::FoxVerificationUrl(_) => "foxVerificationURL",
+        C::EnableAp(_) => "enableAP",
+        C::DecodeDepth(_) => "decodeDepth",
+        C::SuperFoxTolerance(_) => "superFoxTolerance",
+        C::Split(_) => "split",
+        C::RememberTxLevel(_) => "rememberTxLevel",
+        C::RememberTuneLevel(_) => "rememberTuneLevel",
+        C::KeptTxLevels(_) => "keptTxLevels",
+        C::KeptTuneLevels(_) => "keptTuneLevels",
+        C::KeptTxPowers(_) => "keptTxPowers",
+        C::KeptCommonTxLevel(_) => "keptCommonTxLevel",
+        C::InputAudioEndpoint(_) => "inputAudioEndpoint",
+        C::OutputAudioEndpoint(_) => "outputAudioEndpoint",
+        C::FlexRadioAddress(_) => "flexRadioAddress",
+        C::FlexDiscoveryAddress(_) => "flexDiscoveryAddress",
+        C::FlexRegisterPort(_) => "flexRegisterPort",
+        C::UdpTargets(_) => "udpTargets",
+        C::TqslPath(_) => "tqslPath",
+        C::LotwStationLocation(_) => "lotwStationLocation",
+    };
+    name.to_owned()
+}
+
+fn display_name(change: &DisplaySettingChange) -> &'static str {
+    use DisplaySettingChange as D;
+    match change {
+        D::Theme(_) => "theme",
+        D::WaterfallRows(_) => "waterfallRows",
+        D::ZeroDb(_) => "zeroDb",
+        D::GainDb(_) => "gainDb",
+        D::Speed(_) => "speed",
+        D::Flatten(_) => "flatten",
+        D::SpectrumLine(_) => "spectrumLine",
+        D::SignalHeightPx(_) => "signalHeightPx",
+        D::DistanceInMiles(_) => "distanceInMiles",
+        D::AlertSound(_) => "alertSound",
+        D::AlertNotification(_) => "alertNotification",
+        D::TxMessagesToRxFrequency(_) => "txMessagesToRxFrequency",
+        D::ShowFoxCodes(_) => "showFoxCodes",
+    }
+}
+
+/// The place of a change's value among the values of ShackSettings, a value of
+/// displaySettings at its place in DisplaySettings.
+fn change_order(change: &SettingChange) -> (u8, u8) {
+    use SettingChange as C;
+    let display = |d: &DisplaySettingChange| {
+        use DisplaySettingChange as D;
+        match d {
+            D::Theme(_) => 0,
+            D::WaterfallRows(_) => 1,
+            D::ZeroDb(_) => 2,
+            D::GainDb(_) => 3,
+            D::Speed(_) => 4,
+            D::Flatten(_) => 5,
+            D::SpectrumLine(_) => 6,
+            D::SignalHeightPx(_) => 7,
+            D::DistanceInMiles(_) => 8,
+            D::AlertSound(_) => 9,
+            D::AlertNotification(_) => 10,
+            D::TxMessagesToRxFrequency(_) => 11,
+            D::ShowFoxCodes(_) => 12,
+        }
+    };
+    let major = match change {
+        C::OtherName(_) => 0,
+        C::Callsign(_) => 1,
+        C::GridLocator(_) => 2,
+        C::OperatorCallsign(_) => 3,
+        C::QsoComment(_) => 4,
+        C::RetainQsoComment(_) => 5,
+        C::RetainTxPower(_) => 6,
+        C::RetainPropagationMode(_) => 7,
+        C::DisplaySetting(d) => return (8, display(d)),
+        C::Radio(_) => 9,
+        C::SliceCount(_) => 10,
+        C::GuiClient(_) => 11,
+        C::StationUIPlaces(_) => 12,
+        C::StationUIShown(_) => 13,
+        C::StationsPausedAtEnd(_) => 14,
+        C::SettingsDirectory(_) => 15,
+        C::PskSpotsRead(_) => 16,
+        C::PskSpotsUsed(_) => 17,
+        C::PskSpotsBroker(_) => 18,
+        C::ReceptionReportsSent(_) => 19,
+        C::ShackContinent(_) => 20,
+        C::CqWords(_) => 21,
+        C::CabrilloHeader(_) => 22,
+        C::CallFirst(_) => 23,
+        C::HoldTx(_) => 24,
+        C::RepetitionLimit(_) => 25,
+        C::FoxVerificationUrl(_) => 26,
+        C::EnableAp(_) => 27,
+        C::DecodeDepth(_) => 28,
+        C::SuperFoxTolerance(_) => 29,
+        C::Split(_) => 30,
+        C::RememberTxLevel(_) => 31,
+        C::RememberTuneLevel(_) => 32,
+        C::KeptTxLevels(_) => 33,
+        C::KeptTuneLevels(_) => 34,
+        C::KeptTxPowers(_) => 35,
+        C::KeptCommonTxLevel(_) => 36,
+        C::InputAudioEndpoint(_) => 37,
+        C::OutputAudioEndpoint(_) => 38,
+        C::FlexRadioAddress(_) => 39,
+        C::FlexDiscoveryAddress(_) => 40,
+        C::FlexRegisterPort(_) => 41,
+        C::UdpTargets(_) => 42,
+        C::TqslPath(_) => 43,
+        C::LotwStationLocation(_) => 44,
+    };
+    (major, 0)
+}
+
+fn view_value(change: &SettingChange) -> bool {
+    use DisplaySettingChange as D;
+    matches!(
+        change,
+        SettingChange::StationUIShown(_)
+            | SettingChange::StationUIPlaces(_)
+            | SettingChange::DisplaySetting(
+                D::ZeroDb(_) | D::GainDb(_) | D::Speed(_) | D::SignalHeightPx(_)
+            )
+    )
+}
+
+/// Whether a connection carries a change of this value in a SaveShack.
+fn carries(connection: SettingsConnection, change: &SettingChange) -> bool {
+    use DisplaySettingChange as D;
+    use SettingChange as C;
+    match connection {
+        SettingsConnection::ShackSettingsUI => true,
+        SettingsConnection::SettingsUI(_) => matches!(
+            change,
+            C::DisplaySetting(D::ZeroDb(_) | D::GainDb(_) | D::Speed(_) | D::SignalHeightPx(_))
+        ),
+        SettingsConnection::RadioControllerSettings => matches!(
+            change,
+            C::Radio(_)
+                | C::SliceCount(_)
+                | C::KeptTxLevels(_)
+                | C::KeptTuneLevels(_)
+                | C::KeptTxPowers(_)
+                | C::KeptCommonTxLevel(_)
+        ),
+        SettingsConnection::ShackOwnSettings => matches!(change, C::StationsPausedAtEnd(_)),
+        _ => false,
+    }
+}
+
+fn save_shack(
+    ctx: &Context<'_>,
+    connection: SettingsConnection,
+    save: &SaveShack,
+) -> Result<Action, Refusal> {
+    let changes = &save.changes;
+    if let Some(change) = changes.iter().find(|c| !carries(connection, c)) {
+        return Err(invalid(Some(change_name(change))));
+    }
+    if changes.is_empty() && connection != SettingsConnection::ShackSettingsUI {
+        return Err(invalid(Some("changes".into())));
+    }
+    let operator = is_operator(connection);
+    let view = operator && !changes.is_empty() && changes.iter().all(view_value);
+    let wants_revision = connection == SettingsConnection::ShackSettingsUI && !view;
+    if save.expected_revision.is_some() != wants_revision {
+        return Err(invalid(Some("expectedRevision".into())));
+    }
+    if changes.is_empty() {
+        return Err(invalid(Some("changes".into())));
+    }
+    if operator {
+        for change in changes {
+            if let Some(what) = runs_for(ctx.shack, change) {
+                return Err(in_use(what));
+            }
+        }
+    }
+    if let Some(change) = changes
+        .iter()
+        .find(|c| matches!(c, SettingChange::OtherName(_)))
+    {
+        return Err(invalid(Some(change_name(change))));
+    }
+    let mut names = HashSet::new();
+    if let Some(change) = changes.iter().find(|c| !names.insert(change_name(c))) {
+        return Err(invalid(Some(change_name(change))));
+    }
+    let mut ordered: Vec<&SettingChange> = changes.iter().collect();
+    ordered.sort_by_key(|c| change_order(c));
+    for change in ordered {
+        invalid_at(change_rule(ctx, operator, change))?;
+    }
+    if !view {
+        revision_matches(save.expected_revision, ctx.store.values.revision)?;
+    }
+    let mut after = ctx.store.clone();
+    let mut directory = None;
+    for change in changes {
+        if let SettingChange::SettingsDirectory(d) = change {
+            directory = Some(d.clone());
+        }
+        apply_change(&mut after, change);
+    }
+    if !view {
+        after.values.revision += 1;
+    }
+    after.derive();
+    Ok(Action::Keep {
+        after: Box::new(after),
+        parts: vec![KeptPartKind::ShackSettings],
+        directory,
+    })
+}
+
+/// What runs that uses the value of a change ('CL-119-09').
+fn runs_for(shack: &dyn ShackSeam, change: &SettingChange) -> Option<WhatRuns> {
+    match change {
+        SettingChange::Callsign(_) => {
+            if shack.auto_on_at_stations().into_iter().any(|on| on) {
+                Some(WhatRuns::Auto)
+            } else if shack.qso_active_at_stations().into_iter().any(|on| on) {
+                Some(WhatRuns::Qso)
+            } else {
+                None
+            }
+        }
+        SettingChange::Radio(_)
+        | SettingChange::FlexRadioAddress(_)
+        | SettingChange::FlexDiscoveryAddress(_)
+        | SettingChange::FlexRegisterPort(_)
+        | SettingChange::GuiClient(_) => shack.stations_running().then_some(WhatRuns::Stations),
+        _ => None,
+    }
+}
+
+/// The rule of the value a change names, its path from the setting's name.
+fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Check {
+    use DisplaySettingChange as D;
+    use SettingChange as C;
+    let name = change_name(change);
+    let at = |ok: bool| rule(ok, || name.clone());
+    let present = |value: &Option<String>, ok: fn(&str) -> bool| value.as_deref().map_or(true, ok);
+    let not_empty: fn(&str) -> bool = |t| !t.is_empty();
+    match change {
+        C::OtherName(_) => at(false),
+        C::Callsign(c) => at(rules::callsign_ok(c)),
+        C::GridLocator(g) => at(rules::grid_ok(g)),
+        C::OperatorCallsign(c) => at(present(c, rules::operator_callsign_ok)),
+        C::QsoComment(c) => at(present(c, rules::qso_comment_ok)),
+        C::DisplaySetting(d) => at(match *d {
+            D::ZeroDb(v) => (-30..=30).contains(&v),
+            D::GainDb(v) => (10..=80).contains(&v),
+            D::Speed(v) => rules::speed_ok(v),
+            D::SignalHeightPx(v) => v.map_or(true, |h| h >= 1),
+            _ => true,
+        }),
+        C::Radio(radio) => at(match radio {
+            None => true,
+            Some(r) if operator => ctx.store.values.radio_list.contains(r),
+            Some(r) => rules::radio_form_ok(r),
+        }),
+        C::SliceCount(n) => at(*n >= 1 && *n <= ctx.shack.slices_offered().min(6)),
+        C::GuiClient(g) => at(present(g, not_empty)),
+        C::StationUIPlaces(places) => rules::station_ui_places(places, &name),
+        C::StationUIShown(s) => at(present(s, rules::letter_ok)),
+        C::PskSpotsBroker(b) => at(present(b, rules::host_port_ok)),
+        C::CqWords(words) => rules::cq_words(words, &name),
+        C::CabrilloHeader(header) => rules::cabrillo_header(header, &name),
+        C::RepetitionLimit(n) => at((1..=99).contains(n)),
+        C::FoxVerificationUrl(url) => at(rules::url_ok(url)),
+        C::SuperFoxTolerance(n) => at((1..=100).contains(n)),
+        C::KeptTxLevels(levels) | C::KeptTuneLevels(levels) => rules::band_levels(levels, &name),
+        C::KeptTxPowers(powers) => rules::band_powers(powers, &name),
+        C::KeptCommonTxLevel(db) => at(rules::level_ok(*db)),
+        C::InputAudioEndpoint(id) | C::OutputAudioEndpoint(id) => {
+            at(present(id, rules::endpoint_id_ok))
+        }
+        C::FlexRadioAddress(a) | C::FlexDiscoveryAddress(a) => at(present(a, rules::ipv4_ok)),
+        C::FlexRegisterPort(p) => at(p.map_or(true, |p| (1..=65535).contains(&p))),
+        C::UdpTargets(targets) => rules::udp_targets(targets, &name),
+        C::TqslPath(p) | C::LotwStationLocation(p) => at(present(p, not_empty)),
+        C::RetainQsoComment(_)
+        | C::RetainTxPower(_)
+        | C::RetainPropagationMode(_)
+        | C::StationsPausedAtEnd(_)
+        | C::SettingsDirectory(_)
+        | C::PskSpotsRead(_)
+        | C::PskSpotsUsed(_)
+        | C::ReceptionReportsSent(_)
+        | C::ShackContinent(_)
+        | C::CallFirst(_)
+        | C::HoldTx(_)
+        | C::EnableAp(_)
+        | C::DecodeDepth(_)
+        | C::Split(_)
+        | C::RememberTxLevel(_)
+        | C::RememberTuneLevel(_) => Ok(()),
+    }
+}
+
+fn apply_change(store: &mut Store, change: &SettingChange) {
+    use DisplaySettingChange as D;
+    use SettingChange as C;
+    let v = &mut store.values;
+    match change.clone() {
+        C::OtherName(_) => {}
+        C::Callsign(x) => v.callsign = x,
+        C::GridLocator(x) => v.grid_locator = x,
+        C::OperatorCallsign(x) => v.operator_callsign = x,
+        C::QsoComment(x) => v.qso_comment = x,
+        C::RetainQsoComment(x) => v.retain_qso_comment = x,
+        C::RetainTxPower(x) => v.retain_tx_power = x,
+        C::RetainPropagationMode(x) => v.retain_propagation_mode = x,
+        C::DisplaySetting(d) => {
+            let s = &mut v.display_settings;
+            match d {
+                D::Theme(x) => s.theme = x,
+                D::WaterfallRows(x) => s.waterfall_rows = x,
+                D::ZeroDb(x) => s.zero_db = x,
+                D::GainDb(x) => s.gain_db = x,
+                D::Speed(x) => s.speed = x,
+                D::Flatten(x) => s.flatten = x,
+                D::SpectrumLine(x) => s.spectrum_line = x,
+                D::SignalHeightPx(x) => s.signal_height_px = x,
+                D::DistanceInMiles(x) => s.distance_in_miles = x,
+                D::AlertSound(x) => s.alert_sound = x,
+                D::AlertNotification(x) => s.alert_notification = x,
+                D::TxMessagesToRxFrequency(x) => s.tx_messages_to_rx_frequency = x,
+                D::ShowFoxCodes(x) => s.show_fox_codes = x,
+            }
+        }
+        C::Radio(x) => v.radio = x,
+        C::SliceCount(x) => v.slice_count = x,
+        C::GuiClient(x) => v.gui_client = x,
+        C::StationUIPlaces(x) => v.station_ui_places = x,
+        C::StationUIShown(x) => v.station_ui_shown = x,
+        C::StationsPausedAtEnd(x) => v.stations_paused_at_end = x,
+        C::SettingsDirectory(x) => v.settings_directory = x,
+        C::PskSpotsRead(x) => v.psk_spots_read = x,
+        C::PskSpotsUsed(x) => v.psk_spots_used = x,
+        C::PskSpotsBroker(x) => v.psk_spots_broker = x,
+        C::ReceptionReportsSent(x) => v.reception_reports_sent = x,
+        C::ShackContinent(x) => v.shack_continent = x,
+        C::CqWords(x) => v.cq_words = x,
+        C::CabrilloHeader(x) => v.cabrillo_header = *x,
+        C::CallFirst(x) => v.call_first = x,
+        C::HoldTx(x) => v.hold_tx = x,
+        C::RepetitionLimit(x) => v.repetition_limit = x,
+        C::FoxVerificationUrl(x) => v.fox_verification_url = x,
+        C::EnableAp(x) => v.enable_ap = x,
+        C::DecodeDepth(x) => v.decode_depth = x,
+        C::SuperFoxTolerance(x) => v.super_fox_tolerance = x,
+        C::Split(x) => v.split = x,
+        C::RememberTxLevel(x) => v.remember_tx_level = x,
+        C::RememberTuneLevel(x) => v.remember_tune_level = x,
+        C::KeptTxLevels(x) => v.kept_tx_levels = x,
+        C::KeptTuneLevels(x) => v.kept_tune_levels = x,
+        C::KeptTxPowers(x) => v.kept_tx_powers = x,
+        C::KeptCommonTxLevel(x) => v.kept_common_tx_level = x,
+        C::InputAudioEndpoint(x) => v.input_audio_endpoint = x,
+        C::OutputAudioEndpoint(x) => v.output_audio_endpoint = x,
+        C::FlexRadioAddress(x) => v.flex_radio_address = x,
+        C::FlexDiscoveryAddress(x) => v.flex_discovery_address = x,
+        C::FlexRegisterPort(x) => v.flex_register_port = x,
+        C::UdpTargets(x) => v.udp_targets = x,
+        C::TqslPath(x) => v.tqsl_path = x,
+        C::LotwStationLocation(x) => v.lotw_station_location = x,
+    }
+}
+
+fn wanted_worked(
+    ctx: &Context<'_>,
+    connection: SettingsConnection,
+    worked: &WantedWorked,
+) -> Result<Action, Refusal> {
+    if !matches!(connection, SettingsConnection::RankingSettings(_)) {
+        return Err(invalid(None));
+    }
+    let pattern = &worked.pattern;
+    let exact = rules::wanted_pattern_ok(pattern) && !pattern.contains(['*', '?']);
+    if !exact {
+        return Err(invalid(Some("pattern".into())));
+    }
+    let list = &ctx.store.values.wanted_list;
+    let Some(at) = list.iter().position(|e| &e.pattern == pattern) else {
+        return Err(refused(SettingsRefusal::EntryUnknown));
+    };
+    let mut after = ctx.store.clone();
+    after.values.wanted_list.remove(at);
+    after.values.wanted_list_revision += 1;
+    Ok(keep(after, KeptPartKind::WantedList))
+}
+
+/// The revision a collection is counted by.
+fn collection_revision(store: &Store, collection: SettingsCollection) -> i64 {
+    match collection {
+        SettingsCollection::OperatingStrategies => store.values.strategies_revision,
+        SettingsCollection::WantedList => store.values.wanted_list_revision,
+        _ => store.values.revision,
+    }
+}
+
+/// The part a collection is kept with, its revision raised by one change.
+fn count_change(store: &mut Store, collection: SettingsCollection) -> KeptPartKind {
+    match collection {
+        SettingsCollection::OperatingStrategies => {
+            store.values.strategies_revision += 1;
+            store.values.renamed_strategies.clear();
+            KeptPartKind::OperatingStrategies
+        }
+        SettingsCollection::WantedList => {
+            store.values.wanted_list_revision += 1;
+            KeptPartKind::WantedList
+        }
+        SettingsCollection::StationRecords => KeptPartKind::ShackSettings,
+        SettingsCollection::WorkingFrequencies | SettingsCollection::ContestKeys => {
+            store.values.revision += 1;
+            KeptPartKind::ShackSettings
+        }
+    }
+}
+
+/// The member features of an entry request against its collection: (name, present, taken).
+fn member_features(
+    collection: SettingsCollection,
+    features: &[(&str, bool, SettingsCollection)],
+) -> Result<(), Refusal> {
+    for &(name, present, of) in features {
+        if present != (of == collection) {
+            return Err(invalid(Some(name.into())));
+        }
+    }
+    Ok(())
+}
+
+/// Whether a station has selected the operator's own strategy of this name ('CL-119-09').
+fn selected(shack: &dyn ShackSeam, name: &str) -> bool {
+    shack
+        .selected_strategies()
+        .iter()
+        .any(|s| s.name.eq_ignore_ascii_case(name))
+}
+
+fn own_index(store: &Store, key: &str) -> Option<usize> {
+    store
+        .own_strategies
+        .iter()
+        .position(|s| s.name.eq_ignore_ascii_case(key))
+}
+
+fn frequency_index(store: &Store, key: &str) -> Option<usize> {
+    store
+        .values
+        .working_frequencies
+        .iter()
+        .position(|row| rules::frequency_key(row) == key)
+}
+
+fn create_entry(
+    ctx: &Context<'_>,
+    connection: SettingsConnection,
+    create: &CreateEntry,
+) -> Result<Action, Refusal> {
+    use SettingsCollection as S;
+    if connection != SettingsConnection::ShackSettingsUI {
+        return Err(invalid(Some("collection".into())));
+    }
+    if matches!(create.collection, S::StationRecords | S::ContestKeys) {
+        return Err(invalid(Some("collection".into())));
+    }
+    revision_form(connection, create.expected_revision)?;
+    member_features(
+        create.collection,
+        &[
+            (
+                "operatingStrategy",
+                create.operating_strategy.is_some(),
+                S::OperatingStrategies,
+            ),
+            ("wanted", create.wanted.is_some(), S::WantedList),
+            (
+                "frequency",
+                create.frequency.is_some(),
+                S::WorkingFrequencies,
+            ),
+        ],
+    )?;
+    let store = ctx.store;
+    let mut after = store.clone();
+    match create.collection {
+        S::OperatingStrategies => {
+            let strategy = create
+                .operating_strategy
+                .clone()
+                .unwrap_or_else(|| unreachable!());
+            if store.own_strategies.len() >= strategy_limits::OPERATING_STRATEGIES_MAX {
+                return Err(refused(SettingsRefusal::CollectionFull));
+            }
+            invalid_at(rules::operating_strategy(
+                &strategy,
+                "",
+                rules::strategy_name_ok,
+            ))?;
+            if builtin_name_of(&strategy.name).is_some()
+                || own_index(store, &strategy.name).is_some()
+            {
+                return Err(refused(SettingsRefusal::EntryExists));
+            }
+            after.own_strategies.push(strategy);
+        }
+        S::WantedList => {
+            let wanted = create.wanted.clone().unwrap_or_else(|| unreachable!());
+            if store.values.wanted_list.len() >= strategy_limits::WANTED_LIST_MAX {
+                return Err(refused(SettingsRefusal::CollectionFull));
+            }
+            invalid_at(rules::wanted_entry(&wanted, ""))?;
+            if store
+                .values
+                .wanted_list
+                .iter()
+                .any(|e| e.pattern == wanted.pattern)
+            {
+                return Err(refused(SettingsRefusal::EntryExists));
+            }
+            after.values.wanted_list.push(WantedEntry {
+                pattern: wanted.pattern,
+                added_utc_ms: ctx.now_ms,
+            });
+        }
+        S::WorkingFrequencies => {
+            let row = create.frequency.clone().unwrap_or_else(|| unreachable!());
+            invalid_at(rules::working_frequency(&row, ""))?;
+            if frequency_index(store, &rules::frequency_key(&row)).is_some() {
+                return Err(refused(SettingsRefusal::EntryExists));
+            }
+            after.values.working_frequencies.push(row);
+        }
+        S::StationRecords | S::ContestKeys => unreachable!(),
+    }
+    revision_matches(
+        create.expected_revision,
+        collection_revision(store, create.collection),
+    )?;
+    let part = count_change(&mut after, create.collection);
+    Ok(keep(after, part))
+}
+
+fn update_entry(
+    ctx: &Context<'_>,
+    connection: SettingsConnection,
+    update: &UpdateEntry,
+) -> Result<Action, Refusal> {
+    use SettingsCollection as S;
+    let station = match connection {
+        SettingsConnection::ShackSettingsUI => None,
+        SettingsConnection::StationSettings(letter) if update.collection == S::StationRecords => {
+            Some(letter)
+        }
+        _ => return Err(invalid(Some("collection".into()))),
+    };
+    if station.is_none() && matches!(update.collection, S::WantedList | S::StationRecords) {
+        return Err(invalid(Some("collection".into())));
+    }
+    revision_form(connection, update.expected_revision)?;
+    if let Some(letter) = station {
+        if update.key != format!("{letter:?}") {
+            return Err(invalid(Some("key".into())));
+        }
+    }
+    member_features(
+        update.collection,
+        &[
+            (
+                "operatingStrategy",
+                update.operating_strategy.is_some(),
+                S::OperatingStrategies,
+            ),
+            (
+                "frequency",
+                update.frequency.is_some(),
+                S::WorkingFrequencies,
+            ),
+            (
+                "stationRecord",
+                update.station_record.is_some(),
+                S::StationRecords,
+            ),
+            ("contestKeys", update.contest_keys.is_some(), S::ContestKeys),
+        ],
+    )?;
+    let store = ctx.store;
+    let key = update.key.as_str();
+    let mut after = store.clone();
+    match update.collection {
+        S::OperatingStrategies => {
+            let strategy = update
+                .operating_strategy
+                .clone()
+                .unwrap_or_else(|| unreachable!());
+            if let Some(builtin) = builtin_name_of(key) {
+                invalid_at(rule(strategy.name == builtin, || "name".into()))?;
+                invalid_at(rules::operating_strategy(&strategy, "", |_| true))?;
+                after.builtin_changes.retain(|s| s.name != builtin);
+                after.builtin_changes.push(strategy);
+            } else {
+                let at = own_index(store, key);
+                if let Some(i) = at {
+                    let own = &store.own_strategies[i];
+                    if strategy.name != own.name && selected(ctx.shack, &own.name) {
+                        return Err(in_use(WhatRuns::Selection));
+                    }
+                }
+                let Some(i) = at else {
+                    return Err(refused(SettingsRefusal::EntryUnknown));
+                };
+                invalid_at(rules::operating_strategy(
+                    &strategy,
+                    "",
+                    rules::strategy_name_ok,
+                ))?;
+                let taken_elsewhere = builtin_name_of(&strategy.name).is_some()
+                    || own_index(store, &strategy.name).is_some_and(|j| j != i);
+                if taken_elsewhere {
+                    return Err(refused(SettingsRefusal::EntryExists));
+                }
+                after.own_strategies[i] = strategy;
+            }
+        }
+        S::WorkingFrequencies => {
+            let row = update.frequency.clone().unwrap_or_else(|| unreachable!());
+            let Some(i) = frequency_index(store, key) else {
+                return Err(refused(SettingsRefusal::EntryUnknown));
+            };
+            invalid_at(rules::working_frequency(&row, ""))?;
+            if frequency_index(store, &rules::frequency_key(&row)).is_some_and(|j| j != i) {
+                return Err(refused(SettingsRefusal::EntryExists));
+            }
+            after.values.working_frequencies[i] = row;
+        }
+        S::StationRecords => {
+            let record = update
+                .station_record
+                .clone()
+                .unwrap_or_else(|| unreachable!());
+            invalid_at(rules::station_record(&record, "", Some(key)))?;
+            let records = &mut after.values.station_records;
+            match records.iter().position(|r| r.station_letter == key) {
+                Some(i) => records[i] = record,
+                None => records.push(record),
+            }
+        }
+        S::ContestKeys => {
+            let keys = update
+                .contest_keys
+                .clone()
+                .unwrap_or_else(|| unreachable!());
+            if !store.file_in_use().iter().any(|c| c.id == key) {
+                return Err(refused(SettingsRefusal::EntryUnknown));
+            }
+            invalid_at(rules::contest_keys(&keys, ""))?;
+            let kept = &mut after.contest_keys;
+            match kept.iter().position(|k| k.contest_id == key) {
+                Some(i) => kept[i].keys = keys,
+                None => kept.push(KeptContestKeys {
+                    contest_id: key.to_owned(),
+                    keys,
+                }),
+            }
+        }
+        S::WantedList => unreachable!(),
+    }
+    if station.is_none() {
+        revision_matches(
+            update.expected_revision,
+            collection_revision(store, update.collection),
+        )?;
+    }
+    let part = count_change(&mut after, update.collection);
+    Ok(keep(after, part))
+}
+
+fn delete_entry(
+    ctx: &Context<'_>,
+    connection: SettingsConnection,
+    delete: &DeleteEntry,
+) -> Result<Action, Refusal> {
+    use SettingsCollection as S;
+    if connection != SettingsConnection::ShackSettingsUI || delete.collection == S::StationRecords {
+        return Err(invalid(Some("collection".into())));
+    }
+    revision_form(connection, delete.expected_revision)?;
+    let store = ctx.store;
+    let key = delete.key.as_str();
+    let mut after = store.clone();
+    match delete.collection {
+        S::OperatingStrategies => {
+            if let Some(builtin) = builtin_name_of(key) {
+                after.builtin_changes.retain(|s| s.name != builtin);
+            } else {
+                let Some(i) = own_index(store, key) else {
+                    return Err(refused(SettingsRefusal::EntryUnknown));
+                };
+                if selected(ctx.shack, &store.own_strategies[i].name) {
+                    return Err(in_use(WhatRuns::Selection));
+                }
+                after.own_strategies.remove(i);
+            }
+        }
+        S::WantedList => {
+            let Some(i) = store
+                .values
+                .wanted_list
+                .iter()
+                .position(|e| e.pattern == key)
+            else {
+                return Err(refused(SettingsRefusal::EntryUnknown));
+            };
+            after.values.wanted_list.remove(i);
+        }
+        S::WorkingFrequencies => {
+            let Some(i) = frequency_index(store, key) else {
+                return Err(refused(SettingsRefusal::EntryUnknown));
+            };
+            after.values.working_frequencies.remove(i);
+        }
+        S::ContestKeys => {
+            if !store.file_in_use().iter().any(|c| c.id == key) {
+                return Err(refused(SettingsRefusal::EntryUnknown));
+            }
+            after.contest_keys.retain(|k| k.contest_id != key);
+        }
+        S::StationRecords => unreachable!(),
+    }
+    revision_matches(
+        delete.expected_revision,
+        collection_revision(store, delete.collection),
+    )?;
+    let part = count_change(&mut after, delete.collection);
+    Ok(keep(after, part))
+}
+
+#[cfg(test)]
+mod tests;
