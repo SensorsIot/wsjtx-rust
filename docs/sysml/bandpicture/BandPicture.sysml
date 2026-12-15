@@ -41,6 +41,11 @@ package WstxBandPicture {
         attribute dialFrequency : FrequencyValue[0..1] {
             doc /* The dial frequency the slice actually has; absent while there is none. */
         }
+        attribute periodDialFrequency : FrequencyValue[0..1] {
+            doc /* The period's dial frequency, against which a decoded message is judged before it
+                   is reported ('CL-039-28'); absent until it is first taken. The band picture owns
+                   it. */
+        }
         attribute currentTimeMs : Integer {
             doc /* The shack time. */
         }
@@ -311,8 +316,9 @@ package WstxBandPicture {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp, its send "
                 + "interval, its spot cache, its limit above 49 MHz, its eclipse window, its "
-                + "flushing and its descriptor timer; widgets/mainwindow.cpp, okToPost and "
-                + "displayDialFrequency, the wait after a change of the dial";
+                + "flushing and its descriptor timer; widgets/mainwindow.cpp, the waits after a "
+                + "change of the dial (applyOperatingFrequencyTransition, displayDialFrequency, "
+                + "okToPost)";
         }
         attribute sendSeconds : Integer = 121;
         attribute repeatSeconds : Integer = 300;
@@ -324,6 +330,8 @@ package WstxBandPicture {
         attribute templateSeconds : Integer = 3600;
         attribute dialSettleFt8Seconds : Integer = 12;
         attribute dialSettleFt4Seconds : Integer = 6;
+        attribute dialTakenFt8Ms : Integer = 9000;
+        attribute dialTakenFt4Ms : Integer = 4500;
     }
 
     port def BandPicturePort {
@@ -502,11 +510,8 @@ package WstxBandPicture {
         doc /* A band picture's reception reports to PSK Reporter, carried by UDP to PSK Reporter's
                collector, each ReceptionReport one datagram in the IPFIX form PSK Reporter takes:
                the templates 0x50e2 and 0x50e3, the fields, their limits of length and the padding
-               as WSJT-X writes them. Its header gives the
-               export time in whole seconds of the shack time; as the sequence number the count of
-               the SenderRecords the band picture has sent in the ReceptionReports before it since
-               the shack's start; and the observation domain, which the band picture draws at random
-               at the shack's start and keeps for the run. */
+               as WSJT-X writes them, with a header of the export time, the sequence number and the
+               observation domain ('CL-039-28'). */
         @FollowsSource {
             reference = "PSK Reporter, pskreporter.info/pskdev.html; WSJT-X at the behaviour "
                 + "baseline: Network/PSKReporterIPFIX.cpp, Network/PSKReporter.hpp";
