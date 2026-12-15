@@ -60,12 +60,21 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
     assert_eq!(v.wanted_list_revision, ShackSettings::WANTED_LIST_REVISION);
     assert_eq!(v.retain_qso_comment, ShackSettings::RETAIN_QSO_COMMENT);
     assert_eq!(v.retain_tx_power, ShackSettings::RETAIN_TX_POWER);
-    assert_eq!(v.retain_propagation_mode, ShackSettings::RETAIN_PROPAGATION_MODE);
+    assert_eq!(
+        v.retain_propagation_mode,
+        ShackSettings::RETAIN_PROPAGATION_MODE
+    );
     assert_eq!(v.slice_count, ShackSettings::SLICE_COUNT);
-    assert_eq!(v.stations_paused_at_end, ShackSettings::STATIONS_PAUSED_AT_END);
+    assert_eq!(
+        v.stations_paused_at_end,
+        ShackSettings::STATIONS_PAUSED_AT_END
+    );
     assert_eq!(v.psk_spots_read, ShackSettings::PSK_SPOTS_READ);
     assert_eq!(v.psk_spots_used, ShackSettings::PSK_SPOTS_USED);
-    assert_eq!(v.reception_reports_sent, ShackSettings::RECEPTION_REPORTS_SENT);
+    assert_eq!(
+        v.reception_reports_sent,
+        ShackSettings::RECEPTION_REPORTS_SENT
+    );
     assert_eq!(v.call_first, ShackSettings::CALL_FIRST);
     assert_eq!(v.hold_tx, ShackSettings::HOLD_TX);
     assert_eq!(v.repetition_limit, ShackSettings::REPETITION_LIMIT);
@@ -78,7 +87,10 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
     assert_eq!(v.remember_tune_level, ShackSettings::REMEMBER_TUNE_LEVEL);
     assert_eq!(v.kept_common_tx_level, ShackSettings::KEPT_COMMON_TX_LEVEL);
     assert_eq!(v.web_bind, ShackSettings::WEB_BIND);
-    assert_eq!(v.most_wanted_attribution, ShackSettings::MOST_WANTED_ATTRIBUTION);
+    assert_eq!(
+        v.most_wanted_attribution,
+        ShackSettings::MOST_WANTED_ATTRIBUTION
+    );
     let d = v.display_settings;
     assert_eq!(
         (d.theme, d.waterfall_rows, d.zero_db, d.gain_db, d.speed),
@@ -91,7 +103,13 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
         )
     );
     assert_eq!(
-        (d.flatten, d.spectrum_line, d.distance_in_miles, d.alert_sound, d.alert_notification),
+        (
+            d.flatten,
+            d.spectrum_line,
+            d.distance_in_miles,
+            d.alert_sound,
+            d.alert_notification
+        ),
         (
             DisplaySettings::FLATTEN,
             DisplaySettings::SPECTRUM_LINE,
@@ -101,21 +119,51 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
         )
     );
     assert_eq!(
-        (d.tx_messages_to_rx_frequency, d.show_fox_codes, d.signal_height_px),
-        (DisplaySettings::TX_MESSAGES_TO_RX_FREQUENCY, DisplaySettings::SHOW_FOX_CODES, None)
+        (
+            d.tx_messages_to_rx_frequency,
+            d.show_fox_codes,
+            d.signal_height_px
+        ),
+        (
+            DisplaySettings::TX_MESSAGES_TO_RX_FREQUENCY,
+            DisplaySettings::SHOW_FOX_CODES,
+            None
+        )
     );
     let absent = [
-        &v.operator_callsign, &v.qso_comment, &v.gui_client, &v.station_ui_shown,
-        &v.settings_directory, &v.psk_spots_broker, &v.input_audio_endpoint,
-        &v.output_audio_endpoint, &v.flex_radio_address, &v.flex_discovery_address,
-        &v.tqsl_path, &v.lotw_station_location, &v.web_origin,
+        &v.operator_callsign,
+        &v.qso_comment,
+        &v.gui_client,
+        &v.station_ui_shown,
+        &v.settings_directory,
+        &v.psk_spots_broker,
+        &v.input_audio_endpoint,
+        &v.output_audio_endpoint,
+        &v.flex_radio_address,
+        &v.flex_discovery_address,
+        &v.tqsl_path,
+        &v.lotw_station_location,
+        &v.web_origin,
     ];
     assert!(absent.iter().all(|a| a.is_none()), "{absent:?}");
     assert!(v.radio.is_none() && v.shack_continent.is_none() && v.flex_register_port.is_none());
-    assert!(v.station_records.is_empty() && v.station_ui_places.is_empty() && v.cq_words.is_empty());
-    assert!(v.kept_tx_levels.is_empty() && v.kept_tune_levels.is_empty() && v.kept_tx_powers.is_empty());
-    assert!(v.shack_id.len() == 7 && v.shack_id.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')));
-    assert_eq!(v.operating_strategies, builtin_operating_strategies(), "no saved strategy");
+    assert!(
+        v.station_records.is_empty() && v.station_ui_places.is_empty() && v.cq_words.is_empty()
+    );
+    assert!(
+        v.kept_tx_levels.is_empty() && v.kept_tune_levels.is_empty() && v.kept_tx_powers.is_empty()
+    );
+    assert!(
+        v.shack_id.len() == 7
+            && v.shack_id
+                .chars()
+                .all(|c| matches!(c, '0'..='9' | 'a'..='f'))
+    );
+    assert_eq!(
+        v.operating_strategies,
+        builtin_operating_strategies(),
+        "no saved strategy"
+    );
     assert!(v.wanted_list.is_empty() && v.most_wanted_list_in_use.is_none());
     assert_eq!(v.contests, contest_table());
     assert_eq!(v.country_file_status.source, CountryFileSource::Bundled);
@@ -239,7 +287,11 @@ fn saved_strategy_with_a_builtins_name_in_another_case_is_read_as_a_copy() {
             read_name: renamed
         }]
     );
-    assert_eq!(v.operating_strategies[4], builtin(&builtin_name(4)), "the built-in unchanged");
+    assert_eq!(
+        v.operating_strategies[4],
+        builtin(&builtin_name(4)),
+        "the built-in unchanged"
+    );
     // Until the next change of the strategies.
     assert_taken(&bench.create_strategy(own_strategy("Mine")));
     assert!(bench.values().renamed_strategies.is_empty());
@@ -292,7 +344,10 @@ fn part_that_cannot_be_read_counts_as_never_kept_and_is_named() {
     let fresh = Bench::new().values();
     let parts = [
         (SavedPart::ShackSettings, KeptPartKind::ShackSettings),
-        (SavedPart::OperatingStrategies, KeptPartKind::OperatingStrategies),
+        (
+            SavedPart::OperatingStrategies,
+            KeptPartKind::OperatingStrategies,
+        ),
         (SavedPart::WantedList, KeptPartKind::WantedList),
         (SavedPart::MostWantedList, KeptPartKind::MostWantedList),
         (SavedPart::ContestFile, KeptPartKind::ContestFile),
@@ -363,7 +418,10 @@ fn slice_count_above_the_offer_and_a_radio_off_the_list_are_taken_at_the_start()
     });
     let v = Bench::start(Setup::default(), storage).values();
     assert!(v.unusable_saved.is_empty(), "{:?}", v.unusable_saved);
-    assert_eq!((v.slice_count, v.radio, v.callsign.as_str()), (5, Some(cat("Gone Rig")), "HB9BLA"));
+    assert_eq!(
+        (v.slice_count, v.radio, v.callsign.as_str()),
+        (5, Some(cat("Gone Rig")), "HB9BLA")
+    );
 }
 
 // Factor: unusablePart=operatingStrategies, by their rules
@@ -371,7 +429,11 @@ fn slice_count_above_the_offer_and_a_radio_off_the_list_are_taken_at_the_start()
 #[test]
 fn saved_strategies_are_taken_whole_up_to_their_limit_or_not_at_all() {
     let max = strategy_limits::OPERATING_STRATEGIES_MAX;
-    let many = |n: usize| (0..n).map(|i| own_strategy(&format!("Mine {i}"))).collect::<Vec<_>>();
+    let many = |n: usize| {
+        (0..n)
+            .map(|i| own_strategy(&format!("Mine {i}")))
+            .collect::<Vec<_>>()
+    };
     let start = |strategies: Vec<OperatingStrategy>| {
         let storage = Rc::new(RefCell::new(StorageState::default()));
         storage.borrow_mut().put(
@@ -385,7 +447,10 @@ fn saved_strategies_are_taken_whole_up_to_their_limit_or_not_at_all() {
     };
     let v = start(many(max));
     assert!(v.unusable_saved.is_empty());
-    assert_eq!(v.operating_strategies.len(), builtin_operating_strategies().len() + max);
+    assert_eq!(
+        v.operating_strategies.len(),
+        builtin_operating_strategies().len() + max
+    );
     let refused_rows = [
         many(max + 1),
         vec![own_strategy("Mine"), own_strategy("MINE")],
@@ -394,7 +459,11 @@ fn saved_strategies_are_taken_whole_up_to_their_limit_or_not_at_all() {
     for strategies in refused_rows {
         let v = start(strategies);
         assert_eq!(v.unusable_saved, vec![SavedPart::OperatingStrategies]);
-        assert_eq!(v.operating_strategies, builtin_operating_strategies(), "none taken");
+        assert_eq!(
+            v.operating_strategies,
+            builtin_operating_strategies(),
+            "none taken"
+        );
     }
 }
 
@@ -420,7 +489,11 @@ fn change_after_an_unusable_part_keeps_it_aside_first_and_the_change_in_its_plac
     };
     assert_eq!(kept.callsign, "HB9BLA");
     drop(st);
-    assert_eq!(bench.values().unusable_saved, vec![SavedPart::ShackSettings], "for the run");
+    assert_eq!(
+        bench.values().unusable_saved,
+        vec![SavedPart::ShackSettings],
+        "for the run"
+    );
 }
 
 // Factor: changedAfter=ofUnusablePart, its keeping aside fails
@@ -438,7 +511,10 @@ fn change_whose_keeping_aside_fails_fails_as_one_that_cannot_be_kept() {
     assert_eq!(f.reason, SettingsFailure::StorageUnavailable);
     assert_eq!(bench.values(), before);
     assert_eq!(
-        bench.storage.borrow().get(None, KeptPartKind::ShackSettings),
+        bench
+            .storage
+            .borrow()
+            .get(None, KeptPartKind::ShackSettings),
         KeptRead::Unreadable
     );
 }
@@ -489,6 +565,9 @@ fn kept_station_record_is_taken_with_the_shack_settings() {
     let mut bench = Bench::new();
     let mut r = record("C");
     r.tx_power = Some("50 W".into());
-    assert_taken(&bench.ask(station(StationLetter::C), update_record(None, "C", r.clone())));
+    assert_taken(&bench.ask(
+        station(StationLetter::C),
+        update_record(None, "C", r.clone()),
+    ));
     assert_eq!(bench.restart().values().station_records, vec![r]);
 }

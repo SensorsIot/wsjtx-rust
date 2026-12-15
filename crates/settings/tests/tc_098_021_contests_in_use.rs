@@ -56,7 +56,10 @@ fn keys_of_a_contest_left_out_are_kept_and_its_own_again_once_it_is_back() {
     let mut bench = bench.restart();
     assert_taken(&bench.use_shipped());
     let back = bench.values();
-    assert_eq!(keys_of(contest_in(&back.contests, &contest.id).unwrap()), keys);
+    assert_eq!(
+        keys_of(contest_in(&back.contests, &contest.id).unwrap()),
+        keys
+    );
 }
 
 // Proves: TC-098-021-E
@@ -64,7 +67,9 @@ fn keys_of_a_contest_left_out_are_kept_and_its_own_again_once_it_is_back() {
 fn shipped_file_returns_while_a_contest_is_selected() {
     let mut bench = Bench::new();
     assert_taken(&bench.replace_contests(vec![own_contest("zz_contest", "Zulu Contest")]));
-    bench.shack(ShackAttribute::ContestInForce, |s| s.contest_in_force = true);
+    bench.shack(ShackAttribute::ContestInForce, |s| {
+        s.contest_in_force = true
+    });
     assert_taken(&bench.use_shipped());
     assert_eq!(bench.values().contests, contest_table());
 }

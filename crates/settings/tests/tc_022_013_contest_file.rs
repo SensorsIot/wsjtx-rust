@@ -63,7 +63,9 @@ fn of_two_replacements_the_later_stands() {
 #[test]
 fn replacement_while_a_contest_is_selected_is_refused() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::ContestInForce, |s| s.contest_in_force = true);
+    bench.shack(ShackAttribute::ContestInForce, |s| {
+        s.contest_in_force = true
+    });
     let r = refused(&bench.replace_contests(file()));
     assert_eq!((r.reason, r.field), (SettingsRefusal::ContestInForce, None));
     assert_eq!(bench.values().contests, contest_table());
@@ -94,7 +96,11 @@ fn contest_outside_its_rule_or_repeating_an_earlier_one_is_refused_by_its_path()
         (builtin_name_case, "contests[1].name"),
     ];
     for (contests, field) in rows {
-        assert_eq!(refusal(&bench.replace_contests(contests)), invalid(field), "{field}");
+        assert_eq!(
+            refusal(&bench.replace_contests(contests)),
+            invalid(field),
+            "{field}"
+        );
         assert_eq!(bench.values().contests, contest_table());
     }
     let mut at_limit = file();
@@ -109,17 +115,25 @@ fn first_contest_outside_its_rule_decides() {
     let mut two_bad = file();
     two_bad[1].id = "Bravo-Test".into();
     two_bad[2].id = "Charlie-Test".into();
-    assert_eq!(refusal(&bench.replace_contests(two_bad)), invalid("contests[2].id"));
+    assert_eq!(
+        refusal(&bench.replace_contests(two_bad)),
+        invalid("contests[2].id")
+    );
 }
 
 // Proves: TC-022-013-E
 #[test]
 fn contest_in_force_comes_before_an_invalid_contest() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::ContestInForce, |s| s.contest_in_force = true);
+    bench.shack(ShackAttribute::ContestInForce, |s| {
+        s.contest_in_force = true
+    });
     let mut bad = file();
     bad[0].id = "Bad-Id".into();
-    assert_eq!(refused(&bench.replace_contests(bad)).reason, SettingsRefusal::ContestInForce);
+    assert_eq!(
+        refused(&bench.replace_contests(bad)).reason,
+        SettingsRefusal::ContestInForce
+    );
 }
 
 // Proves: TC-022-013-N

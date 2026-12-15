@@ -11,28 +11,49 @@ use wstx_settings::*;
 use SettingsCollection as Coll;
 
 fn names(v: &SettingsValues) -> Vec<String> {
-    v.operating_strategies.iter().map(|s| s.name.clone()).collect()
+    v.operating_strategies
+        .iter()
+        .map(|s| s.name.clone())
+        .collect()
 }
 
 fn builtin_names() -> Vec<String> {
-    builtin_operating_strategies().into_iter().map(|s| s.name).collect()
+    builtin_operating_strategies()
+        .into_iter()
+        .map(|s| s.name)
+        .collect()
 }
 
 // Proves: TC-216-001-P
 #[test]
 fn changed_builtin_stands_in_its_place_with_the_values_given_and_is_kept() {
     let mut bench = Bench::new();
-    assert_eq!(bench.values().operating_strategies, builtin_operating_strategies());
-    assert_eq!(builtin_name(0), builtin_operating_strategies::DEFAULT_NAME, "Default first");
+    assert_eq!(
+        bench.values().operating_strategies,
+        builtin_operating_strategies()
+    );
+    assert_eq!(
+        builtin_name(0),
+        builtin_operating_strategies::DEFAULT_NAME,
+        "Default first"
+    );
     let name = builtin_name(4);
     let mine = changed(builtin(&name));
     let rev = bench.values().strategies_revision;
     assert_taken(&bench.update_strategy(&name, mine.clone()));
     let v = bench.values();
-    assert_eq!(names(&v), builtin_names(), "no strategy of its own, every built-in in its order");
+    assert_eq!(
+        names(&v),
+        builtin_names(),
+        "no strategy of its own, every built-in in its order"
+    );
     assert_eq!(v.operating_strategies[4], mine);
     assert_eq!(v.strategies_revision, rev + 1);
-    assert_eq!(bench.restart().values().operating_strategies[4], mine, "after a halt");
+    assert_eq!(
+        bench.restart().values().operating_strategies[4],
+        mine,
+        "after a halt"
+    );
 }
 
 // Factor: builtinChange=valuesChanged of Default
@@ -60,7 +81,10 @@ fn factory_reset_gives_the_shipped_values_back_and_keeps_the_builtin() {
     assert_taken(&bench.delete_strategy(&name));
     let v = bench.values();
     assert_eq!(v.operating_strategies, builtin_operating_strategies());
-    assert_eq!(bench.restart().values().operating_strategies, builtin_operating_strategies());
+    assert_eq!(
+        bench.restart().values().operating_strategies,
+        builtin_operating_strategies()
+    );
 }
 
 // Factor: builtinChange=factoryReset of a built-in without saved values
@@ -86,8 +110,14 @@ fn builtins_name_is_neither_created_nor_given_another_name() {
         (SettingsRefusal::EntryExists, None)
     );
     let renamed = changed(own_strategy(&name.to_lowercase()));
-    assert_eq!(refusal(&bench.update_strategy(&name, renamed)), invalid("name"));
-    assert_eq!(bench.values().operating_strategies, builtin_operating_strategies());
+    assert_eq!(
+        refusal(&bench.update_strategy(&name, renamed)),
+        invalid("name")
+    );
+    assert_eq!(
+        bench.values().operating_strategies,
+        builtin_operating_strategies()
+    );
 }
 
 // Proves: TC-216-001-N
@@ -123,7 +153,10 @@ fn contest_keys_changed_in_place_are_kept_by_its_id() {
     expected.operator_alert_sound = keys.operator_alert_sound;
     assert_eq!(now, &expected, "only its keys change");
     let next = bench.restart().values();
-    assert_eq!(keys_of(contest_in(&next.contests, &contest.id).unwrap()), keys);
+    assert_eq!(
+        keys_of(contest_in(&next.contests, &contest.id).unwrap()),
+        keys
+    );
 }
 
 // Factor: changedThing=contestKeys, builtinChange=factoryReset
@@ -146,6 +179,10 @@ fn contest_keys_outside_the_rule_of_contest_are_refused() {
     let mut keys = changed_keys(&contest);
     keys.ranking_keys.minimum_snr_db = Some(-10);
     let answer = bench.update_contest_keys(&contest.id, keys);
-    assert_eq!(refusal(&answer), invalid("rankingKeys.minimumSnrDb"), "absent under a contest");
+    assert_eq!(
+        refusal(&answer),
+        invalid("rankingKeys.minimumSnrDb"),
+        "absent under a contest"
+    );
     assert_eq!(bench.values().contests, contest_table());
 }

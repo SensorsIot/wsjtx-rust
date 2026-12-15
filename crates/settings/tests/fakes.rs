@@ -22,7 +22,10 @@ fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
         set_aside: vec![KeptPartKind::ShackSettings],
         parts: vec![part.clone()],
     });
-    assert_eq!(s.get(None, KeptPartKind::WantedList), KeptRead::Read(part.clone()));
+    assert_eq!(
+        s.get(None, KeptPartKind::WantedList),
+        KeptRead::Read(part.clone())
+    );
     assert_eq!(
         s.set_aside,
         vec![(None, KeptPartKind::ShackSettings, KeptRead::Unreadable)]
@@ -60,10 +63,7 @@ fn fake_storage_holds_settings_only_where_a_part_stands_and_records_keepings() {
 #[test]
 fn fake_random_gives_the_scripted_numbers_then_zero() {
     let mut r = FakeRandom(Rc::new(RefCell::new(vec![5, 6])));
-    assert_eq!(
-        (r.random_u32(), r.random_u32(), r.random_u32()),
-        (5, 6, 0)
-    );
+    assert_eq!((r.random_u32(), r.random_u32(), r.random_u32()), (5, 6, 0));
 }
 
 #[test]
@@ -71,7 +71,10 @@ fn flex_models_are_read_from_the_sysml_model() {
     let models = flex_models();
     assert!(models.len() > 3, "{models:?}");
     assert!(models.iter().all(|(m, n)| !m.contains(' ') && *n >= 1));
-    assert!(models.iter().any(|(_, n)| *n > 6), "a model beyond six slices");
+    assert!(
+        models.iter().any(|(_, n)| *n > 6),
+        "a model beyond six slices"
+    );
 }
 
 #[test]
@@ -85,7 +88,10 @@ fn dxcc_numbers_are_read_from_the_sysml_model() {
 
 #[test]
 fn most_wanted_json_writes_rank_to_number_as_text() {
-    assert_eq!(most_wanted_json(&[(1, 246), (2, 518)]), r#"{"1":"246","2":"518"}"#);
+    assert_eq!(
+        most_wanted_json(&[(1, 246), (2, 518)]),
+        r#"{"1":"246","2":"518"}"#
+    );
 }
 
 #[test]

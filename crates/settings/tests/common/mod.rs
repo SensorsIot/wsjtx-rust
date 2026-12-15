@@ -294,7 +294,10 @@ pub struct Bench {
 impl Bench {
     /// The first start of the shack: nothing kept.
     pub fn new() -> Self {
-        Self::start(Setup::default(), Rc::new(RefCell::new(StorageState::default())))
+        Self::start(
+            Setup::default(),
+            Rc::new(RefCell::new(StorageState::default())),
+        )
     }
 
     pub fn with(setup: Setup) -> Self {
@@ -468,11 +471,12 @@ impl Bench {
     }
 
     pub fn reading(&mut self, read: ReadId, endpoints: Vec<ReadAudioEndpoint>, failed: bool) {
-        self.settings.audio_endpoints_reading(AudioEndpointsReading {
-            read,
-            endpoints,
-            failed,
-        });
+        self.settings
+            .audio_endpoints_reading(AudioEndpointsReading {
+                read,
+                endpoints,
+                failed,
+            });
         self.finish_keepings();
     }
 
@@ -540,7 +544,11 @@ impl Bench {
     }
 
     /// UpdateMostWanted of the operator answered by this download; its answer.
-    pub fn fetch_most_wanted(&mut self, status: Option<i64>, body: Option<&[u8]>) -> SettingsAnswer {
+    pub fn fetch_most_wanted(
+        &mut self,
+        status: Option<i64>,
+        body: Option<&[u8]>,
+    ) -> SettingsAnswer {
         let before = self.answer_count();
         let request = SettingsRequest::UpdateMostWanted(UpdateMostWanted);
         self.send(SettingsConnection::ShackSettingsUI, request.clone());
@@ -550,7 +558,11 @@ impl Bench {
     }
 
     /// UpdateCountryFile of the operator answered by this download; its answer.
-    pub fn fetch_country_file(&mut self, status: Option<i64>, body: Option<&[u8]>) -> SettingsAnswer {
+    pub fn fetch_country_file(
+        &mut self,
+        status: Option<i64>,
+        body: Option<&[u8]>,
+    ) -> SettingsAnswer {
         let before = self.answer_count();
         let request = SettingsRequest::UpdateCountryFile(UpdateCountryFile);
         self.send(SettingsConnection::ShackSettingsUI, request.clone());
@@ -584,7 +596,10 @@ impl Bench {
 
     pub fn delete_strategy(&mut self, key: &str) -> SettingsAnswer {
         let rev = self.values().strategies_revision;
-        self.ask(op(), delete(SettingsCollection::OperatingStrategies, Some(rev), key))
+        self.ask(
+            op(),
+            delete(SettingsCollection::OperatingStrategies, Some(rev), key),
+        )
     }
 
     pub fn create_wanted(&mut self, pattern: &str) -> SettingsAnswer {
@@ -610,7 +625,10 @@ impl Bench {
     }
 
     pub fn use_shipped(&mut self) -> SettingsAnswer {
-        self.ask(op(), SettingsRequest::UseShippedContests(UseShippedContests))
+        self.ask(
+            op(),
+            SettingsRequest::UseShippedContests(UseShippedContests),
+        )
     }
 }
 
@@ -948,7 +966,9 @@ pub fn dxcc_numbers() -> Vec<(String, i64)> {
     let text = model_file("dxcc-entity-numbers.json");
     let mut pairs = Vec::new();
     for line in text.lines() {
-        let Some(at) = line.find("\"name\": \"") else { continue };
+        let Some(at) = line.find("\"name\": \"") else {
+            continue;
+        };
         let rest = &line[at + "\"name\": \"".len()..];
         let end = rest.find("\", \"dxccNumber\": ").expect("name then number");
         let name = rest[..end].replace("\\\"", "\"");
@@ -1105,6 +1125,9 @@ pub fn storage_with_shack(f: impl FnOnce(&mut KeptShackSettings)) -> Rc<RefCell<
         .put(None, KeptPart::ShackSettings(Box::new(kept)));
     storage
 }
+
+/// A download's status and body, and the detail of its failure.
+pub type DownloadRow = (Option<i64>, Option<&'static [u8]>, &'static str);
 
 /// A Most Wanted reply of Club Log: rank to ADIF number, each as text.
 pub fn most_wanted_json(rows: &[(i64, i64)]) -> String {

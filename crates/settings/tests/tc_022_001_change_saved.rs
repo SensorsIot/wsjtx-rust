@@ -19,7 +19,10 @@ fn change_is_taken_answered_with_the_settings_and_kept_to_the_next_run() {
         vec![SettingChange::Callsign("HB9BLA".into())],
     );
     bench.send(op(), request.clone());
-    assert!(bench.settings.saving(), "saving while the change is not yet kept");
+    assert!(
+        bench.settings.saving(),
+        "saving while the change is not yet kept"
+    );
     assert_eq!(bench.answer_count(), 0, "answered only once kept");
     assert_eq!(bench.pending_keepings(), 1, "kept in one step");
     bench.finish_keepings();
@@ -32,7 +35,11 @@ fn change_is_taken_answered_with_the_settings_and_kept_to_the_next_run() {
     expected.callsign = "HB9BLA".into();
     expected.revision = before.revision + 1;
     assert_eq!(after, expected, "only the value named changes");
-    assert_eq!(bench.restart().values().callsign, "HB9BLA", "kept to the next run");
+    assert_eq!(
+        bench.restart().values().callsign,
+        "HB9BLA",
+        "kept to the next run"
+    );
 }
 
 // Factor: shippedRigs=serialAndOther
@@ -113,10 +120,7 @@ fn radio_list_follows_a_change_of_the_hamlib_rigs() {
     bench.shack(ShackAttribute::HamlibRigs, |s| {
         s.hamlib_rigs.push(rig("Kenwood", "TS-590S", true))
     });
-    assert!(bench
-        .values()
-        .radio_list
-        .contains(&cat("Kenwood TS-590S")));
+    assert!(bench.values().radio_list.contains(&cat("Kenwood TS-590S")));
 }
 
 // Factor: changedValue=directory
@@ -125,7 +129,9 @@ fn radio_list_follows_a_change_of_the_hamlib_rigs() {
 fn directory_change_is_kept_in_the_small_file_with_the_settings_written_there() {
     let mut bench = Bench::new();
     assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
-    let answer = bench.save(vec![SettingChange::SettingsDirectory(Some("D:/shack".into()))]);
+    let answer = bench.save(vec![SettingChange::SettingsDirectory(Some(
+        "D:/shack".into(),
+    ))]);
     assert_taken(&answer);
     let step = bench.steps().last().cloned().unwrap();
     let KeepStep::SettingsDirectory { directory, parts } = step else {
@@ -133,22 +139,36 @@ fn directory_change_is_kept_in_the_small_file_with_the_settings_written_there() 
     };
     assert_eq!(directory.as_deref(), Some("D:/shack"));
     assert!(
-        parts.iter().any(|p| kind_of(p) == KeptPartKind::ShackSettings),
+        parts
+            .iter()
+            .any(|p| kind_of(p) == KeptPartKind::ShackSettings),
         "the settings as they are written there: {parts:?}"
     );
-    assert_eq!(bench.values().settings_directory.as_deref(), Some("D:/shack"));
+    assert_eq!(
+        bench.values().settings_directory.as_deref(),
+        Some("D:/shack")
+    );
 
     // Until the next start the settings stay where they are kept.
     assert_taken(&bench.save(vec![SettingChange::GridLocator("JN47".into())]));
     let step = bench.steps().last().cloned().unwrap();
     assert!(
-        matches!(&step, KeepStep::Parts { directory: None, .. }),
+        matches!(
+            &step,
+            KeepStep::Parts {
+                directory: None,
+                ..
+            }
+        ),
         "kept where they were: {step:?}"
     );
     // At the next start they come from the new directory.
     let next = bench.restart();
     assert_eq!(next.values().callsign, "HB9BLA");
-    assert_eq!(next.values().settings_directory.as_deref(), Some("D:/shack"));
+    assert_eq!(
+        next.values().settings_directory.as_deref(),
+        Some("D:/shack")
+    );
 }
 
 // Factor: changedValue=directory, directoryHoldsSettings=true
@@ -162,7 +182,9 @@ fn directory_that_holds_settings_is_named_and_its_settings_taken_at_the_next_sta
         .storage
         .borrow_mut()
         .put(Some("D:/theirs"), KeptPart::ShackSettings(Box::new(theirs)));
-    assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(Some("D:/theirs".into()))]));
+    assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(Some(
+        "D:/theirs".into(),
+    ))]));
     let step = bench.steps().last().cloned().unwrap();
     assert_eq!(
         step,
@@ -180,8 +202,12 @@ fn directory_that_holds_settings_is_named_and_its_settings_taken_at_the_next_sta
 #[test]
 fn directory_change_is_taken_while_the_stations_run() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| s.stations_running = true);
-    assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(Some("D:/shack".into()))]));
+    bench.shack(ShackAttribute::StationsRunning, |s| {
+        s.stations_running = true
+    });
+    assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(Some(
+        "D:/shack".into(),
+    ))]));
 }
 
 // Factor: earlierChange=otherValue
@@ -191,7 +217,9 @@ fn theme_saved_after_a_gain_change_at_the_waterfall_keeps_the_gain() {
     let mut bench = Bench::new();
     let gain = save(
         None,
-        vec![SettingChange::DisplaySetting(DisplaySettingChange::GainDb(70))],
+        vec![SettingChange::DisplaySetting(DisplaySettingChange::GainDb(
+            70,
+        ))],
     );
     assert_taken(&bench.ask(SettingsConnection::SettingsUI(StationLetter::A), gain));
     assert_taken(&bench.save(vec![SettingChange::DisplaySetting(
@@ -234,7 +262,10 @@ fn stale_revision_is_refused_with_revision_conflict() {
     let rev = bench.values().revision;
     assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
     let before = bench.values();
-    let answer = bench.ask(op(), save(Some(rev), vec![SettingChange::Callsign("HB9BLA".into())]));
+    let answer = bench.ask(
+        op(),
+        save(Some(rev), vec![SettingChange::Callsign("HB9BLA".into())]),
+    );
     assert_eq!(refusal(&answer), (SettingsRefusal::RevisionConflict, None));
     assert_eq!(bench.values(), before);
 }
@@ -243,7 +274,9 @@ fn stale_revision_is_refused_with_revision_conflict() {
 #[test]
 fn value_of_the_stations_whole_run_is_refused_while_they_run() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| s.stations_running = true);
+    bench.shack(ShackAttribute::StationsRunning, |s| {
+        s.stations_running = true
+    });
     let rows = [
         SettingChange::Radio(None),
         SettingChange::FlexRadioAddress(Some("192.168.1.20".into())),
@@ -275,7 +308,14 @@ fn request_without_changes_is_refused_by_its_form() {
 #[test]
 fn value_no_setting_change_names_is_refused_by_its_name() {
     let mut bench = Bench::new();
-    for name in ["shackId", "webBind", "webOrigin", "displaySettings", "mostWantedAttribution", "noSuchValue"] {
+    for name in [
+        "shackId",
+        "webBind",
+        "webOrigin",
+        "displaySettings",
+        "mostWantedAttribution",
+        "noSuchValue",
+    ] {
         let answer = bench.save(vec![SettingChange::OtherName(name.into())]);
         assert_eq!(refusal(&answer), invalid(name));
     }
@@ -300,7 +340,9 @@ fn not_carried_comes_before_the_form() {
 #[test]
 fn form_comes_before_in_use() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| s.stations_running = true);
+    bench.shack(ShackAttribute::StationsRunning, |s| {
+        s.stations_running = true
+    });
     let answer = bench.ask(op(), save(None, vec![SettingChange::Radio(None)]));
     assert_eq!(refusal(&answer), invalid("expectedRevision"));
 }
@@ -309,13 +351,18 @@ fn form_comes_before_in_use() {
 #[test]
 fn in_use_comes_before_an_invalid_value() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| s.stations_running = true);
+    bench.shack(ShackAttribute::StationsRunning, |s| {
+        s.stations_running = true
+    });
     let answer = bench.save(vec![
         SettingChange::Callsign("x".into()),
         SettingChange::Radio(Some(cat("No Such Rig"))),
     ]);
     let r = refused(&answer);
-    assert_eq!((r.reason, r.what_runs), (SettingsRefusal::InUse, Some(WhatRuns::Stations)));
+    assert_eq!(
+        (r.reason, r.what_runs),
+        (SettingsRefusal::InUse, Some(WhatRuns::Stations))
+    );
 }
 
 // Proves: TC-022-001-E
@@ -324,7 +371,10 @@ fn invalid_value_comes_before_revision_conflict() {
     let mut bench = Bench::new();
     let stale = bench.values().revision;
     assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
-    let answer = bench.ask(op(), save(Some(stale), vec![SettingChange::Callsign("x".into())]));
+    let answer = bench.ask(
+        op(),
+        save(Some(stale), vec![SettingChange::Callsign("x".into())]),
+    );
     assert_eq!(refusal(&answer), invalid("callsign"));
 }
 
@@ -404,7 +454,10 @@ fn check_rows(bench: &mut Bench, rows: Vec<Row>) {
         let before = bench.values();
         let answer = bench.save(vec![change.clone()]);
         match field {
-            None => assert!(matches!(answer, SettingsAnswer::Taken(_)), "{change:?}: {answer:?}"),
+            None => assert!(
+                matches!(answer, SettingsAnswer::Taken(_)),
+                "{change:?}: {answer:?}"
+            ),
             Some(field) => {
                 assert_eq!(refusal(&answer), invalid(field), "{change:?}");
                 assert_eq!(bench.values(), before, "{change:?} changed nothing");
@@ -427,7 +480,10 @@ fn callsign_grid_operator_and_comment_take_their_rule_at_each_edge() {
         (SettingChange::Callsign(s("K1A")), None),
         (SettingChange::Callsign(s("K1")), Some("callsign")),
         (SettingChange::Callsign(s("HB9BLA/P1234")), None),
-        (SettingChange::Callsign(s("HB9BLA/P12345")), Some("callsign")),
+        (
+            SettingChange::Callsign(s("HB9BLA/P12345")),
+            Some("callsign"),
+        ),
         (SettingChange::Callsign(s("hb9bla")), Some("callsign")),
         (SettingChange::Callsign(s("HBXBLA")), Some("callsign")),
         (SettingChange::Callsign(s("123")), Some("callsign")),
@@ -443,17 +499,38 @@ fn callsign_grid_operator_and_comment_take_their_rule_at_each_edge() {
         (SettingChange::GridLocator(s("JN47P")), Some("gridLocator")),
         (SettingChange::OperatorCallsign(None), None),
         (SettingChange::OperatorCallsign(Some(s("K1A"))), None),
-        (SettingChange::OperatorCallsign(Some(s("HB9BLA/P12345"))), None),
-        (SettingChange::OperatorCallsign(Some(s("HB9BLA/P123456"))), Some("operatorCallsign")),
+        (
+            SettingChange::OperatorCallsign(Some(s("HB9BLA/P12345"))),
+            None,
+        ),
+        (
+            SettingChange::OperatorCallsign(Some(s("HB9BLA/P123456"))),
+            Some("operatorCallsign"),
+        ),
         (SettingChange::OperatorCallsign(Some(s("123"))), None),
-        (SettingChange::OperatorCallsign(Some(s("ABC"))), Some("operatorCallsign")),
-        (SettingChange::OperatorCallsign(Some(s(""))), Some("operatorCallsign")),
+        (
+            SettingChange::OperatorCallsign(Some(s("ABC"))),
+            Some("operatorCallsign"),
+        ),
+        (
+            SettingChange::OperatorCallsign(Some(s(""))),
+            Some("operatorCallsign"),
+        ),
         (SettingChange::QsoComment(None), None),
         (SettingChange::QsoComment(Some("x".repeat(max))), None),
-        (SettingChange::QsoComment(Some("x".repeat(max + 1))), Some("qsoComment")),
+        (
+            SettingChange::QsoComment(Some("x".repeat(max + 1))),
+            Some("qsoComment"),
+        ),
         (SettingChange::QsoComment(Some(s(""))), Some("qsoComment")),
-        (SettingChange::QsoComment(Some(s("a <b>"))), Some("qsoComment")),
-        (SettingChange::QsoComment(Some(s("two\nlines"))), Some("qsoComment")),
+        (
+            SettingChange::QsoComment(Some(s("a <b>"))),
+            Some("qsoComment"),
+        ),
+        (
+            SettingChange::QsoComment(Some(s("two\nlines"))),
+            Some("qsoComment"),
+        ),
     ];
     check_rows(&mut bench, rows);
 }
@@ -476,13 +553,28 @@ fn radio_and_station_values_take_their_rule_at_each_edge() {
         (SettingChange::SliceCount(0), Some("sliceCount")),
         (SettingChange::StationUIShown(None), None),
         (SettingChange::StationUIShown(Some(s("F"))), None),
-        (SettingChange::StationUIShown(Some(s("G"))), Some("stationUIShown")),
-        (SettingChange::StationUIShown(Some(s("a"))), Some("stationUIShown")),
-        (SettingChange::StationUIPlaces(["A", "B", "C", "D", "E", "F"].map(place).to_vec()), None),
-        (SettingChange::StationUIPlaces(vec![place("G")]), Some("stationUIPlaces[1].stationLetter")),
+        (
+            SettingChange::StationUIShown(Some(s("G"))),
+            Some("stationUIShown"),
+        ),
+        (
+            SettingChange::StationUIShown(Some(s("a"))),
+            Some("stationUIShown"),
+        ),
+        (
+            SettingChange::StationUIPlaces(["A", "B", "C", "D", "E", "F"].map(place).to_vec()),
+            None,
+        ),
+        (
+            SettingChange::StationUIPlaces(vec![place("G")]),
+            Some("stationUIPlaces[1].stationLetter"),
+        ),
     ];
     check_rows(&mut bench, rows);
-    let twice = bench.save(vec![SettingChange::StationUIPlaces(vec![place("A"), place("A")])]);
+    let twice = bench.save(vec![SettingChange::StationUIPlaces(vec![
+        place("A"),
+        place("A"),
+    ])]);
     assert_eq!(refused(&twice).reason, SettingsRefusal::InvalidSettings);
 }
 
@@ -515,21 +607,45 @@ fn display_values_take_their_ranges_at_each_edge() {
     let rows: Vec<Row> = vec![
         (d(DisplaySettingChange::ZeroDb(-30)), None),
         (d(DisplaySettingChange::ZeroDb(30)), None),
-        (d(DisplaySettingChange::ZeroDb(-31)), Some("displaySettings.zeroDb")),
-        (d(DisplaySettingChange::ZeroDb(31)), Some("displaySettings.zeroDb")),
+        (
+            d(DisplaySettingChange::ZeroDb(-31)),
+            Some("displaySettings.zeroDb"),
+        ),
+        (
+            d(DisplaySettingChange::ZeroDb(31)),
+            Some("displaySettings.zeroDb"),
+        ),
         (d(DisplaySettingChange::GainDb(10)), None),
         (d(DisplaySettingChange::GainDb(80)), None),
-        (d(DisplaySettingChange::GainDb(9)), Some("displaySettings.gainDb")),
-        (d(DisplaySettingChange::GainDb(81)), Some("displaySettings.gainDb")),
+        (
+            d(DisplaySettingChange::GainDb(9)),
+            Some("displaySettings.gainDb"),
+        ),
+        (
+            d(DisplaySettingChange::GainDb(81)),
+            Some("displaySettings.gainDb"),
+        ),
         (d(DisplaySettingChange::Speed(0.5)), None),
         (d(DisplaySettingChange::Speed(8.0)), None),
         (d(DisplaySettingChange::Speed(0.5 + step)), None),
-        (d(DisplaySettingChange::Speed(0.5 - step / 2.0)), Some("displaySettings.speed")),
-        (d(DisplaySettingChange::Speed(8.0 + step)), Some("displaySettings.speed")),
-        (d(DisplaySettingChange::Speed(1.0 + step / 2.0)), Some("displaySettings.speed")),
+        (
+            d(DisplaySettingChange::Speed(0.5 - step / 2.0)),
+            Some("displaySettings.speed"),
+        ),
+        (
+            d(DisplaySettingChange::Speed(8.0 + step)),
+            Some("displaySettings.speed"),
+        ),
+        (
+            d(DisplaySettingChange::Speed(1.0 + step / 2.0)),
+            Some("displaySettings.speed"),
+        ),
         (d(DisplaySettingChange::SignalHeightPx(None)), None),
         (d(DisplaySettingChange::SignalHeightPx(Some(1))), None),
-        (d(DisplaySettingChange::SignalHeightPx(Some(0))), Some("displaySettings.signalHeightPx")),
+        (
+            d(DisplaySettingChange::SignalHeightPx(Some(0))),
+            Some("displaySettings.signalHeightPx"),
+        ),
     ];
     check_rows(&mut bench, rows);
 }
@@ -539,7 +655,11 @@ fn display_values_take_their_ranges_at_each_edge() {
 fn numeric_and_address_values_take_their_rule_at_each_edge() {
     let mut bench = Bench::new();
     let max_targets = protocol_values::UDP_TARGETS_MAX;
-    let targets = |n: usize| (0..n).map(|i| udp("127.0.0.1", 2237 + i as i64)).collect::<Vec<_>>();
+    let targets = |n: usize| {
+        (0..n)
+            .map(|i| udp("127.0.0.1", 2237 + i as i64))
+            .collect::<Vec<_>>()
+    };
     let rows: Vec<Row> = vec![
         (SettingChange::RepetitionLimit(1), None),
         (SettingChange::RepetitionLimit(99), None),
@@ -547,24 +667,63 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
         (SettingChange::RepetitionLimit(100), Some("repetitionLimit")),
         (SettingChange::SuperFoxTolerance(1), None),
         (SettingChange::SuperFoxTolerance(100), None),
-        (SettingChange::SuperFoxTolerance(0), Some("superFoxTolerance")),
-        (SettingChange::SuperFoxTolerance(101), Some("superFoxTolerance")),
-        (SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MIN_DB), None),
-        (SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MAX_DB), None),
-        (SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MIN_DB - 1), Some("keptCommonTxLevel")),
-        (SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MAX_DB + 1), Some("keptCommonTxLevel")),
+        (
+            SettingChange::SuperFoxTolerance(0),
+            Some("superFoxTolerance"),
+        ),
+        (
+            SettingChange::SuperFoxTolerance(101),
+            Some("superFoxTolerance"),
+        ),
+        (
+            SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MIN_DB),
+            None,
+        ),
+        (
+            SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MAX_DB),
+            None,
+        ),
+        (
+            SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MIN_DB - 1),
+            Some("keptCommonTxLevel"),
+        ),
+        (
+            SettingChange::KeptCommonTxLevel(tx_level::LEVEL_MAX_DB + 1),
+            Some("keptCommonTxLevel"),
+        ),
         (SettingChange::PskSpotsBroker(None), None),
-        (SettingChange::PskSpotsBroker(Some(s("broker.local:1883"))), None),
+        (
+            SettingChange::PskSpotsBroker(Some(s("broker.local:1883"))),
+            None,
+        ),
         (SettingChange::PskSpotsBroker(Some(s("10.0.0.5"))), None),
         (SettingChange::PskSpotsBroker(Some(s("[::1]:65535"))), None),
-        (SettingChange::PskSpotsBroker(Some(s("broker.local:0"))), Some("pskSpotsBroker")),
-        (SettingChange::PskSpotsBroker(Some(s("broker.local:65536"))), Some("pskSpotsBroker")),
-        (SettingChange::PskSpotsBroker(Some(s("bad host"))), Some("pskSpotsBroker")),
-        (SettingChange::PskSpotsBroker(Some(s(""))), Some("pskSpotsBroker")),
+        (
+            SettingChange::PskSpotsBroker(Some(s("broker.local:0"))),
+            Some("pskSpotsBroker"),
+        ),
+        (
+            SettingChange::PskSpotsBroker(Some(s("broker.local:65536"))),
+            Some("pskSpotsBroker"),
+        ),
+        (
+            SettingChange::PskSpotsBroker(Some(s("bad host"))),
+            Some("pskSpotsBroker"),
+        ),
+        (
+            SettingChange::PskSpotsBroker(Some(s(""))),
+            Some("pskSpotsBroker"),
+        ),
         (SettingChange::UdpTargets(targets(max_targets)), None),
         (SettingChange::UdpTargets(vec![udp("127.0.0.1", 0)]), None),
-        (SettingChange::UdpTargets(vec![udp("127.0.0.1", 65534)]), None),
-        (SettingChange::UdpTargets(targets(max_targets + 1)), Some("udpTargets")),
+        (
+            SettingChange::UdpTargets(vec![udp("127.0.0.1", 65534)]),
+            None,
+        ),
+        (
+            SettingChange::UdpTargets(targets(max_targets + 1)),
+            Some("udpTargets"),
+        ),
         (
             SettingChange::UdpTargets(vec![udp("127.0.0.1", 2237), udp("127.0.0.1", 65535)]),
             Some("udpTargets[2].port"),
@@ -575,15 +734,36 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
         ),
         (SettingChange::FlexRegisterPort(Some(1)), None),
         (SettingChange::FlexRegisterPort(Some(65535)), None),
-        (SettingChange::FlexRegisterPort(Some(0)), Some("flexRegisterPort")),
-        (SettingChange::FlexRegisterPort(Some(65536)), Some("flexRegisterPort")),
-        (SettingChange::FlexRadioAddress(Some(s("192.168.1.20"))), None),
-        (SettingChange::FlexRadioAddress(Some(s("192.168.1.256"))), Some("flexRadioAddress")),
+        (
+            SettingChange::FlexRegisterPort(Some(0)),
+            Some("flexRegisterPort"),
+        ),
+        (
+            SettingChange::FlexRegisterPort(Some(65536)),
+            Some("flexRegisterPort"),
+        ),
+        (
+            SettingChange::FlexRadioAddress(Some(s("192.168.1.20"))),
+            None,
+        ),
+        (
+            SettingChange::FlexRadioAddress(Some(s("192.168.1.256"))),
+            Some("flexRadioAddress"),
+        ),
         (SettingChange::TqslPath(Some(s("C:/TQSL/tqsl.exe"))), None),
         (SettingChange::TqslPath(Some(s(""))), Some("tqslPath")),
-        (SettingChange::LotwStationLocation(Some(s(""))), Some("lotwStationLocation")),
-        (SettingChange::FoxVerificationUrl(s("http://fox.example")), None),
-        (SettingChange::FoxVerificationUrl(s("ftp://fox.example")), Some("foxVerificationURL")),
+        (
+            SettingChange::LotwStationLocation(Some(s(""))),
+            Some("lotwStationLocation"),
+        ),
+        (
+            SettingChange::FoxVerificationUrl(s("http://fox.example")),
+            None,
+        ),
+        (
+            SettingChange::FoxVerificationUrl(s("ftp://fox.example")),
+            Some("foxVerificationURL"),
+        ),
     ];
     check_rows(&mut bench, rows);
 }

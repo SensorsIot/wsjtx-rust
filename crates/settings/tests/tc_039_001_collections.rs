@@ -86,7 +86,11 @@ fn reset_puts_the_default_working_frequencies_back() {
     assert_taken(&bench.ask(op(), reset));
     let v = bench.values();
     assert_eq!(v.working_frequencies, defaults);
-    assert_eq!(v.revision, rev + 1, "working frequencies count with the settings");
+    assert_eq!(
+        v.revision,
+        rev + 1,
+        "working frequencies count with the settings"
+    );
 }
 
 // Factor: request=takenOffAsWorked
@@ -119,11 +123,20 @@ fn created_wanted_entry_takes_the_shack_time_and_stands_last() {
     assert_eq!(
         v.wanted_list,
         vec![
-            WantedEntry { pattern: "K1ABC".into(), added_utc_ms: T0 + 1234 },
-            WantedEntry { pattern: "JA*".into(), added_utc_ms: T0 + 5678 },
+            WantedEntry {
+                pattern: "K1ABC".into(),
+                added_utc_ms: T0 + 1234
+            },
+            WantedEntry {
+                pattern: "JA*".into(),
+                added_utc_ms: T0 + 5678
+            },
         ]
     );
-    assert_eq!(v.wanted_list_revision, ShackSettings::WANTED_LIST_REVISION + 2);
+    assert_eq!(
+        v.wanted_list_revision,
+        ShackSettings::WANTED_LIST_REVISION + 2
+    );
     assert_eq!(bench.restart().values().wanted_list, v.wanted_list);
 }
 
@@ -141,9 +154,15 @@ fn created_frequency_stands_last_and_is_changed_and_deleted_by_its_key() {
 
     let g = frequency(OperatingMode::Ft4, "20m", 14_082_000);
     let at = v.working_frequencies.len() - 1;
-    assert_taken(&bench.ask(op(), update_frequency(Some(rev + 1), "FT4 20m 14081000", g.clone())));
+    assert_taken(&bench.ask(
+        op(),
+        update_frequency(Some(rev + 1), "FT4 20m 14081000", g.clone()),
+    ));
     assert_eq!(bench.values().working_frequencies[at], g);
-    let answer = bench.ask(op(), delete(Coll::WorkingFrequencies, Some(rev + 2), "FT4 20m 14082000"));
+    let answer = bench.ask(
+        op(),
+        delete(Coll::WorkingFrequencies, Some(rev + 2), "FT4 20m 14082000"),
+    );
     assert_taken(&answer);
     assert!(!bench.values().working_frequencies.contains(&g));
 }
@@ -160,7 +179,10 @@ fn station_update_of_its_letter_creates_then_changes_its_record() {
     assert_taken(&bench.ask(station(B), update_record(None, "B", r.clone())));
     let v = bench.values();
     assert_eq!(v.station_records, vec![r.clone()]);
-    assert_eq!(v.revision, before.revision, "a station's update counts as no change");
+    assert_eq!(
+        v.revision, before.revision,
+        "a station's update counts as no change"
+    );
     assert_eq!(bench.restart().values().station_records, vec![r]);
 }
 
@@ -218,17 +240,27 @@ fn collection_the_senders_request_does_not_serve_is_refused() {
         c.wanted = None;
     }
     let rows: Vec<(SettingsConnection, SettingsRequest)> = vec![
-        (op(), SettingsRequest::UpdateEntry(Box::new(update(Coll::WantedList, Some(0), "K1ABC")))),
+        (
+            op(),
+            SettingsRequest::UpdateEntry(Box::new(update(Coll::WantedList, Some(0), "K1ABC"))),
+        ),
         (op(), create_record),
         (op(), delete(Coll::StationRecords, Some(0), "A")),
         (op(), create_keys),
         (op(), update_record(Some(0), "A", record("A"))),
         (station(A), delete(Coll::StationRecords, None, "A")),
-        (op(), update_contest_keys(Some(0), &id, ContestKeys {
-            ranking_keys: contest_table()[0].ranking_keys.clone(),
-            auto_keys: contest_table()[0].auto_keys,
-            operator_alert_sound: None,
-        })),
+        (
+            op(),
+            update_contest_keys(
+                Some(0),
+                &id,
+                ContestKeys {
+                    ranking_keys: contest_table()[0].ranking_keys.clone(),
+                    auto_keys: contest_table()[0].auto_keys,
+                    operator_alert_sound: None,
+                },
+            ),
+        ),
     ];
     // The last row is served: it shows the others are refused for their collection only.
     let (last_connection, last) = rows.last().cloned().unwrap();
@@ -255,7 +287,10 @@ fn missing_or_foreign_member_and_wrong_revision_presence_are_refused_by_their_fe
         collection: Coll::OperatingStrategies,
         expected_revision: Some(srev),
         operating_strategy: Some(own_strategy("Mine")),
-        wanted: Some(WantedEntry { pattern: "K1ABC".into(), added_utc_ms: 0 }),
+        wanted: Some(WantedEntry {
+            pattern: "K1ABC".into(),
+            added_utc_ms: 0,
+        }),
         frequency: None,
     }));
     let no_revision = create_strategy(None, own_strategy("Mine"));
@@ -265,10 +300,18 @@ fn missing_or_foreign_member_and_wrong_revision_presence_are_refused_by_their_fe
         (no_revision, "expectedRevision"),
     ];
     for (request, field) in rows {
-        assert_eq!(refusal(&bench.ask(op(), request.clone())), invalid(field), "{request:?}");
+        assert_eq!(
+            refusal(&bench.ask(op(), request.clone())),
+            invalid(field),
+            "{request:?}"
+        );
     }
     let answer = bench.ask(station(A), update_record(None, "B", record("B")));
-    assert_eq!(refusal(&answer), invalid("key"), "a station updates only its own letter");
+    assert_eq!(
+        refusal(&answer),
+        invalid("key"),
+        "a station updates only its own letter"
+    );
     assert_taken(&bench.create_wanted("K1*"));
     let answer = bench.ask(ranking(A), wanted_worked("K1*"));
     assert_eq!(refusal(&answer), invalid("pattern"), "never a pattern");
@@ -285,7 +328,10 @@ fn features_are_checked_in_their_order() {
         wanted: None,
         frequency: None,
     }));
-    assert_eq!(refusal(&bench.ask(op(), no_revision_no_member)), invalid("expectedRevision"));
+    assert_eq!(
+        refusal(&bench.ask(op(), no_revision_no_member)),
+        invalid("expectedRevision")
+    );
 }
 
 // Proves: TC-039-001-N
@@ -302,7 +348,10 @@ fn selected_strategy_is_neither_deleted_nor_renamed() {
         bench.update_strategy("Mine", own_strategy("Renamed")),
     ] {
         let r = refused(&answer);
-        assert_eq!((r.reason, r.what_runs), (SettingsRefusal::InUse, Some(WhatRuns::Selection)));
+        assert_eq!(
+            (r.reason, r.what_runs),
+            (SettingsRefusal::InUse, Some(WhatRuns::Selection))
+        );
     }
     assert_eq!(bench.values(), before);
     // Changed in place under its name, it is taken.
@@ -328,15 +377,32 @@ fn key_the_collection_lacks_is_refused_as_unknown() {
     let rev = bench.values().revision;
     let rows = [
         (op(), delete(Coll::OperatingStrategies, Some(0), "Nobody")),
-        (op(), update_strategy(Some(0), "Nobody", own_strategy("Nobody"))),
+        (
+            op(),
+            update_strategy(Some(0), "Nobody", own_strategy("Nobody")),
+        ),
         (op(), delete(Coll::WantedList, Some(0), "K1ABC")),
-        (op(), delete(Coll::WorkingFrequencies, Some(rev), "FT8 20m 14075000")),
-        (op(), update_contest_keys(Some(rev), "no_such_contest", changed_keys(&contest_table()[0]))),
+        (
+            op(),
+            delete(Coll::WorkingFrequencies, Some(rev), "FT8 20m 14075000"),
+        ),
+        (
+            op(),
+            update_contest_keys(
+                Some(rev),
+                "no_such_contest",
+                changed_keys(&contest_table()[0]),
+            ),
+        ),
         (ranking(A), wanted_worked("K1ABC")),
     ];
     for (connection, request) in rows {
         let answer = bench.ask(connection, request.clone());
-        assert_eq!(refusal(&answer), (SettingsRefusal::EntryUnknown, None), "{request:?}");
+        assert_eq!(
+            refusal(&answer),
+            (SettingsRefusal::EntryUnknown, None),
+            "{request:?}"
+        );
     }
 }
 
@@ -362,7 +428,10 @@ fn wanted_list_takes_entries_up_to_its_limit_and_then_is_full() {
     for i in 0..max {
         assert_taken(&bench.create_wanted(&format!("K{i}ABC")));
     }
-    assert_eq!(refusal(&bench.create_wanted("W1AW")), (SettingsRefusal::CollectionFull, None));
+    assert_eq!(
+        refusal(&bench.create_wanted("W1AW")),
+        (SettingsRefusal::CollectionFull, None)
+    );
 }
 
 // Proves: TC-039-001-E
@@ -395,7 +464,12 @@ fn member_outside_its_rule_is_refused_with_the_path_of_its_value() {
         (snr_high, "rankingKeys.minimumSnrDb"),
     ];
     for (s, field) in rows {
-        assert_eq!(refusal(&bench.create_strategy(s.clone())), invalid(field), "{:?}", s.name);
+        assert_eq!(
+            refusal(&bench.create_strategy(s.clone())),
+            invalid(field),
+            "{:?}",
+            s.name
+        );
     }
     let answer = bench.ask(station(A), update_record(None, "A", record("B")));
     assert_eq!(refusal(&answer), invalid("stationLetter"));
@@ -413,7 +487,11 @@ fn member_values_at_the_edges_of_their_rules_are_taken() {
     snr_low.ranking_keys.minimum_snr_db = Some(-50);
     let mut snr_high = own_strategy("High");
     snr_high.ranking_keys.minimum_snr_db = Some(49);
-    for s in [snr_low, snr_high, own_strategy(&"x".repeat(strategy_limits::NAME_MAX))] {
+    for s in [
+        snr_low,
+        snr_high,
+        own_strategy(&"x".repeat(strategy_limits::NAME_MAX)),
+    ] {
         assert_taken(&bench.create_strategy(s));
     }
     let rev = bench.values().revision;
@@ -423,7 +501,11 @@ fn member_values_at_the_edges_of_their_rules_are_taken() {
         assert_taken(&bench.create_wanted(p));
     }
     for p in ["K1ABC/P1234567", "123", "*1?", "k1abc", ""] {
-        assert_eq!(refusal(&bench.create_wanted(p)), invalid("pattern"), "{p:?}");
+        assert_eq!(
+            refusal(&bench.create_wanted(p)),
+            invalid("pattern"),
+            "{p:?}"
+        );
     }
 }
 
@@ -443,7 +525,10 @@ fn key_another_member_has_is_refused_as_existing() {
         (SettingsRefusal::EntryExists, None)
     );
     assert_taken(&bench.create_wanted("K1ABC"));
-    assert_eq!(refusal(&bench.create_wanted("K1ABC")), (SettingsRefusal::EntryExists, None));
+    assert_eq!(
+        refusal(&bench.create_wanted("K1ABC")),
+        (SettingsRefusal::EntryExists, None)
+    );
     let rev = bench.values().revision;
     let existing = bench.values().working_frequencies[0].clone();
     let answer = bench.ask(op(), create_frequency(Some(rev), existing));
@@ -457,7 +542,10 @@ fn invalid_member_comes_before_an_existing_key() {
     assert_taken(&bench.create_strategy(own_strategy("Mine")));
     let mut again = own_strategy("Mine");
     again.ranking_keys.minimum_snr_db = Some(50);
-    assert_eq!(refusal(&bench.create_strategy(again)), invalid("rankingKeys.minimumSnrDb"));
+    assert_eq!(
+        refusal(&bench.create_strategy(again)),
+        invalid("rankingKeys.minimumSnrDb")
+    );
 }
 
 // Proves: TC-039-001-E
