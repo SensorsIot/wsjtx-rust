@@ -282,9 +282,20 @@ package WstxSettingsRequirements {
         }
         in changedValue : ChangedValue default ChangedValue::shackValue {
             ref :> settings.settingsPort.saveShack; ref :> settings.settingsDirectory; }
-        in directoryHoldsSettings : Boolean default false { ref :> settings.settingsDirectory; }
+        enum def NewDirectory {
+            enum withoutSettings;
+            enum holdingSettings {
+                doc /* The new settingsDirectory already holds settings, and the SaveShack names
+                       another value beside it: nothing is written in the new directory, the other
+                       value is kept in the old directory only, and the next start takes the
+                       settings of the new one; its run: changedValue directoryAndShackValue. */
+            }
+        }
+        in newDirectory : NewDirectory default NewDirectory::withoutSettings {
+            ref :> settings.settingsDirectory; }
         assert constraint holdsNeedsDirectory {
-            not directoryHoldsSettings or changedValue == ChangedValue::directory
+            newDirectory == NewDirectory::withoutSettings
+                or changedValue == ChangedValue::directory
                 or changedValue == ChangedValue::directoryAndShackValue }
         enum def EarlierChange {
             enum noEarlier;
