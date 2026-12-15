@@ -342,12 +342,13 @@ pub(crate) fn speed_ok(speed: f64) -> bool {
 }
 
 /// RadioChoice's form: a model, and at least one slice, one over CAT.
-pub(crate) fn radio_form_ok(radio: &RadioChoice) -> bool {
-    !radio.model.is_empty()
-        && match radio.kind {
-            RadioKind::Cat => radio.slices_offered == 1,
-            RadioKind::FlexRadio => radio.slices_offered >= 1,
-        }
+pub(crate) fn radio_choice(radio: &RadioChoice, prefix: &str) -> Check {
+    rule(!radio.model.is_empty(), || join(prefix, "model"))?;
+    let slices_ok = match radio.kind {
+        RadioKind::Cat => radio.slices_offered == 1,
+        RadioKind::FlexRadio => radio.slices_offered >= 1,
+    };
+    rule(slices_ok, || join(prefix, "slicesOffered"))
 }
 
 /// stationUIPlaces: each letter A to F, at most one for a letter, the first member outside

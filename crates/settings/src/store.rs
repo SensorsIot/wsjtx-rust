@@ -525,9 +525,9 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
     )?;
     rules::station_records(&k.station_records, "stationRecords")?;
     rules::display_settings(&k.display_settings, "displaySettings")?;
-    rule(k.radio.as_ref().map_or(true, rules::radio_form_ok), || {
-        "radio".into()
-    })?;
+    if let Some(radio) = &k.radio {
+        rules::radio_choice(radio, "radio")?;
+    }
     rule(k.slice_count >= 1, || "sliceCount".into())?;
     rule(
         k.gui_client.as_deref().map_or(true, |g| !g.is_empty()),
