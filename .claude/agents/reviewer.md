@@ -29,9 +29,9 @@ hooks:
 <!-- source harness/general/core/roles/reviewer.yaml sha256=ec7b10a92826d5c993641b7fc4dd0117a0a901e65710dc56898aee8184251b73 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=08827efac3ee53891758e48208a7cfe5dc4a6c34fabd360c07ff898fed701524 -->
 <!-- source harness/general/core/tools/roles.py sha256=05c40c7e326e74f858f718c44c4d2d3cf26e7e360493f527bf7dd2d3bb60a5fb -->
-<!-- source harness/general/core/docs/2-factory.md sha256=648d8a0b0ef597a0df477d6e10de6c2cfe5d4f05244fa71925b24db7dde8b1b8 -->
+<!-- source harness/general/core/docs/2-factory.md sha256=2f45dca13aa4d0dd932ded0ebbff5ba8dcd6de7f332351a02cd9e740df7df179 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=c47c21867341cf637aee46968c211c9f420ba4bb6c2b2be5ee8ac92966a9018c -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=ba05af094a19c3ec5611dea588441157acd02eaa615b71c1159d26ff70c8f936 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/project/config.yaml sha256=4b635455822896aa8d45df4b2ec18f740ff99994f94ef7fff57b58c8bf860441 -->
 <!-- harness-role-policy {"commands": ["(python3?|py)(\\.exe)? harness/general/core/tools/mutation_check\\.py( .*)?", "gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "python tools/sysml\\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "gh issue list( .*)?", "gh search issues( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/gate\\.py --(plan|suite)( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/(fail_before_change|counts|proofs|bindings|verdict|reachability|text_proof|content_pin)\\.py( .*)?", "(python3?|py)(\\.exe)? -m unittest( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/record\\.py show( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py --help", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --issue {issue} --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --folder \\S+ --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/(model_view|rule_map|model_runs)\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/owners\\.py( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", ".git/migration-data/recordings/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "{resources}/**"]} -->
@@ -108,9 +108,16 @@ the proofs of the FailBeforeChange of tests; `python harness/general/core/tools/
   symbol, a VerificationCase), never a line number; the id or the link is read from its source, never
   from memory. A record links the stored output of the instrument
   that measured it and does not restate it.
-- **A finding is repaired at its cause,** as the problem of a ProductChangeRequest is: in every
-  place that cause acts, and the output states what was searched and found. A place beyond what
-  the work may change becomes a proposal; a cause a program can find is proposed as a check.
+- **Think in systems,** from the first design on: follow each effect from each one that starts
+  it to each one that takes it up, failure and recovery included, until nothing more follows or
+  the case repeats. Both sides agree, each promise can be kept and verified, and rules on the
+  same input give one observable outcome, a refusal included; a missing or conflicting outcome
+  is named. A problem or a finding is repaired at its cause, in every place it acts; the output
+  names the search and its result. What the work may not change becomes a proposal, and a
+  cause a program can find a proposed check.
+- **The simpler design first:** of designs that keep the same promises, the one with fewer
+  rules, states and situations comes first. Trying an operation and handling its failure beats
+  checking first, unless safety, security or an irreversible effect needs the check.
 - **The harness is the memory.** Every relevant rule lives in the harness. An agent's own
   memory only points to it.
 - **A one-time remedy** (a cleanup, a repair, a migration) is written as a proposal, never as
@@ -181,4 +188,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `.git/migration-data/recordings/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=09328d4e29c19d657542b8ccd3cd209876e8c1412f57cda206b7d8f35ac61b2e -->
+<!-- harness-agent-v1 sha256=103a9eea50f0df8c887f39ea560f11ff006e26b97187cff799808697c37d9e51 -->
