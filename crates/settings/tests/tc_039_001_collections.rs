@@ -509,6 +509,97 @@ fn member_values_at_the_edges_of_their_rules_are_taken() {
     }
 }
 
+fn worked_since(kind: WindowKind, first: Option<&str>, last: Option<&str>) -> WorkedSince {
+    WorkedSince {
+        kind,
+        first_date: first.map(String::from),
+        last_date: last.map(String::from),
+    }
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn worked_since_has_dates_exactly_with_from_to() {
+    let mut bench = Bench::new();
+    let with = |name: &str, w: WorkedSince| {
+        let mut s = own_strategy(name);
+        s.ranking_keys.worked_since = Some(w);
+        s
+    };
+    let day = Some("2025-01-01");
+    let later = Some("2025-12-31");
+    let rows = [
+        (
+            with("All dated", worked_since(WindowKind::All, day, None)),
+            "rankingKeys.workedSince.firstDate",
+        ),
+        (
+            with("Today dated", worked_since(WindowKind::Today, None, later)),
+            "rankingKeys.workedSince.lastDate",
+        ),
+        (
+            with("From only", worked_since(WindowKind::FromTo, day, None)),
+            "rankingKeys.workedSince.lastDate",
+        ),
+        (
+            with("To only", worked_since(WindowKind::FromTo, None, later)),
+            "rankingKeys.workedSince.firstDate",
+        ),
+    ];
+    for (s, field) in rows {
+        assert_eq!(
+            refusal(&bench.create_strategy(s.clone())),
+            invalid(field),
+            "{}",
+            s.name
+        );
+    }
+    assert_eq!(own_names(&bench.values()), Vec::<String>::new());
+    for s in [
+        with("From to", worked_since(WindowKind::FromTo, day, later)),
+        with("All", worked_since(WindowKind::All, None, None)),
+        with("Today", worked_since(WindowKind::Today, None, None)),
+    ] {
+        assert_taken(&bench.create_strategy(s));
+    }
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn region_continents_stand_only_with_region_selected() {
+    let mut bench = Bench::new();
+    let with = |name: &str, region: RegionKind, continents: Vec<Continent>| {
+        let mut s = own_strategy(name);
+        s.ranking_keys.region = Some(region);
+        s.ranking_keys.region_continents = continents;
+        s
+    };
+    for s in [
+        with("Dx with EU", RegionKind::Dx, vec![Continent::Eu]),
+        with("All with EU", RegionKind::All, vec![Continent::Eu]),
+        with("Selected none", RegionKind::Selected, vec![]),
+        with(
+            "Selected twice",
+            RegionKind::Selected,
+            vec![Continent::Eu, Continent::Eu],
+        ),
+    ] {
+        assert_eq!(
+            refused(&bench.create_strategy(s.clone())).reason,
+            SettingsRefusal::InvalidSettings,
+            "{}",
+            s.name
+        );
+    }
+    assert_eq!(own_names(&bench.values()), Vec::<String>::new());
+    for s in [
+        with("Selected EU", RegionKind::Selected, vec![Continent::Eu]),
+        with("Dx", RegionKind::Dx, vec![]),
+    ] {
+        assert_taken(&bench.create_strategy(s));
+    }
+}
+
 // Proves: TC-039-001-N
 #[test]
 fn key_another_member_has_is_refused_as_existing() {

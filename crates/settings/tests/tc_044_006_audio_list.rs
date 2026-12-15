@@ -483,6 +483,56 @@ fn renewal_while_a_keeping_is_open_is_kept_once_it_ends_with_the_newest_names() 
     assert!(!bench.settings.saving());
 }
 
+// Proves: TC-044-006-E
+#[test]
+fn keeping_of_the_names_and_a_requests_keeping_are_open_together_and_keep_each_others() {
+    let mut bench = Bench::new();
+    assert_taken(&bench.save(vec![SettingChange::InputAudioEndpoint(Some("in-1".into()))]));
+    let mut renamed = pc();
+    renamed[0].friendly_name = "Mic A".into();
+    bench.send(op(), list_request());
+    let read = bench.last_read();
+    bench
+        .settings
+        .audio_endpoints_reading(AudioEndpointsReading {
+            read,
+            endpoints: renamed,
+            failed: false,
+        });
+    assert_eq!(bench.pending_keepings(), 1, "the names' keeping open");
+
+    let request = save(
+        Some(bench.values().revision),
+        vec![SettingChange::Callsign("HB9BLA".into())],
+    );
+    let answers = bench.answer_count();
+    bench.send(op(), request.clone());
+    assert_eq!(
+        bench.pending_keepings(),
+        2,
+        "the request's keeping begun while the names' is open"
+    );
+    bench.finish_one_keeping();
+    assert!(
+        bench.settings.saving(),
+        "saving while the request's is open"
+    );
+    bench.finish_keepings();
+    assert!(!bench.settings.saving());
+    assert_taken(&bench.answer_since(answers, op(), &request));
+
+    let next = bench.restart_with(Some(vec![]));
+    assert_eq!(next.values().callsign, "HB9BLA");
+    assert_eq!(
+        next.values()
+            .audio_endpoints
+            .last()
+            .map(|e| e.label.clone()),
+        Some("Mic A · not present".to_string()),
+        "the names kept beside the request's keeping"
+    );
+}
+
 // Proves: TC-044-006-N
 #[test]
 fn keeping_that_fails_is_not_reported_and_the_next_renewal_keeps_again() {

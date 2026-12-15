@@ -108,6 +108,83 @@ fn contest_outside_its_rule_or_repeating_an_earlier_one_is_refused_by_its_path()
     assert_taken(&bench.replace_contests(at_limit));
 }
 
+/// n words of CQDirectiveList's form, each another.
+fn cq_words(n: usize) -> Vec<String> {
+    (0..n).map(|i| format!("W{i}")).collect()
+}
+
+// Proves: TC-022-013-E
+#[test]
+fn contest_cq_words_and_bands_take_their_rule_at_each_edge() {
+    let mut bench = Bench::new();
+    let max = strategy_limits::CQ_DIRECTIVES_MAX;
+    let mut too_many = file();
+    too_many[1].cq_words = cq_words(max + 1);
+    let mut bad_word = file();
+    bad_word[0].cq_words = vec!["DX".into(), "ABCDEFGHI".into()];
+    assert_eq!(
+        refusal(&bench.replace_contests(too_many)),
+        invalid("contests[2].cqWords")
+    );
+    assert_eq!(
+        refusal(&bench.replace_contests(bad_word)),
+        invalid("contests[1].cqWords[2]")
+    );
+    let mut word_twice = file();
+    word_twice[0].cq_words = vec!["DX".into(), "DX".into()];
+    let mut band_twice = file();
+    band_twice[0].bands = vec!["20m".into(), "20m".into()];
+    for contests in [word_twice, band_twice] {
+        assert_eq!(
+            refused(&bench.replace_contests(contests)).reason,
+            SettingsRefusal::InvalidSettings
+        );
+    }
+    assert_eq!(bench.values().contests, contest_table());
+    let mut at_max = file();
+    at_max[0].cq_words = cq_words(max);
+    assert_taken(&bench.replace_contests(at_max.clone()));
+    assert_eq!(bench.values().contests, at_max);
+}
+
+// Proves: TC-022-013-E
+#[test]
+fn automation_text_and_notes_take_any_text() {
+    let mut bench = Bench::new();
+    let mut contests = file();
+    contests[0].automation_text = String::new();
+    contests[0].notes = vec![];
+    contests[1].automation_text = "Fully automatic <QSOs> are\nnot allowed.".into();
+    contests[1].notes = vec![String::new(), "Bänder: 20m & 40m".into()];
+    assert_taken(&bench.replace_contests(contests.clone()));
+    assert_eq!(bench.restart().values().contests, contests);
+}
+
+// Proves: TC-022-013-E
+#[test]
+fn adif_contest_id_is_taken_letter_case_aside_and_kept_as_written() {
+    let shipped = contest_table()
+        .into_iter()
+        .find_map(|c| c.adif_contest_id)
+        .expect("a shipped contest with an adifContestId");
+    let mut bench = Bench::new();
+    let mut contests = file();
+    contests[0].adif_contest_id = Some(shipped.to_lowercase());
+    contests[1].adif_contest_id = None;
+    assert_taken(&bench.replace_contests(contests.clone()));
+    assert_eq!(
+        bench.restart().values().contests[0].adif_contest_id,
+        Some(shipped.to_lowercase()),
+        "kept as the file writes it"
+    );
+    let mut unknown = file();
+    unknown[2].adif_contest_id = Some("NO-SUCH-CONTEST-ID".into());
+    assert_eq!(
+        refusal(&bench.replace_contests(unknown)),
+        invalid("contests[3].adifContestId")
+    );
+}
+
 // Proves: TC-022-013-E
 #[test]
 fn first_contest_outside_its_rule_decides() {

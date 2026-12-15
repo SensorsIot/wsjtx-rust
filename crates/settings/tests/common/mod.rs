@@ -186,7 +186,20 @@ impl StorageState {
                     self.put(directory.as_deref(), part.clone());
                 }
             }
-            KeepStep::SettingsDirectory { directory, parts } => {
+            KeepStep::SettingsDirectory {
+                directory,
+                parts,
+                current_directory,
+                set_aside,
+                current_parts,
+            } => {
+                for kind in set_aside {
+                    let was = self.get(current_directory.as_deref(), *kind);
+                    self.set_aside.push((current_directory.clone(), *kind, was));
+                }
+                for part in current_parts {
+                    self.put(current_directory.as_deref(), part.clone());
+                }
                 self.named_directory = directory.clone();
                 for part in parts {
                     self.put(directory.as_deref(), part.clone());

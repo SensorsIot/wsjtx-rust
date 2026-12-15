@@ -30,14 +30,26 @@ fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
         s.set_aside,
         vec![(None, KeptPartKind::ShackSettings, KeptRead::Unreadable)]
     );
+    let current = KeptPart::CountryFile("x".into());
     s.apply(&KeepStep::SettingsDirectory {
         directory: Some("D:/other".into()),
         parts: vec![part.clone()],
+        current_directory: None,
+        set_aside: vec![KeptPartKind::WantedList],
+        current_parts: vec![current.clone()],
     });
     assert_eq!(s.named_directory.as_deref(), Some("D:/other"));
     assert_eq!(
         s.get(Some("D:/other"), KeptPartKind::WantedList),
-        KeptRead::Read(part)
+        KeptRead::Read(part.clone())
+    );
+    assert_eq!(
+        s.get(None, KeptPartKind::CountryFile),
+        KeptRead::Read(current)
+    );
+    assert_eq!(
+        s.set_aside[1],
+        (None, KeptPartKind::WantedList, KeptRead::Read(part))
     );
 }
 
@@ -54,6 +66,9 @@ fn fake_storage_holds_settings_only_where_a_part_stands_and_records_keepings() {
     let step = KeepStep::SettingsDirectory {
         directory: None,
         parts: vec![],
+        current_directory: None,
+        set_aside: vec![],
+        current_parts: vec![],
     };
     fake.keep(KeepingId(7), step.clone());
     assert_eq!(state.borrow().pending, vec![(KeepingId(7), step.clone())]);

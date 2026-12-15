@@ -3,8 +3,7 @@
 //! CountryFile fetched from country-files.com' (CL-055-06).
 //!
 //! They run only on request (`cargo test -p wstx-settings --test live_services -- --ignored`),
-//! never in the gate's run: they reach two web services outside the factory, read-only. The
-//! choice between this and a run in every gate stands open with the principal on #423.
+//! never in the gate's run: they reach two web services outside the factory, read-only.
 //!
 //! The ModuleAPI of the settings ends at the CodeSeams of mostWantedListPort and
 //! countryFilePort; it holds no HTTP client. Each test fills that seam with curl, which sends
@@ -50,7 +49,7 @@ fn http_get(url: &str, max_seconds: i64) -> (Option<i64>, Option<Vec<u8>>) {
 
 // Proves: TC-039-055-P
 #[test]
-#[ignore = "reaches the live Club Log or country-files.com; run on request only (#423)"]
+#[ignore = "reaches the live Club Log or country-files.com; run on request only"]
 fn most_wanted_list_is_fetched_from_club_log_and_taken() {
     let mut bench = Bench::new();
     let request = SettingsRequest::UpdateMostWanted(UpdateMostWanted);
@@ -87,7 +86,7 @@ fn most_wanted_list_is_fetched_from_club_log_and_taken() {
 
 // Proves: TC-055-009-P
 #[test]
-#[ignore = "reaches the live Club Log or country-files.com; run on request only (#423)"]
+#[ignore = "reaches the live Club Log or country-files.com; run on request only"]
 fn country_file_is_fetched_from_country_files_and_in_use() {
     let mut bench = Bench::new();
     let request = SettingsRequest::UpdateCountryFile(UpdateCountryFile);

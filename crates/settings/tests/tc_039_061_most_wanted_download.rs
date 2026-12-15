@@ -155,6 +155,30 @@ fn reply_that_is_no_list_fails_and_leaves_the_list_in_use() {
     }
 }
 
+// Proves: TC-039-061-E
+#[test]
+fn rank_or_number_not_written_as_plain_decimal_digits_makes_no_list() {
+    let mut bench = Bench::new();
+    assert_taken(&bench.fetch_most_wanted(Some(200), Some(br#"{"1":3,"2":"4"}"#)));
+    let before = bench.values();
+    let bodies: [&[u8]; 9] = [
+        br#"{"1":3.0}"#,
+        br#"{"1":3e0}"#,
+        br#"{"1":"03"}"#,
+        br#"{"1":"+3"}"#,
+        br#"{"1":"3.0"}"#,
+        br#"{"1":-3}"#,
+        br#"{"01":"3"}"#,
+        br#"{"+1":"3"}"#,
+        br#"{"1.0":"3"}"#,
+    ];
+    for body in bodies {
+        let answer = bench.fetch_most_wanted(Some(200), Some(body));
+        assert_download_failed(&answer, NOT_A_LIST);
+        assert_eq!(bench.values(), before, "{}", String::from_utf8_lossy(body));
+    }
+}
+
 // Proves: TC-039-061-N
 #[test]
 fn failed_download_gives_the_first_detail_that_holds() {
