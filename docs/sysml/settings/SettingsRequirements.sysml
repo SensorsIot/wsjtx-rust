@@ -166,7 +166,9 @@ package WstxSettingsRequirements {
              A path names the missing directory, or one inside it at any depth, when its text does
              so without regard to letter case, "/" for "\", a closing separator, "." and "..", or
              when the PC leads it there at the change (a junction, a short name, a mapped drive).
-             A path the PC cannot resolve at the change counts by its text alone.
+             Of a path that does not exist whole at the change, the PC leads the part that exists,
+             and the rest counts by its text. A path of which no part exists counts by its text
+             alone.
              Every request that nothing refuses then fails with storageUnavailable and changes
              nothing, also one that names the value already held, a part's own request and a
              UseShippedContests among them; what fails a download comes first. Excepted are a
