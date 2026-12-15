@@ -1,0 +1,14 @@
+- suite: shacktime
+  run: cargo test --locked -p wstx-shacktime
+  filter: >-
+    python harness/project/tools/filter_run.py shacktime {filter}
+    @libtest cargo test --locked -p wstx-shacktime
+  paths:
+  - crates/shacktime/
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/shacktime/
+  - Cargo.toml
+  - Cargo.lock
+  needs: "Rust (cargo) on the Windows PC. The tests of the part shacktime: its VerificationCases at CaseLevel 1 with TestFakes, the one at CaseLevel 3 that only reads the PC clock, and the tests of its inside. No radio and no live service."

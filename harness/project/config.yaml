@@ -20,7 +20,7 @@ simulators: {simulator: {identity: python tools/test/simulator_identity.py}}
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
   shack: [docs/sysml/shack/]
-  shacktime: [docs/sysml/shacktime/]
+  shacktime: [docs/sysml/shacktime/, crates/shacktime/]
   receive: [docs/sysml/receive/]
   bandpicture: [docs/sysml/bandpicture/]
   transmit: [docs/sysml/transmit/]

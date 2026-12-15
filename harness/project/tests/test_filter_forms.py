@@ -28,7 +28,7 @@ HELPER_ARG = "harness/project/tools/filter_run.py"
 PLACEHOLDER = "PLACEHOLDERWORD"
 MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
-WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "harness-tests", "ranking", "settings",
+WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "harness-tests", "ranking", "settings", "shacktime",
              "settings-live"}
 WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "product-ontology", "model-drawing"}
 REASON = "# No filter form:"
