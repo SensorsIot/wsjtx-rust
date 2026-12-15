@@ -530,6 +530,110 @@ fn a_fetched_country_file_that_does_not_read_names_its_line() {
         if f.reason == SettingsFailure::InvalidCountryFile && f.detail.as_deref() == Some("line 2")));
 }
 
+/// Numbers that look drawn at random and are the same in every run (xorshift64).
+struct Draw(u64);
+
+impl Draw {
+    fn below(&mut self, end: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % end as u64) as usize
+    }
+}
+
+/// `whole` with one to four damages: a byte of it written at another place, some bytes taken out
+/// or doubled, any byte put in, or its end cut off.
+fn damaged(whole: &[u8], draw: &mut Draw) -> Vec<u8> {
+    let mut bytes = whole.to_vec();
+    for _ in 0..=draw.below(4) {
+        if bytes.is_empty() {
+            break;
+        }
+        let at = draw.below(bytes.len());
+        let end = (at + 1 + draw.below(12)).min(bytes.len());
+        match draw.below(9) {
+            0..=2 => bytes[at] = whole[draw.below(whole.len())],
+            3 | 4 => drop(bytes.drain(at..end)),
+            5 | 6 => bytes.extend_from_within(at..end),
+            7 => bytes.insert(at, draw.below(256) as u8),
+            _ => bytes.truncate(at),
+        }
+    }
+    bytes
+}
+
+const DAMAGES: usize = 5000;
+
+#[test]
+fn a_damaged_country_file_reads_within_its_form_or_names_a_line_of_it() {
+    const WHOLE: &str =
+        "Switzerland:              14:  28:  EU:   46.87:    -8.12:    -1.0:  HB:\r\n    \
+        HB,HE,=HB9XYZ/LH(15)[29],HB0<47.1/-9.5>{AS}~1.0~;\r\n\
+        Sicily:                   15:  28:  EU:   37.50:   -14.00:    -1.0:  *IT9:\n    \
+        IT9,\n    =VER20250115;\n";
+    let mut draw = Draw(0x424);
+    let (mut read, mut refused) = (0, 0);
+    for _ in 0..DAMAGES {
+        let bytes = damaged(WHOLE.as_bytes(), &mut draw);
+        let text = String::from_utf8_lossy(&bytes);
+        match read_country_file(&text) {
+            Err(line) => {
+                refused += 1;
+                assert!((1..=text.split('\n').count()).contains(&line), "{text:?}");
+            }
+            Ok(file) => {
+                read += 1;
+                assert!(!file.dxcc_entities.is_empty(), "{text:?}");
+                for entity in &file.dxcc_entities {
+                    assert!((0..=40).contains(&entity.cq_zone), "{text:?}");
+                    assert!((0..=90).contains(&entity.itu_zone), "{text:?}");
+                    assert!(entity.latitude_deg.is_finite(), "{text:?}");
+                    assert!(entity.longitude_deg.is_finite(), "{text:?}");
+                    assert!((1..=40).contains(&entity.shown_name.len()), "{text:?}");
+                }
+                for (at, entry) in file.entries.iter().enumerate() {
+                    let before = &file.entries[..at];
+                    assert!(before.iter().all(|e| e.key != entry.key), "{text:?}");
+                }
+                crate::country::dxcc_entity_of("HB9XYZ/LH", &file);
+                crate::country::nearest_dxcc_entity(47.0, 8.0, &file);
+            }
+        }
+    }
+    assert!(read > 0 && refused > 0, "{read} read, {refused} refused");
+}
+
+#[test]
+fn a_damaged_most_wanted_list_reads_within_its_form_or_not_at_all() {
+    const WHOLE: &[u8] = br#"{"1":"344", "2": 246, "3":"10", "4":"9999", "5":{"a":[null,-1.5e3]}}"#;
+    let list = String::from_utf8_lossy(WHOLE).replace(r#"{"a":[null,-1.5e3]}"#, "7");
+    assert_eq!(read_most_wanted(list.as_bytes()).map(|r| r.len()), Some(5));
+    let mut draw = Draw(0x424);
+    let (mut read, mut refused) = (0, 0);
+    for whole in [WHOLE, list.as_bytes()] {
+        for _ in 0..DAMAGES {
+            let bytes = damaged(whole, &mut draw);
+            let text = String::from_utf8_lossy(&bytes);
+            let Some(rows) = read_most_wanted(&bytes) else {
+                refused += 1;
+                continue;
+            };
+            read += 1;
+            assert!(!rows.is_empty(), "{text:?}");
+            for (at, row) in rows.iter().enumerate() {
+                assert!(row.most_wanted_rank >= 1, "{text:?}");
+                assert!((1..=9999).contains(&row.adif_number), "{text:?}");
+                for before in &rows[..at] {
+                    assert!(before.most_wanted_rank < row.most_wanted_rank, "{text:?}");
+                    assert_ne!(before.adif_number, row.adif_number, "{text:?}");
+                }
+            }
+        }
+    }
+    assert!(read > 0 && refused > 0, "{read} read, {refused} refused");
+}
+
 #[test]
 fn audio_names_are_kept_once_and_again_after_a_renewal_while_open() {
     let (mut settings, world) = start(World::default());

@@ -27,7 +27,7 @@ fn an_object_keeps_its_members_in_order_with_a_repeated_name() {
 }
 
 #[test]
-fn escapes_and_surrogates_are_read() {
+fn letters_beyond_ascii_and_each_kind_of_value_are_read() {
     let value = parse(r#"["a\"b\\cé😀", null, true, -1.5e3]"#).unwrap();
     assert_eq!(
         value,
@@ -38,6 +38,46 @@ fn escapes_and_surrogates_are_read() {
             Json::Number("-1.5e3".into()),
         ])
     );
+}
+
+#[test]
+fn every_escape_is_read_and_a_broken_one_is_refused() {
+    for (escape, read) in [
+        (r#"\""#, "\""),
+        (r"\\", "\\"),
+        (r"\/", "/"),
+        (r"\b", "\u{8}"),
+        (r"\f", "\u{c}"),
+        (r"\n", "\n"),
+        (r"\r", "\r"),
+        (r"\t", "\t"),
+        (r"é", "\u{e9}"),
+        (r"é", "\u{e9}"),
+        (r"\u0000", "\0"),
+        (r"￿", "\u{ffff}"),
+        (r"𐀀", "\u{10000}"),
+        (r"😀", "\u{1F600}"),
+        (r"􏿿", "\u{10FFFF}"),
+    ] {
+        let value = parse(&format!(r#""a{escape}z""#));
+        assert_eq!(value, Some(Json::String(format!("a{read}z"))), "{escape}");
+    }
+    for escape in [
+        r"\x",
+        r"\",
+        r"\u",
+        r"\u00e",
+        r"\u00g9",
+        r"\u+0e9",
+        r"\ud83d",
+        r"\ud83d\n",
+        r"\ud83dA",
+        r"\ud83d\ud83d",
+        r"\ude00",
+    ] {
+        assert_eq!(parse(&format!(r#""a{escape}z""#)), None, "{escape}");
+        assert_eq!(parse(&format!(r#""a{escape}"#)), None, "{escape} cut off");
+    }
 }
 
 #[test]
