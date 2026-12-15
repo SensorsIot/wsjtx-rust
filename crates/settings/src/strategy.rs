@@ -1,0 +1,297 @@
+//! WstxSettings: the operating strategies, their keys and their limits.
+
+use crate::values::Continent;
+
+/// WstxSettings::OperatingStrategy.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OperatingStrategy {
+    /// name.
+    pub name: String,
+    /// rankingKeys.
+    pub ranking_keys: RankingKeys,
+    /// autoKeys.
+    pub auto_keys: AutoKeys,
+    /// operatorAlertSound.
+    pub operator_alert_sound: Option<OperatorAlertSound>,
+}
+
+/// WstxSettings::RankingKeys.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RankingKeys {
+    /// bands.
+    pub bands: Option<OperatingStrategyBands>,
+    /// workedBeforeThing.
+    pub worked_before_thing: Vec<WorkedBeforeThing>,
+    /// workedBeforeScope.
+    pub worked_before_scope: Option<WorkedBeforeScope>,
+    /// workedBeforeBasis.
+    pub worked_before_basis: Option<WorkedBeforeBasis>,
+    /// region.
+    pub region: Option<RegionKind>,
+    /// regionContinents.
+    pub region_continents: Vec<Continent>,
+    /// minimumSnrDb.
+    pub minimum_snr_db: Option<i64>,
+    /// workedSince.
+    pub worked_since: Option<WorkedSince>,
+    /// treat73AsCQ.
+    pub treat73_as_cq: Option<bool>,
+    /// dxccEntities.
+    pub dxcc_entities: DXCCEntityList,
+    /// states.
+    pub states: USStateFilter,
+    /// cqDirectives.
+    pub cq_directives: CQDirectiveList,
+    /// order.
+    pub order: Vec<QSOValueCriterion>,
+    /// callingStationsFirst.
+    pub calling_stations_first: bool,
+}
+
+/// WstxSettings::WorkedBeforeThing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WorkedBeforeThing {
+    /// dxcc.
+    Dxcc,
+    /// callsignKey.
+    CallsignKey,
+    /// gridKey.
+    GridKey,
+    /// cqZone.
+    CqZone,
+    /// ituZone.
+    ItuZone,
+    /// continent.
+    Continent,
+    /// prefix.
+    Prefix,
+}
+
+/// WstxSettings::WorkedBeforeScope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WorkedBeforeScope {
+    /// ever.
+    Ever,
+    /// thisBand.
+    ThisBand,
+    /// bandOperatingMode.
+    BandOperatingMode,
+}
+
+/// WstxSettings::WorkedBeforeBasis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WorkedBeforeBasis {
+    /// notWorked.
+    NotWorked,
+    /// notConfirmed.
+    NotConfirmed,
+}
+
+/// WstxSettings::RegionKind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RegionKind {
+    /// all.
+    All,
+    /// dx.
+    Dx,
+    /// selected.
+    Selected,
+}
+
+/// WstxSettings::WindowKind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WindowKind {
+    /// all.
+    All,
+    /// today.
+    Today,
+    /// fromTo.
+    FromTo,
+}
+
+/// WstxSettings::WorkedSince.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct WorkedSince {
+    /// kind.
+    pub kind: WindowKind,
+    /// firstDate.
+    pub first_date: Option<String>,
+    /// lastDate.
+    pub last_date: Option<String>,
+}
+
+/// WstxSettings::OperatingStrategyBands.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct OperatingStrategyBands {
+    /// bands.
+    pub bands: Vec<String>,
+}
+
+/// WstxSettings::DXCCEntityEntryKind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DXCCEntityEntryKind {
+    /// prefix.
+    Prefix,
+    /// dxccEntity.
+    DxccEntity,
+}
+
+/// WstxSettings::DXCCEntityEntry.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DXCCEntityEntry {
+    /// kind.
+    pub kind: DXCCEntityEntryKind,
+    /// value.
+    pub value: String,
+    /// bands.
+    pub bands: Option<OperatingStrategyBands>,
+}
+
+/// WstxSettings::DXCCEntityList.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DXCCEntityList {
+    /// included.
+    pub included: Vec<DXCCEntityEntry>,
+    /// excluded.
+    pub excluded: Vec<DXCCEntityEntry>,
+}
+
+/// WstxSettings::USStateFilter.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct USStateFilter {
+    /// included.
+    pub included: Vec<String>,
+    /// excluded.
+    pub excluded: Vec<String>,
+}
+
+/// WstxSettings::CQDirectiveList.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CQDirectiveList {
+    /// included.
+    pub included: Vec<String>,
+    /// excluded.
+    pub excluded: Vec<String>,
+}
+
+/// WstxSettings::QSOValueCriterion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum QSOValueCriterion {
+    /// mostWanted.
+    MostWanted,
+    /// notWorkedBeforeDXCCEntity.
+    NotWorkedBeforeDXCCEntity,
+    /// notWorkedBeforeDXCCEntityBand.
+    NotWorkedBeforeDXCCEntityBand,
+    /// notWorkedBeforeDXCCEntityBandOperatingMode.
+    NotWorkedBeforeDXCCEntityBandOperatingMode,
+    /// notWorkedBeforeCallsign.
+    NotWorkedBeforeCallsign,
+    /// notWorkedBeforeCallsignBand.
+    NotWorkedBeforeCallsignBand,
+    /// notWorkedBeforeGrid.
+    NotWorkedBeforeGrid,
+    /// notWorkedBeforeGridBand.
+    NotWorkedBeforeGridBand,
+    /// notWorkedBeforeCQZone.
+    NotWorkedBeforeCQZone,
+    /// notWorkedBeforeItuZone.
+    NotWorkedBeforeItuZone,
+    /// notWorkedBeforeContinent.
+    NotWorkedBeforeContinent,
+    /// notWorkedBeforePrefix.
+    NotWorkedBeforePrefix,
+    /// snrBucket.
+    SnrBucket,
+    /// snr.
+    Snr,
+    /// distance.
+    Distance,
+    /// hearsUs.
+    HearsUs,
+}
+
+/// WstxSettings::AutoKeys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AutoKeys {
+    /// leaveMode.
+    pub leave_mode: LeaveMode,
+    /// leaveCalls.
+    pub leave_calls: Option<i64>,
+    /// leaveCallsHeard.
+    pub leave_calls_heard: Option<i64>,
+    /// goneMinutes.
+    pub gone_minutes: Option<i64>,
+    /// txChanges.
+    pub tx_changes: Option<i64>,
+    /// moveEveryHeard.
+    pub move_every_heard: i64,
+    /// moveEveryNotHeard.
+    pub move_every_not_heard: i64,
+    /// moveEveryNoReports.
+    pub move_every_no_reports: i64,
+    /// cqWhenIdle.
+    pub cq_when_idle: bool,
+    /// cqWaitPeriods.
+    pub cq_wait_periods: i64,
+    /// retryMinutes.
+    pub retry_minutes: i64,
+    /// cqQuietPeriods.
+    pub cq_quiet_periods: i64,
+    /// cqCalls.
+    pub cq_calls: i64,
+}
+
+/// WstxSettings::LeaveMode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LeaveMode {
+    /// calls.
+    Calls,
+    /// untilLogged.
+    UntilLogged,
+    /// contest.
+    Contest,
+}
+
+/// WstxSettings::OperatorAlertSound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OperatorAlertSound {
+    /// oldPhone.
+    OldPhone,
+    /// bell.
+    Bell,
+    /// chime.
+    Chime,
+    /// beep.
+    Beep,
+}
+
+/// WstxSettings::StrategyLimits.
+pub mod strategy_limits {
+    /// operatingStrategiesMax.
+    pub const OPERATING_STRATEGIES_MAX: usize = 16;
+    /// nameMax.
+    pub const NAME_MAX: usize = 32;
+    /// orderMax.
+    pub const ORDER_MAX: usize = 16;
+    /// bandsMax.
+    pub const BANDS_MAX: usize = 32;
+    /// dxccEntitiesMax.
+    pub const DXCC_ENTITIES_MAX: usize = 64;
+    /// cqDirectivesMax.
+    pub const CQ_DIRECTIVES_MAX: usize = 32;
+    /// wantedListMax.
+    pub const WANTED_LIST_MAX: usize = 100;
+}
+
+/// WstxSettings::BuiltinOperatingStrategies.
+pub mod builtin_operating_strategies {
+    /// defaultName.
+    pub const DEFAULT_NAME: &str = "Default";
+}
+
+/// WstxSettings::BuiltinOperatingStrategies: every built-in with its shipped values, in its
+/// order, Default first.
+pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
+    todo!()
+}

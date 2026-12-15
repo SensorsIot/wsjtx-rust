@@ -13,6 +13,14 @@ package WstxSettings {
     private import WstxCarriers::OperatingSystem;
 
     part def ShackSettings {
+        @ImplementedIn {
+            module = "crates/settings/src/lib.rs; crates/settings/src/audio.rs; "
+                + "crates/settings/src/contest.rs; crates/settings/src/country.rs; "
+                + "crates/settings/src/most_wanted.rs; crates/settings/src/neighbours.rs; "
+                + "crates/settings/src/part.rs; crates/settings/src/port.rs; "
+                + "crates/settings/src/seams.rs; crates/settings/src/storage.rs; "
+                + "crates/settings/src/strategy.rs; crates/settings/src/values.rs";
+        }
         attribute callsign : String default "" {
             doc /* Empty at first, as in WSJT-X ('CL-005-02'). */
         }
