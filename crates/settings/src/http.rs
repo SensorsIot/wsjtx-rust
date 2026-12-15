@@ -118,8 +118,8 @@ pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
     }
 }
 
-/// curl.exe of Windows: Command finds a bare name in Windows' system folder before it looks in
-/// PATH.
+/// curl.exe of Windows: Command looks for a bare name in the program's own folder, then in
+/// Windows' system folder, and only then in PATH.
 const CURL: &str = "curl.exe";
 
 /// The arguments of one fetch: the body to stdout, the status code alone to stderr.
