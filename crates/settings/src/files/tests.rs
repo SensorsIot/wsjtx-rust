@@ -286,6 +286,47 @@ fn a_step_that_fails_at_its_last_file_is_put_back_whole() {
     assert_eq!(files.named_directory(), Some(new));
 }
 
+/// While another program holds the open journal, the files the step has changed are not known: no
+/// part counts as never kept, and nothing is kept.
+#[cfg(windows)]
+#[test]
+fn with_a_journal_that_cannot_be_read_no_part_is_absent_and_nothing_is_kept() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let folder = Folder::new("journal");
+    let files = folder.files();
+    let named = folder.path("named");
+    files.keep(move_to(&named)).unwrap();
+    let list = files.place(Some(&named)).join("wanted_list.json");
+    let before = list.with_file_name("wanted_list.before-1.json");
+    let changes = vec![Change {
+        file: path_text(&list).unwrap(),
+        before: Some(path_text(&before).unwrap()),
+        aside: false,
+        after: None,
+    }];
+    let journal = Json::Object(vec![("changes".into(), changes.to_json())]);
+    let open = files.program.join(OPEN_JOURNAL);
+    write_durably(&open, &journal.text()).unwrap();
+    fs::rename(&list, &before).unwrap();
+    let held = OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&open)
+        .unwrap();
+    assert_eq!(files.named_directory(), Some(named.clone()));
+    assert!(files.holds_settings(Some(&named)));
+    let read = || files.read(Some(&named), KeptPartKind::WantedList);
+    assert_eq!(read(), KeptRead::Unreadable);
+    let step = || keep_parts(Some(&named), vec![names("c")]);
+    assert!(files.keep(step()).is_err());
+    drop(held);
+    assert_eq!(read(), read_back(wanted_list("B1B")));
+    files.keep(step()).unwrap();
+    assert_eq!(read(), read_back(wanted_list("B1B")));
+    assert!(list.exists() && !before.exists() && !open.exists());
+}
+
 /// A run that ends after any number of the step's renamings: the next start finds everything
 /// as it was, and its first keeping puts the files back.
 #[test]

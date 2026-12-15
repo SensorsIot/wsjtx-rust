@@ -149,18 +149,24 @@ struct Files {
 
 impl Files {
     fn named_directory(&self) -> Option<String> {
-        let bytes = self
-            .content(&self.place(None).join(DIRECTORY_FILE))
-            .ok()??;
-        kept_form::directory_of(bytes).filter(|directory| Path::new(directory).is_absolute())
+        let file = self.place(None).join(DIRECTORY_FILE);
+        // With a journal that cannot be read the small file counts as it stands: most steps
+        // leave it alone.
+        let standing = self.standing(&file).unwrap_or(Some(file))?;
+        let directory = kept_form::directory_of(fs::read(standing).ok()?)?;
+        Path::new(&directory).is_absolute().then_some(directory)
     }
 
+    /// With a journal that cannot be read a directory counts as one that holds settings, so that
+    /// its parts are read, and named as ones that cannot be used.
     fn holds_settings(&self, directory: Option<&str>) -> bool {
         let place = self.place(directory);
-        SAVED_PARTS.iter().any(|&kind| {
-            self.standing(&place.join(file_name(kind)))
-                .is_some_and(|file| file.exists())
-        })
+        SAVED_PARTS
+            .iter()
+            .any(|&kind| match self.standing(&place.join(file_name(kind))) {
+                Ok(standing) => standing.is_some_and(|file| file.exists()),
+                Err(_) => true,
+            })
     }
 
     fn read(&self, directory: Option<&str>, kind: KeptPartKind) -> KeptRead {
@@ -181,7 +187,7 @@ impl Files {
     }
 
     fn content(&self, file: &Path) -> io::Result<Option<Vec<u8>>> {
-        match self.standing(file) {
+        match self.standing(file)? {
             Some(standing) => there(fs::read(standing)),
             None => Ok(None),
         }
@@ -189,23 +195,23 @@ impl Files {
 
     /// Where the content of a file stands that counts: that before the open step, if one is
     /// open; `None` where the file was not there.
-    fn standing(&self, file: &Path) -> Option<PathBuf> {
-        let open = self.journal(OPEN_JOURNAL).ok().flatten();
-        let change = open
+    fn standing(&self, file: &Path) -> io::Result<Option<PathBuf>> {
+        let change = self
+            .journal(OPEN_JOURNAL)?
             .into_iter()
             .flatten()
             .find(|change| Path::new(&change.file) == file);
-        match change {
-            None => Some(file.to_owned()),
-            Some(change) => {
-                let before = PathBuf::from(change.before?);
-                Some(if before.exists() {
-                    before
-                } else {
-                    file.to_owned()
-                })
-            }
-        }
+        let Some(change) = change else {
+            return Ok(Some(file.to_owned()));
+        };
+        let Some(before) = change.before.map(PathBuf::from) else {
+            return Ok(None);
+        };
+        Ok(Some(if before.try_exists()? {
+            before
+        } else {
+            file.to_owned()
+        }))
     }
 
     /// The changes a journal names; `None` without the journal, and for one not of its form,
@@ -230,7 +236,7 @@ impl Files {
         let kept = self.keep_in(step, &mut made);
         if kept.is_err() {
             for directory in made.iter().rev() {
-                // It stays where it is no longer empty.
+                // It stays where it holds something.
                 let _ = fs::remove_dir(directory);
             }
         }
