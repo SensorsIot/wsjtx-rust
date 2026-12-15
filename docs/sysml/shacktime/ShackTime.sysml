@@ -2,9 +2,16 @@ package WstxShackTime {
     doc /* The shack time. */
     private import ScalarValues::Integer;
     private import ScalarValues::Boolean;
+    private import WstxMarks::ImplementedIn;
     private import WstxPCClock::PCTimePort;
 
     part def ShackTime {
+        @ImplementedIn {
+            module = "crates/shacktime/src/lib.rs; crates/shacktime/src/limits.rs; "
+                + "crates/shacktime/src/operating_system.rs; crates/shacktime/src/part.rs; "
+                + "crates/shacktime/src/pc_clock.rs; crates/shacktime/src/port.rs; "
+                + "crates/shacktime/src/seams.rs; crates/shacktime/src/slew.rs";
+        }
         port pcTimePort : ~PCTimePort;
         port shackTimePort : ShackTimePort;
         port receiveShackTimePort : ReceiveShackTimePort;
