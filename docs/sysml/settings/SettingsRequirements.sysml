@@ -56,14 +56,17 @@ package WstxSettingsRequirements {
         doc /* The settings MUST hold the contests of one ContestFile in use, the one the
              shack ships or one the operator has put in its place (contests, contestTable).
              Each Contest of a ContestFile has the facts of its official rules in the form of
-             Contest; no two have one id, nor one name letter case aside (Contest::name). The one
-             the shack ships holds the contests of contestTable.
+             Contest; no two have one id, nor one name letter case aside (Contest::name).
+             The shipped file is the one of the program that runs and holds the contests of
+             contestTable. It is never kept: only a file the operator put in its place is. While
+             no file of his is kept, or the one kept cannot be used, the shipped file is in use,
+             so after an update of the program the one of the new program. A file he put in place
+             stays his also when its contests are those of the shipped file, and stays in use
+             after an update.
              A ContestFile the operator puts in place of the one in use is taken as 'CL-005-18'
-             says, unless 'CL-119-09' refuses it. A return to the shipped file, and a saved
-             ContestFile that cannot be used, change the file in use also while a contest is
-             selected. While the
-             operator has put no file in place of the shipped one, or the one he put cannot be
-             used, the shipped file is in use.
+             says, unless 'CL-119-09' refuses it. A saved ContestFile that cannot be used changes
+             the file in use also while a contest is selected, as a UseShippedContests does
+             ('CL-005-18').
              A change of the file in use applies at once: contests holds its contests, each with
              the keys the settings keep for its id (contestKeys), else with the keys it ships with
              ('CL-216-01').
@@ -126,8 +129,9 @@ package WstxSettingsRequirements {
              CountryFile. A kept part that cannot be used counts as never kept, whole, and
              unusableSaved names it, which the ShackUI shows; it is left as it is until its next
              change. That change first keeps the part that could not be used aside under another
-             name, never read again and never deleted, then keeps the change in its place; a change
-             whose keeping aside fails fails as one that cannot be kept ('CL-005-02').
+             name, never read again and never deleted, then keeps the change in its place, a
+             UseShippedContests nothing ('CL-005-18'); a change whose keeping aside fails fails as
+             one that cannot be kept ('CL-005-02').
              The part shackSettings cannot be used when it cannot be read, is not of its form, or
              holds a value outside the rule of its definition or of 'CL-005-02', but for the two
              rules that hold for a change only: sliceCount at most slicesOffered and a radio of
@@ -237,7 +241,8 @@ package WstxSettingsRequirements {
              stations run. A SaveShack that names it is kept whole in one step: the other values
              it names in the settings where they are kept now, the small file, and, where the
              new directory holds no settings, the settings as they are after this change written
-             there, the directory created in that step where it does not exist. All of it is
+             there, a ContestFile among them only where the operator's is in use ('CL-098-02'),
+             the directory created in that step where it does not exist. All of it is
              kept, or nothing: a directory that cannot be created or written fails the change
              with storageUnavailable, and nothing changes. Where the new directory holds
              settings, nothing is written there, and the next start takes those; the other
@@ -248,11 +253,7 @@ package WstxSettingsRequirements {
              gives it, at most six counted (slicesOffered, 'CL-044-15'), so 1 to 6 for a
              FLEX-6700 of 8 slices; radio absent or one of the radios of radioList in a SaveShack
              of the operator or an agent, of RadioChoice's form in the radio controller's
-             ('CL-044-15'), so that a radio found is always named; stationUIPlaces outside its
-             rule (StationUIPlace::stationLetter, ShackSettings::stationUIPlaces) at the
-             stationLetter of its first member whose letter is not A to F or is that of a member
-             before it, field stationUIPlaces[n].stationLetter, n that member's place counted
-             from 1.
+             ('CL-044-15'), so that a radio found is always named.
              The radios the operator chooses from ('CL-010-32') are radioList
              (ShackSettings::radioList).
              The rules of the values the records of the shack log take: callsign empty, or 3 to
@@ -429,10 +430,10 @@ package WstxSettingsRequirements {
              collection from one run of the shack to the next and answer with it, or refuse or
              fail the request and change nothing (SettingsCollection).
              The collections: operatingStrategies, keyed by name without regard to letter case,
-             each member held to the rules of OperatingStrategy and of its keys, checked in the
-             order of their values, at most strategyLimits::operatingStrategiesMax of the
-             operator's own, a changed built-in beside them ('CL-216-01'); wantedList, keyed by
-             WantedEntry::pattern as written, each entry of the form of WantedEntry, at most
+             each member held to the rules of OperatingStrategy and of its keys, at most
+             strategyLimits::operatingStrategiesMax of the operator's own, a changed built-in
+             beside them ('CL-216-01'); wantedList, keyed by WantedEntry::pattern
+             as written, each entry of the form of WantedEntry, at most
              strategyLimits::wantedListMax,
              added and deleted, never changed; workingFrequencies, keyed by OperatingMode, band
              and dial frequency in Hz, written as FT8 20m 14074000, each row held to the rules of
@@ -469,8 +470,8 @@ package WstxSettingsRequirements {
              collection lacks, an id the ContestFile in use lacks for contestKeys; a WantedWorked
              whose pattern the wanted list lacks as written;
              collectionFull: a CreateEntry into a collection that has as many members as its
-             rules allow; invalidSettings for the member: its first value outside its rule, in
-             the order of its values, stationLetter for a stationRecord whose stationLetter is not
+             rules allow; invalidSettings for the member: its first value outside its rule
+             (SettingsRefused::field), stationLetter for a stationRecord whose stationLetter is not
              the key, and name for an UpdateEntry of a built-in whose member's name is not exactly
              the built-in's ('CL-216-01'); entryExists: a CreateEntry whose key the collection
              has, or an UpdateEntry whose member's own key is another member's;
@@ -537,20 +538,24 @@ package WstxSettingsRequirements {
              (ReplaceContestFile), the settings MUST keep its contests as the shack's ContestFile
              and answer with it, or refuse or fail it and change nothing; when he asks for the
              shipped contests (UseShippedContests), they MUST put the shack back on the
-             ContestFile it ships and answer, or fail; the ContestFile kept is kept from one run
-             of the shack to the next ('CL-098-02').
+             ContestFile it ships and answer, or fail and change nothing; the ContestFile kept is
+             kept from one run of the shack to the next ('CL-098-02').
              The contests of a ReplaceContestFile are those of his file, in its order. The first
              that applies refuses it, in this order, and the order counts: contestInForce, the
              refusal of 'CL-119-09' for the ContestFile; invalidSettings, with the first value
-             outside its rule (SettingsRefused::field), the contests taken in their order: a
-             value of a Contest outside the rule of its definition, or an id, or a name letter
-             case aside, that a contest before it has.
+             outside its rule (SettingsRefused::field): a value of a Contest outside the rule of
+             its definition, or an id, or a name letter case aside, that a contest before it has.
              Every two neighbouring reasons can both apply, and the first decides.
-             A ReplaceContestFile not refused, and a UseShippedContests, are kept, and only then
-             answered; one that cannot be kept fails with storageUnavailable. A
-             UseShippedContests is carried out also while a contest is selected and while the
-             shipped file is in use. The later of two stands: the ContestFile has no
-             revision. */
+             A ReplaceContestFile not refused is kept, and only then answered; one that cannot be
+             kept fails with storageUnavailable.
+             A UseShippedContests, carried out also while a contest is selected, takes the kept
+             ContestFile away, durably and in one step, and only then is answered; from then on
+             the part contestFile counts as never kept ('CL-005-01'). A kept ContestFile that
+             could not be used is kept aside under another name instead ('CL-005-01'), and
+             nothing is kept in its place. One that cannot be taken away, or cannot be kept aside,
+             fails the request with storageUnavailable. While no ContestFile is kept, there is
+             nothing to take away, and the request is taken.
+             The later of two requests stands: the ContestFile has no revision. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
