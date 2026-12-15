@@ -95,9 +95,10 @@ package WstxShackTimeRequirements {
         enum def RequestingStations {
             enum oneStation { doc /* Every request comes from one station. */ }
             enum twoStations {
-                doc /* The two requests come from two stations; its runs: perSpan
-                       moveThenTakeUp, stepAfterEstimate atNonzero, and estimate
-                       evidenceBeyondBound, afterEstimate nextAgreeing. */
+                doc /* The two requests of the run, a coarse one counted, come from two stations;
+                       its runs: perSpan moveThenTakeUp, stepAfterEstimate atNonzero, and estimate
+                       evidenceBeyondBound, afterEstimate nextAgreeing, and estimate
+                       evidenceWithinBound, coarseRequest coarseThenAgreeing. */
             }
         }
         enum def AfterEstimate {
@@ -110,13 +111,15 @@ package WstxShackTimeRequirements {
                        have passed since the latest of them; its run: estimate
                        evidenceBeyondBound. */
             }
-            enum nextStillOff {
-                doc /* A request in the next span, its differenceMs still beyond txBoundMs, then a
-                       read after requestMaxAgeS have passed since the first request, but not
-                       since this one; its run: estimate evidenceBeyondBound. */
+            enum nextOff {
+                doc /* A request in the next span, its differenceMs beyond txBoundMs, then a read
+                       after requestMaxAgeS have passed since the first request, but not since
+                       this one; its runs: estimate evidenceBeyondBound, and estimate
+                       evidenceWithinBound. */
             }
             enum nextAgreeing {
-                doc /* A request in the next span, its differenceMs within txBoundMs; its run:
+                doc /* A request in the next span, its differenceMs within txBoundMs, then a read
+                       before requestMaxAgeS have passed since the first request; its run:
                        estimate evidenceBeyondBound. */
             }
         }
@@ -193,17 +196,15 @@ package WstxShackTimeRequirements {
         assert constraint twoStationsNeedTwoRequests {
             requestingStations != RequestingStations::twoStations
                 or perSpan != PerSpan::oneRequest
-                or afterEstimate == AfterEstimate::nextStillOff
+                or afterEstimate == AfterEstimate::nextOff
                 or afterEstimate == AfterEstimate::nextAgreeing
-                or takeUp == TakeUp::atRequest
+                or (takeUp == TakeUp::atRequest and estimate != EstimateKind::noEvidence)
                 or coarseRequest != CoarseRequest::noCoarse
         }
-        assert constraint stillOffNeedsOff {
-            afterEstimate != AfterEstimate::nextStillOff
-                or estimate == EstimateKind::evidenceBeyondBound
-        }
-        assert constraint nextAgreeingNeedsEvidence {
-            afterEstimate != AfterEstimate::nextAgreeing or estimate != EstimateKind::noEvidence
+        assert constraint nextRequestNeedsEvidence {
+            (afterEstimate != AfterEstimate::nextOff
+                and afterEstimate != AfterEstimate::nextAgreeing)
+                or estimate != EstimateKind::noEvidence
         }
         assert constraint correctionNeedsRequest {
             estimate != EstimateKind::noEvidence or coarseRequest != CoarseRequest::noCoarse
