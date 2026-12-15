@@ -6,6 +6,10 @@
 
 mod common;
 
+use std::rc::Rc;
+use std::sync::mpsc::channel;
+use std::time::{Duration, Instant};
+
 use common::*;
 use wstx_settings::*;
 
@@ -138,6 +142,32 @@ fn no_reading_before_the_limit_fails_and_a_late_reading_renews_nothing() {
     bench.reading(read, vec![input("in2", "Other Mic")], false);
     assert_eq!(bench.values(), failed_list, "a late reading renews nothing");
     assert_eq!(bench.answer_count(), n);
+}
+
+// Proves: TC-044-030-N
+#[test]
+fn reading_fails_once_the_seconds_have_passed_on_the_pcs_own_clock_and_not_before() {
+    let (elapsed, timers) = channel();
+    let setup = Setup {
+        start_endpoints: None,
+        ..Setup::default()
+    };
+    let begun = Instant::now();
+    let mut bench = Bench::start_filled(setup, Rc::default(), |seams| {
+        seams.timer = Box::new(OperatingSystemTimer::new(elapsed));
+    });
+    let limit = Duration::from_secs(ReadAudioEndpoints::ANSWER_MAX_SECONDS as u64);
+    // Well above the limit: a protection against hanging, no bound of the promise.
+    let timer = timers
+        .recv_timeout(limit + Duration::from_secs(30))
+        .expect("the read's timer elapses");
+    assert!(begun.elapsed() >= limit, "{:?}", begun.elapsed());
+    assert_eq!(bench.values().audio_endpoint_failure, None);
+    bench.elapse(timer);
+    assert_eq!(
+        bench.values().audio_endpoint_failure,
+        Some(AudioEndpointFailure::AudioUnavailable)
+    );
 }
 
 // Proves: TC-044-030-N

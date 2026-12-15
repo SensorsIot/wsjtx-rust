@@ -1,0 +1,1098 @@
+//! TC-022-003 'One run of the shack for its settings', verifying CL-005-01, over files of the
+//! form WstxSettings::SettingsFiles gives.
+//!
+//! The files are written here from the SysmlModel: each member and each literal by the rule of
+//! SettingsFiles for names. The product's own FileStorage reads and keeps them, in a folder of
+//! the test's own.
+
+mod common;
+
+use std::fs;
+use std::path::Path;
+
+use common::json::{quoted, Json};
+use common::*;
+use wstx_settings::*;
+
+// ---------------------------------------------------------------------------------------------
+// The literals of each enumeration, as a file writes them.
+
+const ACTIVITIES: [(&str, Activity); 8] = [
+    ("none", Activity::None),
+    ("na_vhf", Activity::NaVhf),
+    ("eu_vhf", Activity::EuVhf),
+    ("ww_digi", Activity::WwDigi),
+    ("arrl_digi", Activity::ArrlDigi),
+    ("field_day", Activity::FieldDay),
+    ("rtty", Activity::Rtty),
+    ("hound", Activity::Hound),
+];
+const DUPLICATES: [(&str, DuplicateQSORule); 4] = [
+    ("per_band", DuplicateQSORule::PerBand),
+    ("per_band_class_mode", DuplicateQSORule::PerBandClassMode),
+    ("per_callsign", DuplicateQSORule::PerCallsign),
+    ("per_band_grid", DuplicateQSORule::PerBandGrid),
+];
+const POINTS: [(&str, PointsRule); 7] = [
+    ("one_plus_per3000_km", PointsRule::OnePlusPer3000Km),
+    ("one_plus_per500_km_up", PointsRule::OnePlusPer500KmUp),
+    ("field_day_points", PointsRule::FieldDayPoints),
+    ("vhf_january", PointsRule::VhfJanuary),
+    ("vhf_june_september", PointsRule::VhfJuneSeptember),
+    ("kilometres", PointsRule::Kilometres),
+    ("one_per_callsign", PointsRule::OnePerCallsign),
+];
+const MULTIPLIERS: [(&str, MultiplierRule); 3] = [
+    ("no_multiplier", MultiplierRule::NoMultiplier),
+    ("field_per_band", MultiplierRule::FieldPerBand),
+    ("grid_per_band", MultiplierRule::GridPerBand),
+];
+const COUNTED: [(&str, CountedModes); 4] = [
+    ("ft8_ft4", CountedModes::Ft8Ft4),
+    ("digital", CountedModes::Digital),
+    ("digital_no_rtty", CountedModes::DigitalNoRtty),
+    ("any", CountedModes::Any),
+];
+const SOUNDS: [(&str, OperatorAlertSound); 4] = [
+    ("old_phone", OperatorAlertSound::OldPhone),
+    ("bell", OperatorAlertSound::Bell),
+    ("chime", OperatorAlertSound::Chime),
+    ("beep", OperatorAlertSound::Beep),
+];
+const SCOPES: [(&str, WorkedBeforeScope); 3] = [
+    ("ever", WorkedBeforeScope::Ever),
+    ("this_band", WorkedBeforeScope::ThisBand),
+    ("band_operating_mode", WorkedBeforeScope::BandOperatingMode),
+];
+const BASES: [(&str, WorkedBeforeBasis); 2] = [
+    ("not_worked", WorkedBeforeBasis::NotWorked),
+    ("not_confirmed", WorkedBeforeBasis::NotConfirmed),
+];
+const REGIONS: [(&str, RegionKind); 3] = [
+    ("selected", RegionKind::Selected),
+    ("all", RegionKind::All),
+    ("dx", RegionKind::Dx),
+];
+const CONTINENTS: [(&str, Continent); 7] = [
+    ("af", Continent::Af),
+    ("an", Continent::An),
+    ("as", Continent::As),
+    ("eu", Continent::Eu),
+    ("na", Continent::Na),
+    ("oc", Continent::Oc),
+    ("sa", Continent::Sa),
+];
+const THINGS: [(&str, WorkedBeforeThing); 7] = [
+    ("dxcc", WorkedBeforeThing::Dxcc),
+    ("callsign_key", WorkedBeforeThing::CallsignKey),
+    ("grid_key", WorkedBeforeThing::GridKey),
+    ("cq_zone", WorkedBeforeThing::CqZone),
+    ("itu_zone", WorkedBeforeThing::ItuZone),
+    ("continent", WorkedBeforeThing::Continent),
+    ("prefix", WorkedBeforeThing::Prefix),
+];
+const CRITERIA: [(&str, QSOValueCriterion); 16] = {
+    use QSOValueCriterion::*;
+    [
+        ("most_wanted", MostWanted),
+        ("not_worked_before_dxcc_entity", NotWorkedBeforeDXCCEntity),
+        (
+            "not_worked_before_dxcc_entity_band",
+            NotWorkedBeforeDXCCEntityBand,
+        ),
+        (
+            "not_worked_before_dxcc_entity_band_operating_mode",
+            NotWorkedBeforeDXCCEntityBandOperatingMode,
+        ),
+        ("not_worked_before_callsign", NotWorkedBeforeCallsign),
+        (
+            "not_worked_before_callsign_band",
+            NotWorkedBeforeCallsignBand,
+        ),
+        ("not_worked_before_grid", NotWorkedBeforeGrid),
+        ("not_worked_before_grid_band", NotWorkedBeforeGridBand),
+        ("not_worked_before_cq_zone", NotWorkedBeforeCQZone),
+        ("not_worked_before_itu_zone", NotWorkedBeforeItuZone),
+        ("not_worked_before_continent", NotWorkedBeforeContinent),
+        ("not_worked_before_prefix", NotWorkedBeforePrefix),
+        ("snr_bucket", SnrBucket),
+        ("snr", Snr),
+        ("distance", Distance),
+        ("hears_us", HearsUs),
+    ]
+};
+const THEMES: [(&str, Theme); 3] = [
+    ("day", Theme::Day),
+    ("dark", Theme::Dark),
+    ("night", Theme::Night),
+];
+const ROWS: [(&str, WaterfallRows); 3] = [
+    ("thin", WaterfallRows::Thin),
+    ("detailed", WaterfallRows::Detailed),
+    ("off", WaterfallRows::Off),
+];
+const DEPTHS: [(&str, DecodeDepth); 3] = [
+    ("fast", DecodeDepth::Fast),
+    ("normal", DecodeDepth::Normal),
+    ("deep", DecodeDepth::Deep),
+];
+const SPLITS: [(&str, SplitOperation); 3] = [
+    ("rig", SplitOperation::Rig),
+    ("fake_it", SplitOperation::FakeIt),
+    ("no_split", SplitOperation::NoSplit),
+];
+const MESSAGES: [(&str, UDPMessage); 7] = [
+    ("heartbeat", UDPMessage::Heartbeat),
+    ("status", UDPMessage::Status),
+    ("decode", UDPMessage::Decode),
+    ("clear", UDPMessage::Clear),
+    ("qso_logged", UDPMessage::QsoLogged),
+    ("logged_adif", UDPMessage::LoggedAdif),
+    ("close", UDPMessage::Close),
+];
+
+/// The i-th literal, from the first again after the last.
+fn nth<T: Copy>(literals: &[(&'static str, T)], i: usize) -> (&'static str, T) {
+    literals[i % literals.len()]
+}
+
+/// Every literal, as an array of a file.
+fn array<T>(literals: &[(&str, T)]) -> String {
+    let names: Vec<String> = literals.iter().map(|(name, _)| quoted(name)).collect();
+    format!("[{}]", names.join(","))
+}
+
+fn values<T: Copy>(literals: &[(&str, T)]) -> Vec<T> {
+    literals.iter().map(|(_, value)| *value).collect()
+}
+
+fn texts(of: &[&str]) -> Vec<String> {
+    of.iter().map(|text| text.to_string()).collect()
+}
+
+/// A text with each kind of character a JSON text writes otherwise, or beyond ASCII.
+const ANY_TEXT: &str = "Zürich \"7\" \\ /\n\t\u{1} 😀";
+
+// ---------------------------------------------------------------------------------------------
+// The content of the files, each as its file writes it and as the settings give it.
+
+/// An operating strategy with its i-th literals: 0 with every feature present.
+fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
+    let (scope, scope_value) = nth(&SCOPES, i);
+    let (basis, basis_value) = nth(&BASES, i);
+    let (region, region_value) = nth(&REGIONS, i);
+    let (sound, sound_value) = nth(&SOUNDS, i);
+    let selected = region_value == RegionKind::Selected;
+    let continents = if selected { &CONTINENTS[..] } else { &[] };
+    let date = |day: &str| Some(day.to_string());
+    let (since, since_value) = match i % 3 {
+        0 => (
+            r#"{"kind":"from_to","first_date":"2026-01-02","last_date":"2026-12-31"}"#,
+            WorkedSince {
+                kind: WindowKind::FromTo,
+                first_date: date("2026-01-02"),
+                last_date: date("2026-12-31"),
+            },
+        ),
+        n => {
+            let (text, kind) = [
+                (r#"{"kind":"all"}"#, WindowKind::All),
+                (r#"{"kind":"today"}"#, WindowKind::Today),
+            ][n - 1];
+            let since = WorkedSince {
+                kind,
+                first_date: None,
+                last_date: None,
+            };
+            (text, since)
+        }
+    };
+    let (leave, leave_mode, calls, heard, gone, changes) = [
+        (
+            r#""leave_mode":"calls","leave_calls":4,"leave_calls_heard":9"#,
+            LeaveMode::Calls,
+            Some(4),
+            Some(9),
+            None,
+            None,
+        ),
+        (
+            r#""leave_mode":"until_logged","gone_minutes":11"#,
+            LeaveMode::UntilLogged,
+            None,
+            None,
+            Some(11),
+            None,
+        ),
+        (
+            r#""leave_mode":"contest","tx_changes":3"#,
+            LeaveMode::Contest,
+            None,
+            None,
+            None,
+            Some(3),
+        ),
+    ][i % 3];
+    let (bands, bands_value, minimum, minimum_value) = if i == 0 {
+        (
+            r#""bands":{"bands":["20m","1.25m"]},"#,
+            Some(OperatingStrategyBands {
+                bands: texts(&["20m", "1.25m"]),
+            }),
+            r#""minimum_snr_db":-15,"#,
+            Some(-15),
+        )
+    } else {
+        ("", None, "", None)
+    };
+    let text = format!(
+        r#"{{"name":{name},"ranking_keys":{{{bands}"worked_before_thing":{things},
+        "worked_before_scope":"{scope}","worked_before_basis":"{basis}","region":"{region}",
+        "region_continents":{continents},{minimum}"worked_since":{since},"treat73_as_cq":false,
+        "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB","bands":{{"bands":["20m"]}}}}],
+            "excluded":[{{"kind":"dxcc_entity","value":"Switzerland"}}]}},
+        "states":{{"included":["NY"],"excluded":["CA","TX"]}},
+        "cq_directives":{{"included":["DX"],"excluded":["EU"]}},
+        "order":{order},"calling_stations_first":false}},
+        "auto_keys":{{{leave},"move_every_heard":1,"move_every_not_heard":2,
+        "move_every_no_reports":3,"cq_when_idle":true,"cq_wait_periods":4,"retry_minutes":5,
+        "cq_quiet_periods":6,"cq_calls":7}},"operator_alert_sound":"{sound}"}}"#,
+        name = quoted(name),
+        things = array(&THINGS),
+        continents = array(continents),
+        order = array(&CRITERIA),
+    );
+    let value = OperatingStrategy {
+        name: name.into(),
+        ranking_keys: RankingKeys {
+            bands: bands_value,
+            worked_before_thing: values(&THINGS),
+            worked_before_scope: Some(scope_value),
+            worked_before_basis: Some(basis_value),
+            region: Some(region_value),
+            region_continents: values(continents),
+            minimum_snr_db: minimum_value,
+            worked_since: Some(since_value),
+            treat73_as_cq: Some(false),
+            dxcc_entities: DXCCEntityList {
+                included: vec![DXCCEntityEntry {
+                    kind: DXCCEntityEntryKind::Prefix,
+                    value: "HB".into(),
+                    bands: Some(OperatingStrategyBands {
+                        bands: texts(&["20m"]),
+                    }),
+                }],
+                excluded: vec![DXCCEntityEntry {
+                    kind: DXCCEntityEntryKind::DxccEntity,
+                    value: "Switzerland".into(),
+                    bands: None,
+                }],
+            },
+            states: USStateFilter {
+                included: texts(&["NY"]),
+                excluded: texts(&["CA", "TX"]),
+            },
+            cq_directives: CQDirectiveList {
+                included: texts(&["DX"]),
+                excluded: texts(&["EU"]),
+            },
+            order: values(&CRITERIA),
+            calling_stations_first: false,
+        },
+        auto_keys: AutoKeys {
+            leave_mode,
+            leave_calls: calls,
+            leave_calls_heard: heard,
+            gone_minutes: gone,
+            tx_changes: changes,
+            move_every_heard: 1,
+            move_every_not_heard: 2,
+            move_every_no_reports: 3,
+            cq_when_idle: true,
+            cq_wait_periods: 4,
+            retry_minutes: 5,
+            cq_quiet_periods: 6,
+            cq_calls: 7,
+        },
+        operator_alert_sound: Some(sound_value),
+    };
+    (text, value)
+}
+
+/// The keys of a contest, the members of ContestKeys and of Contest.
+fn contest_keys() -> (String, ContestKeys) {
+    let text = r#""ranking_keys":{"bands":{"bands":["40m"]},"worked_before_thing":[],
+        "region_continents":[],"dxcc_entities":{"included":[],"excluded":[]},
+        "states":{"included":[],"excluded":["CA"]},"cq_directives":{"included":["WW"],"excluded":[]},
+        "order":[],"calling_stations_first":false},
+        "auto_keys":{"leave_mode":"contest","tx_changes":3,"move_every_heard":0,
+        "move_every_not_heard":2,"move_every_no_reports":20,"cq_when_idle":true,
+        "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99}"#;
+    let none = texts(&[]);
+    let keys = ContestKeys {
+        ranking_keys: RankingKeys {
+            bands: Some(OperatingStrategyBands {
+                bands: texts(&["40m"]),
+            }),
+            worked_before_thing: Vec::new(),
+            worked_before_scope: None,
+            worked_before_basis: None,
+            region: None,
+            region_continents: Vec::new(),
+            minimum_snr_db: None,
+            worked_since: None,
+            treat73_as_cq: None,
+            dxcc_entities: DXCCEntityList {
+                included: Vec::new(),
+                excluded: Vec::new(),
+            },
+            states: USStateFilter {
+                included: none.clone(),
+                excluded: texts(&["CA"]),
+            },
+            cq_directives: CQDirectiveList {
+                included: texts(&["WW"]),
+                excluded: none,
+            },
+            order: Vec::new(),
+            calling_stations_first: false,
+        },
+        auto_keys: AutoKeys {
+            leave_mode: LeaveMode::Contest,
+            leave_calls: None,
+            leave_calls_heard: None,
+            gone_minutes: None,
+            tx_changes: Some(3),
+            move_every_heard: 0,
+            move_every_not_heard: 2,
+            move_every_no_reports: 20,
+            cq_when_idle: true,
+            cq_wait_periods: 2,
+            retry_minutes: 120,
+            cq_quiet_periods: 0,
+            cq_calls: 99,
+        },
+        operator_alert_sound: None,
+    };
+    (text.into(), keys)
+}
+
+/// The i-th contest of the operator's file, with its i-th literals; only the first has an ADIF
+/// id, CQ words, notes and a sound.
+fn contest(i: usize) -> (String, Contest) {
+    let (activity, contest_special_activity) = nth(&ACTIVITIES, i);
+    let (duplicate, duplicate_qso_rule) = nth(&DUPLICATES, i);
+    let (points, points_rule) = nth(&POINTS, i);
+    let (multiplier, multiplier_rule) = nth(&MULTIPLIERS, i);
+    let (counted, counted_modes) = nth(&COUNTED, i);
+    let (keys, keys_value) = contest_keys();
+    let any = quoted(ANY_TEXT);
+    let first = i == 0;
+    let (adif, words, notes, sound) = if first {
+        (
+            r#""adif_contest_id":"WW-DIGI","#,
+            r#"["WW","TEST"]"#,
+            format!("[{any},\"\"]"),
+            r#","operator_alert_sound":"bell""#,
+        )
+    } else {
+        ("", "[]", "[]".into(), "")
+    };
+    let text = format!(
+        r#"{{"id":"contest_{i}",{adif}"name":"Contest {i}","contest_special_activity":"{activity}",
+        "cq_words":{words},"bands":["20m","70cm"],"duplicate_qso_rule":"{duplicate}",
+        "points_rule":"{points}","multiplier_rule":"{multiplier}","counted_modes":"{counted}",
+        "automation_text":{any},"notes":{notes},{keys}{sound}}}"#
+    );
+    let value = Contest {
+        id: format!("contest_{i}"),
+        adif_contest_id: first.then(|| "WW-DIGI".into()),
+        name: format!("Contest {i}"),
+        contest_special_activity,
+        cq_words: texts(if first { &["WW", "TEST"] } else { &[] }),
+        bands: texts(&["20m", "70cm"]),
+        duplicate_qso_rule,
+        points_rule,
+        multiplier_rule,
+        counted_modes,
+        automation_text: ANY_TEXT.into(),
+        notes: texts(if first { &[ANY_TEXT, ""] } else { &[] }),
+        ranking_keys: keys_value.ranking_keys,
+        auto_keys: keys_value.auto_keys,
+        operator_alert_sound: first.then_some(OperatorAlertSound::Bell),
+    };
+    (text, value)
+}
+
+fn contests() -> (String, Vec<Contest>) {
+    let (texts, values): (Vec<_>, Vec<_>) = (0..ACTIVITIES.len()).map(contest).unzip();
+    (format!(r#"{{"contests":[{}]}}"#, texts.join(",")), values)
+}
+
+/// The name of the changed built-in among the saved strategies.
+fn changed_builtin() -> String {
+    builtin_name(4)
+}
+
+/// The saved operating strategies: a changed built-in, then three of the operator's own.
+fn strategies() -> (String, Vec<OperatingStrategy>) {
+    let builtin = changed_builtin();
+    let names = [builtin.as_str(), "Mine 1", "Mine \"2\" \\", "Mine 3"];
+    let (texts, values): (Vec<_>, Vec<_>) = names
+        .iter()
+        .enumerate()
+        .map(|(i, name)| strategy(name, i))
+        .unzip();
+    let text = format!(
+        r#"{{"operating_strategies":[{}],"strategies_revision":6}}"#,
+        texts.join(",")
+    );
+    (text, values)
+}
+
+const CABRILLO: [&str; 14] = [
+    "location",
+    "contest_name",
+    "header_callsign",
+    "category_operator",
+    "category_transmitter",
+    "category_power",
+    "category_assisted",
+    "category_band",
+    "claimed_score",
+    "operators",
+    "club",
+    "operator_name",
+    "address1",
+    "address2",
+];
+
+/// The part shackSettings with every value present and its i-th literals; none is the value of
+/// the first start but where a literal comes round to it.
+fn shack_settings(i: usize) -> (String, KeptShackSettings) {
+    let (theme, theme_value) = nth(&THEMES, i);
+    let (rows, waterfall_rows) = nth(&ROWS, i);
+    let (depth, decode_depth) = nth(&DEPTHS, i);
+    let (split, split_value) = nth(&SPLITS, i);
+    let (continent, shack_continent) = nth(&CONTINENTS, i);
+    let (strategy_text, selected_strategy) = strategy("Selected", 0);
+    let (contest_text, selected_contest) = contest(0);
+    let (keys_text, keys) = contest_keys();
+    let (kind, kind_value, slices) = [
+        ("cat", RadioKind::Cat, 1),
+        ("flex_radio", RadioKind::FlexRadio, 8),
+    ][i % 2];
+    let cabrillo: Vec<String> = CABRILLO
+        .iter()
+        .map(|name| format!("\"{name}\":\"its {name}\""))
+        .collect();
+    let its = |name: &str| Some(format!("its {name}"));
+    let text = format!(
+        r#"{{"callsign":"HB9BLA","grid_locator":"JN47","operator_callsign":"DL1ABC",
+        "qso_comment":"tnx \"73\"","retain_qso_comment":true,"retain_tx_power":true,
+        "retain_propagation_mode":true,
+        "station_records":[
+            {{"station_letter":"B","band":"20m","operating_mode":"ft4",
+              "selected_strategy":{strategy_text},"special_activity":"hound",
+              "qso_exchange":"","rx_offset":1500,"tx_offset":0,"tx_power":{any},
+              "propagation_mode":"EME"}},
+            {{"station_letter":"A","operating_mode":"ft8","selected_contest":{contest_text},
+              "contest_selected_at":"2026-12-14T12:00:00Z","special_activity":"none"}}],
+        "display_settings":{{"theme":"{theme}","waterfall_rows":"{rows}","zero_db":-7,"gain_db":70,
+            "speed":1.5,"flatten":false,"spectrum_line":true,"signal_height_px":240,
+            "distance_in_miles":true,"alert_sound":true,"alert_notification":true,
+            "tx_messages_to_rx_frequency":false,"show_fox_codes":true}},
+        "radio":{{"model":"Some Radio","kind":"{kind}","slices_offered":{slices}}},
+        "slice_count":3,"gui_client":"Shack PC",
+        "station_ui_places":[{{"station_letter":"A","detached":true,"window_place":{any}}},
+            {{"station_letter":"B","detached":false}}],
+        "station_ui_shown":"B","stations_paused_at_end":true,"shack_id":"0a1b2c3",
+        "psk_spots_read":false,"psk_spots_used":false,"psk_spots_broker":"broker.local:1883",
+        "reception_reports_sent":true,"revision":41,
+        "contest_keys":[{{"contest_id":"left_out","keys":{{{keys_text},"operator_alert_sound":"beep"}}}}],
+        "shack_continent":"{continent}","cq_words":["DX","TEST"],
+        "cabrillo_header":{{{cabrillo}}},
+        "working_frequencies":[{{"operating_mode":"ft8","band":"20m","dial_frequency":14074000}},
+            {{"operating_mode":"ft4","band":"40m","dial_frequency":7047500}}],
+        "call_first":false,"hold_tx":true,"repetition_limit":9,
+        "fox_verification_url":"https://fox.example/otp","enable_ap":true,
+        "decode_depth":"{depth}","super_fox_tolerance":20,"split":"{split}",
+        "remember_tx_level":true,"remember_tune_level":true,
+        "kept_tx_levels":[{{"band":"20m","drive_db":-3}}],
+        "kept_tune_levels":[{{"band":"40m","drive_db":-6}}],
+        "kept_tx_powers":[{{"band":"20m","power_pct":50}}],"kept_common_tx_level":-12,
+        "input_audio_endpoint":"in-1","output_audio_endpoint":"out-1",
+        "flex_radio_address":"192.168.1.20","flex_discovery_address":"192.168.1.2",
+        "flex_register_port":4991,
+        "udp_targets":[{{"address":"239.1.2.3","port":2238,"enabled":false,"messages":{messages},
+            "multicast_ttl":3,"multicast_interface":"192.168.1.2"}},
+            {{"address":"::1","port":0,"enabled":true,"messages":[],"multicast_ttl":1}}],
+        "tqsl_path":"C:\\TQSL\\tqsl.exe","lotw_station_location":"Home",
+        "web_bind":"[::1]:8081","web_origin":"https://shack.example:8443"}}"#,
+        any = quoted(ANY_TEXT),
+        messages = array(&MESSAGES),
+        cabrillo = cabrillo.join(","),
+    );
+    let some = |text: &str| Some(text.to_string());
+    let value = KeptShackSettings {
+        callsign: "HB9BLA".into(),
+        grid_locator: "JN47".into(),
+        operator_callsign: some("DL1ABC"),
+        qso_comment: some("tnx \"73\""),
+        retain_qso_comment: true,
+        retain_tx_power: true,
+        retain_propagation_mode: true,
+        station_records: vec![
+            StationRecord {
+                station_letter: "B".into(),
+                band: some("20m"),
+                operating_mode: OperatingMode::Ft4,
+                selected_strategy: Some(selected_strategy),
+                selected_contest: None,
+                contest_selected_at: None,
+                special_activity: Activity::Hound,
+                qso_exchange: some(""),
+                rx_offset_hz: Some(1500),
+                tx_offset_hz: Some(0),
+                tx_power: some(ANY_TEXT),
+                propagation_mode: some("EME"),
+            },
+            StationRecord {
+                station_letter: "A".into(),
+                band: None,
+                operating_mode: OperatingMode::Ft8,
+                selected_strategy: None,
+                selected_contest: Some(selected_contest),
+                contest_selected_at: some("2026-12-14T12:00:00Z"),
+                special_activity: Activity::None,
+                qso_exchange: None,
+                rx_offset_hz: None,
+                tx_offset_hz: None,
+                tx_power: None,
+                propagation_mode: None,
+            },
+        ],
+        display_settings: DisplaySettings {
+            theme: theme_value,
+            waterfall_rows,
+            zero_db: -7,
+            gain_db: 70,
+            speed: 1.5,
+            flatten: false,
+            spectrum_line: true,
+            signal_height_px: Some(240),
+            distance_in_miles: true,
+            alert_sound: true,
+            alert_notification: true,
+            tx_messages_to_rx_frequency: false,
+            show_fox_codes: true,
+        },
+        radio: Some(RadioChoice {
+            model: "Some Radio".into(),
+            kind: kind_value,
+            slices_offered: slices,
+        }),
+        slice_count: 3,
+        gui_client: some("Shack PC"),
+        station_ui_places: vec![
+            StationUIPlace {
+                station_letter: "A".into(),
+                detached: true,
+                window_place: some(ANY_TEXT),
+            },
+            StationUIPlace {
+                station_letter: "B".into(),
+                detached: false,
+                window_place: None,
+            },
+        ],
+        station_ui_shown: some("B"),
+        stations_paused_at_end: true,
+        shack_id: "0a1b2c3".into(),
+        psk_spots_read: false,
+        psk_spots_used: false,
+        psk_spots_broker: some("broker.local:1883"),
+        reception_reports_sent: true,
+        revision: 41,
+        contest_keys: vec![KeptContestKeys {
+            contest_id: "left_out".into(),
+            keys: ContestKeys {
+                operator_alert_sound: Some(OperatorAlertSound::Beep),
+                ..keys
+            },
+        }],
+        shack_continent: Some(shack_continent),
+        cq_words: texts(&["DX", "TEST"]),
+        cabrillo_header: CabrilloHeader {
+            location: its("location"),
+            contest_name: its("contest_name"),
+            header_callsign: its("header_callsign"),
+            category_operator: its("category_operator"),
+            category_transmitter: its("category_transmitter"),
+            category_power: its("category_power"),
+            category_assisted: its("category_assisted"),
+            category_band: its("category_band"),
+            claimed_score: its("claimed_score"),
+            operators: its("operators"),
+            club: its("club"),
+            operator_name: its("operator_name"),
+            address1: its("address1"),
+            address2: its("address2"),
+        },
+        working_frequencies: vec![
+            frequency(OperatingMode::Ft8, "20m", 14_074_000),
+            frequency(OperatingMode::Ft4, "40m", 7_047_500),
+        ],
+        call_first: false,
+        hold_tx: true,
+        repetition_limit: 9,
+        fox_verification_url: "https://fox.example/otp".into(),
+        enable_ap: true,
+        decode_depth,
+        super_fox_tolerance: 20,
+        split: split_value,
+        remember_tx_level: true,
+        remember_tune_level: true,
+        kept_tx_levels: vec![BandLevel {
+            band: "20m".into(),
+            drive_db: -3,
+        }],
+        kept_tune_levels: vec![BandLevel {
+            band: "40m".into(),
+            drive_db: -6,
+        }],
+        kept_tx_powers: vec![BandPower {
+            band: "20m".into(),
+            power_pct: 50,
+        }],
+        kept_common_tx_level: -12,
+        input_audio_endpoint: some("in-1"),
+        output_audio_endpoint: some("out-1"),
+        flex_radio_address: some("192.168.1.20"),
+        flex_discovery_address: some("192.168.1.2"),
+        flex_register_port: Some(4991),
+        udp_targets: vec![
+            UDPTarget {
+                address: "239.1.2.3".into(),
+                port: 2238,
+                enabled: false,
+                messages: values(&MESSAGES),
+                multicast_ttl: 3,
+                multicast_interface: some("192.168.1.2"),
+            },
+            UDPTarget {
+                address: "::1".into(),
+                port: 0,
+                enabled: true,
+                messages: Vec::new(),
+                multicast_ttl: 1,
+                multicast_interface: None,
+            },
+        ],
+        tqsl_path: some("C:\\TQSL\\tqsl.exe"),
+        lotw_station_location: some("Home"),
+        web_bind: "[::1]:8081".into(),
+        web_origin: some("https://shack.example:8443"),
+    };
+    (text, value)
+}
+
+const WANTED: &str = r#"{"wanted_list":[{"pattern":"K1ABC","added_utc_ms":1797249600000},
+    {"pattern":"HB9*","added_utc_ms":5}],"wanted_list_revision":4}"#;
+const MOST_WANTED: &str = r#"{"date":"2026-01-02",
+    "rows":[{"most_wanted_rank":"1","adif_number":"344"},
+        {"most_wanted_rank":"3","adif_number":"246"}]}"#;
+const LAST_NAMES: &str = r#"{"audio_last_names":[
+    {"direction":"input","id":"in-1","name":"Mic \"A\""},
+    {"direction":"output","id":"out-1","name":"Lautsprecher für CW"}]}"#;
+
+const SHACK_SETTINGS: &str = "shack_settings.json";
+const OPERATING_STRATEGIES: &str = "operating_strategies.json";
+const WANTED_LIST: &str = "wanted_list.json";
+const MOST_WANTED_LIST: &str = "most_wanted_list.json";
+const CONTEST_FILE: &str = "contest_file.json";
+const COUNTRY_FILE: &str = "country_file.txt";
+const AUDIO_LAST_NAMES: &str = "audio_last_names.json";
+
+/// Writes every file of the settings, shackSettings with its i-th literals.
+fn write_files(directory: &Path, i: usize) {
+    let files = [
+        (SHACK_SETTINGS, shack_settings(i).0),
+        (OPERATING_STRATEGIES, strategies().0),
+        (WANTED_LIST, WANTED.into()),
+        (MOST_WANTED_LIST, MOST_WANTED.into()),
+        (CONTEST_FILE, contests().0),
+        (COUNTRY_FILE, CTY_TEXT.into()),
+        (AUDIO_LAST_NAMES, LAST_NAMES.into()),
+    ];
+    for (name, text) in files {
+        fs::write(directory.join(name), text).unwrap();
+    }
+}
+
+fn read_json(directory: &Path, file: &str) -> Json {
+    Json::read(&fs::read_to_string(directory.join(file)).unwrap())
+}
+
+fn start(directory: &Path) -> Bench {
+    Bench::start_on_files(Setup::default(), directory)
+}
+
+// ---------------------------------------------------------------------------------------------
+
+// Proves: TC-022-003-P
+#[test]
+fn files_of_the_form_are_taken_whole_with_every_literal() {
+    for i in 0..3 {
+        let folder = TestFolder::new();
+        write_files(folder.path(), i);
+        let v = start(folder.path()).values();
+        assert_eq!(v.unusable_saved, vec![]);
+        let (_, mut shack) = shack_settings(i);
+        // contestKeys is no value of settingsPort; the next test reads it from its file.
+        shack.contest_keys = Vec::new();
+        assert_eq!(kept_from(&v), shack);
+
+        let (_, saved) = strategies();
+        let mut expected = builtin_operating_strategies();
+        expected[4] = saved[0].clone();
+        expected.extend_from_slice(&saved[1..]);
+        assert_eq!(v.operating_strategies, expected);
+        assert_eq!(v.strategies_revision, 6);
+
+        let wanted = [("K1ABC", 1_797_249_600_000), ("HB9*", 5)];
+        let wanted = wanted.map(|(pattern, added_utc_ms)| WantedEntry {
+            pattern: pattern.into(),
+            added_utc_ms,
+        });
+        assert_eq!(v.wanted_list, wanted);
+        assert_eq!(v.wanted_list_revision, 4);
+
+        let list = v.most_wanted_list_in_use.expect("the kept list");
+        let rows: Vec<(i64, i64)> = list
+            .rows
+            .iter()
+            .map(|row| (row.most_wanted_rank, row.adif_number))
+            .collect();
+        assert_eq!(
+            (list.date.as_str(), rows),
+            ("2026-01-02", vec![(1, 344), (3, 246)])
+        );
+
+        assert_eq!(v.contests, contests().1);
+        assert_eq!(v.country_file_status.source, CountryFileSource::Fetched);
+        assert_eq!(v.country_file_status.version.as_deref(), Some(CTY_VERSION));
+        let labels: Vec<&str> = v.audio_endpoints.iter().map(|e| e.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            [
+                "Mic \"A\" · not present",
+                "Lautsprecher für CW · not present"
+            ]
+        );
+    }
+}
+
+// Proves: TC-022-003-P
+#[test]
+fn change_keeps_its_part_in_the_form_and_the_next_start_takes_it() {
+    for i in 0..3 {
+        let folder = TestFolder::new();
+        let directory = folder.path();
+        write_files(directory, i);
+        let mut bench = start(directory);
+        let expected = |file: &str, changes: &[(&str, Json)]| {
+            let mut json = read_json(directory, file);
+            for (member, value) in changes {
+                *json.at(&[member]) = value.clone();
+            }
+            json
+        };
+        let number = |n: i64| Json::Number(n.to_string());
+
+        let shack = expected(
+            SHACK_SETTINGS,
+            &[("hold_tx", Json::Bool(false)), ("revision", number(42))],
+        );
+        assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+        assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
+
+        let saved = expected(OPERATING_STRATEGIES, &[("strategies_revision", number(7))]);
+        let (_, own) = strategies();
+        assert_taken(&bench.update_strategy("Mine 1", own[1].clone()));
+        assert_eq!(read_json(directory, OPERATING_STRATEGIES), saved);
+
+        let mut wanted = expected(WANTED_LIST, &[("wanted_list_revision", number(5))]);
+        let added = format!(r#"{{"pattern":"DL1ABC","added_utc_ms":{T0}}}"#);
+        let Json::Array(entries) = wanted.at(&["wanted_list"]) else {
+            panic!("an array")
+        };
+        entries.push(Json::read(&added));
+        assert_taken(&bench.create_wanted("DL1ABC"));
+        assert_eq!(read_json(directory, WANTED_LIST), wanted);
+
+        let most_wanted = expected(MOST_WANTED_LIST, &[("date", Json::text(T0_DATE))]);
+        let reply = most_wanted_json(&[(1, 344), (3, 246)]);
+        assert_taken(&bench.fetch_most_wanted(Some(200), Some(reply.as_bytes())));
+        assert_eq!(read_json(directory, MOST_WANTED_LIST), most_wanted);
+
+        let file = expected(CONTEST_FILE, &[]);
+        assert_taken(&bench.replace_contests(contests().1));
+        assert_eq!(read_json(directory, CONTEST_FILE), file);
+
+        assert_taken(&bench.fetch_country_file(Some(200), Some(CTY_TEXT.as_bytes())));
+        assert_eq!(
+            fs::read(directory.join(COUNTRY_FILE)).unwrap(),
+            CTY_TEXT.as_bytes(),
+            "byte for byte"
+        );
+
+        let names = Json::read(&LAST_NAMES.replace("Lautsprecher für CW", "Boxen"));
+        assert_taken(&bench.list(vec![output("out-1", "Boxen")]));
+        assert_eq!(read_json(directory, AUDIO_LAST_NAMES), names);
+
+        let now = bench.values();
+        let next = bench.next_start().values();
+        let mut expected = now.clone();
+        // The next start's reading finds no AudioEndpoint.
+        expected.audio_endpoints = next.audio_endpoints.clone();
+        assert_eq!(next, expected);
+        let labels: Vec<&str> = next
+            .audio_endpoints
+            .iter()
+            .map(|e| e.label.as_str())
+            .collect();
+        assert_eq!(
+            labels,
+            ["Mic \"A\" · not present", "Boxen · not present"],
+            "the names kept"
+        );
+    }
+}
+
+/// shack_settings.json as a first start keeps it with a change.
+fn first_start_json() -> Json {
+    let folder = TestFolder::new();
+    let mut bench = start(folder.path());
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(ShackSettings::HOLD_TX)]));
+    read_json(folder.path(), SHACK_SETTINGS)
+}
+
+// Factor: unusablePart=noPart, a setting the file of shackSettings lacks
+// Proves: TC-022-003-E
+#[test]
+fn setting_the_file_lacks_has_its_first_value_and_the_others_stay() {
+    let mut first = first_start_json();
+    let mut full = Json::read(&shack_settings(0).0);
+    let display = "display_settings";
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for member in full.members().keys() {
+        if member != "shack_id" && member != "revision" {
+            rows.push(vec![member.clone()]);
+        }
+    }
+    for member in full.at(&[display]).members().keys() {
+        rows.push(vec![display.into(), member.clone()]);
+    }
+    assert!(rows.len() > 60, "every setting: {}", rows.len());
+    for row in rows {
+        let path: Vec<&str> = row.iter().map(String::as_str).collect();
+        let (member, above) = path.split_last().unwrap();
+        let folder = TestFolder::new();
+        write_files(folder.path(), 0);
+        let mut lacking = full.clone();
+        lacking.at(above).members().remove(*member);
+        fs::write(folder.join(SHACK_SETTINGS), lacking.write()).unwrap();
+
+        let mut bench = start(folder.path());
+        assert_eq!(bench.values().unusable_saved, vec![], "{path:?}");
+        // A change to the value it has writes the whole part as it was taken.
+        let hold_tx = bench.values().hold_tx;
+        assert_taken(&bench.save(vec![SettingChange::HoldTx(hold_tx)]));
+
+        let mut expected = lacking;
+        if let Some(value) = first.at(above).members().get(*member) {
+            let value = value.clone();
+            expected
+                .at(above)
+                .members()
+                .insert(member.to_string(), value);
+        }
+        if *member == "retain_qso_comment" {
+            // Off at first, and then the comment is not taken.
+            expected.members().remove("qso_comment");
+        }
+        *expected.at(&["revision"]) = Json::Number("42".into());
+        assert_eq!(
+            read_json(folder.path(), SHACK_SETTINGS),
+            expected,
+            "{path:?}"
+        );
+    }
+}
+
+/// How a file is made one that is not of its form.
+enum Damage {
+    /// The member at this path takes this value.
+    Value(&'static [&'static str], &'static str),
+    /// The object at this path lacks this member.
+    Lacks(&'static [&'static str], &'static str),
+    /// Its first text takes the place of its second.
+    Text(&'static str, &'static str),
+    /// These bytes are the file.
+    Bytes(&'static [u8]),
+    /// One letter of a text in Latin-1, which is no UTF-8.
+    NotUtf8,
+    /// A directory stands in the file's place, so that it cannot be read.
+    Directory,
+}
+
+// Factor: unusablePart=each of the six parts, by its form
+// Proves: TC-022-003-N
+#[test]
+fn file_not_of_its_form_cannot_be_used_and_is_named() {
+    use Damage::*;
+    use SavedPart as Part;
+    let rows: Vec<(Part, &str, Damage)> = vec![
+        (Part::ShackSettings, SHACK_SETTINGS, Lacks(&[], "shack_id")),
+        (Part::ShackSettings, SHACK_SETTINGS, Lacks(&[], "revision")),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Lacks(&["radio"], "kind"),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Text("{\"theme\"", "{\"other\":1,\"theme\""),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Text(
+                "{\"callsign\"",
+                "{\"settings_directory\":\"D:/x\",\"callsign\"",
+            ),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Text("{\"callsign\"", "{\"callsign\":\"HB9BLA\",\"callsign\""),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Value(&["callsign"], "9"),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Value(&["operator_callsign"], "null"),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Value(&["slice_count"], "3.0"),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Value(&["slice_count"], "3e0"),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Value(&["slice_count"], "\"3\""),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Value(&["hold_tx"], "1"),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Value(&["split"], "\"fakeIt\""),
+        ),
+        (
+            Part::OperatingStrategies,
+            OPERATING_STRATEGIES,
+            Lacks(&[], "strategies_revision"),
+        ),
+        (
+            Part::OperatingStrategies,
+            OPERATING_STRATEGIES,
+            Text("\"states\"", "\"US_states\""),
+        ),
+        (
+            Part::WantedList,
+            WANTED_LIST,
+            Lacks(&[], "wanted_list_revision"),
+        ),
+        (
+            Part::WantedList,
+            WANTED_LIST,
+            Text("\"added_utc_ms\":5", "\"added_utc_ms\":\"5\""),
+        ),
+        (Part::WantedList, WANTED_LIST, Directory),
+        (
+            Part::MostWantedList,
+            MOST_WANTED_LIST,
+            Text("\"246\"", "246"),
+        ),
+        (
+            Part::MostWantedList,
+            MOST_WANTED_LIST,
+            Text("{\"date\"", "{\"unmapped\":0,\"date\""),
+        ),
+        (Part::ContestFile, CONTEST_FILE, Bytes(b"")),
+        (Part::ContestFile, CONTEST_FILE, Bytes(b"[]")),
+        (Part::ContestFile, CONTEST_FILE, Bytes(b"{}")),
+        (Part::ContestFile, CONTEST_FILE, Text("]}", "]} x")),
+        (Part::ContestFile, CONTEST_FILE, NotUtf8),
+        (
+            Part::CountryFile,
+            COUNTRY_FILE,
+            Bytes(b"no entity stands here\n"),
+        ),
+    ];
+    for (n, (part, file, damage)) in rows.into_iter().enumerate() {
+        let folder = TestFolder::new();
+        write_files(folder.path(), 0);
+        let path = folder.join(file);
+        let text = fs::read_to_string(&path).unwrap();
+        let edited = |edit: &dyn Fn(&mut Json)| {
+            let mut json = Json::read(&text);
+            edit(&mut json);
+            json.write().into_bytes()
+        };
+        let damaged = match damage {
+            Value(at, value) => edited(&|json| *json.at(at) = Json::read(value)),
+            Lacks(at, member) => edited(&|json| {
+                json.at(at).members().remove(member).expect("a member");
+            }),
+            Text(from, to) => {
+                // The last place: the end of the text, or the only one.
+                let at = text.rfind(from).expect("the text to damage");
+                format!("{}{to}{}", &text[..at], &text[at + from.len()..]).into_bytes()
+            }
+            Bytes(bytes) => bytes.to_vec(),
+            NotUtf8 => {
+                let (before, after) = text.split_once('ü').expect("a letter beyond ASCII");
+                [before.as_bytes(), b"\xfc", after.as_bytes()].concat()
+            }
+            Directory => {
+                fs::remove_file(&path).unwrap();
+                fs::create_dir(&path).unwrap();
+                let v = start(folder.path()).values();
+                assert_eq!(v.unusable_saved, vec![part], "row {n} of {file}");
+                assert!(path.is_dir(), "left as it is");
+                continue;
+            }
+        };
+        fs::write(&path, &damaged).unwrap();
+        let v = start(folder.path()).values();
+        assert_eq!(v.unusable_saved, vec![part], "row {n} of {file}");
+        assert_eq!(fs::read(&path).unwrap(), damaged, "row {n}: left as it is");
+    }
+}

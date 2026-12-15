@@ -3,10 +3,12 @@
 mod common;
 
 use std::cell::RefCell;
+use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::rc::Rc;
 
+use common::json::Json;
 use common::*;
 use wstx_settings::*;
 
@@ -102,6 +104,73 @@ fn fake_storage_holds_settings_only_where_a_part_stands_and_records_keepings() {
     fake.keep(KeepingId(7), step.clone());
     assert_eq!(state.borrow().pending, vec![(KeepingId(7), step.clone())]);
     assert_eq!(state.borrow().steps, vec![step]);
+}
+
+#[test]
+fn test_folders_are_apart_and_removed_also_when_the_test_fails() {
+    let (one, two) = (TestFolder::new(), TestFolder::new());
+    assert_ne!(one.path(), two.path());
+    assert!(one.path().starts_with(std::env::temp_dir()));
+    let path = one.path().to_path_buf();
+    fs::create_dir(one.join("inner")).unwrap();
+    fs::write(one.join("inner").join("file"), "x").unwrap();
+    let failing = std::panic::catch_unwind(move || {
+        let _held = one;
+        std::panic::resume_unwind(Box::new("the test fails"));
+    });
+    assert!(failing.is_err());
+    assert!(!path.exists());
+    assert!(two.path().exists());
+}
+
+#[test]
+fn settings_files_are_those_of_their_names_and_those_kept_aside() {
+    let folder = TestFolder::new();
+    let ours = [
+        "country_file.aside-2.txt",
+        "country_file.txt",
+        "settings_directory.json",
+        "shack_settings.aside-1.json",
+    ];
+    for name in ours
+        .iter()
+        .chain(&["country_file.json", "other.json", "wanted_list.json.new"])
+    {
+        fs::write(folder.join(name), name).unwrap();
+    }
+    let found = settings_files(folder.path());
+    assert_eq!(found.len(), ours.len());
+    for (file, name) in found.iter().zip(ours) {
+        assert_eq!(file, &(name.to_string(), name.as_bytes().to_vec()));
+    }
+    assert!(settings_files(&folder.join("none")).is_empty());
+}
+
+#[test]
+fn json_reads_what_it_writes_and_tells_numbers_apart_by_their_text() {
+    let text = r#" { "b" : [1, -2.5, 3e0, true, null] , "a":"q\"\\\nü😀/" ,"c":{}} "#;
+    let mut value = Json::read(text);
+    assert_eq!(value.at(&["a"]), &Json::text("q\"\\\n\u{fc}\u{1f600}/"));
+    assert_eq!(Json::read(&value.write()), value);
+    let mut other = value.clone();
+    *other.at(&["b"]) = Json::read("[1.0, -2.5, 3e0, true, null]");
+    assert_ne!(other, value);
+    assert_eq!(
+        Json::read(r#"{"a":1,"b":2}"#),
+        Json::read(r#"{"b":2,"a":1}"#)
+    );
+    for none in [
+        "",
+        "{",
+        "[1 2]",
+        "{\"a\" 1}",
+        "{\"a\":1,\"a\":1}",
+        "\"a",
+        "1 x",
+    ] {
+        let read = std::panic::catch_unwind(|| Json::read(none));
+        assert!(read.is_err(), "{none}");
+    }
 }
 
 #[test]
