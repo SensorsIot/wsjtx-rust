@@ -16,7 +16,7 @@ model: opus
 effort: medium
 hooks:
   PreToolUse:
-  - matcher: Bash|PowerShell|Edit|Write|NotebookEdit|Read|Grep|Glob
+  - matcher: Bash|PowerShell|Edit|Write|NotebookEdit|Read|Grep|Glob|WebSearch|WebFetch
     hooks:
     - type: command
       command: bash -c '. "$CLAUDE_PROJECT_DIR/harness/general/core/hooks/_python.sh"
@@ -212,4 +212,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=0d98f6f67df90514a71a7a672e0ac43e6317860917ae65b0ac798fd6fd806200 -->
+<!-- harness-agent-v1 sha256=2b390686b35114d15be5db64f548f3506d373322d6f938424a8152ba4ce9ff83 -->

@@ -17,7 +17,7 @@ model: opus
 effort: high
 hooks:
   PreToolUse:
-  - matcher: Bash|PowerShell|Edit|Write|NotebookEdit|Read|Grep|Glob
+  - matcher: Bash|PowerShell|Edit|Write|NotebookEdit|Read|Grep|Glob|WebSearch|WebFetch
     hooks:
     - type: command
       command: bash -c '. "$CLAUDE_PROJECT_DIR/harness/general/core/hooks/_python.sh"
@@ -189,4 +189,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`
 - You write (`!`: not): `{worktree}/docs/sysml/**`, `{worktree}/tools/sysml/architecture-oracle.json`, `{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 
-<!-- harness-agent-v1 sha256=58d06668b0fe3214772916be1d11f03e594931b2affbc49d56419949609e4953 -->
+<!-- harness-agent-v1 sha256=395a67c989afc461f9ae0c22e74d8f8ee4f16dd8f2c42a6c2d9a6de379467c9e -->

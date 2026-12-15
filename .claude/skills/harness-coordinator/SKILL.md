@@ -16,7 +16,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/docs/4-coordinator.md sha256=ba05af094a19c3ec5611dea588441157acd02eaa615b71c1159d26ff70c8f936 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=7e4dbd559c7cd0bc4c873d9b369dea30fdb15dbc69606efdd2bf6a21c4650838 -->
-<!-- source harness/general/core/docs/3-improvement.md sha256=acad517c934b26430dfc8b710560de85a2a31ae0cafcd5f7baf223322d5bb12f -->
+<!-- source harness/general/core/docs/3-improvement.md sha256=ea64bf9dbf3619e1ba896aa0473e1d014d0b7d9564731922ebc4a3565ba858b5 -->
 <!-- source harness/project/config.yaml sha256=1e4fc8073ede15d5de0c95a71423d6a137c8fe7efb2526e5c8e9d8896bdba313 -->
 
 # coordinator
@@ -624,7 +624,8 @@ This project:
 
 - The improver advises the coordinator. He inspects the factory and proposes how to change it and its bays.
 - He decides nothing and changes nothing. He reads everything and writes only proposals.
-- He works on two occasions: when the coordinator brings him a problem, and on his own inspections.
+- He works on two occasions: when the coordinator asks him, with a problem or after a part of a first
+  version, and on his own inspections.
 - His own inspection follows every 10 closed ProductChangeRequests. The number is a setting the coordinator operates
   (4.2).
 
@@ -651,4 +652,4 @@ This project:
   expected. A change to the factory without its effect is proposed for removal.
 - A proposal is recorded as an issue on the harness, like every change to the factory.
 
-<!-- harness-forwarder-v1 sha256=46e615c6371d409078806b78d495463f377510d166cbbf04803e0d13d1c8f7ec -->
+<!-- harness-forwarder-v1 sha256=8a1f80672319d9460f8c956ca4c9dd20b5b2a11fbd21761a9cd586caff63a214 -->
