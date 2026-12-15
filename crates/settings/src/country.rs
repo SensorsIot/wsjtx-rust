@@ -99,9 +99,15 @@ pub fn nearest_dxcc_entity(
     todo!()
 }
 
+/// The identity of one CountryFileQuery, by which its CountryFileDownload names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CountryFileQueryId(pub u64);
+
 /// WstxSettings::CountryFileQuery.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CountryFileQuery {
+    /// The query's identity.
+    pub query: CountryFileQueryId,
     /// sourceUrl.
     pub source_url: String,
     /// answerMaxSeconds.
@@ -118,6 +124,8 @@ impl CountryFileQuery {
 /// WstxSettings::CountryFileDownload.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CountryFileDownload {
+    /// query.
+    pub query: CountryFileQueryId,
     /// status.
     pub status: Option<i64>,
     /// body.

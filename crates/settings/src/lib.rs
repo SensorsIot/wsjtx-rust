@@ -25,9 +25,12 @@ pub use contest::{
 };
 pub use country::{
     dxcc_entity_of, nearest_dxcc_entity, AnswerBody, CountryFile, CountryFileDownload,
-    CountryFileEntry, CountryFileQuery, CountryFileSource, CountryFileStatus, DXCCEntity,
+    CountryFileEntry, CountryFileQuery, CountryFileQueryId, CountryFileSource, CountryFileStatus,
+    DXCCEntity,
 };
-pub use most_wanted::{MostWantedDownload, MostWantedList, MostWantedQuery, MostWantedRow};
+pub use most_wanted::{
+    MostWantedDownload, MostWantedList, MostWantedQuery, MostWantedQueryId, MostWantedRow,
+};
 pub use neighbours::{
     display_levels, log_limits, protocol_values, tx_level, Activity, BandLevel, BandPower,
     HamlibRig, SplitOperation,

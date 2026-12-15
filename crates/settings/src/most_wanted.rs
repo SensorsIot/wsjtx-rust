@@ -22,9 +22,15 @@ pub struct MostWantedRow {
     pub adif_number: i64,
 }
 
+/// The identity of one MostWantedQuery, by which its MostWantedDownload names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MostWantedQueryId(pub u64);
+
 /// WstxSettings::MostWantedQuery.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedQuery {
+    /// The query's identity.
+    pub query: MostWantedQueryId,
     /// sourceUrl.
     pub source_url: String,
     /// answerMaxSeconds.
@@ -41,6 +47,8 @@ impl MostWantedQuery {
 /// WstxSettings::MostWantedDownload.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedDownload {
+    /// query.
+    pub query: MostWantedQueryId,
     /// status.
     pub status: Option<i64>,
     /// body.
