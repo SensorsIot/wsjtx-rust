@@ -336,7 +336,7 @@ fn saved_strategy_with_exactly_a_builtins_name_is_that_builtin_changed() {
     assert!(v.renamed_strategies.is_empty());
 }
 
-// Factor: unusablePart=each of the six parts
+// Factor: unusablePart=each of the six parts a directory holds
 // Proves: TC-022-003-N
 #[test]
 fn part_that_cannot_be_read_counts_as_never_kept_and_is_named() {
@@ -387,6 +387,9 @@ fn part_that_cannot_be_read_counts_as_never_kept_and_is_named() {
             SavedPart::CountryFile => {
                 assert_eq!(v.country_file_status, fresh.country_file_status);
                 assert_eq!(v.wanted_list, kept.wanted_list);
+            }
+            SavedPart::SettingsDirectory => {
+                unreachable!("the small file, no part of a directory: settings_files.rs")
             }
         }
         assert_eq!(
@@ -539,7 +542,7 @@ fn comment_is_taken_while_retain_is_on() {
     assert_eq!(bench.restart().values().qso_comment.as_deref(), Some("tnx"));
 }
 
-// Factor: directoryNamed=true
+// Factor: directoryNamed=namedAndThere
 // Proves: TC-022-003-P
 #[test]
 fn settings_are_taken_from_the_directory_the_small_file_names() {
@@ -553,9 +556,10 @@ fn settings_are_taken_from_the_directory_the_small_file_names() {
     let v = Bench::start(Setup::default(), storage).values();
     assert_eq!(v.callsign, "HB9BLA");
     assert_eq!(v.settings_directory.as_deref(), Some("D:/shack"));
+    assert_eq!(v.unusable_saved, vec![]);
 }
 
-// Factor: directoryNamed=true, the directory holds no settings
+// Factor: directoryNamed=namedAndThere, the directory holds no settings
 // Proves: TC-022-003-E
 #[test]
 fn named_directory_without_settings_counts_as_never_kept() {

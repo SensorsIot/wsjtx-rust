@@ -94,6 +94,13 @@ fn fake_storage_holds_settings_only_where_a_part_stands_and_records_keepings() {
         .put(Some("D:/s"), KeptPart::CountryFile("x".into()));
     assert!(fake.holds_settings(Some("D:/s")));
     assert!(!fake.holds_settings(None));
+    assert_eq!(fake.named_directory(), NamedDirectory::NoneNamed);
+    state.borrow_mut().named_directory = Some("D:/s".into());
+    let named = NamedDirectory::Named {
+        directory: "D:/s".into(),
+        readable: true,
+    };
+    assert_eq!(fake.named_directory(), named);
     let step = KeepStep::SettingsDirectory {
         directory: None,
         parts: vec![],

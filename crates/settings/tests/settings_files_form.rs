@@ -714,20 +714,24 @@ const CONTEST_FILE: &str = "contest_file.json";
 const COUNTRY_FILE: &str = "country_file.txt";
 const AUDIO_LAST_NAMES: &str = "audio_last_names.json";
 
-/// Writes every file of the settings, shackSettings with its i-th literals.
-fn write_files(directory: &Path, i: usize) {
-    let files = [
+/// Every file of the settings in JSON but the small one, shackSettings with its i-th literals.
+fn json_files(i: usize) -> [(&'static str, String); 6] {
+    [
         (SHACK_SETTINGS, shack_settings(i).0),
         (OPERATING_STRATEGIES, strategies().0),
         (WANTED_LIST, WANTED.into()),
         (MOST_WANTED_LIST, MOST_WANTED.into()),
         (CONTEST_FILE, contests().0),
-        (COUNTRY_FILE, CTY_TEXT.into()),
         (AUDIO_LAST_NAMES, LAST_NAMES.into()),
-    ];
-    for (name, text) in files {
+    ]
+}
+
+/// Writes every file of the settings, shackSettings with its i-th literals.
+fn write_files(directory: &Path, i: usize) {
+    for (name, text) in json_files(i) {
         fs::write(directory.join(name), text).unwrap();
     }
+    fs::write(directory.join(COUNTRY_FILE), CTY_TEXT).unwrap();
 }
 
 fn read_json(directory: &Path, file: &str) -> Json {
@@ -793,81 +797,131 @@ fn files_of_the_form_are_taken_whole_with_every_literal() {
     }
 }
 
+/// Changes every part of a start over the files of `write_files(directory, i)`: each file then
+/// holds the members of the form and no other, and the next start takes them.
+fn change_every_part(mut bench: Bench, directory: &Path, i: usize) {
+    let files = json_files(i);
+    let expected = |file: &str, changes: &[(&str, Json)]| {
+        let (_, text) = files.iter().find(|(name, _)| *name == file).unwrap();
+        let mut json = Json::read(text);
+        for (member, value) in changes {
+            *json.at(&[member]) = value.clone();
+        }
+        json
+    };
+    let number = |n: i64| Json::Number(n.to_string());
+
+    let shack = expected(
+        SHACK_SETTINGS,
+        &[("hold_tx", Json::Bool(false)), ("revision", number(42))],
+    );
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
+    assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
+
+    let saved = expected(OPERATING_STRATEGIES, &[("strategies_revision", number(7))]);
+    let (_, own) = strategies();
+    assert_taken(&bench.update_strategy("Mine 1", own[1].clone()));
+    assert_eq!(read_json(directory, OPERATING_STRATEGIES), saved);
+
+    let mut wanted = expected(WANTED_LIST, &[("wanted_list_revision", number(5))]);
+    let added = format!(r#"{{"pattern":"DL1ABC","added_utc_ms":{T0}}}"#);
+    let Json::Array(entries) = wanted.at(&["wanted_list"]) else {
+        panic!("an array")
+    };
+    entries.push(Json::read(&added));
+    assert_taken(&bench.create_wanted("DL1ABC"));
+    assert_eq!(read_json(directory, WANTED_LIST), wanted);
+
+    let most_wanted = expected(MOST_WANTED_LIST, &[("date", Json::text(T0_DATE))]);
+    let reply = most_wanted_json(&[(1, 344), (3, 246)]);
+    assert_taken(&bench.fetch_most_wanted(Some(200), Some(reply.as_bytes())));
+    assert_eq!(read_json(directory, MOST_WANTED_LIST), most_wanted);
+
+    let file = expected(CONTEST_FILE, &[]);
+    assert_taken(&bench.replace_contests(contests().1));
+    assert_eq!(read_json(directory, CONTEST_FILE), file);
+
+    assert_taken(&bench.fetch_country_file(Some(200), Some(CTY_TEXT.as_bytes())));
+    assert_eq!(
+        fs::read(directory.join(COUNTRY_FILE)).unwrap(),
+        CTY_TEXT.as_bytes(),
+        "byte for byte"
+    );
+
+    let names = Json::read(&LAST_NAMES.replace("Lautsprecher für CW", "Boxen"));
+    assert_taken(&bench.list(vec![output("out-1", "Boxen")]));
+    assert_eq!(read_json(directory, AUDIO_LAST_NAMES), names);
+
+    let now = bench.values();
+    let next = bench.next_start().values();
+    let mut expected = now.clone();
+    // The next start's reading finds no AudioEndpoint.
+    expected.audio_endpoints = next.audio_endpoints.clone();
+    assert_eq!(next, expected);
+    let labels: Vec<&str> = next
+        .audio_endpoints
+        .iter()
+        .map(|e| e.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        ["Mic \"A\" · not present", "Boxen · not present"],
+        "the names kept"
+    );
+}
+
 // Proves: TC-022-003-P
 #[test]
 fn change_keeps_its_part_in_the_form_and_the_next_start_takes_it() {
     for i in 0..3 {
         let folder = TestFolder::new();
-        let directory = folder.path();
-        write_files(directory, i);
-        let mut bench = start(directory);
-        let expected = |file: &str, changes: &[(&str, Json)]| {
-            let mut json = read_json(directory, file);
-            for (member, value) in changes {
-                *json.at(&[member]) = value.clone();
-            }
-            json
-        };
-        let number = |n: i64| Json::Number(n.to_string());
-
-        let shack = expected(
-            SHACK_SETTINGS,
-            &[("hold_tx", Json::Bool(false)), ("revision", number(42))],
-        );
-        assert_taken(&bench.save(vec![SettingChange::HoldTx(false)]));
-        assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
-
-        let saved = expected(OPERATING_STRATEGIES, &[("strategies_revision", number(7))]);
-        let (_, own) = strategies();
-        assert_taken(&bench.update_strategy("Mine 1", own[1].clone()));
-        assert_eq!(read_json(directory, OPERATING_STRATEGIES), saved);
-
-        let mut wanted = expected(WANTED_LIST, &[("wanted_list_revision", number(5))]);
-        let added = format!(r#"{{"pattern":"DL1ABC","added_utc_ms":{T0}}}"#);
-        let Json::Array(entries) = wanted.at(&["wanted_list"]) else {
-            panic!("an array")
-        };
-        entries.push(Json::read(&added));
-        assert_taken(&bench.create_wanted("DL1ABC"));
-        assert_eq!(read_json(directory, WANTED_LIST), wanted);
-
-        let most_wanted = expected(MOST_WANTED_LIST, &[("date", Json::text(T0_DATE))]);
-        let reply = most_wanted_json(&[(1, 344), (3, 246)]);
-        assert_taken(&bench.fetch_most_wanted(Some(200), Some(reply.as_bytes())));
-        assert_eq!(read_json(directory, MOST_WANTED_LIST), most_wanted);
-
-        let file = expected(CONTEST_FILE, &[]);
-        assert_taken(&bench.replace_contests(contests().1));
-        assert_eq!(read_json(directory, CONTEST_FILE), file);
-
-        assert_taken(&bench.fetch_country_file(Some(200), Some(CTY_TEXT.as_bytes())));
-        assert_eq!(
-            fs::read(directory.join(COUNTRY_FILE)).unwrap(),
-            CTY_TEXT.as_bytes(),
-            "byte for byte"
-        );
-
-        let names = Json::read(&LAST_NAMES.replace("Lautsprecher für CW", "Boxen"));
-        assert_taken(&bench.list(vec![output("out-1", "Boxen")]));
-        assert_eq!(read_json(directory, AUDIO_LAST_NAMES), names);
-
-        let now = bench.values();
-        let next = bench.next_start().values();
-        let mut expected = now.clone();
-        // The next start's reading finds no AudioEndpoint.
-        expected.audio_endpoints = next.audio_endpoints.clone();
-        assert_eq!(next, expected);
-        let labels: Vec<&str> = next
-            .audio_endpoints
-            .iter()
-            .map(|e| e.label.as_str())
-            .collect();
-        assert_eq!(
-            labels,
-            ["Mic \"A\" · not present", "Boxen · not present"],
-            "the names kept"
-        );
+        write_files(folder.path(), i);
+        change_every_part(start(folder.path()), folder.path(), i);
     }
+}
+
+/// Gives every object in this value these members.
+fn add_to_every_object(json: &mut Json, added: &Json) {
+    match json {
+        Json::Object(members) => {
+            for value in members.values_mut() {
+                add_to_every_object(value, added);
+            }
+            members.extend(added.clone().members().clone());
+        }
+        Json::Array(values) => {
+            for value in values {
+                add_to_every_object(value, added);
+            }
+        }
+        _ => {}
+    }
+}
+
+// Factor: unusablePart=noPart, members SettingsFiles does not name there
+// Proves: TC-022-003-E
+#[test]
+fn member_the_form_does_not_name_is_passed_over_in_every_object_and_gone_when_next_written() {
+    let folder = TestFolder::new();
+    let plain = folder.join("plain");
+    let more = folder.join("more");
+    for directory in [&plain, &more] {
+        fs::create_dir(directory).unwrap();
+        write_files(directory, 0);
+    }
+    // One no file names, and one only the small file names.
+    let added =
+        Json::read(r#"{"unmapped":{"a":[null,1.5,{"b":"c"}]},"settings_directory":"D:/x"}"#);
+    for (file, text) in json_files(0) {
+        let mut json = Json::read(&text);
+        add_to_every_object(&mut json, &added);
+        fs::write(more.join(file), json.write()).unwrap();
+    }
+    let bench = start(&more);
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![]);
+    assert_eq!(v, start(&plain).values());
+    change_every_part(bench, &more, 0);
 }
 
 /// shack_settings.json as a first start keeps it with a change.
@@ -947,7 +1001,7 @@ enum Damage {
     Directory,
 }
 
-// Factor: unusablePart=each of the six parts, by its form
+// Factor: unusablePart=each of the six parts a directory holds, by its form
 // Proves: TC-022-003-N
 #[test]
 fn file_not_of_its_form_cannot_be_used_and_is_named() {
@@ -964,15 +1018,7 @@ fn file_not_of_its_form_cannot_be_used_and_is_named() {
         (
             Part::ShackSettings,
             SHACK_SETTINGS,
-            Text("{\"theme\"", "{\"other\":1,\"theme\""),
-        ),
-        (
-            Part::ShackSettings,
-            SHACK_SETTINGS,
-            Text(
-                "{\"callsign\"",
-                "{\"settings_directory\":\"D:/x\",\"callsign\"",
-            ),
+            Text("{\"theme\"", "{\"theme\":\"day\",\"theme\""),
         ),
         (
             Part::ShackSettings,
@@ -1043,7 +1089,8 @@ fn file_not_of_its_form_cannot_be_used_and_is_named() {
         (
             Part::MostWantedList,
             MOST_WANTED_LIST,
-            Text("{\"date\"", "{\"unmapped\":0,\"date\""),
+            // Also a name the form does not name.
+            Text("{\"date\"", "{\"unmapped\":0,\"unmapped\":0,\"date\""),
         ),
         (Part::ContestFile, CONTEST_FILE, Bytes(b"")),
         (Part::ContestFile, CONTEST_FILE, Bytes(b"[]")),

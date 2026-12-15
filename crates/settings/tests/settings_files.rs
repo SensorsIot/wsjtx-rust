@@ -59,6 +59,20 @@ fn hold(path: &Path) -> File {
         .unwrap()
 }
 
+/// Another program holds the directory: until it is dropped nobody lists what it holds.
+fn hold_directory(path: &Path) -> File {
+    // Windows opens a directory only with this flag.
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let held = OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(path)
+        .unwrap();
+    assert!(path.is_dir() && fs::read_dir(path).is_err());
+    held
+}
+
 #[track_caller]
 fn assert_not_kept(answer: &SettingsAnswer) {
     assert_eq!(failed(answer).reason, SettingsFailure::StorageUnavailable);
@@ -89,9 +103,11 @@ fn change(bench: &mut Bench, part: SavedPart, n: i64) -> SettingsAnswer {
             let text = CTY_TEXT.replace(CTY_VERSION, &format!("VER2026120{n}"));
             bench.fetch_country_file(Some(200), Some(text.as_bytes()))
         }
+        SavedPart::SettingsDirectory => unreachable!("the small file is none of PARTS"),
     }
 }
 
+/// The parts the settingsDirectory holds, each with its file.
 const PARTS: [(SavedPart, &str); 6] = [
     (SavedPart::ShackSettings, SHACK_SETTINGS),
     (SavedPart::OperatingStrategies, OPERATING_STRATEGIES),
@@ -179,7 +195,7 @@ fn shack_id_is_drawn_at_each_start_until_shack_settings_is_first_kept() {
     }
 }
 
-// Factor: unusablePart=each of the six parts, changedAfter=ofUnusablePart
+// Factor: unusablePart=each of the six parts a directory holds, changedAfter=ofUnusablePart
 // Proves: TC-022-003-N
 #[test]
 fn damaged_part_is_left_until_its_next_change_and_then_kept_aside_with_its_bytes() {
@@ -260,56 +276,156 @@ fn part_another_program_holds_cannot_be_used_nor_kept_aside_and_stays() {
     assert_eq!(bench.next_start().values().callsign, "HB9BLA");
 }
 
-// Factor: directoryNamed=true
-// Proves: TC-022-003-E
-#[test]
-fn named_directory_that_is_not_there_counts_as_never_kept() {
-    let folder = TestFolder::new();
-    let gone = folder.join("gone");
-    let mut bench = start(folder.path());
-    assert_taken(&bench.save(vec![callsign("HB9BLA")]));
-    let small = format!("{{\"settings_directory\":{}}}", quoted(&text_of(&gone)));
-    fs::write(folder.join(SMALL_FILE), small).unwrap();
-    let mut bench = bench.next_start();
-    let v = bench.values();
-    assert_eq!(v.settings_directory, Some(text_of(&gone)));
-    assert_eq!(v.callsign, ShackSettings::CALLSIGN);
-    assert_eq!(v.unusable_saved, vec![]);
-    // A change is kept there, as everything of this run.
-    assert_taken(&bench.save(vec![callsign("DL1ABC")]));
-    assert_eq!(kept_callsign(&gone), Json::text("DL1ABC"));
-    assert_eq!(kept_callsign(folder.path()), Json::text("HB9BLA"));
+/// Why a named directory cannot give its settings at a start.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Missing {
+    Gone,
+    FileInItsPlace,
+    /// It is there and cannot be read.
+    Held,
 }
 
-// Factor: directoryNamed=false, a small file that cannot be used
+// What a change does in such a run is a @NotStated of 'CL-005-01': no test makes one.
+// Factor: directoryNamed=namedAndMissing
 // Proves: TC-022-003-N
 #[test]
-fn small_file_that_names_no_directory_counts_as_none_and_the_next_change_takes_its_place() {
-    for small in [
-        "",
-        "{}",
-        "{\"settings_directory\":null}",
-        "{\"settings_directory\":\"\"}",
-        "{\"settings_directory\":\"shack\"}",
-        "{\"settings_directory\":\"D:/shack\",\"other\":1}",
-    ] {
+fn named_directory_that_is_missing_counts_as_never_kept_and_is_named_until_it_is_there_again() {
+    for missing in [Missing::Gone, Missing::FileInItsPlace, Missing::Held] {
         let folder = TestFolder::new();
-        let mut bench = start(folder.path());
-        assert_taken(&bench.save(vec![callsign("HB9BLA")]));
-        fs::write(folder.join(SMALL_FILE), small).unwrap();
-        let mut bench = bench.next_start();
+        let (program, named) = (folder.join("program"), folder.join("named"));
+        let mut there = run_that_keeps_every_part(&named).values();
+        there.settings_directory = Some(text_of(&named));
+        let mut bench = start(&program);
+        assert_taken(&bench.save(vec![callsign("DL1ABC")]));
+        assert_taken(&bench.save(vec![to_directory(&named)]));
+
+        let away = folder.join("away");
+        let held = (missing == Missing::Held).then(|| hold_directory(&named));
+        if missing != Missing::Held {
+            fs::rename(&named, &away).unwrap();
+        }
+        if missing == Missing::FileInItsPlace {
+            fs::write(&named, "a file, no directory").unwrap();
+        }
+        let bench = bench.next_start();
         let v = bench.values();
-        assert_eq!(v.settings_directory, None, "{small}");
-        assert_eq!(
-            v.callsign, "HB9BLA",
-            "{small}: from the program's directory"
-        );
-        assert_eq!(v.unusable_saved, vec![], "{small}");
-        let there = folder.join("there");
-        assert_taken(&bench.save(vec![to_directory(&there)]));
-        let next = bench.next_start().values();
-        assert_eq!(next.settings_directory, Some(text_of(&there)), "{small}");
+        let mut expected = start(&folder.join("first")).values();
+        assert_ne!(v.shack_id, there.shack_id, "{missing:?}: drawn anew");
+        expected.shack_id = v.shack_id.clone();
+        expected.settings_directory = Some(text_of(&named));
+        expected.unusable_saved = vec![SavedPart::SettingsDirectory];
+        assert_eq!(v, expected, "{missing:?}: not the program's directory");
+
+        // A run without a change leaves what the directory holds.
+        drop(held);
+        if missing == Missing::FileInItsPlace {
+            fs::remove_file(&named).unwrap();
+        }
+        if missing != Missing::Held {
+            fs::rename(&away, &named).unwrap();
+        }
+        assert_eq!(bench.next_start().values(), there, "{missing:?}");
     }
+}
+
+// Factor: unusablePart=settingsDirectory
+// Proves: TC-022-003-N
+#[test]
+fn small_file_that_cannot_be_used_is_named_and_its_next_change_takes_its_place() {
+    let absolute = quoted(&text_of(&std::env::temp_dir()));
+    let twice = format!("{{\"settings_directory\":{absolute},\"settings_directory\":{absolute}}}");
+    let usable = format!("{{\"settings_directory\":{absolute}}}");
+    // Each with whether another program holds it at the start.
+    let rows = [
+        ("", false),
+        ("{}", false),
+        ("{\"settings_directory\":null}", false),
+        ("{\"settings_directory\":1}", false),
+        ("{\"settings_directory\":\"\"}", false),
+        ("{\"settings_directory\":\"shack\"}", false),
+        (twice.as_str(), false),
+        (usable.as_str(), true),
+    ];
+    for (small, is_held) in rows {
+        for to_absent in [false, true] {
+            let folder = TestFolder::new();
+            let (program, new) = (folder.join("program"), folder.join("new"));
+            let path = program.join(SMALL_FILE);
+            let mut bench = start(&program);
+            assert_taken(&bench.save(vec![callsign("HB9BLA")]));
+            let mut expected = bench.values();
+            fs::write(&path, small).unwrap();
+
+            let held = is_held.then(|| hold(&path));
+            let mut bench = bench.next_start();
+            drop(held);
+            expected.unusable_saved = vec![SavedPart::SettingsDirectory];
+            assert_eq!(bench.values(), expected, "{small}: the program's directory");
+
+            // The change of another part leaves it as it is.
+            assert_taken(&bench.save(vec![callsign("DL1ABC")]));
+            assert_eq!(fs::read_to_string(&path).unwrap(), small);
+
+            let (change, directory) = if to_absent {
+                (SettingChange::SettingsDirectory(None), None)
+            } else {
+                (to_directory(&new), Some(text_of(&new)))
+            };
+            assert_taken(&bench.save(vec![change]));
+            let v = bench.values();
+            assert_eq!(v.settings_directory, directory, "{small}");
+            let for_the_run = vec![SavedPart::SettingsDirectory];
+            assert_eq!(v.unusable_saved, for_the_run, "{small}");
+            let files = settings_files(&program);
+            let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+            if to_absent {
+                assert_eq!(names, [SHACK_SETTINGS], "{small}: none, none aside");
+            } else {
+                assert_eq!(names, [SMALL_FILE, SHACK_SETTINGS], "{small}: none aside");
+            }
+
+            let next = bench.next_start().values();
+            assert_eq!(next.unusable_saved, vec![], "{small}");
+            assert_eq!(
+                (next.settings_directory, next.callsign.as_str()),
+                (directory, "DL1ABC"),
+                "{small}"
+            );
+        }
+    }
+}
+
+// Factor: directoryNamed=namedAndThere, the small file with a member SettingsFiles does not name
+// Proves: TC-022-003-E
+#[test]
+fn small_file_with_another_member_names_its_directory_and_loses_the_member_when_next_written() {
+    let folder = TestFolder::new();
+    let (program, named, new) = (
+        folder.join("program"),
+        folder.join("named"),
+        folder.join("new"),
+    );
+    assert_taken(&start(&named).save(vec![callsign("HB9BLA")]));
+    fs::create_dir(&program).unwrap();
+    let only_member = |directory: &Path| {
+        let directory = quoted(&text_of(directory));
+        format!("{{\"settings_directory\":{directory}}}")
+    };
+    let small = only_member(&named).replacen('{', "{\"other\":{\"callsign\":[1]},", 1);
+    fs::write(program.join(SMALL_FILE), small).unwrap();
+
+    let mut bench = start(&program);
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![]);
+    assert_eq!(
+        (v.settings_directory, v.callsign.as_str()),
+        (Some(text_of(&named)), "HB9BLA")
+    );
+    assert_taken(&bench.save(vec![to_directory(&new)]));
+    assert_eq!(
+        read_json(&program.join(SMALL_FILE)),
+        Json::read(&only_member(&new))
+    );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -465,6 +581,7 @@ fn directory_holds_settings_by_the_file_of_one_saved_part_only() {
         (WANTED_LIST, true),
         (COUNTRY_FILE, true),
         (AUDIO_LAST_NAMES, false),
+        (SMALL_FILE, false),
         ("shack_settings.aside-1.json", false),
         ("notes.json", false),
     ];

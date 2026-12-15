@@ -246,8 +246,16 @@ pub fn kind_of(part: &KeptPart) -> KeptPartKind {
 pub struct FakeStorage(pub Rc<RefCell<StorageState>>);
 
 impl StorageSeam for FakeStorage {
-    fn named_directory(&self) -> Option<String> {
-        self.0.borrow().named_directory.clone()
+    /// A small file that can be used, or none, and a directory that is there: the tests over
+    /// real files show the others.
+    fn named_directory(&self) -> NamedDirectory {
+        match self.0.borrow().named_directory.clone() {
+            None => NamedDirectory::NoneNamed,
+            Some(directory) => NamedDirectory::Named {
+                directory,
+                readable: true,
+            },
+        }
     }
     fn holds_settings(&self, directory: Option<&str>) -> bool {
         let state = self.0.borrow();
