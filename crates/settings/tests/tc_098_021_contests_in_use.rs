@@ -1,6 +1,6 @@
 //! TC-098-021 'The contests of the ContestFile in use', verifying CL-098-02.
 //!
-//! Base run: the shipped ContestFile is in use and kept so.
+//! Base run: the shipped ContestFile is in use and stays so.
 
 mod common;
 
@@ -36,6 +36,35 @@ fn operators_file_is_in_use_in_its_order_with_the_keys_kept_for_its_ids() {
     expected_a.operator_alert_sound = keys.operator_alert_sound;
     assert_eq!(v.contests, vec![b.clone(), expected_a.clone()]);
     assert_eq!(bench.restart().values().contests, vec![b, expected_a]);
+}
+
+// Factor: fileInUse=operatorsFile
+// Proves: TC-098-021-E
+#[test]
+fn operators_file_equal_to_the_shipped_one_stays_his_after_a_restart() {
+    let his = KeptRead::Read(KeptPart::ContestFile(contest_table()));
+    let kept_in = |bench: &Bench, directory: Option<&str>| {
+        bench
+            .storage
+            .borrow()
+            .get(directory, KeptPartKind::ContestFile)
+    };
+    let mut bench = Bench::new();
+    assert_taken(&bench.replace_contests(contest_table()));
+    assert_eq!(kept_in(&bench, None), his);
+    let mut next = bench.restart();
+    assert_eq!(next.values().contests, contest_table());
+    assert_eq!(kept_in(&next, None), his);
+    // His file is the one in use, so a new settingsDirectory gets it ('CL-005-02').
+    let there = Some("D:/shack");
+    assert_taken(&next.save(vec![SettingChange::SettingsDirectory(
+        there.map(String::from),
+    )]));
+    assert_eq!(kept_in(&next, there), his);
+    // A return to the shipped file takes it away ('CL-005-18').
+    let mut last = next.restart();
+    assert_taken(&last.use_shipped());
+    assert_eq!(kept_in(&last, there), KeptRead::Absent);
 }
 
 // Factor: fileChange=leavesOutContestWithChangedKeys

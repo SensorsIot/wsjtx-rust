@@ -8,6 +8,11 @@ mod common;
 use common::*;
 use wstx_settings::*;
 
+/// The ContestFile the program's directory holds.
+fn kept_file(bench: &Bench) -> KeptRead {
+    bench.storage.borrow().get(None, KeptPartKind::ContestFile)
+}
+
 fn file() -> Vec<Contest> {
     vec![
         own_contest("alpha_test", "Alpha Test"),
@@ -32,21 +37,95 @@ fn replaced_file_is_kept_answered_and_in_use_in_its_order() {
 // Factor: request=useShipped
 // Proves: TC-022-013-P
 #[test]
-fn shipped_contests_are_in_use_again_and_kept() {
+fn shipped_contests_are_in_use_again_and_the_operators_file_is_taken_away() {
     let mut bench = Bench::new();
     assert_taken(&bench.replace_contests(file()));
-    assert_taken(&bench.use_shipped());
+    assert_eq!(
+        kept_file(&bench),
+        KeptRead::Read(KeptPart::ContestFile(file()))
+    );
+    let request = SettingsRequest::UseShippedContests(UseShippedContests);
+    let before = bench.answer_count();
+    bench.send(op(), request.clone());
+    assert_eq!(
+        bench.answer_count(),
+        before,
+        "answered only once taken away"
+    );
+    assert_eq!(bench.pending_keepings(), 1, "in one step");
+    bench.finish_keepings();
+    assert_taken(&bench.answer_since(before, op(), &request));
+    assert_eq!(kept_file(&bench), KeptRead::Absent);
+    assert!(
+        bench.storage.borrow().set_aside.is_empty(),
+        "a file that could be used is not kept aside"
+    );
     assert_eq!(bench.values().contests, contest_table());
     assert_eq!(bench.restart().values().contests, contest_table());
 }
 
-// Factor: request=useShipped while the shipped file is in use
+// Factor: request=useShipped
 // Proves: TC-022-013-E
 #[test]
-fn shipped_contests_asked_while_in_use_are_taken() {
+fn shipped_contests_asked_with_no_file_kept_are_taken() {
     let mut bench = Bench::new();
     assert_taken(&bench.use_shipped());
     assert_eq!(bench.values().contests, contest_table());
+    assert_eq!(kept_file(&bench), KeptRead::Absent);
+}
+
+/// The two ways a kept ContestFile cannot be used: not read, and a value outside its rule.
+fn unusable_files() -> [KeptRead; 2] {
+    let mut broken = file();
+    broken[1].bands = vec![];
+    [
+        KeptRead::Unreadable,
+        KeptRead::Read(KeptPart::ContestFile(broken)),
+    ]
+}
+
+/// A start of the shack over this kept ContestFile, which cannot be used.
+fn start_with_unusable(file: &KeptRead) -> Bench {
+    let first = Bench::new();
+    first
+        .storage
+        .borrow_mut()
+        .put_read(None, KeptPartKind::ContestFile, file.clone());
+    let bench = first.restart();
+    assert_eq!(bench.values().unusable_saved, vec![SavedPart::ContestFile]);
+    bench
+}
+
+// Factor: request=useShipped
+// Proves: TC-022-013-E
+#[test]
+fn kept_file_that_could_not_be_used_is_kept_aside_and_the_next_start_names_nothing() {
+    for file in unusable_files() {
+        let mut bench = start_with_unusable(&file);
+        assert_taken(&bench.use_shipped());
+        assert_eq!(kept_file(&bench), KeptRead::Absent, "nothing in its place");
+        assert_eq!(
+            bench.storage.borrow().set_aside,
+            vec![(None, KeptPartKind::ContestFile, file)],
+            "kept aside, never deleted"
+        );
+        let next = bench.restart().values();
+        assert_eq!(next.unusable_saved, vec![]);
+        assert_eq!(next.contests, contest_table());
+    }
+}
+
+// Factor: request=useShipped
+// Proves: TC-022-013-N
+#[test]
+fn return_whose_keeping_aside_fails_fails_and_leaves_the_file_as_it_is() {
+    let file = KeptRead::Unreadable;
+    let mut bench = start_with_unusable(&file);
+    bench.fail_keepings();
+    let f = failed(&bench.use_shipped());
+    assert_eq!(f.reason, SettingsFailure::StorageUnavailable);
+    assert_eq!(kept_file(&bench), file);
+    assert!(bench.storage.borrow().set_aside.is_empty());
 }
 
 // Proves: TC-022-013-E
@@ -108,11 +187,6 @@ fn contest_outside_its_rule_or_repeating_an_earlier_one_is_refused_by_its_path()
     assert_taken(&bench.replace_contests(at_limit));
 }
 
-/// n words of CQDirectiveList's form, each another.
-fn cq_words(n: usize) -> Vec<String> {
-    (0..n).map(|i| format!("W{i}")).collect()
-}
-
 // Proves: TC-022-013-E
 #[test]
 fn contest_cq_words_and_bands_take_their_rule_at_each_edge() {
@@ -131,18 +205,34 @@ fn contest_cq_words_and_bands_take_their_rule_at_each_edge() {
         invalid("contests[1].cqWords[2]")
     );
     let mut word_twice = file();
-    word_twice[0].cq_words = vec!["DX".into(), "DX".into()];
-    let mut band_twice = file();
-    band_twice[0].bands = vec!["20m".into(), "20m".into()];
-    for contests in [word_twice, band_twice] {
+    word_twice[0].cq_words = vec!["DX".into(), "EU".into(), "DX".into()];
+    assert_eq!(
+        refusal(&bench.replace_contests(word_twice)),
+        invalid("contests[1].cqWords[3]")
+    );
+    let max_bands = strategy_limits::BANDS_MAX;
+    let rows: [(Vec<String>, &str); 4] = [
+        (
+            vec!["20m".into(), "40m".into(), "20m".into()],
+            "contests[2].bands[3]",
+        ),
+        (vec!["20m".into(), "40M".into()], "contests[2].bands[2]"),
+        (vec![], "contests[2].bands"),
+        (adif_bands()[..=max_bands].to_vec(), "contests[2].bands"),
+    ];
+    for (bands, field) in rows {
+        let mut contests = file();
+        contests[1].bands = bands.clone();
         assert_eq!(
-            refused(&bench.replace_contests(contests)).reason,
-            SettingsRefusal::InvalidSettings
+            refusal(&bench.replace_contests(contests)),
+            invalid(field),
+            "{bands:?}"
         );
     }
     assert_eq!(bench.values().contests, contest_table());
     let mut at_max = file();
     at_max[0].cq_words = cq_words(max);
+    at_max[0].bands = adif_bands()[..max_bands].to_vec();
     assert_taken(&bench.replace_contests(at_max.clone()));
     assert_eq!(bench.values().contests, at_max);
 }
@@ -205,6 +295,49 @@ fn first_contest_outside_its_rule_decides() {
 
 // Proves: TC-022-013-E
 #[test]
+fn values_of_one_contest_are_checked_in_the_order_of_its_features() {
+    let mut bench = Bench::new();
+    let mut contests = file();
+    contests[2].bands = vec!["no band".into()];
+    contests[2].cq_words = vec!["no word".into()];
+    assert_eq!(
+        refusal(&bench.replace_contests(contests.clone())),
+        invalid("contests[3].cqWords[1]")
+    );
+    contests[2].cq_words = vec![];
+    contests[2].name = contests[0].name.clone();
+    assert_eq!(
+        refusal(&bench.replace_contests(contests.clone())),
+        invalid("contests[3].name"),
+        "a repeated name stands at the place of name, before bands"
+    );
+    contests[2].id = contests[0].id.clone();
+    assert_eq!(
+        refusal(&bench.replace_contests(contests)),
+        invalid("contests[3].id")
+    );
+}
+
+// Proves: TC-022-013-N
+#[test]
+fn list_a_contest_must_leave_empty_is_refused_by_the_lists_path() {
+    let mut bench = Bench::new();
+    let mut ordered = file();
+    ordered[1].ranking_keys.order = vec![QSOValueCriterion::Snr];
+    let mut continents = file();
+    continents[1].ranking_keys.region_continents = vec![Continent::Eu];
+    let rows = [
+        (ordered, "contests[2].rankingKeys.order"),
+        (continents, "contests[2].rankingKeys.regionContinents"),
+    ];
+    for (contests, field) in rows {
+        assert_eq!(refusal(&bench.replace_contests(contests)), invalid(field));
+    }
+    assert_eq!(bench.values().contests, contest_table());
+}
+
+// Proves: TC-022-013-E
+#[test]
 fn contest_in_force_comes_before_an_invalid_contest() {
     let mut bench = Bench::new();
     bench.shack(ShackAttribute::ContestInForce, |s| {
@@ -232,4 +365,8 @@ fn replacement_or_return_that_cannot_be_kept_fails_and_changes_nothing() {
     let f = failed(&bench.use_shipped());
     assert_eq!(f.reason, SettingsFailure::StorageUnavailable);
     assert_eq!(bench.values().contests, file());
+    assert_eq!(
+        kept_file(&bench),
+        KeptRead::Read(KeptPart::ContestFile(file()))
+    );
 }

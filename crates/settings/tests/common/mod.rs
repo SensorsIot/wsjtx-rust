@@ -170,17 +170,29 @@ impl StorageState {
             .unwrap_or(KeptRead::Absent)
     }
 
+    /// Keeps a part aside under another name: it no longer stands under its own.
+    fn put_aside(&mut self, directory: &Option<String>, kind: KeptPartKind) {
+        let was = self
+            .parts
+            .remove(&(directory.clone(), kind))
+            .unwrap_or(KeptRead::Absent);
+        self.set_aside.push((directory.clone(), kind, was));
+    }
+
     /// Applies a keeping that ended Kept.
     pub fn apply(&mut self, step: &KeepStep) {
         match step {
             KeepStep::Parts {
                 directory,
                 set_aside,
+                removed,
                 parts,
             } => {
                 for kind in set_aside {
-                    let was = self.get(directory.as_deref(), *kind);
-                    self.set_aside.push((directory.clone(), *kind, was));
+                    self.put_aside(directory, *kind);
+                }
+                for kind in removed {
+                    self.parts.remove(&(directory.clone(), *kind));
                 }
                 for part in parts {
                     self.put(directory.as_deref(), part.clone());
@@ -194,8 +206,7 @@ impl StorageState {
                 current_parts,
             } => {
                 for kind in set_aside {
-                    let was = self.get(current_directory.as_deref(), *kind);
-                    self.set_aside.push((current_directory.clone(), *kind, was));
+                    self.put_aside(current_directory, *kind);
                 }
                 for part in current_parts {
                     self.put(current_directory.as_deref(), part.clone());
@@ -847,6 +858,20 @@ pub fn own_contest(id: &str, name: &str) -> Contest {
     c.id = id.into();
     c.name = name.into();
     c
+}
+
+/// The Band enumeration of ADIF 3.1.8, more names than strategyLimits::bandsMax.
+pub fn adif_bands() -> Vec<String> {
+    let names = "2190m 630m 560m 160m 80m 60m 40m 30m 20m 17m 15m 12m 10m 8m 6m 5m 4m 2m 1.25m \
+                 70cm 33cm 23cm 13cm 9cm 6cm 3cm 1.25cm 6mm 4mm 2.5mm 2mm 1mm submm";
+    let bands: Vec<String> = names.split_whitespace().map(String::from).collect();
+    assert!(bands.len() > strategy_limits::BANDS_MAX);
+    bands
+}
+
+/// n words of CQDirectiveList's form, each another.
+pub fn cq_words(n: usize) -> Vec<String> {
+    (0..n).map(|i| format!("W{i}")).collect()
 }
 
 /// Changed keys of a contest, within the rules of Contest.

@@ -195,6 +195,50 @@ fn directory_change_is_kept_in_the_small_file_with_the_settings_written_there() 
     );
 }
 
+// Factor: changedValue=directory
+// Proves: TC-022-001-E
+#[test]
+fn new_directory_gets_a_contest_file_only_where_the_operators_is_in_use() {
+    let there = Some("D:/shack");
+    let contest_file = |bench: &Bench, directory: Option<&str>| {
+        bench
+            .storage
+            .borrow()
+            .get(directory, KeptPartKind::ContestFile)
+    };
+    let to_there = || vec![SettingChange::SettingsDirectory(there.map(String::from))];
+
+    let mut shipped = Bench::new();
+    assert_taken(&shipped.save(to_there()));
+    assert_eq!(contest_file(&shipped, there), KeptRead::Absent, "shipped");
+    assert_eq!(shipped.restart().values().contests, contest_table());
+
+    let his = vec![own_contest("alpha_test", "Alpha Test")];
+    let mut operators = Bench::new();
+    assert_taken(&operators.replace_contests(his.clone()));
+    assert_taken(&operators.save(to_there()));
+    assert_eq!(
+        contest_file(&operators, there),
+        KeptRead::Read(KeptPart::ContestFile(his.clone()))
+    );
+    assert_eq!(operators.restart().values().contests, his);
+
+    // His file cannot be used, so the shipped one is in use.
+    let first = Bench::new();
+    first
+        .storage
+        .borrow_mut()
+        .put_read(None, KeptPartKind::ContestFile, KeptRead::Unreadable);
+    let mut unusable = first.restart();
+    assert_taken(&unusable.save(to_there()));
+    assert_eq!(contest_file(&unusable, there), KeptRead::Absent, "unusable");
+    assert_eq!(
+        contest_file(&unusable, None),
+        KeptRead::Unreadable,
+        "left as it is until its next change"
+    );
+}
+
 // Factor: changedValue=directoryAndShackValue
 // Proves: TC-022-001-P
 #[test]
@@ -901,11 +945,6 @@ fn radio_controllers_radio_choice_takes_its_rule_at_each_edge() {
     }
 }
 
-/// n words of CQDirectiveList's form, each another.
-fn cq_words(n: usize) -> Vec<String> {
-    (0..n).map(|i| format!("W{i}")).collect()
-}
-
 // Proves: TC-022-001-E
 #[test]
 fn cq_words_take_their_rule_at_each_edge() {
@@ -923,11 +962,17 @@ fn cq_words_take_their_rule_at_each_edge() {
         (SettingChange::CqWords(vec![s("")]), Some("cqWords[1]")),
         (SettingChange::CqWords(vec![s("dx")]), Some("cqWords[1]")),
         (SettingChange::CqWords(vec![s("D-X")]), Some("cqWords[1]")),
+        (
+            SettingChange::CqWords(vec![s("DX"), s("EU"), s("DX")]),
+            Some("cqWords[3]"),
+        ),
+        // A list comes before its members.
+        (
+            SettingChange::CqWords(vec![s("dx"); max + 1]),
+            Some("cqWords"),
+        ),
     ];
     check_rows(&mut bench, rows);
-    assert_eq!(bench.values().cq_words, cq_words(max));
-    let twice = bench.save(vec![SettingChange::CqWords(vec![s("DX"), s("DX")])]);
-    assert_eq!(refused(&twice).reason, SettingsRefusal::InvalidSettings);
     assert_eq!(bench.values().cq_words, cq_words(max));
 }
 
@@ -936,12 +981,19 @@ fn cq_words_take_their_rule_at_each_edge() {
 fn udp_target_names_each_message_once() {
     let mut bench = Bench::new();
     let mut twice = udp("127.0.0.1", 2237);
-    twice.messages = vec![UDPMessage::Heartbeat, UDPMessage::Heartbeat];
+    twice.messages = vec![
+        UDPMessage::Heartbeat,
+        UDPMessage::LoggedAdif,
+        UDPMessage::Heartbeat,
+    ];
     let mut both = udp("127.0.0.1", 2237);
     both.messages = vec![UDPMessage::Heartbeat, UDPMessage::LoggedAdif];
     assert_taken(&bench.save(vec![SettingChange::UdpTargets(vec![both.clone()])]));
-    let answer = bench.save(vec![SettingChange::UdpTargets(vec![twice])]);
-    assert_eq!(refused(&answer).reason, SettingsRefusal::InvalidSettings);
+    let answer = bench.save(vec![SettingChange::UdpTargets(vec![
+        udp("127.0.0.1", 2238),
+        twice,
+    ])]);
+    assert_eq!(refusal(&answer), invalid("udpTargets[2].messages[3]"));
     assert_eq!(bench.values().udp_targets, vec![both]);
 }
 

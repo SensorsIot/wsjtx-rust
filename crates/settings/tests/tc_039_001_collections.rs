@@ -589,6 +589,10 @@ fn worked_since_has_dates_exactly_with_from_to() {
 // Proves: TC-039-001-E
 #[test]
 fn region_continents_stand_only_with_region_selected() {
+    use Continent as C;
+    let every = vec![C::Af, C::An, C::As, C::Eu, C::Na, C::Oc, C::Sa];
+    let mut eight = every.clone();
+    eight.push(C::Af);
     let mut bench = Bench::new();
     let with = |name: &str, region: RegionKind, continents: Vec<Continent>| {
         let mut s = own_strategy(name);
@@ -598,16 +602,25 @@ fn region_continents_stand_only_with_region_selected() {
     };
     let rows = [
         (
-            with("Dx with EU", RegionKind::Dx, vec![Continent::Eu]),
-            "rankingKeys.regionContinents[1]",
+            with("Dx with EU", RegionKind::Dx, vec![C::Eu]),
+            "rankingKeys.regionContinents",
         ),
         (
-            with("All with EU", RegionKind::All, vec![Continent::Eu]),
-            "rankingKeys.regionContinents[1]",
+            with("All with EU", RegionKind::All, vec![C::Eu]),
+            "rankingKeys.regionContinents",
         ),
         (
             with("Selected none", RegionKind::Selected, vec![]),
             "rankingKeys.regionContinents",
+        ),
+        (
+            with("Twice", RegionKind::Selected, vec![C::Eu, C::Na, C::Eu]),
+            "rankingKeys.regionContinents[3]",
+        ),
+        (
+            // Each standing once is no limit of its own: the member that repeats is named.
+            with("Eight", RegionKind::Selected, eight),
+            "rankingKeys.regionContinents[8]",
         ),
     ];
     for (s, field) in rows {
@@ -618,28 +631,158 @@ fn region_continents_stand_only_with_region_selected() {
             s.name
         );
     }
-    // The SysmlModel does not say which path names a repeated member.
-    let twice = with(
-        "Selected twice",
-        RegionKind::Selected,
-        vec![Continent::Eu, Continent::Eu],
-    );
-    assert_eq!(
-        refused(&bench.create_strategy(twice)).reason,
-        SettingsRefusal::InvalidSettings
-    );
     assert_eq!(own_names(&bench.values()), Vec::<String>::new());
     for s in [
-        with("Selected EU", RegionKind::Selected, vec![Continent::Eu]),
-        with(
-            "Selected two",
-            RegionKind::Selected,
-            vec![Continent::Eu, Continent::Na],
-        ),
+        with("Selected EU", RegionKind::Selected, vec![C::Eu]),
+        with("Selected every", RegionKind::Selected, every),
         with("Dx", RegionKind::Dx, vec![]),
     ] {
         assert_taken(&bench.create_strategy(s));
     }
+}
+
+/// An operating strategy of the operator's own with these ranking keys changed.
+fn with_keys(name: &str, change: impl FnOnce(&mut RankingKeys)) -> OperatingStrategy {
+    let mut s = own_strategy(name);
+    change(&mut s.ranking_keys);
+    s
+}
+
+fn bands(names: &[String]) -> Option<OperatingStrategyBands> {
+    Some(OperatingStrategyBands {
+        bands: names.to_vec(),
+    })
+}
+
+fn texts(items: &[&str]) -> Vec<String> {
+    items.iter().map(|t| t.to_string()).collect()
+}
+
+/// Every WorkedBeforeThing.
+const THINGS: [WorkedBeforeThing; 7] = [
+    WorkedBeforeThing::Dxcc,
+    WorkedBeforeThing::CallsignKey,
+    WorkedBeforeThing::GridKey,
+    WorkedBeforeThing::CqZone,
+    WorkedBeforeThing::ItuZone,
+    WorkedBeforeThing::Continent,
+    WorkedBeforeThing::Prefix,
+];
+
+fn entity_entry(bands: Option<OperatingStrategyBands>) -> DXCCEntityEntry {
+    DXCCEntityEntry {
+        kind: DXCCEntityEntryKind::Prefix,
+        value: "HB".into(),
+        bands,
+    }
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn lists_of_ranking_keys_are_taken_at_their_limits() {
+    let mut bench = Bench::new();
+    for s in [
+        with_keys("Bands", |k| {
+            k.bands = bands(&adif_bands()[..strategy_limits::BANDS_MAX])
+        }),
+        with_keys("Things", |k| k.worked_before_thing = THINGS.to_vec()),
+        with_keys("Entities", |k| {
+            // An entry may stand twice.
+            k.dxcc_entities.included = vec![entity_entry(None); strategy_limits::DXCC_ENTITIES_MAX]
+        }),
+        with_keys("Words", |k| {
+            k.cq_directives.excluded = cq_words(strategy_limits::CQ_DIRECTIVES_MAX)
+        }),
+    ] {
+        assert_taken(&bench.create_strategy(s));
+    }
+}
+
+// Proves: TC-039-001-N
+#[test]
+fn list_of_ranking_keys_or_its_member_outside_its_rule_is_refused_by_its_path() {
+    use QSOValueCriterion as Q;
+    let twice = texts(&["20m", "40m", "20m"]);
+    let rows = [
+        (
+            with_keys("Band twice", |k| k.bands = bands(&twice)),
+            "rankingKeys.bands.bands[3]",
+        ),
+        (
+            with_keys("No band", |k| k.bands = bands(&texts(&["20m", "40M"]))),
+            "rankingKeys.bands.bands[2]",
+        ),
+        (
+            with_keys("Bands empty", |k| k.bands = bands(&[])),
+            "rankingKeys.bands.bands",
+        ),
+        (
+            with_keys("Bands too many", |k| {
+                k.bands = bands(&adif_bands()[..=strategy_limits::BANDS_MAX])
+            }),
+            "rankingKeys.bands.bands",
+        ),
+        (
+            // Each standing once is no limit of its own: the member that repeats is named.
+            with_keys("Eight things", |k| {
+                k.worked_before_thing = [&THINGS[..], &THINGS[..1]].concat()
+            }),
+            "rankingKeys.workedBeforeThing[8]",
+        ),
+        (
+            with_keys("Entry's band twice", |k| {
+                k.dxcc_entities.included = vec![entity_entry(None), entity_entry(bands(&twice))]
+            }),
+            "rankingKeys.dxccEntities.included[2].bands.bands[3]",
+        ),
+        (
+            with_keys("Entities too many", |k| {
+                k.dxcc_entities.included =
+                    vec![entity_entry(None); strategy_limits::DXCC_ENTITIES_MAX + 1]
+            }),
+            "rankingKeys.dxccEntities.included",
+        ),
+        (
+            with_keys("State twice", |k| {
+                k.states.excluded = texts(&["CA", "NY", "CA"])
+            }),
+            "rankingKeys.states.excluded[3]",
+        ),
+        (
+            with_keys("Word twice", |k| {
+                k.cq_directives.included = texts(&["DX", "EU", "DX"])
+            }),
+            "rankingKeys.cqDirectives.included[3]",
+        ),
+        (
+            with_keys("Words too many", |k| {
+                k.cq_directives.excluded = cq_words(strategy_limits::CQ_DIRECTIVES_MAX + 1)
+            }),
+            "rankingKeys.cqDirectives.excluded",
+        ),
+        (
+            with_keys("Criterion twice", |k| {
+                k.order = vec![Q::Snr, Q::Distance, Q::Snr]
+            }),
+            "rankingKeys.order[3]",
+        ),
+        (
+            with_keys("Order too long", |k| {
+                k.order = vec![Q::Snr; strategy_limits::ORDER_MAX + 1]
+            }),
+            "rankingKeys.order",
+        ),
+    ];
+    let mut bench = Bench::new();
+    for (s, field) in rows {
+        assert_eq!(
+            refusal(&bench.create_strategy(s.clone())),
+            invalid(field),
+            "{}",
+            s.name
+        );
+    }
+    assert_eq!(own_names(&bench.values()), Vec::<String>::new());
 }
 
 // Proves: TC-039-001-N

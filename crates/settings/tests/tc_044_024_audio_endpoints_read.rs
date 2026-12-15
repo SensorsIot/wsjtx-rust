@@ -133,15 +133,41 @@ fn from_base64(text: &str) -> String {
     String::from_utf8(bytes).expect("UTF-8")
 }
 
+/// The container and the USB parent of an AudioEndpoint, as RadioPlace defines them.
+#[derive(Debug, PartialEq)]
+struct Place {
+    container: Option<String>,
+    usb_parent: Option<String>,
+}
+
+/// The place of an AudioEndpoint with this container ("" where none is read), its device and
+/// every device above it in `chain`, the nearest first.
+fn place_of(container: &str, chain: &[&str]) -> Place {
+    const NAME_NO_DEVICE: [&str; 2] = [
+        "{00000000-0000-0000-ffff-ffffffffffff}",
+        "{00000000-0000-0000-0000-000000000000}",
+    ];
+    let container = container.to_ascii_lowercase();
+    let named = !container.is_empty() && !NAME_NO_DEVICE.contains(&container.as_str());
+    let usb_device = chain.iter().position(|id| {
+        let id = id.to_ascii_uppercase();
+        id.starts_with("USB\\") && !id.contains("&MI_")
+    });
+    Place {
+        container: named.then_some(container),
+        usb_parent: usb_device
+            .and_then(|at| chain.get(at + 1))
+            .map(|id| id.to_string()),
+    }
+}
+
 /// An active AudioEndpoint as Core Audio gives it.
 #[derive(Debug)]
 struct Known {
     direction: AudioDirection,
     id: String,
     name: String,
-    container: String,
-    /// The USB devices among the one it belongs to and those above that, the nearest first.
-    usb_devices: Vec<String>,
+    place: Place,
 }
 
 fn core_audio_endpoints() -> Vec<Known> {
@@ -157,19 +183,11 @@ fn core_audio_endpoints() -> Vec<Known> {
                 },
                 id: f[1].clone(),
                 name: f[2].clone(),
-                container: f[3].clone(),
-                usb_devices: f[4]
-                    .lines()
-                    .filter(|d| d.to_ascii_uppercase().starts_with("USB\\"))
-                    .map(String::from)
-                    .collect(),
+                place: place_of(&f[3], &f[4].lines().collect::<Vec<_>>()),
             }
         })
         .collect()
 }
-
-/// The container Windows gives a device that has none of its own.
-const NO_CONTAINER: &str = "{00000000-0000-0000-ffff-ffffffffffff}";
 
 // Proves: TC-044-024-P
 #[test]
@@ -195,9 +213,11 @@ fn the_pcs_active_endpoints_are_listed_in_time_and_none_is_opened() {
     let opened = watch.end();
     let reading = reading.unwrap_or_else(|e| panic!("no reading before {limit:?} pass: {e}"));
     eprintln!(
-        "{} AudioEndpoints read of {} active, in {took:?}",
+        "{} AudioEndpoints read of {} active, {} with a container, {} with a USB parent, in {took:?}",
         reading.endpoints.len(),
-        known.len()
+        known.len(),
+        known.iter().filter(|k| k.place.container.is_some()).count(),
+        known.iter().filter(|k| k.place.usb_parent.is_some()).count()
     );
     assert!(!reading.failed, "the reading failed after {took:?}");
 
@@ -213,19 +233,12 @@ fn the_pcs_active_endpoints_are_listed_in_time_and_none_is_opened() {
         if (e.friendly_name.as_str(), e.direction) != (k.name.as_str(), k.direction) {
             faults.push(format!("another name or direction: {e:?} of {k:?}"));
         }
-        let no_container = k.container.is_empty() || k.container.eq_ignore_ascii_case(NO_CONTAINER);
-        let container = e.container_id.as_deref().unwrap_or("absent");
-        if !no_container && !container.eq_ignore_ascii_case(&k.container) {
-            faults.push(format!("another container: {e:?} of {k:?}"));
-        }
-        // Which USB device above the AudioEndpoint is its USB parent the SysmlModel does not
-        // say: any of them is taken, and none only where there is none.
-        let usb_parent_holds = match &e.usb_parent {
-            Some(parent) => k.usb_devices.iter().any(|d| d.eq_ignore_ascii_case(parent)),
-            None => k.usb_devices.is_empty(),
+        let place = Place {
+            container: e.container_id.clone(),
+            usb_parent: e.usb_parent.clone(),
         };
-        if !usb_parent_holds {
-            faults.push(format!("no USB parent of it: {e:?} of {k:?}"));
+        if place != k.place {
+            faults.push(format!("another container or USB parent: {e:?} of {k:?}"));
         }
     }
     faults.extend(known.iter().map(|k| format!("active, and not read: {k:?}")));
@@ -239,6 +252,48 @@ fn the_pcs_active_endpoints_are_listed_in_time_and_none_is_opened() {
     let listed: Vec<String> = v.audio_endpoints.iter().map(|e| e.id.clone()).collect();
     assert_eq!(listed, ids, "the list is the reading's, in its order");
     assert!(v.audio_endpoints.iter().all(|e| e.present));
+}
+
+/// The own test of place_of: each rule of RadioPlace::container and RadioPlace::usbParent.
+#[test]
+fn place_of_follows_the_rules_of_radio_place() {
+    let hub = r"USB\VID_0BDA&PID_5411\7&1";
+    let root_hub = r"USB\ROOT_HUB30\4&5";
+    let composite = [
+        r"USB\VID_08BB&PID_2901&MI_00\8&2",
+        r"usb\VID_08BB&PID_2901\7&3",
+        hub,
+        root_hub,
+    ];
+    let ftdi = [
+        r"FTDIBUS\VID_0403\0000",
+        r"USB\VID_0403&PID_6001\A5",
+        root_hub,
+    ];
+    let rows: [(&[&str], Option<&str>); 5] = [
+        (&composite, Some(hub)),
+        (&ftdi, Some(root_hub)),
+        (&[r"USB\VID_08BB&PID_2901&mi_00\8&2", hub], None),
+        (&[r"HDAUDIO\FUNC_01\4&1", r"PCI\VEN_8086\3&1"], None),
+        (&[], None),
+    ];
+    for (chain, usb_parent) in rows {
+        let place = place_of("", chain);
+        assert_eq!(place.usb_parent.as_deref(), usb_parent, "{chain:?}");
+    }
+    let containers = [
+        ("{00000000-0000-0000-FFFF-FFFFFFFFFFFF}", None),
+        ("{00000000-0000-0000-0000-000000000000}", None),
+        ("", None),
+        (
+            "{3C9A7A6E-0D5B-5F2C-8E11-0A1B2C3D4E5F}",
+            Some("{3c9a7a6e-0d5b-5f2c-8e11-0a1b2c3d4e5f}"),
+        ),
+    ];
+    for (given, container) in containers {
+        let place = place_of(given, &[]);
+        assert_eq!(place.container.as_deref(), container, "{given}");
+    }
 }
 
 /// The watch's own test: an AudioEndpoint opened by a process this one started is seen.

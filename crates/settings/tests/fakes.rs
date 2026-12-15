@@ -20,8 +20,10 @@ fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
     s.apply(&KeepStep::Parts {
         directory: None,
         set_aside: vec![KeptPartKind::ShackSettings],
+        removed: vec![],
         parts: vec![part.clone()],
     });
+    assert_eq!(s.get(None, KeptPartKind::ShackSettings), KeptRead::Absent);
     assert_eq!(
         s.get(None, KeptPartKind::WantedList),
         KeptRead::Read(part.clone())
@@ -50,6 +52,31 @@ fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
     assert_eq!(
         s.set_aside[1],
         (None, KeptPartKind::WantedList, KeptRead::Read(part))
+    );
+    assert_eq!(s.get(None, KeptPartKind::WantedList), KeptRead::Absent);
+}
+
+#[test]
+fn storage_takes_away_a_removed_part_of_its_directory_and_keeps_none_aside() {
+    let mut s = StorageState::default();
+    let part = KeptPart::CountryFile("x".into());
+    s.put(None, part.clone());
+    s.put(Some("D:/s"), part.clone());
+    let step = KeepStep::Parts {
+        directory: None,
+        set_aside: vec![],
+        removed: vec![KeptPartKind::CountryFile],
+        parts: vec![],
+    };
+    // The second time the part is not there, which is no failure.
+    for _ in 0..2 {
+        s.apply(&step);
+        assert_eq!(s.get(None, KeptPartKind::CountryFile), KeptRead::Absent);
+    }
+    assert!(s.set_aside.is_empty());
+    assert_eq!(
+        s.get(Some("D:/s"), KeptPartKind::CountryFile),
+        KeptRead::Read(part)
     );
 }
 
