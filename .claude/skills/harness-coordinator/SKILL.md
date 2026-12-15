@@ -9,11 +9,11 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/roles/coordinator.yaml sha256=bb4ea2241af5c5cf9e3d988272deaa7b88179bd12f3c3aff467db4995ecceccc -->
 <!-- source harness/general/core/roles/sets.yaml sha256=08827efac3ee53891758e48208a7cfe5dc4a6c34fabd360c07ff898fed701524 -->
 <!-- source harness/general/core/tools/roles.py sha256=05c40c7e326e74f858f718c44c4d2d3cf26e7e360493f527bf7dd2d3bb60a5fb -->
-<!-- source harness/general/core/docs/1-principal.md sha256=2be5864131cc7ea56bb7f58e64d4cdb44c7f98a1a5b56ff29f7e6376c53d33fb -->
+<!-- source harness/general/core/docs/1-principal.md sha256=94a4190bed14bb6a44a691f063981c9a3a32dcbd35d042752fa6b9851cad9346 -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=648d8a0b0ef597a0df477d6e10de6c2cfe5d4f05244fa71925b24db7dde8b1b8 -->
+<!-- source harness/general/core/docs/2-factory.md sha256=2f45dca13aa4d0dd932ded0ebbff5ba8dcd6de7f332351a02cd9e740df7df179 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=c47c21867341cf637aee46968c211c9f420ba4bb6c2b2be5ee8ac92966a9018c -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=ba05af094a19c3ec5611dea588441157acd02eaa615b71c1159d26ff70c8f936 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=7e4dbd559c7cd0bc4c873d9b369dea30fdb15dbc69606efdd2bf6a21c4650838 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=acad517c934b26430dfc8b710560de85a2a31ae0cafcd5f7baf223322d5bb12f -->
@@ -81,7 +81,7 @@ The project names him and how he is reached.
   not asked.
 - One question at a time, short, with a recommendation, in the chat and on an issue alike.
   Where options differ in completeness,
-  the complete one is recommended.
+  the complete one is recommended, and of complete ones the simpler (4.5).
 - A question is asked once. A later status says only that a question is open.
 - While he is still thinking a subject through, it is discussed in plain chat. A question
   dialog is used only for a settled choice between clear options.
@@ -187,9 +187,8 @@ This project:
   ProductChangeRequest needs, becomes a new proposal (1.3).
 - **The output states the present** (4.5). An issue states what it needs as its own facts and
   rests on no other open issue's text.
-- **definer.** Works from the issue, by the skill `defining`. The modeller finds
-  where it fits in the SysmlModel and what it affects in the whole SysmlModel, writes it there and keeps the
-  SysmlModel whole: no contradiction, no duplicate, nothing observable left unsaid. Tests: the VerificationCases of each promise, as the ontology entry VerificationCase says. Where the DefinerOutput cannot be finished without an answer, the
+- **definer.** Works from the issue, by the skill `defining`. The modeller writes it at
+  its FactHome and keeps the SysmlModel whole: no contradiction, no duplicate, nothing observable left unsaid. Tests: the VerificationCases of each promise, as the ontology entry VerificationCase says. Where the DefinerOutput cannot be finished without an answer, the
   DefineBay asks a coder role for an experiment (4.4); where the unknown is what the
   principal wants, it is a ProductQuestion.
 - **checker.** Judges, by the skill `readiness-review`, that the DefinerOutput is complete, free of contradictions and buildable
@@ -532,9 +531,16 @@ This project:
   symbol, a VerificationCase), never a line number; the id or the link is read from its source, never
   from memory. A record links the stored output of the instrument
   that measured it and does not restate it.
-- **A finding is repaired at its cause,** as the problem of a ProductChangeRequest is: in every
-  place that cause acts, and the output states what was searched and found. A place beyond what
-  the work may change becomes a proposal; a cause a program can find is proposed as a check.
+- **Think in systems,** from the first design on: follow each effect from each one that starts
+  it to each one that takes it up, failure and recovery included, until nothing more follows or
+  the case repeats. Both sides agree, each promise can be kept and verified, and rules on the
+  same input give one observable outcome, a refusal included; a missing or conflicting outcome
+  is named. A problem or a finding is repaired at its cause, in every place it acts; the output
+  names the search and its result. What the work may not change becomes a proposal, and a
+  cause a program can find a proposed check.
+- **The simpler design first:** of designs that keep the same promises, the one with fewer
+  rules, states and situations comes first. Trying an operation and handling its failure beats
+  checking first, unless safety, security or an irreversible effect needs the check.
 - **The harness is the memory.** Every relevant rule lives in the harness. An agent's own
   memory only points to it.
 - **A one-time remedy** (a cleanup, a repair, a migration) is written as a proposal, never as
@@ -645,4 +651,4 @@ This project:
   expected. A change to the factory without its effect is proposed for removal.
 - A proposal is recorded as an issue on the harness, like every change to the factory.
 
-<!-- harness-forwarder-v1 sha256=4b7a9244da706781149d79bdd9c82c0877a89d3f2872a79e3126bffc793f2ece -->
+<!-- harness-forwarder-v1 sha256=4d40b71f9b4cac9e1c7fbc56173aede20ec00b38270afb8aaa95f350b4faee12 -->
