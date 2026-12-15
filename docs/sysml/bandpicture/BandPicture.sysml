@@ -24,6 +24,14 @@ package WstxBandPicture {
         port receptionReportPort : ReceptionReportPort;
         port stationReportsPort : StationReportsPort;
         attribute keptMessages : KeptMessages;
+        item decodedMessages : DecodedMessage[0..*] ordered {
+            doc /* The decoded messages the band picture keeps, in the order of their numbers
+                   ('CL-008-03'). The band picture owns them; the operator link reads them
+                   ('CL-003-08'). */
+        }
+        attribute sliceLive : Boolean {
+            doc /* The station is active ('CL-005-09'): its slice is live. */
+        }
         attribute band : String[0..1];
         attribute operatingMode : OperatingMode;
         attribute stationLetter : String;
@@ -35,6 +43,9 @@ package WstxBandPicture {
         }
         attribute currentTimeMs : Integer {
             doc /* The shack time. */
+        }
+        attribute monotonicMs : Integer {
+            doc /* The monotonic time the shack time gives. */
         }
         attribute stationStatus : StationStatus {
             doc /* The station's values its Status gives the external log ('CL-040-07'). Their
@@ -57,7 +68,8 @@ package WstxBandPicture {
         }
         attribute otherStationHearing : OtherStationHearing[0..1] {
             doc /* Whether the QSO's other station hears the station ('CL-039-20'); absent while
-                   the spots are not used. The band picture owns it. */
+                   the spots are not used and while the QSO has no other station. The band picture
+                   owns it. */
         }
         attribute feedCondition : FeedCondition {
             doc /* The state of PSK Reporter's feed of spots, as the pskSpots connection gives it
@@ -198,19 +210,35 @@ package WstxBandPicture {
 
     item def PSKSpot {
         doc /* One spot of PSK Reporter: the heard callsign, the receiver, the OperatingMode and
-               the band where it gives them, when it was sent and its SNR. */
+               the band where it gives them, when it was sent and its SNR. It is read from one JSON
+               object, each feature from the key its doc names; every other key is not read. A
+               payload that does not give heardCallsign, receiver and sentSeconds as their docs say
+               is no PSKSpot. */
         @FollowsSource {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
         }
-        attribute heardCallsign : String;
-        attribute receiver : String;
-        attribute operatingMode : OperatingMode[0..1];
-        attribute band : String[0..1];
-        attribute sentSeconds : Integer {
-            doc /* When it was sent, in seconds of UTC. */
+        attribute heardCallsign : String {
+            doc /* From sc, a text of 1 to PSKSpotLimits::maxFieldLength characters, taken in
+                   capital letters. */
         }
-        attribute snrDb : Integer[0..1];
+        attribute receiver : String {
+            doc /* From rc, a text of 1 to PSKSpotLimits::maxFieldLength characters, taken in
+                   capital letters. */
+        }
+        attribute operatingMode : OperatingMode[0..1] {
+            doc /* From md, taken in capital letters: FT8 or FT4; absent for anything else. */
+        }
+        attribute band : String[0..1] {
+            doc /* From b, a text, taken in small letters; absent without a text. */
+        }
+        attribute sentSeconds : Integer {
+            doc /* When it was sent, in seconds of UTC: from t_tx, or from t where the payload has
+                   no t_tx, a whole number. */
+        }
+        attribute snrDb : Integer[0..1] {
+            doc /* From rp, a whole number from -99 to 99; absent for anything else. */
+        }
         assert constraint snrRange { snrDb == null or (snrDb >= -99 and snrDb <= 99) }
     }
 
@@ -247,9 +275,22 @@ package WstxBandPicture {
 
     item def ReceptionReport {
         doc /* One report to PSK Reporter: the receiver, the shack, and the other stations it
-               decoded. */
+               decoded. An absent grid locator goes out as an empty text. */
         attribute receiverCallsign : String;
         attribute receiverGrid : String[0..1];
+        attribute decodingSoftware : String {
+            doc /* "WSTX-Rust", a space and the program's version. */
+        }
+        attribute antennaInformation : String = "" {
+            doc /* Empty, as WSJT-X's without a description of the station. */
+        }
+        attribute rigInformation : String {
+            doc /* The model of the radio the settings name (RadioChoice::model); "No CAT control"
+                   while they name none. */
+        }
+        attribute templates : Boolean {
+            doc /* It carries PSK Reporter's templates ('CL-039-28'). */
+        }
         attribute senders : SenderRecord[0..*] ordered;
     }
 
@@ -261,7 +302,7 @@ package WstxBandPicture {
         attribute snrDb : Integer;
         attribute operatingMode : OperatingMode;
         attribute flowStartSeconds : Integer {
-            doc /* The start of its period, in seconds of the shack time. */
+            doc /* The start of its period, in whole seconds of the shack time, rounded down. */
         }
     }
 
@@ -270,7 +311,8 @@ package WstxBandPicture {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp, its send "
                 + "interval, its spot cache, its limit above 49 MHz, its eclipse window, its "
-                + "flushing and its descriptor timer";
+                + "flushing and its descriptor timer; widgets/mainwindow.cpp, okToPost and "
+                + "displayDialFrequency, the wait after a change of the dial";
         }
         attribute sendSeconds : Integer = 121;
         attribute repeatSeconds : Integer = 300;
@@ -280,6 +322,8 @@ package WstxBandPicture {
         attribute flushSendMoments : Integer = 125;
         attribute templateSendMoments : Integer = 3;
         attribute templateSeconds : Integer = 3600;
+        attribute dialSettleFt8Seconds : Integer = 12;
+        attribute dialSettleFt4Seconds : Integer = 6;
     }
 
     port def BandPicturePort {
@@ -456,9 +500,24 @@ package WstxBandPicture {
 
     connection def ReceptionReportLink :> UDP {
         doc /* A band picture's reception reports to PSK Reporter, carried by UDP to PSK Reporter's
-               collector. */
+               collector, each ReceptionReport one datagram in the IPFIX form PSK Reporter takes:
+               the templates 0x50e2 and 0x50e3, the fields, their limits of length and the padding
+               as WSJT-X writes them. Its header gives the
+               export time in whole seconds of the shack time; as the sequence number the count of
+               the SenderRecords the band picture has sent in the ReceptionReports before it since
+               the shack's start; and the observation domain, which the band picture draws at random
+               at the shack's start and keeps for the run. */
+        @FollowsSource {
+            reference = "PSK Reporter, pskreporter.info/pskdev.html; WSJT-X at the behaviour "
+                + "baseline: Network/PSKReporterIPFIX.cpp, Network/PSKReporter.hpp";
+        }
         end bandPicture : ReceptionReportPort :>> shackSide;
         end pskReporter : ~ReceptionReportPort :>> farSide;
+        attribute collectorHost : String = "report.pskreporter.info";
+        attribute collectorPort : Integer = 4739;
+        attribute maxPayloadBytes : Integer = 952 {
+            doc /* The most bytes of one ReceptionReport, the payload of its UDP datagram. */
+        }
     }
 
     connection def PSKSpotLink :> MQTT {
@@ -468,61 +527,20 @@ package WstxBandPicture {
         end pskReporter : PSKSpotsPort :>> farSide;
         end bandPicture : ~PSKSpotsPort :>> shackSide;
         attribute feedSession : FeedSession;
-        attribute lastFeedEnd : FeedEndReason[0..1] {
-            doc /* How the last attempt or session ended by a reason; absent before the first such
-                   end, and from a session accepted or the feed switched off or on. */
-        }
     }
 
     attribute def FeedSession {
         doc /* PSK Reporter's own broker, the waits of an attempt and of a session, and the size
                of a packet the pskSpots connection takes. */
-        @NotStated {
-            what = "the values of brokerPort, stepWaitSeconds, keepAliveSeconds, maxPacketBytes, "
-                + "firstRetrySeconds, maxRetrySeconds and stableSessionSeconds; meanwhile those "
-                + "the program has";
-        }
         attribute brokerHost : String = "mqtt.pskreporter.info";
-        attribute brokerPort : Integer;
-        attribute stepWaitSeconds : Integer;
-        attribute keepAliveSeconds : Integer;
-        attribute maxPacketBytes : Integer;
-        attribute firstRetrySeconds : Integer;
-        attribute maxRetrySeconds : Integer;
-        attribute stableSessionSeconds : Integer;
-    }
-
-    enum def FeedEndReason {
-        doc /* Why an attempt or a session with the broker ended ('CL-039-27'). */
-        enum nameNotResolved {
-            doc /* The broker's name did not resolve. */
+        attribute brokerPort : Integer = 1884;
+        attribute stepWaitSeconds : Integer = 10;
+        attribute keepAliveSeconds : Integer = 60;
+        attribute maxPacketBytes : Integer = 4096 {
+            doc /* The longest packet taken, by its Remaining Length (MQTT 3.1.1, 2.2.3). */
         }
-        enum connectFailed {
-            doc /* No address of the broker took the connection, or a step of the TLS handshake
-                   did not end, within stepWaitSeconds. */
-        }
-        enum tlsFailed {
-            doc /* The broker's certificate chain was not accepted. */
-        }
-        enum connectionRefused {
-            doc /* The broker's CONNACK refused the CONNECT. */
-        }
-        enum subscribeRefused {
-            doc /* The broker's SUBACK refused a subscription. */
-        }
-        enum connectionClosed {
-            doc /* The broker closed the connection. */
-        }
-        enum connectionLost {
-            doc /* Reading or writing failed. */
-        }
-        enum connectionTimeout {
-            doc /* No CONNACK came within stepWaitSeconds, or nothing came from the broker for one
-                   and a half times keepAliveSeconds. */
-        }
-        enum protocolError {
-            doc /* A packet came that a subscriber at QoS 0 does not receive, or one longer than
-                   maxPacketBytes. */
-        }
+        attribute firstRetrySeconds : Integer = 5;
+        attribute maxRetrySeconds : Integer = 300;
+        attribute stableSessionSeconds : Integer = 60;
     }
 }

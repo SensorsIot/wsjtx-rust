@@ -325,8 +325,8 @@ package WstxShack {
         connection bandPictureSettings connect [1] settings.settingsPort
             to [*] stations.bandPicture.settingsPort {
             doc /* The settings give each station's band picture the callsign, the grid locator, the
-                   switches of PSK Reporter's spots and reception reports, the broker of the spots
-                   and the shack's id. */
+                   switches of PSK Reporter's spots and reception reports, the broker of the spots,
+                   the shack's id and the radio. */
         }
         connection settingsUI connect [1] settings.settingsPort
             to [1..6] stations.ui.controls.settingsPort {
@@ -1138,7 +1138,9 @@ package WstxShack {
         bind bandPicture.stationLetter = letter;
         bind bandPicture.otherCallsign = qso.aPrioriContext.otherCallsign;
         bind bandPicture.dialFrequency = receive.sliceAudioPort.actualDialFrequency;
+        bind bandPicture.sliceLive = receive.sliceAudioPort.sliceLive;
         bind bandPicture.currentTimeMs = receive.receiveShackTimePort.currentTimeMs;
+        bind bandPicture.monotonicMs = receive.receiveShackTimePort.monotonicMs;
         bind bandPicture.stationStatus.otherGrid = qso.aPrioriContext.otherGrid;
         bind bandPicture.stationStatus.reportSent = qso.qsoExchangeSent;
         bind bandPicture.stationStatus.autoOn = autoOn;

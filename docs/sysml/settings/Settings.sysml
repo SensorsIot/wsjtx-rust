@@ -197,8 +197,8 @@ package WstxSettings {
                    only while pskSpotsRead is on; on at first. */
         }
         attribute pskSpotsBroker : String[0..1] {
-            doc /* The broker of PSK Reporter's spots where it is another than PSK Reporter's own,
-                   for tests; absent at first, and then PSK Reporter's own ('CL-039-27'). Else a
+            doc /* The broker of PSK Reporter's spots where it is another than PSK Reporter's own;
+                   absent at first, and then PSK Reporter's own ('CL-039-27'). Else a
                    host, optionally followed by ":" and a port from 1 to 65535. A host is a host
                    name of 1 to 253 characters of letters, digits, "-" and ".", an IPv4 address in
                    dotted decimal form, or an IPv6 address in brackets. */

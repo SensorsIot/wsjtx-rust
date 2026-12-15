@@ -7,20 +7,25 @@ package WstxBandPictureRequirements {
         subject bandPicture : WstxBandPicture::BandPicture;
         doc /* The band picture MUST keep the decoded messages receive writes into it by their
              numbers, without a gap, the latest of them for its readers, and start anew with each
-             new source of receive (keptMessages).
+             new source of receive (decodedMessages, keptMessages).
              Each decoded message comes with its messageNumber, which receive gives it, 0 for
              the first of a source ('CL-007-01'). The band picture keeps the latest decoded
              messages, at most maximumKept of them; the oldest may leave earlier, and at least
-             minimumKept of the latest stay. It keeps the latest PeriodDecoded with them, and gives
-             its readers: the QSO and ranking each decoded message as it takes it, ranking each
-             PeriodDecoded, Rx Frequency each one receive marks for it
-             (forRxFrequency, 'CL-007-17'), and the shack log each one once, with its station's
-             letter and OperatingMode (StationDecode via stationReportsPort); each time the
-             station's band changes it gives the shack log a DecodesCleared with its station's
-             letter.
+             minimumKept of the latest stay.
+             It gives its readers: the QSO and ranking each decoded message as it takes it,
+             ranking each NewSource and each PeriodDecoded as it comes, Rx Frequency each decoded
+             message receive marks for it (forRxFrequency, 'CL-007-17'), and the shack log each
+             decoded message once, with its station's letter and OperatingMode (StationDecode via
+             stationReportsPort). Everything goes out in the order receive gives it: a NewSource
+             before the first decoded message of its source, a PeriodDecoded after the decoded
+             messages of its period that it follows.
+             At each change of the station's band it gives the shack log a DecodesCleared with its
+             station's letter, also while the station is not active. Every change of the value of
+             band is a change of the band, also from absent to a band and from a band to absent;
+             the band taken up at the shack's start is the value it begins with and no change. The
+             kept decoded messages stay at a change of the band.
              With each NewSource of receive the numbers start from 0 again, and the kept decoded
-             messages and the PeriodDecoded last kept are dropped. A gap of known length in the
-             slice audio keeps the source.
+             messages are dropped. A gap of known length in the slice audio keeps the source.
              When receive halts being ready (receiveReady false), the band picture forgets the
              source and drops the kept decoded messages. */
         @LeftOpen {
@@ -48,11 +53,13 @@ package WstxBandPictureRequirements {
 
     requirement <'CL-039-20'> 'Who hears the station' {
         subject bandPicture : WstxBandPicture::BandPicture;
-        doc /* While its station is active, the band picture MUST keep the PSK spots it takes from
-             PSK Reporter over its pskSpots connection ('CL-039-27') and uses, tell from
-             those that count which other stations hear the station, whether the other station
-             of its QSO hears it and whether he sends spots, and mark what PSK Reporter cannot
-             tell (heardBy, sendingPSKSpots, otherStationHearing, pskSpotsInUse).
+        doc /* The band picture MUST take the PSK spots of PSK Reporter over its pskSpots connection
+             ('CL-039-27') while its station is active (sliceLive), keep those it uses, tell from
+             those that count which other stations hear the station, whether the other station of
+             its QSO hears it and whether he sends spots, and mark what PSK Reporter cannot tell
+             (heardBy, sendingPSKSpots, otherStationHearing, pskSpotsInUse).
+             While the station is not active no spot comes; the spots kept stay and age, and every
+             value follows the same rules.
              The band picture asks PSK Reporter for the spots of the shack's callsign while
              pskSpotsRead is on, and for those received by the QSO's other station while
              pskSpotsRead and pskSpotsUsed are on and the QSO has one (spotsWanted via
@@ -61,12 +68,15 @@ package WstxBandPictureRequirements {
              A spot is used when its heard callsign is the shack's callsign or its receiver the
              QSO's other station; any other is dropped. Its time is its sent time, or the shack
              time at its arrival where the sent time lies ahead. A spot is recent until its time
-             is PSKSpotLimits::heardWindowSeconds old. It counts while it is recent, of the
+             is PSKSpotLimits::heardWindowSeconds old. The shack time is taken here in whole
+             seconds, rounded down. A spot counts while it is recent, of the
              station's band and of its OperatingMode; without a band none counts. The newest
              spot is the one with the latest time, of two with the same time the later come.
              The band picture keeps at most PSKSpotLimits::heardMax other stations that heard the
              shack's callsign, over every band and OperatingMode; for one more when it is full
-             it gives up those with no recent spot, then the one with the oldest time.
+             it first gives up those with no recent spot, then, while it is still full, the one
+             with the oldest time, and then keeps the new one, also when the new spot is the
+             oldest.
              heardBy: the callsigns at which a counting spot of the shack's callsign was
              received, each once; heardByCount their number.
              otherStationHearing gives the QSO's other station heard while a counting spot of
@@ -83,11 +93,11 @@ package WstxBandPictureRequirements {
              feed forgets none.
              While pskSpotsRead and pskSpotsUsed are not both on, pskSpotsInUse is false, heardBy
              and sendingPSKSpots are empty, heardByCount 0 and otherStationHearing absent, which
-             mean unknown, never no; while both are on pskSpotsInUse is true.
-             feedCondition is off while pskSpotsRead is off, else connecting, connected or
-             error, as the pskSpots connection gives it. Rx Frequency shows
-             heardBy, heardByCount, otherStationHearing and feedCondition (rxFrequencyPort);
-             ranking and Auto read pskSpotsInUse, heardBy and sendingPSKSpots. */
+             mean unknown, never no; while both are on pskSpotsInUse is true. otherStationHearing
+             is absent also while the QSO has no other station.
+             Rx Frequency shows heardBy, heardByCount, otherStationHearing and feedCondition
+             (rxFrequencyPort); ranking and Auto read pskSpotsInUse, heardBy and
+             sendingPSKSpots. */
         @FollowsSource {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
@@ -102,10 +112,28 @@ package WstxBandPictureRequirements {
             enum otherStationHearsAnother; enum ownCallsignAtOtherStation;
             enum ownCallsignElsewhere; enum unrelated;
         }
-        enum def SpotTime { enum past; enum ahead; enum notNewer; }
+        enum def SpotTime {
+            enum past;
+            enum ahead {
+                doc /* The sent time lies ahead of the shack time; its run: source
+                       ownCallsignAtOtherStation. */
+            }
+            enum notNewer {
+                doc /* An older spot after a newer one of the same receiver; its run: source
+                       ownCallsignAtOtherStation. */
+            }
+        }
+        enum def SNRGiven {
+            enum withSNR;
+            enum withoutSNR { doc /* its run: source ownCallsignAtOtherStation */ }
+        }
         enum def SpotMatch {
-            enum same; enum otherBand; enum otherOperatingMode; enum noOperatingMode; enum ft4;
-            enum otherLetters;
+            enum same {
+                doc /* The spot has the station's OperatingMode and, where the station has a band,
+                       its band. */
+            }
+            enum otherBand; enum otherOperatingMode; enum noOperatingMode;
+            enum ft4 { doc /* As same, the station and the spot both FT4. */ }
         }
         enum def ReadMoment { enum withinWindow; enum afterWindow; }
         enum def SwitchChange { enum noSwitch; enum usedOffAndOn; enum readOffAndOn; }
@@ -113,14 +141,40 @@ package WstxBandPictureRequirements {
             enum noContextChange; enum otherStationChanged; enum otherStationGone;
             enum callsignChanged;
         }
-        enum def ContextGiven { enum full; enum noBand; enum otherStationNotAsked; }
-        enum def StationsKept { enum belowMax; enum fullOneOld; enum fullAllRecent; }
+        enum def ContextGiven {
+            enum full;
+            enum noBand { doc /* The station has no band; the spot names one, and none counts. */ }
+            enum otherStationNotAsked {
+                doc /* The callsign of the QSO's other station may not be asked for, so that
+                       otherStationHearing is unknown; its run: source ownCallsignElsewhere,
+                       otherSends sendsNone. */
+            }
+        }
+        enum def OtherSends {
+            enum sendsSpots;
+            enum sendsNone {
+                doc /* No counting spot was received by the QSO's other station, so that he is
+                       notReporting; its run: source ownCallsignElsewhere. */
+            }
+        }
+        enum def StationsKept {
+            enum belowMax;
+            enum fullOneOld {
+                doc /* heardMax other stations are kept, one without a recent spot, and the spot
+                       is of one more; its run: source ownCallsignElsewhere. */
+            }
+            enum fullAllRecent {
+                doc /* heardMax other stations are kept, each with a recent spot, and the spot is
+                       of one more; its run: source ownCallsignElsewhere. */
+            }
+        }
         in source : SpotSource default SpotSource::otherStationHearsAnother {
             ref :> bandPicture.pskSpotsPort.pskSpot; }
         in spotMatch : SpotMatch default SpotMatch::same {
             ref :> bandPicture.pskSpotsPort.pskSpot; }
         in spotTime : SpotTime default SpotTime::past { ref :> bandPicture.pskSpotsPort.pskSpot; }
-        in snrGiven : Boolean default true { ref :> bandPicture.pskSpotsPort.pskSpot; }
+        in snrGiven : SNRGiven default SNRGiven::withSNR {
+            ref :> bandPicture.pskSpotsPort.pskSpot; }
         in readWhen : ReadMoment default ReadMoment::withinWindow {
             ref :> bandPicture.heardBy; ref :> bandPicture.otherStationHearing; }
         in switchChange : SwitchChange default SwitchChange::noSwitch {
@@ -131,28 +185,30 @@ package WstxBandPictureRequirements {
         in feedEnds : Boolean default false { ref :> bandPicture.feedCondition; }
         in context : ContextGiven default ContextGiven::full {
             ref :> bandPicture.band; ref :> bandPicture.otherCallsign; }
-        in otherSendsSpots : Boolean default true { ref :> bandPicture.sendingPSKSpots; }
+        in otherSends : OtherSends default OtherSends::sendsSpots {
+            ref :> bandPicture.sendingPSKSpots; }
         in stationsKept : StationsKept default StationsKept::belowMax {
             ref :> bandPicture.pskSpotsPort.pskSpot; }
+        assert constraint spotAtOtherStationSent {
+            otherSends == OtherSends::sendsSpots
+                or (source != SpotSource::otherStationHearsAnother
+                    and source != SpotSource::ownCallsignAtOtherStation) }
+        assert constraint otherStationAskedFor {
+            context != ContextGiven::otherStationNotAsked
+                or source != SpotSource::otherStationHearsAnother }
         objective { verify 'CL-039-20'; }
     }
 
     requirement <'CL-039-27'> 'The session with the PSK Reporter broker' {
         subject link : WstxBandPicture::PSKSpotLink;
-        doc /* While the band picture's station is active and pskSpotsRead is on, the pskSpots
-             connection MUST hold one session with PSK Reporter's broker for that band picture, as a
-             subscriber to the spots of the callsigns the band picture wants (spotsWanted,
-             'CL-039-20'), send the broker nothing else, connect again by itself after each end
-             after a wait, and give the state of the feed (feedCondition via pskSpotsPort,
-             lastFeedEnd, feedSession).
-             feedCondition is off while pskSpotsRead is off or the station is not active; else
-             connecting until a session is accepted, also while the shack has no callsign;
-             connected while a session is held; error from an end by a FeedEndReason until the
-             next attempt begins, then connecting. lastFeedEnd is that reason, present in error
-             and in the connecting that follows it, until a session is accepted or pskSpotsRead is
-             switched off or on.
-             The broker is the one the settings name (pskSpotsBroker), for tests a simulator;
-             while they name none, or a value that is blank or cannot be read, it is PSK
+        doc /* While the band picture's station is active (sliceLive) and pskSpotsRead is on, the
+             pskSpots connection MUST hold one session with PSK Reporter's broker for that band
+             picture, as a subscriber to the spots of the callsigns the band picture wants
+             (spotsWanted, 'CL-039-20'), send the broker nothing else, connect again by itself
+             after each end after a wait, and give the state of the feed (feedCondition via
+             pskSpotsPort, FeedLife, feedSession).
+             The broker is the one the settings name (pskSpotsBroker), at
+             FeedSession::brokerPort where they name no port; while they name none, it is PSK
              Reporter's own, FeedSession::brokerHost at FeedSession::brokerPort. An attempt
              reaches the broker named at the moment it begins; a change of the broker leaves a
              session held, or an attempt that runs, with the broker it began with.
@@ -162,14 +218,17 @@ package WstxBandPictureRequirements {
              checks a chain, is for the name by which it reaches that broker, and ends at ISRG
              Root X1 or X2, the roots built into the program, at which the chain of PSK Reporter's
              broker ends; a broker the settings name gets the same check, with no other root.
-             With any other chain the attempt ends with tlsFailed and the broker gets no CONNECT.
+             With any other chain the attempt ends and the broker gets no CONNECT.
              It waits at most stepWaitSeconds for each address to take the connection, for each
-             answer of the TLS handshake and for the CONNACK.
+             answer of the TLS handshake and for the CONNACK. Every wait, every silence and the
+             time a connection lasted are taken on the monotonic time (monotonicMs).
              An attempt begins when the broker's name starts to be resolved, and runs until the
              broker answers its CONNECT or the attempt ends. An attempt begins while the station
              is active, pskSpotsRead is on, the shack has a callsign, no attempt runs, no session
              is held and the wait since the last end is over.
-             The CONNECT gives the client identifier wstx, then the first 11 letters and digits of
+             The CONNECT asks for a clean session, has no will, no user name and no password, and
+             gives keepAliveSeconds as its keep-alive.
+             It gives the client identifier wstx, then the first 11 letters and digits of
              the shack's callsign in their order and as the callsign has them, every other
              character left out, then the shack's id (shackId), then the station's letter: at
              most the 23 characters every broker takes (MQTT 3.1.1, 3.1.3.1). So no two band
@@ -188,26 +247,23 @@ package WstxBandPictureRequirements {
              A payload from the broker is a PSKSpot only in the form PSKSpot gives, and goes to
              the band picture (pskSpot); any other is dropped. A PINGREQ goes before the
              connection's own silence reaches keepAliveSeconds.
-             When pskSpotsRead goes off or the station stops being active, feedCondition is off
-             at once and no session is held: the session held ends with DISCONNECT and an
-             attempt that runs is given up. When the shack's callsign changes, the session held
-             ends with DISCONNECT and an attempt that runs is given up; the next attempt sends its
-             CONNECT with the new callsign. After a DISCONNECT, and when an attempt is given up,
-             the connection to the broker is closed where one is open and nothing more is read
-             from it. At the shack's end it closes without DISCONNECT.
-             A session ends with a FeedEndReason when the broker closes the connection
-             (connectionClosed), when reading or writing fails (connectionLost), when nothing
-             comes from the broker for one and a half times keepAliveSeconds
-             (connectionTimeout), when a packet comes that a subscriber at QoS 0 does not receive
-             or that is longer than maxPacketBytes (protocolError), and when the broker refuses a
-             subscription (subscribeRefused). An attempt ends with a FeedEndReason as
-             FeedEndReason names it.
-             A packet from the broker is judged in this order, and the order counts: its length
-             (protocolError above maxPacketBytes), then whether a subscriber at QoS 0 receives it
-             (protocolError), then its answer (connectionRefused for a CONNACK, subscribeRefused
-             for a SUBACK). Every two neighbouring checks can both apply, and the first decides.
-             After every end the next attempt waits. An end is an attempt or a session ended by a
-             FeedEndReason, a session ended with DISCONNECT, or an attempt given up. The first
+             When pskSpotsRead goes off, when the station stops being active and when the shack's
+             callsign changes, the session held ends with DISCONNECT at once and an attempt that
+             runs is given up; the next attempt sends its CONNECT with the callsign the shack has
+             then. After a DISCONNECT, and when an attempt is given up, the connection to the
+             broker is closed where one is open and nothing more is read from it.
+             An attempt ends by itself when the broker's name does not resolve; when no address
+             takes the connection, each within stepWaitSeconds; when the TLS handshake fails or an
+             answer of it does not come within stepWaitSeconds; when the certificate chain is not
+             accepted; when no CONNACK comes within stepWaitSeconds; and when the CONNACK refuses.
+             A session ends by itself when the broker refuses a subscription and when nothing
+             comes from the broker for one and a half times keepAliveSeconds.
+             Either ends by itself when the broker closes the connection; when reading or writing
+             fails; when a packet comes that a subscriber at QoS 0 does not receive at that point,
+             before the CONNACK any other packet; and when a packet comes that is longer than
+             maxPacketBytes.
+             After every end the next attempt waits. An end is an attempt or a session ended by
+             itself, a session ended with DISCONNECT, or an attempt given up. The first
              wait is firstRetrySeconds; each later wait is twice the one before, up to
              maxRetrySeconds. When the connection of that end had lasted stableSessionSeconds or
              more, from its opening to its end, the wait is firstRetrySeconds again. The first
@@ -220,30 +276,127 @@ package WstxBandPictureRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
+    state def FeedLife {
+        doc /* The life of the pskSpots connection of one band picture ('CL-039-27').
+             feedCondition is the literal of FeedCondition of the name of its state. What happens
+             in a state that has no transition for it leaves the state as it is. */
+        ref part bandPicture : WstxBandPicture::BandPicture;
+        attribute feedWanted : Boolean = bandPicture.settingsPort.pskSpotsRead
+            and bandPicture.sliceLive {
+            doc /* pskSpotsRead is on and the station is active. */
+        }
+        attribute attemptBegins : Boolean {
+            doc /* An attempt begins ('CL-039-27'). */
+        }
+        attribute connectAccepted : Boolean {
+            doc /* The broker's CONNACK accepts the CONNECT of the attempt that runs. */
+        }
+        attribute endedByItself : Boolean {
+            doc /* The attempt that runs, or the session held, ends by itself ('CL-039-27'). */
+        }
+        attribute callsignChanged : Boolean {
+            doc /* The shack's callsign changes. */
+        }
+
+        entry; then off;
+        state off;
+        state connecting {
+            doc /* An attempt runs or is awaited, also while the shack has no callsign. */
+        }
+        state connected {
+            doc /* A session is held. */
+        }
+        state error {
+            doc /* After an attempt or a session that ended by itself, until the next attempt
+                   begins. */
+        }
+
+        transition feedTurnedOn first off accept when feedWanted then connecting;
+        transition sessionAccepted first connecting accept when connectAccepted then connected;
+        transition attemptFailed first connecting accept when endedByItself then error;
+        transition sessionLost first connected accept when endedByItself then error;
+        transition triedAgain first error accept when attemptBegins then connecting;
+        transition callsignReplaced first connected accept when callsignChanged then connecting;
+        transition offWhileConnecting first connecting accept when not feedWanted then off;
+        transition offWhileConnected first connected accept when not feedWanted then off;
+        transition offWhileError first error accept when not feedWanted then off;
+    }
+
     verification <'TC-039-052'> 'The session with a broker' {
         subject link : WstxBandPicture::PSKSpotLink;
+        in ref bandPicture : WstxBandPicture::BandPicture;
         @CaseLevel { level = 3; }
         enum def SessionChange {
             enum noChange; enum readOffAndOn; enum spotsWantedChanged; enum callsignChanged;
-            enum brokerChanged; enum stationNotActive; enum shackEnded;
+            enum brokerChanged {
+                doc /* The settings name another broker; afterwards the broker also ends the
+                       session, so that the next attempt reaches the new one. */
+            }
+            enum stationNotActive {
+                doc /* The station is not active and then active again: the next attempt does not
+                       wait. */
+            }
         }
-        enum def SessionMoment { enum connected; enum beforeStable; enum inAttempt; enum inWait; }
+        enum def SessionMoment {
+            enum connected {
+                doc /* The change falls while a session is held, or, where none can be held, while
+                       the next attempt is awaited. */
+            }
+            enum inAttempt {
+                doc /* The change falls while an attempt runs; its runs: change readOffAndOn, and
+                       change callsignChanged, and change spotsWantedChanged. */
+            }
+            enum inWait {
+                doc /* The change falls in the wait after the broker has ended a session; its runs:
+                       change readOffAndOn, and change callsignChanged, and change
+                       spotsWantedChanged. */
+            }
+        }
         enum def CallsignForm {
-            enum formsFilter; enum otherStationNotWanted; enum ownNoFilter; enum noCallsign;
+            enum formsFilter; enum otherStationNotWanted; enum ownNoFilter;
+            enum noCallsign { doc /* The shack has no callsign: no attempt begins. */ }
         }
-        enum def SessionEnds { enum noEnd; enum repeated; }
+        enum def SessionEnds {
+            enum noEnd {
+                doc /* The broker ends no session but the one another value names. */
+            }
+            enum beforeStable {
+                doc /* The broker ends session after session, each before stableSessionSeconds,
+                       until the wait is maxRetrySeconds. */
+            }
+            enum afterStable {
+                doc /* The broker ends two sessions before stableSessionSeconds, then one that
+                       lasted them: the wait is firstRetrySeconds again. */
+            }
+        }
         in change : SessionChange default SessionChange::noChange {
-            ref :> link.bandPicture.spotsWanted; ref :> link; }
+            ref :> bandPicture.spotsWanted; ref :> bandPicture.sliceLive;
+            ref :> bandPicture.settingsPort.pskSpotsRead; ref :> bandPicture.settingsPort.callsign;
+            ref :> bandPicture.settingsPort.pskSpotsBroker; }
         in moment : SessionMoment default SessionMoment::connected {
-            ref :> link.feedSession; ref :> link.pskReporter.feedCondition; }
+            ref :> link.feedSession; ref :> bandPicture.feedCondition; }
         in callsignForm : CallsignForm default CallsignForm::formsFilter {
-            ref :> link.bandPicture.spotsWanted; }
-        in ownBroker : Boolean default false { ref :> link; }
-        in otherShackSameCallsign : Boolean default false { ref :> link; }
-        in callsignLonger : Boolean default false { ref :> link.bandPicture.spotsWanted; }
-        in chainAccepted : Boolean default true { ref :> link; ref :> link.lastFeedEnd; }
-        in ends : SessionEnds default SessionEnds::noEnd {
-            ref :> link.lastFeedEnd; ref :> link.feedSession; }
+            ref :> bandPicture.spotsWanted; ref :> bandPicture.settingsPort.callsign; }
+        in brokerNamed : Boolean default false {
+            ref :> bandPicture.settingsPort.pskSpotsBroker; }
+        in otherShackSameCallsign : Boolean default false {
+            ref :> bandPicture.settingsPort.shackId; ref :> bandPicture.stationLetter; }
+        in callsignLonger : Boolean default false { ref :> bandPicture.settingsPort.callsign; }
+        in chainAccepted : Boolean default true { ref :> bandPicture.feedCondition; }
+        in ends : SessionEnds default SessionEnds::noEnd { ref :> link.feedSession; }
+        assert constraint attemptNeedsCallsign {
+            callsignForm != CallsignForm::noCallsign
+                or (not otherShackSameCallsign and not callsignLonger and chainAccepted
+                    and moment == SessionMoment::connected and ends == SessionEnds::noEnd) }
+        assert constraint sessionNeedsChain {
+            chainAccepted
+                or (change != SessionChange::spotsWantedChanged
+                    and change != SessionChange::callsignChanged
+                    and change != SessionChange::brokerChanged
+                    and moment != SessionMoment::inWait
+                    and callsignForm == CallsignForm::formsFilter
+                    and not otherShackSameCallsign and not callsignLonger
+                    and ends == SessionEnds::noEnd) }
         objective { verify 'CL-039-27'; }
     }
 
@@ -251,10 +404,10 @@ package WstxBandPictureRequirements {
         subject bandPicture : WstxBandPicture::BandPicture;
         doc /* While the setting receptionReportsSent is on, the band picture MUST report to PSK
              Reporter the other stations its station decodes, as WSJT-X does, and send it nothing
-             else (ReceptionReport via receptionReportPort, ReceptionReportLimits,
-             eclipseMoments).
+             beyond what ReceptionReport and ReceptionReportLink give (ReceptionReport via
+             receptionReportPort, ReceptionReportLink, ReceptionReportLimits, eclipseMoments).
              The sending starts at the shack's start while the setting is on and when it is
-             switched on; it ends when it is switched off and when the shack ends.
+             switched on; it ends when it is switched off.
              The band picture takes each decoded message receive writes into it (decodingPort), and
              keeps one
              SenderRecord of it until the next send moment when all of these are true: its
@@ -262,9 +415,12 @@ package WstxBandPictureRequirements {
              locator or is a CQ; it is not of low confidence; its text does not contain both the
              base of the shack's callsign and the first four characters of the shack's grid
              locator, which every text contains while the shack has none; the shack has a
-             callsign and the station a dial frequency; and its callsign may be kept. The
-             SenderRecord's frequency is that dial frequency plus the message's frequency,
-             rounded to the nearest whole Hz, a half up; its OperatingMode is the station's.
+             callsign and the station a dial frequency; more than
+             ReceptionReportLimits::dialSettleFt8Seconds in FT8, dialSettleFt4Seconds in FT4, have
+             passed since the dial frequency last changed from one value to another; and its
+             callsign may be kept. The SenderRecord's frequency is that dial frequency plus the
+             message's frequency, rounded to the nearest whole Hz, a half up; its OperatingMode is
+             the station's.
              The base of the shack's callsign is the callsign in capitals with each "/" and the
              text after it taken off its end, one after the other, while that text is one of the
              endings of step 3 of 'CL-055-03'; where a "/" is left, it is the side after
@@ -272,7 +428,8 @@ package WstxBandPictureRequirements {
              before it.
              A callsign may be kept when none of it was kept since the shack's start, when
              more than ReceptionReportLimits::repeatSeconds have passed since the last was kept,
-             whatever the band, when the frequency is above ReceptionReportLimits::limitAboveHz,
+             whatever the band, when the SenderRecord's frequency is above
+             ReceptionReportLimits::limitAboveHz,
              or when the shack time is within ReceptionReportLimits::eclipseHours before or after
              a moment of eclipseMoments, both ends included. A decoded message whose callsign may
              not be kept gives no SenderRecord and leaves the time its callsign was last kept as
@@ -280,19 +437,24 @@ package WstxBandPictureRequirements {
              With ReceptionReportLimits::waitingMax SenderRecords waiting, one more drops the
              oldest.
              The send moments are: every ReceptionReportLimits::sendSeconds from the start of the
-             sending, each change of the station's band while it runs, and the switch off. At a
-             send moment the band picture sends the SenderRecords that wait, in the order kept, in
-             as few ReceptionReports as PSK Reporter takes, each with the shack's callsign and
+             sending, each change of the station's band ('CL-008-03') while it runs, and the switch
+             off. At a send moment the band picture sends the SenderRecords that wait, in the order
+             kept, each ReceptionReport filled before the next, in as few as
+             ReceptionReportLink::maxPayloadBytes allows, each with the shack's callsign and
              grid locator as the receiver; they wait no more. While none waits it sends one
              ReceptionReport with the receiver alone, except at a send moment of sendSeconds that
-             carries no templates and whose number since the shack's start is no multiple of
-             ReceptionReportLimits::flushSendMoments: there it sends nothing. The first
+             carries no templates and whose number is no multiple of
+             ReceptionReportLimits::flushSendMoments: there it sends nothing. The number of a send
+             moment counts every one since the shack's start, whatever its cause. The first
              templateSendMoments send moments after the start of the sending, and the first
              templateSendMoments after each templateSeconds since that start, carry PSK
-             Reporter's templates.
-             While the shack has no callsign there is no send moment; the SenderRecords that wait
-             stay until the next.
-             A ReceptionReport that cannot be sent is lost with its SenderRecords;
+             Reporter's templates, in their first ReceptionReport only. sendSeconds and
+             templateSeconds run on the monotonic time (monotonicMs).
+             While the shack has no callsign, and while the station is not active (sliceLive),
+             there is no send moment, neither at a change of the band nor at the switch off; the
+             SenderRecords that wait stay until the next.
+             A ReceptionReport cannot be sent when the name of the collector does not resolve or
+             the PC does not take the datagram. It is lost with its SenderRecords;
              receptionReportLost is true from then until one is sent again or the sending ends,
              and Rx Frequency shows it; the next send moment comes at its time. When the sending
              ends, the SenderRecords that still wait are dropped. */
@@ -300,7 +462,8 @@ package WstxBandPictureRequirements {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp "
                 + "(addRemoteStation, sendReport, send_report, flushing, the spot cache and the "
                 + "descriptor timer), Network/PSKReporter.hpp, eclipse.txt, and "
-                + "widgets/mainwindow.cpp (pskPost, pskSetLocal, applyBandChange)";
+                + "widgets/mainwindow.cpp (pskPost, pskSetLocal, applyBandChange, okToPost, "
+                + "displayDialFrequency)";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -310,22 +473,77 @@ package WstxBandPictureRequirements {
         @CaseLevel { level = 3; }
         enum def DecodedForm {
             enum withGrid; enum cqWithoutGrid; enum noGridNoCQ; enum notStandard;
-            enum lowConfidence; enum ownStation; enum ownBaseCallsign;
+            enum lowConfidence;
+            enum ownStation {
+                doc /* The text holds the shack's callsign and the first four characters of its
+                       grid locator: not reported. */
+            }
+            enum ownBaseCallsign {
+                doc /* The shack's callsign has an ending such as /P, and the text holds its base
+                       and the first four characters of its grid locator: not reported. */
+            }
         }
         enum def CallsignRepeat {
-            enum firstTime; enum withinRepeat; enum afterRepeat; enum aboveLimit;
-            enum withinEclipse;
+            enum firstTime; enum withinRepeat;
+            enum afterRepeat { doc /* its run: sendMoment later */ }
+            enum aboveLimit; enum withinEclipse;
         }
         enum def ReportSwitch {
-            enum alwaysOn; enum alwaysOff; enum turnedOn; enum turnedOff;
-            enum turnedOffNoneWaiting; enum shackEnded;
+            enum alwaysOn;
+            enum alwaysOff { doc /* Nothing is sent. */ }
+            enum turnedOn;
+            enum turnedOff {
+                doc /* Switched off while the SenderRecords that waiting names wait. */
+            }
         }
-        enum def ContextGiven { enum full; enum noCallsign; enum noGrid; enum noDial; enum ft4; }
+        enum def ContextGiven {
+            enum full; enum noCallsign;
+            enum noGrid {
+                doc /* The shack has no grid locator, and the text holds the base of its callsign.
+                       */
+            }
+            enum noDial;
+            enum dialJustChanged {
+                doc /* The dial frequency changed from one value to another less than
+                       dialSettleFt8Seconds before the decoded message: no SenderRecord of it. */
+            }
+            enum stationNotActive {
+                doc /* The station is not active at a send moment's time and active again later:
+                       what waits goes at the first send moment after that. */
+            }
+            enum ft4;
+        }
         enum def SendMoment {
-            enum firstSend; enum later; enum afterHour; enum noneWaiting; enum firstNoneWaiting;
-            enum flushMoment; enum bandChanged;
+            enum firstSend;
+            enum later {
+                doc /* A send moment of sendSeconds after the first templateSendMoments: it carries
+                       no templates. */
+            }
+            enum afterHour {
+                doc /* The first send moment after templateSeconds: it carries the templates. */
+            }
+            enum flushMoment {
+                doc /* The send moment whose number is flushSendMoments; its run: waiting none. */
+            }
+            enum bandChanged;
         }
-        enum def Waiting { enum few; enum overOneReport; enum full; }
+        enum def Waiting {
+            enum none {
+                doc /* No SenderRecord waits at the send moment: the decoded message comes after
+                       it. The receiver goes alone at the first send moment, at a change of the
+                       band and at the switch off, and nothing goes at a later one; its runs:
+                       sendMoment firstSend, and sendMoment later, and sendMoment bandChanged,
+                       and reportSwitch turnedOff. */
+            }
+            enum few {
+                doc /* The SenderRecords that wait, those of other decoded messages among them, fit
+                       one ReceptionReport. */
+            }
+            enum overOneReport;
+            enum full {
+                doc /* waitingMax SenderRecords wait, and one more drops the oldest. */
+            }
+        }
         in decoded : DecodedForm default DecodedForm::withGrid {
             ref :> bandPicture.decodingPort.decodedMessage; }
         in repeat : CallsignRepeat default CallsignRepeat::firstTime {
@@ -333,7 +551,11 @@ package WstxBandPictureRequirements {
         in reportSwitch : ReportSwitch default ReportSwitch::alwaysOn {
             ref :> bandPicture.settingsPort.receptionReportsSent; }
         in context : ContextGiven default ContextGiven::full {
-            ref :> bandPicture.settingsPort.callsign; ref :> bandPicture.dialFrequency; }
+            ref :> bandPicture.settingsPort.callsign; ref :> bandPicture.settingsPort.gridLocator;
+            ref :> bandPicture.dialFrequency; ref :> bandPicture.sliceLive;
+            ref :> bandPicture.operatingMode; }
+        assert constraint limitNeedsDial {
+            repeat != CallsignRepeat::aboveLimit or context != ContextGiven::noDial }
         in sendMoment : SendMoment default SendMoment::firstSend {
             ref :> bandPicture.decodingPort.decodedMessage; ref :> bandPicture.band; }
         in waiting : Waiting default Waiting::few {
