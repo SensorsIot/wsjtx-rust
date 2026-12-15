@@ -1,0 +1,1139 @@
+//! TestFakes and fixtures of the tests of the VerificationCases of WstxSettings::ShackSettings.
+//!
+//! Each TestFake fills one CodeSeam of the ModuleAPI and is built from the interface the
+//! SysmlModel gives it: SettingsPort's answers, the attributes the shack binds, ShackTimePort,
+//! PCAudioPort, MostWantedListPort, CountryFilePort, the files of the settings, the timers (the
+//! TwinPart of the clock) and the PC's random source. A fake holds its state in a shared cell,
+//! so that a test sets it while the settings run and reads what the settings sent.
+
+#![allow(dead_code)]
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use wstx_settings::*;
+
+/// 2026-12-14T12:00:00Z in ms of UTC.
+pub const T0: i64 = 1_797_249_600_000;
+/// The UTC date of T0, as the MostWantedList writes it.
+pub const T0_DATE: &str = "2026-12-14";
+pub const DAY_MS: i64 = 86_400_000;
+
+// ---------------------------------------------------------------------------------------------
+// The TestFakes.
+
+/// Every answer of settingsPort, with the connection it went to, in the order sent.
+#[derive(Default)]
+pub struct PortLog {
+    pub answers: Vec<(SettingsConnection, SettingsAnswer)>,
+}
+
+pub struct FakePort(pub Rc<RefCell<PortLog>>);
+
+impl SettingsPortSeam for FakePort {
+    fn answer(&mut self, connection: SettingsConnection, answer: SettingsAnswer) {
+        self.0.borrow_mut().answers.push((connection, answer));
+    }
+}
+
+/// The attributes of ShackSettings the shack binds.
+#[derive(Debug, Clone)]
+pub struct ShackState {
+    pub stations_running: bool,
+    pub auto_on_at_stations: Vec<bool>,
+    pub qso_active_at_stations: Vec<bool>,
+    pub slices_offered: i64,
+    pub hamlib_rigs: Vec<HamlibRig>,
+    pub radio_place: Option<RadioPlace>,
+    pub contest_in_force: bool,
+    pub selected_strategies: Vec<OperatingStrategy>,
+}
+
+impl Default for ShackState {
+    fn default() -> Self {
+        ShackState {
+            stations_running: false,
+            auto_on_at_stations: vec![false],
+            qso_active_at_stations: vec![false],
+            slices_offered: 1,
+            hamlib_rigs: vec![rig("Icom", "IC-7300", true)],
+            radio_place: None,
+            contest_in_force: false,
+            selected_strategies: Vec::new(),
+        }
+    }
+}
+
+pub struct FakeShack(pub Rc<RefCell<ShackState>>);
+
+impl ShackSeam for FakeShack {
+    fn stations_running(&self) -> bool {
+        self.0.borrow().stations_running
+    }
+    fn auto_on_at_stations(&self) -> Vec<bool> {
+        self.0.borrow().auto_on_at_stations.clone()
+    }
+    fn qso_active_at_stations(&self) -> Vec<bool> {
+        self.0.borrow().qso_active_at_stations.clone()
+    }
+    fn slices_offered(&self) -> i64 {
+        self.0.borrow().slices_offered
+    }
+    fn hamlib_rigs(&self) -> Vec<HamlibRig> {
+        self.0.borrow().hamlib_rigs.clone()
+    }
+    fn radio_place(&self) -> Option<RadioPlace> {
+        self.0.borrow().radio_place.clone()
+    }
+    fn contest_in_force(&self) -> bool {
+        self.0.borrow().contest_in_force
+    }
+    fn selected_strategies(&self) -> Vec<OperatingStrategy> {
+        self.0.borrow().selected_strategies.clone()
+    }
+}
+
+/// ShackTimePort::currentTimeMs.
+pub struct FakeClock(pub Rc<RefCell<i64>>);
+
+impl ShackTimeSeam for FakeClock {
+    fn current_time_ms(&self) -> i64 {
+        *self.0.borrow()
+    }
+}
+
+/// Every query and read the settings sent, in order.
+#[derive(Default)]
+pub struct Outbox {
+    pub reads: Vec<ReadAudioEndpoints>,
+    pub most_wanted_queries: Vec<MostWantedQuery>,
+    pub country_file_queries: Vec<CountryFileQuery>,
+}
+
+pub struct FakePcAudio(pub Rc<RefCell<Outbox>>);
+
+impl PcAudioSeam for FakePcAudio {
+    fn read_audio_endpoints(&mut self, read: ReadAudioEndpoints) {
+        self.0.borrow_mut().reads.push(read);
+    }
+}
+
+pub struct FakeClubLog(pub Rc<RefCell<Outbox>>);
+
+impl MostWantedListSeam for FakeClubLog {
+    fn most_wanted_query(&mut self, query: MostWantedQuery) {
+        self.0.borrow_mut().most_wanted_queries.push(query);
+    }
+}
+
+pub struct FakeCountryFiles(pub Rc<RefCell<Outbox>>);
+
+impl CountryFileSeam for FakeCountryFiles {
+    fn country_file_query(&mut self, query: CountryFileQuery) {
+        self.0.borrow_mut().country_file_queries.push(query);
+    }
+}
+
+/// The files of the settings: the small file in the program's directory and the parts each
+/// directory holds (None: the program's directory). A keeping is applied when it ends Kept;
+/// until then a read finds the parts as they were.
+#[derive(Default)]
+pub struct StorageState {
+    pub named_directory: Option<String>,
+    pub parts: HashMap<(Option<String>, KeptPartKind), KeptRead>,
+    /// The parts kept aside under another name, as they were.
+    pub set_aside: Vec<(Option<String>, KeptPartKind, KeptRead)>,
+    /// The keepings begun and not yet ended.
+    pub pending: Vec<(KeepingId, KeepStep)>,
+    /// Every keeping begun, in order.
+    pub steps: Vec<KeepStep>,
+    /// The outcome of the keepings the bench ends.
+    pub outcome: Option<KeepOutcome>,
+}
+
+impl StorageState {
+    pub fn put(&mut self, directory: Option<&str>, part: KeptPart) {
+        let kind = kind_of(&part);
+        self.parts
+            .insert((directory.map(String::from), kind), KeptRead::Read(part));
+    }
+
+    pub fn put_read(&mut self, directory: Option<&str>, kind: KeptPartKind, read: KeptRead) {
+        self.parts.insert((directory.map(String::from), kind), read);
+    }
+
+    pub fn get(&self, directory: Option<&str>, kind: KeptPartKind) -> KeptRead {
+        self.parts
+            .get(&(directory.map(String::from), kind))
+            .cloned()
+            .unwrap_or(KeptRead::Absent)
+    }
+
+    /// Applies a keeping that ended Kept.
+    pub fn apply(&mut self, step: &KeepStep) {
+        match step {
+            KeepStep::Parts {
+                directory,
+                set_aside,
+                parts,
+            } => {
+                for kind in set_aside {
+                    let was = self.get(directory.as_deref(), *kind);
+                    self.set_aside.push((directory.clone(), *kind, was));
+                }
+                for part in parts {
+                    self.put(directory.as_deref(), part.clone());
+                }
+            }
+            KeepStep::SettingsDirectory { directory, parts } => {
+                self.named_directory = directory.clone();
+                for part in parts {
+                    self.put(directory.as_deref(), part.clone());
+                }
+            }
+        }
+    }
+}
+
+pub fn kind_of(part: &KeptPart) -> KeptPartKind {
+    match part {
+        KeptPart::ShackSettings(_) => KeptPartKind::ShackSettings,
+        KeptPart::OperatingStrategies { .. } => KeptPartKind::OperatingStrategies,
+        KeptPart::WantedList { .. } => KeptPartKind::WantedList,
+        KeptPart::MostWantedList(_) => KeptPartKind::MostWantedList,
+        KeptPart::ContestFile(_) => KeptPartKind::ContestFile,
+        KeptPart::CountryFile(_) => KeptPartKind::CountryFile,
+        KeptPart::AudioLastNames(_) => KeptPartKind::AudioLastNames,
+    }
+}
+
+pub struct FakeStorage(pub Rc<RefCell<StorageState>>);
+
+impl StorageSeam for FakeStorage {
+    fn named_directory(&self) -> Option<String> {
+        self.0.borrow().named_directory.clone()
+    }
+    fn holds_settings(&self, directory: Option<&str>) -> bool {
+        let state = self.0.borrow();
+        let dir = directory.map(String::from);
+        state
+            .parts
+            .iter()
+            .any(|((d, _), read)| *d == dir && *read != KeptRead::Absent)
+    }
+    fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
+        self.0.borrow().get(directory, part)
+    }
+    fn keep(&mut self, keeping: KeepingId, step: KeepStep) {
+        let mut state = self.0.borrow_mut();
+        state.steps.push(step.clone());
+        state.pending.push((keeping, step));
+    }
+}
+
+/// The TwinPart of the clock for the settings' timers: every timer started, never elapsing by
+/// itself; a test lets one elapse.
+pub struct FakeTimer(pub Rc<RefCell<Vec<(TimerId, i64)>>>);
+
+impl TimerSeam for FakeTimer {
+    fn start_timer(&mut self, timer: TimerId, after_seconds: i64) {
+        self.0.borrow_mut().push((timer, after_seconds));
+    }
+}
+
+/// The PC's random source: the numbers scripted, then 0.
+pub struct FakeRandom(pub Rc<RefCell<Vec<u32>>>);
+
+impl RandomSeam for FakeRandom {
+    fn random_u32(&mut self) -> u32 {
+        let mut v = self.0.borrow_mut();
+        if v.is_empty() {
+            0
+        } else {
+            v.remove(0)
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The bench: the settings with their TestFakes.
+
+/// The set-up of one start of the shack.
+pub struct Setup {
+    pub shack: ShackState,
+    pub time_ms: i64,
+    pub random: Vec<u32>,
+    /// The AudioEndpoints the reading of the list at the shack's start gives; None leaves the
+    /// read open.
+    pub start_endpoints: Option<Vec<ReadAudioEndpoint>>,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Setup {
+            shack: ShackState::default(),
+            time_ms: T0,
+            random: vec![0x0123_4567],
+            start_endpoints: Some(Vec::new()),
+        }
+    }
+}
+
+pub struct Bench {
+    pub settings: ShackSettings,
+    pub port: Rc<RefCell<PortLog>>,
+    pub shack: Rc<RefCell<ShackState>>,
+    pub clock: Rc<RefCell<i64>>,
+    pub out: Rc<RefCell<Outbox>>,
+    pub storage: Rc<RefCell<StorageState>>,
+    pub timers: Rc<RefCell<Vec<(TimerId, i64)>>>,
+    pub random: Rc<RefCell<Vec<u32>>>,
+}
+
+impl Bench {
+    /// The first start of the shack: nothing kept.
+    pub fn new() -> Self {
+        Self::start(
+            Setup::default(),
+            Rc::new(RefCell::new(StorageState::default())),
+        )
+    }
+
+    pub fn with(setup: Setup) -> Self {
+        Self::start(setup, Rc::new(RefCell::new(StorageState::default())))
+    }
+
+    /// A start of the shack over these files.
+    pub fn start(setup: Setup, storage: Rc<RefCell<StorageState>>) -> Self {
+        let port = Rc::new(RefCell::new(PortLog::default()));
+        let shack = Rc::new(RefCell::new(setup.shack));
+        let clock = Rc::new(RefCell::new(setup.time_ms));
+        let out = Rc::new(RefCell::new(Outbox::default()));
+        let timers = Rc::new(RefCell::new(Vec::new()));
+        let random = Rc::new(RefCell::new(setup.random));
+        let settings = ShackSettings::new(SettingsSeams {
+            settings_port: Box::new(FakePort(port.clone())),
+            shack: Box::new(FakeShack(shack.clone())),
+            shack_time: Box::new(FakeClock(clock.clone())),
+            pc_audio: Box::new(FakePcAudio(out.clone())),
+            most_wanted_list: Box::new(FakeClubLog(out.clone())),
+            country_file: Box::new(FakeCountryFiles(out.clone())),
+            storage: Box::new(FakeStorage(storage.clone())),
+            timer: Box::new(FakeTimer(timers.clone())),
+            random: Box::new(FakeRandom(random.clone())),
+        });
+        let mut bench = Bench {
+            settings,
+            port,
+            shack,
+            clock,
+            out,
+            storage,
+            timers,
+            random,
+        };
+        if let Some(endpoints) = setup.start_endpoints {
+            let read = bench.last_read();
+            bench.reading(read, endpoints, false);
+        }
+        bench.finish_keepings();
+        bench
+    }
+
+    /// The next start of the shack over the same files, with the same shack.
+    pub fn restart(&self) -> Bench {
+        self.restart_with(Some(Vec::new()))
+    }
+
+    pub fn restart_with(&self, start_endpoints: Option<Vec<ReadAudioEndpoint>>) -> Bench {
+        let setup = Setup {
+            shack: self.shack.borrow().clone(),
+            time_ms: *self.clock.borrow(),
+            random: vec![0x0765_4321],
+            start_endpoints,
+        };
+        Bench::start(setup, self.storage.clone())
+    }
+
+    pub fn values(&self) -> SettingsValues {
+        self.settings.values().clone()
+    }
+
+    /// Gives a request and ends every keeping it begins; nothing more.
+    pub fn send(&mut self, connection: SettingsConnection, request: SettingsRequest) {
+        self.settings.request(connection, request);
+    }
+
+    /// Gives a request, ends every keeping Kept (or as `storage.outcome` says) and returns its
+    /// one answer.
+    pub fn ask(
+        &mut self,
+        connection: SettingsConnection,
+        request: SettingsRequest,
+    ) -> SettingsAnswer {
+        let before = self.port.borrow().answers.len();
+        self.settings.request(connection, request.clone());
+        self.finish_keepings();
+        self.answer_since(before, connection, &request)
+    }
+
+    /// The one answer naming the request, sent over its connection since `before`.
+    pub fn answer_since(
+        &self,
+        before: usize,
+        connection: SettingsConnection,
+        request: &SettingsRequest,
+    ) -> SettingsAnswer {
+        let log = self.port.borrow();
+        let mine: Vec<&(SettingsConnection, SettingsAnswer)> = log.answers[before..]
+            .iter()
+            .filter(|(_, a)| request_of(a) == request)
+            .collect();
+        assert_eq!(mine.len(), 1, "one answer of {request:?}: {mine:#?}");
+        assert_eq!(mine[0].0, connection, "the answer goes over its connection");
+        mine[0].1.clone()
+    }
+
+    pub fn answer_count(&self) -> usize {
+        self.port.borrow().answers.len()
+    }
+
+    /// Ends every keeping, also those begun by the end of another.
+    pub fn finish_keepings(&mut self) {
+        loop {
+            let next = {
+                let mut s = self.storage.borrow_mut();
+                if s.pending.is_empty() {
+                    None
+                } else {
+                    Some(s.pending.remove(0))
+                }
+            };
+            let Some((id, step)) = next else { break };
+            self.end_keeping(id, &step);
+        }
+    }
+
+    /// Ends the oldest open keeping only.
+    pub fn finish_one_keeping(&mut self) -> KeepStep {
+        let (id, step) = self.storage.borrow_mut().pending.remove(0);
+        self.end_keeping(id, &step);
+        step
+    }
+
+    fn end_keeping(&mut self, id: KeepingId, step: &KeepStep) {
+        let outcome = self.storage.borrow().outcome.unwrap_or(KeepOutcome::Kept);
+        if outcome == KeepOutcome::Kept {
+            self.storage.borrow_mut().apply(step);
+        }
+        self.settings.kept(id, outcome);
+    }
+
+    pub fn fail_keepings(&mut self) {
+        self.storage.borrow_mut().outcome = Some(KeepOutcome::Failed);
+    }
+
+    pub fn keep_keepings(&mut self) {
+        self.storage.borrow_mut().outcome = None;
+    }
+
+    pub fn pending_keepings(&self) -> usize {
+        self.storage.borrow().pending.len()
+    }
+
+    pub fn steps(&self) -> Vec<KeepStep> {
+        self.storage.borrow().steps.clone()
+    }
+
+    pub fn shack(&mut self, changed: ShackAttribute, f: impl FnOnce(&mut ShackState)) {
+        f(&mut self.shack.borrow_mut());
+        self.settings.shack_changed(changed);
+    }
+
+    pub fn set_time(&mut self, ms: i64) {
+        *self.clock.borrow_mut() = ms;
+    }
+
+    // --- pcAudioPort
+
+    pub fn reads(&self) -> Vec<ReadAudioEndpoints> {
+        self.out.borrow().reads.clone()
+    }
+
+    pub fn last_read(&self) -> ReadId {
+        self.out
+            .borrow()
+            .reads
+            .last()
+            .expect("a ReadAudioEndpoints was sent")
+            .read
+    }
+
+    pub fn reading(&mut self, read: ReadId, endpoints: Vec<ReadAudioEndpoint>, failed: bool) {
+        self.settings
+            .audio_endpoints_reading(AudioEndpointsReading {
+                read,
+                endpoints,
+                failed,
+            });
+        self.finish_keepings();
+    }
+
+    /// ListAudioEndpoints of the operator, answered by this reading; its answer.
+    pub fn list(&mut self, endpoints: Vec<ReadAudioEndpoint>) -> SettingsAnswer {
+        let before = self.answer_count();
+        let request = SettingsRequest::ListAudioEndpoints(ListAudioEndpoints);
+        self.send(SettingsConnection::ShackSettingsUI, request.clone());
+        let read = self.last_read();
+        self.reading(read, endpoints, false);
+        self.answer_since(before, SettingsConnection::ShackSettingsUI, &request)
+    }
+
+    // --- timers
+
+    pub fn timers(&self) -> Vec<(TimerId, i64)> {
+        self.timers.borrow().clone()
+    }
+
+    pub fn last_timer(&self) -> (TimerId, i64) {
+        *self.timers.borrow().last().expect("a timer was started")
+    }
+
+    pub fn elapse(&mut self, timer: TimerId) {
+        self.settings.timer_elapsed(timer);
+        self.finish_keepings();
+    }
+
+    // --- mostWantedListPort and countryFilePort
+
+    pub fn most_wanted_queries(&self) -> Vec<MostWantedQuery> {
+        self.out.borrow().most_wanted_queries.clone()
+    }
+
+    pub fn country_file_queries(&self) -> Vec<CountryFileQuery> {
+        self.out.borrow().country_file_queries.clone()
+    }
+
+    pub fn most_wanted_download(
+        &mut self,
+        query: MostWantedQueryId,
+        status: Option<i64>,
+        body: Option<&[u8]>,
+    ) {
+        self.settings.most_wanted_download(MostWantedDownload {
+            query,
+            status,
+            body: body.map(|b| AnswerBody { bytes: b.to_vec() }),
+        });
+        self.finish_keepings();
+    }
+
+    pub fn country_file_download(
+        &mut self,
+        query: CountryFileQueryId,
+        status: Option<i64>,
+        body: Option<&[u8]>,
+    ) {
+        self.settings.country_file_download(CountryFileDownload {
+            query,
+            status,
+            body: body.map(|b| AnswerBody { bytes: b.to_vec() }),
+        });
+        self.finish_keepings();
+    }
+
+    /// UpdateMostWanted of the operator answered by this download; its answer.
+    pub fn fetch_most_wanted(
+        &mut self,
+        status: Option<i64>,
+        body: Option<&[u8]>,
+    ) -> SettingsAnswer {
+        let before = self.answer_count();
+        let request = SettingsRequest::UpdateMostWanted(UpdateMostWanted);
+        self.send(SettingsConnection::ShackSettingsUI, request.clone());
+        let query = self.most_wanted_queries().last().expect("a query").query;
+        self.most_wanted_download(query, status, body);
+        self.answer_since(before, SettingsConnection::ShackSettingsUI, &request)
+    }
+
+    /// UpdateCountryFile of the operator answered by this download; its answer.
+    pub fn fetch_country_file(
+        &mut self,
+        status: Option<i64>,
+        body: Option<&[u8]>,
+    ) -> SettingsAnswer {
+        let before = self.answer_count();
+        let request = SettingsRequest::UpdateCountryFile(UpdateCountryFile);
+        self.send(SettingsConnection::ShackSettingsUI, request.clone());
+        let query = self.country_file_queries().last().expect("a query").query;
+        self.country_file_download(query, status, body);
+        self.answer_since(before, SettingsConnection::ShackSettingsUI, &request)
+    }
+
+    // --- requests of the operator, made from the revisions as they stand
+
+    /// The operator's SaveShack over shackSettingsUI from the revision as it stands.
+    pub fn save(&mut self, changes: Vec<SettingChange>) -> SettingsAnswer {
+        let rev = self.values().revision;
+        self.ask(op(), save(Some(rev), changes))
+    }
+
+    /// The operator's view change over shackSettingsUI: no revision.
+    pub fn save_view(&mut self, changes: Vec<SettingChange>) -> SettingsAnswer {
+        self.ask(op(), save(None, changes))
+    }
+
+    pub fn create_strategy(&mut self, s: OperatingStrategy) -> SettingsAnswer {
+        let rev = self.values().strategies_revision;
+        self.ask(op(), create_strategy(Some(rev), s))
+    }
+
+    pub fn update_strategy(&mut self, key: &str, s: OperatingStrategy) -> SettingsAnswer {
+        let rev = self.values().strategies_revision;
+        self.ask(op(), update_strategy(Some(rev), key, s))
+    }
+
+    pub fn delete_strategy(&mut self, key: &str) -> SettingsAnswer {
+        let rev = self.values().strategies_revision;
+        self.ask(
+            op(),
+            delete(SettingsCollection::OperatingStrategies, Some(rev), key),
+        )
+    }
+
+    pub fn create_wanted(&mut self, pattern: &str) -> SettingsAnswer {
+        let rev = self.values().wanted_list_revision;
+        self.ask(op(), create_wanted(Some(rev), pattern))
+    }
+
+    pub fn update_contest_keys(&mut self, id: &str, keys: ContestKeys) -> SettingsAnswer {
+        let rev = self.values().revision;
+        self.ask(op(), update_contest_keys(Some(rev), id, keys))
+    }
+
+    pub fn delete_contest_keys(&mut self, id: &str) -> SettingsAnswer {
+        let rev = self.values().revision;
+        self.ask(op(), delete(SettingsCollection::ContestKeys, Some(rev), id))
+    }
+
+    pub fn replace_contests(&mut self, contests: Vec<Contest>) -> SettingsAnswer {
+        self.ask(
+            op(),
+            SettingsRequest::ReplaceContestFile(ReplaceContestFile { contests }),
+        )
+    }
+
+    pub fn use_shipped(&mut self) -> SettingsAnswer {
+        self.ask(
+            op(),
+            SettingsRequest::UseShippedContests(UseShippedContests),
+        )
+    }
+}
+
+impl Default for Bench {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Requests and answers.
+
+pub fn op() -> SettingsConnection {
+    SettingsConnection::ShackSettingsUI
+}
+
+pub fn request_of(answer: &SettingsAnswer) -> &SettingsRequest {
+    match answer {
+        SettingsAnswer::Taken(t) => &t.request,
+        SettingsAnswer::Refused(r) => &r.request,
+        SettingsAnswer::Failed(f) => &f.request,
+    }
+}
+
+#[track_caller]
+pub fn assert_taken(answer: &SettingsAnswer) {
+    assert!(
+        matches!(answer, SettingsAnswer::Taken(_)),
+        "taken: {answer:#?}"
+    );
+}
+
+#[track_caller]
+pub fn refused(answer: &SettingsAnswer) -> SettingsRefused {
+    match answer {
+        SettingsAnswer::Refused(r) => r.clone(),
+        other => panic!("refused: {other:#?}"),
+    }
+}
+
+#[track_caller]
+pub fn failed(answer: &SettingsAnswer) -> SettingsFailed {
+    match answer {
+        SettingsAnswer::Failed(f) => f.clone(),
+        other => panic!("failed: {other:#?}"),
+    }
+}
+
+/// The refusal's reason and field.
+#[track_caller]
+pub fn refusal(answer: &SettingsAnswer) -> (SettingsRefusal, Option<String>) {
+    let r = refused(answer);
+    (r.reason, r.field)
+}
+
+#[track_caller]
+pub fn invalid(field: &str) -> (SettingsRefusal, Option<String>) {
+    (SettingsRefusal::InvalidSettings, Some(field.to_string()))
+}
+
+pub fn save(expected_revision: Option<i64>, changes: Vec<SettingChange>) -> SettingsRequest {
+    SettingsRequest::SaveShack(SaveShack {
+        expected_revision,
+        changes,
+    })
+}
+
+pub fn create_strategy(rev: Option<i64>, s: OperatingStrategy) -> SettingsRequest {
+    SettingsRequest::CreateEntry(Box::new(CreateEntry {
+        collection: SettingsCollection::OperatingStrategies,
+        expected_revision: rev,
+        operating_strategy: Some(s),
+        wanted: None,
+        frequency: None,
+    }))
+}
+
+pub fn create_wanted(rev: Option<i64>, pattern: &str) -> SettingsRequest {
+    SettingsRequest::CreateEntry(Box::new(CreateEntry {
+        collection: SettingsCollection::WantedList,
+        expected_revision: rev,
+        operating_strategy: None,
+        wanted: Some(WantedEntry {
+            pattern: pattern.into(),
+            added_utc_ms: 0,
+        }),
+        frequency: None,
+    }))
+}
+
+pub fn create_frequency(rev: Option<i64>, f: WorkingFrequency) -> SettingsRequest {
+    SettingsRequest::CreateEntry(Box::new(CreateEntry {
+        collection: SettingsCollection::WorkingFrequencies,
+        expected_revision: rev,
+        operating_strategy: None,
+        wanted: None,
+        frequency: Some(f),
+    }))
+}
+
+pub fn update(collection: SettingsCollection, rev: Option<i64>, key: &str) -> UpdateEntry {
+    UpdateEntry {
+        collection,
+        expected_revision: rev,
+        key: key.into(),
+        operating_strategy: None,
+        frequency: None,
+        station_record: None,
+        contest_keys: None,
+    }
+}
+
+pub fn update_strategy(rev: Option<i64>, key: &str, s: OperatingStrategy) -> SettingsRequest {
+    let mut u = update(SettingsCollection::OperatingStrategies, rev, key);
+    u.operating_strategy = Some(s);
+    SettingsRequest::UpdateEntry(Box::new(u))
+}
+
+pub fn update_frequency(rev: Option<i64>, key: &str, f: WorkingFrequency) -> SettingsRequest {
+    let mut u = update(SettingsCollection::WorkingFrequencies, rev, key);
+    u.frequency = Some(f);
+    SettingsRequest::UpdateEntry(Box::new(u))
+}
+
+pub fn update_record(rev: Option<i64>, key: &str, r: StationRecord) -> SettingsRequest {
+    let mut u = update(SettingsCollection::StationRecords, rev, key);
+    u.station_record = Some(r);
+    SettingsRequest::UpdateEntry(Box::new(u))
+}
+
+pub fn update_contest_keys(rev: Option<i64>, id: &str, keys: ContestKeys) -> SettingsRequest {
+    let mut u = update(SettingsCollection::ContestKeys, rev, id);
+    u.contest_keys = Some(keys);
+    SettingsRequest::UpdateEntry(Box::new(u))
+}
+
+pub fn delete(collection: SettingsCollection, rev: Option<i64>, key: &str) -> SettingsRequest {
+    SettingsRequest::DeleteEntry(DeleteEntry {
+        collection,
+        expected_revision: rev,
+        key: key.into(),
+    })
+}
+
+pub fn wanted_worked(pattern: &str) -> SettingsRequest {
+    SettingsRequest::WantedWorked(WantedWorked {
+        pattern: pattern.into(),
+    })
+}
+
+pub fn station(letter: StationLetter) -> SettingsConnection {
+    SettingsConnection::StationSettings(letter)
+}
+
+pub fn ranking(letter: StationLetter) -> SettingsConnection {
+    SettingsConnection::RankingSettings(letter)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Members of the collections.
+
+/// An operating strategy of the operator's own: Default's shipped values under another name.
+pub fn own_strategy(name: &str) -> OperatingStrategy {
+    let mut s = builtin_operating_strategies()[0].clone();
+    s.name = name.into();
+    s
+}
+
+pub fn builtin(name: &str) -> OperatingStrategy {
+    builtin_operating_strategies()
+        .into_iter()
+        .find(|s| s.name == name)
+        .unwrap_or_else(|| panic!("no built-in {name}"))
+}
+
+/// The name of the built-in at this place of BuiltinOperatingStrategies.
+pub fn builtin_name(i: usize) -> String {
+    builtin_operating_strategies()[i].name.clone()
+}
+
+/// A built-in with changed values, within the rules of OperatingStrategy.
+pub fn changed(mut s: OperatingStrategy) -> OperatingStrategy {
+    s.ranking_keys.minimum_snr_db = Some(-15);
+    s.operator_alert_sound = Some(OperatorAlertSound::Chime);
+    s
+}
+
+/// A contest of the operator's file: the first shipped contest under another id and name.
+pub fn own_contest(id: &str, name: &str) -> Contest {
+    let mut c = contest_table()[0].clone();
+    c.id = id.into();
+    c.name = name.into();
+    c
+}
+
+/// Changed keys of a contest, within the rules of Contest.
+pub fn changed_keys(c: &Contest) -> ContestKeys {
+    let mut keys = ContestKeys {
+        ranking_keys: c.ranking_keys.clone(),
+        auto_keys: c.auto_keys,
+        operator_alert_sound: Some(OperatorAlertSound::Bell),
+    };
+    keys.auto_keys.cq_calls = if c.auto_keys.cq_calls == 3 { 4 } else { 3 };
+    keys
+}
+
+pub fn keys_of(c: &Contest) -> ContestKeys {
+    ContestKeys {
+        ranking_keys: c.ranking_keys.clone(),
+        auto_keys: c.auto_keys,
+        operator_alert_sound: c.operator_alert_sound,
+    }
+}
+
+pub fn contest_in<'a>(contests: &'a [Contest], id: &str) -> Option<&'a Contest> {
+    contests.iter().find(|c| c.id == id)
+}
+
+pub fn frequency(mode: OperatingMode, band: &str, hz: i64) -> WorkingFrequency {
+    WorkingFrequency {
+        operating_mode: mode,
+        band: band.into(),
+        dial_frequency_hz: hz,
+    }
+}
+
+pub fn record(letter: &str) -> StationRecord {
+    StationRecord {
+        station_letter: letter.into(),
+        band: Some("20m".into()),
+        operating_mode: OperatingMode::Ft8,
+        selected_strategy: None,
+        selected_contest: None,
+        contest_selected_at: None,
+        special_activity: Activity::None,
+        qso_exchange: None,
+        rx_offset_hz: Some(1500),
+        tx_offset_hz: Some(1500),
+        tx_power: None,
+        propagation_mode: None,
+    }
+}
+
+pub fn place(letter: &str) -> StationUIPlace {
+    StationUIPlace {
+        station_letter: letter.into(),
+        detached: false,
+        window_place: None,
+    }
+}
+
+pub fn rig(manufacturer: &str, model: &str, on_serial_port: bool) -> HamlibRig {
+    HamlibRig {
+        manufacturer: manufacturer.into(),
+        model_name: model.into(),
+        on_serial_port,
+    }
+}
+
+pub fn cat(model: &str) -> RadioChoice {
+    RadioChoice {
+        model: model.into(),
+        kind: RadioKind::Cat,
+        slices_offered: 1,
+    }
+}
+
+pub fn udp(address: &str, port: i64) -> UDPTarget {
+    UDPTarget {
+        address: address.into(),
+        port,
+        enabled: true,
+        messages: vec![UDPMessage::Heartbeat],
+        multicast_ttl: 1,
+        multicast_interface: None,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The AudioEndpoints of the PC.
+
+pub fn endpoint(id: &str, name: &str, direction: AudioDirection) -> ReadAudioEndpoint {
+    ReadAudioEndpoint {
+        id: id.into(),
+        friendly_name: name.into(),
+        direction,
+        container_id: Some(format!("container-{id}")),
+        usb_parent: Some(format!("USB\\VID_{id}")),
+    }
+}
+
+pub fn input(id: &str, name: &str) -> ReadAudioEndpoint {
+    endpoint(id, name, AudioDirection::Input)
+}
+
+pub fn output(id: &str, name: &str) -> ReadAudioEndpoint {
+    endpoint(id, name, AudioDirection::Output)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The SysmlModel's data the tests read: ShackSettings::radioList's FlexRadio models
+// (Settings.sysml) and DXCCEntityNumbers (dxcc-entity-numbers.json).
+
+pub fn model_file(name: &str) -> String {
+    let path = format!(
+        "{}/../../docs/sysml/settings/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// The FlexRadio models of ShackSettings::radioList with the slices each offers, in the order
+/// the SysmlModel lists them.
+pub fn flex_models() -> Vec<(String, i64)> {
+    let text = model_file("Settings.sysml");
+    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    let start = flat
+        .find("its independent receivers: ")
+        .expect("the FlexRadio models in Settings.sysml")
+        + "its independent receivers: ".len();
+    let end = start + flat[start..].find(';').expect("the end of the list");
+    let models: Vec<(String, i64)> = flat[start..end]
+        .split(", ")
+        .map(|item| {
+            let (name, n) = item.rsplit_once(' ').expect("a model and its slices");
+            (name.to_string(), n.parse().expect("its slices"))
+        })
+        .collect();
+    assert!(!models.is_empty());
+    models
+}
+
+/// DXCCEntityNumbers: each name with its ADIF number.
+pub fn dxcc_numbers() -> Vec<(String, i64)> {
+    let text = model_file("dxcc-entity-numbers.json");
+    let mut pairs = Vec::new();
+    for line in text.lines() {
+        let Some(at) = line.find("\"name\": \"") else {
+            continue;
+        };
+        let rest = &line[at + "\"name\": \"".len()..];
+        let end = rest.find("\", \"dxccNumber\": ").expect("name then number");
+        let name = rest[..end].replace("\\\"", "\"");
+        let num = rest[end + "\", \"dxccNumber\": ".len()..]
+            .trim_end_matches(|c: char| !c.is_ascii_digit());
+        pairs.push((name, num.parse().expect("a number")));
+    }
+    assert!(!pairs.is_empty(), "DXCCEntityNumbers read");
+    pairs
+}
+
+pub fn dxcc_number(name: &str) -> Option<i64> {
+    dxcc_numbers()
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, v)| v)
+}
+
+// ---------------------------------------------------------------------------------------------
+// A CountryFile text in AD1C's form, for the kept and the fetched file.
+
+/// A small CountryFile: Switzerland with an entry of its own values and an exact entry, a WAE
+/// entity, two entities whose primary prefix is K, and the version entry.
+pub const CTY_TEXT: &str = "\
+Switzerland:              14:  28:  EU:   46.87:    -8.12:    -1.0:  HB:\r
+    HB,HB0(15)[29]<47.10/-9.50>{AF},=HB9BLA/P{AS},\r
+    =VER20261201;\r
+Sicily:                   15:  28:  EU:   37.50:   -14.00:    -1.0:  *IT9:\r
+    IT9;\r
+United States:            05:  08:  NA:   37.60:    91.87:     5.0:  K:\r
+    K,W,N;\r
+Guantanamo Bay:           08:  11:  NA:   20.00:    75.00:     5.0:  KG4:\r
+    KG4;\r
+";
+
+/// The version entry of CTY_TEXT.
+pub const CTY_VERSION: &str = "VER20261201";
+
+/// An entity line of AD1C's form.
+pub fn entity_line(
+    name: &str,
+    cq: &str,
+    itu: &str,
+    cont: &str,
+    lat: &str,
+    lon_west: &str,
+    prefix: &str,
+) -> String {
+    format!("{name}: {cq}: {itu}: {cont}: {lat}: {lon_west}: -1.0: {prefix}:\n")
+}
+
+/// A CountryFile of these entity lines, each with these entries.
+pub fn cty(entities: &[(String, &str)]) -> String {
+    entities
+        .iter()
+        .map(|(line, entries)| format!("{line}    {entries};\n"))
+        .collect()
+}
+
+pub fn entity_named<'a>(file: &'a CountryFile, name: &str) -> &'a DXCCEntity {
+    file.dxcc_entities
+        .iter()
+        .find(|e| e.name == name)
+        .unwrap_or_else(|| panic!("no entity {name}"))
+}
+
+/// The CountryFile in use after a start with this text kept.
+pub fn file_of(text: &str) -> CountryFile {
+    let storage = Rc::new(RefCell::new(StorageState::default()));
+    storage
+        .borrow_mut()
+        .put(None, KeptPart::CountryFile(text.into()));
+    let bench = Bench::start(Setup::default(), storage);
+    let values = bench.values();
+    assert_eq!(
+        values.country_file_status.source,
+        CountryFileSource::Fetched,
+        "the kept text reads as a CountryFile: {:?}",
+        values.unusable_saved
+    );
+    values.country_file_in_use
+}
+
+// ---------------------------------------------------------------------------------------------
+// Kept parts.
+
+/// The part shackSettings as these values give it, with no kept contest keys.
+pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
+    KeptShackSettings {
+        callsign: v.callsign.clone(),
+        grid_locator: v.grid_locator.clone(),
+        operator_callsign: v.operator_callsign.clone(),
+        qso_comment: v.qso_comment.clone(),
+        retain_qso_comment: v.retain_qso_comment,
+        retain_tx_power: v.retain_tx_power,
+        retain_propagation_mode: v.retain_propagation_mode,
+        station_records: v.station_records.clone(),
+        display_settings: v.display_settings,
+        radio: v.radio.clone(),
+        slice_count: v.slice_count,
+        gui_client: v.gui_client.clone(),
+        station_ui_places: v.station_ui_places.clone(),
+        station_ui_shown: v.station_ui_shown.clone(),
+        stations_paused_at_end: v.stations_paused_at_end,
+        shack_id: v.shack_id.clone(),
+        psk_spots_read: v.psk_spots_read,
+        psk_spots_used: v.psk_spots_used,
+        psk_spots_broker: v.psk_spots_broker.clone(),
+        reception_reports_sent: v.reception_reports_sent,
+        revision: v.revision,
+        contest_keys: Vec::new(),
+        shack_continent: v.shack_continent,
+        cq_words: v.cq_words.clone(),
+        cabrillo_header: v.cabrillo_header.clone(),
+        working_frequencies: v.working_frequencies.clone(),
+        call_first: v.call_first,
+        hold_tx: v.hold_tx,
+        repetition_limit: v.repetition_limit,
+        fox_verification_url: v.fox_verification_url.clone(),
+        enable_ap: v.enable_ap,
+        decode_depth: v.decode_depth,
+        super_fox_tolerance: v.super_fox_tolerance,
+        split: v.split,
+        remember_tx_level: v.remember_tx_level,
+        remember_tune_level: v.remember_tune_level,
+        kept_tx_levels: v.kept_tx_levels.clone(),
+        kept_tune_levels: v.kept_tune_levels.clone(),
+        kept_tx_powers: v.kept_tx_powers.clone(),
+        kept_common_tx_level: v.kept_common_tx_level,
+        input_audio_endpoint: v.input_audio_endpoint.clone(),
+        output_audio_endpoint: v.output_audio_endpoint.clone(),
+        flex_radio_address: v.flex_radio_address.clone(),
+        flex_discovery_address: v.flex_discovery_address.clone(),
+        flex_register_port: v.flex_register_port,
+        udp_targets: v.udp_targets.clone(),
+        tqsl_path: v.tqsl_path.clone(),
+        lotw_station_location: v.lotw_station_location.clone(),
+        web_bind: v.web_bind.clone(),
+        web_origin: v.web_origin.clone(),
+    }
+}
+
+/// Files holding a usable part shackSettings with these changes of the first-start values,
+/// and nothing else.
+pub fn storage_with_shack(f: impl FnOnce(&mut KeptShackSettings)) -> Rc<RefCell<StorageState>> {
+    let fresh = Bench::new().values();
+    let mut kept = kept_from(&fresh);
+    kept.shack_id = "abcdef1".into();
+    kept.revision = 3;
+    f(&mut kept);
+    let storage = Rc::new(RefCell::new(StorageState::default()));
+    storage
+        .borrow_mut()
+        .put(None, KeptPart::ShackSettings(Box::new(kept)));
+    storage
+}
+
+/// A download's status and body, and the detail of its failure.
+pub type DownloadRow = (Option<i64>, Option<&'static [u8]>, &'static str);
+
+/// A Most Wanted reply of Club Log: rank to ADIF number, each as text.
+pub fn most_wanted_json(rows: &[(i64, i64)]) -> String {
+    let members: Vec<String> = rows
+        .iter()
+        .map(|(rank, adif)| format!("\"{rank}\":\"{adif}\""))
+        .collect();
+    format!("{{{}}}", members.join(","))
+}

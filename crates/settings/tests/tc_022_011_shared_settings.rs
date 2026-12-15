@@ -1,0 +1,338 @@
+//! TC-022-011 'The shack's settings read and changed by its stations', verifying CL-005-07.
+//!
+//! Base run: a change the operator asks for over shackSettingsUI, from the revision as it
+//! stands; no view change.
+
+mod common;
+
+use common::*;
+use wstx_settings::*;
+
+use SettingsConnection as C;
+use StationLetter::A;
+
+// Proves: TC-022-011-P
+#[test]
+fn asked_change_counts_once_for_every_station_and_revision_is_kept() {
+    let mut bench = Bench::new();
+    assert_eq!(
+        bench.values().revision,
+        ShackSettings::REVISION,
+        "0 while never kept"
+    );
+    assert_taken(&bench.save(vec![SettingChange::CallFirst(false)]));
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
+    let v = bench.values();
+    assert_eq!(
+        v.revision,
+        ShackSettings::REVISION + 2,
+        "one higher with each change"
+    );
+    assert!(
+        !v.call_first && v.hold_tx,
+        "every reader finds the change at once"
+    );
+    assert_eq!(
+        bench.restart().values().revision,
+        v.revision,
+        "kept with the settings"
+    );
+}
+
+// Factor: change=recordUpdatedMeanwhile
+// Proves: TC-022-011-E
+#[test]
+fn record_updated_meanwhile_raises_no_revision_and_refuses_nothing() {
+    let mut bench = Bench::new();
+    let rev = bench.values().revision;
+    let answer = bench.ask(station(A), update_record(None, "A", record("A")));
+    assert_taken(&answer);
+    assert_eq!(bench.values().revision, rev);
+    let answer = bench.ask(op(), save(Some(rev), vec![SettingChange::HoldTx(true)]));
+    assert_taken(&answer);
+}
+
+// Factor: viewChange=taken
+// Proves: TC-022-011-P
+#[test]
+fn view_change_is_taken_without_revision_and_a_form_change_from_before_still_is() {
+    let mut bench = Bench::new();
+    let rev = bench.values().revision;
+    let views = [
+        vec![SettingChange::StationUIShown(Some("B".into()))],
+        vec![SettingChange::StationUIPlaces(vec![place("A")])],
+        vec![
+            SettingChange::DisplaySetting(DisplaySettingChange::ZeroDb(5)),
+            SettingChange::DisplaySetting(DisplaySettingChange::GainDb(60)),
+            SettingChange::DisplaySetting(DisplaySettingChange::Speed(2.0)),
+            SettingChange::DisplaySetting(DisplaySettingChange::SignalHeightPx(Some(12))),
+        ],
+    ];
+    for changes in views {
+        assert_taken(&bench.save_view(changes));
+        assert_eq!(
+            bench.values().revision,
+            rev,
+            "a view change leaves revision"
+        );
+    }
+    let v = bench.values();
+    assert_eq!(v.station_ui_shown.as_deref(), Some("B"));
+    assert_eq!(v.display_settings.gain_db, 60);
+    assert_eq!(
+        bench.restart().values().station_ui_shown.as_deref(),
+        Some("B"),
+        "kept"
+    );
+    let answer = bench.ask(op(), save(Some(rev), vec![SettingChange::HoldTx(true)]));
+    assert_taken(&answer);
+}
+
+// Factor: viewChange=taken, with a revision
+// Proves: TC-022-011-N
+#[test]
+fn view_change_with_a_revision_is_refused_by_its_form() {
+    let mut bench = Bench::new();
+    let rev = bench.values().revision;
+    let answer = bench.ask(
+        op(),
+        save(
+            Some(rev),
+            vec![SettingChange::StationUIShown(Some("B".into()))],
+        ),
+    );
+    assert_eq!(refusal(&answer), invalid("expectedRevision"));
+}
+
+// Proves: TC-022-011-N
+#[test]
+fn view_value_with_another_value_is_no_view_change_and_needs_its_revision() {
+    let mut bench = Bench::new();
+    let answer = bench.save_view(vec![
+        SettingChange::StationUIShown(Some("B".into())),
+        SettingChange::HoldTx(true),
+    ]);
+    assert_eq!(refusal(&answer), invalid("expectedRevision"));
+}
+
+// Factor: viewChange=taken, never revisionConflict
+// Proves: TC-022-011-E
+#[test]
+fn view_change_after_other_changes_is_never_a_revision_conflict() {
+    let mut bench = Bench::new();
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(true)]));
+    assert_taken(&bench.save_view(vec![SettingChange::StationUIShown(Some("C".into()))]));
+}
+
+// Proves: TC-022-011-P
+#[test]
+fn waterfall_adjustment_over_settings_ui_is_a_view_change() {
+    let mut bench = Bench::new();
+    let rev = bench.values().revision;
+    let answer = bench.ask(
+        C::SettingsUI(A),
+        save(
+            None,
+            vec![SettingChange::DisplaySetting(DisplaySettingChange::ZeroDb(
+                -3,
+            ))],
+        ),
+    );
+    assert_taken(&answer);
+    assert_eq!(bench.values().display_settings.zero_db, -3);
+    assert_eq!(bench.values().revision, rev);
+}
+
+// Proves: TC-022-011-N
+#[test]
+fn settings_ui_carries_only_the_waterfall_adjustments() {
+    let mut bench = Bench::new();
+    let rev = bench.values().revision;
+    let ui = C::SettingsUI(A);
+    let theme = save(
+        None,
+        vec![SettingChange::DisplaySetting(DisplaySettingChange::Theme(
+            Theme::Day,
+        ))],
+    );
+    assert_eq!(
+        refusal(&bench.ask(ui, theme)),
+        invalid("displaySettings.theme")
+    );
+    let with_rev = save(
+        Some(rev),
+        vec![SettingChange::DisplaySetting(DisplaySettingChange::ZeroDb(
+            1,
+        ))],
+    );
+    assert_eq!(
+        refusal(&bench.ask(ui, with_rev)),
+        invalid("expectedRevision")
+    );
+    let entry = create_wanted(Some(0), "K1ABC");
+    assert_eq!(refusal(&bench.ask(ui, entry)), invalid("collection"));
+    let list = SettingsRequest::ListAudioEndpoints(ListAudioEndpoints);
+    assert_eq!(
+        refusal(&bench.ask(ui, list)),
+        (SettingsRefusal::InvalidSettings, None)
+    );
+}
+
+// Proves: TC-022-011-P
+#[test]
+fn parts_own_requests_of_their_lists_are_taken_without_revision() {
+    let setup = Setup {
+        shack: ShackState {
+            slices_offered: 4,
+            ..ShackState::default()
+        },
+        ..Setup::default()
+    };
+    let mut bench = Bench::with(setup);
+    bench.shack(ShackAttribute::StationsRunning, |s| {
+        s.stations_running = true
+    });
+    let rev = bench.values().revision;
+    let rc = C::RadioControllerSettings;
+    let level = BandLevel {
+        band: "20m".into(),
+        drive_db: -10,
+    };
+    let power = BandPower {
+        band: "20m".into(),
+        power_pct: 50,
+    };
+    let own = [
+        (rc, vec![SettingChange::Radio(Some(cat("Icom IC-7300")))]),
+        (rc, vec![SettingChange::SliceCount(2)]),
+        (rc, vec![SettingChange::KeptTxLevels(vec![level.clone()])]),
+        (rc, vec![SettingChange::KeptTuneLevels(vec![level])]),
+        (rc, vec![SettingChange::KeptTxPowers(vec![power])]),
+        (rc, vec![SettingChange::KeptCommonTxLevel(-6)]),
+        (
+            C::ShackOwnSettings,
+            vec![SettingChange::StationsPausedAtEnd(true)],
+        ),
+    ];
+    let n = own.len() as i64;
+    for (connection, changes) in own {
+        let answer = bench.ask(connection, save(None, changes.clone()));
+        assert!(
+            matches!(answer, SettingsAnswer::Taken(_)),
+            "{changes:?}: {answer:?}"
+        );
+    }
+    let v = bench.values();
+    assert_eq!(
+        v.radio,
+        Some(cat("Icom IC-7300")),
+        "passes the refusal while the stations run"
+    );
+    assert_eq!((v.slice_count, v.kept_common_tx_level), (2, -6));
+    assert!(v.stations_paused_at_end);
+    assert_eq!(v.revision, rev + n, "each counts as one change");
+}
+
+// Proves: TC-022-011-N
+#[test]
+fn parts_own_request_with_a_revision_is_refused_by_its_form() {
+    let mut bench = Bench::new();
+    let answer = bench.ask(
+        C::RadioControllerSettings,
+        save(Some(0), vec![SettingChange::SliceCount(1)]),
+    );
+    assert_eq!(refusal(&answer), invalid("expectedRevision"));
+    let answer = bench.ask(station(A), update_record(Some(0), "A", record("A")));
+    assert_eq!(refusal(&answer), invalid("expectedRevision"));
+}
+
+// Proves: TC-022-011-N
+#[test]
+fn request_its_connection_does_not_carry_is_refused_with_its_field() {
+    let mut bench = Bench::new();
+    let callsign = || save(None, vec![SettingChange::Callsign("HB9BLA".into())]);
+    let paused_then_callsign = save(
+        None,
+        vec![
+            SettingChange::StationsPausedAtEnd(true),
+            SettingChange::Callsign("HB9BLA".into()),
+        ],
+    );
+    let entry = || create_wanted(None, "K1ABC");
+    let fetch = || SettingsRequest::UpdateMostWanted(UpdateMostWanted);
+    let rows: Vec<(SettingsConnection, SettingsRequest, Option<&str>)> = vec![
+        (C::RadioControllerSettings, callsign(), Some("callsign")),
+        (C::ShackOwnSettings, paused_then_callsign, Some("callsign")),
+        (
+            C::RadioControllerSettings,
+            save(None, vec![]),
+            Some("changes"),
+        ),
+        (C::StationSettings(A), callsign(), Some("callsign")),
+        (C::RankingSettings(A), entry(), Some("collection")),
+        (C::QsoSettings(A), callsign(), Some("callsign")),
+        (C::AutoSettings(A), entry(), Some("collection")),
+        (C::ReceiveSettings(A), fetch(), None),
+        (C::BandPictureSettings(A), callsign(), Some("callsign")),
+        (C::ShackLogSettings, fetch(), None),
+        (C::ShackSettingsUI, wanted_worked("K1ABC"), None),
+        (
+            C::RadioControllerSettings,
+            SettingsRequest::ListAudioEndpoints(ListAudioEndpoints),
+            None,
+        ),
+    ];
+    for (connection, request, field) in rows {
+        let before = bench.values();
+        let answer = bench.ask(connection, request.clone());
+        assert_eq!(
+            refusal(&answer),
+            (SettingsRefusal::InvalidSettings, field.map(String::from)),
+            "{connection:?} {request:?}"
+        );
+        assert_eq!(bench.values(), before);
+    }
+    assert!(
+        bench.most_wanted_queries().is_empty(),
+        "a refused fetch sends nothing"
+    );
+}
+
+// Proves: TC-022-011-N
+#[test]
+fn asked_change_from_another_revision_is_refused_and_the_settings_stand() {
+    let mut bench = Bench::new();
+    let stale = bench.values().revision;
+    assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
+    let answer = bench.ask(
+        op(),
+        save(Some(stale), vec![SettingChange::Callsign("DL1ABC".into())]),
+    );
+    assert_eq!(refusal(&answer), (SettingsRefusal::RevisionConflict, None));
+    assert_eq!(bench.values().callsign, "HB9BLA");
+    let answer = bench.ask(
+        op(),
+        save(
+            Some(stale + 2),
+            vec![SettingChange::Callsign("DL1ABC".into())],
+        ),
+    );
+    assert_eq!(
+        refusal(&answer),
+        (SettingsRefusal::RevisionConflict, None),
+        "a later revision too"
+    );
+}
+
+// Proves: TC-022-011-P
+#[test]
+fn answer_goes_only_to_the_connection_of_its_request() {
+    let mut bench = Bench::new();
+    let request = update_record(None, "B", record("B"));
+    let before = bench.answer_count();
+    bench.send(station(StationLetter::B), request.clone());
+    bench.finish_keepings();
+    let log = bench.port.borrow();
+    let sent: Vec<&SettingsConnection> = log.answers[before..].iter().map(|(c, _)| c).collect();
+    assert_eq!(sent, vec![&station(StationLetter::B)]);
+}

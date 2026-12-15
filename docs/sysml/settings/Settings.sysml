@@ -105,17 +105,20 @@ package WstxSettings {
                    over a serial port only (CAT, 'CL-044-22'); a rig of another port type
                    (network, USB or none: rigctl over the network, FLRig and the Dummy among them)
                    is not listed. The model of such a rig is its manufacturer name and its model
-                   name, each without blanks at its ends, joined by one blank (Icom IC-7300), as
-                   WSJT-X names it.
+                   name, each without blanks at its ends, joined by one blank, also where one of
+                   them is empty (Icom IC-7300; an empty manufacturer gives a model that begins with
+                   the blank), as WSJT-X names it.
                    The FlexRadio models are each of kind flexRadio with the slices it offers, its
                    independent receivers: FLEX-6300 2, FLEX-6500 4, FLEX-6700 8, FLEX-6400 2,
                    FLEX-6400M 2, FLEX-6600 4, FLEX-6600M 4, FLEX-8400 2, FLEX-8400M 2, FLEX-8600 4,
                    FLEX-8600M 4, AU-510 2, AU-510M 2, AU-520 4, AU-520M 4; the discontinued models
                    among them ('CL-005-09'). Of a model's slices at most six are counted
                    (RadioChoice::slicesOffered).
-                   Of the serial rigs of hamlibRigs each model stands once, whatever other rigs of
-                   hamlibRigs have that model; a rig whose model is that of a FlexRadio model of
-                   the list is not listed.
+                   Two models are the same exactly when they are the same text, code point by code
+                   point; letter case counts. Each model stands once in radioList: of the serial
+                   rigs of hamlibRigs each model stands once, whatever other rigs of hamlibRigs
+                   have that model, and a rig's model holds the joining blank, which no FlexRadio
+                   model holds.
                    radioList is one list sorted by model, by Unicode code point, a model before
                    every longer one it begins, as WSJT-X shows its rigs sorted by their key; the
                    FlexRadio models stand by their model among the rigs. */
@@ -152,11 +155,11 @@ package WstxSettings {
         }
         attribute stationUIPlaces : StationUIPlace[0..6] {
             doc /* Where each StationUI shows, as a tab or as its own window with its place, as
-                   WSJT-X keeps its window positions. */
+                   WSJT-X keeps its window positions; at most one for a letter. */
         }
         attribute stationUIShown : String[0..1] {
             doc /* The letter of the StationUI the ShackUI's frame shows, kept at each tab chosen
-                   ('CL-010-30'); absent at first. */
+                   ('CL-010-30'); absent at first. Absent, or a letter A to F. */
         }
         attribute stationsPausedAtEnd : Boolean default false {
             doc /* The operator has paused the stations: true from his Pause stations, false from
@@ -174,7 +177,9 @@ package WstxSettings {
             doc /* The directory of the settings' file, as the small file in the program's
                    directory names it; absent: the program's directory. A change takes effect at the
                    next start of the program: the settings' file there is taken where there is one,
-                   else the settings are written there. */
+                   else the settings are written there ('CL-005-02'). Absent, or an absolute path of
+                   a directory as the PC's operating system takes it; an empty text and a relative
+                   path are outside its rule. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
@@ -272,7 +277,8 @@ package WstxSettings {
         }
         attribute cqWords : String[0..*] {
             doc /* The shack's own CQ words: a CQ with one of them is for the station. Each word as
-                   a word of CQDirectiveList, each once; empty at first. */
+                   a word of CQDirectiveList, each once, at most strategyLimits::cqDirectivesMax;
+                   empty at first. */
         }
         attribute cabrilloHeader : CabrilloHeader;
         attribute workingFrequencies : WorkingFrequency[*] {
@@ -397,8 +403,9 @@ package WstxSettings {
             @BuildStatus { build = BuildProgress::planned; }
         }
         attribute saving : Boolean {
-            doc /* A change asked of the settings is not yet kept. The settings own it; the shack
-                   waits for it at its end. */
+            doc /* A request is not yet kept, or a keeping of the names of the AudioEndpoints is
+                   open ('CL-005-02', 'CL-044-07'). The settings own it; the shack waits for it at
+                   its end. */
         }
         attribute inputAudioEndpoint : String[0..1] {
             doc /* The id of the input AudioEndpoint of a radio through CAT; none at first. WSJT-X's
@@ -999,7 +1006,9 @@ package WstxSettings {
             }
         }
         attribute enabled : Boolean;
-        attribute messages : UDPMessage[0..*];
+        attribute messages : UDPMessage[0..*] {
+            doc /* Each once. */
+        }
         attribute multicastTtl : Integer {
             doc /* A whole number from 0 to 255, 1 at first. */
             @FollowsSource {
@@ -1222,9 +1231,10 @@ package WstxSettings {
             doc /* 1 to strategyLimits::nameMax characters of a to z, 0 to 9 and "_". */
         }
         attribute adifContestId : String[0..1] {
-            doc /* The contest's value of ADIF's Contest ID enumeration; absent where ADIF has
-                   none. A QSO under the contest is logged with it as 'contest_id', else with id
-                   ('CL-085-02'). */
+            doc /* The contest's value of ADIF's Contest ID enumeration, letter case aside, as ADIF
+                   compares enumeration values, kept and logged as the file writes it; absent where
+                   ADIF has none. A QSO under the contest is logged with it as 'contest_id', else
+                   with id ('CL-085-02'). */
             @FollowsSource { reference = "ADIF 3.1.6, the enumeration Contest ID"; }
         }
         attribute name : String {
@@ -1235,20 +1245,24 @@ package WstxSettings {
             doc /* The special activity the contest is worked in. */
         }
         attribute cqWords : String[0..*] {
-            doc /* The contest's own CQ words. */
+            doc /* The contest's own CQ words, as ShackSettings::cqWords: each a word of
+                   CQDirectiveList, each once, at most strategyLimits::cqDirectivesMax. */
         }
         attribute bands : String[1..*] {
-            doc /* Band names of ADIF 3.1.8, in lower case. */
+            doc /* As OperatingStrategyBands: band names of ADIF 3.1.8 in lower case, each once,
+                   at most strategyLimits::bandsMax. */
         }
         attribute duplicateQSORule : DuplicateQSORule;
         attribute pointsRule : PointsRule;
         attribute multiplierRule : MultiplierRule;
         attribute countedModes : CountedModes;
         attribute automationText : String {
-            doc /* What its rules say of automatic operation, for the operator. */
+            doc /* What its rules say of automatic operation, for the operator; any text, the
+                   empty one among them. */
         }
         attribute notes : String[0..*] {
-            doc /* What else the operator should know of its rules. */
+            doc /* What else the operator should know of its rules; any number of them, each any
+                   text, the empty one among them. */
         }
         attribute rankingKeys : RankingKeys {
             doc /* Of a contest only bands, dxccEntities, states, cqDirectives and
@@ -1288,7 +1302,8 @@ package WstxSettings {
         attribute workedBeforeBasis : WorkedBeforeBasis[0..1];
         attribute region : RegionKind[0..1];
         attribute regionContinents : Continent[0..7] {
-            doc /* With region selected: one at least, each once. */
+            doc /* Present only with region selected, empty otherwise: with another region a
+                   continent is outside its rule; with selected one at least, each once. */
         }
         attribute minimumSnrDb : Integer[0..1] {
             doc /* -50 to 49; absent: no minimum. */
@@ -1351,6 +1366,8 @@ package WstxSettings {
     }
 
     attribute def WorkedSince {
+        doc /* firstDate and lastDate are present exactly with kind fromTo: with another kind a
+               present date, and with fromTo an absent one, is outside its rule. */
         attribute kind : WindowKind;
         attribute firstDate : String[0..1] {
             doc /* With fromTo: a day from 1930 to 2099, as YYYY-MM-DD. */
@@ -1632,7 +1649,10 @@ package WstxSettings {
             what = "the 26 contests the shipped ContestFile holds beside these nine, with the "
                 + "facts of their official rules and the rules of points, Multipliers, duplicate "
                 + "QSOs and QSO exchanges they need beyond these; meanwhile the shipped file "
-                + "holds these nine";
+                + "holds these nine. What the official rules of these nine say of automatic "
+                + "operation (automationText) and what else the operator should know of them "
+                + "(notes); meanwhile each of the nine ships an empty automationText and no "
+                + "notes";
         }
         @FollowsSource {
             reference = "The official rules of each contest: ARRL Field Day 2026; the IARU "
@@ -1683,6 +1703,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::fieldPerBand;
             :>> countedModes = CountedModes::ft8FT4;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -1698,6 +1720,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::noMultiplier;
             :>> countedModes = CountedModes::digitalNoRTTY;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -1713,6 +1737,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::noMultiplier;
             :>> countedModes = CountedModes::any;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -1729,6 +1755,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::gridPerBand;
             :>> countedModes = CountedModes::any;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -1744,6 +1772,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::gridPerBand;
             :>> countedModes = CountedModes::any;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -1759,6 +1789,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::gridPerBand;
             :>> countedModes = CountedModes::any;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -1774,6 +1806,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::gridPerBand;
             :>> countedModes = CountedModes::digital;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -1789,6 +1823,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::gridPerBand;
             :>> countedModes = CountedModes::digital;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -1804,6 +1840,8 @@ package WstxSettings {
             :>> multiplierRule = MultiplierRule::gridPerBand;
             :>> countedModes = CountedModes::digital;
             :>> rankingKeys = contestRankingKeys;
+            :>> automationText = "";
+            :>> notes = ();
             :>> autoKeys = contestAutoKeys;
             :>> operatorAlertSound = ();
         }
@@ -2040,16 +2078,22 @@ package WstxSettings {
             doc /* Absent, or a band name of ADIF 3.1.8 in lower case. */
         }
         attribute operatingMode : OperatingMode;
-        attribute selectedStrategy : OperatingStrategy[0..1];
+        attribute selectedStrategy : OperatingStrategy[0..1] {
+            doc /* Held to the rules of OperatingStrategy; not checked against
+                   operatingStrategies, since the record is the station's ('CL-045-04'). */
+        }
         attribute selectedContest : Contest[0..1] {
-            doc /* Not present together with selectedStrategy. */
+            doc /* Not present together with selectedStrategy. Held to the rules of Contest; not
+                   checked against contests, as selectedStrategy. */
         }
         attribute contestSelectedAt : String[0..1] {
             doc /* Present exactly when selectedContest is, written YYYY-MM-DDTHH:MM:SSZ, as the
                    station's contestSelectedAt. */
         }
         attribute specialActivity : Activity;
-        attribute qsoExchange : String[0..1];
+        attribute qsoExchange : String[0..1] {
+            doc /* Any text, as the station gives it. */
+        }
         attribute rxOffset : FrequencyValue[0..1] {
             doc /* Absent, or whole Hz from 0; the station owns its range. */
         }
@@ -2057,10 +2101,10 @@ package WstxSettings {
             doc /* As rxOffset. */
         }
         attribute txPower : String[0..1] {
-            doc /* Free text. */
+            doc /* Any text. */
         }
         attribute propagationMode : String[0..1] {
-            doc /* Free text. */
+            doc /* Any text. */
         }
     }
 
@@ -2068,12 +2112,14 @@ package WstxSettings {
         doc /* A radio of the list: its model as the list names it, how it is reached, and the
                slices it offers. */
         attribute model : String {
-            doc /* Unique in radioList. */
+            doc /* Not empty. */
         }
         attribute kind : RadioKind;
         attribute slicesOffered : Integer {
-            doc /* 1 for a radio over CAT; a FlexRadio's slices by its model as FlexRadio gives
-                   them, FLEX-6700's 8 among them. Of these at most six are counted: the radio
+            doc /* 1 with kind cat; with kind flexRadio a whole number from 1, whatever its model,
+                   on FlexRadio's list or not, so that a radio found is always named
+                   ('CL-005-02'). A FlexRadio of radioList offers its model's slices as FlexRadio
+                   gives them, FLEX-6700's 8 among them. Of these at most six are counted: the radio
                    controller's slicesOffered, and with it the stations and the upper bound of
                    sliceCount, is at most 6 ('CL-044-15', 'CL-005-02'). */
         }
@@ -2087,10 +2133,14 @@ package WstxSettings {
 
     attribute def StationUIPlace {
         doc /* Where one StationUI shows: as a tab, or detached as its own window at a place. */
-        attribute stationLetter : String;
+        attribute stationLetter : String {
+            doc /* A to F. */
+        }
         attribute detached : Boolean;
         attribute windowPlace : String[0..1] {
-            doc /* The detached window's place and size, as the browser gives them. */
+            doc /* The detached window's place and size, as the browser gives them; any text,
+                   present or absent whatever detached is, kept for the next time the StationUI
+                   is detached. */
         }
     }
 

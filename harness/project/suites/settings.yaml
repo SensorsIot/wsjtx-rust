@@ -5,10 +5,14 @@
     @libtest cargo test --locked -p wstx-settings
   paths:
   - crates/settings/
+  - docs/sysml/settings/Settings.sysml
+  - docs/sysml/settings/dxcc-entity-numbers.json
   - Cargo.toml
   - Cargo.lock
   select:
   - crates/settings/
+  - docs/sysml/settings/Settings.sysml
+  - docs/sysml/settings/dxcc-entity-numbers.json
   - Cargo.toml
   - Cargo.lock
-  needs: "Rust (cargo) on the Windows PC. The tests of the part settings: its VerificationCases at CaseLevel 1 with TestFakes, and the tests of its inside. No radio and no live service."
+  needs: "Rust (cargo) on the Windows PC. The tests of the part settings: its VerificationCases at CaseLevel 1 with TestFakes, and the tests of its inside. No radio and no live service: the tests of TC-039-055 and TC-055-009 (tests/live_services.rs) reach Club Log and country-files.com and run only on request, with --ignored."
