@@ -1053,6 +1053,11 @@ fn file_not_of_its_form_cannot_be_used_and_is_named() {
         (
             Part::ShackSettings,
             SHACK_SETTINGS,
+            Text("14074000", "14074000.0"),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
             Value(&["hold_tx"], "1"),
         ),
         (

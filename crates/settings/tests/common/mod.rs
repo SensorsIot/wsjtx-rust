@@ -8,6 +8,7 @@
 
 #![allow(dead_code)]
 
+pub mod files;
 pub mod json;
 
 use std::cell::RefCell;
@@ -1310,9 +1311,12 @@ impl Drop for TestFolder {
     }
 }
 
+/// Files by name with their bytes.
+pub type Files = Vec<(String, Vec<u8>)>;
+
 /// The settings' files a directory holds, by name with their bytes: those SettingsFiles names
 /// and the parts kept aside; another file there is none of them. Empty without the directory.
-pub fn settings_files(directory: &Path) -> Vec<(String, Vec<u8>)> {
+pub fn settings_files(directory: &Path) -> Files {
     let stems = [
         "shack_settings",
         "operating_strategies",
@@ -1351,6 +1355,78 @@ pub fn settings_files(directory: &Path) -> Vec<(String, Vec<u8>)> {
 // A web server of the test, for the product's own fillers of mostWantedListPort and
 // countryFilePort.
 
+/// Starts a web server on a free port of 127.0.0.1 and returns its address. Each connection gets
+/// the bytes `answer` gives for the server's address and the path asked, and is then closed.
+pub fn serve(answer: impl Fn(&str, &str) -> Vec<u8> + Send + 'static) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = format!("http://{}", listener.local_addr().expect("its address"));
+    let own = address.clone();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut stream = stream.expect("a connection");
+            // The whole head is read, so that nothing unread resets the connection.
+            let head: Vec<String> = BufReader::new(&stream)
+                .lines()
+                .map_while(Result::ok)
+                .take_while(|line| !line.is_empty())
+                .collect();
+            let Some(path) = head.first().and_then(|line| line.split(' ').nth(1)) else {
+                continue;
+            };
+            // A client that has gone needs no answer.
+            let _ = stream.write_all(&answer(&own, path));
+        }
+    });
+    address
+}
+
+/// How an HTTP answer of status 200 says where its body ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum BodyEnd {
+    ContentLength,
+    /// The connection closed.
+    Closed,
+    Chunked,
+    /// The connection closed, in an answer that is its body alone, without a status line.
+    ClosedWithoutStatusLine,
+}
+
+/// The bytes of an answer of status 200 with this body.
+pub fn answer_with(end: BodyEnd, body: &[u8]) -> Vec<u8> {
+    let head = |field: &str| format!("HTTP/1.1 200 OK\r\n{field}Connection: close\r\n\r\n");
+    let head = match end {
+        BodyEnd::ContentLength => head(&format!("Content-Length: {}\r\n", body.len())),
+        BodyEnd::Closed => head(""),
+        BodyEnd::Chunked => head("Transfer-Encoding: chunked\r\n"),
+        BodyEnd::ClosedWithoutStatusLine => String::new(),
+    };
+    let mut answer = head.into_bytes();
+    if end != BodyEnd::Chunked {
+        answer.extend_from_slice(body);
+        return answer;
+    }
+    for chunk in body.chunks(1 << 16) {
+        answer.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
+        answer.extend_from_slice(chunk);
+        answer.extend_from_slice(b"\r\n");
+    }
+    answer.extend_from_slice(b"0\r\n\r\n");
+    answer
+}
+
+/// The most bytes of AnswerBody::bytes, the upper bound of its multiplicity (Settings.sysml).
+pub fn answer_body_max_bytes() -> usize {
+    let text = model_file("Settings.sysml");
+    let (_, body) = text
+        .split_once("attribute def AnswerBody {")
+        .expect("AnswerBody in Settings.sysml");
+    let (_, bound) = body
+        .split_once("attribute bytes : Integer[0..")
+        .expect("AnswerBody::bytes");
+    let (bound, _) = bound.split_once(']').expect("the end of its multiplicity");
+    bound.parse().expect("its upper bound")
+}
+
 /// The body of a redirect of RedirectingServer.
 pub const REDIRECT_BODY: &str = "this page has moved";
 
@@ -1364,37 +1440,22 @@ pub struct RedirectingServer {
 
 impl RedirectingServer {
     pub fn start(moved: &str) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-        let address = format!("http://{}", listener.local_addr().expect("its address"));
         let asked = Arc::new(Mutex::new(Vec::new()));
-        let (log, location, moved) = (asked.clone(), format!("{address}/moved"), moved.to_owned());
-        thread::spawn(move || {
-            for stream in listener.incoming() {
-                let mut stream = stream.expect("a connection");
-                // The whole head is read, so that nothing unread resets the connection.
-                let head: Vec<String> = BufReader::new(&stream)
-                    .lines()
-                    .map_while(Result::ok)
-                    .take_while(|line| !line.is_empty())
-                    .collect();
-                let Some(path) = head.first().and_then(|line| line.split(' ').nth(1)) else {
-                    continue;
-                };
-                let (status, body) = match path {
-                    "/moved" => ("200 OK".to_owned(), moved.as_str()),
-                    other => (
-                        format!("{} Moved\r\nLocation: {location}", &other[1..]),
-                        REDIRECT_BODY,
-                    ),
-                };
-                log.lock().expect("the log").push(path.to_owned());
-                let length = body.len();
-                // A client that has gone needs no answer.
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
-                );
-            }
+        let (log, moved) = (asked.clone(), moved.to_owned());
+        let address = serve(move |address, path| {
+            let (status, body) = match path {
+                "/moved" => ("200 OK".to_owned(), moved.as_str()),
+                other => (
+                    format!("{} Moved\r\nLocation: {address}/moved", &other[1..]),
+                    REDIRECT_BODY,
+                ),
+            };
+            log.lock().expect("the log").push(path.to_owned());
+            let length = body.len();
+            format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+            )
+            .into_bytes()
         });
         RedirectingServer { address, asked }
     }

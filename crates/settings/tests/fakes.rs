@@ -265,3 +265,21 @@ fn redirecting_server_names_the_moved_page_gives_it_and_records_each_path() {
     assert_eq!(server.take_asked(), ["/307", "/moved"]);
     assert!(server.take_asked().is_empty());
 }
+
+#[test]
+fn answers_give_their_body_by_each_end() {
+    let text = |end| String::from_utf8(answer_with(end, b"a body")).unwrap();
+    let head = "HTTP/1.1 200 OK\r\n";
+    let close = "Connection: close\r\n\r\n";
+    assert_eq!(
+        text(BodyEnd::ContentLength),
+        format!("{head}Content-Length: 6\r\n{close}a body")
+    );
+    assert_eq!(text(BodyEnd::Closed), format!("{head}{close}a body"));
+    assert_eq!(
+        text(BodyEnd::Chunked),
+        format!("{head}Transfer-Encoding: chunked\r\n{close}6\r\na body\r\n0\r\n\r\n")
+    );
+    assert_eq!(text(BodyEnd::ClosedWithoutStatusLine), "a body");
+    assert!(answer_body_max_bytes() > 1 << 20);
+}

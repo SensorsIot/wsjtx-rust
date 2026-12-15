@@ -1,11 +1,11 @@
-//! A redirect a server sends to the settings' query: TC-039-061 'The MostWantedList taken or
-//! refused from its download' (CL-039-30) and TC-055-010 'The CountryFile taken or refused from
-//! its download' (CL-055-06).
+//! What a server answers to the settings' query, a redirect and the longest body: TC-039-061 'The
+//! MostWantedList taken or refused from its download' (CL-039-30) and TC-055-010 'The CountryFile
+//! taken or refused from its download' (CL-055-06).
 //!
 //! The product's own fillers, HttpMostWantedList and HttpCountryFile, carry the query. The
 //! settings always ask the real service, so a TestFake between them and the filler puts the
-//! address of a server of the test, on 127.0.0.1, in the query's place. The page the redirect
-//! names would be taken: each test shows that first, by asking for it directly.
+//! address of a server of the test, on 127.0.0.1, in the query's place. The page a redirect
+//! names would be taken: its test shows that first, by asking for it directly.
 
 mod common;
 
@@ -137,4 +137,102 @@ fn country_file_redirect_fails_with_its_status_and_its_address_is_not_asked() {
         let (answer, download) = update_country_file_at(server.url(&format!("/{redirect}")));
         assert_redirect_fails(&server, redirect, &answer, download.status, download.body);
     }
+}
+
+/// A server whose answers have the longest body taken at the path /whole, and one a byte longer
+/// at every other: `text` with blanks after it.
+fn serve_longest(end: BodyEnd, text: &str) -> String {
+    let mut body = text.as_bytes().to_vec();
+    body.resize(answer_body_max_bytes(), b' ');
+    let whole = answer_with(end, &body);
+    body.push(b' ');
+    let longer = answer_with(end, &body);
+    serve(move |_, path| match path {
+        "/whole" => whole.clone(),
+        _ => longer.clone(),
+    })
+}
+
+/// The download of a body of the most bytes is whole, and one byte more counts as broken off;
+/// the settings answer as to every such download.
+fn assert_longest_body(text: &str, update_at: impl Fn(String) -> Update) {
+    for end in [
+        BodyEnd::ContentLength,
+        BodyEnd::Closed,
+        BodyEnd::Chunked,
+        BodyEnd::ClosedWithoutStatusLine,
+    ] {
+        let has_status = end != BodyEnd::ClosedWithoutStatusLine;
+        let status = has_status.then_some(200);
+        let address = serve_longest(end, text);
+
+        let (answer, download_status, body) = update_at(format!("{address}/whole"));
+        assert_eq!(download_status, status, "{end:?}");
+        let bytes = body.unwrap_or_else(|| panic!("{end:?}: whole")).bytes;
+        assert_eq!(bytes.len(), answer_body_max_bytes(), "{end:?}");
+        let (start, blanks) = bytes.split_at(text.len());
+        assert_eq!(start, text.as_bytes(), "{end:?}");
+        assert!(blanks.iter().all(|byte| *byte == b' '), "{end:?}");
+        if has_status {
+            assert_taken(&answer);
+        } else {
+            assert_eq!(download_failure(&answer), "no status line");
+        }
+
+        let (answer, download_status, body) = update_at(format!("{address}/longer"));
+        assert_eq!(download_status, status, "{end:?}");
+        assert!(body.is_none(), "{end:?}: broken off");
+        let detail = if has_status {
+            "no body"
+        } else {
+            "no connection"
+        };
+        assert_eq!(download_failure(&answer), detail, "{end:?}");
+    }
+}
+
+/// The settings' answer, and the status and the body of the download it came from.
+type Update = (SettingsAnswer, Option<i64>, Option<AnswerBody>);
+
+/// The detail of a downloadFailed.
+#[track_caller]
+fn download_failure(answer: &SettingsAnswer) -> String {
+    let f = failed(answer);
+    assert_eq!(f.reason, SettingsFailure::DownloadFailed);
+    f.detail.expect("a detail")
+}
+
+// Proves: TC-039-061-E
+#[test]
+fn most_wanted_body_of_the_most_bytes_is_taken_whole_and_one_byte_more_counts_as_broken_off() {
+    let text = most_wanted_json(&[(1, 246)]) + "\n";
+    assert_longest_body(&text, |address| {
+        let (answer, download) = update_most_wanted_at(address);
+        (answer, download.status, download.body)
+    });
+}
+
+// Proves: TC-039-061-E
+#[test]
+fn long_answer_without_a_status_line_comes_whole_also_without_a_line_end() {
+    // Far below the most bytes of an AnswerBody, all in one line.
+    let mut body = most_wanted_json(&[(1, 246)]).into_bytes();
+    body.resize(1 << 20, b' ');
+    let sent = body.clone();
+    let address = serve(move |_, _| body.clone());
+    let (answer, download) = update_most_wanted_at(address);
+    assert_eq!(download.status, None);
+    let came = download.body.map(|body| body.bytes);
+    assert_eq!(came.as_ref().map(Vec::len), Some(sent.len()));
+    assert!(came == Some(sent), "the bytes that came");
+    assert_eq!(download_failure(&answer), "no status line");
+}
+
+// Proves: TC-055-010-E
+#[test]
+fn country_file_body_of_the_most_bytes_is_taken_whole_and_one_byte_more_counts_as_broken_off() {
+    assert_longest_body(CTY_TEXT, |address| {
+        let (answer, download) = update_country_file_at(address);
+        (answer, download.status, download.body)
+    });
 }
