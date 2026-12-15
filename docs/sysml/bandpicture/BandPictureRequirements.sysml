@@ -440,8 +440,11 @@ package WstxBandPictureRequirements {
              sending, each change of the station's band ('CL-008-03') while it runs, and the switch
              off. At a send moment the band picture sends the SenderRecords that wait, in the order
              kept, each ReceptionReport filled before the next, in as few as
-             ReceptionReportLink::maxPayloadBytes allows, each with the shack's callsign and
-             grid locator as the receiver; they wait no more. While none waits it sends one
+             ReceptionReportLink::maxPayloadBytes allows; they wait no more. The receiver of each
+             ReceptionReport is the shack's callsign, its grid locator and rigInformation as the
+             settings give them at the send moment, also for SenderRecords kept before a change of
+             them; such a change is no send moment and drops no SenderRecord. While none waits the
+             band picture sends one
              ReceptionReport with the receiver alone, except at a send moment of sendSeconds that
              carries no templates and whose number is no multiple of
              ReceptionReportLimits::flushSendMoments: there it sends nothing. The number of a send
@@ -460,8 +463,8 @@ package WstxBandPictureRequirements {
              ends, the SenderRecords that still wait are dropped. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp "
-                + "(addRemoteStation, sendReport, send_report, flushing, the spot cache and the "
-                + "descriptor timer), Network/PSKReporter.hpp, eclipse.txt, and "
+                + "(setLocalStation, addRemoteStation, sendReport, send_report, flushing, the spot "
+                + "cache and the descriptor timer), Network/PSKReporter.hpp, eclipse.txt, and "
                 + "widgets/mainwindow.cpp (pskPost, pskSetLocal, applyBandChange, okToPost, "
                 + "displayDialFrequency)";
         }
@@ -498,6 +501,10 @@ package WstxBandPictureRequirements {
         }
         enum def ContextGiven {
             enum full; enum noCallsign;
+            enum callsignChanged {
+                doc /* The shack's callsign changes from one to another while the SenderRecords
+                       wait; the ReceptionReport names the new one. */
+            }
             enum noGrid {
                 doc /* The shack has no grid locator, and the text holds the base of its callsign.
                        */
