@@ -650,10 +650,11 @@ package WstxSettingsRequirements {
              The settings read the body's bytes (CountryFileDownload::body) as UTF-8.
              An answer with another status than 200, a redirect among them, fails with
              downloadFailed and the detail "status", a blank and the status (status 404); a body
-             that is not UTF-8, a connection that fails, or no answer within
-             CountryFileQuery::answerMaxSeconds, with downloadFailed and what failed. A download
-             that comes later is not taken (CountryFilePort) and changes nothing: it answers no
-             request, is not kept and is not the CountryFile in use.
+             that is not UTF-8, a connection that fails, an answer without a status line, or no
+             answer before CountryFileQuery::answerMaxSeconds pass, with downloadFailed and what
+             failed. A download that comes when they have passed, or later, is not taken
+             (CountryFilePort) and changes nothing: it answers no request, is not kept and is not
+             the CountryFile in use.
              A text that does not read as a CountryFile ('CL-055-03') fails with
              invalidCountryFile and the detail "line", a blank and its line counted from 1
              (line 17).
@@ -681,6 +682,12 @@ package WstxSettingsRequirements {
         objective { verify 'CL-055-06'; }
     }
 
+    verification <'TC-055-010'> 'The CountryFile taken or refused from its download' {
+        subject settings : WstxSettings::ShackSettings;
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-055-06'; }
+    }
+
     requirement <'CL-039-30'> 'The MostWantedList fetched' {
         subject settings : WstxSettings::ShackSettings;
         doc /* When the operator or an agent asks for it (UpdateMostWanted), the settings MUST
@@ -698,10 +705,11 @@ package WstxSettingsRequirements {
              with downloadFailed and a detail: for another status, a redirect among them,
              "status", a blank and the status (status 404); "the reply is not a Most Wanted list"
              for an answer of status 200 that is no list, a body that is not UTF-8 among them;
-             for every other failure (a connection that fails, no answer within
-             MostWantedQuery::answerMaxSeconds, an answer without a status line) a text that
-             names it. A download that comes later is not taken (MostWantedListPort) and changes
-             nothing: it answers no request, is not kept and is not the list in use.
+             for every other failure (a connection that fails, no answer before
+             MostWantedQuery::answerMaxSeconds pass, an answer without a status line) a text that
+             names it. A download that comes when they have passed, or later, is not taken
+             (MostWantedListPort) and changes nothing: it answers no request, is not kept and is
+             not the list in use.
              A list taken is kept with the UTC date of the shack time (shackTimePort) when it was
              taken, YYYY-MM-DD, each number as text, and is the list in use from then on; one
              that cannot be kept fails with storageUnavailable. A failed fetch leaves the kept
@@ -722,6 +730,12 @@ package WstxSettingsRequirements {
         objective { verify 'CL-039-30'; }
     }
 
+    verification <'TC-039-061'> 'The MostWantedList taken or refused from its download' {
+        subject settings : WstxSettings::ShackSettings;
+        @CaseLevel { level = 1; }
+        objective { verify 'CL-039-30'; }
+    }
+
     requirement <'CL-044-20'> 'The active AudioEndpoints read' {
         subject settings : WstxSettings::ShackSettings;
         doc /* For each list of the AudioEndpoints ('CL-044-07') the settings MUST read the
@@ -729,15 +743,21 @@ package WstxSettingsRequirements {
              its name, its container and its USB parent, and open none for it.
              A container or a USB parent that cannot be read is absent, and its AudioEndpoint is
              listed all the same. When the AudioEndpoints cannot be read, also when the id or
-             the name of one of them cannot be read, and when the reading does not come within
-             ReadAudioEndpoints::answerMaxSeconds, the reading fails; a reading that comes later
-             is not taken (PCAudioPort) and renews nothing. */
+             the name of one of them cannot be read, and when the reading does not come before
+             ReadAudioEndpoints::answerMaxSeconds pass, the reading fails; a reading that comes
+             when they have passed, or later, is not taken (PCAudioPort) and renews nothing. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-044-024'> 'The AudioEndpoints listed, none opened' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 3; }
+        objective { verify 'CL-044-20'; }
+    }
+
+    verification <'TC-044-030'> 'The AudioEndpoints taken or refused from their reading' {
+        subject settings : WstxSettings::ShackSettings;
+        @CaseLevel { level = 1; }
         in containerPresent : Boolean default true {
             ref :> settings.pcAudioPort.audioEndpointsReading; ref :> settings.audioEndpoints; }
         in usbParentPresent : Boolean default true {

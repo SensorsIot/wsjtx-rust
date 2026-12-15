@@ -1031,8 +1031,9 @@ package WstxSettings {
         doc /* Written from the settings' side: a read of the active AudioEndpoints goes out, the
                reading comes in. The PC's audio uses the conjugate. Nothing on it opens an
                AudioEndpoint. One read is open at a time. A read is open until its reading comes
-               or ReadAudioEndpoints::answerMaxSeconds pass; a later reading is not taken. A
-               reading that names another read than the open one is not taken. */
+               or ReadAudioEndpoints::answerMaxSeconds pass, whichever is first; a reading that
+               comes when they have passed, or later, is not taken. A reading that names another
+               read than the open one is not taken. */
         out item readAudioEndpoints : ReadAudioEndpoints;
         in item audioEndpointsReading : AudioEndpointsReading;
     }
@@ -1040,8 +1041,8 @@ package WstxSettings {
     item def ReadAudioEndpoints {
         doc /* A read of the PC's active AudioEndpoints ('CL-044-20'). */
         attribute answerMaxSeconds : Integer = 5 {
-            doc /* The seconds within which the reading comes; else the reading fails
-                   ('CL-044-20'). */
+            doc /* The seconds the read is open: a reading taken comes before they pass; when they
+                   pass, the reading fails ('CL-044-20'). */
         }
     }
 
@@ -1142,8 +1143,9 @@ package WstxSettings {
     port def MostWantedListPort {
         doc /* Written from the settings' side: the query goes out, Club Log's answer comes in.
                Club Log uses the conjugate. One query is open at a time. A query is open until
-               its download comes or MostWantedQuery::answerMaxSeconds pass; a later download is
-               not taken. A download that names another query than the open one is not taken. */
+               its download comes or MostWantedQuery::answerMaxSeconds pass, whichever is first;
+               a download that comes when they have passed, or later, is not taken. A download
+               that names another query than the open one is not taken. */
         out item mostWantedQuery : MostWantedQuery;
         in item mostWantedDownload : MostWantedDownload;
     }
@@ -1173,8 +1175,9 @@ package WstxSettings {
         doc /* Written from the settings' side: the query goes out, the answer of
                country-files.com comes in. country-files.com uses the conjugate. One query is open
                at a time. A query is open until its download comes or
-               CountryFileQuery::answerMaxSeconds pass; a later download is not taken. A download
-               that names another query than the open one is not taken. */
+               CountryFileQuery::answerMaxSeconds pass, whichever is first; a download that comes
+               when they have passed, or later, is not taken. A download that names another query
+               than the open one is not taken. */
         out item countryFileQuery : CountryFileQuery;
         in item countryFileDownload : CountryFileDownload;
     }
