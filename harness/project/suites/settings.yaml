@@ -15,4 +15,4 @@
   - docs/sysml/settings/dxcc-entity-numbers.json
   - Cargo.toml
   - Cargo.lock
-  needs: "Rust (cargo) on the Windows PC. The tests of the part settings: its VerificationCases at CaseLevel 1 with TestFakes, TC-044-024 at CaseLevel 3 on the PC's own AudioEndpoints (Windows PowerShell, one active AudioEndpoint at least; its watch's own test opens an output without starting it), and the tests of its inside. No radio and no live service: the tests of TC-039-055 and TC-055-009 (tests/live_services.rs) reach Club Log and country-files.com and run only on request, with --ignored."
+  needs: "Rust (cargo) on the Windows PC. The tests of the part settings: its VerificationCases at CaseLevel 1 with TestFakes, TC-044-024 at CaseLevel 3 on the PC's own AudioEndpoints (Windows PowerShell, one active AudioEndpoint at least; its watch's own test opens an output without starting it), and the tests of its inside. No radio and no live service: the tests of TC-039-055 and TC-055-009 (tests/live_services.rs) are ignored here and run in the suite settings-live."

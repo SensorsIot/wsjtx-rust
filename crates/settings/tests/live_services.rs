@@ -2,8 +2,9 @@
 //! TC-039-055 'The MostWantedList fetched from Club Log' (CL-039-30) and TC-055-009 'The
 //! CountryFile fetched from country-files.com' (CL-055-06).
 //!
-//! They run only on request (`cargo test -p wstx-settings --test live_services -- --ignored`),
-//! never in the gate's run: they reach two web services outside the factory, read-only.
+//! They run only on request, in the suite settings-live (`gate.py --suite settings-live --device
+//! live-service`), never in the gate's run: they reach two web services outside the factory,
+//! read-only.
 //!
 //! The product's own fillers, HttpMostWantedList and HttpCountryFile, fill mostWantedListPort
 //! and countryFilePort: the settings' query goes out through them to the real service, and the
