@@ -140,6 +140,45 @@ fn shack_id_is_drawn_at_the_first_start_and_stays_once_kept() {
     assert_eq!(next.callsign, "HB9BLA");
 }
 
+// Factor: kept=false, every part but shackSettings kept, then the first keeping of shackSettings
+// Proves: TC-022-003-E
+#[test]
+fn shack_id_is_drawn_at_each_start_until_shack_settings_is_first_kept() {
+    for by_new_directory in [false, true] {
+        let folder = TestFolder::new();
+        let program = folder.join("program");
+        let mut bench = start(&program);
+        let first = bench.values().shack_id;
+        for (part, file) in PARTS {
+            if part != SavedPart::ShackSettings {
+                assert_taken(&change(&mut bench, part, 1));
+                assert!(program.join(file).is_file(), "{file}");
+            }
+        }
+        assert_eq!(bench.values().shack_id, first, "one id for the run");
+
+        let bench = bench.next_start();
+        let second = bench.values();
+        assert_eq!(second.wanted_list[0].pattern, "K1ABC", "the others kept");
+        assert_ne!(second.shack_id, first, "drawn with the other parts kept");
+        let mut bench = bench.next_start();
+        let third = bench.values().shack_id;
+        assert_ne!(third, second.shack_id, "drawn after a run without a change");
+
+        // The first keeping: a view change, which raises no revision, or the settings written
+        // to a new directory.
+        let answer = if by_new_directory {
+            bench.save(vec![to_directory(&folder.join("new"))])
+        } else {
+            bench.save_view(vec![SettingChange::StationUIShown(Some("B".into()))])
+        };
+        assert_taken(&answer);
+        let bench = bench.next_start();
+        assert_eq!(bench.values().shack_id, third, "{by_new_directory}");
+        assert_eq!(bench.next_start().values().shack_id, third);
+    }
+}
+
 // Factor: unusablePart=each of the six parts, changedAfter=ofUnusablePart
 // Proves: TC-022-003-N
 #[test]
@@ -337,6 +376,51 @@ fn directory_and_another_value_stand_in_both_directories() {
     assert_eq!(bench.next_start().values(), now);
 }
 
+/// The operator names the input in-1, and a list then finds it under this name.
+fn name_input_seen_as(bench: &mut Bench, name: &str) {
+    assert_taken(&bench.save(vec![SettingChange::InputAudioEndpoint(Some("in-1".into()))]));
+    assert_taken(&bench.list(vec![input("in-1", name)]));
+}
+
+fn audio_labels(v: SettingsValues) -> Vec<String> {
+    v.audio_endpoints.into_iter().map(|e| e.label).collect()
+}
+
+// Factor: changedValue=directory
+// Proves: TC-022-001-P
+#[test]
+fn last_known_names_go_along_to_the_new_directory_for_the_next_start() {
+    let folder = TestFolder::new();
+    let (program, new) = (folder.join("program"), folder.join("new"));
+    let mut bench = start(&program);
+    name_input_seen_as(&mut bench, "Mic A");
+    assert_taken(&bench.save(vec![to_directory(&new)]));
+    // Until the next start a renewed name, too, is kept where the settings are kept.
+    let there = settings_files(&new);
+    assert_taken(&bench.list(vec![input("in-1", "Mic B")]));
+    assert_eq!(settings_files(&new), there);
+
+    let next = bench.next_start().values();
+    assert_eq!(next.settings_directory, Some(text_of(&new)));
+    assert_eq!(audio_labels(next), ["Mic A · not present"]);
+}
+
+// Factor: changedValue=directory, the new directory holds last known names and no settings
+// Proves: TC-022-001-E
+#[test]
+fn last_known_names_take_the_place_of_those_in_a_directory_without_settings() {
+    let folder = TestFolder::new();
+    let new = folder.join("new");
+    fs::create_dir(&new).unwrap();
+    let theirs = r#"{"audio_last_names":[{"direction":"input","id":"in-1","name":"Old Mic"}]}"#;
+    fs::write(new.join(AUDIO_LAST_NAMES), theirs).unwrap();
+    let mut bench = start(&folder.join("program"));
+    name_input_seen_as(&mut bench, "Mic A");
+    assert_taken(&bench.save(vec![to_directory(&new)]));
+    let next = bench.next_start().values();
+    assert_eq!(audio_labels(next), ["Mic A · not present"]);
+}
+
 // Factor: changedValue=directory or directoryAndShackValue, newDirectory=holdingSettings
 // Proves: TC-022-001-E
 #[test]
@@ -348,6 +432,9 @@ fn nothing_is_written_where_settings_stand_and_the_next_start_takes_those() {
         let files = settings_files(&theirs);
         let mut bench = start(&program);
         assert_taken(&bench.save(vec![callsign("DL1ABC")]));
+        // The last known name of mine is not written there either.
+        name_input_seen_as(&mut bench, "Mic A");
+        assert!(program.join(AUDIO_LAST_NAMES).is_file());
 
         let mut changes = vec![to_directory(&theirs)];
         if with_another_value {
@@ -762,7 +849,7 @@ fn file_fetched_is_kept_byte_for_byte_and_outlasts_a_fetch_that_fails_or_cannot_
     assert_eq!(bench.values(), kept);
     let next = bench.next_start().values();
     let mut expected = kept;
-    // Whether a shackId stays while shackSettings was never kept is not this promise's.
+    // Drawn anew, since shackSettings was never kept.
     expected.shack_id = next.shack_id.clone();
     assert_eq!(next, expected);
 }

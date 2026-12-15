@@ -1340,7 +1340,7 @@ pub fn settings_files(directory: &Path) -> Vec<(String, Vec<u8>)> {
 }
 
 // ---------------------------------------------------------------------------------------------
-// A web server of the test,for the product's own fillers of mostWantedListPort and
+// A web server of the test, for the product's own fillers of mostWantedListPort and
 // countryFilePort.
 
 /// The body of a redirect of RedirectingServer.
