@@ -28,6 +28,23 @@ fn escapes_and_surrogates_are_read() {
 }
 
 #[test]
+fn a_value_comes_back_from_its_text() {
+    let value = Json::Object(vec![
+        ("a\"\\/\n\u{1}\u{1f}\u{7f}é😀".into(), Json::Null),
+        (
+            "list".into(),
+            Json::Array(vec![
+                Json::Bool(true),
+                Json::Number("-1.5".into()),
+                Json::Array(Vec::new()),
+                Json::Object(Vec::new()),
+            ]),
+        ),
+    ]);
+    assert_eq!(parse(&value.text()), Some(value));
+}
+
+#[test]
 fn text_that_is_no_json_is_refused() {
     for text in [
         "",

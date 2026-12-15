@@ -5,6 +5,33 @@ fn b64(text: &str) -> String {
 }
 
 #[test]
+fn a_timer_elapses_once_after_its_seconds_and_the_shorter_one_first() {
+    let (elapsed, ends) = std::sync::mpsc::channel();
+    let mut timer = OperatingSystemTimer::new(elapsed);
+    let begun = Instant::now();
+    timer.start_timer(TimerId(1), 2);
+    timer.start_timer(TimerId(2), 1);
+    drop(timer);
+    assert_eq!(ends.recv(), Ok(TimerId(2)));
+    assert!(begun.elapsed() >= Duration::from_secs(1));
+    assert_eq!(ends.recv(), Ok(TimerId(1)));
+    assert!(begun.elapsed() >= Duration::from_secs(2));
+    assert!(ends.recv().is_err());
+}
+
+/// Each bit of 4096 numbers is set in about half of them: 8 standard deviations are 256.
+#[test]
+fn each_bit_of_the_random_numbers_is_even() {
+    let drawn: Vec<u32> = (0..4096)
+        .map(|_| OperatingSystemRandom.random_u32())
+        .collect();
+    for bit in 0..32 {
+        let set = drawn.iter().filter(|n| *n >> bit & 1 == 1).count();
+        assert!((1792..=2304).contains(&set), "bit {bit}: {set}");
+    }
+}
+
+#[test]
 fn base64_goes_there_and_back() {
     for text in [
         "",

@@ -1,5 +1,5 @@
-//! WstxCarriers::OperatingSystem as the settings use it: the filler of PcAudioSeam, which reads
-//! the PC's active AudioEndpoints and opens none of them.
+//! WstxCarriers::OperatingSystem as the settings use it: the fillers of TimerSeam and RandomSeam,
+//! and that of PcAudioSeam, which reads the PC's active AudioEndpoints and opens none of them.
 //!
 //! Windows PowerShell reads them where Windows keeps them: each AudioEndpoint of the registry
 //! of Windows' audio (MMDevices) whose state is active and whose device node is present, by its
@@ -7,6 +7,8 @@
 //! Windows' Configuration Manager.
 //! Nothing is opened for it.
 
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::Sender;
@@ -14,7 +16,44 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::audio::{AudioDirection, AudioEndpointsReading, ReadAudioEndpoint, ReadAudioEndpoints};
-use crate::seams::PcAudioSeam;
+use crate::seams::{PcAudioSeam, RandomSeam, TimerId, TimerSeam};
+
+/// The filler of TimerSeam: each timer waits on a thread of its own, and its identity goes to
+/// `elapsed`, for ShackSettings::timer_elapsed.
+pub struct OperatingSystemTimer {
+    elapsed: Sender<TimerId>,
+}
+
+impl OperatingSystemTimer {
+    /// The filler that sends the identity of each elapsed timer to `elapsed`.
+    pub fn new(elapsed: Sender<TimerId>) -> Self {
+        OperatingSystemTimer { elapsed }
+    }
+}
+
+impl TimerSeam for OperatingSystemTimer {
+    fn start_timer(&mut self, timer: TimerId, after_seconds: i64) {
+        let elapsed = self.elapsed.clone();
+        let wait = Duration::from_secs(u64::try_from(after_seconds).unwrap_or(0));
+        thread::spawn(move || {
+            thread::sleep(wait);
+            // The receiver is gone when the shack has ended; the timer is then for nobody.
+            let _ = elapsed.send(timer);
+        });
+    }
+}
+
+/// The filler of RandomSeam.
+pub struct OperatingSystemRandom;
+
+impl RandomSeam for OperatingSystemRandom {
+    fn random_u32(&mut self) -> u32 {
+        // The standard library draws the keys of each RandomState from the operating system's
+        // random source; the keyed hash of nothing spreads them evenly over the bits.
+        let [a, b, c, d, ..] = RandomState::new().build_hasher().finish().to_le_bytes();
+        u32::from_le_bytes([a, b, c, d])
+    }
+}
 
 /// The filler of PcAudioSeam: each read runs on a thread of its own, and its
 /// AudioEndpointsReading goes to `readings`, for ShackSettings::audio_endpoints_reading.
@@ -60,15 +99,12 @@ pub(crate) fn read_endpoints(limit: Duration) -> Option<Vec<ReadAudioEndpoint>> 
     run_script(READ_SCRIPT, limit).ok()
 }
 
+/// Windows PowerShell, which Windows names in PATH.
+const POWERSHELL: &str = "powershell.exe";
+
 /// The reading `script` prints, or why there is none: what went wrong and the script's errors.
 pub(crate) fn run_script(script: &str, limit: Duration) -> Result<Vec<ReadAudioEndpoint>, String> {
-    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-    let powershell = std::path::Path::new(&root)
-        .join("System32")
-        .join("WindowsPowerShell")
-        .join("v1.0")
-        .join("powershell.exe");
-    let mut child = Command::new(powershell)
+    let mut child = Command::new(POWERSHELL)
         .args([
             "-NoLogo",
             "-NoProfile",

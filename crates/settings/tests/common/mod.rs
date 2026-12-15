@@ -8,9 +8,20 @@
 
 #![allow(dead_code)]
 
+pub mod json;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
 
 use wstx_settings::*;
 
@@ -313,7 +324,12 @@ pub struct Bench {
     pub storage: Rc<RefCell<StorageState>>,
     pub timers: Rc<RefCell<Vec<(TimerId, i64)>>>,
     pub random: Rc<RefCell<Vec<u32>>>,
+    /// Over real files: the program's directory and the ends of the product's own keepings.
+    files: Option<(PathBuf, Receiver<(KeepingId, KeepOutcome)>)>,
 }
+
+/// The longest a keeping in real files may take: a protection against hanging.
+const KEEPING_HANGS: Duration = Duration::from_secs(60);
 
 impl Bench {
     /// The first start of the shack: nothing kept.
@@ -339,6 +355,46 @@ impl Bench {
         setup: Setup,
         storage: Rc<RefCell<StorageState>>,
         fill: impl FnOnce(&mut SettingsSeams),
+    ) -> Self {
+        Self::start_seams(setup, storage, fill, None)
+    }
+
+    /// A start of the shack over the real files of this program's directory, kept by the
+    /// product's own FileStorage, with the PC's random source.
+    pub fn start_on_files(setup: Setup, program_directory: &Path) -> Self {
+        let (ends, ended) = channel();
+        let directory = program_directory.to_path_buf();
+        let storage = FileStorage::new(directory.clone(), ends);
+        Self::start_seams(
+            setup,
+            Rc::default(),
+            |seams| {
+                seams.storage = Box::new(storage);
+                seams.random = Box::new(OperatingSystemRandom);
+            },
+            Some((directory, ended)),
+        )
+    }
+
+    /// The next start of the shack over the same real files, after the end of this run.
+    pub fn next_start(self) -> Bench {
+        let (directory, _) = self.files.as_ref().expect("a run over real files");
+        let directory = directory.clone();
+        let setup = Setup {
+            shack: self.shack.borrow().clone(),
+            time_ms: *self.clock.borrow(),
+            ..Setup::default()
+        };
+        assert!(!self.settings.saving(), "every begun keeping has ended");
+        drop(self);
+        Self::start_on_files(setup, &directory)
+    }
+
+    fn start_seams(
+        setup: Setup,
+        storage: Rc<RefCell<StorageState>>,
+        fill: impl FnOnce(&mut SettingsSeams),
+        files: Option<(PathBuf, Receiver<(KeepingId, KeepOutcome)>)>,
     ) -> Self {
         let port = Rc::new(RefCell::new(PortLog::default()));
         let shack = Rc::new(RefCell::new(setup.shack));
@@ -368,6 +424,7 @@ impl Bench {
             storage,
             timers,
             random,
+            files,
         };
         if let Some(endpoints) = setup.start_endpoints {
             let read = bench.last_read();
@@ -437,6 +494,15 @@ impl Bench {
 
     /// Ends every keeping, also those begun by the end of another.
     pub fn finish_keepings(&mut self) {
+        if let Some((_, ended)) = &self.files {
+            while self.settings.saving() {
+                let (keeping, outcome) = ended
+                    .recv_timeout(KEEPING_HANGS)
+                    .expect("a begun keeping ends");
+                self.settings.kept(keeping, outcome);
+            }
+            return;
+        }
         loop {
             let next = {
                 let mut s = self.storage.borrow_mut();
@@ -1186,4 +1252,152 @@ pub fn most_wanted_json(rows: &[(i64, i64)]) -> String {
         .map(|(rank, adif)| format!("\"{rank}\":\"{adif}\""))
         .collect();
     format!("{{{}}}", members.join(","))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Real files.
+
+/// A folder of one test's own below the system's temporary directory, removed with all it holds
+/// when the test ends, also when it fails.
+pub struct TestFolder(PathBuf);
+
+impl TestFolder {
+    pub fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        loop {
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let name = format!("wstx-settings-test-{}-{n}", std::process::id());
+            let path = std::env::temp_dir().join(name);
+            match fs::create_dir(&path) {
+                Ok(()) => return TestFolder(path),
+                // Left by a run that was stopped: another test's, so another name.
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => panic!("{}: {e}", path.display()),
+            }
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// A path in the folder; nothing stands there yet.
+    pub fn join(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl Default for TestFolder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for TestFolder {
+    fn drop(&mut self) {
+        let removed = fs::remove_dir_all(&self.0);
+        if !thread::panicking() {
+            removed.expect("the test's folder is removed");
+        }
+    }
+}
+
+/// The settings' files a directory holds, by name with their bytes: those SettingsFiles names
+/// and the parts kept aside; another file there is none of them. Empty without the directory.
+pub fn settings_files(directory: &Path) -> Vec<(String, Vec<u8>)> {
+    let stems = [
+        "shack_settings",
+        "operating_strategies",
+        "wanted_list",
+        "most_wanted_list",
+        "contest_file",
+        "country_file",
+        "audio_last_names",
+        "settings_directory",
+    ];
+    let Ok(entries) = fs::read_dir(directory) else {
+        return Vec::new();
+    };
+    let mut files: Vec<(String, Vec<u8>)> = entries
+        .map(|entry| entry.expect("an entry of the directory"))
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let (stem, rest) = name.split_once('.')?;
+            let ending = if stem == "country_file" {
+                "txt"
+            } else {
+                "json"
+            };
+            let aside = rest
+                .strip_prefix("aside-")
+                .and_then(|rest| rest.strip_suffix(ending));
+            let ours = stems.contains(&stem) && (rest == ending || aside.is_some());
+            ours.then(|| (name.clone(), fs::read(entry.path()).expect("its bytes")))
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+// ---------------------------------------------------------------------------------------------
+// A web server of the test, for the product's own fillers of mostWantedListPort and
+// countryFilePort.
+
+/// The body of a redirect of RedirectingServer.
+pub const REDIRECT_BODY: &str = "this page has moved";
+
+/// A web server on a free port of 127.0.0.1: the path /<status> answers with that status, the
+/// Location of the path /moved and REDIRECT_BODY; /moved answers 200 with `moved`. It records
+/// each path asked before it answers.
+pub struct RedirectingServer {
+    address: String,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl RedirectingServer {
+    pub fn start(moved: &str) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let address = format!("http://{}", listener.local_addr().expect("its address"));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let (log, location, moved) = (asked.clone(), format!("{address}/moved"), moved.to_owned());
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.expect("a connection");
+                // The whole head is read, so that nothing unread resets the connection.
+                let head: Vec<String> = BufReader::new(&stream)
+                    .lines()
+                    .map_while(Result::ok)
+                    .take_while(|line| !line.is_empty())
+                    .collect();
+                let Some(path) = head.first().and_then(|line| line.split(' ').nth(1)) else {
+                    continue;
+                };
+                let (status, body) = match path {
+                    "/moved" => ("200 OK".to_owned(), moved.as_str()),
+                    other => (
+                        format!("{} Moved\r\nLocation: {location}", &other[1..]),
+                        REDIRECT_BODY,
+                    ),
+                };
+                log.lock().expect("the log").push(path.to_owned());
+                let length = body.len();
+                // A client that has gone needs no answer.
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+                );
+            }
+        });
+        RedirectingServer { address, asked }
+    }
+
+    /// The address of a path of this server.
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.address)
+    }
+
+    /// The paths asked since the last call, in order.
+    pub fn take_asked(&self) -> Vec<String> {
+        std::mem::take(&mut *self.asked.lock().expect("the log"))
+    }
 }
