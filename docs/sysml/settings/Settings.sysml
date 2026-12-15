@@ -1040,9 +1040,8 @@ package WstxSettings {
                absent takes it away.
                A part kept aside ('CL-005-01') stays in its directory under its file's name with
                ".aside-" and the first free number from 1 before the ending
-               (shack_settings.aside-1.json). Files of other names that a keeping leaves there are
-               no files of the settings, and only a keeping that is open, or was open when a run
-               ended, leaves any. */
+               (shack_settings.aside-1.json). A file of another name that a keeping leaves there is
+               none of the settings' files. */
         @CoderChoice { what = "the files, their names and their form"; }
         @CoderChoice { what = "when a directory holds settings"; }
         @CoderChoice { what = "a small file that cannot be used, and none without a directory"; }
