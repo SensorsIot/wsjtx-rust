@@ -190,6 +190,11 @@ impl Store {
         .collect()
     }
 
+    /// shackSettings with the values at the first start, but for shackId, which is empty.
+    pub(crate) fn first_shack_settings() -> KeptShackSettings {
+        Store::first_start(String::new(), &[]).kept_shack_settings()
+    }
+
     fn kept_shack_settings(&self) -> KeptShackSettings {
         let v = self.values.clone();
         KeptShackSettings {

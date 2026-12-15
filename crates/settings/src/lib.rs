@@ -6,8 +6,10 @@ mod audio;
 mod contest;
 mod country;
 mod defaults;
+mod files;
 mod http;
 mod json;
+mod kept_form;
 mod most_wanted;
 mod neighbours;
 mod operating_system;
@@ -35,6 +37,7 @@ pub use country::{
     CountryFileEntry, CountryFileQuery, CountryFileQueryId, CountryFileSource, CountryFileStatus,
     DXCCEntity,
 };
+pub use files::FileStorage;
 pub use http::{HttpCountryFile, HttpMostWantedList};
 pub use most_wanted::{
     MostWantedDownload, MostWantedList, MostWantedQuery, MostWantedQueryId, MostWantedRow,
@@ -43,7 +46,7 @@ pub use neighbours::{
     display_levels, log_limits, protocol_values, tx_level, Activity, BandLevel, BandPower,
     HamlibRig, SplitOperation,
 };
-pub use operating_system::OperatingSystemPcAudio;
+pub use operating_system::{OperatingSystemPcAudio, OperatingSystemRandom, OperatingSystemTimer};
 pub use part::{SettingsSeams, ShackSettings};
 pub use port::{
     CreateEntry, DeleteEntry, DisplaySettingChange, ListAudioEndpoints, ReplaceContestFile,

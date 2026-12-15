@@ -1,0 +1,255 @@
+use super::*;
+use crate::contest::contest_table;
+use crate::store::Store;
+use crate::strategy::builtin_operating_strategies;
+
+fn there_and_back(kind: KeptPartKind, part: KeptPart) -> String {
+    let text = text_of(&part);
+    assert_eq!(part_of(kind, text.clone().into_bytes()), Some(part));
+    text
+}
+
+/// shackSettings with a value in each of its features and lists.
+fn full_shack_settings() -> KeptShackSettings {
+    let store = Store::first_start("0abcdef".into(), &[]);
+    let Some(KeptPart::ShackSettings(kept)) = store.part(KeptPartKind::ShackSettings, &[]) else {
+        panic!("no shackSettings");
+    };
+    let contest = contest_table().remove(0);
+    let text = |t: &str| Some(t.to_owned());
+    let place = |letter: &str| StationUIPlace {
+        station_letter: letter.into(),
+        detached: true,
+        window_place: text("1,2,3,4"),
+    };
+    KeptShackSettings {
+        operator_callsign: text("HB9XYZ"),
+        qso_comment: text("a \"quoted\" \\ comment"),
+        station_records: vec![StationRecord {
+            station_letter: "A".into(),
+            band: text("20m"),
+            operating_mode: OperatingMode::Ft4,
+            selected_strategy: Some(builtin_operating_strategies().remove(5)),
+            selected_contest: Some(contest.clone()),
+            contest_selected_at: text("2026-12-15T00:00:00Z"),
+            special_activity: Activity::NaVhf,
+            qso_exchange: text("JN47"),
+            rx_offset_hz: Some(1500),
+            tx_offset_hz: Some(1000),
+            tx_power: text("5 W"),
+            propagation_mode: text("ES"),
+        }],
+        display_settings: DisplaySettings {
+            speed: 2.5,
+            signal_height_px: Some(120),
+            ..kept.display_settings
+        },
+        radio: Some(RadioChoice {
+            model: "FLEX-6700".into(),
+            kind: RadioKind::FlexRadio,
+            slices_offered: 8,
+        }),
+        gui_client: text("Müller 😀"),
+        station_ui_places: vec![place("A"), place("B")],
+        station_ui_shown: text("A"),
+        psk_spots_broker: text("localhost:1883"),
+        contest_keys: vec![KeptContestKeys {
+            contest_id: contest.id,
+            keys: ContestKeys {
+                ranking_keys: contest.ranking_keys,
+                auto_keys: contest.auto_keys,
+                operator_alert_sound: Some(OperatorAlertSound::OldPhone),
+            },
+        }],
+        shack_continent: Some(Continent::Eu),
+        cq_words: vec!["POTA".into()],
+        split: SplitOperation::FakeIt,
+        kept_tx_levels: vec![BandLevel {
+            band: "20m".into(),
+            drive_db: -12,
+        }],
+        kept_tx_powers: vec![BandPower {
+            band: "20m".into(),
+            power_pct: 50,
+        }],
+        flex_register_port: Some(4991),
+        tqsl_path: text("C:\\Program Files\\TrustedQSL\\tqsl.exe"),
+        web_origin: text("https://shack.example"),
+        ..*kept
+    }
+}
+
+#[test]
+fn every_part_comes_back_from_its_text() {
+    let text = there_and_back(
+        KeptPartKind::ShackSettings,
+        KeptPart::ShackSettings(Box::new(full_shack_settings())),
+    );
+    for member in [
+        r#""shack_id":"0abcdef""#,
+        r#""rx_offset":1500"#,
+        r#""special_activity":"na_vhf""#,
+        r#""treat73_as_cq":true"#,
+        r#""points_rule":"one_plus_per3000_km""#,
+        r#""counted_modes":"ft8_ft4""#,
+        r#""dial_frequency":14074000"#,
+        r#""speed":2.5"#,
+    ] {
+        assert!(text.contains(member), "{member} in {text}");
+    }
+    assert!(!text.contains("flex_radio_address") && !text.contains("null"));
+    there_and_back(
+        KeptPartKind::OperatingStrategies,
+        KeptPart::OperatingStrategies {
+            strategies: builtin_operating_strategies(),
+            strategies_revision: 7,
+        },
+    );
+    there_and_back(
+        KeptPartKind::WantedList,
+        KeptPart::WantedList {
+            entries: vec![WantedEntry {
+                pattern: "HB9*".into(),
+                added_utc_ms: 1_797_249_600_000,
+            }],
+            wanted_list_revision: 2,
+        },
+    );
+    there_and_back(
+        KeptPartKind::MostWantedList,
+        KeptPart::MostWantedList(MostWantedList {
+            date: "2026-12-14".into(),
+            rows: vec![MostWantedRow {
+                most_wanted_rank: 1,
+                adif_number: 344,
+            }],
+            unmapped: 0,
+        }),
+    );
+    there_and_back(
+        KeptPartKind::ContestFile,
+        KeptPart::ContestFile(contest_table()),
+    );
+    there_and_back(
+        KeptPartKind::CountryFile,
+        KeptPart::CountryFile("Sicily: 15:\r\n    IT9;\r\n".into()),
+    );
+    there_and_back(
+        KeptPartKind::AudioLastNames,
+        KeptPart::AudioLastNames(vec![NamedAudioEndpoint {
+            direction: AudioDirection::Output,
+            id: "{0.0.0}".into(),
+            name: "Speakers".into(),
+        }]),
+    );
+}
+
+#[test]
+fn a_text_not_of_its_form_is_no_part() {
+    let wanted = |text: &str| part_of(KeptPartKind::WantedList, text.as_bytes().to_vec());
+    let entry = r#"{"pattern":"A","added_utc_ms":1}"#;
+    assert!(wanted(&format!(
+        r#"{{"wanted_list_revision":0,"wanted_list":[{entry}]}}"#
+    ))
+    .is_some());
+    for text in [
+        String::new(),
+        "[]".into(),
+        r#"{"wanted_list":[]}"#.into(),
+        r#"{"wanted_list":[],"wanted_list_revision":0,"more":1}"#.into(),
+        r#"{"wanted_list":[],"wanted_list_revision":0,"wanted_list":[]}"#.into(),
+        r#"{"wanted_list":[],"wanted_list_revision":"0"}"#.into(),
+        r#"{"wanted_list":[],"wanted_list_revision":0.5}"#.into(),
+        r#"{"wanted_list":[],"wanted_list_revision":99999999999999999999}"#.into(),
+        r#"{"wanted_list":null,"wanted_list_revision":0}"#.into(),
+        r#"{"wanted_list":[{"pattern":"A"}],"wanted_list_revision":0}"#.into(),
+        format!(r#"{{"wanted_list":[{entry}],"wanted_list_revision":0"#),
+    ] {
+        assert_eq!(wanted(&text), None, "{text}");
+    }
+    assert_eq!(part_of(KeptPartKind::WantedList, vec![0xff, 0xfe]), None);
+    assert_eq!(part_of(KeptPartKind::CountryFile, vec![0xff, 0xfe]), None);
+}
+
+#[test]
+fn a_setting_without_a_member_has_its_first_value_but_not_the_shack_id_or_the_revision() {
+    let read = |text: &str| match part_of(KeptPartKind::ShackSettings, text.as_bytes().to_vec()) {
+        Some(KeptPart::ShackSettings(kept)) => Some(*kept),
+        _ => None,
+    };
+    let first = Store::first_shack_settings();
+    let kept = read(
+        r#"{"shack_id":"0abcdef","revision":4,"hold_tx":true,"display_settings":{"gain_db":70}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        kept,
+        KeptShackSettings {
+            shack_id: "0abcdef".into(),
+            revision: 4,
+            hold_tx: true,
+            display_settings: DisplaySettings {
+                gain_db: 70,
+                ..first.display_settings
+            },
+            ..first
+        }
+    );
+    for text in [
+        r#"{"shack_id":"0abcdef"}"#,
+        r#"{"revision":4}"#,
+        r#"{"shack_id":"0abcdef","revision":4,"more":1}"#,
+        r#"{"shack_id":"0abcdef","revision":4,"hold_tx":true,"hold_tx":true}"#,
+        r#"{"shack_id":"0abcdef","revision":4,"hold_tx":1}"#,
+        r#"{"shack_id":"0abcdef","revision":4,"display_settings":{"more":1}}"#,
+        r#"{"shack_id":"0abcdef","revision":4,"display_settings":{},"display_settings":{}}"#,
+        r#"{"shack_id":"0abcdef","revision":4,"kept_tx_levels":[{"band":"20m"}]}"#,
+    ] {
+        assert_eq!(read(text), None, "{text}");
+    }
+}
+
+#[test]
+fn the_numbers_of_a_most_wanted_list_are_text() {
+    let read = |rank: &str| {
+        let text = format!(
+            r#"{{"date":"2026-12-14","rows":[{{"most_wanted_rank":{rank},"adif_number":"344"}}]}}"#
+        );
+        part_of(KeptPartKind::MostWantedList, text.into_bytes())
+    };
+    assert!(read("\"1\"").is_some());
+    for rank in ["1", "\"01\"", "\"+1\"", "\"1.0\"", "\"\""] {
+        assert_eq!(read(rank), None, "{rank}");
+    }
+}
+
+/// The text cut short, or with one byte changed, at places spread over it.
+#[test]
+fn a_damaged_text_never_stops_the_reader() {
+    let text = text_of(&KeptPart::ShackSettings(Box::new(full_shack_settings()))).into_bytes();
+    for at in (0..text.len()).step_by(61) {
+        assert_eq!(
+            part_of(KeptPartKind::ShackSettings, text[..at].to_vec()),
+            None
+        );
+        let mut changed = text.clone();
+        changed[at] ^= 0x15;
+        let _ = part_of(KeptPartKind::ShackSettings, changed);
+    }
+}
+
+#[test]
+fn a_name_in_snake_case_begins_a_word_as_the_sysml_names_do() {
+    for (name, snake) in [
+        ("Ft8", "ft8"),
+        ("NotWorkedBeforeCQZone", "not_worked_before_cq_zone"),
+        (
+            "NotWorkedBeforeDXCCEntityBand",
+            "not_worked_before_dxcc_entity_band",
+        ),
+        ("OnePlusPer500KmUp", "one_plus_per500_km_up"),
+        ("DigitalNoRtty", "digital_no_rtty"),
+    ] {
+        assert_eq!(snake_case(name), snake);
+    }
+}
