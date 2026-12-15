@@ -1006,7 +1006,9 @@ package WstxSettings {
             }
         }
         attribute enabled : Boolean;
-        attribute messages : UDPMessage[0..*];
+        attribute messages : UDPMessage[0..*] {
+            doc /* Each once. */
+        }
         attribute multicastTtl : Integer {
             doc /* A whole number from 0 to 255, 1 at first. */
             @FollowsSource {
@@ -1247,7 +1249,8 @@ package WstxSettings {
                    CQDirectiveList, each once, at most strategyLimits::cqDirectivesMax. */
         }
         attribute bands : String[1..*] {
-            doc /* Band names of ADIF 3.1.8, in lower case. */
+            doc /* As OperatingStrategyBands: band names of ADIF 3.1.8 in lower case, each once,
+                   at most strategyLimits::bandsMax. */
         }
         attribute duplicateQSORule : DuplicateQSORule;
         attribute pointsRule : PointsRule;
@@ -1299,7 +1302,8 @@ package WstxSettings {
         attribute workedBeforeBasis : WorkedBeforeBasis[0..1];
         attribute region : RegionKind[0..1];
         attribute regionContinents : Continent[0..7] {
-            doc /* With region selected: one at least, each once. */
+            doc /* Present only with region selected, empty otherwise: with another region a
+                   continent is outside its rule; with selected one at least, each once. */
         }
         attribute minimumSnrDb : Integer[0..1] {
             doc /* -50 to 49; absent: no minimum. */
@@ -1363,8 +1367,7 @@ package WstxSettings {
 
     attribute def WorkedSince {
         doc /* firstDate and lastDate are present exactly with kind fromTo: with another kind a
-               present date, and with fromTo an absent one, is outside its rule, firstDate before
-               lastDate. */
+               present date, and with fromTo an absent one, is outside its rule. */
         attribute kind : WindowKind;
         attribute firstDate : String[0..1] {
             doc /* With fromTo: a day from 1930 to 2099, as YYYY-MM-DD. */
@@ -2075,16 +2078,22 @@ package WstxSettings {
             doc /* Absent, or a band name of ADIF 3.1.8 in lower case. */
         }
         attribute operatingMode : OperatingMode;
-        attribute selectedStrategy : OperatingStrategy[0..1];
+        attribute selectedStrategy : OperatingStrategy[0..1] {
+            doc /* Held to the rules of OperatingStrategy; not checked against
+                   operatingStrategies, since the record is the station's ('CL-045-04'). */
+        }
         attribute selectedContest : Contest[0..1] {
-            doc /* Not present together with selectedStrategy. */
+            doc /* Not present together with selectedStrategy. Held to the rules of Contest; not
+                   checked against contests, as selectedStrategy. */
         }
         attribute contestSelectedAt : String[0..1] {
             doc /* Present exactly when selectedContest is, written YYYY-MM-DDTHH:MM:SSZ, as the
                    station's contestSelectedAt. */
         }
         attribute specialActivity : Activity;
-        attribute qsoExchange : String[0..1];
+        attribute qsoExchange : String[0..1] {
+            doc /* Any text, as the station gives it. */
+        }
         attribute rxOffset : FrequencyValue[0..1] {
             doc /* Absent, or whole Hz from 0; the station owns its range. */
         }
@@ -2092,10 +2101,10 @@ package WstxSettings {
             doc /* As rxOffset. */
         }
         attribute txPower : String[0..1] {
-            doc /* Free text. */
+            doc /* Any text. */
         }
         attribute propagationMode : String[0..1] {
-            doc /* Free text. */
+            doc /* Any text. */
         }
     }
 
@@ -2129,7 +2138,9 @@ package WstxSettings {
         }
         attribute detached : Boolean;
         attribute windowPlace : String[0..1] {
-            doc /* The detached window's place and size, as the browser gives them. */
+            doc /* The detached window's place and size, as the browser gives them; any text,
+                   present or absent whatever detached is, kept for the next time the StationUI
+                   is detached. */
         }
     }
 
