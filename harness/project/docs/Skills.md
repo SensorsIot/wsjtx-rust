@@ -17,6 +17,9 @@ for this project only stands here. `empty` means the project adds nothing to tha
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
   `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
+- The crates that need `unsafe`: `wstx-shacktime` (`crates/shacktime/`), only to read Windows'
+  performance counter and its frequency (`QueryPerformanceCounter`,
+  `QueryPerformanceFrequency`) for the PC's monotonic time (`PCTimePort::monotonicMs`).
 
 ## conformance-review
 
