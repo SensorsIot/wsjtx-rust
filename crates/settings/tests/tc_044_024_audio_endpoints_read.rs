@@ -12,8 +12,6 @@
 //!
 //! Needed on the PC: Windows PowerShell and one active AudioEndpoint at least.
 
-#![cfg(windows)]
-
 mod common;
 
 use std::cell::RefCell;
@@ -64,7 +62,7 @@ impl Script {
     }
 
     /// The lines up to END.
-    fn to_the_end(&mut self) -> Vec<String> {
+    fn lines_until_end(&mut self) -> Vec<String> {
         let mut lines = Vec::new();
         loop {
             match self.line() {
@@ -108,7 +106,7 @@ impl Watch {
     /// Ends the watch: the processes that opened an AudioEndpoint, each as OPENED and its id.
     fn end(mut self) -> Vec<String> {
         std::fs::write(&self.stop, "").unwrap();
-        let opened = self.script.to_the_end();
+        let opened = self.script.lines_until_end();
         let _ = std::fs::remove_file(&self.stop);
         opened
     }
@@ -147,7 +145,7 @@ struct Known {
 }
 
 fn core_audio_endpoints() -> Vec<Known> {
-    let lines = Script::run(&["list"]).to_the_end();
+    let lines = Script::run(&["list"]).lines_until_end();
     lines
         .iter()
         .map(|line| {
