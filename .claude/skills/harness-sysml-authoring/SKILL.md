@@ -20,7 +20,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=0c9382c1944adbb11a9daa62d326bd53753ee67e64160024a2eb77f7b27a6c55 -->
-<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=1669f184c3320ed4dbbfb99a1ab3d22a86902e3669d714e8d0fa29a4f0380f9e -->
+<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=02722f284ad27e826f9ac1b6d5ac34e79f68680ea35b877603af4a3b53d76293 -->
 
 ## This project
 
@@ -39,11 +39,11 @@ If the source is missing, stop and report it; do not substitute another checkout
   `WstxNeeds::BehaviorBaseline`.
 - No word of the work's process in the SysmlModel: no person, issue number, date or
   "permission"; "planned" only as a BuildProgress.
-- `@BuildStatus` takes `planned`, `partial` or `built`; a VerificationCase carries none. A
+- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. A
   `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
   and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
 - The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
-<!-- harness-forwarder-v1 sha256=855390198ddf9254c73c809bf99b96555a9f252021f5fe60d8cef4269b0a8ddf -->
+<!-- harness-forwarder-v1 sha256=8d784155de1db7ae9c9573110df893611af3cc32a2c47c2799702b847def461b -->
