@@ -293,5 +293,102 @@ pub mod builtin_operating_strategies {
 /// WstxSettings::BuiltinOperatingStrategies: every built-in with its shipped values, in its
 /// order, Default first.
 pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
-    todo!()
+    let base = |name: &str,
+                thing: &[WorkedBeforeThing],
+                scope: WorkedBeforeScope,
+                basis: WorkedBeforeBasis,
+                order: &[QSOValueCriterion]| OperatingStrategy {
+        name: name.to_owned(),
+        ranking_keys: RankingKeys {
+            bands: None,
+            worked_before_thing: thing.to_vec(),
+            worked_before_scope: Some(scope),
+            worked_before_basis: Some(basis),
+            region: Some(RegionKind::All),
+            region_continents: Vec::new(),
+            minimum_snr_db: None,
+            worked_since: Some(WorkedSince {
+                kind: WindowKind::All,
+                first_date: None,
+                last_date: None,
+            }),
+            treat73_as_cq: Some(true),
+            dxcc_entities: DXCCEntityList {
+                included: Vec::new(),
+                excluded: Vec::new(),
+            },
+            states: USStateFilter {
+                included: Vec::new(),
+                excluded: Vec::new(),
+            },
+            cq_directives: CQDirectiveList {
+                included: Vec::new(),
+                excluded: Vec::new(),
+            },
+            order: order.to_vec(),
+            calling_stations_first: true,
+        },
+        auto_keys: AutoKeys {
+            leave_mode: LeaveMode::Calls,
+            leave_calls: Some(4),
+            leave_calls_heard: Some(8),
+            gone_minutes: None,
+            tx_changes: None,
+            move_every_heard: 0,
+            move_every_not_heard: 1,
+            move_every_no_reports: 2,
+            cq_when_idle: false,
+            cq_wait_periods: 2,
+            retry_minutes: 10,
+            cq_quiet_periods: 8,
+            cq_calls: 6,
+        },
+        operator_alert_sound: None,
+    };
+    let default = base(
+        builtin_operating_strategies::DEFAULT_NAME,
+        &[],
+        WorkedBeforeScope::BandOperatingMode,
+        WorkedBeforeBasis::NotConfirmed,
+        &[],
+    );
+    let dxcc = |name: &str, scope: WorkedBeforeScope| {
+        let mut s = base(
+            name,
+            &[WorkedBeforeThing::Dxcc],
+            scope,
+            WorkedBeforeBasis::NotConfirmed,
+            &[QSOValueCriterion::MostWanted, QSOValueCriterion::Snr],
+        );
+        s.auto_keys.leave_mode = LeaveMode::UntilLogged;
+        s.auto_keys.leave_calls = None;
+        s.auto_keys.leave_calls_heard = None;
+        s.auto_keys.gone_minutes = Some(10);
+        s
+    };
+    let casual = |name: &str| {
+        let mut s = base(
+            name,
+            &[WorkedBeforeThing::CallsignKey],
+            WorkedBeforeScope::ThisBand,
+            WorkedBeforeBasis::NotWorked,
+            &[QSOValueCriterion::SnrBucket, QSOValueCriterion::Distance],
+        );
+        s.auto_keys.cq_when_idle = true;
+        s
+    };
+    let mut pota_sota = casual("POTA/SOTA");
+    if let Some(since) = pota_sota.ranking_keys.worked_since.as_mut() {
+        since.kind = WindowKind::Today;
+    }
+    pota_sota.ranking_keys.cq_directives.included = vec!["POTA".to_owned(), "SOTA".to_owned()];
+    pota_sota.auto_keys.cq_when_idle = false;
+    vec![
+        default,
+        dxcc("DXCC all", WorkedBeforeScope::BandOperatingMode),
+        dxcc("New DXCC on band", WorkedBeforeScope::ThisBand),
+        dxcc("New DXCC", WorkedBeforeScope::Ever),
+        casual("Casual"),
+        pota_sota,
+    ]
 }

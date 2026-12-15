@@ -1,0 +1,249 @@
+use super::*;
+use crate::contest::contest_table;
+use crate::strategy::builtin_operating_strategies;
+use crate::values::OperatingMode;
+
+#[test]
+fn callsigns_and_locators_follow_their_forms() {
+    for ok in ["", "HB9BLA", "W1AW/P", "9A1A"] {
+        assert!(callsign_ok(ok), "{ok}");
+    }
+    for bad in ["HB", "HBBLA", "123", "hb9bla", "HB9BLA12345678", "HB9-BLA"] {
+        assert!(!callsign_ok(bad), "{bad}");
+    }
+    for ok in [
+        "",
+        "JN47",
+        "JN47AA",
+        "JN47ax00".to_ascii_uppercase().as_str(),
+        "RR99XX99",
+    ] {
+        assert!(grid_ok(ok), "{ok}");
+    }
+    for bad in ["JN4", "SN47", "JN47YA", "jn47", "JN47AA0", "JN47AAA0"] {
+        assert!(!grid_ok(bad), "{bad}");
+    }
+    assert!(operator_callsign_ok("HB9BLA/QRP12"));
+    assert!(!operator_callsign_ok("ABC"));
+    assert!(qso_comment_ok("Nice QSO"));
+    assert!(!qso_comment_ok(""));
+    assert!(!qso_comment_ok("a <b>"));
+    assert!(!qso_comment_ok(&"x".repeat(1025)));
+}
+
+#[test]
+fn hosts_ports_and_urls_follow_their_forms() {
+    for ok in [
+        "broker.example.org",
+        "10.0.0.1:1883",
+        "[::1]",
+        "[fe80::1]:65535",
+        "host:1",
+    ] {
+        assert!(host_port_ok(ok), "{ok}");
+    }
+    for bad in ["", "host:0", "host:65536", "host:", "[::1", "[zz]", "a_b"] {
+        assert!(!host_port_ok(bad), "{bad}");
+    }
+    assert!(web_bind_ok("127.0.0.1:8080"));
+    assert!(web_bind_ok("[::]:80"));
+    assert!(!web_bind_ok("localhost:8080"));
+    assert!(!web_bind_ok("127.0.0.1"));
+    assert!(web_origin_ok("https://shack.example:8443"));
+    assert!(!web_origin_ok("https://shack.example/path"));
+    assert!(url_ok("https://www.9dx.cc"));
+    assert!(url_ok("http://10.0.0.1:8000/verify?x=1"));
+    assert!(!url_ok("ftp://www.9dx.cc"));
+    assert!(!url_ok("https://"));
+}
+
+#[test]
+fn dates_and_moments_follow_their_forms() {
+    assert!(date_ok("2024-02-29"));
+    assert!(!date_ok("2023-02-29"));
+    assert!(!date_ok("1929-12-31"));
+    assert!(date_like("1900-01-01"));
+    assert!(!date_like("2024-1-01"));
+    assert!(moment_ok("2026-06-27T18:00:00Z"));
+    assert!(!moment_ok("2026-06-27T24:00:00Z"));
+}
+
+#[test]
+fn display_values_have_their_ranges_and_the_speed_its_step() {
+    let mut d = crate::defaults::display_settings();
+    assert_eq!(display_settings(&d, "displaySettings"), Ok(()));
+    d.speed = 1.25;
+    assert_eq!(
+        display_settings(&d, "displaySettings"),
+        Err("displaySettings.speed".into())
+    );
+    d.speed = 8.0;
+    d.gain_db = 81;
+    assert_eq!(
+        display_settings(&d, "displaySettings"),
+        Err("displaySettings.gainDb".into())
+    );
+}
+
+#[test]
+fn list_paths_count_members_from_one() {
+    let mut targets = crate::defaults::udp_targets();
+    targets.push(targets[0].clone());
+    targets[1].address = "bad address".into();
+    assert_eq!(
+        udp_targets(&targets, "udpTargets"),
+        Err("udpTargets[2].address".into())
+    );
+    let levels = [
+        BandLevel {
+            band: "20m".into(),
+            drive_db: -3,
+        },
+        BandLevel {
+            band: "20m".into(),
+            drive_db: -3,
+        },
+    ];
+    assert_eq!(
+        band_levels(&levels, "keptTxLevels"),
+        Err("keptTxLevels[2].band".into())
+    );
+}
+
+#[test]
+fn the_shipped_strategies_and_contests_hold_their_rules() {
+    for strategy in builtin_operating_strategies() {
+        assert_eq!(
+            operating_strategy(&strategy, "", strategy_name_ok),
+            Ok(()),
+            "{}",
+            strategy.name
+        );
+    }
+    assert_eq!(contest_file(&contest_table(), "contests"), Ok(()));
+}
+
+#[test]
+fn strategy_keys_are_checked_in_the_order_of_their_values() {
+    let mut s = builtin_operating_strategies().remove(0);
+    s.ranking_keys.minimum_snr_db = Some(50);
+    s.auto_keys.cq_calls = 0;
+    assert_eq!(
+        operating_strategy(&s, "", strategy_name_ok),
+        Err("rankingKeys.minimumSnrDb".into())
+    );
+    s.ranking_keys.minimum_snr_db = None;
+    assert_eq!(
+        operating_strategy(&s, "", strategy_name_ok),
+        Err("autoKeys.cqCalls".into())
+    );
+    s.auto_keys.cq_calls = 6;
+    s.ranking_keys.order = vec![crate::strategy::QSOValueCriterion::Snr; 2];
+    assert_eq!(
+        operating_strategy(&s, "", strategy_name_ok),
+        Err("rankingKeys.order[2]".into())
+    );
+    s.name = " Default".into();
+    assert_eq!(
+        operating_strategy(&s, "", strategy_name_ok),
+        Err("name".into())
+    );
+}
+
+#[test]
+fn a_contest_file_refuses_a_repeated_id_or_name() {
+    let mut file = contest_table();
+    file[2].id = file[0].id.clone();
+    assert_eq!(
+        contest_file(&file, "contests"),
+        Err("contests[3].id".into())
+    );
+    let mut file = contest_table();
+    file[2].name = file[0].name.to_uppercase();
+    assert_eq!(
+        contest_file(&file, "contests"),
+        Err("contests[3].name".into())
+    );
+    let mut file = contest_table();
+    file[0].name = "default".into();
+    assert_eq!(
+        contest_file(&file, "contests"),
+        Err("contests[1].name".into())
+    );
+    let mut file = contest_table();
+    file[1].ranking_keys.minimum_snr_db = Some(0);
+    assert_eq!(
+        contest_file(&file, "contests"),
+        Err("contests[2].rankingKeys.minimumSnrDb".into())
+    );
+    assert_eq!(contest_file(&[], "contests"), Err("contests".into()));
+}
+
+#[test]
+fn working_frequencies_lie_within_their_band() {
+    let row = WorkingFrequency {
+        operating_mode: OperatingMode::Ft8,
+        band: "20m".into(),
+        dial_frequency_hz: 14_074_000,
+    };
+    assert_eq!(working_frequency(&row, ""), Ok(()));
+    assert_eq!(frequency_key(&row), "FT8 20m 14074000");
+    let off = WorkingFrequency {
+        dial_frequency_hz: 7_074_000,
+        ..row.clone()
+    };
+    assert_eq!(working_frequency(&off, ""), Err("dialFrequency".into()));
+    let unknown = WorkingFrequency {
+        band: "11m".into(),
+        ..row
+    };
+    assert_eq!(working_frequency(&unknown, ""), Err("band".into()));
+}
+
+#[test]
+fn a_station_record_holds_its_letter_and_one_selection() {
+    let mut record = StationRecord {
+        station_letter: "B".into(),
+        band: Some("20m".into()),
+        operating_mode: OperatingMode::Ft8,
+        selected_strategy: None,
+        selected_contest: Some(contest_table().remove(0)),
+        contest_selected_at: Some("2026-06-27T18:00:00Z".into()),
+        special_activity: crate::neighbours::Activity::WwDigi,
+        qso_exchange: None,
+        rx_offset_hz: Some(1500),
+        tx_offset_hz: None,
+        tx_power: None,
+        propagation_mode: None,
+    };
+    assert_eq!(station_record(&record, "", Some("B")), Ok(()));
+    assert_eq!(
+        station_record(&record, "", Some("A")),
+        Err("stationLetter".into())
+    );
+    record.contest_selected_at = None;
+    assert_eq!(
+        station_record(&record, "", Some("B")),
+        Err("contestSelectedAt".into())
+    );
+    record.selected_strategy = Some(builtin_operating_strategies().remove(0));
+    assert_eq!(
+        station_record(&record, "", Some("B")),
+        Err("selectedContest".into())
+    );
+}
+
+#[test]
+fn wanted_patterns_and_cq_words_follow_their_forms() {
+    assert!(wanted_pattern_ok("3Y0*"));
+    assert!(wanted_pattern_ok("P5?ABC"));
+    assert!(!wanted_pattern_ok("123"));
+    assert!(!wanted_pattern_ok("ABCDEFGHIJKLMN"));
+    assert!(cq_word_ok("POTA"));
+    assert!(!cq_word_ok("pota"));
+    assert!(!cq_word_ok("TOOLONGXX"));
+    assert_eq!(
+        cq_words(&["DX".into(), "DX".into()], "cqWords"),
+        Err("cqWords[2]".into())
+    );
+}

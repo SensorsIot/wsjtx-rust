@@ -1,0 +1,340 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use super::*;
+use crate::audio::RadioPlace;
+use crate::country::AnswerBody;
+use crate::neighbours::HamlibRig;
+use crate::port::{SaveShack, SettingChange, UpdateCountryFile, UpdateMostWanted};
+use crate::strategy::OperatingStrategy;
+use crate::values::SavedPart;
+
+/// What the part sent through its seams, and what the fakes give it.
+#[derive(Default)]
+struct World {
+    answers: Vec<(SettingsConnection, SettingsAnswer)>,
+    reads: Vec<ReadAudioEndpoints>,
+    most_wanted: Vec<MostWantedQuery>,
+    country: Vec<CountryFileQuery>,
+    keeps: Vec<(KeepingId, KeepStep)>,
+    timers: Vec<(TimerId, i64)>,
+    kept: Vec<(KeptPartKind, KeptRead)>,
+    radio_place: Option<RadioPlace>,
+}
+
+#[derive(Clone)]
+struct Fake(Rc<RefCell<World>>);
+
+impl SettingsPortSeam for Fake {
+    fn answer(&mut self, connection: SettingsConnection, answer: SettingsAnswer) {
+        self.0.borrow_mut().answers.push((connection, answer));
+    }
+}
+impl ShackSeam for Fake {
+    fn stations_running(&self) -> bool {
+        false
+    }
+    fn auto_on_at_stations(&self) -> Vec<bool> {
+        Vec::new()
+    }
+    fn qso_active_at_stations(&self) -> Vec<bool> {
+        Vec::new()
+    }
+    fn slices_offered(&self) -> i64 {
+        1
+    }
+    fn hamlib_rigs(&self) -> Vec<HamlibRig> {
+        Vec::new()
+    }
+    fn radio_place(&self) -> Option<RadioPlace> {
+        self.0.borrow().radio_place.clone()
+    }
+    fn contest_in_force(&self) -> bool {
+        false
+    }
+    fn selected_strategies(&self) -> Vec<OperatingStrategy> {
+        Vec::new()
+    }
+}
+impl ShackTimeSeam for Fake {
+    fn current_time_ms(&self) -> i64 {
+        1_798_761_600_000
+    }
+}
+impl PcAudioSeam for Fake {
+    fn read_audio_endpoints(&mut self, read: ReadAudioEndpoints) {
+        self.0.borrow_mut().reads.push(read);
+    }
+}
+impl MostWantedListSeam for Fake {
+    fn most_wanted_query(&mut self, query: MostWantedQuery) {
+        self.0.borrow_mut().most_wanted.push(query);
+    }
+}
+impl CountryFileSeam for Fake {
+    fn country_file_query(&mut self, query: CountryFileQuery) {
+        self.0.borrow_mut().country.push(query);
+    }
+}
+impl StorageSeam for Fake {
+    fn named_directory(&self) -> Option<String> {
+        None
+    }
+    fn holds_settings(&self, _directory: Option<&str>) -> bool {
+        !self.0.borrow().kept.is_empty()
+    }
+    fn read(&self, _directory: Option<&str>, part: KeptPartKind) -> KeptRead {
+        let world = self.0.borrow();
+        world
+            .kept
+            .iter()
+            .find(|(k, _)| *k == part)
+            .map_or(KeptRead::Absent, |(_, r)| r.clone())
+    }
+    fn keep(&mut self, keeping: KeepingId, step: KeepStep) {
+        self.0.borrow_mut().keeps.push((keeping, step));
+    }
+}
+impl TimerSeam for Fake {
+    fn start_timer(&mut self, timer: TimerId, after_seconds: i64) {
+        self.0.borrow_mut().timers.push((timer, after_seconds));
+    }
+}
+impl RandomSeam for Fake {
+    fn random_u32(&mut self) -> u32 {
+        0xFABCDEF1
+    }
+}
+
+fn start(world: World) -> (ShackSettings, Rc<RefCell<World>>) {
+    let world = Rc::new(RefCell::new(world));
+    let fake = Fake(world.clone());
+    let seams = SettingsSeams {
+        settings_port: Box::new(fake.clone()),
+        shack: Box::new(fake.clone()),
+        shack_time: Box::new(fake.clone()),
+        pc_audio: Box::new(fake.clone()),
+        most_wanted_list: Box::new(fake.clone()),
+        country_file: Box::new(fake.clone()),
+        storage: Box::new(fake.clone()),
+        timer: Box::new(fake.clone()),
+        random: Box::new(fake),
+    };
+    (ShackSettings::new(seams), world)
+}
+
+fn read_endpoints(
+    settings: &mut ShackSettings,
+    world: &Rc<RefCell<World>>,
+    endpoints: Vec<ReadAudioEndpoint>,
+) {
+    let read = world.borrow().reads.last().unwrap().read;
+    settings.audio_endpoints_reading(AudioEndpointsReading {
+        read,
+        endpoints,
+        failed: false,
+    });
+}
+
+fn save(changes: Vec<SettingChange>) -> SettingsRequest {
+    SettingsRequest::SaveShack(SaveShack {
+        expected_revision: Some(0),
+        changes,
+    })
+}
+
+const UI: SettingsConnection = SettingsConnection::ShackSettingsUI;
+
+fn last_keeping(world: &Rc<RefCell<World>>) -> KeepingId {
+    world.borrow().keeps.last().unwrap().0
+}
+
+#[test]
+fn the_first_start_draws_a_shack_id_and_reads_the_audio_endpoints_first() {
+    let (mut settings, world) = start(World::default());
+    assert_eq!(settings.values().shack_id, "abcdef1");
+    assert_eq!(world.borrow().reads.len(), 1);
+    assert_eq!(world.borrow().timers, [(TimerId(2), 5)]);
+    settings.request(UI, save(vec![SettingChange::HoldTx(true)]));
+    assert!(world.borrow().keeps.is_empty());
+    assert!(settings.saving());
+    read_endpoints(&mut settings, &world, Vec::new());
+    assert_eq!(world.borrow().keeps.len(), 1);
+}
+
+#[test]
+fn a_change_is_answered_once_it_is_kept_and_fails_when_it_cannot_be() {
+    let (mut settings, world) = start(World::default());
+    read_endpoints(&mut settings, &world, Vec::new());
+    settings.request(UI, save(vec![SettingChange::HoldTx(true)]));
+    settings.request(UI, save(vec![SettingChange::CallFirst(false)]));
+    assert!(!settings.values().hold_tx);
+    assert!(settings.saving());
+    assert_eq!(world.borrow().keeps.len(), 1);
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    assert!(settings.values().hold_tx);
+    assert_eq!(settings.values().revision, 1);
+    assert!(matches!(
+        world.borrow().answers[0].1,
+        SettingsAnswer::Taken(_)
+    ));
+    assert!(matches!(
+        world.borrow().answers[1].1,
+        SettingsAnswer::Refused(_)
+    ));
+    settings.request(
+        UI,
+        SettingsRequest::SaveShack(SaveShack {
+            expected_revision: Some(1),
+            changes: vec![SettingChange::CallFirst(false)],
+        }),
+    );
+    settings.kept(last_keeping(&world), KeepOutcome::Failed);
+    assert!(settings.values().call_first);
+    assert_eq!(settings.values().revision, 1);
+    let answers = &world.borrow().answers;
+    assert!(
+        matches!(&answers[2].1, SettingsAnswer::Failed(f) if f.reason == SettingsFailure::StorageUnavailable && f.detail.is_none())
+    );
+    assert!(!settings.saving());
+}
+
+#[test]
+fn an_unusable_part_is_kept_aside_once_at_its_next_change() {
+    let world = World {
+        kept: vec![(KeptPartKind::ShackSettings, KeptRead::Unreadable)],
+        ..World::default()
+    };
+    let (mut settings, world) = start(world);
+    read_endpoints(&mut settings, &world, Vec::new());
+    assert_eq!(settings.values().unusable_saved, [SavedPart::ShackSettings]);
+    settings.request(UI, save(vec![SettingChange::HoldTx(true)]));
+    let step = world.borrow().keeps.last().unwrap().1.clone();
+    assert!(
+        matches!(&step, KeepStep::Parts { set_aside, .. } if set_aside == &[KeptPartKind::ShackSettings])
+    );
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    settings.request(
+        UI,
+        SettingsRequest::SaveShack(SaveShack {
+            expected_revision: Some(1),
+            changes: vec![SettingChange::HoldTx(false)],
+        }),
+    );
+    let step = world.borrow().keeps.last().unwrap().1.clone();
+    assert!(matches!(&step, KeepStep::Parts { set_aside, .. } if set_aside.is_empty()));
+    assert_eq!(settings.values().unusable_saved, [SavedPart::ShackSettings]);
+}
+
+#[test]
+fn a_most_wanted_fetch_takes_only_the_open_querys_download() {
+    let (mut settings, world) = start(World::default());
+    read_endpoints(&mut settings, &world, Vec::new());
+    settings.request(UI, SettingsRequest::UpdateMostWanted(UpdateMostWanted));
+    let query = world.borrow().most_wanted[0].clone();
+    assert_eq!(query.source_url, MostWantedQuery::SOURCE_URL);
+    let body = Some(AnswerBody {
+        bytes: br#"{"1": "246"}"#.to_vec(),
+    });
+    settings.most_wanted_download(MostWantedDownload {
+        query: MostWantedQueryId(999),
+        status: Some(200),
+        body: body.clone(),
+    });
+    assert!(world.borrow().keeps.is_empty());
+    settings.most_wanted_download(MostWantedDownload {
+        query: query.query,
+        status: Some(200),
+        body,
+    });
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    let list = settings.values().most_wanted_list_in_use.clone().unwrap();
+    assert_eq!(
+        (list.date.as_str(), list.rows.len(), list.unmapped),
+        ("2027-01-01", 1, 0)
+    );
+    settings.request(UI, SettingsRequest::UpdateMostWanted(UpdateMostWanted));
+    let timer = world.borrow().timers.last().unwrap().0;
+    settings.timer_elapsed(timer);
+    let answers = &world.borrow().answers;
+    assert!(
+        matches!(&answers[1].1, SettingsAnswer::Failed(f) if f.detail.as_deref() == Some("no answer"))
+    );
+    assert!(settings.values().most_wanted_list_in_use.is_some());
+}
+
+#[test]
+fn a_fetched_country_file_that_does_not_read_names_its_line() {
+    let (mut settings, world) = start(World::default());
+    read_endpoints(&mut settings, &world, Vec::new());
+    settings.request(UI, SettingsRequest::UpdateCountryFile(UpdateCountryFile));
+    let query = world.borrow().country[0].query;
+    let body = Some(AnswerBody {
+        bytes: b"x\nA:99:1:EU:1:1:0:A:\nA;\n".to_vec(),
+    });
+    settings.country_file_download(CountryFileDownload {
+        query,
+        status: Some(200),
+        body,
+    });
+    let answers = &world.borrow().answers;
+    assert!(matches!(&answers[0].1, SettingsAnswer::Failed(f)
+        if f.reason == SettingsFailure::InvalidCountryFile && f.detail.as_deref() == Some("line 2")));
+}
+
+#[test]
+fn audio_names_are_kept_once_and_again_after_a_renewal_while_open() {
+    let (mut settings, world) = start(World::default());
+    read_endpoints(&mut settings, &world, Vec::new());
+    let input = vec![SettingChange::InputAudioEndpoint(Some("mic".into()))];
+    settings.request(UI, save(input));
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    let endpoint = |name: &str| ReadAudioEndpoint {
+        id: "mic".into(),
+        friendly_name: name.into(),
+        direction: AudioDirection::Input,
+        container_id: None,
+        usb_parent: None,
+    };
+    let list = SettingsRequest::ListAudioEndpoints(crate::port::ListAudioEndpoints);
+    settings.request(UI, list.clone());
+    read_endpoints(&mut settings, &world, vec![endpoint("Mic")]);
+    let open = last_keeping(&world);
+    assert!(settings.saving());
+    settings.request(UI, list.clone());
+    read_endpoints(&mut settings, &world, vec![endpoint("Mic 2")]);
+    assert_eq!(last_keeping(&world), open);
+    settings.kept(open, KeepOutcome::Kept);
+    let again = world.borrow().keeps.last().unwrap().clone();
+    assert_ne!(again.0, open);
+    assert!(matches!(&again.1, KeepStep::Parts { parts, .. }
+        if parts == &[KeptPart::AudioLastNames(vec![NamedAudioEndpoint { direction: AudioDirection::Input, id: "mic".into(), name: "Mic 2".into() }])]));
+    settings.kept(again.0, KeepOutcome::Kept);
+    assert!(!settings.saving());
+    assert_eq!(settings.values().revision, 1);
+}
+
+#[test]
+fn a_changed_radio_place_marks_the_last_list_without_a_read() {
+    let (mut settings, world) = start(World::default());
+    let codec = ReadAudioEndpoint {
+        id: "1".into(),
+        friendly_name: "CODEC".into(),
+        direction: AudioDirection::Output,
+        container_id: Some("C".into()),
+        usb_parent: None,
+    };
+    read_endpoints(&mut settings, &world, vec![codec]);
+    assert_eq!(settings.values().audio_endpoints[0].radio_model, None);
+    world.borrow_mut().radio_place = Some(RadioPlace {
+        container: Some("C".into()),
+        usb_parent: None,
+        model: Some("IC-7300".into()),
+    });
+    settings.shack_changed(ShackAttribute::RadioPlace);
+    assert_eq!(
+        settings.values().audio_endpoints[0].radio_model.as_deref(),
+        Some("IC-7300")
+    );
+    assert_eq!(world.borrow().reads.len(), 1);
+}

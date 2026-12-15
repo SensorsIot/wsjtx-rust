@@ -1,15 +1,32 @@
 //! WstxSettings::ShackSettings: the part, its CodeSeams filled, and the items it takes.
 
-use crate::audio::AudioEndpointsReading;
-use crate::country::CountryFileDownload;
-use crate::most_wanted::MostWantedDownload;
+use std::collections::VecDeque;
+
+use crate::audio::{
+    self, AudioDirection, AudioEndpointFailure, AudioEndpointsReading, NamedAudioEndpoint,
+    ReadAudioEndpoint, ReadAudioEndpoints, ReadId,
+};
+use crate::country::{
+    read_country_file, status_of, CountryFileDownload, CountryFileQuery, CountryFileQueryId,
+    CountryFileSource,
+};
+use crate::defaults;
+use crate::most_wanted::{
+    download_body, read_most_wanted, unmapped, utc_date, MostWantedDownload, MostWantedList,
+    MostWantedQuery, MostWantedQueryId, NOT_A_LIST, NO_ANSWER,
+};
 use crate::neighbours::SplitOperation;
-use crate::port::{SettingsConnection, SettingsRequest, SettingsValues};
+use crate::port::{
+    SettingsAnswer, SettingsConnection, SettingsFailed, SettingsFailure, SettingsRefused,
+    SettingsRequest, SettingsTaken, SettingsValues,
+};
+use crate::requests::{decide, Action, Context};
 use crate::seams::{
     CountryFileSeam, MostWantedListSeam, PcAudioSeam, RandomSeam, SettingsPortSeam, ShackAttribute,
     ShackSeam, ShackTimeSeam, StorageSeam, TimerId, TimerSeam,
 };
-use crate::storage::{KeepOutcome, KeepingId};
+use crate::storage::{KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead};
+use crate::store::{self, Store};
 use crate::values::DecodeDepth;
 
 /// The ports, the bound attributes and the PC's means of WstxSettings::ShackSettings, filled
@@ -41,7 +58,58 @@ pub struct SettingsSeams {
 /// entry point one after the other; what it sends goes out through its CodeSeams during the
 /// call. SettingsPort's values are read from `values` after each call.
 pub struct ShackSettings {
-    _seams: SettingsSeams,
+    seams: SettingsSeams,
+    store: Store,
+    /// The directory the settings are kept in during this run; absent: the program's.
+    directory: Option<String>,
+    /// The parts that could not be used at the start and are not yet kept aside.
+    unusable: Vec<KeptPartKind>,
+    /// The requests not yet taken, in their order.
+    queue: VecDeque<(SettingsConnection, SettingsRequest)>,
+    /// What the settings wait for before they take the next request.
+    busy: Option<Busy>,
+    /// The AudioEndpoints of the last list that did not fail.
+    last_reading: Option<Vec<ReadAudioEndpoint>>,
+    /// audioLastNames.
+    audio_names: Vec<NamedAudioEndpoint>,
+    /// audioLastNames as they are kept.
+    kept_audio_names: Vec<NamedAudioEndpoint>,
+    /// The open keeping of audioLastNames, with the names it keeps.
+    audio_keeping: Option<(KeepingId, Vec<NamedAudioEndpoint>)>,
+    /// audioLastNames were renewed while a keeping of them was open.
+    audio_renewed: bool,
+    next_id: u64,
+}
+
+/// A request with the connection it came over.
+type Origin = (SettingsConnection, SettingsRequest);
+
+/// What the settings wait for.
+enum Busy {
+    /// A read of the AudioEndpoints: the one at the shack's start, or a ListAudioEndpoints.
+    Listing {
+        origin: Option<Origin>,
+        read: ReadId,
+        timer: TimerId,
+    },
+    MostWanted {
+        origin: Origin,
+        query: MostWantedQueryId,
+        timer: TimerId,
+    },
+    CountryFile {
+        origin: Origin,
+        query: CountryFileQueryId,
+        timer: TimerId,
+    },
+    /// The keeping of a request's change, its further steps, and the settings it leaves.
+    Keeping {
+        origin: Origin,
+        keeping: KeepingId,
+        rest: VecDeque<KeepStep>,
+        after: Box<Store>,
+        set_aside: Vec<KeptPartKind>,
+    },
 }
 
 /// The values of ShackSettings at the first start, and its fixed values.
@@ -104,61 +172,492 @@ impl ShackSettings {
 impl ShackSettings {
     /// WstxSettings::ShackSettings at the shack's start: takes what it kept at the end of the
     /// last run, and sends the read of the AudioEndpoints of the list at the shack's start.
-    pub fn new(seams: SettingsSeams) -> Self {
-        let _ = seams;
-        todo!()
+    pub fn new(mut seams: SettingsSeams) -> Self {
+        let directory = seams.storage.named_directory();
+        let holds = seams.storage.holds_settings(directory.as_deref());
+        let rigs = seams.shack.hamlib_rigs();
+        let started = {
+            let storage = &seams.storage;
+            let random = &mut seams.random;
+            let dir = directory.as_deref();
+            store::start(
+                |kind| {
+                    if holds {
+                        storage.read(dir, kind)
+                    } else {
+                        KeptRead::Absent
+                    }
+                },
+                || format!("{:07x}", random.random_u32() & 0x0FFF_FFFF),
+                &rigs,
+            )
+        };
+        let mut store = started.store;
+        store.values.settings_directory = directory.clone();
+        let mut settings = ShackSettings {
+            seams,
+            store,
+            directory,
+            unusable: started.unusable,
+            queue: VecDeque::new(),
+            busy: None,
+            last_reading: None,
+            kept_audio_names: started.audio_names.clone(),
+            audio_names: started.audio_names,
+            audio_keeping: None,
+            audio_renewed: false,
+            next_id: 0,
+        };
+        settings.start_listing(None);
+        settings
     }
 
     /// The out attributes of ShackSettings::settingsPort.
     pub fn values(&self) -> &SettingsValues {
-        todo!()
+        &self.store.values
     }
 
     /// ShackSettings::saving.
     pub fn saving(&self) -> bool {
-        todo!()
+        let request_open = match &self.busy {
+            Some(Busy::Listing { origin, .. }) => origin.is_some(),
+            Some(_) => true,
+            None => false,
+        };
+        request_open || !self.queue.is_empty() || self.audio_keeping.is_some()
     }
 
     /// An in item of ShackSettings::settingsPort, over the connection it came over; its answer
     /// goes to SettingsPortSeam::answer, in this call or a later one.
     pub fn request(&mut self, connection: SettingsConnection, request: SettingsRequest) {
-        let _ = (connection, request);
-        todo!()
+        self.queue.push_back((connection, request));
+        self.pump();
     }
 
     /// ShackSettings::pcAudioPort.audioEndpointsReading.
     pub fn audio_endpoints_reading(&mut self, reading: AudioEndpointsReading) {
-        let _ = reading;
-        todo!()
+        let open = matches!(&self.busy, Some(Busy::Listing { read, .. }) if *read == reading.read);
+        if !open {
+            return;
+        }
+        let Some(Busy::Listing { origin, .. }) = self.busy.take() else {
+            return;
+        };
+        if reading.failed {
+            self.list_failed(AudioEndpointFailure::AudioUnavailable);
+        } else {
+            self.take_reading(reading.endpoints);
+        }
+        self.listed(origin);
     }
 
     /// ShackSettings::mostWantedListPort.mostWantedDownload.
     pub fn most_wanted_download(&mut self, download: MostWantedDownload) {
-        let _ = download;
-        todo!()
+        let open =
+            matches!(&self.busy, Some(Busy::MostWanted { query, .. }) if *query == download.query);
+        if !open {
+            return;
+        }
+        let Some(Busy::MostWanted { origin, .. }) = self.busy.take() else {
+            return;
+        };
+        let rows = download_body(download.status, download.body.as_ref())
+            .and_then(|body| read_most_wanted(body).ok_or_else(|| NOT_A_LIST.to_owned()));
+        match rows {
+            Err(detail) => self.fail(origin, SettingsFailure::DownloadFailed, Some(detail)),
+            Ok(rows) => {
+                let date = utc_date(self.seams.shack_time.current_time_ms());
+                let list = MostWantedList {
+                    date,
+                    unmapped: unmapped(&rows),
+                    rows,
+                };
+                let mut after = self.store.clone();
+                after.values.most_wanted_list_in_use = Some(list);
+                self.begin_keeping(origin, after, &[KeptPartKind::MostWantedList], None);
+            }
+        }
+        self.pump();
     }
 
     /// ShackSettings::countryFilePort.countryFileDownload.
     pub fn country_file_download(&mut self, download: CountryFileDownload) {
-        let _ = download;
-        todo!()
+        let open =
+            matches!(&self.busy, Some(Busy::CountryFile { query, .. }) if *query == download.query);
+        if !open {
+            return;
+        }
+        let Some(Busy::CountryFile { origin, .. }) = self.busy.take() else {
+            return;
+        };
+        let text = download_body(download.status, download.body.as_ref())
+            .and_then(|body| String::from_utf8(body.to_vec()).map_err(|_| "not UTF-8".to_owned()));
+        match text {
+            Err(detail) => self.fail(origin, SettingsFailure::DownloadFailed, Some(detail)),
+            Ok(text) => match read_country_file(&text) {
+                Err(line) => self.fail(
+                    origin,
+                    SettingsFailure::InvalidCountryFile,
+                    Some(format!("line {line}")),
+                ),
+                Ok(file) => {
+                    let mut after = self.store.clone();
+                    after.values.country_file_status = status_of(&file, CountryFileSource::Fetched);
+                    after.values.country_file_in_use = file;
+                    after.country_text = Some(text);
+                    self.begin_keeping(origin, after, &[KeptPartKind::CountryFile], None);
+                }
+            },
+        }
+        self.pump();
     }
 
     /// The end of a keeping StorageSeam::keep began.
     pub fn kept(&mut self, keeping: KeepingId, outcome: KeepOutcome) {
-        let _ = (keeping, outcome);
-        todo!()
+        if self
+            .audio_keeping
+            .as_ref()
+            .is_some_and(|(id, _)| *id == keeping)
+        {
+            self.audio_kept(outcome);
+            return;
+        }
+        let open = matches!(&self.busy, Some(Busy::Keeping { keeping: k, .. }) if *k == keeping);
+        if !open {
+            return;
+        }
+        let Some(Busy::Keeping {
+            origin,
+            mut rest,
+            after,
+            set_aside,
+            ..
+        }) = self.busy.take()
+        else {
+            return;
+        };
+        match (outcome, rest.pop_front()) {
+            (KeepOutcome::Failed, _) => {
+                self.fail(origin, SettingsFailure::StorageUnavailable, None)
+            }
+            (KeepOutcome::Kept, Some(step)) => {
+                let keeping = self.keep(step);
+                self.busy = Some(Busy::Keeping {
+                    origin,
+                    keeping,
+                    rest,
+                    after,
+                    set_aside,
+                });
+            }
+            (KeepOutcome::Kept, None) => {
+                let mut after = *after;
+                let live = &self.store.values;
+                after.values.radio_list = live.radio_list.clone();
+                after.values.audio_endpoints = live.audio_endpoints.clone();
+                after.values.audio_endpoint_failure = live.audio_endpoint_failure;
+                self.store = after;
+                self.unusable.retain(|kind| !set_aside.contains(kind));
+                let (connection, request) = origin;
+                self.answer(connection, SettingsAnswer::Taken(SettingsTaken { request }));
+            }
+        }
+        self.pump();
     }
 
     /// A timer TimerSeam::start_timer started has elapsed.
     pub fn timer_elapsed(&mut self, timer: TimerId) {
-        let _ = timer;
-        todo!()
+        match &self.busy {
+            Some(Busy::Listing { timer: t, .. }) if *t == timer => {
+                let Some(Busy::Listing { origin, .. }) = self.busy.take() else {
+                    return;
+                };
+                self.list_failed(AudioEndpointFailure::AudioUnavailable);
+                self.listed(origin);
+            }
+            Some(Busy::MostWanted { timer: t, .. }) | Some(Busy::CountryFile { timer: t, .. })
+                if *t == timer =>
+            {
+                let origin = match self.busy.take() {
+                    Some(Busy::MostWanted { origin, .. } | Busy::CountryFile { origin, .. }) => {
+                        origin
+                    }
+                    _ => return,
+                };
+                self.fail(
+                    origin,
+                    SettingsFailure::DownloadFailed,
+                    Some(NO_ANSWER.to_owned()),
+                );
+                self.pump();
+            }
+            _ => {}
+        }
     }
 
     /// A change of an attribute of ShackSettings the shack binds.
     pub fn shack_changed(&mut self, changed: ShackAttribute) {
-        let _ = changed;
-        todo!()
+        match changed {
+            ShackAttribute::HamlibRigs => {
+                self.store.values.radio_list =
+                    defaults::radio_list(&self.seams.shack.hamlib_rigs());
+            }
+            ShackAttribute::RadioPlace => self.mark_list(),
+            _ => {}
+        }
+    }
+
+    fn next_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn answer(&mut self, connection: SettingsConnection, answer: SettingsAnswer) {
+        self.seams.settings_port.answer(connection, answer);
+    }
+
+    fn fail(&mut self, origin: Origin, reason: SettingsFailure, detail: Option<String>) {
+        let (connection, request) = origin;
+        self.answer(
+            connection,
+            SettingsAnswer::Failed(SettingsFailed {
+                request,
+                reason,
+                detail,
+            }),
+        );
+    }
+
+    /// Takes the requests that wait, one after the other, until one is open.
+    fn pump(&mut self) {
+        while self.busy.is_none() {
+            let Some((connection, request)) = self.queue.pop_front() else {
+                break;
+            };
+            self.take(connection, request);
+        }
+    }
+
+    fn take(&mut self, connection: SettingsConnection, request: SettingsRequest) {
+        let ctx = Context {
+            store: &self.store,
+            shack: &*self.seams.shack,
+            now_ms: self.seams.shack_time.current_time_ms(),
+        };
+        match decide(&ctx, connection, &request) {
+            Err(refusal) => {
+                let refused = SettingsRefused {
+                    request,
+                    reason: refusal.reason,
+                    field: refusal.field,
+                    what_runs: refusal.what_runs,
+                };
+                self.answer(connection, SettingsAnswer::Refused(refused));
+            }
+            Ok(Action::List) => self.start_listing(Some((connection, request))),
+            Ok(Action::FetchMostWanted) => {
+                let query = MostWantedQueryId(self.next_id());
+                let timer = TimerId(self.next_id());
+                self.seams
+                    .most_wanted_list
+                    .most_wanted_query(MostWantedQuery {
+                        query,
+                        source_url: MostWantedQuery::SOURCE_URL.to_owned(),
+                        answer_max_seconds: MostWantedQuery::ANSWER_MAX_SECONDS,
+                    });
+                self.seams
+                    .timer
+                    .start_timer(timer, MostWantedQuery::ANSWER_MAX_SECONDS);
+                self.busy = Some(Busy::MostWanted {
+                    origin: (connection, request),
+                    query,
+                    timer,
+                });
+            }
+            Ok(Action::FetchCountryFile) => {
+                let query = CountryFileQueryId(self.next_id());
+                let timer = TimerId(self.next_id());
+                self.seams
+                    .country_file
+                    .country_file_query(CountryFileQuery {
+                        query,
+                        source_url: CountryFileQuery::SOURCE_URL.to_owned(),
+                        answer_max_seconds: CountryFileQuery::ANSWER_MAX_SECONDS,
+                    });
+                self.seams
+                    .timer
+                    .start_timer(timer, CountryFileQuery::ANSWER_MAX_SECONDS);
+                self.busy = Some(Busy::CountryFile {
+                    origin: (connection, request),
+                    query,
+                    timer,
+                });
+            }
+            Ok(Action::Keep {
+                after,
+                parts,
+                directory,
+            }) => {
+                self.begin_keeping((connection, request), *after, &parts, directory);
+            }
+        }
+    }
+
+    /// Keeps the parts of a change, the parts that could not be used kept aside first, and
+    /// with `directory` the small file naming it; the change is answered once all is kept.
+    fn begin_keeping(
+        &mut self,
+        origin: Origin,
+        after: Store,
+        parts: &[KeptPartKind],
+        directory: Option<Option<String>>,
+    ) {
+        let set_aside: Vec<KeptPartKind> = parts
+            .iter()
+            .copied()
+            .filter(|kind| self.unusable.contains(kind))
+            .collect();
+        let mut steps = VecDeque::new();
+        steps.push_back(KeepStep::Parts {
+            directory: self.directory.clone(),
+            set_aside: set_aside.clone(),
+            parts: parts
+                .iter()
+                .filter_map(|&kind| after.part(kind, &self.audio_names))
+                .collect(),
+        });
+        if let Some(directory) = directory {
+            let parts = if self.seams.storage.holds_settings(directory.as_deref()) {
+                Vec::new()
+            } else {
+                after.all_parts(&self.audio_names)
+            };
+            steps.push_back(KeepStep::SettingsDirectory { directory, parts });
+        }
+        let first = steps.pop_front().unwrap_or_else(|| unreachable!());
+        let keeping = self.keep(first);
+        self.busy = Some(Busy::Keeping {
+            origin,
+            keeping,
+            rest: steps,
+            after: Box::new(after),
+            set_aside,
+        });
+    }
+
+    fn keep(&mut self, step: KeepStep) -> KeepingId {
+        let keeping = KeepingId(self.next_id());
+        self.seams.storage.keep(keeping, step);
+        keeping
+    }
+
+    /// Sends a read of the AudioEndpoints; the settings take no request until its list stands.
+    fn start_listing(&mut self, origin: Option<Origin>) {
+        let read = ReadId(self.next_id());
+        let timer = TimerId(self.next_id());
+        self.seams
+            .pc_audio
+            .read_audio_endpoints(ReadAudioEndpoints { read });
+        self.seams
+            .timer
+            .start_timer(timer, ReadAudioEndpoints::ANSWER_MAX_SECONDS);
+        self.busy = Some(Busy::Listing {
+            origin,
+            read,
+            timer,
+        });
+    }
+
+    /// The list stands: a ListAudioEndpoints is answered, and the next request taken.
+    fn listed(&mut self, origin: Option<Origin>) {
+        if let Some((connection, request)) = origin {
+            self.answer(connection, SettingsAnswer::Taken(SettingsTaken { request }));
+        }
+        self.pump();
+    }
+
+    fn list_failed(&mut self, failure: AudioEndpointFailure) {
+        self.last_reading = None;
+        self.store.values.audio_endpoints = Vec::new();
+        self.store.values.audio_endpoint_failure = Some(failure);
+    }
+
+    fn take_reading(&mut self, endpoints: Vec<ReadAudioEndpoint>) {
+        if let Err(failure) = audio::list_of(&endpoints) {
+            self.list_failed(failure);
+            return;
+        }
+        let values = &self.store.values;
+        let named = [
+            (
+                AudioDirection::Input,
+                values.input_audio_endpoint.as_deref(),
+            ),
+            (
+                AudioDirection::Output,
+                values.output_audio_endpoint.as_deref(),
+            ),
+        ];
+        self.audio_names = audio::renewed_names(&endpoints, &named, &self.audio_names);
+        self.last_reading = Some(endpoints);
+        self.mark_list();
+        self.keep_audio_names();
+    }
+
+    /// audioEndpoints made from the last list that did not fail, marked by radioPlace as it
+    /// stands.
+    fn mark_list(&mut self) {
+        let Some(endpoints) = &self.last_reading else {
+            return;
+        };
+        let place = self.seams.shack.radio_place();
+        let values = &self.store.values;
+        let named = [
+            (
+                AudioDirection::Input,
+                values.input_audio_endpoint.as_deref(),
+            ),
+            (
+                AudioDirection::Output,
+                values.output_audio_endpoint.as_deref(),
+            ),
+        ];
+        let entries = audio::entries(endpoints, &named, &self.audio_names, place.as_ref());
+        self.store.values.audio_endpoints = entries;
+        self.store.values.audio_endpoint_failure = None;
+    }
+
+    /// Keeps audioLastNames where they differ from the kept ones, once no keeping of them is
+    /// open.
+    fn keep_audio_names(&mut self) {
+        if self.audio_names == self.kept_audio_names {
+            return;
+        }
+        if self.audio_keeping.is_some() {
+            self.audio_renewed = true;
+            return;
+        }
+        let names = self.audio_names.clone();
+        let keeping = self.keep(KeepStep::Parts {
+            directory: self.directory.clone(),
+            set_aside: Vec::new(),
+            parts: vec![KeptPart::AudioLastNames(names.clone())],
+        });
+        self.audio_keeping = Some((keeping, names));
+    }
+
+    fn audio_kept(&mut self, outcome: KeepOutcome) {
+        let Some((_, names)) = self.audio_keeping.take() else {
+            return;
+        };
+        if outcome == KeepOutcome::Kept {
+            self.kept_audio_names = names;
+        }
+        if std::mem::take(&mut self.audio_renewed) {
+            self.keep_audio_names();
+        }
     }
 }
+
+#[cfg(test)]
+mod tests;

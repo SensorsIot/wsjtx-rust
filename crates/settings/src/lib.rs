@@ -5,12 +5,17 @@
 mod audio;
 mod contest;
 mod country;
+mod defaults;
+mod json;
 mod most_wanted;
 mod neighbours;
 mod part;
 mod port;
+mod requests;
+mod rules;
 mod seams;
 mod storage;
+mod store;
 mod strategy;
 mod values;
 
