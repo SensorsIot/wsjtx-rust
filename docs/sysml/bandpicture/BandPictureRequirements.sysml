@@ -160,7 +160,7 @@ package WstxBandPictureRequirements {
             enum sendsSpots {
                 doc /* The QSO's other station received the spot of source, whether it counts or
                        not; where source is ownCallsignElsewhere or unrelated, he received one more
-                       spot, and that counts. */
+                       spot, its heard callsign not the shack's, and that counts. */
             }
             enum sendsNone {
                 doc /* The QSO's other station received no spot, so that he is notReporting where
@@ -296,7 +296,8 @@ package WstxBandPictureRequirements {
              feedCondition is the literal of FeedCondition of the name of its state. What happens
              in a state that has no transition for it leaves the state as it is. Of several that
              come at one moment the feed not wanted goes first, then the change of the callsign,
-             then the end by itself, which has nothing left to end after either of them. */
+             then the end by itself, then the acceptance of the CONNECT; the last two do nothing
+             once one before them has ended the attempt or the session. */
         ref link : WstxBandPicture::PSKSpotLink;
         ref part bandPicture : WstxBandPicture::BandPicture;
         attribute feedWanted : Boolean = bandPicture.settingsPort.pskSpotsRead
@@ -432,9 +433,10 @@ package WstxBandPictureRequirements {
     requirement <'CL-039-28'> 'The other stations decoded, sent to PSK Reporter' {
         subject bandPicture : WstxBandPicture::BandPicture;
         doc /* While the setting receptionReportsSent is on, the band picture MUST report to PSK
-             Reporter the other stations its station decodes, as WSJT-X does, and send it nothing
-             beyond what ReceptionReport and ReceptionReportLink give (ReceptionReport via
-             receptionReportPort, ReceptionReportLink, ReceptionReportLimits, eclipseMoments).
+             Reporter the other stations its station decodes, as WSJT-X does, and send over the
+             receptionReports connection nothing beyond what ReceptionReport and
+             ReceptionReportLink give (receptionReportPort, ReceptionReportLimits,
+             eclipseMoments).
              The sending starts at the shack's start while the setting is on and when it is
              switched on; it ends when it is switched off.
              The band picture takes each decoded message receive writes into it (decodingPort), and
@@ -451,18 +453,19 @@ package WstxBandPictureRequirements {
              The dial frequency holds for a decoded message when it equals the period's dial
              frequency (periodDialFrequency) of the moment the message's decoder run was made, did
              so at each earlier decoded message of that decoder run, and more than
-             ReceptionReportLimits::dialSettleFt8Seconds in FT8, dialSettleFt4Seconds in FT4, have
-             passed from its last change to the message, each of the two moments in whole seconds
-             of the shack time, rounded down.
-             A change of the dial frequency is a value other than the last one the station had, and
+             ReceptionReportLimits::dialSettleFt8Seconds or dialSettleFt4Seconds, by the station's
+             OperatingMode when the message comes, have passed from its last change to the message,
+             each of the two moments in whole seconds of the shack time, rounded down.
+             The last dial frequency of the station is the one it has or, while it has none, the
+             last one it had. A change of the dial frequency is a value other than that one, and
              the first value since the shack's start; an absence by itself is no change. A decoder
              run is made when stationStatus.decoding becomes true; a decoded message belongs to the
              decoder run made last ('CL-007-05').
-             While the period's dial frequency is absent, the band picture takes it from the dial
-             frequency when a decoder run is made. ReceptionReportLimits::dialTakenFt8Ms after each
-             change of the dial frequency in FT8, dialTakenFt4Ms after one in FT4, on the monotonic
-             time, it takes the dial frequency the station then has. While the station has none, it
-             keeps its value.
+             The period's dial frequency takes the last dial frequency of the station
+             ReceptionReportLimits::dialTakenFt8Ms or dialTakenFt4Ms after each change of the dial
+             frequency, by the station's OperatingMode at that change, on the monotonic time; a
+             later change neither moves nor cancels this moment. While it is absent, it takes it
+             also when a decoder run is made.
              The base of the shack's callsign is the callsign in capitals with each "/" and the
              text after it taken off its end, one after the other, while that text is one of the
              endings of step 3 of 'CL-055-03'; where a "/" is left, it is the side after
@@ -500,10 +503,11 @@ package WstxBandPictureRequirements {
              SenderRecords that wait stay until the next one, or until the sending ends, which
              drops them.
              The header of a ReceptionReport gives as the export time the shack time in whole
-             seconds; as the observation domain a number the band picture draws at random at the
-             shack's start and keeps for the run; and as the sequence number the count of the
-             SenderRecords of every ReceptionReport before it since the shack's start, also of one
-             the PC did not take, but not of one lost because the collector's name did not resolve.
+             seconds, rounded down; as the observation domain a number the band picture draws at
+             random at the shack's start and keeps for the run; and as the sequence number the
+             count of the SenderRecords of every ReceptionReport of this band picture before it
+             since the shack's start, also of one the PC did not take, but not of one lost because
+             the collector's name did not resolve.
              A ReceptionReport cannot be sent when the name of the collector does not resolve or
              the PC does not take the datagram. It is lost with its SenderRecords;
              receptionReportLost is true from then until one is sent again or the sending ends,
@@ -563,23 +567,30 @@ package WstxBandPictureRequirements {
                        SenderRecord of it. The other SenderRecords of waiting were kept while it had
                        one, and go out. */
             }
+            enum dialTaken {
+                doc /* The dial frequency changed from one value to another, the decoder run was
+                       made after the period's dial frequency had taken the new value, and the
+                       decoded message comes more than dialSettleFt8Seconds after the change: a
+                       SenderRecord of it with the new dial frequency. The other SenderRecords of
+                       waiting were kept before, with the dial frequency of then. */
+            }
             enum dialJustChanged {
-                doc /* The dial frequency changed less than dialSettleFt8Seconds before the decoded
-                       message, whose decoder run was made after the period's dial frequency had
-                       taken the new value: no SenderRecord of it. The other SenderRecords of
-                       waiting were kept before, and go out. */
+                doc /* As dialTaken, but the decoded message comes less than dialSettleFt8Seconds
+                       after the change: no SenderRecord of it. The other SenderRecords of waiting
+                       were kept before, and go out. */
             }
             enum dialChangedInRun {
-                doc /* The dial frequency changed after the decoder run was made, and the decoded
-                       message comes more than dialSettleFt8Seconds after the change: no
-                       SenderRecord of it. The other SenderRecords of waiting were kept before, and
-                       go out. */
-            }
-            enum dialChangedBeforeRun {
-                doc /* The dial frequency changed less than dialTakenFt8Ms before the decoder run
+                doc /* The dial frequency changed from one value to another after the decoder run
                        was made, and the decoded message comes more than dialSettleFt8Seconds after
                        the change: no SenderRecord of it. The other SenderRecords of waiting were
                        kept before, and go out. */
+            }
+            enum dialChangedBeforeRun {
+                doc /* The dial frequency changed from one value to another less than
+                       dialTakenFt8Ms before the decoder run was made, so that the period's dial
+                       frequency was still the old one, and the decoded message comes more than
+                       dialSettleFt8Seconds after the change: no SenderRecord of it. The other
+                       SenderRecords of waiting were kept before, and go out. */
             }
             enum stationNotActive {
                 doc /* The station is not active at a send moment's time and active again later:
@@ -628,10 +639,8 @@ package WstxBandPictureRequirements {
             ref :> bandPicture.settingsPort.callsign; ref :> bandPicture.settingsPort.gridLocator;
             ref :> bandPicture.dialFrequency; ref :> bandPicture.sliceLive;
             ref :> bandPicture.operatingMode; ref :> bandPicture.stationStatus.decoding; }
-        assert constraint repeatNeedsDial {
-            context != ContextGiven::noDial
-                or (repeat != CallsignRepeat::aboveLimit and repeat != CallsignRepeat::withinRepeat
-                    and repeat != CallsignRepeat::afterRepeat) }
+        assert constraint limitNeedsDial {
+            context != ContextGiven::noDial or repeat != CallsignRepeat::aboveLimit }
         assert constraint ownTextNeedsCallsignAndGrid {
             (context != ContextGiven::noCallsign and context != ContextGiven::noGrid)
                 or (decoded != DecodedForm::ownStation

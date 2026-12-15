@@ -558,9 +558,9 @@ package WstxNeeds {
     requirement <'FR-038'> 'The decoded stations reported to PSK Reporter' {
         subject environment : WstxShack::ShackEnvironment;
         doc /* While the operator allows it (receptionReportsSent), the shack MUST report to PSK
-             Reporter the other stations its stations decode, as WSJT-X does, and send it nothing
-             beyond what a reception report gives ('CL-039-28'): each station's band picture sends
-             them in reception reports over the receptionReports connection. */
+             Reporter the other stations its stations decode, as WSJT-X does, each station's band
+             picture its own, and send over the receptionReports connection nothing beyond what a
+             reception report gives ('CL-039-28'). */
         require WstxBandPictureRequirements::'CL-039-28' {
             in :>> bandPicture = environment.shack.stations.bandPicture; }
         @BuildStatus { build = BuildProgress::planned; }
