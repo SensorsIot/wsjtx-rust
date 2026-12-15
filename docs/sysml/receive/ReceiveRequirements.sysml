@@ -1124,8 +1124,7 @@ package WstxReceiveRequirements {
              nearer way round: at most half a period either way, so that the time of day stays
              the PC clock's within half a period.
              Only period ends after a coarse request count for the next one, which follows by the
-             same rule while no estimate has been evidence. Which coarse requests the shack time
-             takes, 'CL-043-01' says. The PC clock is never set. */
+             same rule while no estimate has been evidence. The PC clock is never set. */
         require 'CL-043-02' { in :>> receive = receive; }
         @LeftOpen {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "

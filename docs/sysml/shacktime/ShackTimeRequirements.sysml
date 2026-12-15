@@ -42,13 +42,13 @@ package WstxShackTimeRequirements {
              noticed. Each of the three stands for the last reading that had not failed by then,
              or, where there was none, for the first after it that does not fail. The shack time
              notices the step at the first request or read after it whose reading does not fail;
-             until then it moves with the PC clock and its condition stays as it was. Before it
+             until then the step changes neither clockCorrection nor the condition. Before it
              answers, it takes the step up: it subtracts the step from a nonzero
-             clockCorrection, so that the shack time is continuous, sets a clockCorrection then
-             beyond maxStepRestartMs either way to 0, leaves one of 0 at 0, and gives
-             pcClockStepped to every receive; the answer holds the new clockCorrection and
-             condition. A request that notices a step is dropped, coarse or not: the step is
-             taken up, and the request is not taken and changes nothing.
+             clockCorrection, sets a clockCorrection then beyond maxStepRestartMs either way to
+             0, leaves one of 0 at 0, and gives pcClockStepped to every receive; the answer
+             holds the new clockCorrection and condition. A request that notices a step is
+             dropped, coarse or not: the step is taken up, and the request is not taken and
+             changes nothing.
              Apart from coarse, the shack time is unsynchronized while the latest request taken
              counts (latestRequestCounts: no older than requestMaxAgeS on the monotonic time, no
              step noticed since) and its difference is beyond txBoundMs either way, and
@@ -76,7 +76,7 @@ package WstxShackTimeRequirements {
             }
         }
         enum def PerSpan {
-            enum oneRequest { doc /* The request is the only one in its span. */ }
+            enum oneRequest { doc /* The only request that is not coarse in its span. */ }
             enum twoMoves {
                 doc /* A second request in the same span of FT8, in its other half and in the
                        opposite direction, the sizes of the two together beyond
@@ -96,15 +96,17 @@ package WstxShackTimeRequirements {
             enum oneStation { doc /* Every request comes from one station. */ }
             enum twoInOneSpan {
                 doc /* The two requests in one span come from two stations; its run: perSpan
-                       twoMoves. */
+                       moveThenTakeUp, stepAfterEstimate atNonzero. */
             }
         }
         enum def AfterEstimate {
             enum noneBelowMaxAge {
-                doc /* No further request, read before requestMaxAgeS have passed. */
+                doc /* No request after those the other factors name, read before requestMaxAgeS
+                       have passed since the latest of them. */
             }
             enum noneBeyondMaxAge {
-                doc /* No further request, read after requestMaxAgeS have passed; its run: estimate
+                doc /* No request after those the other factors name, read after requestMaxAgeS
+                       have passed since the latest of them; its run: estimate
                        evidenceBeyondBound. */
             }
             enum nextStillOff {
@@ -128,6 +130,12 @@ package WstxShackTimeRequirements {
             enum beyondRestart {
                 doc /* A step that leaves a nonzero clockCorrection beyond maxStepRestartMs. */
             }
+            enum gradual {
+                doc /* Three moves of the PC clock against the monotonic time in one direction,
+                       each at most maxStepMs and each two in a row together beyond it: the first
+                       between a read and the request, the second between the request and a
+                       further read, the third after that read. */
+            }
         }
         enum def TakeUp {
             enum atRead { doc /* A read is the first to come after the step. */ }
@@ -140,26 +148,17 @@ package WstxShackTimeRequirements {
         enum def CoarseRequest {
             enum noCoarse { doc /* No coarse request. */ }
             enum onlyCoarse {
-                doc /* Two coarse requests, each beyond maxSlewPerSpanMs; its run: estimate
-                       noEvidence. */
+                doc /* Two coarse requests, each beyond maxSlewPerSpanMs; its runs: estimate
+                       noEvidence, and estimate noEvidence, stepAfterEstimate atNonzero,
+                       afterEstimate noneBeyondMaxAge. */
             }
             enum coarseThenAgreeing {
                 doc /* A coarse request before the estimate; its run: estimate
                        evidenceWithinBound. */
             }
             enum coarseThenOff {
-                doc /* A coarse request before the estimate; its run: estimate
-                       evidenceBeyondBound. */
-            }
-        }
-        enum def PCReading {
-            enum withinBracket { doc /* Every reading is done within bracketMaxMs. */ }
-            enum failedAfterGood {
-                doc /* A reading fails after one that did not, its time of day more than maxStepMs
-                       off. */
-            }
-            enum failedWithoutGood {
-                doc /* Every reading since the shack's start fails. */
+                doc /* A coarse request beyond maxSlewPerSpanMs before the estimate, in the same
+                       span; its run: estimate evidenceBeyondBound. */
             }
         }
         in estimate : EstimateKind default EstimateKind::evidenceWithinBound {
@@ -180,10 +179,6 @@ package WstxShackTimeRequirements {
         in coarseRequest : CoarseRequest default CoarseRequest::noCoarse {
             ref :> shackTime.receiveShackTimePort.clockCorrectionRequest;
             ref :> shackTime.evidenceGiven; }
-        in pcReading : PCReading default PCReading::withinBracket {
-            ref :> shackTime.sliceTwinTimePort.timeOfDayMs;
-            ref :> shackTime.currentTimeMs;
-            ref :> shackTime.pcReadingLimits.bracketMaxMs; }
         assert constraint severalRequestsNeedEvidence {
             perSpan == PerSpan::oneRequest or estimate != EstimateKind::noEvidence
         }
@@ -191,6 +186,7 @@ package WstxShackTimeRequirements {
             perSpan != PerSpan::moveThenTakeUp
                 or stepAfterEstimate == StepAfterEstimate::atNonzero
                 or stepAfterEstimate == StepAfterEstimate::beyondRestart
+                or stepAfterEstimate == StepAfterEstimate::gradual
         }
         assert constraint twoStationsNeedOneSpan {
             requestingStations != RequestingStations::twoInOneSpan
@@ -221,10 +217,6 @@ package WstxShackTimeRequirements {
         assert constraint thenOffNeedsBeyondBound {
             coarseRequest != CoarseRequest::coarseThenOff
                 or estimate == EstimateKind::evidenceBeyondBound
-        }
-        assert constraint stepNeedsGoodReading {
-            pcReading != PCReading::failedWithoutGood
-                or stepAfterEstimate == StepAfterEstimate::noStep
         }
         objective { verify 'CL-043-01'; }
     }

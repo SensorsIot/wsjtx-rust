@@ -17,9 +17,10 @@ package WstxPCClock {
             doc /* The PC's monotonic time, which no step of the PC clock moves: the PC's
                    performance counter (Windows QueryPerformanceCounter) in ms, counted from the
                    counter's own origin, not from the start of the program. The arrival times of
-                   the SoundDevice (the QPC position WASAPI gives with each buffer) are on the same
-                   clock and origin, so that the two can be compared. The PC clock gives it; the
-                   shack time passes it on to receive and to each slice twin. */
+                   the slice audio (AudioPacket), whichever carrier gives it, are on the same clock
+                   and origin, so that the two can be compared; for a SoundDevice it is the QPC
+                   position WASAPI gives with each buffer. The PC clock gives it; the shack time
+                   passes it on to receive and to each slice twin. */
         }
     }
 

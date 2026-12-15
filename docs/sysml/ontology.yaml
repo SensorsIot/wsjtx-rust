@@ -358,8 +358,9 @@ ShackTime:
   for: "All stations cut, decode and send their periods on the time the band keeps, also when
     the PC clock is off, without ever setting the PC clock."
   limits: "One for the shack: every reader gets the same time at once and keeps no time of its
-    own. A coarse correction from the band's rhythm counts only until stations are decoded. It
-    is given also while not synchronized; whether to act on it is the reader's rule."
+    own. A coarse correction from the band's rhythm is taken only before the first correction
+    from the stations heard is taken, and the shack time is coarse only until that one. It is
+    given also while not synchronized; whether to act on it is the reader's rule."
   specializes: [twin]
   has: [clockCorrection, ShackTimeCondition]
   not: [PCClock]
@@ -1478,8 +1479,9 @@ clockCorrection:
   is: "What the shack time adds to the PC clock's time of day."
   for: "The shack keeps the band's time without setting the PC clock."
   limits: "The shack time owns it; receive asks for a change from the stations heard, bounded
-    within a span; a coarse one only until stations are decoded. A transmission already asked
-    for keeps its plan; the next takes the new one."
+    within a span. A coarse one is taken only before the first from the stations heard is taken,
+    and the shack time is coarse only until that one. A transmission already asked for keeps its
+    plan; the next takes the new one."
   source: "ours: WSJT-X has none"
 
 ShackTimeCondition:
