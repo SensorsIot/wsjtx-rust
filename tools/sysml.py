@@ -2478,11 +2478,13 @@ def reuse_faults(entries: dict, used: dict[str, str], present: set[str]) -> list
 RUST_MOD = re.compile(r"((?:#\[[^\]]*\]\s*)*)(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
 
 
-def rust_modules(root: Path) -> list[str]:
-    """The Rust code modules: every `*.rs` below `server/src/` but `*_tests.rs`, `tests.rs`
-    and a module that every declaration declares under `#[cfg(test)]` or from a test file."""
-    source_root = root / "server/src"
-    files = sorted(path for path in source_root.rglob("*.rs") if path.is_file())
+def rust_modules(root: Path, named=()) -> list[str]:
+    """The Rust code modules: every `*.rs` below `server/src/` and every existing `*.rs` of
+    `named`, but `*_tests.rs`, `tests.rs` and a module that every declaration declares under
+    `#[cfg(test)]` or from a test file."""
+    keys = {path.relative_to(root).as_posix() for path in (root / "server/src").rglob("*.rs") if path.is_file()}
+    keys |= {key for key in named if key.endswith(".rs") and (root / key).is_file()}
+    files = sorted(root / key for key in keys)
     declared = {}
     for path in files:
         code = blanked(path.read_text(encoding="utf-8"))
@@ -2511,10 +2513,19 @@ def rust_modules(root: Path) -> list[str]:
     return modules
 
 
-def code_modules(root: Path) -> list[str]:
-    """The code modules: the Rust modules and every `*.js` below `client/`."""
+def code_modules(root: Path, named=()) -> list[str]:
+    """The code modules: the Rust modules (with those of `named`) and every `*.js` below
+    `client/`."""
     scripts = sorted(path.relative_to(root).as_posix() for path in (root / "client").rglob("*.js") if path.is_file())
-    return rust_modules(root) + scripts
+    return rust_modules(root, named) + scripts
+
+
+def named_modules(model: Model, links: dict) -> set[str]:
+    """The modules the model's `@ImplementedIn` name: each linked definition's and each
+    requirement's code."""
+    named = {module for definitions in part_definitions(model).values()
+             for definition in definitions for module in part_link(model, definition)}
+    return named | {module for modules in links.values() for module in modules}
 
 
 def model_entry_file(model: Model, identity: str) -> str:
@@ -2606,6 +2617,8 @@ class CodeScope:
                 elif character == "}":
                     if stack:
                         stack.pop()
+                elif unit := re.search(r"\bstruct\s+(\w+)\s*$", code[start:index]):
+                    self.types.add(unit[1])
                 start = index + 1
             if character == "(" and re.search(r"\bstruct\s+(\w+)\s*$", code[start:index]):
                 self.types.add(re.search(r"\bstruct\s+(\w+)\s*$", code[start:index])[1])
@@ -2815,7 +2828,7 @@ def value_faults(model: Model, entries: dict, links: dict, root: Path, notes: li
     found is not compared, and neither is one whose own element or definition states
     `@BuildStatus` target or partial, a known difference. Where two candidates are found the
     tool cannot pick one: `Name twice in one code` goes to `notes`, no fault."""
-    modules = code_modules(root)
+    modules = code_modules(root, named_modules(model, links))
     scope = CodeScope(root, modules)
     controls = set() if model.form.marks else control_packages(model)
     elements = compared_elements(model, controls)

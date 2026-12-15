@@ -170,9 +170,11 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   compared. The code of an element
   is its part folder's modules (the folder's part definitions', in the marks form also
   connection definitions', and requirements'
-  `@ImplementedIn`), for a folder without code every module. An element is looked up in its
-  code (V1): its constant (`D::F` an associated constant of the type `D` with fields or
-  variants, or in JavaScript a key of `const D = Object.freeze({...})`, else `d::F` in `mod
+  `@ImplementedIn`), for a folder without code every module; the modules are every `*.rs`
+  below `server/src/`, every existing `*.rs` an `@ImplementedIn` names and every `*.js` below
+  `client/`, but the test modules TR-24 leaves out. An element is looked up in its
+  code (V1): its constant (`D::F` an associated constant of a type `D` its code declares,
+  a unit struct included, or in JavaScript a key of `const D = Object.freeze({...})`, else `d::F` in `mod
   d`, else the module constant `F`; `F` the feature in upper snake case, `d` the owner in
   snake case), its name as an identifier or a word of a string literal in the model's, the
   snake_case or the UpperCamelCase form (a command field by its key), its variable as a
@@ -552,7 +554,7 @@ run them are those of `harness/project/suites/`.
 | TV-145 | TR-16 | `test_values.py` ValuesTest.test_unequal_constant_is_refused | a constant unequal to its model value is refused. |
 | TV-146 | TR-16 | `test_values.py` ValuesTest.test_element_its_code_does_not_hold_is_not_compared | a constant, literal, wire name or variable its code does not hold is not compared and gives no fault. |
 | TV-149 | TR-16 | `test_values.py` ValuesTest.test_name_twice_is_a_note | a value with two candidates, or whose only module `F` stands where another value of that name has its code, gives a note line and no fault. |
-| TV-150 | TR-16 | `test_values.py` ValuesTest.test_constant_outside_its_code_is_not_compared | an unequal `D::F` or `d::F` outside its code, `D::F` on a unit struct `D` and `F` in a `mod` named after no owner are not compared and give no fault. |
+| TV-150 | TR-16 | `test_values.py` ValuesTest.test_constant_outside_its_code_is_not_compared | an unequal `D::F` or `d::F` outside its code, `D::F` on a type `D` its code does not declare and `F` in a `mod` named after no owner are not compared and give no fault. |
 | TV-151 | TR-18 | `test_writing_rules.py` WritingRulesTest.test_accepted | a doc, a named comment, a date, a quoted name with an underscore, values joined between words or at `; ` and a line of 100 characters are accepted. |
 | TV-152 | TR-18 | `test_writing_rules.py` WritingRulesTest.test_negatives | each way to break the writing rules is refused with its one fault line. |
 | TV-155 | TR-18 | `test_writing_rules.py` WritingRulesTest.test_real_model_writing | the real model `docs/sysml` meets the writing rules. |
@@ -661,3 +663,5 @@ run them are those of `harness/project/suites/`.
 | TV-295 | TR-23 | `test_code_proof.py` InventoryTests.test_tv295_rust_lines_below_crates | a test attribute in a crate's source and in its `tests/` folder gives its line. |
 | TV-296 | TR-27 | `test_model_names.py` ModelNameTests.test_tv296_names_below_crates | a model name a file below `crates/` reads resolves, and a missing one is refused with its file and line. |
 | TV-297 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_tv297_citations_below_crates | below `crates/` a Rust format prefix joined to a literal in a crate's `tests/` folder and in a *_tests.rs module, and a comment, each cite the moved element. |
+| TV-298 | TR-16 | `test_values.py` ValuesTest.test_tv298_values_against_a_module_below_crates | a Rust module outside `server/src/` that a part definition's `@ImplementedIn` names is the part's code: its equal constants are accepted, an unequal one is refused. |
+| TV-299 | TR-16 | `test_values.py` ValuesTest.test_tv299_constant_on_a_unit_struct | `D::F` on a unit struct `D` is compared: equal is accepted, unequal refused. |

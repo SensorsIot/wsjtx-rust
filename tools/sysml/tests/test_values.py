@@ -302,16 +302,37 @@ class ValuesTest(unittest.TestCase):
                                            "@BuildStatus { build = ImplementationStatus::partial; } }")], [line]),
         })
 
+    def test_tv298_values_against_a_module_below_crates(self):
+        """TV-298 (TR-16): a Rust module outside `server/src/` that a part definition's
+        `@ImplementedIn` names is the part's code: its equal constants are accepted, an unequal
+        one is refused."""
+        crate = "crates/clock/src/air.rs"
+        moved = [("docs/sysml/clock/Clock.sysml", "server/src/clock/air.rs", crate), (AIR, FILES[AIR], "")]
+        self.assertEqual(self.faults(moved, added={crate: FILES[AIR]}), [])
+        self.assertEqual(self.faults(moved, added={crate: FILES[AIR].replace("2 * 60;", "2 * 60 + 1;")}),
+                         [f"Model and code differ: WstxStationClock::AirClock::windowSeconds: model 120, code 2 * 60 + 1: {KEY}:27"])
+
+    def test_tv299_constant_on_a_unit_struct(self):
+        """TV-299 (TR-16): `D::F` on a unit struct `D` is compared: equal is accepted, unequal
+        refused."""
+        unit = (AIR, "pub struct AirClock {\n    votes: Vec<i64>,\n}\n", "#[derive(Debug)]\npub struct AirClock;\n")
+        self.check({
+            "equal": ([unit], []),
+            "unequal": ([unit, (AIR, "MAX_AGE_SECONDS: u64 = 60;", "MAX_AGE_SECONDS: u64 = 61;")],
+                        [f"Model and code differ: WstxStationClock::AirClock::maxAgeSeconds: model 60, code 61: {KEY}:26"]),
+        })
+
     def test_constant_outside_its_code_is_not_compared(self):
-        """TV-150 (TR-16): an unequal `D::F` or `d::F` outside its code, `D::F` on a unit struct `D`
-        and `F` in a `mod` named after no owner are not compared and give no fault."""
+        """TV-150 (TR-16): an unequal `D::F` or `d::F` outside its code, `D::F` on a type `D` its
+        code does not declare and `F` in a `mod` named after no owner are not compared and give
+        no fault."""
         unequal_clock = AIR_CLOCK.replace("= 60;", "= 61;")
         self.check({
             "D::F outside its code": ([(AIR, AIR_CLOCK, ""), (SHARED, "pub fn unused() {}\n", unequal_clock)], []),
             "d::F outside its code": ([(AIR, WARNING_RULE, ""),
                                        (SHARED, "pub fn unused() {}\n", WARNING_RULE.replace("400", "401"))], []),
-            "D::F on a unit struct": ([(AIR, "pub struct AirClock {\n    votes: Vec<i64>,\n}\n", "pub struct AirClock;\n"),
-                                       (AIR, "MAX_AGE_SECONDS: u64 = 60;", "MAX_AGE_SECONDS: u64 = 61;")], []),
+            "D::F on an undeclared type": ([(AIR, "pub struct AirClock {\n    votes: Vec<i64>,\n}\n", ""),
+                                            (AIR, "MAX_AGE_SECONDS: u64 = 60;", "MAX_AGE_SECONDS: u64 = 61;")], []),
             "F in a mod named after no owner": ([(AIR, "pub mod time_server_check {\n    pub const MAX_OFFSET_MS: i64 = 500;",
                                                   "pub mod server_check {\n    pub const MAX_OFFSET_MS: i64 = 501;")], []),
         })
