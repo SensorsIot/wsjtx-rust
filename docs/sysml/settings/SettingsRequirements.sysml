@@ -706,7 +706,7 @@ package WstxSettingsRequirements {
                 + "after the other and every change of a setting waits behind the fetch "
                 + "('CL-055-06').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-009'> 'The CountryFile fetched from country-files.com' {
@@ -757,7 +757,7 @@ package WstxSettingsRequirements {
             reference = "The Club Log service, mostwanted.php with api=1: a JSON object from rank "
                 + "to ADIF DXCC number";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-055'> 'The MostWantedList fetched from Club Log' {
