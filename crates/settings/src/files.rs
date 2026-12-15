@@ -6,11 +6,14 @@
 //! program's directory, names every change; from then on until the journal takes its ended name,
 //! the files of the step count as they were before it: a read looks there for them, and the next
 //! keeping puts them back. The renaming of the journal is the one moment at which the step is
-//! kept.
+//! kept. A file that keeping cannot put back, or leaves alone, goes over to the journal of the
+//! files left, and counts as it was before its step until a later keeping has put it back.
+//!
+//! Directories are compared by their written text alone.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -81,6 +84,8 @@ impl StorageSeam for FileStorage {
 const DIRECTORY_FILE: &str = "settings_directory.json";
 /// The journal of a step that is not yet kept.
 const OPEN_JOURNAL: &str = "settings_step.open.json";
+/// The journal of the files of steps not kept that are still to be put back.
+const LEFT_JOURNAL: &str = "settings_step.left.json";
 /// The journal of a step that is kept, until what the step replaced is cleared away.
 const ENDED_JOURNAL: &str = "settings_step.ended.json";
 
@@ -165,23 +170,28 @@ impl Files {
         };
         match directory {
             Some(directory) if rules::settings_directory_ok(&directory) => NamedDirectory::Named {
-                readable: fs::read_dir(&directory).is_ok(),
+                readable: fs::read_dir(self.place(Some(&directory))).is_ok(),
                 directory,
             },
             _ => NamedDirectory::Unusable,
         }
     }
 
-    /// With a journal that cannot be read a directory counts as one that holds settings, so that
-    /// its parts are read, and named as ones that cannot be used.
+    /// A directory whose files cannot be checked counts as one that holds settings, so that
+    /// nothing is written there; `keep` then fails by the same error.
     fn holds_settings(&self, directory: Option<&str>) -> bool {
-        let place = self.place(directory);
-        SAVED_PARTS
-            .iter()
-            .any(|&kind| match self.standing(&place.join(file_name(kind))) {
-                Ok(standing) => standing.is_some_and(|file| file.exists()),
-                Err(_) => true,
-            })
+        self.settings_in(&self.place(directory)).unwrap_or(true)
+    }
+
+    fn settings_in(&self, place: &Path) -> io::Result<bool> {
+        for kind in SAVED_PARTS {
+            if let Some(file) = self.standing(&place.join(file_name(kind)))? {
+                if file.try_exists()? {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
     }
 
     fn read(&self, directory: Option<&str>, kind: KeptPartKind) -> KeptRead {
@@ -194,11 +204,21 @@ impl Files {
         }
     }
 
-    /// The path of a directory, one for each directory that exists, however it is written;
-    /// absent: the program's directory.
+    /// The path of a directory by its written text, with `\` for `/` and without `.`, `..` and a
+    /// closing separator; absent: the program's directory.
     fn place(&self, directory: Option<&str>) -> PathBuf {
-        let place = directory.map_or_else(|| self.program.clone(), PathBuf::from);
-        fs::canonicalize(&place).unwrap_or(place)
+        let written = directory.map_or(self.program.as_path(), Path::new);
+        let mut place = PathBuf::new();
+        for component in written.components() {
+            match component {
+                Component::CurDir => {}
+                Component::ParentDir => {
+                    place.pop();
+                }
+                other => place.push(other),
+            }
+        }
+        place
     }
 
     fn content(&self, file: &Path) -> io::Result<Option<Vec<u8>>> {
@@ -208,14 +228,14 @@ impl Files {
         }
     }
 
-    /// Where the content of a file stands that counts: that before the open step, if one is
-    /// open; `None` where the file was not there.
+    /// Where the content of a file stands that counts: that before the step not kept which
+    /// changes it, if there is one; `None` where the file was not there.
     fn standing(&self, file: &Path) -> io::Result<Option<PathBuf>> {
-        let change = self
-            .journal(OPEN_JOURNAL)?
+        let change = [self.journal(OPEN_JOURNAL)?, self.journal(LEFT_JOURNAL)?]
             .into_iter()
             .flatten()
-            .find(|change| Path::new(&change.file) == file);
+            .flatten()
+            .find(|change| same_path(Path::new(&change.file), file));
         let Some(change) = change else {
             return Ok(Some(file.to_owned()));
         };
@@ -241,14 +261,20 @@ impl Files {
         }))
     }
 
+    fn write_journal(&self, name: &str, changes: &[Change]) -> io::Result<()> {
+        let program = self.place(None);
+        let (waiting, journal) = (program.join("settings_step.json"), program.join(name));
+        let changes = changes.iter().map(ToJson::to_json).collect();
+        let text = Json::Object(vec![("changes".to_owned(), Json::Array(changes))]).text();
+        write_durably(&waiting, &text)?;
+        fs::rename(&waiting, &journal)?;
+        settle(&journal)
+    }
+
     /// Keeps a step whole and durably, or leaves every file as it was.
     fn keep(&self, step: KeepStep) -> io::Result<()> {
-        if let Some(changes) = self.journal(OPEN_JOURNAL)? {
-            self.put_back(&changes)?;
-        }
-        self.clear_away();
         let mut made = Vec::new();
-        let kept = self.keep_in(step, &mut made);
+        let kept = self.keep_in(&step, &mut made);
         if kept.is_err() {
             for directory in made.iter().rev() {
                 // It stays where it holds something.
@@ -258,47 +284,84 @@ impl Files {
         kept
     }
 
-    fn keep_in(&self, step: KeepStep, made: &mut Vec<PathBuf>) -> io::Result<()> {
-        make_directory(&self.program, made)?;
-        let wanted = self.wanted_by(step, made)?;
-        let changes = wanted
-            .iter()
-            .map(|wanted| {
-                let before = match (wanted.file.try_exists()?, wanted.aside) {
-                    (false, _) => None,
-                    (true, true) => Some(free_name(&wanted.file, "aside")?),
-                    (true, false) => Some(free_name(&wanted.file, "before")?),
-                };
-                let after = match wanted.text {
-                    Some(_) => Some(free_name(&wanted.file, "after")?),
-                    None => None,
-                };
-                Ok(Change {
-                    file: path_text(&wanted.file)?,
-                    before,
-                    aside: wanted.aside,
-                    after,
-                })
-            })
-            .collect::<io::Result<Vec<Change>>>()?;
-        let kept = write_texts(&wanted, &changes).and_then(|()| self.carry_out(&changes));
+    fn keep_in(&self, step: &KeepStep, made: &mut Vec<PathBuf>) -> io::Result<()> {
+        let alone = self.left_alone(step);
+        let new = self.new_directory(step, alone.as_deref());
+        let wanted = self.wanted_by(step, new.as_ref());
+        make_directory(&self.place(None), made)?;
+        // Made before the files of an earlier step are put back: those of a directory that is
+        // not there cannot be, and nothing is written over them.
+        for wanted in wanted.iter().filter(|wanted| wanted.text.is_some()) {
+            if let Some(directory) = wanted.file.parent() {
+                make_directory(directory, made)?;
+            }
+        }
+        let left = self.put_earlier_back(alone.as_deref())?;
+        self.clear_away(alone.as_deref());
+        if let Some((new, parts)) = new {
+            fs::read_dir(&new)?;
+            // What the step writes there was decided before its turn came.
+            if self.settings_in(&new)? != parts.is_empty() {
+                return Err(ErrorKind::AlreadyExists.into());
+            }
+        }
+        let not_put_back = |wanted: &Wanted| {
+            left.iter()
+                .any(|change| same_path(Path::new(&change.file), &wanted.file))
+        };
+        if wanted.iter().any(not_put_back) {
+            return Err(ErrorKind::Other.into());
+        }
+        let mut changes = Vec::new();
+        let kept = prepare(wanted, &mut changes).and_then(|()| self.carry_out(&changes));
         if kept.is_err() {
             // What cannot be put back now is put back by the next keeping, and until then read
             // as it was: the open journal stays.
-            let _ = self.put_back(&changes);
+            if self.put_back(&changes, None).is_empty() {
+                let _ = remove(&self.place(None).join(OPEN_JOURNAL));
+            }
             return kept;
         }
-        self.clear_away();
+        self.clear_away(None);
         Ok(())
     }
 
-    /// What a step wants of each file it touches, its directories made.
-    fn wanted_by(&self, step: KeepStep, made: &mut Vec<PathBuf>) -> io::Result<Vec<Wanted>> {
-        let mut all = Vec::new();
-        let mut place = |directory: Option<&str>| {
-            make_directory(&self.place(directory), made)?;
-            Ok::<PathBuf, io::Error>(self.place(directory))
+    /// The current directory of a change of settingsDirectory that keeps nothing there.
+    fn left_alone(&self, step: &KeepStep) -> Option<PathBuf> {
+        match step {
+            KeepStep::SettingsDirectory {
+                current_directory,
+                set_aside,
+                current_parts,
+                ..
+            } if set_aside.is_empty() && current_parts.is_empty() => {
+                Some(self.place(current_directory.as_deref()))
+            }
+            _ => None,
+        }
+    }
+
+    /// The directory a change of settingsDirectory names, with what it writes there; `None`
+    /// where it names the one left alone.
+    fn new_directory<'a>(
+        &self,
+        step: &'a KeepStep,
+        alone: Option<&Path>,
+    ) -> Option<(PathBuf, &'a [KeptPart])> {
+        let KeepStep::SettingsDirectory {
+            directory, parts, ..
+        } = step
+        else {
+            return None;
         };
+        let new = self.place(directory.as_deref());
+        let is_alone = alone.is_some_and(|alone| same_path(alone, &new));
+        (!is_alone).then_some((new, parts.as_slice()))
+    }
+
+    /// What a step wants of each file it touches.
+    fn wanted_by(&self, step: &KeepStep, new: Option<&(PathBuf, &[KeptPart])>) -> Vec<Wanted> {
+        let mut all = Vec::new();
         match step {
             KeepStep::Parts {
                 directory,
@@ -306,42 +369,39 @@ impl Files {
                 removed,
                 parts,
             } => {
-                let place = place(directory.as_deref())?;
-                want_aside(&mut all, &place, &set_aside);
-                for kind in removed {
+                let place = self.place(directory.as_deref());
+                want_aside(&mut all, &place, set_aside);
+                for &kind in removed {
                     want(&mut all, place.join(file_name(kind)), None);
                 }
-                want_parts(&mut all, &place, &parts);
+                want_parts(&mut all, &place, parts);
             }
             KeepStep::SettingsDirectory {
                 directory,
-                parts,
                 current_directory,
                 set_aside,
                 current_parts,
+                ..
             } => {
-                let current = place(current_directory.as_deref())?;
-                want_aside(&mut all, &current, &set_aside);
-                want_parts(&mut all, &current, &current_parts);
-                let new = place(directory.as_deref())?;
-                want_parts(&mut all, &new, &parts);
+                let current = self.place(current_directory.as_deref());
+                want_aside(&mut all, &current, set_aside);
+                want_parts(&mut all, &current, current_parts);
+                if let Some((new, parts)) = new {
+                    want_parts(&mut all, new, parts);
+                }
                 let small_file = self.place(None).join(DIRECTORY_FILE);
                 let text = directory.as_deref().map(kept_form::directory_text);
                 want(&mut all, small_file, text);
             }
         }
-        Ok(all)
+        all
     }
 
     /// Names the changes in the open journal, makes them, and ends the journal.
-    fn carry_out(&self, changes: &Vec<Change>) -> io::Result<()> {
+    fn carry_out(&self, changes: &[Change]) -> io::Result<()> {
         let program = self.place(None);
         let (open, ended) = (program.join(OPEN_JOURNAL), program.join(ENDED_JOURNAL));
-        let waiting = program.join("settings_step.json");
-        let journal = Json::Object(vec![("changes".to_owned(), changes.to_json())]);
-        write_durably(&waiting, &journal.text())?;
-        fs::rename(&waiting, &open)?;
-        settle(&open)?;
+        self.write_journal(OPEN_JOURNAL, changes)?;
         for change in changes {
             if let Some(before) = &change.before {
                 fs::rename(&change.file, before)?;
@@ -361,44 +421,135 @@ impl Files {
         settle(&ended).or_else(|e| fs::rename(&ended, &open).and(Err(e)))
     }
 
-    /// Puts every file of a step back as it was before it, however far the step came, and
-    /// takes the open journal away.
-    fn put_back(&self, changes: &[Change]) -> io::Result<()> {
-        for change in changes {
-            match &change.before {
-                Some(before) if Path::new(before).try_exists()? => {
-                    fs::rename(before, &change.file)?;
-                }
-                Some(_) => {}
-                None => remove(Path::new(&change.file))?,
-            }
-            if let Some(after) = &change.after {
-                remove(Path::new(after))?;
+    /// Puts back the files of the steps not kept, those in the directory `alone` excepted, and
+    /// gives those left.
+    fn put_earlier_back(&self, alone: Option<&Path>) -> io::Result<Vec<Change>> {
+        let recorded = self.journal(LEFT_JOURNAL)?.unwrap_or_default();
+        let mut earlier = recorded.clone();
+        for change in self.journal(OPEN_JOURNAL)?.unwrap_or_default() {
+            // A run that ended between the two writes below leaves a change in both.
+            if !earlier.contains(&change) {
+                earlier.push(change);
             }
         }
-        remove(&self.place(None).join(OPEN_JOURNAL))
+        let left = self.put_back(&earlier, alone);
+        if left != recorded {
+            if left.is_empty() {
+                remove(&self.place(None).join(LEFT_JOURNAL))?;
+            } else {
+                self.write_journal(LEFT_JOURNAL, &left)?;
+            }
+        }
+        remove(&self.place(None).join(OPEN_JOURNAL))?;
+        Ok(left)
     }
 
-    /// Clears away what the last step kept has replaced, and its journal; what cannot be cleared
-    /// away now is at the next keeping.
-    fn clear_away(&self) {
+    /// Puts each file back as it was before its step, however far the step came, and gives the
+    /// changes of those that cannot be put back or lie in the directory `alone`. The small file
+    /// is put back there too.
+    fn put_back(&self, changes: &[Change], alone: Option<&Path>) -> Vec<Change> {
+        let small_file = self.place(None).join(DIRECTORY_FILE);
+        let mut left = Vec::new();
+        for change in changes {
+            let file = Path::new(&change.file);
+            let stays = lies_in(file, alone) && !same_path(file, &small_file);
+            if stays || put_change_back(change).is_err() {
+                left.push(change.clone());
+            }
+        }
+        left
+    }
+
+    /// Clears away what the last step kept has replaced, but in the directory `alone`, and its
+    /// journal; what cannot be cleared away now is at the next keeping.
+    fn clear_away(&self, alone: Option<&Path>) {
         let Ok(Some(changes)) = self.journal(ENDED_JOURNAL) else {
             return;
         };
         let cleared = changes
             .iter()
             .filter(|change| !change.aside)
-            .filter_map(|change| change.before.as_ref())
-            .try_for_each(|before| remove(Path::new(before)));
+            .filter_map(|change| change.before.as_deref().map(Path::new))
+            .filter(|before| !lies_in(before, alone))
+            .try_for_each(remove);
         if cleared.is_ok() {
             let _ = remove(&self.place(None).join(ENDED_JOURNAL));
         }
     }
 }
 
+/// Whether two paths are one by their written text, without regard to letter case.
+fn same_path(one: &Path, other: &Path) -> bool {
+    let [one, other] = [one, other].map(|path| {
+        let text = path.to_string_lossy();
+        text.chars()
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    });
+    one == other
+}
+
+fn lies_in(file: &Path, directory: Option<&Path>) -> bool {
+    match (file.parent(), directory) {
+        (Some(parent), Some(directory)) => same_path(parent, directory),
+        _ => false,
+    }
+}
+
+/// Names the change of each file a step wants changed, and writes its new text where it waits.
+/// Each text is written before the next name is chosen, so that two paths that lead to one file
+/// get two names.
+fn prepare(all: Vec<Wanted>, changes: &mut Vec<Change>) -> io::Result<()> {
+    for Wanted { file, text, aside } in all {
+        let before = match (file.try_exists()?, aside) {
+            (false, _) => None,
+            (true, true) => Some(free_name(&file, "aside")?),
+            (true, false) => Some(free_name(&file, "before")?),
+        };
+        let after = match text {
+            Some(_) => Some(free_name(&file, "after")?),
+            None => None,
+        };
+        if before.is_none() && after.is_none() {
+            continue;
+        }
+        changes.push(Change {
+            file: path_text(&file)?,
+            before,
+            aside,
+            after: after.clone(),
+        });
+        if let (Some(text), Some(after)) = (text, after) {
+            write_durably(Path::new(&after), &text)?;
+        }
+    }
+    Ok(())
+}
+
+/// Puts the file of one change back; it fails where its directory is not there, since what it
+/// held before may still stand there.
+fn put_change_back(change: &Change) -> io::Result<()> {
+    let file = Path::new(&change.file);
+    if !file.parent().is_some_and(Path::is_dir) {
+        return Err(ErrorKind::NotFound.into());
+    }
+    match &change.before {
+        Some(before) if Path::new(before).try_exists()? => {
+            fs::rename(before, file)?;
+            settle(file)?;
+        }
+        Some(_) => {}
+        None => remove(file)?,
+    }
+    change
+        .after
+        .as_deref()
+        .map_or(Ok(()), |after| remove(Path::new(after)))
+}
+
 /// Adds what is wanted of a file; a text wanted later for the same file stands.
 fn want(all: &mut Vec<Wanted>, file: PathBuf, text: Option<String>) {
-    match all.iter_mut().find(|wanted| wanted.file == file) {
+    match all.iter_mut().find(|wanted| same_path(&wanted.file, &file)) {
         Some(wanted) => wanted.text = text,
         None => all.push(Wanted {
             file,
@@ -454,16 +605,6 @@ fn path_text(path: &Path) -> io::Result<String> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| ErrorKind::InvalidInput.into())
-}
-
-/// Writes the new text of each change where it waits.
-fn write_texts(wanted: &[Wanted], changes: &[Change]) -> io::Result<()> {
-    for (wanted, change) in wanted.iter().zip(changes) {
-        if let (Some(text), Some(after)) = (&wanted.text, &change.after) {
-            write_durably(Path::new(after), text)?;
-        }
-    }
-    Ok(())
 }
 
 fn write_durably(path: &Path, text: &str) -> io::Result<()> {

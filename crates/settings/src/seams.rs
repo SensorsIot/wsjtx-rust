@@ -86,7 +86,8 @@ pub trait CountryFileSeam {
 pub trait StorageSeam {
     /// What the small file in the program's directory names.
     fn named_directory(&self) -> NamedDirectory;
-    /// Whether a directory holds settings; absent: the program's directory.
+    /// Whether a directory holds settings; absent: the program's directory. Where that cannot
+    /// be told, the keeping that names the directory fails.
     fn holds_settings(&self, directory: Option<&str>) -> bool;
     /// A kept part as a directory holds it; absent: the program's directory.
     fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead;

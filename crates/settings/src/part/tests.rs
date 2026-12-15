@@ -263,6 +263,48 @@ fn a_directory_that_cannot_be_used_is_named_and_only_one_not_readable_holds_noth
 }
 
 #[test]
+fn with_the_directory_missing_only_a_change_of_the_directory_alone_is_kept() {
+    let (mut settings, world) = start(World {
+        named: Some(NamedDirectory::Named {
+            directory: "D:/shack".into(),
+            readable: false,
+        }),
+        ..World::default()
+    });
+    let mic = ReadAudioEndpoint {
+        id: "mic".into(),
+        friendly_name: "Mic".into(),
+        direction: AudioDirection::Input,
+        container_id: None,
+        usb_parent: None,
+    };
+    read_endpoints(&mut settings, &world, vec![mic]);
+    let to_other = || SettingChange::SettingsDirectory(Some("D:/other".into()));
+    for request in [
+        save(vec![SettingChange::HoldTx(false)]),
+        save(vec![to_other(), SettingChange::HoldTx(true)]),
+        SettingsRequest::UseShippedContests(crate::port::UseShippedContests),
+    ] {
+        settings.request(UI, request);
+        assert!(matches!(&world.borrow().answers.last().unwrap().1,
+            SettingsAnswer::Failed(f) if f.reason == SettingsFailure::StorageUnavailable));
+    }
+    assert!(world.borrow().keeps.is_empty());
+    assert!(!settings.saving());
+    settings.request(UI, save(vec![to_other()]));
+    let step = world.borrow().keeps[0].1.clone();
+    assert!(
+        matches!(&step, KeepStep::SettingsDirectory { current_directory, parts, set_aside, current_parts, .. }
+        if current_directory.as_deref() == Some("D:/shack")
+            && !parts.is_empty()
+            && set_aside.is_empty()
+            && current_parts.is_empty())
+    );
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    assert_eq!(settings.values().revision, 1);
+}
+
+#[test]
 fn a_directory_change_with_another_value_is_kept_whole_in_one_step_or_not_at_all() {
     let (mut settings, world) = start(World::default());
     read_endpoints(&mut settings, &world, Vec::new());

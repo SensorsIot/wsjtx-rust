@@ -295,7 +295,7 @@ fn a_step_that_fails_at_its_last_file_is_put_back_whole() {
     files
         .keep(KeepStep::SettingsDirectory {
             directory: Some(old.clone()),
-            parts: Vec::new(),
+            parts: vec![wanted_list("A1A")],
             current_directory: None,
             set_aside: Vec::new(),
             current_parts: Vec::new(),
@@ -444,6 +444,181 @@ fn a_step_cut_off_anywhere_reads_as_before_it_and_is_put_back_by_the_next() {
             "{renamings}"
         );
     }
+}
+
+/// A change of settingsDirectory in a run whose directory `missing` was missing at the start.
+fn name_while_missing(directory: &str, missing: &str) -> KeepStep {
+    KeepStep::SettingsDirectory {
+        directory: Some(directory.to_owned()),
+        parts: vec![wanted_list("C1C")],
+        current_directory: Some(missing.to_owned()),
+        set_aside: Vec::new(),
+        current_parts: Vec::new(),
+    }
+}
+
+#[test]
+fn a_path_is_compared_by_its_written_text_alone() {
+    let folder = Folder::new("text");
+    let files = folder.files();
+    let place = |text: &str| files.place(Some(text));
+    for same in [
+        r"d:\WSTX",
+        "D:/wstx/",
+        r"D:\x\..\wstx",
+        r"D:\.\wstx\.",
+        r"D:\..\wstx",
+    ] {
+        assert!(same_path(&place(same), &place(r"D:\wstx")), "{same}");
+    }
+    for other in [
+        r"D:\wstx\new",
+        r"D:\wst",
+        r"E:\wstx",
+        r"\\?\D:\wstx",
+        r"D:\",
+    ] {
+        assert!(!same_path(&place(other), &place(r"D:\wstx")), "{other}");
+    }
+}
+
+#[test]
+fn the_directory_left_alone_named_again_changes_the_small_file_alone() {
+    let folder = Folder::new("alone");
+    let files = folder.files();
+    let gone = folder.path("gone");
+    let again = folder.path("x/../GONE/");
+    files.keep(name_while_missing(&again, &gone)).unwrap();
+    assert_eq!(files.named_directory(), names_directory(&again, false));
+    assert_eq!(listed(&files.program), [DIRECTORY_FILE]);
+    assert_eq!(listed(&folder.0), ["program"]);
+}
+
+#[test]
+fn a_new_directory_is_checked_again_when_its_keeping_runs() {
+    let folder = Folder::new("check");
+    let files = folder.files();
+    let new = folder.path("new");
+    let step = |parts| KeepStep::SettingsDirectory {
+        directory: Some(new.clone()),
+        parts,
+        current_directory: None,
+        set_aside: Vec::new(),
+        current_parts: vec![wanted_list("B1B")],
+    };
+    assert!(files.keep(step(Vec::new())).is_err(), "it is not there");
+    fs::create_dir(&new).unwrap();
+    assert!(files.keep(step(Vec::new())).is_err(), "it holds none");
+    // A part the step does not write.
+    fs::write(folder.0.join("new/country_file.txt"), "x").unwrap();
+    assert!(files.keep(step(vec![wanted_list("B1B")])).is_err());
+    assert_eq!(listed(Path::new(&new)), ["country_file.txt"]);
+    assert!(!files.program.exists());
+    files.keep(step(Vec::new())).unwrap();
+    assert_eq!(listed(Path::new(&new)), ["country_file.txt"]);
+}
+
+/// A step broke off in a directory that is missing at the next start: the runs meanwhile leave
+/// its files alone and lose nothing of them, also once it is back.
+#[test]
+fn a_step_cut_off_in_a_missing_directory_is_put_back_once_that_is_used_again() {
+    let folder = Folder::new("left");
+    let files = folder.files();
+    let (named, away) = (folder.path("named"), folder.path("away"));
+    let (other, third) = (folder.path("other"), folder.path("third"));
+    files.keep(move_to(&named)).unwrap();
+    // The renamings of a step that replaces the wanted list and adds the country file.
+    let at = |name: &str| path_text(&files.place(Some(&named)).join(name)).unwrap();
+    let changes = [
+        Change {
+            file: at("wanted_list.json"),
+            before: Some(at("wanted_list.before-1.json")),
+            aside: false,
+            after: None,
+        },
+        Change {
+            file: at("country_file.txt"),
+            before: None,
+            aside: false,
+            after: None,
+        },
+    ];
+    files.write_journal(OPEN_JOURNAL, &changes).unwrap();
+    fs::rename(&changes[0].file, changes[0].before.as_ref().unwrap()).unwrap();
+    fs::write(&changes[1].file, "new").unwrap();
+    let cut_off = listed(Path::new(&named));
+    fs::rename(&named, &away).unwrap();
+
+    // The directory is gone, then back, while this run names others.
+    files.keep(name_while_missing(&other, &named)).unwrap();
+    fs::rename(&away, &named).unwrap();
+    files.keep(name_while_missing(&third, &named)).unwrap();
+    assert_eq!(listed(Path::new(&named)), cut_off);
+    assert_eq!(files.named_directory(), names_directory(&third, true));
+    for directory in [&other, &third] {
+        let read = files.read(Some(directory), KeptPartKind::WantedList);
+        assert_eq!(read, read_back(wanted_list("C1C")));
+    }
+    let check = || {
+        let read = |kind| folder.files().read(Some(&named), kind);
+        assert_eq!(
+            read(KeptPartKind::WantedList),
+            read_back(wanted_list("B1B"))
+        );
+        assert_eq!(read(KeptPartKind::CountryFile), KeptRead::Absent);
+    };
+    check();
+
+    files
+        .keep(keep_parts(Some(&named), vec![names("d")]))
+        .unwrap();
+    check();
+    assert_eq!(
+        listed(Path::new(&named)),
+        ["audio_last_names.json", "wanted_list.json"]
+    );
+    assert_eq!(listed(&files.program), [DIRECTORY_FILE, "wanted_list.json"]);
+}
+
+/// Nothing is written over a file of an earlier step that cannot be put back; every other file
+/// is kept meanwhile.
+#[cfg(windows)]
+#[test]
+fn a_file_that_cannot_be_put_back_blocks_its_own_change_alone() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let folder = Folder::new("blocked");
+    let files = folder.files();
+    files
+        .keep(keep_parts(None, vec![wanted_list("A1A")]))
+        .unwrap();
+    let list = files.place(None).join("wanted_list.json");
+    let before = list.with_file_name("wanted_list.before-1.json");
+    let change = Change {
+        file: path_text(&list).unwrap(),
+        before: Some(path_text(&before).unwrap()),
+        aside: false,
+        after: None,
+    };
+    files.write_journal(OPEN_JOURNAL, &[change]).unwrap();
+    fs::rename(&list, &before).unwrap();
+    let held = OpenOptions::new()
+        .read(true)
+        .share_mode(1) // FILE_SHARE_READ
+        .open(&before)
+        .unwrap();
+    let step = || keep_parts(None, vec![wanted_list("B1B")]);
+    assert!(files.keep(step()).is_err());
+    files.keep(keep_parts(None, vec![names("a")])).unwrap();
+    let read = || files.read(None, KeptPartKind::WantedList);
+    assert_eq!(read(), read_back(wanted_list("A1A")));
+    drop(held);
+    files.keep(step()).unwrap();
+    assert_eq!(read(), read_back(wanted_list("B1B")));
+    assert_eq!(
+        listed(&files.program),
+        ["audio_last_names.json", "wanted_list.json"]
+    );
 }
 
 #[test]

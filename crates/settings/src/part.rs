@@ -17,8 +17,8 @@ use crate::most_wanted::{
 };
 use crate::neighbours::SplitOperation;
 use crate::port::{
-    SettingsAnswer, SettingsConnection, SettingsFailed, SettingsFailure, SettingsRefused,
-    SettingsRequest, SettingsTaken, SettingsValues,
+    SettingChange, SettingsAnswer, SettingsConnection, SettingsFailed, SettingsFailure,
+    SettingsRefused, SettingsRequest, SettingsTaken, SettingsValues,
 };
 use crate::requests::{decide, Action, Context};
 use crate::seams::{
@@ -64,6 +64,9 @@ pub struct ShackSettings {
     store: Store,
     /// The directory the settings are kept in during this run; absent: the program's.
     directory: Option<String>,
+    /// `directory` did not exist or could not be read at the start: nothing is kept there
+    /// during this run ('CL-005-01').
+    missing: bool,
     /// The parts that could not be used at the start and are not yet kept aside.
     unusable: Vec<KeptPartKind>,
     /// The requests not yet taken, in their order.
@@ -174,17 +177,14 @@ impl ShackSettings {
     /// WstxSettings::ShackSettings at the shack's start: takes what it kept at the end of the
     /// last run, and sends the read of the AudioEndpoints of the list at the shack's start.
     pub fn new(mut seams: SettingsSeams) -> Self {
-        let (directory, usable) = match seams.storage.named_directory() {
-            NamedDirectory::NoneNamed => (None, true),
-            NamedDirectory::Unusable => (None, false),
+        let (directory, missing, unusable) = match seams.storage.named_directory() {
+            NamedDirectory::NoneNamed => (None, false, false),
+            NamedDirectory::Unusable => (None, false, true),
             NamedDirectory::Named {
                 directory,
                 readable,
-            } => (Some(directory), readable),
+            } => (Some(directory), !readable, !readable),
         };
-        // A named directory that cannot be read holds nothing for this start.
-        let holds =
-            (directory.is_none() || usable) && seams.storage.holds_settings(directory.as_deref());
         let rigs = seams.shack.hamlib_rigs();
         let started = {
             let storage = &seams.storage;
@@ -192,10 +192,10 @@ impl ShackSettings {
             let dir = directory.as_deref();
             store::start(
                 |kind| {
-                    if holds {
-                        storage.read(dir, kind)
-                    } else {
+                    if missing {
                         KeptRead::Absent
+                    } else {
+                        storage.read(dir, kind)
                     }
                 },
                 || format!("{:07x}", random.random_u32() & 0x0FFF_FFFF),
@@ -204,7 +204,7 @@ impl ShackSettings {
         };
         let mut store = started.store;
         store.values.settings_directory = directory.clone();
-        if !usable {
+        if unusable {
             let unusable = &mut store.values.unusable_saved;
             unusable.push(SavedPart::SettingsDirectory);
         }
@@ -212,6 +212,7 @@ impl ShackSettings {
             seams,
             store,
             directory,
+            missing,
             unusable: started.unusable,
             queue: VecDeque::new(),
             busy: None,
@@ -507,7 +508,9 @@ impl ShackSettings {
     /// Keeps the parts of a change in one step, the parts that could not be used kept aside
     /// first, a part the change leaves without content taken away, and with `directory` the
     /// small file naming it and the settings written there where it holds none ('CL-005-02');
-    /// the change is answered once all is kept, at once where there is nothing to do.
+    /// the change is answered once all is kept, at once where there is nothing to do. With the
+    /// directory missing every change fails but one of settingsDirectory alone, which keeps
+    /// nothing in the missing directory.
     fn begin_keeping(
         &mut self,
         origin: Origin,
@@ -515,6 +518,11 @@ impl ShackSettings {
         parts: &[KeptPartKind],
         directory: Option<Option<String>>,
     ) {
+        if self.missing && !names_directory_alone(&origin.1) {
+            self.fail(origin, SettingsFailure::StorageUnavailable, None);
+            return;
+        }
+        let parts = if self.missing { &[] } else { parts };
         let set_aside: Vec<KeptPartKind> = parts
             .iter()
             .copied()
@@ -656,9 +664,9 @@ impl ShackSettings {
     }
 
     /// Keeps audioLastNames where they differ from the kept ones, once no keeping of them is
-    /// open.
+    /// open; never in a missing directory.
     fn keep_audio_names(&mut self) {
-        if self.audio_names == self.kept_audio_names {
+        if self.missing || self.audio_names == self.kept_audio_names {
             return;
         }
         if self.audio_keeping.is_some() {
@@ -686,6 +694,12 @@ impl ShackSettings {
             self.keep_audio_names();
         }
     }
+}
+
+/// A SaveShack that names settingsDirectory and no other value.
+fn names_directory_alone(request: &SettingsRequest) -> bool {
+    matches!(request, SettingsRequest::SaveShack(save)
+        if matches!(save.changes.as_slice(), [SettingChange::SettingsDirectory(_)]))
 }
 
 #[cfg(test)]

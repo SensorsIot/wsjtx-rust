@@ -220,7 +220,14 @@ pub enum KeepStep {
     /// A change of settingsDirectory, kept whole in one step ('CL-005-02'): the parts of the
     /// change in the current directory, the small file in the program's directory, and the
     /// settings written in the new directory; the new directory is created in the step where
-    /// it does not exist.
+    /// it does not exist and something is written there. It fails where the new directory
+    /// cannot be read, and where it holds settings although `parts` has some, or none although
+    /// `parts` is empty.
+    ///
+    /// With `set_aside` and `current_parts` empty the current directory is left alone, as a
+    /// missing directory is ('CL-005-01'): of the files in it only the small file is touched,
+    /// and where `directory` names it by its written text the small file alone is kept,
+    /// whatever `parts` has.
     SettingsDirectory {
         /// The directory the small file names; absent: no small file.
         directory: Option<String>,
