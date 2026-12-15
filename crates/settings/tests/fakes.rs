@@ -1,0 +1,115 @@
+//! The tests of the TestFakes and the fixtures themselves; they carry no TestTag.
+
+mod common;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use common::*;
+use wstx_settings::*;
+
+#[test]
+fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {
+    let mut s = StorageState::default();
+    s.put_read(None, KeptPartKind::ShackSettings, KeptRead::Unreadable);
+    assert_eq!(s.get(None, KeptPartKind::WantedList), KeptRead::Absent);
+    let part = KeptPart::WantedList {
+        entries: vec![],
+        wanted_list_revision: 2,
+    };
+    s.apply(&KeepStep::Parts {
+        directory: None,
+        set_aside: vec![KeptPartKind::ShackSettings],
+        parts: vec![part.clone()],
+    });
+    assert_eq!(s.get(None, KeptPartKind::WantedList), KeptRead::Read(part.clone()));
+    assert_eq!(
+        s.set_aside,
+        vec![(None, KeptPartKind::ShackSettings, KeptRead::Unreadable)]
+    );
+    s.apply(&KeepStep::SettingsDirectory {
+        directory: Some("D:/other".into()),
+        parts: vec![part.clone()],
+    });
+    assert_eq!(s.named_directory.as_deref(), Some("D:/other"));
+    assert_eq!(
+        s.get(Some("D:/other"), KeptPartKind::WantedList),
+        KeptRead::Read(part)
+    );
+}
+
+#[test]
+fn fake_storage_holds_settings_only_where_a_part_stands_and_records_keepings() {
+    let state = Rc::new(RefCell::new(StorageState::default()));
+    let mut fake = FakeStorage(state.clone());
+    assert!(!fake.holds_settings(None));
+    state
+        .borrow_mut()
+        .put(Some("D:/s"), KeptPart::CountryFile("x".into()));
+    assert!(fake.holds_settings(Some("D:/s")));
+    assert!(!fake.holds_settings(None));
+    let step = KeepStep::SettingsDirectory {
+        directory: None,
+        parts: vec![],
+    };
+    fake.keep(KeepingId(7), step.clone());
+    assert_eq!(state.borrow().pending, vec![(KeepingId(7), step.clone())]);
+    assert_eq!(state.borrow().steps, vec![step]);
+}
+
+#[test]
+fn fake_random_gives_the_scripted_numbers_then_zero() {
+    let mut r = FakeRandom(Rc::new(RefCell::new(vec![5, 6])));
+    assert_eq!(
+        (r.random_u32(), r.random_u32(), r.random_u32()),
+        (5, 6, 0)
+    );
+}
+
+#[test]
+fn flex_models_are_read_from_the_sysml_model() {
+    let models = flex_models();
+    assert!(models.len() > 3, "{models:?}");
+    assert!(models.iter().all(|(m, n)| !m.contains(' ') && *n >= 1));
+    assert!(models.iter().any(|(_, n)| *n > 6), "a model beyond six slices");
+}
+
+#[test]
+fn dxcc_numbers_are_read_from_the_sysml_model() {
+    let pairs = dxcc_numbers();
+    assert!(pairs.len() > 300, "{}", pairs.len());
+    assert!(pairs.iter().all(|(n, v)| !n.is_empty() && *v > 0));
+    assert!(dxcc_number("Switzerland").is_some());
+    assert_eq!(dxcc_number("Testland"), None);
+}
+
+#[test]
+fn most_wanted_json_writes_rank_to_number_as_text() {
+    assert_eq!(most_wanted_json(&[(1, 246), (2, 518)]), r#"{"1":"246","2":"518"}"#);
+}
+
+#[test]
+fn cty_writes_entity_lines_with_their_entries() {
+    let text = cty(&[(
+        entity_line("Testland", "14", "28", "EU", "46.00", "-8.00", "TL"),
+        "TL,TL0",
+    )]);
+    assert_eq!(
+        text,
+        "Testland: 14: 28: EU: 46.00: -8.00: -1.0: TL:\n    TL,TL0;\n"
+    );
+}
+
+#[test]
+fn shack_and_clock_fakes_give_what_the_test_sets() {
+    let shack = Rc::new(RefCell::new(ShackState::default()));
+    let fake = FakeShack(shack.clone());
+    shack.borrow_mut().stations_running = true;
+    shack.borrow_mut().slices_offered = 4;
+    assert!(fake.stations_running());
+    assert_eq!(fake.slices_offered(), 4);
+    let clock = Rc::new(RefCell::new(T0));
+    let c = FakeClock(clock.clone());
+    *clock.borrow_mut() += 5;
+    assert_eq!(c.current_time_ms(), T0 + 5);
+}
