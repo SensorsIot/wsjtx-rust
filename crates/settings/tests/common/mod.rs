@@ -1414,17 +1414,26 @@ pub fn answer_with(end: BodyEnd, body: &[u8]) -> Vec<u8> {
     answer
 }
 
-/// The most bytes of AnswerBody::bytes, the upper bound of its multiplicity (Settings.sysml).
-pub fn answer_body_max_bytes() -> usize {
+/// The most bytes of the AnswerBody of an answer that ends so (Settings.sysml): the upper bound of
+/// the multiplicity of its bytes, and without a status line the number its text gives.
+pub fn answer_body_max_bytes(end: BodyEnd) -> usize {
     let text = model_file("Settings.sysml");
     let (_, body) = text
         .split_once("attribute def AnswerBody {")
         .expect("AnswerBody in Settings.sysml");
-    let (_, bound) = body
-        .split_once("attribute bytes : Integer[0..")
-        .expect("AnswerBody::bytes");
-    let (bound, _) = bound.split_once(']').expect("the end of its multiplicity");
-    bound.parse().expect("its upper bound")
+    let bound = if end == BodyEnd::ClosedWithoutStatusLine {
+        let (before, _) = body
+            .split_once(" bytes) for one without")
+            .expect("the most bytes without a status line");
+        before.rsplit('(').next()
+    } else {
+        let (_, bound) = body
+            .split_once("attribute bytes : Integer[0..")
+            .expect("AnswerBody::bytes");
+        bound.split(']').next()
+    };
+    let bound = bound.expect("the most bytes");
+    bound.parse().expect("a number of bytes")
 }
 
 /// The body of a redirect of RedirectingServer.

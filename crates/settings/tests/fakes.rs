@@ -281,5 +281,13 @@ fn answers_give_their_body_by_each_end() {
         format!("{head}Transfer-Encoding: chunked\r\n{close}6\r\na body\r\n0\r\n\r\n")
     );
     assert_eq!(text(BodyEnd::ClosedWithoutStatusLine), "a body");
-    assert!(answer_body_max_bytes() > 1 << 20);
+}
+
+#[test]
+fn most_bytes_of_an_answer_are_read_with_and_without_a_status_line() {
+    let without = answer_body_max_bytes(BodyEnd::ClosedWithoutStatusLine);
+    for end in [BodyEnd::ContentLength, BodyEnd::Closed, BodyEnd::Chunked] {
+        assert!(answer_body_max_bytes(end) > without, "{end:?}");
+    }
+    assert!(without > CTY_TEXT.len());
 }

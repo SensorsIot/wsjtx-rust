@@ -398,6 +398,8 @@ fn spellings(path: &Path) -> Vec<String> {
         format!("{text}\\"),
         format!("{above}\\.\\{name}"),
         format!("{above}\\none\\..\\{name}"),
+        text.replace('\\', "\\\\"),
+        format!("{above}\\/\\{name}//"),
         format!("{above}/None/../{}/./", name.to_ascii_uppercase()),
     ];
     assert!(spellings[1] != text && spellings[2] != text);

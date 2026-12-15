@@ -139,56 +139,83 @@ fn country_file_redirect_fails_with_its_status_and_its_address_is_not_asked() {
     }
 }
 
-/// A server whose answers have the longest body taken at the path /whole, and one a byte longer
-/// at every other: `text` with blanks after it.
-fn serve_longest(end: BodyEnd, text: &str) -> String {
+/// A body of this many bytes: `text` with blanks after it.
+fn body_of(text: &str, length: usize) -> Vec<u8> {
+    assert!(text.len() <= length);
     let mut body = text.as_bytes().to_vec();
-    body.resize(answer_body_max_bytes(), b' ');
-    let whole = answer_with(end, &body);
-    body.push(b' ');
-    let longer = answer_with(end, &body);
-    serve(move |_, path| match path {
-        "/whole" => whole.clone(),
-        _ => longer.clone(),
+    body.resize(length, b' ');
+    body
+}
+
+/// A server whose answer at the path /<length> has the body of `text` of that length.
+fn serve_lengths(end: BodyEnd, text: &str) -> String {
+    let text = text.to_owned();
+    serve(move |_, path| {
+        let length = path[1..].parse().expect("a length");
+        answer_with(end, &body_of(&text, length))
     })
 }
 
 /// The download of a body of the most bytes is whole, and one byte more counts as broken off;
 /// the settings answer as to every such download.
 fn assert_longest_body(text: &str, update_at: impl Fn(String) -> Update) {
-    for end in [
-        BodyEnd::ContentLength,
-        BodyEnd::Closed,
-        BodyEnd::Chunked,
-        BodyEnd::ClosedWithoutStatusLine,
-    ] {
-        let has_status = end != BodyEnd::ClosedWithoutStatusLine;
-        let status = has_status.then_some(200);
-        let address = serve_longest(end, text);
+    for end in [BodyEnd::ContentLength, BodyEnd::Closed, BodyEnd::Chunked] {
+        let address = serve_lengths(end, text);
+        let most = answer_body_max_bytes(end);
 
-        let (answer, download_status, body) = update_at(format!("{address}/whole"));
-        assert_eq!(download_status, status, "{end:?}");
-        let bytes = body.unwrap_or_else(|| panic!("{end:?}: whole")).bytes;
-        assert_eq!(bytes.len(), answer_body_max_bytes(), "{end:?}");
-        let (start, blanks) = bytes.split_at(text.len());
-        assert_eq!(start, text.as_bytes(), "{end:?}");
-        assert!(blanks.iter().all(|byte| *byte == b' '), "{end:?}");
-        if has_status {
-            assert_taken(&answer);
-        } else {
-            assert_eq!(download_failure(&answer), "no status line");
-        }
+        let (answer, status, body) = update_at(format!("{address}/{most}"));
+        assert_eq!(status, Some(200), "{end:?}");
+        assert_whole(body, &body_of(text, most), &format!("{end:?}"));
+        assert_taken(&answer);
 
-        let (answer, download_status, body) = update_at(format!("{address}/longer"));
-        assert_eq!(download_status, status, "{end:?}");
+        let (answer, status, body) = update_at(format!("{address}/{}", most + 1));
+        assert_eq!(status, Some(200), "{end:?}");
         assert!(body.is_none(), "{end:?}: broken off");
-        let detail = if has_status {
-            "no body"
-        } else {
-            "no connection"
-        };
-        assert_eq!(download_failure(&answer), detail, "{end:?}");
+        assert_eq!(download_failure(&answer), "no body", "{end:?}");
     }
+}
+
+/// The same for an answer without a status line, whose most bytes are fewer, with a line end in
+/// it and without one. One far longer without a line end, which curl itself gives up, counts as
+/// broken off too.
+fn assert_longest_body_without_a_status_line(text: &str, update_at: impl Fn(String) -> Update) {
+    let end = BodyEnd::ClosedWithoutStatusLine;
+    let most = answer_body_max_bytes(end);
+    let far_longer = 1 << 20;
+    assert!(far_longer > most + 1);
+    let one_line = text.replace(['\r', '\n'], "");
+    assert!(text.contains('\n'));
+    for (text, longer) in [
+        (text, vec![most + 1]),
+        (one_line.as_str(), vec![most + 1, far_longer]),
+    ] {
+        let address = serve_lengths(end, text);
+        let row = format!("line end: {}", text.contains('\n'));
+
+        let (answer, status, body) = update_at(format!("{address}/{most}"));
+        assert_eq!(status, None, "{row}");
+        assert_whole(body, &body_of(text, most), &row);
+        assert_eq!(download_failure(&answer), "no status line", "{row}");
+
+        for length in longer {
+            let (answer, status, body) = update_at(format!("{address}/{length}"));
+            assert_eq!(status, None, "{row}, {length}");
+            assert!(body.is_none(), "{row}, {length}: broken off");
+            assert_eq!(
+                download_failure(&answer),
+                "no connection",
+                "{row}, {length}"
+            );
+        }
+    }
+}
+
+/// The bytes that came are those sent; a failure does not print them.
+#[track_caller]
+fn assert_whole(body: Option<AnswerBody>, sent: &[u8], row: &str) {
+    let came = body.unwrap_or_else(|| panic!("{row}: whole")).bytes;
+    assert_eq!(came.len(), sent.len(), "{row}");
+    assert!(came == sent, "{row}: the bytes that came");
 }
 
 /// The settings' answer, and the status and the body of the download it came from.
@@ -214,18 +241,23 @@ fn most_wanted_body_of_the_most_bytes_is_taken_whole_and_one_byte_more_counts_as
 
 // Proves: TC-039-061-E
 #[test]
-fn long_answer_without_a_status_line_comes_whole_also_without_a_line_end() {
-    // Far below the most bytes of an AnswerBody, all in one line.
-    let mut body = most_wanted_json(&[(1, 246)]).into_bytes();
-    body.resize(1 << 20, b' ');
-    let sent = body.clone();
-    let address = serve(move |_, _| body.clone());
-    let (answer, download) = update_most_wanted_at(address);
-    assert_eq!(download.status, None);
-    let came = download.body.map(|body| body.bytes);
-    assert_eq!(came.as_ref().map(Vec::len), Some(sent.len()));
-    assert!(came == Some(sent), "the bytes that came");
-    assert_eq!(download_failure(&answer), "no status line");
+fn most_wanted_without_a_status_line_comes_whole_up_to_its_most_bytes_and_a_longer_one_broken_off()
+{
+    let text = most_wanted_json(&[(1, 246)]) + "\n";
+    assert_longest_body_without_a_status_line(&text, |address| {
+        let (answer, download) = update_most_wanted_at(address);
+        (answer, download.status, download.body)
+    });
+}
+
+// Proves: TC-055-010-E
+#[test]
+fn country_file_without_a_status_line_comes_whole_up_to_its_most_bytes_and_a_longer_one_broken_off()
+{
+    assert_longest_body_without_a_status_line(CTY_TEXT, |address| {
+        let (answer, download) = update_country_file_at(address);
+        (answer, download.status, download.body)
+    });
 }
 
 // Proves: TC-055-010-E
