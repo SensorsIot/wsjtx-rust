@@ -160,18 +160,29 @@ package WstxSettingsRequirements {
              counts as never kept ('CL-039-01', 'CL-039-30', 'CL-005-18', 'CL-055-03').
              A missing directory is one the small file names at the start and that does not exist
              or cannot be read then. For the whole run, also once the directory is there again, the
-             settings write, create, rename and remove nothing in it. Every request that changes
-             something kept then fails with storageUnavailable and changes nothing, a part's own
-             request and a UseShippedContests among them; what refuses a request and what fails a
-             download come first. A ListAudioEndpoints is answered as ever, and a keeping of the
-             last known names is one that cannot be kept ('CL-044-07').
-             One change is taken in such a run: a SaveShack that names settingsDirectory and no
-             other value. Where it names the missing directory, however its path is written (letter
-             case and a closing separator do not make another directory), only the small file is
-             written, whatever that directory holds and whether it is there or not. Where it names
-             another directory, or is absent, it is kept as 'CL-005-02' says, with nothing written
-             in the missing directory, which therefore cannot fail it. The rest of the run goes on
-             by this rule.
+             settings write, create, rename and remove nothing in it or in a directory inside it,
+             but for the small file where the program's directory is the missing one or lies inside
+             it.
+             Every request that nothing refuses then fails with storageUnavailable and changes
+             nothing, also one that names the value already held, a part's own request and a
+             UseShippedContests among them; what fails a download comes first. Excepted are a
+             ListAudioEndpoints, answered as ever, and one change: a SaveShack that names
+             settingsDirectory and no other value.
+             Where this change names the missing directory, however its path is written (for
+             example in another letter case, with "/" for "\", with a closing separator, with "."
+             or ".." in it), it is taken and only the small file is written, whatever that
+             directory holds and whether it is there or not.
+             Where it names another directory, or is absent, 'CL-005-02' holds for it, and a
+             missing directory fails no change to a directory outside it. A directory inside the
+             missing one, at any depth and however its path is written, is another directory:
+             where it holds settings at the change (SettingsFiles), the change is taken and only
+             the small file is written; where it holds none or does not exist, the change fails
+             with storageUnavailable and changes nothing. The same holds for a change to absent
+             where the program's directory is the missing one or lies inside it; where that change
+             is taken, only the small file is taken away.
+             The change taken raises revision as every change does ('CL-005-07'). The raised value
+             is kept only where this change writes the settings; otherwise the next start has the
+             revision found in its directory. The rest of the run goes on by this rule.
              qsoComment is taken only while retainQSOComment is on; else it is absent, as WSJT-X's
              Log QSO window keeps its comment only while Retain is on. */
         @FollowsSource {
@@ -200,9 +211,9 @@ package WstxSettingsRequirements {
         enum def ChangedAfter {
             enum none;
             enum ofUnusablePart {
-                doc /* A change after a start with a shackSettings that could not be used: the
-                       part kept aside under another name, the change kept in its place,
-                       unusableSaved as before; its run: unusablePart shackSettings. */
+                doc /* A change of a part of the settingsDirectory that could not be used at the
+                       start: the part kept aside under another name, the change kept in its
+                       place, unusableSaved as before; its run: unusablePart shackSettings. */
             }
             enum ofUnusableSmallFile {
                 doc /* A change of settingsDirectory after a start with a small file that could not
@@ -246,6 +257,10 @@ package WstxSettingsRequirements {
                 or (unusablePart == UnusablePart::noPart
                     and strategiesRead == StrategiesRead::asSaved
                     and not commentRetained and not stationRecordKept) }
+        assert constraint changeOfUnusablePart {
+            changedAfter != ChangedAfter::ofUnusablePart
+                or (unusablePart != UnusablePart::noPart
+                    and unusablePart != UnusablePart::settingsDirectory) }
         assert constraint changeOfUnusableSmallFile {
             changedAfter != ChangedAfter::ofUnusableSmallFile
                 or unusablePart == UnusablePart::settingsDirectory }
@@ -340,7 +355,7 @@ package WstxSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
@@ -629,7 +644,7 @@ package WstxSettingsRequirements {
              nothing to take away, and the request is taken, but in a run with a missing directory
              ('CL-005-01').
              The later of two requests stands: the ContestFile has no revision. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-013'>

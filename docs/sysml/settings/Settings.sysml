@@ -174,19 +174,20 @@ package WstxSettings {
         }
         attribute shackId : String {
             doc /* The shack's own id: seven lower-case hexadecimal digits drawn at random at each
-                   start until the part shackSettings is first kept, also where another part is
-                   kept, and from then on kept with it ('CL-005-01'); shown, and changed by no
-                   request ('CL-005-02'). It tells the shack from another of the same callsign
-                   ('CL-039-27'). */
+                   start at which the part shackSettings counts as never kept ('CL-005-01'), also
+                   where another part is kept, and from the next keeping of shackSettings on kept
+                   with it; shown, and changed by no request ('CL-005-02'). It tells the shack from
+                   another of the same callsign ('CL-039-27'). */
             @CoderChoice { what = "when shackId is kept"; }
         }
         attribute settingsDirectory : String[0..1] {
             doc /* The directory of the settings' files (SettingsFiles), as the small file in the
                    program's directory names it; absent: the program's directory. The next start of
                    the program uses the directory a change names; where that holds no settings, the
-                   change itself writes them there ('CL-005-02'), but not in a missing directory
-                   ('CL-005-01'). Absent, or an absolute path of a directory as the PC's operating
-                   system takes it; an empty text and a relative path are outside its rule. */
+                   change itself writes them there ('CL-005-02'), but never into a missing
+                   directory ('CL-005-01'). Absent, or an absolute path of a directory as the PC's
+                   operating system takes it; an empty text and a relative path are outside its
+                   rule. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
@@ -1037,12 +1038,12 @@ package WstxSettings {
                of the settings, and is gone from the file once that file is next written.
                A JSON file is not of its form when its text is not one JSON object, lacks a member
                these rules give it, has one name twice in an object, or has a value of another
-               kind, among them null, a number with a fraction or an exponent for an Integer (3.0)
-               and a literal its enumeration does not have. Only a setting that the file of
-               shackSettings lacks, a value of displaySettings among them, counts as never kept by
-               itself ('CL-005-01'), so that an update of the program that adds, drops or renames
-               a setting leaves every other setting as kept; without shackId or revision the file
-               is not of its form.
+               kind, among them null, a number with a fraction or an exponent for an Integer or a
+               number of Hz (3.0, 14074000.0) and a literal its enumeration does not have. Only a
+               setting that the file of shackSettings lacks, a value of displaySettings among
+               them, counts as never kept by itself ('CL-005-01'), so that an update of the
+               program that adds, drops or renames a setting leaves every other setting as kept;
+               without shackId or revision the file is not of its form.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames and
                a part kept aside do not count.

@@ -207,10 +207,11 @@ package WstxShackRequirements {
         subject shack : WstxShack::Shack;
         doc /* When the program starts, the shack MUST take as the program's directory the one in
              which the file of the running program stands, whatever the working directory of the
-             process, and give it to its parts.
-             There are the small file that names settingsDirectory and, while none is named, the
-             settings themselves ('CL-005-01'): settings that stand in another working directory
-             are then neither taken nor changed. */
+             process, and give it to its parts that use it: the settings ('CL-005-01'), the link
+             byte log ('CL-003-05') and the listener for the relative paths of its TLS files
+             ('CL-003-07').
+             They take nothing from another working directory and write nothing there, unless
+             settingsDirectory or an absolute path of a TLS file names it. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -227,12 +228,13 @@ package WstxShackRequirements {
              that would transmit by itself.
              At every change, not only at the end, the owner of a kept value gives it to the
              settings, which keep it whole and durably before they answer ('CL-005-02',
-             'CL-039-01'); so a crash or a loss of power loses no change taken. Each kept value is
-             given as 'CL-005-07' names its sender: the shack's stationsPausedAtEnd, a station's
-             StationRecord, and the slice count the radio controller lowers and the levels and
-             output powers of the transmitter twin are a part's own request, which passes
-             'CL-119-09'; stationUIShown and stationUIPlaces come as the operator's view change,
-             which the ShackUI gives ('CL-010-30').
+             'CL-039-01'); so a crash or a loss of power loses no change taken. A change the
+             settings fail ('CL-005-02', 'CL-005-01') is not kept, and the state kept is the one
+             before it. Each kept value is given as 'CL-005-07' names its sender: the shack's
+             stationsPausedAtEnd, a station's StationRecord, and the slice count the radio
+             controller lowers and the levels and output powers of the transmitter twin are a
+             part's own request, which passes 'CL-119-09'; stationUIShown and stationUIPlaces come
+             as the operator's view change, which the ShackUI gives ('CL-010-30').
              The shack's own state is the shack's settings (ShackSettings), among them the slice
              count, where each StationUI shows (stationUIPlaces), the StationUI the frame shows
              (stationUIShown, 'CL-010-30') and whether the operator paused the stations
