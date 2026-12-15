@@ -36,7 +36,8 @@ fn shared_names_are_numbered_by_the_byte_order_of_their_ids() {
     ];
     let list = entries(&endpoints, &[(Input, None), (Output, None)], &[], None);
     let labels: Vec<&str> = list.iter().map(|e| e.label.as_str()).collect();
-    assert_eq!(labels, ["Speakers #2", "Speakers #1", "Speakers"]);
+    let numbered = |n: u32| format!("Speakers #{n}");
+    assert_eq!(labels, [numbered(2), numbered(1), "Speakers".into()]);
 }
 
 #[test]

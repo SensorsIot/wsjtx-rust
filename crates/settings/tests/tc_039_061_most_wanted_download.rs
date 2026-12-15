@@ -133,14 +133,7 @@ fn reply_that_is_no_list_fails_and_leaves_the_list_in_use() {
         &bench.fetch_most_wanted(Some(200), Some(most_wanted_json(&[(1, 246)]).as_bytes())),
     );
     let before = bench.values();
-    let bodies: [&[u8]; 20] = [
-        br#"{"1":3.0}"#,
-        br#"{"1":3e0}"#,
-        br#"{"1":"03"}"#,
-        br#"{"1":"+3"}"#,
-        br#"{"1":"3.0"}"#,
-        br#"{"01":"246"}"#,
-        br#"{"+1":"246"}"#,
+    let bodies: [&[u8]; 13] = [
         b"{}",
         b"[]",
         b"[246]",
@@ -154,6 +147,30 @@ fn reply_that_is_no_list_fails_and_leaves_the_list_in_use() {
         br#"{"1":"two"}"#,
         br#"{"1":2.5}"#,
         &[0x7b, 0x22, 0x31, 0x22, 0x3a, 0xff, 0x7d],
+    ];
+    for body in bodies {
+        let answer = bench.fetch_most_wanted(Some(200), Some(body));
+        assert_download_failed(&answer, NOT_A_LIST);
+        assert_eq!(bench.values(), before, "{}", String::from_utf8_lossy(body));
+    }
+}
+
+// Proves: TC-039-061-E
+#[test]
+fn rank_or_number_not_written_as_plain_decimal_digits_makes_no_list() {
+    let mut bench = Bench::new();
+    assert_taken(&bench.fetch_most_wanted(Some(200), Some(br#"{"1":3,"2":"4"}"#)));
+    let before = bench.values();
+    let bodies: [&[u8]; 9] = [
+        br#"{"1":3.0}"#,
+        br#"{"1":3e0}"#,
+        br#"{"1":"03"}"#,
+        br#"{"1":"+3"}"#,
+        br#"{"1":"3.0"}"#,
+        br#"{"1":-3}"#,
+        br#"{"01":"3"}"#,
+        br#"{"+1":"3"}"#,
+        br#"{"1.0":"3"}"#,
     ];
     for body in bodies {
         let answer = bench.fetch_most_wanted(Some(200), Some(body));

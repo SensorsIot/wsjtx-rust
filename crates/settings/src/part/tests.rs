@@ -227,6 +227,125 @@ fn an_unusable_part_is_kept_aside_once_at_its_next_change() {
 }
 
 #[test]
+fn a_directory_change_with_another_value_is_kept_whole_in_one_step_or_not_at_all() {
+    let (mut settings, world) = start(World::default());
+    read_endpoints(&mut settings, &world, Vec::new());
+    let changes = vec![
+        SettingChange::Callsign("HB9BLA".into()),
+        SettingChange::SettingsDirectory(Some("D:/shack".into())),
+    ];
+    settings.request(UI, save(changes.clone()));
+    assert_eq!(world.borrow().keeps.len(), 1);
+    let step = world.borrow().keeps[0].1.clone();
+    let KeepStep::SettingsDirectory {
+        directory,
+        parts,
+        current_directory,
+        set_aside,
+        current_parts,
+    } = step
+    else {
+        panic!("one step over both places: {step:?}");
+    };
+    assert_eq!(directory.as_deref(), Some("D:/shack"));
+    assert_eq!(current_directory, None);
+    assert!(set_aside.is_empty());
+    let callsign_of = |part: &KeptPart| match part {
+        KeptPart::ShackSettings(k) => Some(k.callsign.clone()),
+        _ => None,
+    };
+    let current: Vec<_> = current_parts.iter().filter_map(callsign_of).collect();
+    assert_eq!(current, ["HB9BLA"]);
+    let written: Vec<_> = parts.iter().filter_map(callsign_of).collect();
+    assert_eq!(written, ["HB9BLA"]);
+    assert!(parts.iter().any(|p| matches!(p, KeptPart::ContestFile(_))));
+
+    settings.kept(last_keeping(&world), KeepOutcome::Failed);
+    assert_eq!(settings.values().callsign, "");
+    assert_eq!(settings.values().settings_directory, None);
+    assert_eq!(settings.values().revision, 0);
+    assert!(matches!(&world.borrow().answers[0].1,
+        SettingsAnswer::Failed(f) if f.reason == SettingsFailure::StorageUnavailable));
+
+    settings.request(UI, save(changes));
+    assert_eq!(world.borrow().keeps.len(), 2);
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    assert_eq!(settings.values().callsign, "HB9BLA");
+    assert_eq!(
+        settings.values().settings_directory.as_deref(),
+        Some("D:/shack")
+    );
+    assert!(matches!(
+        &world.borrow().answers[1].1,
+        SettingsAnswer::Taken(_)
+    ));
+}
+
+#[test]
+fn a_directory_step_sets_unusable_parts_aside_and_writes_nothing_where_settings_stand() {
+    let world = World {
+        kept: vec![(KeptPartKind::ShackSettings, KeptRead::Unreadable)],
+        ..World::default()
+    };
+    let (mut settings, world) = start(world);
+    read_endpoints(&mut settings, &world, Vec::new());
+    settings.request(
+        UI,
+        save(vec![
+            SettingChange::HoldTx(true),
+            SettingChange::SettingsDirectory(Some("D:/theirs".into())),
+        ]),
+    );
+    let step = world.borrow().keeps.last().unwrap().1.clone();
+    assert!(
+        matches!(&step, KeepStep::SettingsDirectory { parts, set_aside, current_parts, .. }
+        if parts.is_empty()
+            && set_aside == &[KeptPartKind::ShackSettings]
+            && matches!(current_parts.as_slice(), [KeptPart::ShackSettings(k)] if k.hold_tx))
+    );
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    assert!(settings.values().hold_tx);
+}
+
+#[test]
+fn a_names_keeping_and_a_requests_keeping_are_open_together() {
+    let (mut settings, world) = start(World::default());
+    read_endpoints(&mut settings, &world, Vec::new());
+    let input = vec![SettingChange::InputAudioEndpoint(Some("mic".into()))];
+    settings.request(UI, save(input));
+    let request_keeping = last_keeping(&world);
+    let list = SettingsRequest::ListAudioEndpoints(crate::port::ListAudioEndpoints);
+    settings.request(UI, list);
+    settings.kept(request_keeping, KeepOutcome::Kept);
+    let mic = ReadAudioEndpoint {
+        id: "mic".into(),
+        friendly_name: "Mic".into(),
+        direction: AudioDirection::Input,
+        container_id: None,
+        usb_parent: None,
+    };
+    read_endpoints(&mut settings, &world, vec![mic]);
+    let names_keeping = last_keeping(&world);
+    settings.request(
+        UI,
+        SettingsRequest::SaveShack(SaveShack {
+            expected_revision: Some(1),
+            changes: vec![SettingChange::HoldTx(true)],
+        }),
+    );
+    let hold_keeping = last_keeping(&world);
+    assert_ne!(
+        hold_keeping, names_keeping,
+        "the request waits for no names"
+    );
+    settings.kept(hold_keeping, KeepOutcome::Kept);
+    assert!(settings.values().hold_tx);
+    assert!(settings.saving(), "the names' keeping is still open");
+    settings.kept(names_keeping, KeepOutcome::Kept);
+    assert!(!settings.saving());
+}
+
+#[test]
 fn a_most_wanted_fetch_takes_only_the_open_querys_download() {
     let (mut settings, world) = start(World::default());
     read_endpoints(&mut settings, &world, Vec::new());

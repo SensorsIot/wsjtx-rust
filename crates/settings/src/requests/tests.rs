@@ -190,6 +190,102 @@ fn a_save_is_refused_by_the_first_reason_in_order() {
 }
 
 #[test]
+fn what_runs_is_named_for_the_first_value_in_the_order_of_shack_settings() {
+    let s = store();
+    let in_use = |what| Refusal {
+        reason: SettingsRefusal::InUse,
+        field: None,
+        what_runs: Some(what),
+    };
+    let both = Shack {
+        auto_on: true,
+        qso_active: true,
+        running: true,
+        ..Shack::default()
+    };
+    let radio_first = vec![
+        SettingChange::Radio(None),
+        SettingChange::Callsign("HB9BLA".into()),
+    ];
+    let r = judge(&s, &both, UI, save(Some(0), radio_first));
+    assert_eq!(r.unwrap_err(), in_use(WhatRuns::Auto));
+    let qso_only = Shack {
+        qso_active: true,
+        running: true,
+        ..Shack::default()
+    };
+    let gui_first = vec![
+        SettingChange::GuiClient(None),
+        SettingChange::Callsign("HB9BLA".into()),
+    ];
+    let r = judge(&s, &qso_only, UI, save(Some(0), gui_first));
+    assert_eq!(r.unwrap_err(), in_use(WhatRuns::Qso));
+    let stations_only = Shack {
+        running: true,
+        ..Shack::default()
+    };
+    let flex_first = vec![
+        SettingChange::FlexRegisterPort(None),
+        SettingChange::Callsign("HB9BLA".into()),
+        SettingChange::Radio(None),
+    ];
+    let r = judge(&s, &stations_only, UI, save(Some(0), flex_first));
+    assert_eq!(r.unwrap_err(), in_use(WhatRuns::Stations));
+}
+
+#[test]
+fn a_settings_directory_is_absent_or_absolute_and_kept_with_the_other_values() {
+    let s = store();
+    let quiet = Shack::default();
+    for bad in ["", "shack"] {
+        let r = judge(
+            &s,
+            &quiet,
+            UI,
+            save(
+                Some(0),
+                vec![SettingChange::SettingsDirectory(Some(bad.into()))],
+            ),
+        );
+        assert_eq!(
+            r.unwrap_err(),
+            refusal(SettingsRefusal::InvalidSettings, Some("settingsDirectory")),
+            "{bad:?}"
+        );
+    }
+    let ctx = Context {
+        store: &s,
+        shack: &quiet,
+        now_ms: 1_000,
+    };
+    let request = save(
+        Some(0),
+        vec![
+            SettingChange::Callsign("HB9BLA".into()),
+            SettingChange::SettingsDirectory(Some("D:/shack".into())),
+        ],
+    );
+    let Ok(Action::Keep {
+        after,
+        parts,
+        directory,
+    }) = decide(&ctx, UI, &request)
+    else {
+        panic!("taken");
+    };
+    assert_eq!(after.values.callsign, "HB9BLA");
+    assert_eq!(parts, vec![KeptPartKind::ShackSettings]);
+    assert_eq!(directory, Some(Some("D:/shack".into())));
+    let r = judge(
+        &s,
+        &quiet,
+        UI,
+        save(Some(0), vec![SettingChange::SettingsDirectory(None)]),
+    );
+    assert!(r.is_ok());
+}
+
+#[test]
 fn a_view_change_carries_no_revision_and_counts_none() {
     let s = store();
     let shack = Shack::default();

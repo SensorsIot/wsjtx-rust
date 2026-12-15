@@ -376,14 +376,13 @@ fn part_that_cannot_be_read_counts_as_never_kept_and_is_named() {
             SavedPart::WantedList => assert!(v.wanted_list.is_empty()),
             SavedPart::MostWantedList => assert!(v.most_wanted_list_in_use.is_none()),
             SavedPart::ContestFile => {
-                // The shipped file, each contest with the keys shackSettings keeps for its id
-                // ('CL-098-02'): the first one's changed keys.
-                let mut expected = contest_table();
-                let keys = changed_keys(&expected[0]);
-                expected[0].ranking_keys = keys.ranking_keys;
-                expected[0].auto_keys = keys.auto_keys;
-                expected[0].operator_alert_sound = keys.operator_alert_sound;
-                assert_eq!(v.contests, expected);
+                // The shipped file, each contest with the keys kept for its id ('CL-098-02').
+                let mut shipped = contest_table();
+                let keys = changed_keys(&shipped[0]);
+                shipped[0].ranking_keys = keys.ranking_keys;
+                shipped[0].auto_keys = keys.auto_keys;
+                shipped[0].operator_alert_sound = keys.operator_alert_sound;
+                assert_eq!(v.contests, shipped);
             }
             SavedPart::CountryFile => {
                 assert_eq!(v.country_file_status, fresh.country_file_status);

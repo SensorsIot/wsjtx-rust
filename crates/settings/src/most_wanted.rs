@@ -92,8 +92,14 @@ pub(crate) fn read_most_wanted(body: &[u8]) -> Option<Vec<MostWantedRow>> {
     form_ok(&rows).then_some(rows)
 }
 
+/// A whole number written in decimal digits only: no sign, no leading 0, no fraction and no
+/// exponent ('CL-039-30').
 fn whole(text: &str) -> Option<i64> {
-    if text.is_empty() || text.len() > 18 || !text.bytes().all(|b| b.is_ascii_digit()) {
+    if text.is_empty()
+        || text.len() > 18
+        || text.starts_with('0')
+        || !text.bytes().all(|b| b.is_ascii_digit())
+    {
         return None;
     }
     text.parse().ok()

@@ -362,11 +362,11 @@ fn save_shack(
     if changes.is_empty() {
         return Err(invalid(Some("changes".into())));
     }
+    let mut ordered: Vec<&SettingChange> = changes.iter().collect();
+    ordered.sort_by_key(|c| change_order(c));
     if operator {
-        for change in changes {
-            if let Some(what) = runs_for(ctx.shack, change) {
-                return Err(in_use(what));
-            }
+        if let Some(what) = ordered.iter().find_map(|c| runs_for(ctx.shack, c)) {
+            return Err(in_use(what));
         }
     }
     if let Some(change) = changes
@@ -379,8 +379,6 @@ fn save_shack(
     if let Some(change) = changes.iter().find(|c| !names.insert(change_name(c))) {
         return Err(invalid(Some(change_name(change))));
     }
-    let mut ordered: Vec<&SettingChange> = changes.iter().collect();
-    ordered.sort_by_key(|c| change_order(c));
     for change in ordered {
         invalid_at(change_rule(ctx, operator, change))?;
     }
@@ -473,11 +471,11 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::FlexRegisterPort(p) => at(p.map_or(true, |p| (1..=65535).contains(&p))),
         C::UdpTargets(targets) => rules::udp_targets(targets, &name),
         C::TqslPath(p) | C::LotwStationLocation(p) => at(present(p, not_empty)),
+        C::SettingsDirectory(d) => at(present(d, rules::settings_directory_ok)),
         C::RetainQsoComment(_)
         | C::RetainTxPower(_)
         | C::RetainPropagationMode(_)
         | C::StationsPausedAtEnd(_)
-        | C::SettingsDirectory(_)
         | C::PskSpotsRead(_)
         | C::PskSpotsUsed(_)
         | C::ReceptionReportsSent(_)

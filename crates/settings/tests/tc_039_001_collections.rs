@@ -509,6 +509,139 @@ fn member_values_at_the_edges_of_their_rules_are_taken() {
     }
 }
 
+fn worked_since(kind: WindowKind, first: Option<&str>, last: Option<&str>) -> WorkedSince {
+    WorkedSince {
+        kind,
+        first_date: first.map(String::from),
+        last_date: last.map(String::from),
+    }
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn worked_since_has_dates_exactly_with_from_to() {
+    let mut bench = Bench::new();
+    let with = |name: &str, w: WorkedSince| {
+        let mut s = own_strategy(name);
+        s.ranking_keys.worked_since = Some(w);
+        s
+    };
+    let day = Some("2025-01-01");
+    let later = Some("2025-12-31");
+    let rows = [
+        (
+            with("All dated", worked_since(WindowKind::All, day, None)),
+            "rankingKeys.workedSince.firstDate",
+        ),
+        (
+            with("Today dated", worked_since(WindowKind::Today, None, later)),
+            "rankingKeys.workedSince.lastDate",
+        ),
+        (
+            with("From only", worked_since(WindowKind::FromTo, day, None)),
+            "rankingKeys.workedSince.lastDate",
+        ),
+        (
+            with("To only", worked_since(WindowKind::FromTo, None, later)),
+            "rankingKeys.workedSince.firstDate",
+        ),
+        (
+            with(
+                "Too early",
+                worked_since(WindowKind::FromTo, Some("1929-12-31"), later),
+            ),
+            "rankingKeys.workedSince.firstDate",
+        ),
+        (
+            with(
+                "Too late",
+                worked_since(WindowKind::FromTo, day, Some("2100-01-01")),
+            ),
+            "rankingKeys.workedSince.lastDate",
+        ),
+        (
+            with("Backwards", worked_since(WindowKind::FromTo, later, day)),
+            "rankingKeys.workedSince.lastDate",
+        ),
+    ];
+    for (s, field) in rows {
+        assert_eq!(
+            refusal(&bench.create_strategy(s.clone())),
+            invalid(field),
+            "{}",
+            s.name
+        );
+    }
+    assert_eq!(own_names(&bench.values()), Vec::<String>::new());
+    for s in [
+        with(
+            "Widest",
+            worked_since(WindowKind::FromTo, Some("1930-01-01"), Some("2099-12-31")),
+        ),
+        with("One day", worked_since(WindowKind::FromTo, day, day)),
+        with("All", worked_since(WindowKind::All, None, None)),
+        with("Today", worked_since(WindowKind::Today, None, None)),
+    ] {
+        assert_taken(&bench.create_strategy(s));
+    }
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn region_continents_stand_only_with_region_selected() {
+    let mut bench = Bench::new();
+    let with = |name: &str, region: RegionKind, continents: Vec<Continent>| {
+        let mut s = own_strategy(name);
+        s.ranking_keys.region = Some(region);
+        s.ranking_keys.region_continents = continents;
+        s
+    };
+    let rows = [
+        (
+            with("Dx with EU", RegionKind::Dx, vec![Continent::Eu]),
+            "rankingKeys.regionContinents[1]",
+        ),
+        (
+            with("All with EU", RegionKind::All, vec![Continent::Eu]),
+            "rankingKeys.regionContinents[1]",
+        ),
+        (
+            with("Selected none", RegionKind::Selected, vec![]),
+            "rankingKeys.regionContinents",
+        ),
+    ];
+    for (s, field) in rows {
+        assert_eq!(
+            refusal(&bench.create_strategy(s.clone())),
+            invalid(field),
+            "{}",
+            s.name
+        );
+    }
+    // The SysmlModel does not say which path names a repeated member.
+    let twice = with(
+        "Selected twice",
+        RegionKind::Selected,
+        vec![Continent::Eu, Continent::Eu],
+    );
+    assert_eq!(
+        refused(&bench.create_strategy(twice)).reason,
+        SettingsRefusal::InvalidSettings
+    );
+    assert_eq!(own_names(&bench.values()), Vec::<String>::new());
+    for s in [
+        with("Selected EU", RegionKind::Selected, vec![Continent::Eu]),
+        with(
+            "Selected two",
+            RegionKind::Selected,
+            vec![Continent::Eu, Continent::Na],
+        ),
+        with("Dx", RegionKind::Dx, vec![]),
+    ] {
+        assert_taken(&bench.create_strategy(s));
+    }
+}
+
 // Proves: TC-039-001-N
 #[test]
 fn key_another_member_has_is_refused_as_existing() {
@@ -533,103 +666,6 @@ fn key_another_member_has_is_refused_as_existing() {
     let existing = bench.values().working_frequencies[0].clone();
     let answer = bench.ask(op(), create_frequency(Some(rev), existing));
     assert_eq!(refusal(&answer), (SettingsRefusal::EntryExists, None));
-}
-
-fn worked_since(kind: WindowKind, first: Option<&str>, last: Option<&str>) -> WorkedSince {
-    WorkedSince {
-        kind,
-        first_date: first.map(String::from),
-        last_date: last.map(String::from),
-    }
-}
-
-fn keyed(name: &str, f: impl FnOnce(&mut RankingKeys)) -> OperatingStrategy {
-    let mut s = own_strategy(name);
-    f(&mut s.ranking_keys);
-    s
-}
-
-// Proves: TC-039-001-E
-#[test]
-fn worked_since_dates_and_region_continents_take_their_rule_at_each_edge() {
-    use WindowKind::{FromTo, Today};
-    let mut bench = Bench::new();
-    let taken = [
-        keyed("T1", |k| {
-            k.worked_since = Some(worked_since(FromTo, Some("1930-01-01"), Some("2099-12-31")))
-        }),
-        keyed("T2", |k| {
-            k.worked_since = Some(worked_since(FromTo, Some("2026-12-14"), Some("2026-12-14")))
-        }),
-        keyed("T3", |k| {
-            k.worked_since = Some(worked_since(Today, None, None))
-        }),
-        keyed("T4", |k| {
-            k.region = Some(RegionKind::Selected);
-            k.region_continents = vec![Continent::Eu, Continent::Na];
-        }),
-        keyed("T5", |k| {
-            k.region = Some(RegionKind::Dx);
-            k.region_continents = vec![];
-        }),
-    ];
-    for s in taken {
-        assert_taken(&bench.create_strategy(s));
-    }
-    let refused_rows = [
-        (
-            keyed("R1", |k| {
-                k.worked_since = Some(worked_since(Today, Some("2026-12-14"), None))
-            }),
-            "rankingKeys.workedSince.firstDate",
-        ),
-        (
-            keyed("R2", |k| {
-                k.worked_since = Some(worked_since(Today, None, Some("2026-12-14")))
-            }),
-            "rankingKeys.workedSince.lastDate",
-        ),
-        (
-            keyed("R3", |k| {
-                k.worked_since = Some(worked_since(FromTo, None, Some("2026-12-14")))
-            }),
-            "rankingKeys.workedSince.firstDate",
-        ),
-        (
-            keyed("R4", |k| {
-                k.worked_since = Some(worked_since(FromTo, Some("2026-12-14"), None))
-            }),
-            "rankingKeys.workedSince.lastDate",
-        ),
-        (
-            keyed("R5", |k| {
-                k.region = Some(RegionKind::Selected);
-                k.region_continents = vec![];
-            }),
-            "rankingKeys.regionContinents",
-        ),
-        (
-            keyed("R6", |k| {
-                k.region = Some(RegionKind::Selected);
-                k.region_continents = vec![Continent::Eu, Continent::Eu];
-            }),
-            "rankingKeys.regionContinents[2]",
-        ),
-        (
-            keyed("R7", |k| {
-                k.region = Some(RegionKind::Dx);
-                k.region_continents = vec![Continent::Eu];
-            }),
-            "rankingKeys.regionContinents[1]",
-        ),
-    ];
-    for (s, field) in refused_rows {
-        assert_eq!(
-            refusal(&bench.create_strategy(s)),
-            invalid(field),
-            "{field}"
-        );
-    }
 }
 
 // Proves: TC-039-001-E

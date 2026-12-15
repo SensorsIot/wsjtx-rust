@@ -10,7 +10,7 @@ use crate::neighbours::{log_limits, protocol_values, tx_level, BandLevel, BandPo
 use crate::strategy::{
     strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind,
     DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands, RankingKeys, RegionKind,
-    USStateFilter, WindowKind,
+    USStateFilter, WindowKind, WorkedSince,
 };
 use crate::values::{
     CabrilloHeader, DisplaySettings, RadioChoice, RadioKind, StationRecord, StationUIPlace,
@@ -316,6 +316,11 @@ fn digits(text: &str) -> Option<u32> {
     }
 }
 
+/// settingsDirectory: an absolute path of a directory as the PC's operating system takes it.
+pub(crate) fn settings_directory_ok(path: &str) -> bool {
+    !path.is_empty() && std::path::Path::new(path).is_absolute()
+}
+
 /// A station letter, A to F.
 pub(crate) fn letter_ok(text: &str) -> bool {
     matches!(text, "A" | "B" | "C" | "D" | "E" | "F")
@@ -345,8 +350,9 @@ pub(crate) fn radio_form_ok(radio: &RadioChoice) -> bool {
         }
 }
 
+/// stationUIPlaces: each letter A to F, at most one for a letter, the first member outside
+/// named at its stationLetter; so at most six.
 pub(crate) fn station_ui_places(places: &[StationUIPlace], name: &str) -> Check {
-    rule(places.len() <= 6, || name.to_owned())?;
     let mut seen = HashSet::new();
     for (i, place) in places.iter().enumerate() {
         let ok = letter_ok(&place.station_letter) && seen.insert(place.station_letter.as_str());
@@ -355,11 +361,16 @@ pub(crate) fn station_ui_places(places: &[StationUIPlace], name: &str) -> Check 
     Ok(())
 }
 
-pub(crate) fn cq_words(words: &[String], name: &str) -> Check {
+/// CQ words, ShackSettings' or a contest's: each a word of CQDirectiveList, each once, at
+/// most cqDirectivesMax.
+pub(crate) fn cq_words(words: &[String], path: &str) -> Check {
+    rule(words.len() <= strategy_limits::CQ_DIRECTIVES_MAX, || {
+        path.to_owned()
+    })?;
     let mut seen = HashSet::new();
     for (i, word) in words.iter().enumerate() {
         rule(cq_word_ok(word) && seen.insert(word.as_str()), || {
-            member("", name, i)
+            member("", path, i)
         })?;
     }
     Ok(())
@@ -435,6 +446,7 @@ pub(crate) fn udp_targets(targets: &[UDPTarget], name: &str) -> Check {
             ipv4_ok(address) || address.parse::<Ipv6Addr>().is_ok() || host_name_ok(address);
         rule(address_ok, || format!("{at}.address"))?;
         rule((0..=65534).contains(&target.port), || format!("{at}.port"))?;
+        each_once(&target.messages, &at, "messages")?;
         rule((0..=255).contains(&target.multicast_ttl), || {
             format!("{at}.multicastTtl")
         })?;
@@ -591,6 +603,10 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
             rule(!keys.region_continents.is_empty(), || {
                 join(prefix, "regionContinents")
             })?;
+        } else {
+            rule(keys.region_continents.is_empty(), || {
+                member(prefix, "regionContinents", 0)
+            })?;
         }
         each_once(&keys.region_continents, prefix, "regionContinents")?;
         let snr_ok = keys
@@ -599,15 +615,8 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
         rule(snr_ok, || join(prefix, "minimumSnrDb"))?;
         let since = keys.worked_since.as_ref();
         rule(since.is_some(), || join(prefix, "workedSince"))?;
-        if let Some(since) = since.filter(|s| s.kind == WindowKind::FromTo) {
-            let at = join(prefix, "workedSince");
-            let first = since.first_date.as_deref().filter(|d| date_ok(d));
-            rule(first.is_some(), || format!("{at}.firstDate"))?;
-            let last_ok = since
-                .last_date
-                .as_deref()
-                .is_some_and(|d| date_ok(d) && Some(d) >= first);
-            rule(last_ok, || format!("{at}.lastDate"))?;
+        if let Some(since) = since {
+            worked_since(since, &join(prefix, "workedSince"))?;
         }
         rule(keys.treat73_as_cq.is_some(), || join(prefix, "treat73AsCQ"))?;
     }
@@ -623,6 +632,22 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
         each_once(&keys.order, prefix, "order")?;
     }
     Ok(())
+}
+
+/// WorkedSince: firstDate and lastDate present exactly with fromTo, then days from 1930 to 2099,
+/// lastDate not before firstDate.
+fn worked_since(since: &WorkedSince, at: &str) -> Check {
+    if since.kind != WindowKind::FromTo {
+        rule(since.first_date.is_none(), || format!("{at}.firstDate"))?;
+        return rule(since.last_date.is_none(), || format!("{at}.lastDate"));
+    }
+    let first = since.first_date.as_deref().filter(|d| date_ok(d));
+    rule(first.is_some(), || format!("{at}.firstDate"))?;
+    let last_ok = since
+        .last_date
+        .as_deref()
+        .is_some_and(|d| date_ok(d) && Some(d) >= first);
+    rule(last_ok, || format!("{at}.lastDate"))
 }
 
 pub(crate) fn auto_keys(keys: &AutoKeys, prefix: &str) -> Check {
@@ -709,19 +734,36 @@ fn contest_id_ok(id: &str) -> bool {
         })
 }
 
+/// ADIF 3.1.6's enumeration Contest ID without its import-only values, one value a line, as
+/// adif.org.uk/316/ADIF_316.htm gives it.
+const ADIF_CONTEST_IDS: &str = include_str!("../data/adif-3.1.6-contest-ids.txt");
+
+/// A value of ADIF's Contest ID enumeration, letter case aside, as ADIF compares enumeration
+/// values.
+pub(crate) fn is_adif_contest_id(id: &str) -> bool {
+    ADIF_CONTEST_IDS
+        .lines()
+        .any(|value| value.eq_ignore_ascii_case(id))
+}
+
 /// A Contest held to its rules, alone in its file.
 pub(crate) fn contest(contest: &Contest, prefix: &str) -> Check {
     rule(contest_id_ok(&contest.id), || join(prefix, "id"))?;
     let adif_ok = contest
         .adif_contest_id
         .as_deref()
-        .map_or(true, |a| !a.is_empty());
+        .map_or(true, is_adif_contest_id);
     rule(adif_ok, || join(prefix, "adifContestId"))?;
     let name_ok = strategy_name_ok(&contest.name) && builtin_name_of(&contest.name).is_none();
     rule(name_ok, || join(prefix, "name"))?;
-    rule(!contest.bands.is_empty(), || join(prefix, "bands"))?;
+    cq_words(&contest.cq_words, &join(prefix, "cqWords"))?;
+    let bands_ok = !contest.bands.is_empty() && contest.bands.len() <= strategy_limits::BANDS_MAX;
+    rule(bands_ok, || join(prefix, "bands"))?;
+    let mut seen = HashSet::new();
     for (i, band) in contest.bands.iter().enumerate() {
-        rule(is_adif_band(band), || member(prefix, "bands", i))?;
+        rule(is_adif_band(band) && seen.insert(band.as_str()), || {
+            member(prefix, "bands", i)
+        })?;
     }
     ranking_keys(&contest.ranking_keys, &join(prefix, "rankingKeys"), true)?;
     auto_keys(&contest.auto_keys, &join(prefix, "autoKeys"))
