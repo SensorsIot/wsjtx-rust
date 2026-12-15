@@ -158,19 +158,24 @@ package WstxSettingsRequirements {
              case; else none is taken, and unusableSaved names them.
              A wanted list, a MostWantedList, a ContestFile or a CountryFile not of its form
              counts as never kept ('CL-039-01', 'CL-039-30', 'CL-005-18', 'CL-055-03').
+             A missing directory is one the small file names at the start and that does not exist
+             or cannot be read then. For the whole run, also once the directory is there again, the
+             settings write, create, rename and remove nothing in it. Every request that changes
+             something kept then fails with storageUnavailable and changes nothing, a part's own
+             request and a UseShippedContests among them; what refuses a request and what fails a
+             download come first. A ListAudioEndpoints is answered as ever, and a keeping of the
+             last known names is one that cannot be kept ('CL-044-07').
+             One change is taken in such a run: a SaveShack that names settingsDirectory and no
+             other value. Where it names the missing directory, only the small file is written,
+             whatever that directory holds and whether it is there or not. Where it names another
+             directory, or is absent, it is kept as 'CL-005-02' says, with nothing written in the
+             missing directory, which therefore cannot fail it. The rest of the run goes on by
+             this rule.
              qsoComment is taken only while retainQSOComment is on; else it is absent, as WSJT-X's
              Log QSO window keeps its comment only while Retain is on. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/logqso.cpp, LogComments kept "
                 + "and restored only while SaveComments is on";
-        }
-        @NotStated {
-            what = "what a change does in a run whose named directory did not exist or could not "
-                + "be read at the start, whether the directory is there again or not, the change "
-                + "that names another settingsDirectory among them; meanwhile each change is kept "
-                + "in that directory, which is created where it does not exist, in the place of "
-                + "what is there, and fails with storageUnavailable where that cannot be done, "
-                + "also the change that names another settingsDirectory";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -198,6 +203,23 @@ package WstxSettingsRequirements {
                        part kept aside under another name, the change kept in its place,
                        unusableSaved as before; its run: unusablePart shackSettings. */
             }
+            enum ofUnusableSmallFile {
+                doc /* A change of settingsDirectory after a start with a small file that could not
+                       be used: it takes the file's place, nothing kept aside; its run:
+                       unusablePart settingsDirectory. */
+            }
+            enum otherWhileMissing {
+                doc /* A change of another value: it fails with storageUnavailable, the missing
+                       directory untouched; its run: directoryNamed namedAndMissing. */
+            }
+            enum sameDirectoryWhileMissing {
+                doc /* The missing directory named again: taken, only the small file written; its
+                       run: directoryNamed namedAndMissing. */
+            }
+            enum otherDirectoryWhileMissing {
+                doc /* Another directory named: taken, the missing one untouched, and the next
+                       start uses the new one; its run: directoryNamed namedAndMissing. */
+            }
         }
         in changedAfter : ChangedAfter default ChangedAfter::none {
             ref :> settings.settingsPort.saveShack; ref :> settings.unusableSaved; }
@@ -223,6 +245,14 @@ package WstxSettingsRequirements {
                 or (unusablePart == UnusablePart::noPart
                     and strategiesRead == StrategiesRead::asSaved
                     and not commentRetained and not stationRecordKept) }
+        assert constraint changeOfUnusableSmallFile {
+            changedAfter != ChangedAfter::ofUnusableSmallFile
+                or unusablePart == UnusablePart::settingsDirectory }
+        assert constraint changeWhileMissing {
+            (changedAfter != ChangedAfter::otherWhileMissing
+                and changedAfter != ChangedAfter::sameDirectoryWhileMissing
+                and changedAfter != ChangedAfter::otherDirectoryWhileMissing)
+                or directoryNamed == DirectoryNamed::namedAndMissing }
         objective { verify 'CL-005-01'; }
     }
 
@@ -286,6 +316,8 @@ package WstxSettingsRequirements {
              Where the new directory holds settings, nothing is written there, and the next start
              takes those; the other values of this change then stay in the old directory only.
              Until the next start the settings stay where they are kept.
+             In a run with a missing directory 'CL-005-01' says which change is taken and what it
+             writes.
              The rules of the values that concern the radio and the stations: a change of
              sliceCount names one from 1 to the slices the radio offers as the radio controller
              gives it, at most six counted (slicesOffered, 'CL-044-15'), so 1 to 6 for a
@@ -593,7 +625,8 @@ package WstxSettingsRequirements {
              could not be used is kept aside under another name instead ('CL-005-01'), and
              nothing is kept in its place. One that cannot be taken away, or cannot be kept aside,
              fails the request with storageUnavailable. While no ContestFile is kept, there is
-             nothing to take away, and the request is taken.
+             nothing to take away, and the request is taken, but in a run with a missing directory
+             ('CL-005-01').
              The later of two requests stands: the ContestFile has no revision. */
         @BuildStatus { build = BuildProgress::built; }
     }

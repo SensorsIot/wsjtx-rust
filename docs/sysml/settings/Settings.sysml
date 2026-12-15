@@ -184,9 +184,9 @@ package WstxSettings {
             doc /* The directory of the settings' files (SettingsFiles), as the small file in the
                    program's directory names it; absent: the program's directory. The next start of
                    the program uses the directory a change names; where that holds no settings, the
-                   change itself writes them there ('CL-005-02'). Absent, or an absolute path of a
-                   directory as the PC's operating system takes it; an empty text and a relative
-                   path are outside its rule. */
+                   change itself writes them there ('CL-005-02'), but not in a missing directory
+                   ('CL-005-01'). Absent, or an absolute path of a directory as the PC's operating
+                   system takes it; an empty text and a relative path are outside its rule. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
