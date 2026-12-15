@@ -189,8 +189,8 @@ pub enum KeepStep {
         /// The directory; absent: the program's directory.
         directory: Option<String>,
         /// The parts kept aside under another name first, never read again and never
-        /// deleted ('CL-005-01'). A part kept aside no longer stands under its own name: a
-        /// read finds it KeptRead::Absent unless `parts` holds it anew.
+        /// deleted ('CL-005-01'). A read of a part kept aside finds it KeptRead::Absent unless
+        /// `parts` holds it anew.
         set_aside: Vec<KeptPartKind>,
         /// The parts taken out of the directory in the same step and not kept aside: a later
         /// read finds them KeptRead::Absent. A part that is not there is no failure. A kind
