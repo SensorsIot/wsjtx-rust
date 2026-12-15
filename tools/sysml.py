@@ -2528,6 +2528,13 @@ def named_modules(model: Model, links: dict) -> set[str]:
     return named | {module for modules in links.values() for module in modules}
 
 
+def implemented_modules(model: Model) -> set[str]:
+    """The modules every `@ImplementedIn` of the model names, wherever it stands."""
+    return {module for key in model.trees for element in model.elements(key)
+            if element.kind == "@" and element.name == "ImplementedIn" and element.parent is not None
+            for module in part_link(model, element.parent)}
+
+
 def model_entry_file(model: Model, identity: str) -> str:
     """The model file that declares `identity`."""
     if not hasattr(model, "declared_in"):
@@ -4093,9 +4100,10 @@ def test_hooks(root: Path) -> list[tuple[str, int, str, str]]:
         raise Unreadable(f"no git work tree: {root}")
     listing = repository_git(root, "-c", "core.quotepath=off", "ls-files", "-z")
     present = {key for key in listing.split("\0") if key and (root / key).is_file()}
-    for key in sorted(key for key in present if key.startswith("server/src/") and key.endswith(".rs")):
+    named = {key for key in implemented_modules(Model(root / "docs/sysml")) if key in present}
+    for key in sorted(key for key in present if (key.startswith("server/src/") or key in named) and key.endswith(".rs")):
         source_text(key, root / key)
-    products = [key for key in code_modules(root) if key in present and not key.endswith("_test.rs")]
+    products = [key for key in code_modules(root, named) if key in present and not key.endswith("_test.rs")]
     model_text = "\n".join(path.read_text(encoding="utf-8") for path in model_files(root / "docs/sysml").values())
     found, known, scripts = [], {}, {}
     for key in products:

@@ -316,7 +316,8 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   - It reads the working tree: the tracked files (`git ls-files`) present on disk, and the
     model files below `docs/sysml/`. It writes nothing and runs no Java, no Pilot and no
     network access. The product files are the tracked code modules (every `*.rs` below
-    `server/src/` but `*_tests.rs`, `tests.rs` and a module declared only under
+    `server/src/` and every one an `@ImplementedIn` of the model names, but `*_tests.rs`,
+    `tests.rs` and a module declared only under
     `#[cfg(test)]` or from a test file, and every `*.js` below `client/`), except
     any file named `*_test.rs`.
   - It prints each product file holding at least one form below: one path per line,
@@ -665,3 +666,4 @@ run them are those of `harness/project/suites/`.
 | TV-297 | TR-21 | `test_equivalence.py` SyntheticEquivalenceTests.test_tv297_citations_below_crates | below `crates/` a Rust format prefix joined to a literal in a crate's `tests/` folder and in a *_tests.rs module, and a comment, each cite the moved element. |
 | TV-298 | TR-16 | `test_values.py` ValuesTest.test_tv298_values_against_a_module_below_crates | a Rust module outside `server/src/` that a part definition's `@ImplementedIn` names is the part's code: its equal constants are accepted, an unequal one is refused. |
 | TV-299 | TR-16 | `test_values.py` ValuesTest.test_tv299_constant_on_a_unit_struct | `D::F` on a unit struct `D` is compared: equal is accepted, unequal refused. |
+| TV-300 | TR-24 | `test_product_knows_no_test.py` OutputTests.test_tv300_modules_below_crates | a module below `crates/` that an `@ImplementedIn` names is a product file: its form is listed and its Latin-1 source refused; a module below `crates/` that none names is not read. |

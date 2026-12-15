@@ -380,6 +380,29 @@ class OutputTests(Fixture):
         self.assertEqual(tool.test_hooks(deleted), [])
         self.assertEqual(self.found({**BASE, "server/examples/b.rs": form}), [])
 
+    def test_tv300_modules_below_crates(self):
+        """TV-300 (TR-24): a module below crates/ that an `@ImplementedIn` names is a product
+        file: its forms are listed, and a source of it the reader cannot read is refused; a
+        module below crates/ that no `@ImplementedIn` names is not read."""
+        named = "\n".join([
+            "    part def Ranker {",
+            '        @ImplementedIn { module = "crates/ranking/src/rank.rs;crates/ranking/src/lib.rs"; }',
+            "    }",
+            "}",
+            "",
+        ])
+        model = MODEL.replace("}\n", named, 1)
+        crate = {**BASE, "docs/sysml/Model.sysml": model, "crates/ranking/src/lib.rs": "pub mod rank;\n",
+                 "crates/ranking/src/rank.rs": PRODUCT}
+        self.assertEqual(self.found(crate), [])
+        listed = {**crate, "crates/ranking/src/rank.rs": "#[cfg(test)]\nfn helper() {}\n" + PRODUCT}
+        self.assert_listed_alone(listed, "crates/ranking/src/rank.rs", "cfg test")
+        unnamed = {**crate, "crates/ranking/src/other.rs": "#[cfg(test)]\nfn helper() {}\n"}
+        self.assertEqual(self.found(unnamed), [])
+        latin = self.repository({**crate, "crates/ranking/src/rank.rs": "// café\n".encode("latin-1") + PRODUCT.encode()})
+        self.assertEqual(self.run_tool(latin, "test-hooks"),
+                         (2, [], "SysML check failed: source not readable: crates/ranking/src/rank.rs:1: source not UTF-8\n"))
+
 
 class RefusalTests(Fixture):
     def test_tv252_refusals(self):
