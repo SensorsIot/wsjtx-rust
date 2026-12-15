@@ -118,7 +118,8 @@ package WstxSettingsRequirements {
              One shack runs on a PC ('CL-005-09'), so one run holds the settings at a time.
              The settingsDirectory is the directory a small file in the program's directory
              names, and the program's directory while there is no such file. Settings that the
-             directory does not hold count as never kept.
+             directory does not hold count as never kept, all of them where the directory does
+             not exist or cannot be read.
              A part that was never kept is as its definition gives it: each setting with WSJT-X's
              value at its first start, shackId drawn at random, no saved operating strategy, an
              empty wanted list, no MostWantedList, the shipped ContestFile and the bundled
@@ -136,8 +137,8 @@ package WstxSettingsRequirements {
              The saved operating strategies are read so: one with exactly a built-in's name is
              that built-in changed ('CL-216-01'); one whose name is a built-in's in another
              letter case is read under that name, a blank and "copy", else "copy 2", "copy 3" and
-             so on, the first that is neither a built-in's nor another saved one, cut to
-             strategyLimits::nameMax characters, and renamedStrategies gives its saved and its
+             so on, the first that is neither a built-in's nor another saved one, and
+             renamedStrategies gives its saved and its
              read name until the next change of the strategies. They are taken when, read so,
              they are at most strategyLimits::operatingStrategiesMax of the operator's own, each
              within the rules of OperatingStrategy and each name once without regard to letter
@@ -202,7 +203,11 @@ package WstxSettingsRequirements {
              on a view change or on one over settingsUI ('CL-005-07'); changes, empty;
              a change of a value while something that uses it runs (autoOnAtStations,
              qsoActiveAtStations, stationsRunning), as 'CL-119-09' refuses it and names what
-             runs; invalidSettings, named by its value (SettingsRefused::field); revisionConflict
+             runs: of the values the change names that are refused so, the first in the order of
+             the values of ShackSettings decides, and of what runs for that value the first in
+             the order of WhatRuns names it (SettingsRefused::whatRuns), so a callsign changed
+             while Auto is on at one station and a QSO is active at another names auto;
+             invalidSettings, named by its value (SettingsRefused::field); revisionConflict
              ('CL-005-07').
              Every two neighbouring reasons can both apply, and the first decides.
              invalidSettings by its value is, first, another name the SaveShack may not name, with
@@ -229,17 +234,25 @@ package WstxSettingsRequirements {
              true; the shack waits for it at its end ('CL-005-09').
              A change of settingsDirectory is kept in the small file in the program's directory
              and takes effect at the next start of the program ('CL-005-01'), also while the
-             stations run; where the new directory holds no settings, the settings as they are
-             are written there in the same step. Until the next start the settings stay where
-             they are kept.
+             stations run. A SaveShack that names it is kept whole in one step: the other values
+             it names in the settings where they are kept now, the small file, and, where the
+             new directory holds no settings, the settings as they are after this change written
+             there, the directory created in that step where it does not exist. All of it is
+             kept, or nothing: a directory that cannot be created or written fails the change
+             with storageUnavailable, and nothing changes. Where the new directory holds
+             settings, nothing is written there, and the next start takes those; the other
+             values of this change then stay in the old directory only. Until the next start
+             the settings stay where they are kept.
              The rules of the values that concern the radio and the stations: a change of
              sliceCount names one from 1 to the slices the radio offers as the radio controller
              gives it, at most six counted (slicesOffered, 'CL-044-15'), so 1 to 6 for a
              FLEX-6700 of 8 slices; radio absent or one of the radios of radioList in a SaveShack
              of the operator or an agent, of RadioChoice's form in the radio controller's
-             ('CL-044-15'), so that a radio found is always named; stationRecords and
-             stationUIPlaces each at most one for a letter, A to F; stationUIShown absent or a
-             letter, A to F.
+             ('CL-044-15'), so that a radio found is always named; stationUIPlaces outside its
+             rule (StationUIPlace::stationLetter, ShackSettings::stationUIPlaces) at the
+             stationLetter of its first member whose letter is not A to F or is that of a member
+             before it, field stationUIPlaces[n].stationLetter, n that member's place counted
+             from 1.
              The radios the operator chooses from ('CL-010-32') are radioList
              (ShackSettings::radioList).
              The rules of the values the records of the shack log take: callsign empty, or 3 to
@@ -260,12 +273,19 @@ package WstxSettingsRequirements {
     verification <'TC-022-001'> 'A change of the settings' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
-        enum def ChangedValue { enum shackValue; enum directory; }
+        enum def ChangedValue {
+            enum shackValue;
+            enum directory;
+            enum directoryAndShackValue {
+                doc /* A SaveShack naming settingsDirectory and another value. */
+            }
+        }
         in changedValue : ChangedValue default ChangedValue::shackValue {
             ref :> settings.settingsPort.saveShack; ref :> settings.settingsDirectory; }
         in directoryHoldsSettings : Boolean default false { ref :> settings.settingsDirectory; }
         assert constraint holdsNeedsDirectory {
-            not directoryHoldsSettings or changedValue == ChangedValue::directory }
+            not directoryHoldsSettings or changedValue == ChangedValue::directory
+                or changedValue == ChangedValue::directoryAndShackValue }
         enum def EarlierChange {
             enum noEarlier;
             enum otherValue {
@@ -295,10 +315,6 @@ package WstxSettingsRequirements {
             enum serialAndOtherSameModel {
                 doc /* A serial and a non-serial rig of one model, the non-serial one registered
                        last: the model is listed once, of kind cat. */
-            }
-            enum flexRadioModelName {
-                doc /* A serial rig whose model is that of a FlexRadio model of the list: it is
-                       not listed, and the FlexRadio model stands. */
             }
         }
         in shippedRigs : ShippedRigs default ShippedRigs::serialAndOther {
@@ -702,7 +718,10 @@ package WstxSettingsRequirements {
              as its name and the ADIF number of a DXCCEntity (a whole number from 1 to 9999, as
              text or as a number) as its value, at least one row, no rank twice (an object that
              repeats a member's name among them) and no ADIF number twice; its rows stand in the
-             order of their rank, from the lowest. Every other outcome fails with downloadFailed
+             order of their rank, from the lowest. A rank, and an ADIF number as text, is decimal
+             digits only, without sign and without a leading 0; an ADIF number as a JSON number
+             is written the same way, without fraction and exponent, so 3.0, 3e0, "03", "+3" and
+             "3.0" make no list. Every other outcome fails with downloadFailed
              and a detail, the first that holds: without status and body, "no connection";
              without a status, "no status line"; another status than 200, a redirect among them,
              "status", a blank and the status (status 404); without a body, "no body"; a body
@@ -795,13 +814,18 @@ package WstxSettingsRequirements {
              "<name> · not present", or "Unknown device · not present" without a name. The other
              entries stand in the order of the reading. The list has no limit of entries.
              The last known names keep the name of no other AudioEndpoint. They are kept anew when
-             a renewal leaves audioLastNames other than the kept ones, and only then. One keeping
-             is open at a time; a renewal that changes the names while one is open is kept once
-             that one ends, with the names as they are then, so that no newest names are lost. A
-             keeping is no change of the settings and raises no revision; saving is true while
-             one is open, so the shack waits for it at its end. A keeping that cannot be kept
-             leaves the kept names as they were and audioLastNames as renewed, is not reported,
-             and the next renewal keeps them again.
+             a renewal leaves audioLastNames other than the kept ones, and only then. They are
+             kept apart from the part shackSettings and from every SavedPart, so a keeping of the
+             names and a request's keeping each leave the other's as it is; a keeping of the
+             names may be open while a request's keeping is, and neither waits for the other.
+             One keeping of the names is open at a time; a renewal that changes the names while
+             one is open is kept once that one ends, with the names as they are then, so that no
+             newest names are lost. A keeping of the names is no change of the settings and
+             raises no revision; saving is true while one is open, so the shack waits for it at
+             its end. A keeping that cannot be kept leaves the kept names as they were and
+             audioLastNames as renewed, is not reported, and the next renewal keeps them again.
+             Kept names that cannot be used at the start count as none, and unusableSaved does
+             not name them.
              The list fails with audioEndpointLimit when an entry has an id or a name that is
              empty or longer than AudioEndpointNaming::maxTextBytes, and with audioUnavailable
              when the reading fails; a failed list renews no name. The radio's place is the
