@@ -184,7 +184,7 @@ package WstxSettings {
             doc /* The directory of the settings' files (SettingsFiles), as the small file in the
                    program's directory names it; absent: the program's directory. The next start of
                    the program uses the directory a change names; where that holds no settings, the
-                   change itself writes them there ('CL-005-02'), but never into a missing
+                   change itself writes them there ('CL-005-02'), unless it names the missing
                    directory ('CL-005-01'). Absent, or an absolute path of a directory as the PC's
                    operating system takes it; an empty text and a relative path are outside its
                    rule. */
@@ -1046,12 +1046,11 @@ package WstxSettings {
                without shackId or revision the file is not of its form.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames and
-               a part kept aside do not count. A directory that does not exist holds none. The
-               settings cannot tell whether a directory holds settings when they find no file of a
-               SavedPart there and the PC does not say of one at least whether it is there.
-               The small file cannot be used when it cannot be read, is not of its form or names no
-               settingsDirectory within its rule. It is not kept aside: the next change of
-               settingsDirectory takes its place, and a change to absent takes it away.
+               a part kept aside do not count.
+               The small file cannot be used when it cannot be read for any other reason than that
+               it is not there, is not of its form or names no settingsDirectory within its rule.
+               It is not kept aside: the next change of settingsDirectory takes its place, and a
+               change to absent takes it away.
                A part kept aside ('CL-005-01') stays in its directory under its file's name with
                ".aside-" and the first free number from 1 before the ending
                (shack_settings.aside-1.json). A file of another name that a keeping leaves there is

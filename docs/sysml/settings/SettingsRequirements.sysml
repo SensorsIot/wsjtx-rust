@@ -127,14 +127,11 @@ package WstxSettingsRequirements {
              directory by its path, and that does not exist or cannot be read then.
              Settings that the settingsDirectory does not hold count as never kept, and with a
              missing directory all settings do. Without one each part counts by itself, also in a
-             program's directory that cannot be read: one whose file is there and cannot be read
-             is a kept part that cannot be used.
-             A file of which the settings cannot tell at the start whether it is there counts
-             then as there: a part with such a file is a kept part that cannot be used, and such
-             a small file cannot be used.
-             unusableSaved names settingsDirectory when the small file is there and cannot be
-             used, and with a missing directory, then settingsDirectory only. Without a small
-             file unusableSaved does not name settingsDirectory.
+             program's directory that cannot be read: one whose file cannot be read for any other
+             reason than that it is not there is a kept part that cannot be used.
+             unusableSaved names settingsDirectory when the small file cannot be used, and with a
+             missing directory, then settingsDirectory only. Without a small file unusableSaved
+             does not name settingsDirectory.
              A part that was never kept is as its definition gives it: each setting with WSJT-X's
              value at its first start, shackId drawn at random, no saved operating strategy, an
              empty wanted list, no MostWantedList, the shipped ContestFile and the bundled
@@ -163,35 +160,25 @@ package WstxSettingsRequirements {
              case; else none is taken, and unusableSaved names them.
              A wanted list, a MostWantedList, a ContestFile or a CountryFile not of its form
              counts as never kept ('CL-039-01', 'CL-039-30', 'CL-005-18', 'CL-055-03').
-             With a missing directory the settings write, create, rename and remove nothing in it
-             or in a directory inside it, for the whole run, also once the directory is there
-             again, but for the small file where the program's directory is the missing one or
-             lies inside it.
-             A path names the missing directory, or one inside it at any depth, when its text does
-             so without regard to letter case, "/" for "\", a closing separator, "." and "..", or
-             when the PC leads it there at the change (a junction, a short name, a mapped drive).
-             Of a path that does not exist whole at the change, the PC leads the part that exists,
-             and the rest counts by its text. A junction or another link exists also while its
-             target does not, and leads to that target. A path of which no part exists counts by
-             its text alone. A change to absent names the program's directory.
-             In a run with a missing directory every request that nothing refuses fails with
-             storageUnavailable and changes nothing, also one that names the value already held, a
-             part's own request and a UseShippedContests among them; what fails a download comes
-             first. Excepted are a ListAudioEndpoints, answered as ever, and one change: a
-             SaveShack that names settingsDirectory and no other value.
-             Where this change names the missing directory, it is taken, whatever that directory
-             holds and whether it is there, is not or the PC does not say, and only the small file
-             changes.
-             Where it names another directory, 'CL-005-02' holds for it, and the missing directory
-             fails no change whose path names neither it nor a directory inside it. A directory
-             inside the missing one is another directory: where it holds settings at the change
-             (SettingsFiles), the change is taken and only the small file changes; where it holds
-             none, does not exist, or the settings cannot tell whether it holds any, the change
-             fails with storageUnavailable and changes nothing.
-             Where the text of the path names neither the missing directory nor one inside it, and
-             the PC refuses to say where it leads the path, the change fails with
-             storageUnavailable and changes nothing; that a part of the path does not exist is no
-             refusal.
+             The rules of a run with a missing directory hold to its end, also once the directory
+             is there again.
+             Every request that nothing refuses fails with storageUnavailable and changes nothing,
+             also one that names the value already held, a part's own request and a
+             UseShippedContests among them; what fails a download comes first. Excepted are a
+             ListAudioEndpoints, answered as ever, and one change: a SaveShack that names
+             settingsDirectory and no other value.
+             This change names the missing directory when the written text of its path does,
+             without regard to letter case, "/" for "\", a closing separator, "." and ".."; a
+             change to absent names the program's directory, by the text of its path. Every other
+             path names another directory, also one inside the missing directory and one that
+             leads to the missing directory another way (a link, a short name, a mapped drive).
+             Where it names the missing directory, it is taken, whatever that directory holds and
+             whether it is there or not, and only the small file changes.
+             Where it names another directory, 'CL-005-02' holds for it as in any run, but that
+             nothing is kept in the directory the settings are in now, the missing one.
+             So the settings write, create, rename and remove none of their files in the missing
+             directory by its own path, but for the small file where the program's directory is
+             the missing one.
              The change taken raises revision as every change does ('CL-005-07'). The raised value
              is kept only where this change writes the settings; otherwise the next start has the
              revision as it finds it kept, 0 where none is. The rest of the run goes on by this
@@ -242,9 +229,9 @@ package WstxSettingsRequirements {
                        run: directoryNamed namedAndMissing. */
             }
             enum otherDirectoryWhileMissing {
-                doc /* Another directory named, neither the missing one nor inside it: taken, the
-                       missing one untouched, and the next start uses the new one; its run:
-                       directoryNamed namedAndMissing. */
+                doc /* Another directory named by its path: taken, nothing written in the missing
+                       one, and the next start uses the new one; its run: directoryNamed
+                       namedAndMissing. */
             }
         }
         in changedAfter : ChangedAfter default ChangedAfter::none {
@@ -342,10 +329,9 @@ package WstxSettingsRequirements {
              (SettingsFiles), the settings as they are after this change written there,
              audioLastNames with them, and a ContestFile among them only where the operator's is
              in use ('CL-098-02'), the directory created in that step where it does not exist. All
-             of it is kept, or nothing: a directory that cannot be created or written fails the
-             change with storageUnavailable, and nothing changes. Where the settings cannot tell
-             whether the new directory holds settings (SettingsFiles), the change fails in the
-             same way.
+             of it is kept, or nothing: any error of the PC on the way, such as a directory that
+             cannot be read, created or written, fails the change with storageUnavailable, and
+             nothing changes.
              Where the new directory holds settings, nothing is written there, and the next start
              takes those; the other values of this change then stay in the old directory only.
              Until the next start the settings stay where they are kept.
