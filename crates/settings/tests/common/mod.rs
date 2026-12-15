@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use wstx_settings::*;
 
-/// 2026-12-14T12:00:00Z in ms of UTC.
+/// A fixed moment at noon UTC, in ms of UTC.
 pub const T0: i64 = 1_797_249_600_000;
 /// The UTC date of T0, as the MostWantedList writes it.
 pub const T0_DATE: &str = "2026-12-14";

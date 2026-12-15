@@ -274,12 +274,14 @@ fn present_endpoints_of_one_direction_with_one_name_are_numbered_by_their_ids() 
         .map(|e| (e.id.clone(), e.label.clone()))
         .collect();
     let l = |id: &str, label: &str| (id.to_string(), label.to_string());
+    // The label suffix of CL-044-07: the name, a space, '#' and the number.
+    let numbered = |n: u32| format!("USB Mic #{n}");
     assert_eq!(
         labels,
         vec![
-            l("mic-b", "USB Mic #3"),
-            l("mic-a", "USB Mic #2"),
-            l("mic-B", "USB Mic #1"),
+            l("mic-b", &numbered(3)),
+            l("mic-a", &numbered(2)),
+            l("mic-B", &numbered(1)),
             l("spk", "USB Mic"),
         ],
         "in the byte order of the ids, each direction by itself"
