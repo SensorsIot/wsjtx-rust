@@ -178,12 +178,12 @@ package WstxSettings {
                    same callsign ('CL-039-27'). */
         }
         attribute settingsDirectory : String[0..1] {
-            doc /* The directory of the settings' file, as the small file in the program's
-                   directory names it; absent: the program's directory. A change takes effect at the
-                   next start of the program: the settings' file there is taken where there is one,
-                   else the settings are written there ('CL-005-02'). Absent, or an absolute path of
-                   a directory as the PC's operating system takes it; an empty text and a relative
-                   path are outside its rule. */
+            doc /* The directory of the settings' files (SettingsFiles), as the small file in the
+                   program's directory names it; absent: the program's directory. A change takes
+                   effect at the next start of the program: the settings there are taken where it
+                   holds some, else they are written there ('CL-005-02'). Absent, or an absolute
+                   path of a directory as the PC's operating system takes it; an empty text and a
+                   relative path are outside its rule. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
@@ -994,6 +994,59 @@ package WstxSettings {
             doc /* The ContestFile the operator put in place of the shipped one ('CL-098-02'). */
         }
         enum countryFile;
+    }
+
+    attribute def SettingsFiles {
+        doc /* The files of the settings: in the settingsDirectory one for each SavedPart kept and
+               one for audioLastNames, and the small file in the program's directory that names
+               the settingsDirectory ('CL-005-01').
+               A file has the name of its SavedPart, audioLastNames or, the small file,
+               settingsDirectory, in snake case, then ".json", but ".txt" for countryFile
+               (shack_settings.json, country_file.txt).
+               The file of countryFile is the text of the CountryFile as it was fetched, byte for
+               byte. Every other file is one JSON object in UTF-8 with these members:
+               shackSettings: each value of ShackSettings that a SaveShack can name
+               (SettingChange) but settingsDirectory, displaySettings whole as one member; and
+               stationRecords, shackId, revision, contestKeys, workingFrequencies, webBind and
+               webOrigin;
+               operatingStrategies: operatingStrategies, of them only the saved ones
+               ('CL-005-01'), and strategiesRevision;
+               wantedList: wantedList and wantedListRevision;
+               mostWantedList: date and rows of MostWantedList, each number in rows as text
+               ('CL-039-30');
+               contestFile: contests;
+               audioLastNames: audioLastNames;
+               the small file: settingsDirectory.
+               A member has the name of its feature in snake case. A value with features of its
+               own is an object of them, a value of an enumeration its literal's name in snake
+               case as text, a frequency or an offset its number of Hz. An Integer and a number of
+               Hz are written without fraction and exponent. A feature that can have more than one
+               value is an array, empty without a value; any other that is absent has no member.
+               In snake case a name is written in small letters, with "_" before each capital
+               after a small letter or a digit, and before the last capital of a run of capitals
+               that a small letter follows (retain_qso_comment, treat73_as_cq,
+               one_plus_per3000_km, ft8_ft4).
+               A file is not of its form when it lacks a member these rules give it, has one they
+               do not name or one name twice in an object, or has a value of another kind. Only a
+               setting that the file of shackSettings lacks, a value of displaySettings among
+               them, counts as never kept by itself ('CL-005-01'), so that the settings stay when
+               the program gets one more; without shackId or revision the file is not of its form.
+               A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
+               in it, also one that cannot be used; the file of audioLastNames and a part kept
+               aside do not count.
+               A small file that cannot be read, is not of its form or names no settingsDirectory
+               within its rule counts as none, and the next change of settingsDirectory is kept in
+               its place. While settingsDirectory is absent, there is no small file: a change to
+               absent takes it away.
+               A part kept aside ('CL-005-01') stays in its directory under its file's name with
+               ".aside-" and the first free number from 1 before the ending
+               (shack_settings.aside-1.json). Files of other names that a keeping leaves there are
+               no files of the settings, and only a keeping that is open, or was open when a run
+               ended, leaves any. */
+        @CoderChoice { what = "the files, their names and their form"; }
+        @CoderChoice { what = "when a directory holds settings"; }
+        @CoderChoice { what = "a small file that cannot be used, and none without a directory"; }
+        @CoderChoice { what = "the name of a part kept aside"; }
     }
 
     attribute def RenamedStrategy {

@@ -120,7 +120,8 @@ package WstxSettingsRequirements {
              could not use (unusableSaved, renamedStrategies).
              One shack runs on a PC ('CL-005-09'), so one run holds the settings at a time.
              The settingsDirectory is the directory a small file in the program's directory
-             names, and the program's directory while there is no such file. Settings that the
+             names, and the program's directory while there is no such file; SettingsFiles gives
+             the form of the files, and the name of a part kept aside. Settings that the
              directory does not hold count as never kept, all of them where the directory does
              not exist or cannot be read.
              A part that was never kept is as its definition gives it: each setting with WSJT-X's
@@ -240,10 +241,10 @@ package WstxSettingsRequirements {
              and takes effect at the next start of the program ('CL-005-01'), also while the
              stations run. A SaveShack that names it is kept whole in one step: the other values
              it names in the settings where they are kept now, the small file, and, where the
-             new directory holds no settings, the settings as they are after this change written
-             there, a ContestFile among them only where the operator's is in use ('CL-098-02'),
-             the directory created in that step where it does not exist. All of it is
-             kept, or nothing: a directory that cannot be created or written fails the change
+             new directory holds no settings (SettingsFiles), the settings as they are after this
+             change written there, a ContestFile among them only where the operator's is in use
+             ('CL-098-02'), the directory created in that step where it does not exist. All of it
+             is kept, or nothing: a directory that cannot be created or written fails the change
              with storageUnavailable, and nothing changes. Where the new directory holds
              settings, nothing is written there, and the next start takes those; the other
              values of this change then stay in the old directory only. Until the next start
