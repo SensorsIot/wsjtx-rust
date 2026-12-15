@@ -319,13 +319,23 @@ impl Bench {
 
     /// A start of the shack over these files.
     pub fn start(setup: Setup, storage: Rc<RefCell<StorageState>>) -> Self {
+        Self::start_filled(setup, storage, |_| ())
+    }
+
+    /// A start of the shack over these files, with the CodeSeams `fill` fills otherwise, such
+    /// as with the product's own filler.
+    pub fn start_filled(
+        setup: Setup,
+        storage: Rc<RefCell<StorageState>>,
+        fill: impl FnOnce(&mut SettingsSeams),
+    ) -> Self {
         let port = Rc::new(RefCell::new(PortLog::default()));
         let shack = Rc::new(RefCell::new(setup.shack));
         let clock = Rc::new(RefCell::new(setup.time_ms));
         let out = Rc::new(RefCell::new(Outbox::default()));
         let timers = Rc::new(RefCell::new(Vec::new()));
         let random = Rc::new(RefCell::new(setup.random));
-        let settings = ShackSettings::new(SettingsSeams {
+        let mut seams = SettingsSeams {
             settings_port: Box::new(FakePort(port.clone())),
             shack: Box::new(FakeShack(shack.clone())),
             shack_time: Box::new(FakeClock(clock.clone())),
@@ -335,7 +345,9 @@ impl Bench {
             storage: Box::new(FakeStorage(storage.clone())),
             timer: Box::new(FakeTimer(timers.clone())),
             random: Box::new(FakeRandom(random.clone())),
-        });
+        };
+        fill(&mut seams);
+        let settings = ShackSettings::new(seams);
         let mut bench = Bench {
             settings,
             port,

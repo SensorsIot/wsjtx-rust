@@ -5,67 +5,51 @@
 //! They run only on request (`cargo test -p wstx-settings --test live_services -- --ignored`),
 //! never in the gate's run: they reach two web services outside the factory, read-only.
 //!
-//! The ModuleAPI of the settings ends at the CodeSeams of mostWantedListPort and
-//! countryFilePort; it holds no HTTP client. Each test fills that seam with curl, which sends
-//! the query the settings sent to its sourceUrl within its answerMaxSeconds and gives the
-//! settings the real status and body. What it proves: the settings' query names the real
-//! service, and the settings take the real service's answer as the SysmlModel says. What it
-//! does not prove: the product's own HTTP client, which the ModuleAPI does not hold.
+//! The product's own fillers, HttpMostWantedList and HttpCountryFile, fill mostWantedListPort
+//! and countryFilePort: the settings' query goes out through them to the real service, and the
+//! download they give comes back to the settings. The time the settings wait is the real one.
 
 mod common;
 
-use std::process::Command;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::mpsc::{channel, Receiver};
+use std::time::{Duration, Instant};
 
 use common::*;
 use wstx_settings::*;
 
-/// One GET by curl, no redirect followed: (status, body); (None, None) without an answer.
-fn http_get(url: &str, max_seconds: i64) -> (Option<i64>, Option<Vec<u8>>) {
-    let out = Command::new("curl")
-        .args([
-            "--silent",
-            "--max-time",
-            &max_seconds.to_string(),
-            "--write-out",
-            "\n%{http_code}",
-            url,
-        ])
-        .output()
-        .expect("curl runs");
-    let text = out.stdout;
-    let split = text
-        .iter()
-        .rposition(|b| *b == b'\n')
-        .expect("the status line of curl");
-    let code: i64 = String::from_utf8_lossy(&text[split + 1..])
-        .trim()
-        .parse()
-        .unwrap_or(0);
-    if code == 0 {
-        return (None, None);
-    }
-    (Some(code), Some(text[..split].to_vec()))
+/// The download that comes before the settings give up the query.
+fn before_the_limit<T>(downloads: &Receiver<T>, max_seconds: i64) -> T {
+    let asked = Instant::now();
+    let limit = Duration::from_secs(max_seconds as u64);
+    let download = downloads
+        .recv_timeout(limit)
+        .unwrap_or_else(|e| panic!("no answer before {max_seconds} s pass: {e}"));
+    eprintln!("answered after {:?}", asked.elapsed());
+    download
 }
 
 // Proves: TC-039-055-P
 #[test]
 #[ignore = "reaches the live Club Log; run on request only"]
 fn most_wanted_list_is_fetched_from_club_log_and_taken() {
-    let mut bench = Bench::new();
+    let (sender, downloads) = channel();
+    let storage = Rc::new(RefCell::new(StorageState::default()));
+    let mut bench = Bench::start_filled(Setup::default(), storage, |seams| {
+        seams.most_wanted_list = Box::new(HttpMostWantedList::new(sender))
+    });
     let request = SettingsRequest::UpdateMostWanted(UpdateMostWanted);
     bench.send(op(), request.clone());
-    let queries = bench.most_wanted_queries();
-    assert_eq!(queries.len(), 1);
-    let query = queries[0].clone();
-    assert_eq!(query.source_url, MostWantedQuery::SOURCE_URL);
-    let (status, body) = http_get(&query.source_url, query.answer_max_seconds);
+    let download = before_the_limit(&downloads, MostWantedQuery::ANSWER_MAX_SECONDS);
     eprintln!(
-        "Club Log: status {status:?}, {} bytes",
-        body.as_ref().map_or(0, |b| b.len())
+        "Club Log: status {:?}, {:?} bytes",
+        download.status,
+        download.body.as_ref().map(|b| b.bytes.len())
     );
-    bench.most_wanted_download(query.query, status, body.as_deref());
-    let answer = bench.answer_since(0, op(), &request);
-    assert_taken(&answer);
+    bench.settings.most_wanted_download(download);
+    bench.finish_keepings();
+    assert_taken(&bench.answer_since(0, op(), &request));
     let list = bench
         .values()
         .most_wanted_list_in_use
@@ -88,28 +72,29 @@ fn most_wanted_list_is_fetched_from_club_log_and_taken() {
 #[test]
 #[ignore = "reaches the live country-files.com; run on request only"]
 fn country_file_is_fetched_from_country_files_and_in_use() {
-    let mut bench = Bench::new();
+    let (sender, downloads) = channel();
+    let storage = Rc::new(RefCell::new(StorageState::default()));
+    let mut bench = Bench::start_filled(Setup::default(), storage, |seams| {
+        seams.country_file = Box::new(HttpCountryFile::new(sender))
+    });
     let request = SettingsRequest::UpdateCountryFile(UpdateCountryFile);
     bench.send(op(), request.clone());
-    let queries = bench.country_file_queries();
-    assert_eq!(queries.len(), 1);
-    let query = queries[0].clone();
-    assert_eq!(query.source_url, CountryFileQuery::SOURCE_URL);
-    let (status, body) = http_get(&query.source_url, query.answer_max_seconds);
+    let download = before_the_limit(&downloads, CountryFileQuery::ANSWER_MAX_SECONDS);
     eprintln!(
-        "country-files.com: status {status:?}, {} bytes",
-        body.as_ref().map_or(0, |b| b.len())
+        "country-files.com: status {:?}, {:?} bytes",
+        download.status,
+        download.body.as_ref().map(|b| b.bytes.len())
     );
-    bench.country_file_download(query.query, status, body.as_deref());
-    let answer = bench.answer_since(0, op(), &request);
-    assert_taken(&answer);
+    bench.settings.country_file_download(download);
+    bench.finish_keepings();
+    assert_taken(&bench.answer_since(0, op(), &request));
     let v = bench.values();
     let status = v.country_file_status;
     assert_eq!(status.source, CountryFileSource::Fetched);
     let version = status.version.expect("a version entry");
     assert!(
         version.as_str() >= CountryFile::BUNDLED_VERSION,
-        "newer than the bundled: {version}"
+        "not older than the bundled: {version}"
     );
     assert!(
         status.dxcc_entity_count > 300,
