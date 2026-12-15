@@ -180,6 +180,39 @@ fn a_contest_file_refuses_a_repeated_id_or_name() {
 }
 
 #[test]
+fn an_adif_contest_id_is_a_value_of_adif_3_1_6() {
+    assert_eq!(ADIF_CONTEST_IDS.lines().count(), 252);
+    for ok in [
+        "070-160M-SPRINT",
+        "WW-DIGI",
+        "EU Sprint",
+        "RSGB-21/28-CW",
+        "YUDXC",
+    ] {
+        assert!(is_adif_contest_id(ok), "{ok}");
+    }
+    for bad in [
+        "",
+        "WW-DIG",
+        "ww-digi",
+        "EA-RTTY",
+        "RAC",
+        " WW-DIGI",
+        "WW-DIGI\n",
+    ] {
+        assert!(!is_adif_contest_id(bad), "{bad:?}");
+    }
+    let mut file = contest_table();
+    file[1].adif_contest_id = Some("NOT-ADIF".into());
+    assert_eq!(
+        contest_file(&file, "contests"),
+        Err("contests[2].adifContestId".into())
+    );
+    file[1].adif_contest_id = None;
+    assert_eq!(contest_file(&file, "contests"), Ok(()));
+}
+
+#[test]
 fn working_frequencies_lie_within_their_band() {
     let row = WorkingFrequency {
         operating_mode: OperatingMode::Ft8,

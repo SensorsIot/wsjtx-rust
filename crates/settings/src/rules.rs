@@ -709,13 +709,22 @@ fn contest_id_ok(id: &str) -> bool {
         })
 }
 
+/// ADIF 3.1.6's enumeration Contest ID without its import-only values, one value a line, as
+/// adif.org.uk/316/ADIF_316.htm gives it.
+const ADIF_CONTEST_IDS: &str = include_str!("../data/adif-3.1.6-contest-ids.txt");
+
+/// A value of ADIF's Contest ID enumeration, as written there.
+pub(crate) fn is_adif_contest_id(id: &str) -> bool {
+    ADIF_CONTEST_IDS.lines().any(|value| value == id)
+}
+
 /// A Contest held to its rules, alone in its file.
 pub(crate) fn contest(contest: &Contest, prefix: &str) -> Check {
     rule(contest_id_ok(&contest.id), || join(prefix, "id"))?;
     let adif_ok = contest
         .adif_contest_id
         .as_deref()
-        .map_or(true, |a| !a.is_empty());
+        .map_or(true, is_adif_contest_id);
     rule(adif_ok, || join(prefix, "adifContestId"))?;
     let name_ok = strategy_name_ok(&contest.name) && builtin_name_of(&contest.name).is_none();
     rule(name_ok, || join(prefix, "name"))?;
