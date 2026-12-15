@@ -41,7 +41,7 @@ fn letters_beyond_ascii_and_each_kind_of_value_are_read() {
 }
 
 #[test]
-fn every_escape_is_read_and_a_broken_one_is_refused() {
+fn every_short_escape_is_read_and_a_broken_escape_is_refused() {
     for (escape, read) in [
         (r#"\""#, "\""),
         (r"\\", "\\"),
@@ -51,13 +51,6 @@ fn every_escape_is_read_and_a_broken_one_is_refused() {
         (r"\n", "\n"),
         (r"\r", "\r"),
         (r"\t", "\t"),
-        (r"é", "\u{e9}"),
-        (r"é", "\u{e9}"),
-        (r"\u0000", "\0"),
-        (r"￿", "\u{ffff}"),
-        (r"𐀀", "\u{10000}"),
-        (r"😀", "\u{1F600}"),
-        (r"􏿿", "\u{10FFFF}"),
     ] {
         let value = parse(&format!(r#""a{escape}z""#));
         assert_eq!(value, Some(Json::String(format!("a{read}z"))), "{escape}");
@@ -77,6 +70,38 @@ fn every_escape_is_read_and_a_broken_one_is_refused() {
     ] {
         assert_eq!(parse(&format!(r#""a{escape}z""#)), None, "{escape}");
         assert_eq!(parse(&format!(r#""a{escape}"#)), None, "{escape} cut off");
+    }
+}
+
+#[test]
+fn a_unicode_escape_is_read_and_a_broken_surrogate_pair_is_refused() {
+    // The backslash is put in at run time: an escape written out here can be stored as its letter.
+    for (units, read) in [
+        ("0000", Some("\0")),
+        ("00e9", Some("\u{e9}")),
+        ("00E9", Some("\u{e9}")),
+        ("d7ff", Some("\u{d7ff}")),
+        ("e000", Some("\u{e000}")),
+        ("ffff", Some("\u{ffff}")),
+        ("d800 dc00", Some("\u{10000}")),
+        ("d83d de00", Some("\u{1F600}")),
+        ("D83D DE00", Some("\u{1F600}")),
+        ("dbff dfff", Some("\u{10FFFF}")),
+        ("d83d 0041", None),
+        ("d83d dbff", None),
+        ("d83d e000", None),
+        ("dbff", None),
+        ("dc00", None),
+        ("dfff d83d", None),
+    ] {
+        let escape: String = units
+            .split(' ')
+            .map(|hex| format!("{}u{hex}", char::from(0x5c)))
+            .collect();
+        let text = format!("\"a{escape}z\"");
+        assert!(text.is_ascii(), "{units}");
+        let expected = read.map(|read| Json::String(format!("a{read}z")));
+        assert_eq!(parse(&text), expected, "{units}");
     }
 }
 
