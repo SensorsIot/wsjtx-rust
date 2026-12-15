@@ -242,13 +242,13 @@ package WstxSettingsRequirements {
              stations run. A SaveShack that names it is kept whole in one step: the other values
              it names in the settings where they are kept now, the small file, and, where the
              new directory holds no settings (SettingsFiles), the settings as they are after this
-             change written there, a ContestFile among them only where the operator's is in use
-             ('CL-098-02'), the directory created in that step where it does not exist. All of it
-             is kept, or nothing: a directory that cannot be created or written fails the change
-             with storageUnavailable, and nothing changes. Where the new directory holds
-             settings, nothing is written there, and the next start takes those; the other
-             values of this change then stay in the old directory only. Until the next start
-             the settings stay where they are kept.
+             change written there, audioLastNames with them, and a ContestFile among them only
+             where the operator's is in use ('CL-098-02'), the directory created in that step
+             where it does not exist. All of it is kept, or nothing: a directory that cannot be
+             created or written fails the change with storageUnavailable, and nothing changes.
+             Where the new directory holds settings, nothing is written there, and the next start
+             takes those; the other values of this change then stay in the old directory only.
+             Until the next start the settings stay where they are kept.
              The rules of the values that concern the radio and the stations: a change of
              sliceCount names one from 1 to the slices the radio offers as the radio controller
              gives it, at most six counted (slicesOffered, 'CL-044-15'), so 1 to 6 for a
@@ -269,6 +269,7 @@ package WstxSettingsRequirements {
                 + "its main window when the program closes; the settings keep each change at "
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
+        @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
