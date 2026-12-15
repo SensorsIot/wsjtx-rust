@@ -651,7 +651,9 @@ package WstxSettingsRequirements {
              An answer with another status than 200, a redirect among them, fails with
              downloadFailed and the detail "status", a blank and the status (status 404); a body
              that is not UTF-8, a connection that fails, or no answer within
-             CountryFileQuery::answerMaxSeconds, with downloadFailed and what failed.
+             CountryFileQuery::answerMaxSeconds, with downloadFailed and what failed. A download
+             that comes later is not taken (CountryFilePort) and changes nothing: it answers no
+             request, is not kept and is not the CountryFile in use.
              A text that does not read as a CountryFile ('CL-055-03') fails with
              invalidCountryFile and the detail "line", a blank and its line counted from 1
              (line 17).
@@ -696,9 +698,10 @@ package WstxSettingsRequirements {
              with downloadFailed and a detail: for another status, a redirect among them,
              "status", a blank and the status (status 404); "the reply is not a Most Wanted list"
              for an answer of status 200 that is no list, a body that is not UTF-8 among them;
-             for every other failure (a connection
-             that fails, no answer within MostWantedQuery::answerMaxSeconds, an answer without a
-             status line) a text that names it.
+             for every other failure (a connection that fails, no answer within
+             MostWantedQuery::answerMaxSeconds, an answer without a status line) a text that
+             names it. A download that comes later is not taken (MostWantedListPort) and changes
+             nothing: it answers no request, is not kept and is not the list in use.
              A list taken is kept with the UTC date of the shack time (shackTimePort) when it was
              taken, YYYY-MM-DD, each number as text, and is the list in use from then on; one
              that cannot be kept fails with storageUnavailable. A failed fetch leaves the kept

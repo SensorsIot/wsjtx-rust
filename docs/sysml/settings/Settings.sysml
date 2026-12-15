@@ -1141,7 +1141,9 @@ package WstxSettings {
 
     port def MostWantedListPort {
         doc /* Written from the settings' side: the query goes out, Club Log's answer comes in.
-               Club Log uses the conjugate. */
+               Club Log uses the conjugate. One query is open at a time. A query is open until
+               its download comes or MostWantedQuery::answerMaxSeconds pass; a later download is
+               not taken. A download that names another query than the open one is not taken. */
         out item mostWantedQuery : MostWantedQuery;
         in item mostWantedDownload : MostWantedDownload;
     }
@@ -1154,6 +1156,9 @@ package WstxSettings {
 
     item def MostWantedDownload {
         doc /* Club Log's answer: its status and its body; both absent when none came. */
+        ref item query : MostWantedQuery {
+            doc /* The query it answers. */
+        }
         attribute status : Integer[0..1];
         attribute body : AnswerBody[0..1];
     }
@@ -1166,7 +1171,10 @@ package WstxSettings {
 
     port def CountryFilePort {
         doc /* Written from the settings' side: the query goes out, the answer of
-               country-files.com comes in. country-files.com uses the conjugate. */
+               country-files.com comes in. country-files.com uses the conjugate. One query is open
+               at a time. A query is open until its download comes or
+               CountryFileQuery::answerMaxSeconds pass; a later download is not taken. A download
+               that names another query than the open one is not taken. */
         out item countryFileQuery : CountryFileQuery;
         in item countryFileDownload : CountryFileDownload;
     }
@@ -1180,6 +1188,9 @@ package WstxSettings {
     item def CountryFileDownload {
         doc /* The answer of country-files.com: its status and its body; both absent when none
                came. */
+        ref item query : CountryFileQuery {
+            doc /* The query it answers. */
+        }
         attribute status : Integer[0..1];
         attribute body : AnswerBody[0..1];
     }
