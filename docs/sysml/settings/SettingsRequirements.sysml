@@ -120,10 +120,16 @@ package WstxSettingsRequirements {
              could not use (unusableSaved, renamedStrategies).
              One shack runs on a PC ('CL-005-09'), so one run holds the settings at a time.
              The settingsDirectory is the directory a small file in the program's directory
-             names, and the program's directory while there is no such file; SettingsFiles gives
-             the form of the files, and the name of a part kept aside. Settings that the
-             directory does not hold count as never kept, all of them where the directory does
-             not exist or cannot be read.
+             names, and the program's directory while there is no such file or it cannot be used.
+             The program's directory is the one in which the file of the running program stands,
+             whatever the working directory of the process. SettingsFiles gives the form of the
+             files, when the small file cannot be used, and the name of a part kept aside.
+             Settings that the directory does not hold count as never kept, all of them where the
+             directory does not exist or cannot be read.
+             unusableSaved names settingsDirectory when the small file is there and cannot be
+             used, and when it names a directory that does not exist or cannot be read; the value
+             settingsDirectory still gives that directory. Without a small file unusableSaved does
+             not name settingsDirectory.
              A part that was never kept is as its definition gives it: each setting with WSJT-X's
              value at its first start, shackId drawn at random, no saved operating strategy, an
              empty wanted list, no MostWantedList, the shipped ContestFile and the bundled
@@ -132,7 +138,8 @@ package WstxSettingsRequirements {
              change. That change first keeps the part that could not be used aside under another
              name, never read again and never deleted, then keeps the change in its place, a
              UseShippedContests nothing ('CL-005-18'); a change whose keeping aside fails fails as
-             one that cannot be kept ('CL-005-02').
+             one that cannot be kept ('CL-005-02'). The small file is not kept aside
+             (SettingsFiles).
              The part shackSettings cannot be used when it cannot be read, is not of its form, or
              holds a value outside the rule of its definition or of 'CL-005-02', but for the two
              rules that hold for a change only: sliceCount at most slicesOffered and a radio of
@@ -156,7 +163,13 @@ package WstxSettingsRequirements {
             reference = "WSJT-X at the behaviour baseline: widgets/logqso.cpp, LogComments kept "
                 + "and restored only while SaveComments is on";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @NotStated {
+            what = "what a change does when the directory the small file names did not exist or "
+                + "could not be read at the start and is there again: whether its keeping is "
+                + "refused, or it is kept after the files found there are kept aside; meanwhile "
+                + "the change is kept in the place of what is there";
+        }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -166,6 +179,9 @@ package WstxSettingsRequirements {
         enum def UnusablePart {
             enum noPart; enum shackSettings; enum operatingStrategies; enum wantedList;
             enum mostWantedList; enum contestFile; enum countryFile;
+            enum settingsDirectory {
+                doc /* The small file is there and cannot be used. */
+            }
         }
         in kept : Boolean default true { ref :> settings.revision; }
         in strategiesRead : StrategiesRead default StrategiesRead::asSaved {
@@ -184,8 +200,23 @@ package WstxSettingsRequirements {
             ref :> settings.settingsPort.saveShack; ref :> settings.unusableSaved; }
         in commentRetained : Boolean default false {
             ref :> settings.retainQSOComment; ref :> settings.qsoComment; }
-        in directoryNamed : Boolean default false { ref :> settings.settingsDirectory; }
+        enum def DirectoryNamed {
+            doc /* The directory the small file names. */
+            enum noneNamed;
+            enum namedAndThere;
+            enum namedAndMissing;
+        }
+        in directoryNamed : DirectoryNamed default DirectoryNamed::noneNamed {
+            ref :> settings.settingsDirectory; ref :> settings.unusableSaved; }
         in stationRecordKept : Boolean default false { ref :> settings.stationRecords; }
+        assert constraint unusableSmallFileNamesNone {
+            unusablePart != UnusablePart::settingsDirectory
+                or directoryNamed == DirectoryNamed::noneNamed }
+        assert constraint missingDirectoryHoldsNothing {
+            directoryNamed != DirectoryNamed::namedAndMissing
+                or (unusablePart == UnusablePart::noPart
+                    and strategiesRead == StrategiesRead::asSaved
+                    and not commentRetained and not stationRecordKept) }
         objective { verify 'CL-005-01'; }
     }
 
@@ -834,8 +865,8 @@ package WstxSettingsRequirements {
              The last known names keep the name of no other AudioEndpoint. They are kept anew when
              a renewal leaves audioLastNames other than the kept ones, and only then. They are
              kept apart from the part shackSettings and from every SavedPart, so a keeping of the
-             names and a request's keeping each leave the other's as it is; a keeping of the
-             names may be open while a request's keeping is, and neither waits for the other.
+             names and a request's keeping each leave the other's as it is. The settings begin
+             each without waiting for the end of the other, which may delay its end.
              One keeping of the names is open at a time; a renewal that changes the names while
              one is open is kept once that one ends, with the names as they are then, so that no
              newest names are lost. A keeping of the names is no change of the settings and

@@ -227,7 +227,7 @@ package WstxSettings {
         attribute unusableSaved : SavedPart[0..*] {
             doc /* The parts kept at the end of the last run that could not be used at this
                    start ('CL-005-01'); empty when every part could. It stays so for the run, also
-                   after the change that kept such a part aside. */
+                   after the next change of such a part. */
         }
         attribute renamedStrategies : RenamedStrategy[0..*] ordered {
             doc /* The saved operating strategies read under another name at this start, until
@@ -999,15 +999,19 @@ package WstxSettings {
             doc /* The ContestFile the operator put in place of the shipped one ('CL-098-02'). */
         }
         enum countryFile;
+        enum settingsDirectory {
+            doc /* The directory the operator named for the settings, kept in the small file
+                   (SettingsFiles). */
+        }
     }
 
     attribute def SettingsFiles {
-        doc /* The files of the settings: in the settingsDirectory one for each SavedPart kept and
-               one for audioLastNames, and the small file in the program's directory that names
-               the settingsDirectory ('CL-005-01').
-               A file has the name of its SavedPart, audioLastNames or, the small file,
-               settingsDirectory, in snake case, then ".json", but ".txt" for countryFile
-               (shack_settings.json, country_file.txt).
+        doc /* The files of the settings: the small file in the program's directory, which is that
+               of the SavedPart settingsDirectory and names the directory, and in the
+               settingsDirectory one for each other SavedPart kept and one for audioLastNames
+               ('CL-005-01').
+               A file has the name of its SavedPart or audioLastNames in snake case, then ".json",
+               but ".txt" for countryFile (shack_settings.json, country_file.txt).
                The file of countryFile is the text of the CountryFile as it was fetched, byte for
                byte. Every other file is one JSON object in UTF-8 with these members:
                shackSettings: each value of ShackSettings that a SaveShack can name
@@ -1031,26 +1035,32 @@ package WstxSettings {
                after a small letter or a digit, and before the last capital of a run of capitals
                that a small letter follows (retain_qso_comment, treat73_as_cq,
                one_plus_per3000_km, ft8_ft4).
-               A file is not of its form when it lacks a member these rules give it, has one they
-               do not name or one name twice in an object, or has a value of another kind. Only a
-               setting that the file of shackSettings lacks, a value of displaySettings among
-               them, counts as never kept by itself ('CL-005-01'), so that the settings stay when
-               the program gets one more; without shackId or revision the file is not of its form.
+               A member these rules do not name is passed over, in every object of every JSON file
+               of the settings, and is gone from the file once that file is next written.
+               A file is not of its form when it lacks a member these rules give it, has one name
+               twice in an object, or has a value of another kind. Only a setting that the file of
+               shackSettings lacks, a value of displaySettings among them, counts as never kept by
+               itself ('CL-005-01'), so that an update of the program that adds, drops or renames
+               a setting leaves every other setting as kept; without shackId or revision the file
+               is not of its form.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
-               in it, also one that cannot be used; the file of audioLastNames and a part kept
-               aside do not count.
-               A small file that cannot be read, is not of its form or names no settingsDirectory
-               within its rule counts as none, and the next change of settingsDirectory is kept in
-               its place. While settingsDirectory is absent, there is no small file: a change to
-               absent takes it away.
+               in it, also one that cannot be used; the small file, the file of audioLastNames and
+               a part kept aside do not count.
+               The small file cannot be used when it cannot be read, is not of its form or names no
+               settingsDirectory within its rule. It is not kept aside: the next change of
+               settingsDirectory takes its place, and a change to absent takes it away.
                A part kept aside ('CL-005-01') stays in its directory under its file's name with
                ".aside-" and the first free number from 1 before the ending
                (shack_settings.aside-1.json). A file of another name that a keeping leaves there is
                none of the settings' files. */
         @CoderChoice { what = "the files, their names and their form"; }
         @CoderChoice { what = "when a directory holds settings"; }
-        @CoderChoice { what = "a small file that cannot be used, and none without a directory"; }
+        @CoderChoice { what = "a change of settingsDirectory to absent takes the small file away"; }
         @CoderChoice { what = "the name of a part kept aside"; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: its settings read by key through "
+                + "QSettings, a key it does not know left unread";
+        }
     }
 
     attribute def RenamedStrategy {
