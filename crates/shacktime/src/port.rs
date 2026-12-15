@@ -2,11 +2,11 @@
 
 use std::num::NonZeroU32;
 
-/// currentTimeMs: the shack time, in ms of UTC since 1970-01-01.
+/// currentTimeMs: the shack time, as Unix time in ms (UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CurrentTimeMs(pub i64);
 
-/// timeOfDayMs: the PC clock's time of day, in ms of UTC since 1970-01-01, without the clock
+/// timeOfDayMs: the PC clock's time of day, as Unix time in ms (UTC), without the clock
 /// correction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TimeOfDayMs(pub i64);
