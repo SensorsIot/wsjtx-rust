@@ -79,10 +79,7 @@ pub(crate) struct Answer {
 /// The largest body taken; a longer one counts as broken off.
 const BODY_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
-/// The redirects followed to the answer.
-const REDIRECTS_MAX: u32 = 5;
-
-/// The answer of a GET of `url`, given up after `max_seconds`.
+/// The answer of a GET of `url` itself, a redirect among them, given up after `max_seconds`.
 pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
     let none = Answer {
         status: None,
@@ -91,7 +88,7 @@ pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return none;
     }
-    let child = Command::new(curl_path())
+    let child = Command::new(CURL)
         .args(curl_arguments(url, max_seconds))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -121,25 +118,19 @@ pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
     }
 }
 
-/// curl.exe of Windows, from the system's own folder.
-fn curl_path() -> std::path::PathBuf {
-    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-    std::path::Path::new(&root)
-        .join("System32")
-        .join("curl.exe")
-}
+/// curl.exe of Windows: Command finds a bare name in Windows' system folder before it looks in
+/// PATH.
+const CURL: &str = "curl.exe";
 
 /// The arguments of one fetch: the body to stdout, the status code alone to stderr.
+///
+/// `--no-location` stands against a `.curlrc` of the PC that follows redirects.
 pub(crate) fn curl_arguments(url: &str, max_seconds: i64) -> Vec<String> {
     vec![
         "--silent".into(),
         "--globoff".into(),
-        "--location".into(),
-        "--max-redirs".into(),
-        REDIRECTS_MAX.to_string(),
+        "--no-location".into(),
         "--proto".into(),
-        "=http,https".into(),
-        "--proto-redir".into(),
         "=http,https".into(),
         "--http0.9".into(),
         "--max-time".into(),

@@ -60,15 +60,12 @@ pub(crate) fn read_endpoints(limit: Duration) -> Option<Vec<ReadAudioEndpoint>> 
     run_script(READ_SCRIPT, limit).ok()
 }
 
+/// Windows PowerShell, which Windows names in PATH.
+const POWERSHELL: &str = "powershell.exe";
+
 /// The reading `script` prints, or why there is none: what went wrong and the script's errors.
 pub(crate) fn run_script(script: &str, limit: Duration) -> Result<Vec<ReadAudioEndpoint>, String> {
-    let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-    let powershell = std::path::Path::new(&root)
-        .join("System32")
-        .join("WindowsPowerShell")
-        .join("v1.0")
-        .join("powershell.exe");
-    let mut child = Command::new(powershell)
+    let mut child = Command::new(POWERSHELL)
         .args([
             "-NoLogo",
             "-NoProfile",
