@@ -408,6 +408,7 @@ package WstxNeeds {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WstxShackRequirements::'CL-045-04' { in :>> shack = shack; }
         require WstxShackRequirements::'CL-119-09' { in :>> shack = shack; }
+        require WstxShackRequirements::'CL-005-19' { in :>> shack = shack; }
         require WstxSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
         require WstxSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
         require WstxUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }

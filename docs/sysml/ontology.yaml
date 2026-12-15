@@ -421,8 +421,8 @@ settingsDirectory:
   is: "The directory of the settings' files, named by a small file in the program's directory;
     without it the program's directory."
   for: "The operator keeps his settings where he wants and can switch between setups."
-  limits: "A change takes effect at the next start of the program: settings found there are
-    taken, else the settings are written there."
+  limits: "A change takes effect at the next start of the program. Settings found there are taken
+    then; where it holds none, the change itself writes the settings there."
   source: "ours: WSJT-X keeps its settings in the user's application data"
 
 ShackLog:

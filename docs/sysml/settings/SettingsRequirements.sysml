@@ -120,26 +120,27 @@ package WstxSettingsRequirements {
              could not use (unusableSaved, renamedStrategies).
              One shack runs on a PC ('CL-005-09'), so one run holds the settings at a time.
              The settingsDirectory is the directory a small file in the program's directory
-             names, and the program's directory while there is no such file or it cannot be used.
-             The program's directory is the one in which the file of the running program stands,
-             whatever the working directory of the process. SettingsFiles gives the form of the
-             files, when the small file cannot be used, and the name of a part kept aside.
+             ('CL-005-19') names, and the program's directory while there is no such file or it
+             cannot be used. SettingsFiles gives the form of the files, when the small file cannot
+             be used, and the name of a part kept aside.
              Settings that the directory does not hold count as never kept, all of them where the
-             directory does not exist or cannot be read.
+             small file names a directory that does not exist or cannot be read. Otherwise, and
+             always in the program's directory, each part counts by itself: one whose file is
+             there and cannot be read is a kept part that cannot be used.
              unusableSaved names settingsDirectory when the small file is there and cannot be
-             used, and when it names a directory that does not exist or cannot be read; the value
-             settingsDirectory still gives that directory. Without a small file unusableSaved does
-             not name settingsDirectory.
+             used, and when it names a directory that does not exist or cannot be read. Without a
+             small file unusableSaved does not name settingsDirectory.
              A part that was never kept is as its definition gives it: each setting with WSJT-X's
              value at its first start, shackId drawn at random, no saved operating strategy, an
              empty wanted list, no MostWantedList, the shipped ContestFile and the bundled
-             CountryFile. A kept part that cannot be used counts as never kept, whole, and
-             unusableSaved names it, which the ShackUI shows; it is left as it is until its next
-             change. That change first keeps the part that could not be used aside under another
-             name, never read again and never deleted, then keeps the change in its place, a
-             UseShippedContests nothing ('CL-005-18'); a change whose keeping aside fails fails as
-             one that cannot be kept ('CL-005-02'). The small file is not kept aside
-             (SettingsFiles).
+             CountryFile. A kept part that cannot be used counts as never kept, whole, but for
+             settingsDirectory where the directory it names does not exist or cannot be read, whose
+             value stays; unusableSaved names the part, which the ShackUI shows, and it is left as
+             it is until its next change. That change first keeps the part that could not be used
+             aside under another name, never read again and never deleted, then keeps the change in
+             its place, a UseShippedContests nothing ('CL-005-18'); a change whose keeping aside
+             fails fails as one that cannot be kept ('CL-005-02'). The small file is not kept
+             aside (SettingsFiles).
              The part shackSettings cannot be used when it cannot be read, is not of its form, or
              holds a value outside the rule of its definition or of 'CL-005-02', but for the two
              rules that hold for a change only: sliceCount at most slicesOffered and a radio of
@@ -164,10 +165,12 @@ package WstxSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @NotStated {
-            what = "what a change does when the directory the small file names did not exist or "
-                + "could not be read at the start and is there again: whether its keeping is "
-                + "refused, or it is kept after the files found there are kept aside; meanwhile "
-                + "the change is kept in the place of what is there";
+            what = "what a change does in a run whose named directory did not exist or could not "
+                + "be read at the start, whether the directory is there again or not, the change "
+                + "that names another settingsDirectory among them; meanwhile each change is kept "
+                + "in that directory, which is created where it does not exist, in the place of "
+                + "what is there, and fails with storageUnavailable where that cannot be done, "
+                + "also the change that names another settingsDirectory";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -204,7 +207,10 @@ package WstxSettingsRequirements {
             doc /* The directory the small file names. */
             enum noneNamed;
             enum namedAndThere;
-            enum namedAndMissing;
+            enum namedAndMissing {
+                doc /* The directory does not exist or cannot be read; kept then speaks of what it
+                       held before. */
+            }
         }
         in directoryNamed : DirectoryNamed default DirectoryNamed::noneNamed {
             ref :> settings.settingsDirectory; ref :> settings.unusableSaved; }
@@ -863,10 +869,14 @@ package WstxSettingsRequirements {
              "<name> · not present", or "Unknown device · not present" without a name. The other
              entries stand in the order of the reading. The list has no limit of entries.
              The last known names keep the name of no other AudioEndpoint. They are kept anew when
-             a renewal leaves audioLastNames other than the kept ones, and only then. They are
-             kept apart from the part shackSettings and from every SavedPart, so a keeping of the
-             names and a request's keeping each leave the other's as it is. The settings begin
-             each without waiting for the end of the other, which may delay its end.
+             a renewal leaves audioLastNames other than the kept ones, and beside that written to a
+             new settingsDirectory by the change that names it, where 'CL-005-02' says so; at no
+             other time. That writing takes the place of last known names the new directory may
+             hold, and the names kept in the directory used now stay as they are.
+             They are kept apart from the part shackSettings and from every SavedPart: every
+             other request's keeping leaves the names as they are, and a keeping of the names
+             leaves what a request keeps. The settings begin a keeping of the names and a
+             request's keeping each without waiting for the end of the other.
              One keeping of the names is open at a time; a renewal that changes the names while
              one is open is kept once that one ends, with the names as they are then, so that no
              newest names are lost. A keeping of the names is no change of the settings and
@@ -874,7 +884,8 @@ package WstxSettingsRequirements {
              its end. A keeping that cannot be kept leaves the kept names as they were and
              audioLastNames as renewed, is not reported, and the next renewal keeps them again.
              Kept names that cannot be used at the start count as none, and unusableSaved does
-             not name them.
+             not name them; the next keeping of the names takes the place of their file, and
+             nothing of it is kept aside.
              The list fails with audioEndpointLimit when an entry has an id or a name that is
              empty or longer than AudioEndpointNaming::maxTextBytes, and with audioUnavailable
              when the reading fails; a failed list renews no name. The radio's place is the

@@ -203,6 +203,23 @@ package WstxShackRequirements {
         objective { verify 'CL-005-09'; }
     }
 
+    requirement <'CL-005-19'> 'The program\'s directory' {
+        subject shack : WstxShack::Shack;
+        doc /* When the program starts, the shack MUST take as the program's directory the one in
+             which the file of the running program stands, whatever the working directory of the
+             process, and give it to its parts.
+             There are the small file that names settingsDirectory and, while none is named, the
+             settings themselves ('CL-005-01'): settings that stand in another working directory
+             are then neither taken nor changed. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-005-014'> 'The program started from a working directory with other settings' {
+        subject shack : WstxShack::Shack;
+        @CaseLevel { level = 3; }
+        objective { verify 'CL-005-19'; }
+    }
+
     requirement <'CL-045-04'> 'The state kept and taken up' {
         subject shack : WstxShack::Shack;
         doc /* The shack MUST keep its own state and the state of each station with the settings at
@@ -360,7 +377,7 @@ package WstxShackRequirements {
              while the shack runs, and end every connection at the shack's end.
              TLS is used only when WSTX_TLS_CERT and WSTX_TLS_KEY both name files; an empty
              variable names a file that cannot be read; a relative path counts from the
-             program's folder. A listener beyond loopback (127.0.0.0/8, ::1) needs TLS and
+             program's directory. A listener beyond loopback (127.0.0.0/8, ::1) needs TLS and
              webOrigin. No credential is asked: whoever reaches the listener is taken by the
              rules of the operator link.
              The origin is webOrigin, whose scheme is the listener's, else the listener's scheme,
@@ -567,8 +584,8 @@ package WstxShackRequirements {
         doc /* While the shack runs, the operator link MUST write to the link byte log
              (LinkTrafficLog) one line for each message it pushes, as the message goes out: its
              time on the shack time, its BrowserPage and its bytes; written to fileName in the
-             program's folder; at rotateBytes the file moves to link-traffic.1.log in the place of
-             the older one.
+             program's directory; at rotateBytes the file moves to link-traffic.1.log in the place
+             of the older one.
              Nothing of it goes on a socket or into an answer; writing it never makes a message
              wait; a line that cannot be written is lost and nothing else changes. */
         @BuildStatus { build = BuildProgress::planned; }

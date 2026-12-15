@@ -173,22 +173,20 @@ package WstxSettings {
                    false at first. */
         }
         attribute shackId : String {
-            doc /* The shack's own id: seven lower-case hexadecimal digits drawn at random at the
-                   shack's first start and kept from run to run; shown, and changed by no
-                   request ('CL-005-01', 'CL-005-02'). It tells the shack from another of the
-                   same callsign ('CL-039-27').
-                   It is kept with the part shackSettings, from the first keeping of that part on.
-                   While that part counts as never kept ('CL-005-01'), also where another part is
-                   kept, each start is a first start for shackId and draws one. */
+            doc /* The shack's own id: seven lower-case hexadecimal digits drawn at random at each
+                   start until the part shackSettings is first kept, also where another part is
+                   kept, and from then on kept with it ('CL-005-01'); shown, and changed by no
+                   request ('CL-005-02'). It tells the shack from another of the same callsign
+                   ('CL-039-27'). */
             @CoderChoice { what = "when shackId is kept"; }
         }
         attribute settingsDirectory : String[0..1] {
             doc /* The directory of the settings' files (SettingsFiles), as the small file in the
-                   program's directory names it; absent: the program's directory. A change takes
-                   effect at the next start of the program: the settings there are taken where it
-                   holds some, else they are written there ('CL-005-02'). Absent, or an absolute
-                   path of a directory as the PC's operating system takes it; an empty text and a
-                   relative path are outside its rule. */
+                   program's directory names it; absent: the program's directory. The next start of
+                   the program uses the directory a change names; where that holds no settings, the
+                   change itself writes them there ('CL-005-02'). Absent, or an absolute path of a
+                   directory as the PC's operating system takes it; an empty text and a relative
+                   path are outside its rule. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
@@ -1037,8 +1035,10 @@ package WstxSettings {
                one_plus_per3000_km, ft8_ft4).
                A member these rules do not name is passed over, in every object of every JSON file
                of the settings, and is gone from the file once that file is next written.
-               A file is not of its form when it lacks a member these rules give it, has one name
-               twice in an object, or has a value of another kind. Only a setting that the file of
+               A JSON file is not of its form when its text is not one JSON object, lacks a member
+               these rules give it, has one name twice in an object, or has a value of another
+               kind, among them null, a number with a fraction or an exponent for an Integer (3.0)
+               and a literal its enumeration does not have. Only a setting that the file of
                shackSettings lacks, a value of displaySettings among them, counts as never kept by
                itself ('CL-005-01'), so that an update of the program that adds, drops or renames
                a setting leaves every other setting as kept; without shackId or revision the file
@@ -1282,7 +1282,7 @@ package WstxSettings {
                longer than the most bytes an AnswerBody has (16 MiB) is given as one that broke
                off before its body came whole, with and without a status line. */
         @CoderChoice { what = "the longest body taken, and what a longer one counts as"; }
-        attribute bytes : Integer[0..16777216] ordered;
+        attribute bytes : Integer[0..16777216] ordered nonunique;
     }
 
     port def CountryFilePort {
