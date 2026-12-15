@@ -160,13 +160,12 @@ package WstxSettingsRequirements {
              case; else none is taken, and unusableSaved names them.
              A wanted list, a MostWantedList, a ContestFile or a CountryFile not of its form
              counts as never kept ('CL-039-01', 'CL-039-30', 'CL-005-18', 'CL-055-03').
-             The rules of a run with a missing directory hold to its end, also once the directory
-             is there again.
-             Every request that nothing refuses fails with storageUnavailable and changes nothing,
-             also one that names the value already held, a part's own request and a
-             UseShippedContests among them; what fails a download comes first. Excepted are a
-             ListAudioEndpoints, answered as ever, and one change: a SaveShack that names
-             settingsDirectory and no other value.
+             In a run with a missing directory, to its end and also once the directory is there
+             again, this rule holds: every request that nothing refuses fails with
+             storageUnavailable and changes nothing, also one that names the value already held, a
+             part's own request and a UseShippedContests among them; what fails a download comes
+             first. Excepted are a ListAudioEndpoints, answered as ever, and one change: a
+             SaveShack that names settingsDirectory and no other value.
              This change names the missing directory when the written text of its path does,
              without regard to letter case, "/" for "\", a closing separator, "." and ".."; a
              change to absent names the program's directory, by the text of its path. Every other
@@ -176,9 +175,9 @@ package WstxSettingsRequirements {
              whether it is there or not, and only the small file changes.
              Where it names another directory, 'CL-005-02' holds for it as in any run, but that
              nothing is kept in the directory the settings are in now, the missing one.
-             So the settings write, create, rename and remove none of their files in the missing
-             directory by its own path, but for the small file where the program's directory is
-             the missing one.
+             In the missing directory by its own path the settings write, create, rename and
+             remove none of their files for the whole run, but for the small file where the
+             program's directory is the missing one.
              The change taken raises revision as every change does ('CL-005-07'). The raised value
              is kept only where this change writes the settings; otherwise the next start has the
              revision as it finds it kept, 0 where none is. The rest of the run goes on by this
