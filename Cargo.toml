@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/ranking", "crates/settings", "crates/shacktime"]
+members = ["crates/bandpicture", "crates/ranking", "crates/settings", "crates/shacktime"]
 resolver = "2"
 
 [workspace.package]

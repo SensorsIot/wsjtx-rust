@@ -22,7 +22,7 @@ parts:
   shack: [docs/sysml/shack/]
   shacktime: [docs/sysml/shacktime/, crates/shacktime/]
   receive: [docs/sysml/receive/]
-  bandpicture: [docs/sysml/bandpicture/]
+  bandpicture: [docs/sysml/bandpicture/, crates/bandpicture/]
   transmit: [docs/sysml/transmit/]
   radiocontroller: [docs/sysml/radiocontroller/]
   settings: [docs/sysml/settings/, crates/settings/]

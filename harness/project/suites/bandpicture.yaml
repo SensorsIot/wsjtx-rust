@@ -1,0 +1,14 @@
+- suite: bandpicture
+  run: cargo test --locked -p wstx-bandpicture
+  filter: >-
+    python harness/project/tools/filter_run.py bandpicture {filter}
+    @libtest cargo test --locked -p wstx-bandpicture
+  paths:
+  - crates/bandpicture/
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/bandpicture/
+  - Cargo.toml
+  - Cargo.lock
+  needs: "Rust (cargo) on the Windows PC. The tests of the part bandpicture. No radio and no live service."
