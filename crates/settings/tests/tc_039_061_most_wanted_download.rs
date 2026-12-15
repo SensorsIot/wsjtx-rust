@@ -133,7 +133,14 @@ fn reply_that_is_no_list_fails_and_leaves_the_list_in_use() {
         &bench.fetch_most_wanted(Some(200), Some(most_wanted_json(&[(1, 246)]).as_bytes())),
     );
     let before = bench.values();
-    let bodies: [&[u8]; 13] = [
+    let bodies: [&[u8]; 20] = [
+        br#"{"1":3.0}"#,
+        br#"{"1":3e0}"#,
+        br#"{"1":"03"}"#,
+        br#"{"1":"+3"}"#,
+        br#"{"1":"3.0"}"#,
+        br#"{"01":"246"}"#,
+        br#"{"+1":"246"}"#,
         b"{}",
         b"[]",
         b"[246]",

@@ -108,6 +108,79 @@ fn contest_outside_its_rule_or_repeating_an_earlier_one_is_refused_by_its_path()
     assert_taken(&bench.replace_contests(at_limit));
 }
 
+// Proves: TC-022-013-N
+#[test]
+fn contest_values_outside_their_rules_are_refused_by_their_path() {
+    let mut bench = Bench::new();
+    let with = |f: fn(&mut Contest)| {
+        let mut contests = file();
+        f(&mut contests[1]);
+        contests
+    };
+    let max_words = strategy_limits::CQ_DIRECTIVES_MAX;
+    let rows: Vec<(Vec<Contest>, String)> = vec![
+        (
+            with(|c| c.adif_contest_id = Some("NOT-A-CONTEST".into())),
+            "contests[2].adifContestId".into(),
+        ),
+        (
+            with(|c| c.adif_contest_id = Some(String::new())),
+            "contests[2].adifContestId".into(),
+        ),
+        (
+            with(|c| c.cq_words = vec!["test".into()]),
+            "contests[2].cqWords[1]".into(),
+        ),
+        (
+            with(|c| c.cq_words = vec!["TEST".into(), "ABCDEFGH9".into()]),
+            "contests[2].cqWords[2]".into(),
+        ),
+        (
+            with(|c| c.cq_words = vec!["TEST".into(), "TEST".into()]),
+            "contests[2].cqWords[2]".into(),
+        ),
+        (
+            {
+                let mut contests = file();
+                contests[1].cq_words = (0..=max_words).map(|i| format!("W{i}")).collect();
+                contests
+            },
+            "contests[2].cqWords".into(),
+        ),
+        (
+            with(|c| c.bands = vec!["20m".into(), "40m".into(), "20m".into()]),
+            "contests[2].bands[3]".into(),
+        ),
+    ];
+    for (contests, field) in rows {
+        assert_eq!(
+            refusal(&bench.replace_contests(contests)),
+            invalid(&field),
+            "{field}"
+        );
+        assert_eq!(bench.values().contests, contest_table());
+    }
+}
+
+// Proves: TC-022-013-E
+#[test]
+fn contest_values_at_the_edges_of_their_rules_are_taken_as_written() {
+    let mut bench = Bench::new();
+    let mut contests = file();
+    // An ADIF Contest ID compares letter case aside and is kept as the file writes it.
+    contests[0].adif_contest_id = Some("cq-ww-cw".into());
+    contests[1].adif_contest_id = None;
+    contests[1].automation_text = String::new();
+    contests[1].notes = vec![String::new(), "any <text>\nof two lines".into()];
+    contests[1].cq_words = (0..strategy_limits::CQ_DIRECTIVES_MAX)
+        .map(|i| format!("W{i}"))
+        .collect();
+    contests[2].automation_text = "Auto may call CQ; ½ any text".into();
+    contests[2].cq_words = vec!["A".into(), "ABCDEFG8".into()];
+    assert_taken(&bench.replace_contests(contests.clone()));
+    assert_eq!(bench.values().contests, contests);
+}
+
 // Proves: TC-022-013-E
 #[test]
 fn first_contest_outside_its_rule_decides() {

@@ -520,6 +520,34 @@ fn kg4_of_neither_three_nor_five_characters_is_the_first_entity_of_prefix_k() {
     );
 }
 
+// Proves: TC-055-001-E
+#[test]
+fn kg4_whose_deciding_entry_says_nothing_of_its_own_takes_the_k_entitys_values() {
+    let mut file = lookup_file();
+    for e in file.entries.iter_mut().filter(|e| e.key == "KG4") {
+        *e = entry("KG4", false, &guantanamo());
+    }
+    let got = dxcc_entity_of("KG4ABC", &file).unwrap();
+    let us = usa();
+    assert_eq!(got.name, us.name);
+    assert_eq!(
+        (
+            got.cq_zone,
+            got.itu_zone,
+            got.continent,
+            got.latitude_deg,
+            got.longitude_deg
+        ),
+        (
+            us.cq_zone,
+            us.itu_zone,
+            us.continent,
+            us.latitude_deg,
+            us.longitude_deg
+        )
+    );
+}
+
 // Factor: lookup=nearest
 // Proves: TC-055-001-P
 #[test]

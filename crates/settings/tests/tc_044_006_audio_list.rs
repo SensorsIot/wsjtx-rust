@@ -273,14 +273,15 @@ fn present_endpoints_of_one_direction_with_one_name_are_numbered_by_their_ids() 
         .iter()
         .map(|e| (e.id.clone(), e.label.clone()))
         .collect();
-    let l = |id: &str, label: &str| (id.to_string(), label.to_string());
+    // The label of the n-th of a shared name: the name, a blank, "#" and n.
+    let n = |id: &str, place: usize| (id.to_string(), format!("USB Mic #{place}"));
     assert_eq!(
         labels,
         vec![
-            l("mic-b", "USB Mic #3"),
-            l("mic-a", "USB Mic #2"),
-            l("mic-B", "USB Mic #1"),
-            l("spk", "USB Mic"),
+            n("mic-b", 3),
+            n("mic-a", 2),
+            n("mic-B", 1),
+            ("spk".to_string(), "USB Mic".to_string()),
         ],
         "in the byte order of the ids, each direction by itself"
     );
@@ -481,6 +482,69 @@ fn renewal_while_a_keeping_is_open_is_kept_once_it_ends_with_the_newest_names() 
     );
     bench.finish_keepings();
     assert!(!bench.settings.saving());
+}
+
+// Proves: TC-044-006-E
+#[test]
+fn names_keeping_and_a_requests_keeping_are_open_together_and_neither_undoes_the_other() {
+    let mut bench = Bench::new();
+    assert_taken(&bench.save(vec![SettingChange::InputAudioEndpoint(Some("in-1".into()))]));
+    let kept = names_kept(&bench).len();
+    let mut renamed = pc();
+    renamed[0].friendly_name = "Mic A".into();
+    bench.send(op(), list_request());
+    let read = bench.last_read();
+    bench
+        .settings
+        .audio_endpoints_reading(AudioEndpointsReading {
+            read,
+            endpoints: renamed,
+            failed: false,
+        });
+    assert_eq!(
+        names_kept(&bench).len(),
+        kept + 1,
+        "the names' keeping open"
+    );
+
+    let before = bench.answer_count();
+    let rev = bench.values().revision;
+    let request = save(Some(rev), vec![SettingChange::Callsign("HB9BLA".into())]);
+    bench.send(op(), request.clone());
+    assert_eq!(
+        bench.pending_keepings(),
+        2,
+        "the request's keeping begun while the names' is open"
+    );
+    bench.finish_keepings();
+    assert_taken(&bench.answer_since(before, op(), &request));
+
+    let next = bench.restart_with(Some(vec![]));
+    let v = next.values();
+    assert_eq!(v.callsign, "HB9BLA", "the names' keeping undid no change");
+    assert_eq!(
+        v.audio_endpoints.last().map(|e| e.label.clone()),
+        Some("Mic A · not present".to_string()),
+        "the request's keeping undid no name"
+    );
+    assert!(v.unusable_saved.is_empty());
+}
+
+// Proves: TC-044-006-N
+#[test]
+fn kept_names_that_cannot_be_used_count_as_none_and_are_not_named() {
+    let storage = storage_with_shack(|k| k.input_audio_endpoint = Some("in-1".into()));
+    storage
+        .borrow_mut()
+        .put_read(None, KeptPartKind::AudioLastNames, KeptRead::Unreadable);
+    let v = Bench::start(Setup::default(), storage).values();
+    assert!(v.unusable_saved.is_empty(), "{:?}", v.unusable_saved);
+    assert_eq!(
+        v.audio_endpoints
+            .last()
+            .map(|e| (e.label.clone(), e.name.clone())),
+        Some(("Unknown device · not present".to_string(), None))
+    );
 }
 
 // Proves: TC-044-006-N

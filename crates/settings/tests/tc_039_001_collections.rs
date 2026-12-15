@@ -535,6 +535,103 @@ fn key_another_member_has_is_refused_as_existing() {
     assert_eq!(refusal(&answer), (SettingsRefusal::EntryExists, None));
 }
 
+fn worked_since(kind: WindowKind, first: Option<&str>, last: Option<&str>) -> WorkedSince {
+    WorkedSince {
+        kind,
+        first_date: first.map(String::from),
+        last_date: last.map(String::from),
+    }
+}
+
+fn keyed(name: &str, f: impl FnOnce(&mut RankingKeys)) -> OperatingStrategy {
+    let mut s = own_strategy(name);
+    f(&mut s.ranking_keys);
+    s
+}
+
+// Proves: TC-039-001-E
+#[test]
+fn worked_since_dates_and_region_continents_take_their_rule_at_each_edge() {
+    use WindowKind::{FromTo, Today};
+    let mut bench = Bench::new();
+    let taken = [
+        keyed("T1", |k| {
+            k.worked_since = Some(worked_since(FromTo, Some("1930-01-01"), Some("2099-12-31")))
+        }),
+        keyed("T2", |k| {
+            k.worked_since = Some(worked_since(FromTo, Some("2026-12-14"), Some("2026-12-14")))
+        }),
+        keyed("T3", |k| {
+            k.worked_since = Some(worked_since(Today, None, None))
+        }),
+        keyed("T4", |k| {
+            k.region = Some(RegionKind::Selected);
+            k.region_continents = vec![Continent::Eu, Continent::Na];
+        }),
+        keyed("T5", |k| {
+            k.region = Some(RegionKind::Dx);
+            k.region_continents = vec![];
+        }),
+    ];
+    for s in taken {
+        assert_taken(&bench.create_strategy(s));
+    }
+    let refused_rows = [
+        (
+            keyed("R1", |k| {
+                k.worked_since = Some(worked_since(Today, Some("2026-12-14"), None))
+            }),
+            "rankingKeys.workedSince.firstDate",
+        ),
+        (
+            keyed("R2", |k| {
+                k.worked_since = Some(worked_since(Today, None, Some("2026-12-14")))
+            }),
+            "rankingKeys.workedSince.lastDate",
+        ),
+        (
+            keyed("R3", |k| {
+                k.worked_since = Some(worked_since(FromTo, None, Some("2026-12-14")))
+            }),
+            "rankingKeys.workedSince.firstDate",
+        ),
+        (
+            keyed("R4", |k| {
+                k.worked_since = Some(worked_since(FromTo, Some("2026-12-14"), None))
+            }),
+            "rankingKeys.workedSince.lastDate",
+        ),
+        (
+            keyed("R5", |k| {
+                k.region = Some(RegionKind::Selected);
+                k.region_continents = vec![];
+            }),
+            "rankingKeys.regionContinents",
+        ),
+        (
+            keyed("R6", |k| {
+                k.region = Some(RegionKind::Selected);
+                k.region_continents = vec![Continent::Eu, Continent::Eu];
+            }),
+            "rankingKeys.regionContinents[2]",
+        ),
+        (
+            keyed("R7", |k| {
+                k.region = Some(RegionKind::Dx);
+                k.region_continents = vec![Continent::Eu];
+            }),
+            "rankingKeys.regionContinents[1]",
+        ),
+    ];
+    for (s, field) in refused_rows {
+        assert_eq!(
+            refusal(&bench.create_strategy(s)),
+            invalid(field),
+            "{field}"
+        );
+    }
+}
+
 // Proves: TC-039-001-E
 #[test]
 fn invalid_member_comes_before_an_existing_key() {

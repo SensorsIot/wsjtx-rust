@@ -171,7 +171,6 @@ fn directory_change_is_kept_in_the_small_file_with_the_settings_written_there() 
     );
 }
 
-// Factor: changedValue=directory, directoryHoldsSettings=true
 // Proves: TC-022-001-E
 #[test]
 fn directory_that_holds_settings_is_named_and_its_settings_taken_at_the_next_start() {
@@ -411,11 +410,97 @@ fn first_invalid_value_in_the_order_of_shack_settings_decides() {
         SettingChange::Callsign("x".into()),
     ]);
     assert_eq!(refusal(&answer), invalid("callsign"));
-    let answer = bench.save(vec![
+    // A view change, so without a revision ('CL-005-07').
+    let answer = bench.save_view(vec![
         SettingChange::DisplaySetting(DisplaySettingChange::GainDb(5)),
         SettingChange::DisplaySetting(DisplaySettingChange::ZeroDb(99)),
     ]);
     assert_eq!(refusal(&answer), invalid("displaySettings.zeroDb"));
+}
+
+fn auto_and_qso(bench: &mut Bench, auto: Vec<bool>, qso: Vec<bool>) {
+    bench.shack(ShackAttribute::AutoOnAtStations, |s| {
+        s.auto_on_at_stations = auto
+    });
+    bench.shack(ShackAttribute::QsoActiveAtStations, |s| {
+        s.qso_active_at_stations = qso
+    });
+}
+
+// Proves: TC-022-001-N
+#[test]
+fn callsign_is_refused_while_auto_is_on_or_a_qso_is_active_at_any_station() {
+    let rows = [
+        (vec![false, true], vec![false, false], WhatRuns::Auto),
+        (vec![false, false], vec![false, true], WhatRuns::Qso),
+    ];
+    for (auto, qso, runs) in rows {
+        let mut bench = Bench::new();
+        auto_and_qso(&mut bench, auto, qso);
+        let before = bench.values();
+        let r = refused(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
+        assert_eq!(
+            (r.reason, r.what_runs, r.field),
+            (SettingsRefusal::InUse, Some(runs), None),
+            "{runs:?}"
+        );
+        assert_eq!(bench.values(), before, "{runs:?} changed nothing");
+    }
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn callsign_is_taken_once_auto_is_off_and_no_qso_is_active() {
+    let mut bench = Bench::new();
+    auto_and_qso(&mut bench, vec![true, false], vec![false, true]);
+    auto_and_qso(&mut bench, vec![false, false], vec![false, false]);
+    assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn of_what_runs_for_the_value_auto_is_named_before_a_qso() {
+    let mut bench = Bench::new();
+    auto_and_qso(&mut bench, vec![true, false], vec![false, true]);
+    let r = refused(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
+    assert_eq!(
+        (r.reason, r.what_runs),
+        (SettingsRefusal::InUse, Some(WhatRuns::Auto))
+    );
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn of_values_refused_while_something_runs_the_first_of_shack_settings_names_it() {
+    // The radio refused by the running stations, the callsign by a QSO: the callsign stands
+    // before the radio in ShackSettings, whatever the order of the changes.
+    let mut bench = Bench::new();
+    bench.shack(ShackAttribute::StationsRunning, |s| {
+        s.stations_running = true
+    });
+    auto_and_qso(&mut bench, vec![false], vec![true]);
+    let r = refused(&bench.save(vec![
+        SettingChange::Radio(None),
+        SettingChange::Callsign("HB9BLA".into()),
+    ]));
+    assert_eq!(
+        (r.reason, r.what_runs),
+        (SettingsRefusal::InUse, Some(WhatRuns::Qso))
+    );
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn values_other_than_the_callsign_are_taken_while_auto_is_on_and_a_qso_active() {
+    let mut bench = Bench::new();
+    auto_and_qso(&mut bench, vec![true], vec![true]);
+    assert_taken(&bench.save(vec![
+        SettingChange::GridLocator("JN47".into()),
+        SettingChange::Radio(None),
+    ]));
+    assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(Some(
+        "D:/shack".into(),
+    ))]));
 }
 
 // Proves: TC-022-001-E
@@ -449,10 +534,29 @@ fn radio_controllers_radio_needs_only_the_form_of_a_radio_choice() {
 /// A row: the change, and None where it is taken, else the field of its refusal.
 type Row = (SettingChange, Option<&'static str>);
 
+/// A view value ('CL-005-07'): its change carries no revision.
+fn is_view(change: &SettingChange) -> bool {
+    matches!(
+        change,
+        SettingChange::StationUIShown(_)
+            | SettingChange::StationUIPlaces(_)
+            | SettingChange::DisplaySetting(
+                DisplaySettingChange::ZeroDb(_)
+                    | DisplaySettingChange::GainDb(_)
+                    | DisplaySettingChange::Speed(_)
+                    | DisplaySettingChange::SignalHeightPx(_)
+            )
+    )
+}
+
 fn check_rows(bench: &mut Bench, rows: Vec<Row>) {
     for (change, field) in rows {
         let before = bench.values();
-        let answer = bench.save(vec![change.clone()]);
+        let answer = if is_view(&change) {
+            bench.save_view(vec![change.clone()])
+        } else {
+            bench.save(vec![change.clone()])
+        };
         match field {
             None => assert!(
                 matches!(answer, SettingsAnswer::Taken(_)),
@@ -569,13 +673,117 @@ fn radio_and_station_values_take_their_rule_at_each_edge() {
             SettingChange::StationUIPlaces(vec![place("G")]),
             Some("stationUIPlaces[1].stationLetter"),
         ),
+        (
+            SettingChange::StationUIPlaces(vec![place("A"), place("B"), place("A")]),
+            Some("stationUIPlaces[3].stationLetter"),
+        ),
+        (
+            SettingChange::StationUIPlaces(vec![place("A"), place("a")]),
+            Some("stationUIPlaces[2].stationLetter"),
+        ),
+        (
+            SettingChange::StationUIPlaces(vec![
+                StationUIPlace {
+                    station_letter: s("A"),
+                    detached: false,
+                    window_place: Some(s("any text")),
+                },
+                StationUIPlace {
+                    station_letter: s("B"),
+                    detached: true,
+                    window_place: None,
+                },
+            ]),
+            None,
+        ),
     ];
     check_rows(&mut bench, rows);
-    let twice = bench.save(vec![SettingChange::StationUIPlaces(vec![
-        place("A"),
-        place("A"),
-    ])]);
-    assert_eq!(refused(&twice).reason, SettingsRefusal::InvalidSettings);
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn radio_controllers_radio_choice_takes_its_rule_at_each_edge() {
+    let mut bench = Bench::new();
+    let flex = |model: &str, slices: i64| RadioChoice {
+        model: model.into(),
+        kind: RadioKind::FlexRadio,
+        slices_offered: slices,
+    };
+    let mut two_slices = cat("Found Rig");
+    two_slices.slices_offered = 2;
+    let rows = [
+        (flex("FLEX-9999", 9), None),
+        (flex("FLEX-6700", 1), None),
+        (cat(""), Some("radio.model")),
+        (flex("", 2), Some("radio.model")),
+        (two_slices, Some("radio.slicesOffered")),
+        (flex("FLEX-6700", 0), Some("radio.slicesOffered")),
+    ];
+    for (choice, field) in rows {
+        let answer = bench.ask(
+            SettingsConnection::RadioControllerSettings,
+            save(None, vec![SettingChange::Radio(Some(choice.clone()))]),
+        );
+        match field {
+            None => assert_taken(&answer),
+            Some(field) => assert_eq!(refusal(&answer), invalid(field), "{choice:?}"),
+        }
+    }
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn settings_directory_and_cq_words_take_their_rule_at_each_edge() {
+    let mut bench = Bench::new();
+    let max = strategy_limits::CQ_DIRECTIVES_MAX;
+    let words = |n: usize| (0..n).map(|i| format!("W{i}")).collect::<Vec<_>>();
+    let rows: Vec<Row> = vec![
+        (SettingChange::SettingsDirectory(None), None),
+        (SettingChange::SettingsDirectory(Some(s("D:/shack"))), None),
+        (
+            SettingChange::SettingsDirectory(Some(s(""))),
+            Some("settingsDirectory"),
+        ),
+        (
+            SettingChange::SettingsDirectory(Some(s("shack"))),
+            Some("settingsDirectory"),
+        ),
+        (
+            SettingChange::SettingsDirectory(Some(s("./shack"))),
+            Some("settingsDirectory"),
+        ),
+        (SettingChange::CqWords(vec![]), None),
+        (SettingChange::CqWords(vec![s("DX"), s("ABCDEFG8")]), None),
+        (SettingChange::CqWords(words(max)), None),
+        (SettingChange::CqWords(words(max + 1)), Some("cqWords")),
+        (SettingChange::CqWords(vec![s("dx")]), Some("cqWords[1]")),
+        (
+            SettingChange::CqWords(vec![s("DX"), s("ABCDEFGH9")]),
+            Some("cqWords[2]"),
+        ),
+        (SettingChange::CqWords(vec![s("")]), Some("cqWords[1]")),
+        (SettingChange::CqWords(vec![s("D-X")]), Some("cqWords[1]")),
+        (
+            SettingChange::CqWords(vec![s("DX"), s("NA"), s("DX")]),
+            Some("cqWords[3]"),
+        ),
+    ];
+    check_rows(&mut bench, rows);
+}
+
+// Proves: TC-022-001-N
+#[test]
+fn directory_that_cannot_be_created_or_written_fails_and_changes_nothing() {
+    let mut bench = Bench::new();
+    let before = bench.values();
+    bench.fail_keepings();
+    let answer = bench.save(vec![SettingChange::SettingsDirectory(Some(
+        "D:/shack".into(),
+    ))]);
+    assert_eq!(failed(&answer).reason, SettingsFailure::StorageUnavailable);
+    assert_eq!(bench.values(), before);
+    bench.keep_keepings();
+    assert_eq!(bench.restart().values().settings_directory, None);
 }
 
 // Proves: TC-022-001-E
@@ -731,6 +939,24 @@ fn numeric_and_address_values_take_their_rule_at_each_edge() {
         (
             SettingChange::UdpTargets(vec![udp("127.0.0.1", 2237), udp("bad host", 2238)]),
             Some("udpTargets[2].address"),
+        ),
+        (
+            SettingChange::UdpTargets(vec![UDPTarget {
+                messages: vec![UDPMessage::Heartbeat, UDPMessage::Status],
+                ..udp("127.0.0.1", 2237)
+            }]),
+            None,
+        ),
+        (
+            SettingChange::UdpTargets(vec![UDPTarget {
+                messages: vec![
+                    UDPMessage::Heartbeat,
+                    UDPMessage::Status,
+                    UDPMessage::Heartbeat,
+                ],
+                ..udp("127.0.0.1", 2237)
+            }]),
+            Some("udpTargets[1].messages[3]"),
         ),
         (SettingChange::FlexRegisterPort(Some(1)), None),
         (SettingChange::FlexRegisterPort(Some(65535)), None),
