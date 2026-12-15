@@ -18,9 +18,9 @@ package WstxPCClock {
                    performance counter (Windows QueryPerformanceCounter) in ms, counted from the
                    counter's own origin, not from the start of the program. The arrival times of
                    the slice audio (AudioPacket), whichever carrier gives it, are on the same clock
-                   and origin, so that the two can be compared; for a SoundDevice it is the QPC
-                   position WASAPI gives with each buffer. The PC clock gives it; the shack time
-                   passes it on to receive and to each slice twin. */
+                   and origin, so that the two can be compared; for a SoundDevice they are the QPC
+                   positions WASAPI gives with its buffers. The PC clock gives the monotonic time;
+                   the shack time passes it on to receive and to each slice twin. */
         }
     }
 

@@ -94,9 +94,10 @@ package WstxShackTimeRequirements {
         }
         enum def RequestingStations {
             enum oneStation { doc /* Every request comes from one station. */ }
-            enum twoInOneSpan {
-                doc /* The two requests in one span come from two stations; its run: perSpan
-                       moveThenTakeUp, stepAfterEstimate atNonzero. */
+            enum twoStations {
+                doc /* The two requests come from two stations; its runs: perSpan
+                       moveThenTakeUp, stepAfterEstimate atNonzero, and estimate
+                       evidenceBeyondBound, afterEstimate nextAgreeing. */
             }
         }
         enum def AfterEstimate {
@@ -110,8 +111,9 @@ package WstxShackTimeRequirements {
                        evidenceBeyondBound. */
             }
             enum nextStillOff {
-                doc /* A request in the next span, its differenceMs still beyond txBoundMs; its
-                       run: estimate evidenceBeyondBound. */
+                doc /* A request in the next span, its differenceMs still beyond txBoundMs, then a
+                       read after requestMaxAgeS have passed since the first request, but not
+                       since this one; its run: estimate evidenceBeyondBound. */
             }
             enum nextAgreeing {
                 doc /* A request in the next span, its differenceMs within txBoundMs; its run:
@@ -149,8 +151,8 @@ package WstxShackTimeRequirements {
             enum noCoarse { doc /* No coarse request. */ }
             enum onlyCoarse {
                 doc /* Two coarse requests, each beyond maxSlewPerSpanMs; its runs: estimate
-                       noEvidence, and estimate noEvidence, stepAfterEstimate atNonzero,
-                       afterEstimate noneBeyondMaxAge. */
+                       noEvidence, and estimate noEvidence, stepAfterEstimate atNonzero, and
+                       estimate noEvidence, afterEstimate noneBeyondMaxAge. */
             }
             enum coarseThenAgreeing {
                 doc /* A coarse request before the estimate; its run: estimate
@@ -188,9 +190,13 @@ package WstxShackTimeRequirements {
                 or stepAfterEstimate == StepAfterEstimate::beyondRestart
                 or stepAfterEstimate == StepAfterEstimate::gradual
         }
-        assert constraint twoStationsNeedOneSpan {
-            requestingStations != RequestingStations::twoInOneSpan
-                or perSpan == PerSpan::twoMoves or perSpan == PerSpan::moveThenTakeUp
+        assert constraint twoStationsNeedTwoRequests {
+            requestingStations != RequestingStations::twoStations
+                or perSpan != PerSpan::oneRequest
+                or afterEstimate == AfterEstimate::nextStillOff
+                or afterEstimate == AfterEstimate::nextAgreeing
+                or takeUp == TakeUp::atRequest
+                or coarseRequest != CoarseRequest::noCoarse
         }
         assert constraint stillOffNeedsOff {
             afterEstimate != AfterEstimate::nextStillOff
