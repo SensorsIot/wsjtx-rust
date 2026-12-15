@@ -483,14 +483,11 @@ pub(crate) fn read_strategies(saved: &[OperatingStrategy]) -> Option<ReadStrateg
         if builtin_name_of(&strategy.name).is_some() {
             let read_name = (1..=strategy_limits::OPERATING_STRATEGIES_MAX + builtins.len() + 1)
                 .map(|n| {
-                    let name = if n == 1 {
+                    if n == 1 {
                         format!("{} copy", strategy.name)
                     } else {
                         format!("{} copy {n}", strategy.name)
-                    };
-                    name.chars()
-                        .take(strategy_limits::NAME_MAX)
-                        .collect::<String>()
+                    }
                 })
                 .find(|name| {
                     let lower = name.to_ascii_lowercase();

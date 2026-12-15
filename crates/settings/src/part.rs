@@ -102,11 +102,10 @@ enum Busy {
         query: CountryFileQueryId,
         timer: TimerId,
     },
-    /// The keeping of a request's change, its further steps, and the settings it leaves.
+    /// The keeping of a request's change, in one step, and the settings it leaves.
     Keeping {
         origin: Origin,
         keeping: KeepingId,
-        rest: VecDeque<KeepStep>,
         after: Box<Store>,
         set_aside: Vec<KeptPartKind>,
     },
@@ -328,7 +327,6 @@ impl ShackSettings {
         }
         let Some(Busy::Keeping {
             origin,
-            mut rest,
             after,
             set_aside,
             ..
@@ -336,21 +334,9 @@ impl ShackSettings {
         else {
             return;
         };
-        match (outcome, rest.pop_front()) {
-            (KeepOutcome::Failed, _) => {
-                self.fail(origin, SettingsFailure::StorageUnavailable, None)
-            }
-            (KeepOutcome::Kept, Some(step)) => {
-                let keeping = self.keep(step);
-                self.busy = Some(Busy::Keeping {
-                    origin,
-                    keeping,
-                    rest,
-                    after,
-                    set_aside,
-                });
-            }
-            (KeepOutcome::Kept, None) => {
+        match outcome {
+            KeepOutcome::Failed => self.fail(origin, SettingsFailure::StorageUnavailable, None),
+            KeepOutcome::Kept => {
                 let mut after = *after;
                 let live = &self.store.values;
                 after.values.radio_list = live.radio_list.clone();
@@ -503,8 +489,9 @@ impl ShackSettings {
         }
     }
 
-    /// Keeps the parts of a change, the parts that could not be used kept aside first, and
-    /// with `directory` the small file naming it; the change is answered once all is kept.
+    /// Keeps the parts of a change in one step, the parts that could not be used kept aside
+    /// first, and with `directory` the small file naming it and the settings written there
+    /// where it holds none ('CL-005-02'); the change is answered once all is kept.
     fn begin_keeping(
         &mut self,
         origin: Origin,
@@ -517,29 +504,35 @@ impl ShackSettings {
             .copied()
             .filter(|kind| self.unusable.contains(kind))
             .collect();
-        let mut steps = VecDeque::new();
-        steps.push_back(KeepStep::Parts {
-            directory: self.directory.clone(),
-            set_aside: set_aside.clone(),
-            parts: parts
-                .iter()
-                .filter_map(|&kind| after.part(kind, &self.audio_names))
-                .collect(),
-        });
-        if let Some(directory) = directory {
-            let parts = if self.seams.storage.holds_settings(directory.as_deref()) {
-                Vec::new()
-            } else {
-                after.all_parts(&self.audio_names)
-            };
-            steps.push_back(KeepStep::SettingsDirectory { directory, parts });
-        }
-        let first = steps.pop_front().unwrap_or_else(|| unreachable!());
-        let keeping = self.keep(first);
+        let current_parts: Vec<KeptPart> = parts
+            .iter()
+            .filter_map(|&kind| after.part(kind, &self.audio_names))
+            .collect();
+        let step = match directory {
+            None => KeepStep::Parts {
+                directory: self.directory.clone(),
+                set_aside: set_aside.clone(),
+                parts: current_parts,
+            },
+            Some(directory) => {
+                let parts = if self.seams.storage.holds_settings(directory.as_deref()) {
+                    Vec::new()
+                } else {
+                    after.all_parts(&self.audio_names)
+                };
+                KeepStep::SettingsDirectory {
+                    directory,
+                    parts,
+                    current_directory: self.directory.clone(),
+                    set_aside: set_aside.clone(),
+                    current_parts,
+                }
+            }
+        };
+        let keeping = self.keep(step);
         self.busy = Some(Busy::Keeping {
             origin,
             keeping,
-            rest: steps,
             after: Box::new(after),
             set_aside,
         });

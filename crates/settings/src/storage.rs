@@ -194,13 +194,23 @@ pub enum KeepStep {
         /// The parts kept in the place of those kept before.
         parts: Vec<KeptPart>,
     },
-    /// settingsDirectory kept in the small file in the program's directory ('CL-005-02').
+    /// A change of settingsDirectory, kept whole in one step ('CL-005-02'): the parts of the
+    /// change in the current directory, the small file in the program's directory, and the
+    /// settings written in the new directory; the new directory is created in the step where
+    /// it does not exist.
     SettingsDirectory {
         /// The directory the small file names; absent: no small file.
         directory: Option<String>,
         /// The parts written in that directory in the same step; empty where it holds
         /// settings.
         parts: Vec<KeptPart>,
+        /// The directory the settings are kept in now; absent: the program's directory.
+        current_directory: Option<String>,
+        /// The parts kept aside under another name in the current directory first, never
+        /// read again and never deleted ('CL-005-01').
+        set_aside: Vec<KeptPartKind>,
+        /// The parts kept in the current directory in the place of those kept before.
+        current_parts: Vec<KeptPart>,
     },
 }
 
