@@ -472,6 +472,8 @@ fn a_path_is_compared_by_its_written_text_alone() {
     ] {
         assert!(same_path(&place(same), &place(r"D:\wstx")), "{same}");
     }
+    let network = place(r"\\pc\share\\wstx\");
+    assert_eq!(network, Path::new(r"\\pc\share\wstx"));
     for other in [
         r"D:\wstx\new",
         r"D:\wst",
