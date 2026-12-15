@@ -20,6 +20,8 @@ struct World {
     timers: Vec<(TimerId, i64)>,
     kept: Vec<(KeptPartKind, KeptRead)>,
     radio_place: Option<RadioPlace>,
+    /// Absent: NamedDirectory::NoneNamed.
+    named: Option<NamedDirectory>,
 }
 
 #[derive(Clone)]
@@ -77,8 +79,9 @@ impl CountryFileSeam for Fake {
     }
 }
 impl StorageSeam for Fake {
-    fn named_directory(&self) -> Option<String> {
-        None
+    fn named_directory(&self) -> NamedDirectory {
+        let named = self.0.borrow().named.clone();
+        named.unwrap_or(NamedDirectory::NoneNamed)
     }
     fn holds_settings(&self, _directory: Option<&str>) -> bool {
         !self.0.borrow().kept.is_empty()
@@ -224,6 +227,39 @@ fn an_unusable_part_is_kept_aside_once_at_its_next_change() {
     let step = world.borrow().keeps.last().unwrap().1.clone();
     assert!(matches!(&step, KeepStep::Parts { set_aside, .. } if set_aside.is_empty()));
     assert_eq!(settings.values().unusable_saved, [SavedPart::ShackSettings]);
+}
+
+#[test]
+fn a_directory_that_cannot_be_used_is_named_and_only_one_not_readable_holds_nothing() {
+    let named = |readable| NamedDirectory::Named {
+        directory: "D:/shack".into(),
+        readable,
+    };
+    for (names, directory, unusable, taken) in [
+        (NamedDirectory::NoneNamed, None, false, true),
+        (NamedDirectory::Unusable, None, true, true),
+        (named(true), Some("D:/shack"), false, true),
+        (named(false), Some("D:/shack"), true, false),
+    ] {
+        let list = KeptPart::WantedList {
+            entries: Vec::new(),
+            wanted_list_revision: 3,
+        };
+        let (settings, _) = start(World {
+            named: Some(names.clone()),
+            kept: vec![(KeptPartKind::WantedList, KeptRead::Read(list))],
+            ..World::default()
+        });
+        let values = settings.values();
+        assert_eq!(values.settings_directory.as_deref(), directory, "{names:?}");
+        let expected: &[SavedPart] = if unusable {
+            &[SavedPart::SettingsDirectory]
+        } else {
+            &[]
+        };
+        assert_eq!(values.unusable_saved, expected, "{names:?}");
+        assert_eq!(values.wanted_list_revision == 3, taken, "{names:?}");
+    }
 }
 
 #[test]

@@ -61,6 +61,7 @@ pub use seams::{
 };
 pub use storage::{
     KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead, KeptShackSettings,
+    NamedDirectory,
 };
 pub use strategy::{
     builtin_operating_strategies, strategy_limits, AutoKeys, CQDirectiveList, DXCCEntityEntry,

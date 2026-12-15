@@ -15,7 +15,8 @@ use crate::values::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeepingId(pub u64);
 
-/// A part the settings keep, by its kind: the six of SavedPart, and audioLastNames.
+/// A part the settings keep, by its kind: each SavedPart but settingsDirectory, and
+/// audioLastNames.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeptPartKind {
     /// SavedPart::shackSettings.
@@ -168,6 +169,22 @@ pub struct KeptShackSettings {
     pub web_bind: String,
     /// webOrigin.
     pub web_origin: Option<String>,
+}
+
+/// What the small file in the program's directory says of settingsDirectory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NamedDirectory {
+    /// There is no small file.
+    NoneNamed,
+    /// The small file is there and cannot be used.
+    Unusable,
+    /// The small file names a directory.
+    Named {
+        /// The directory.
+        directory: String,
+        /// The directory exists and can be read.
+        readable: bool,
+    },
 }
 
 /// What a read of a kept part finds.

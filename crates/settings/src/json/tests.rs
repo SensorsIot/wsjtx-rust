@@ -1,6 +1,19 @@
 use super::{parse, Json};
 
 #[test]
+fn a_name_twice_in_one_object_is_found_at_any_depth() {
+    let once = |text: &str| parse(text).unwrap().names_once();
+    assert!(once(r#"{"a":{"a":1},"b":[{"a":1},{"a":1}]}"#));
+    for text in [
+        r#"{"a":1,"a":1}"#,
+        r#"{"a":1,"\u0061":1}"#,
+        r#"[{"b":{"a":1,"a":2}}]"#,
+    ] {
+        assert!(!once(text), "{text}");
+    }
+}
+
+#[test]
 fn an_object_keeps_its_members_in_order_with_a_repeated_name() {
     let value = parse(r#" {"2": 100, "1": "5", "2": 3} "#).unwrap();
     assert_eq!(

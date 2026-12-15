@@ -17,8 +17,11 @@ use std::thread;
 
 use crate::json::{self, Json};
 use crate::kept_form::{self, member_name, record, take, Form, ToJson};
+use crate::rules;
 use crate::seams::StorageSeam;
-use crate::storage::{KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead};
+use crate::storage::{
+    KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead, NamedDirectory,
+};
 
 /// The filler of StorageSeam: the keepings run one after the other on a thread of their own, and
 /// the end of each goes to `ends`, for ShackSettings::kept.
@@ -55,7 +58,7 @@ fn lock(files: &Mutex<Files>) -> MutexGuard<'_, Files> {
 }
 
 impl StorageSeam for FileStorage {
-    fn named_directory(&self) -> Option<String> {
+    fn named_directory(&self) -> NamedDirectory {
         lock(&self.files).named_directory()
     }
 
@@ -81,7 +84,7 @@ const OPEN_JOURNAL: &str = "settings_step.open.json";
 /// The journal of a step that is kept, until what the step replaced is cleared away.
 const ENDED_JOURNAL: &str = "settings_step.ended.json";
 
-/// The kinds of SavedPart, whose files make a directory one that holds settings.
+/// The kinds of SavedPart whose files make a directory one that holds settings.
 const SAVED_PARTS: [KeptPartKind; 6] = [
     KeptPartKind::ShackSettings,
     KeptPartKind::OperatingStrategies,
@@ -148,13 +151,25 @@ struct Files {
 }
 
 impl Files {
-    fn named_directory(&self) -> Option<String> {
+    fn named_directory(&self) -> NamedDirectory {
         let file = self.place(None).join(DIRECTORY_FILE);
         // With a journal that cannot be read the small file counts as it stands: most steps
         // leave it alone.
-        let standing = self.standing(&file).unwrap_or(Some(file))?;
-        let directory = kept_form::directory_of(fs::read(standing).ok()?)?;
-        Path::new(&directory).is_absolute().then_some(directory)
+        let Some(standing) = self.standing(&file).unwrap_or(Some(file)) else {
+            return NamedDirectory::NoneNamed;
+        };
+        let directory = match there(fs::read(standing)) {
+            Ok(None) => return NamedDirectory::NoneNamed,
+            Ok(Some(bytes)) => kept_form::directory_of(bytes),
+            Err(_) => None,
+        };
+        match directory {
+            Some(directory) if rules::settings_directory_ok(&directory) => NamedDirectory::Named {
+                readable: fs::read_dir(&directory).is_ok(),
+                directory,
+            },
+            _ => NamedDirectory::Unusable,
+        }
     }
 
     /// With a journal that cannot be read a directory counts as one that holds settings, so that

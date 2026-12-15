@@ -156,7 +156,6 @@ fn a_text_not_of_its_form_is_no_part() {
         String::new(),
         "[]".into(),
         r#"{"wanted_list":[]}"#.into(),
-        r#"{"wanted_list":[],"wanted_list_revision":0,"more":1}"#.into(),
         r#"{"wanted_list":[],"wanted_list_revision":0,"wanted_list":[]}"#.into(),
         r#"{"wanted_list":[],"wanted_list_revision":"0"}"#.into(),
         r#"{"wanted_list":[],"wanted_list_revision":0.5}"#.into(),
@@ -198,15 +197,88 @@ fn a_setting_without_a_member_has_its_first_value_but_not_the_shack_id_or_the_re
     for text in [
         r#"{"shack_id":"0abcdef"}"#,
         r#"{"revision":4}"#,
-        r#"{"shack_id":"0abcdef","revision":4,"more":1}"#,
         r#"{"shack_id":"0abcdef","revision":4,"hold_tx":true,"hold_tx":true}"#,
         r#"{"shack_id":"0abcdef","revision":4,"hold_tx":1}"#,
-        r#"{"shack_id":"0abcdef","revision":4,"display_settings":{"more":1}}"#,
         r#"{"shack_id":"0abcdef","revision":4,"display_settings":{},"display_settings":{}}"#,
         r#"{"shack_id":"0abcdef","revision":4,"kept_tx_levels":[{"band":"20m"}]}"#,
     ] {
         assert_eq!(read(text), None, "{text}");
     }
+}
+
+/// A member added to every object of every part, and to the small file, changes nothing that is
+/// read; one name twice in it is still refused.
+#[test]
+fn a_member_the_form_does_not_name_is_passed_over_in_every_object() {
+    fn add(json: &mut Json, member: &Json) {
+        match json {
+            Json::Array(items) => items.iter_mut().for_each(|item| add(item, member)),
+            Json::Object(members) => {
+                members.iter_mut().for_each(|(_, value)| add(value, member));
+                members.insert(0, ("more".into(), member.clone()));
+            }
+            _ => {}
+        }
+    }
+    let with = |text: &str, member: &str| {
+        let mut json = json::parse(text).unwrap();
+        add(&mut json, &json::parse(member).unwrap());
+        json.text().into_bytes()
+    };
+    let (known, twice) = (r#"{"a":[null]}"#, r#"{"a":1,"a":1}"#);
+    for (kind, part) in [
+        (
+            KeptPartKind::ShackSettings,
+            KeptPart::ShackSettings(Box::new(full_shack_settings())),
+        ),
+        (
+            KeptPartKind::OperatingStrategies,
+            KeptPart::OperatingStrategies {
+                strategies: builtin_operating_strategies(),
+                strategies_revision: 7,
+            },
+        ),
+        (
+            KeptPartKind::WantedList,
+            KeptPart::WantedList {
+                entries: vec![WantedEntry {
+                    pattern: "A".into(),
+                    added_utc_ms: 1,
+                }],
+                wanted_list_revision: 2,
+            },
+        ),
+        (
+            KeptPartKind::MostWantedList,
+            KeptPart::MostWantedList(MostWantedList {
+                date: "2026-12-14".into(),
+                rows: vec![MostWantedRow {
+                    most_wanted_rank: 1,
+                    adif_number: 344,
+                }],
+                unmapped: 0,
+            }),
+        ),
+        (
+            KeptPartKind::ContestFile,
+            KeptPart::ContestFile(contest_table()),
+        ),
+        (
+            KeptPartKind::AudioLastNames,
+            KeptPart::AudioLastNames(vec![NamedAudioEndpoint {
+                direction: AudioDirection::Output,
+                id: "a".into(),
+                name: "Speakers".into(),
+            }]),
+        ),
+    ] {
+        let text = text_of(&part);
+        assert_eq!(part_of(kind, with(&text, twice)), None, "{kind:?}");
+        assert_eq!(part_of(kind, with(&text, known)), Some(part));
+    }
+    let small = directory_text("D:/shack");
+    assert_eq!(directory_of(with(&small, known)), Some("D:/shack".into()));
+    assert_eq!(directory_of(with(&small, twice)), None);
 }
 
 #[test]

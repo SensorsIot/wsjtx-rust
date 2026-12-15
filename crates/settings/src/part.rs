@@ -25,9 +25,11 @@ use crate::seams::{
     CountryFileSeam, MostWantedListSeam, PcAudioSeam, RandomSeam, SettingsPortSeam, ShackAttribute,
     ShackSeam, ShackTimeSeam, StorageSeam, TimerId, TimerSeam,
 };
-use crate::storage::{KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead};
+use crate::storage::{
+    KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead, NamedDirectory,
+};
 use crate::store::{self, Store};
-use crate::values::DecodeDepth;
+use crate::values::{DecodeDepth, SavedPart};
 
 /// The ports, the bound attributes and the PC's means of WstxSettings::ShackSettings, filled
 /// by the entry point.
@@ -172,8 +174,17 @@ impl ShackSettings {
     /// WstxSettings::ShackSettings at the shack's start: takes what it kept at the end of the
     /// last run, and sends the read of the AudioEndpoints of the list at the shack's start.
     pub fn new(mut seams: SettingsSeams) -> Self {
-        let directory = seams.storage.named_directory();
-        let holds = seams.storage.holds_settings(directory.as_deref());
+        let (directory, usable) = match seams.storage.named_directory() {
+            NamedDirectory::NoneNamed => (None, true),
+            NamedDirectory::Unusable => (None, false),
+            NamedDirectory::Named {
+                directory,
+                readable,
+            } => (Some(directory), readable),
+        };
+        // A named directory that cannot be read holds nothing for this start.
+        let holds =
+            (directory.is_none() || usable) && seams.storage.holds_settings(directory.as_deref());
         let rigs = seams.shack.hamlib_rigs();
         let started = {
             let storage = &seams.storage;
@@ -193,6 +204,10 @@ impl ShackSettings {
         };
         let mut store = started.store;
         store.values.settings_directory = directory.clone();
+        if !usable {
+            let unusable = &mut store.values.unusable_saved;
+            unusable.push(SavedPart::SettingsDirectory);
+        }
         let mut settings = ShackSettings {
             seams,
             store,

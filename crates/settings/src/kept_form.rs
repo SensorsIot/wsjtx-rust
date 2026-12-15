@@ -54,16 +54,14 @@ pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<KeptPart> {
     if kind == KeptPartKind::CountryFile {
         return Some(KeptPart::CountryFile(text));
     }
-    let Json::Object(mut members) = json::parse(&text)? else {
-        return None;
-    };
-    let part = match kind {
+    let mut members = members_of(&text)?;
+    Some(match kind {
         KeptPartKind::ShackSettings => {
             // The two settings that are never taken from the first start.
             for name in ["shack_id", "revision"] {
                 members.iter().find(|(n, _)| n == name)?;
             }
-            let kept = Form::from_json(Json::Object(std::mem::take(&mut members)))?;
+            let kept = Form::from_json(Json::Object(members))?;
             KeptPart::ShackSettings(Box::new(kept))
         }
         KeptPartKind::MostWantedList => {
@@ -87,8 +85,17 @@ pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<KeptPart> {
             KeptPart::AudioLastNames(take(&mut members, "audio_last_names")?)
         }
         KeptPartKind::CountryFile => return None,
-    };
-    members.is_empty().then_some(part)
+    })
+}
+
+/// The members of a file's one object; `None` where the text is not one, or an object in it has
+/// one name twice. A member the form does not name stays untaken, and so is passed over.
+fn members_of(text: &str) -> Option<Vec<(String, Json)>> {
+    match json::parse(text)? {
+        json if !json.names_once() => None,
+        Json::Object(members) => Some(members),
+        _ => None,
+    }
 }
 
 /// The text of the small file that names settingsDirectory.
@@ -98,11 +105,10 @@ pub(crate) fn directory_text(directory: &str) -> String {
 
 /// The directory the small file's bytes name; `None` where they are not of its form.
 pub(crate) fn directory_of(bytes: Vec<u8>) -> Option<String> {
-    let Json::Object(mut members) = json::parse(&String::from_utf8(bytes).ok()?)? else {
-        return None;
-    };
-    let directory = take(&mut members, "settings_directory")?;
-    members.is_empty().then_some(directory)
+    take(
+        &mut members_of(&String::from_utf8(bytes).ok()?)?,
+        "settings_directory",
+    )
 }
 
 /// A value as JSON, and read back from it.
@@ -257,10 +263,9 @@ macro_rules! record {
                 let Json::Object(mut members) = json else {
                     return None;
                 };
-                let value = $type {
+                Some($type {
                     $($field: take(&mut members, member_name!($field $($name)?))?),*
-                };
-                members.is_empty().then_some(value)
+                })
             }
         }
     };
@@ -273,13 +278,12 @@ macro_rules! record {
                     return None;
                 };
                 let first: $type = $first;
-                let value = $type {
+                Some($type {
                     $($field: match take_json(&mut members, stringify!($field)) {
                         Some(json) => Form::from_json(json)?,
                         None => first.$field,
                     }),*
-                };
-                members.is_empty().then_some(value)
+                })
             }
         }
     };
@@ -318,11 +322,10 @@ impl Form for MostWantedRow {
             return None;
         };
         let mut number = |name| whole(&take::<String>(&mut members, name)?);
-        let row = MostWantedRow {
+        Some(MostWantedRow {
             most_wanted_rank: number("most_wanted_rank")?,
             adif_number: number("adif_number")?,
-        };
-        members.is_empty().then_some(row)
+        })
     }
 }
 

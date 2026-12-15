@@ -6,7 +6,7 @@ use crate::country::CountryFileQuery;
 use crate::most_wanted::MostWantedQuery;
 use crate::neighbours::HamlibRig;
 use crate::port::{SettingsAnswer, SettingsConnection};
-use crate::storage::{KeepStep, KeepingId, KeptPartKind, KeptRead};
+use crate::storage::{KeepStep, KeepingId, KeptPartKind, KeptRead, NamedDirectory};
 use crate::strategy::OperatingStrategy;
 
 /// ShackSettings::settingsPort, its out items.
@@ -84,9 +84,8 @@ pub trait CountryFileSeam {
 /// The files of the settings: the small file in the program's directory that names
 /// settingsDirectory, and the parts kept in a directory ('CL-005-01').
 pub trait StorageSeam {
-    /// The directory the small file in the program's directory names; absent without the
-    /// file.
-    fn named_directory(&self) -> Option<String>;
+    /// What the small file in the program's directory names.
+    fn named_directory(&self) -> NamedDirectory;
     /// Whether a directory holds settings; absent: the program's directory.
     fn holds_settings(&self, directory: Option<&str>) -> bool;
     /// A kept part as a directory holds it; absent: the program's directory.

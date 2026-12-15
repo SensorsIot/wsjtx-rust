@@ -306,6 +306,8 @@ pub enum SavedPart {
     ContestFile,
     /// countryFile.
     CountryFile,
+    /// settingsDirectory.
+    SettingsDirectory,
 }
 
 /// WstxSettings::RenamedStrategy.

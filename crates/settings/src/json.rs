@@ -1,6 +1,8 @@
 //! JSON text read and written, as far as the settings need it: the body of Club Log's answer, the
 //! table DXCCEntityNumbers and the settings' files.
 
+use std::collections::HashSet;
+
 /// A JSON value; an object keeps its members in their order, a repeated name among them.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Json {
@@ -14,6 +16,20 @@ pub(crate) enum Json {
 }
 
 impl Json {
+    /// Whether no object in the value has one name twice.
+    pub(crate) fn names_once(&self) -> bool {
+        match self {
+            Json::Array(items) => items.iter().all(Json::names_once),
+            Json::Object(members) => {
+                let mut names = HashSet::new();
+                members
+                    .iter()
+                    .all(|(name, value)| names.insert(name) && value.names_once())
+            }
+            _ => true,
+        }
+    }
+
     /// The value as JSON text.
     pub(crate) fn text(&self) -> String {
         let mut out = String::new();

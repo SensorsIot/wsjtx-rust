@@ -66,6 +66,14 @@ fn read_back(part: KeptPart) -> KeptRead {
     KeptRead::Read(part)
 }
 
+/// What the small file says where it names this directory.
+fn names_directory(directory: &str, readable: bool) -> NamedDirectory {
+    NamedDirectory::Named {
+        directory: directory.to_owned(),
+        readable,
+    }
+}
+
 /// The names in a directory, sorted.
 fn listed(directory: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(directory)
@@ -168,7 +176,7 @@ fn a_new_directory_is_made_and_named_and_the_program_s_again_without_the_small_f
     let files = folder.files();
     let new = folder.path("a/b");
     files.keep(move_to(&new)).unwrap();
-    assert_eq!(files.named_directory(), Some(new.clone()));
+    assert_eq!(files.named_directory(), names_directory(&new, true));
     assert_eq!(
         files.read(Some(&new), KeptPartKind::AudioLastNames),
         read_back(names("b"))
@@ -186,7 +194,7 @@ fn a_new_directory_is_made_and_named_and_the_program_s_again_without_the_small_f
             current_parts: Vec::new(),
         })
         .unwrap();
-    assert_eq!(files.named_directory(), None);
+    assert_eq!(files.named_directory(), NamedDirectory::NoneNamed);
     assert_eq!(listed(&files.program), ["wanted_list.json"]);
 }
 
@@ -211,7 +219,7 @@ fn the_program_s_directory_written_another_way_is_one_directory() {
 }
 
 #[test]
-fn a_small_file_that_names_no_absolute_path_counts_as_none() {
+fn a_small_file_that_names_no_absolute_path_cannot_be_used() {
     let folder = Folder::new("small");
     let files = folder.files();
     fs::create_dir(&files.program).unwrap();
@@ -224,7 +232,32 @@ fn a_small_file_that_names_no_absolute_path_counts_as_none() {
         r#"{"settings_directory":1}"#,
     ] {
         fs::write(files.program.join(DIRECTORY_FILE), text).unwrap();
-        assert_eq!(files.named_directory(), None, "{text}");
+        assert_eq!(files.named_directory(), NamedDirectory::Unusable, "{text}");
+    }
+}
+
+#[test]
+fn a_small_file_that_cannot_be_read_cannot_be_used() {
+    let folder = Folder::new("unread");
+    let files = folder.files();
+    fs::create_dir_all(files.program.join(DIRECTORY_FILE)).unwrap();
+    assert_eq!(files.named_directory(), NamedDirectory::Unusable);
+}
+
+#[test]
+fn a_named_directory_that_is_missing_or_a_file_is_not_readable() {
+    let folder = Folder::new("missing");
+    let files = folder.files();
+    fs::create_dir(&files.program).unwrap();
+    fs::write(folder.0.join("file"), "").unwrap();
+    for (name, readable) in [("gone", false), ("file", false), ("program", true)] {
+        let directory = folder.path(name);
+        let text = kept_form::directory_text(&directory);
+        fs::write(files.program.join(DIRECTORY_FILE), text).unwrap();
+        assert_eq!(
+            files.named_directory(),
+            names_directory(&directory, readable)
+        );
     }
 }
 
@@ -242,7 +275,7 @@ fn a_step_that_fails_leaves_every_file_and_no_new_directory() {
         files.read(None, KeptPartKind::WantedList),
         read_back(wanted_list("A1A"))
     );
-    assert_eq!(files.named_directory(), None);
+    assert_eq!(files.named_directory(), NamedDirectory::NoneNamed);
     assert_eq!(listed(&files.program), ["wanted_list.json"]);
 }
 
@@ -274,7 +307,7 @@ fn a_step_that_fails_at_its_last_file_is_put_back_whole() {
         .open(files.program.join(DIRECTORY_FILE))
         .unwrap();
     assert!(files.keep(move_to(&new)).is_err());
-    assert_eq!(files.named_directory(), Some(old));
+    assert_eq!(files.named_directory(), names_directory(&old, true));
     assert_eq!(
         files.read(None, KeptPartKind::WantedList),
         read_back(wanted_list("A1A"))
@@ -283,7 +316,7 @@ fn a_step_that_fails_at_its_last_file_is_put_back_whole() {
     assert_eq!(listed(&files.program), [DIRECTORY_FILE, "wanted_list.json"]);
     drop(held);
     files.keep(move_to(&new)).unwrap();
-    assert_eq!(files.named_directory(), Some(new));
+    assert_eq!(files.named_directory(), names_directory(&new, true));
 }
 
 /// While another program holds the open journal, the files the step has changed are not known: no
@@ -314,7 +347,7 @@ fn with_a_journal_that_cannot_be_read_no_part_is_absent_and_nothing_is_kept() {
         .share_mode(0)
         .open(&open)
         .unwrap();
-    assert_eq!(files.named_directory(), Some(named.clone()));
+    assert_eq!(files.named_directory(), names_directory(&named, true));
     assert!(files.holds_settings(Some(&named)));
     let read = || files.read(Some(&named), KeptPartKind::WantedList);
     assert_eq!(read(), KeptRead::Unreadable);
