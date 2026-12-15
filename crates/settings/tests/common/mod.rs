@@ -10,7 +10,11 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpListener;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::thread;
 
 use wstx_settings::*;
 
@@ -1186,4 +1190,67 @@ pub fn most_wanted_json(rows: &[(i64, i64)]) -> String {
         .map(|(rank, adif)| format!("\"{rank}\":\"{adif}\""))
         .collect();
     format!("{{{}}}", members.join(","))
+}
+
+// ---------------------------------------------------------------------------------------------
+// A web server of the test, for the product's own fillers of mostWantedListPort and
+// countryFilePort.
+
+/// The body of a redirect of RedirectingServer.
+pub const REDIRECT_BODY: &str = "this page has moved";
+
+/// A web server on a free port of 127.0.0.1: the path /<status> answers with that status, the
+/// Location of the path /moved and REDIRECT_BODY; /moved answers 200 with `moved`. It records
+/// each path asked before it answers.
+pub struct RedirectingServer {
+    address: String,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl RedirectingServer {
+    pub fn start(moved: &str) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let address = format!("http://{}", listener.local_addr().expect("its address"));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let (log, location, moved) = (asked.clone(), format!("{address}/moved"), moved.to_owned());
+        thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.expect("a connection");
+                // The whole head is read, so that nothing unread resets the connection.
+                let head: Vec<String> = BufReader::new(&stream)
+                    .lines()
+                    .map_while(Result::ok)
+                    .take_while(|line| !line.is_empty())
+                    .collect();
+                let Some(path) = head.first().and_then(|line| line.split(' ').nth(1)) else {
+                    continue;
+                };
+                let (status, body) = match path {
+                    "/moved" => ("200 OK".to_owned(), moved.as_str()),
+                    other => (
+                        format!("{} Moved\r\nLocation: {location}", &other[1..]),
+                        REDIRECT_BODY,
+                    ),
+                };
+                log.lock().expect("the log").push(path.to_owned());
+                let length = body.len();
+                // A client that has gone needs no answer.
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+                );
+            }
+        });
+        RedirectingServer { address, asked }
+    }
+
+    /// The address of a path of this server.
+    pub fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.address)
+    }
+
+    /// The paths asked since the last call, in order.
+    pub fn take_asked(&self) -> Vec<String> {
+        std::mem::take(&mut *self.asked.lock().expect("the log"))
+    }
 }

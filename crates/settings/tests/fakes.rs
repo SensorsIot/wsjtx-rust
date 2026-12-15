@@ -3,6 +3,8 @@
 mod common;
 
 use std::cell::RefCell;
+use std::io::{Read, Write};
+use std::net::TcpStream;
 use std::rc::Rc;
 
 use common::*;
@@ -160,4 +162,30 @@ fn shack_and_clock_fakes_give_what_the_test_sets() {
     let c = FakeClock(clock.clone());
     *clock.borrow_mut() += 5;
     assert_eq!(c.current_time_ms(), T0 + 5);
+}
+
+#[test]
+fn redirecting_server_names_the_moved_page_gives_it_and_records_each_path() {
+    let server = RedirectingServer::start("the page");
+    let root = server.url("");
+    let host = root.strip_prefix("http://").expect("an http address");
+    let get = |path: &str| {
+        let mut stream = TcpStream::connect(host).unwrap();
+        let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n");
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    };
+    let redirect = get("/307");
+    assert!(redirect.starts_with("HTTP/1.1 307 "), "{redirect}");
+    let location = format!("\r\nLocation: {}\r\n", server.url("/moved"));
+    assert!(redirect.contains(&location), "{redirect}");
+    let end = format!("\r\n\r\n{REDIRECT_BODY}");
+    assert!(redirect.ends_with(&end), "{redirect}");
+    let moved = get("/moved");
+    assert!(moved.starts_with("HTTP/1.1 200 OK\r\n"), "{moved}");
+    assert!(moved.ends_with("\r\n\r\nthe page"), "{moved}");
+    assert_eq!(server.take_asked(), ["/307", "/moved"]);
+    assert!(server.take_asked().is_empty());
 }
