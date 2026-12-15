@@ -16,8 +16,9 @@ package WstxSettings {
         @ImplementedIn {
             module = "crates/settings/src/lib.rs; crates/settings/src/audio.rs; "
                 + "crates/settings/src/contest.rs; crates/settings/src/country.rs; "
-                + "crates/settings/src/defaults.rs; crates/settings/src/http.rs; "
-                + "crates/settings/src/json.rs; crates/settings/src/most_wanted.rs; "
+                + "crates/settings/src/defaults.rs; crates/settings/src/files.rs; "
+                + "crates/settings/src/http.rs; crates/settings/src/json.rs; "
+                + "crates/settings/src/kept_form.rs; crates/settings/src/most_wanted.rs; "
                 + "crates/settings/src/neighbours.rs; crates/settings/src/operating_system.rs; "
                 + "crates/settings/src/part.rs; crates/settings/src/port.rs; "
                 + "crates/settings/src/requests.rs; crates/settings/src/rules.rs; "
