@@ -178,13 +178,14 @@ package WstxSettingsRequirements {
              holds and whether it is there or not, and only the small file is written. A change to
              absent names the missing directory where the program's directory is the missing one,
              and then only takes the small file away.
-             Where it names another directory, 'CL-005-02' holds for it, and a missing directory
-             fails no change to a directory outside it. A directory inside the missing one is
-             another directory: where it holds settings at the change (SettingsFiles), the change
-             is taken and only the small file is written; where it holds none or does not exist,
-             the change fails with storageUnavailable and changes nothing. The same holds for a
-             change to absent where the program's directory lies inside the missing one; where
-             that change is taken, it only takes the small file away.
+             Where it names another directory, 'CL-005-02' holds for it, and the missing directory
+             fails no change whose path names neither it nor a directory inside it. A directory
+             inside the missing one is another directory: where it holds settings at the change
+             (SettingsFiles), the change is taken and only the small file is written; where it
+             holds none or does not exist, the change fails with storageUnavailable and changes
+             nothing. The same holds for a change to absent where the program's directory lies
+             inside the missing one; where that change is taken, it only takes the small file
+             away.
              The change taken raises revision as every change does ('CL-005-07'). The raised value
              is kept only where this change writes the settings; otherwise the next start has the
              revision found in its directory. The rest of the run goes on by this rule.
