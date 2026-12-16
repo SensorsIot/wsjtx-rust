@@ -5,12 +5,10 @@
     @libtest cargo test --locked -p wstx-shacktime
   paths:
   - crates/shacktime/
-  - docs/sysml/settings/Settings.sysml
   - Cargo.toml
   - Cargo.lock
   select:
   - crates/shacktime/
-  - docs/sysml/settings/Settings.sysml
   - Cargo.toml
   - Cargo.lock
-  needs: "Rust (cargo) on the Windows PC. The tests of the part shacktime: TC-043-002 at CaseLevel 1 with TestFakes (it reads the period lengths from Settings.sysml), TC-043-005 at CaseLevel 3, which only reads the PC clock (Windows PowerShell), and the tests of its inside. No radio and no live service."
+  needs: "Rust (cargo) on the Windows PC. The tests of the part shacktime: TC-043-002 at CaseLevel 1 with TestFakes, TC-043-005 at CaseLevel 3, which only reads the PC clock (Windows PowerShell), and the tests of its inside. No radio and no live service."
