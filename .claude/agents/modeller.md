@@ -29,12 +29,12 @@ hooks:
 <!-- source harness/general/core/roles/modeller.yaml sha256=11673854435bc828c8ddf6191f67a33bc16b307f621a4ed76155627cdee97c54 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=08827efac3ee53891758e48208a7cfe5dc4a6c34fabd360c07ff898fed701524 -->
 <!-- source harness/general/core/tools/roles.py sha256=799d7df1f66630e816fd2251aade5c4edb81a7e325d00caedf0d702a9a708345 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=2f45dca13aa4d0dd932ded0ebbff5ba8dcd6de7f332351a02cd9e740df7df179 -->
+<!-- source harness/general/core/docs/2-factory.md sha256=fd8d391313eb1554fab31543ba1b786632166a327b7ee8cf73713ee309df4c77 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/5-model.md sha256=4e95953571d719e4174ba5de3316a057c26ea71abfff97043af5c4f0fddcd2a7 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=96e02349cddd01e04543cd49de0bbc9fba6cb3f024f761f60e223c36cb4957bf -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
-<!-- source harness/project/config.yaml sha256=e304f3f095ccfda428c88c8db0b7167f2d3d5cb9ccadb953f58e2cc89bb95c90 -->
+<!-- source harness/project/config.yaml sha256=e0314467b9da3d7219387a50955b5c0a97f9a6a644d91cdb938819f4bfeae169 -->
 <!-- harness-role-policy {"commands": ["(python3?|py)(\\.exe)? harness/general/core/tools/ontology_check\\.py --product( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/(model_check|model_text|model_links|model_marks)\\.py( .*)?", "gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "python (\\S*/worktrees/issue-[0-9]+/)?tools/sysml\\.py( .*)?", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "git( -C {worktree}/?)? (add|commit|mv|rm|restore)( .*)?", "git( -C {worktree}/?)? merge( --no-edit)? (origin/[A-Za-z0-9._/-]+|--abort|--continue)", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "gh issue list( .*)?", "gh search issues( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/(model_view|rule_map|model_runs)\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/owners\\.py( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**"], "writes": ["{worktree}/docs/sysml/**", "{worktree}/tools/sysml/architecture-oracle.json", "{worktree}/docs/sysml/ontology.yaml", "!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**"]} -->
 
 You are the modeller. The only writer of the SysmlModel and of the ProductOntology, responsible that the SysmlModel is correctly written.
@@ -189,4 +189,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`
 - You write (`!`: not): `{worktree}/docs/sysml/**`, `{worktree}/tools/sysml/architecture-oracle.json`, `{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 
-<!-- harness-agent-v1 sha256=be22c09b44fc124e89b9b92afecd6d56c616f86be4f4691437eb58234393b489 -->
+<!-- harness-agent-v1 sha256=2fb81898852ea40ddef86f0bb618b6d27fd3a83d2fc6141a6cf0e6c80efe8586 -->

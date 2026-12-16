@@ -25,7 +25,7 @@ parts:
   bandpicture: [docs/sysml/bandpicture/, crates/bandpicture/]
   transmit: [docs/sysml/transmit/]
   radiocontroller: [docs/sysml/radiocontroller/]
-  settings: [docs/sysml/settings/, crates/settings/]
+  shacksettings: [docs/sysml/settings/, crates/settings/]
   shacklog: [docs/sysml/shacklog/]
   qso: [docs/sysml/qso/]
   ranking: [docs/sysml/ranking/, crates/ranking/]
