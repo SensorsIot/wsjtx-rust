@@ -67,9 +67,13 @@ impl FreeSlots {
         }
     }
 
-    /// A new source begins.
-    pub fn new_source(&mut self, mode: OperatingMode) {
+    /// The OperatingMode changes; a source that runs is ended with it.
+    pub fn mode_changed(&mut self, mode: OperatingMode) {
         self.mode = mode;
+    }
+
+    /// The source ends.
+    pub fn source_ended(&mut self) {
         self.periods.clear();
         self.source_start = None;
     }

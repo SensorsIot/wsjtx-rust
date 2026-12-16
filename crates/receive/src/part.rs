@@ -260,8 +260,11 @@ impl Receive {
                 if self.ready {
                     self.level.start(now.passed);
                 }
+                self.free_slots.mode_changed(mode);
                 if self.source.is_some() {
                     self.begin_source(now);
+                } else {
+                    self.build_free_slots(now);
                 }
             }
             StationAttribute::TransmitAllowed | StationAttribute::OnAir => {
@@ -583,6 +586,7 @@ impl Receive {
             if self.in_work.is_some() {
                 self.decoder.withdraw();
             }
+            self.free_slots.source_ended();
             self.seams.shack_time.band_timing(BandTiming {
                 evidence: TimingEvidence::NoEvidence,
             });
@@ -596,16 +600,12 @@ impl Receive {
         self.source = Some(Source::new(self.sources, self.mode));
         self.seams.band_picture.new_source(NewSource);
         self.timing.new_source();
-        self.free_slots.new_source(self.mode);
         self.build_free_slots(now);
     }
 
     fn take_block(&mut self, block: &AudioBlock, now: Moment) {
         let mode = self.mode;
         let on_air = self.seams.station.on_air();
-        if on_air {
-            self.transmitted.mark(now.now_ms(), mode);
-        }
         self.note_transmission_start();
         let correction = now.shack.clock_correction;
         let first = SampleTime::new(block.first_sample_time_ms, correction);
@@ -617,14 +617,18 @@ impl Receive {
             self.run_starts.clear();
             self.free_slots.time_set_back();
         }
+        if on_air {
+            // After the set back, which this very block may bring and which forgets the marks.
+            self.transmitted.mark(now.now_ms(), mode);
+        }
         let new_start = block.new_start || self.source.is_none();
         if new_start {
             self.new_starts += 1;
+            self.level.start(now.passed);
         }
         let new_source = new_start || set_back;
         if new_source {
             self.begin_source(now);
-            self.level.start(now.passed);
         }
         let gap = block.gap_samples;
         if new_source || gap > 0 || self.period_break {
