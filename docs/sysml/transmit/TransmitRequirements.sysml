@@ -29,9 +29,8 @@ package WstxTransmitRequirements {
              same, at that moment, with no sample left to play (CL-009-03).
              The window of a period is open until latestStartPct percent of the
              period have passed. From the moment it closes no transmission of that period starts.
-             While the shack time is not synchronized (txBeginPort.timeCondition is unsynchronized
-             or coarse) no transmission starts: one due is refused with shackTimeNotSynchronized
-             (CL-009-03).
+             While the shack time is unsynchronized (txBeginPort.timeCondition) no transmission
+             starts: one due is refused with shackTimeNotSynchronized (CL-009-03).
              Once transmit has asked for the transmitter, a change of the clock correction
              (txBeginPort.clockCorrection) moves neither the period nor the planned audio start:
              they stay on the PC clock as they were planned, and the new clock correction counts

@@ -1247,8 +1247,9 @@ package WstxRadioControllerRequirements {
              A packet carries the samples of every channel of its frames on full scale 1; a
              packet the AudioEndpoint marks silent carries none. Its first frame is the
              AudioEndpoint's position of the buffer; its arrival time is the AudioEndpoint's
-             time of it on the monotonic time, absent where the AudioEndpoint marks that time as
-             wrong; it keeps the AudioEndpoint's marks silent and discontinuity (AudioPacket). */
+             time of it as the PC clock's time of day, absent where the AudioEndpoint marks that
+             time as wrong; it keeps the AudioEndpoint's marks silent and discontinuity
+             (AudioPacket). */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1359,9 +1360,10 @@ package WstxRadioControllerRequirements {
              round. The first packet of a session that follows a lost one is marked a
              discontinuity too.
              The first frame counts every frame given and runs on from one session to the next.
-             The arrival time is that of the first stream packet in or after the packet, less the
-             length of the frames before its end; without a time of the monotonic time, that of
-             the packet before plus this one's length, and absent without one before. */
+             The arrival time is the PC clock's time of day at which the first stream packet in or
+             after the packet came, less the length of the frames before its end; without such a
+             time, that of the packet before plus this one's length, and absent without one
+             before. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1817,12 +1819,12 @@ package WstxRadioControllerRequirements {
              The frames of a packet marked silent stand as zeros in their place.
              A loss of unknown length is, in this order, and the first that applies names it: a
              loss met before the packet (a packet the slice twin could not take within queueMs, a
-             buffer dropped (CL-008-14), a step of the PC clock against the monotonic time of
-             more than CaptureClock::clockJumpMs), a packet without an arrival time, a packet
-             whose first frame lies before the one expected, a packet marked as a discontinuity
-             whose arrival time is more than glitchToleranceMs from the time expected. The last
-             two cannot both apply: the mark counts only at the place expected. Every other two
-             neighbouring checks can both apply, and the first decides.
+             buffer dropped (CL-008-14)), a packet without an arrival time, a packet whose first
+             frame lies before the one expected, a packet marked as a discontinuity whose arrival
+             time is more than glitchToleranceMs from the time expected. The last two cannot both
+             apply: the mark counts only at the place expected. Every other two neighbouring
+             checks can both apply, and the first decides. A move of the PC clock is no loss
+             (CL-007-11).
              A packet marked as a discontinuity that goes on from the one before in place and
              within glitchToleranceMs in time stays in the stream without a mark. */
         require 'CL-007-11' { in :>> sliceTwin = sliceTwin; }
@@ -1862,29 +1864,37 @@ package WstxRadioControllerRequirements {
     requirement <'CL-007-11'> 'The slice audio tied to the PC clock' {
         subject sliceTwin : WstxRadioController::SliceTwin;
         doc /* For each new start of the slice audio (CL-008-02) the slice twin MUST tie its
-             samples to the PC clock's time of day and the PC's monotonic time the shack time
-             gives it (sliceTwinTimePort), follow the drift of the audio's clock against them, and
-             warn while that drift is high (captureClock, audioWarning).
-             The first sample of a new start stands at the arrival time of its first packet on
-             the time of day the shack time gives; without an arrival time, at the time of day
-             when the slice twin takes the packet.
+             samples to the PC clock's time of day, follow the drift of the audio's clock against
+             it, and warn while that drift is high (captureClock, audioWarning).
+             The first sample of a new start stands at the arrival time of its first packet;
+             without an arrival time, at the time of day the shack time gives
+             (sliceTwinTimePort) when the slice twin takes the packet.
              Each block gives the time of day of its first sample (AudioBlock::firstSampleTimeMs).
              Every packet with an arrival time gives the distance of the audio's clock from the
              tie; when that distance has moved by more than reanchorMs since the tie was last
-             set, the tie moves by it.
-             The rate of the drift is known after rateKnownSeconds of a start and is measured
-             anew at each start. The warning driftHigh applies while the known rate is beyond
-             driftWarnPpm, faster or slower; without a start, and while the audio does not come,
-             none applies. */
+             set, the tie moves by it. So does it at a move of the PC clock, with no new start.
+             The rate of the drift is measured anew from each start, and from each packet whose
+             distance, a move of the tie between them not counted, differs from that of the
+             packet before by more than reanchorMs, as at a move of the PC clock; it is known
+             after rateKnownSeconds of measuring. The warning driftHigh applies while the known
+             rate is beyond driftWarnPpm, faster or slower; without a start, and while the audio
+             does not come, none applies. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-007-011'> 'The tie of the slice audio to the PC clock' {
         subject sliceTwin : WstxRadioController::SliceTwin;
         @CaseLevel { level = 1; }
-        enum def AudioDrift { enum steady; enum moving; enum high; }
-        in firstArrival : Boolean default true { ref :> sliceTwin.sliceTwinTimePort.monotonicMs; }
-        in drift : AudioDrift default AudioDrift::steady { ref :> sliceTwin.audioWarning; }
+        enum def AudioDrift {
+            enum steady; enum moving; enum high;
+            enum pcClockMoved {
+                doc /* The PC clock is moved by more than reanchorMs, the audio's clock steady: the
+                       tie moves by it, with no new start and no warning. */
+            }
+        }
+        in firstArrival : Boolean default true { ref :> sliceTwin.sliceTwinTimePort.timeOfDayMs; }
+        in drift : AudioDrift default AudioDrift::steady {
+            ref :> sliceTwin.audioWarning; ref :> sliceTwin.sliceAudioPort.audioBlock; }
         objective { verify 'CL-007-11'; }
     }
 

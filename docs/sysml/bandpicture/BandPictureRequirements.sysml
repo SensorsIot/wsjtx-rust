@@ -241,8 +241,8 @@ package WstxBandPictureRequirements {
              answer of the TLS handshake and for the CONNACK; an answer of the handshake has come
              once what came from the broker gives the program something of the handshake to send, or
              ends the handshake.
-             Every wait, every silence and the time a connection lasted are taken on the monotonic
-             time (monotonicMs).
+             Every wait, every silence and the time a connection lasted count the time that has
+             passed, which no change of the PC clock or of the shack time moves.
              An attempt begins when the broker's name starts to be resolved, and runs until the
              broker answers its CONNECT or the attempt ends. An attempt begins while the station
              is active, pskSpotsRead is on, the shack has a callsign, no attempt runs, no session
@@ -479,11 +479,11 @@ package WstxBandPictureRequirements {
              decoder run made last ('CL-007-05').
              The period's dial frequency takes the last dial frequency of the station
              ReceptionReportLimits::dialTakenFt8Ms or dialTakenFt4Ms after each change of the dial
-             frequency, by the station's OperatingMode at that change, on the monotonic time; a
-             later change neither moves nor cancels this moment, and where a change or a decoder run
-             falls on it, the period's dial frequency is taken first. While the period's dial
-             frequency is absent, it takes the last dial frequency of the station also when a
-             decoder run is made.
+             frequency, by the station's OperatingMode at that change, whatever the PC clock and
+             the shack time do; a later change neither moves nor cancels this moment, and where a
+             change or a decoder run falls on it, the period's dial frequency is taken first. While
+             the period's dial frequency is absent, it takes the last dial frequency of the station
+             also when a decoder run is made.
              The base of the shack's callsign is the callsign in capitals with each "/" and the
              text after it taken off its end, one after the other, while that text is one of the
              endings of step 3 of 'CL-055-03'; where a "/" is left, it is the side after
@@ -515,11 +515,11 @@ package WstxBandPictureRequirements {
              templateSendMoments send moments after the start of the sending, and the first
              templateSendMoments after each templateSeconds since that start, carry PSK
              Reporter's templates, in their first ReceptionReport only. sendSeconds and
-             templateSeconds run on the monotonic time (monotonicMs). Where send moments of
-             sendSeconds pass while the program stands still, as while the PC sleeps, the last of
-             them comes when the program goes on, and the others are no send moments. Whether it
-             carries the templates is judged by the time at which it should have come; its export
-             time is the shack time when it comes.
+             templateSeconds count the time that has passed, which no change of the PC clock or of
+             the shack time moves. Where send moments of sendSeconds pass while the program stands
+             still, as while the PC sleeps, the last of them comes when the program goes on, and
+             the others are no send moments. Whether it carries the templates is judged by the time
+             at which it should have come; its export time is the shack time when it comes.
              While the shack has no callsign, and while the station is not active (sliceLive),
              there is no send moment, neither at a change of the band nor at the switch off; the
              SenderRecords that wait stay until the next one, or until the sending ends, which

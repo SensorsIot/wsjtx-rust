@@ -89,6 +89,7 @@ package WstxReceive {
         attribute transmitPeriods : TransmitPeriods;
         attribute receiveLevelScale : ReceiveLevelScale;
         attribute airClock : AirClock;
+        attribute decoderWindow : DecoderWindow;
         attribute coarseRule : CoarseRule;
         attribute cqOnlyRule : CQOnlyRule;
         attribute freeSlotLimits : FreeSlotLimits;
@@ -186,8 +187,8 @@ package WstxReceive {
     }
 
     item def NewSource {
-        doc /* Receive begins its decoded messages anew: at a new start of the slice audio, or a
-               change of the OperatingMode. */
+        doc /* Receive begins its decoded messages anew: at a new start of the slice audio, a change
+               of the OperatingMode, or the shack time set back ('CL-007-01'). */
     }
 
     port def ReceiveWaterfallPort {
@@ -363,6 +364,18 @@ package WstxReceive {
         attribute minStations : Integer = 4;
         attribute sameSidePct : Integer = 80;
         assert constraint votesSound { minStations >= 2 and sameSidePct > 50 }
+    }
+
+    attribute def DecoderWindow {
+        doc /* How far off the shack time, either way, the transmissions of each OperatingMode may
+               start and still be decoded: the bound of the band's timing ('CL-043-04'). */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: lib/ft8/sync8.f90 (JZ=62, '+/- 2.5s "
+                + "relative to 0.5s TX start time') and lib/ft4_decode.f90 (ibmin=-344, "
+                + "ibmax=1012 at 666.67 samples/s, less 0.5 s)";
+        }
+        attribute ft8BoundMs : Integer = 2500;
+        attribute ft4BoundMs : Integer = 1000;
     }
 
     attribute def CoarseRule {

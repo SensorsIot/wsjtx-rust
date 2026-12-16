@@ -464,8 +464,8 @@ package WstxRadioController {
     item def AudioPacket {
         doc /* The frames a carrier of the slice audio gives at once: the samples of every channel
                of its frames on full scale 1, none when it is marked silent; its first frame;
-               its arrival time on the PC's monotonic time, absent where the carrier marks that
-               time as wrong; and the marks silent and discontinuity. */
+               its arrival time, the PC clock's time of day at which that frame came, absent where
+               the carrier marks that time as wrong; and the marks silent and discontinuity. */
         attribute samples : Real[0..*];
         attribute firstFrame : Integer;
         attribute arrivalTimeMs : Real[0..1];
@@ -993,7 +993,6 @@ package WstxRadioController {
 
     attribute def CaptureClock {
         doc /* The limits of the tie of the slice audio to the PC clock. */
-        attribute clockJumpMs : Integer = 20;
         attribute reanchorMs : Integer = 50;
         attribute rateKnownSeconds : Integer = 60;
         attribute driftWarnPpm : Integer = 1000;

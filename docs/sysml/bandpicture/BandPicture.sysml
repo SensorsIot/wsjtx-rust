@@ -57,9 +57,6 @@ package WstxBandPicture {
         attribute currentTimeMs : Integer {
             doc /* The shack time. */
         }
-        attribute monotonicMs : Integer {
-            doc /* The monotonic time the shack time gives. */
-        }
         attribute stationStatus : StationStatus {
             doc /* The station's values its Status gives the external log ('CL-040-07'). Their
                    owners are the station and its parts; the station binds the band picture to them.

@@ -368,13 +368,13 @@ ShackTime:
 
 PCClock:
   group: thing
-  is: "The PC's clock: its time of day and its monotonic time."
+  is: "The PC's clock: its time of day."
   for: "The shack time starts from the best time there is, without a network."
   limits: "Kept right outside the shack: the shack never sets it and asks no time server. Only the
-    shack time reads it, and every other part takes the PC's time from the shack time, with one
-    exception: wherever the shack checks a certificate, TLS checks whether it is in date against
-    the PC clock's time of day. A step of the PC clock is noticed against the monotonic time and
-    taken up by the shack time."
+    shack time reads it, and every other part takes the PC's time from the shack time, with two
+    exceptions: the carriers of the slice audio give the times of its frames on it, and wherever
+    the shack checks a certificate, TLS checks whether it is in date against it. Whether it is
+    right, no part judges: a move of it moves the shack time with it."
   not: [ShackTime]
   source: "ours"
 
@@ -729,8 +729,8 @@ TQSL:
 
 OperatingSystem:
   group: thing
-  is: "The operating system of the shack's PC: the shack reads the PC clock's time of day and its
-    monotonic time, and the PC's active AudioEndpoints, through it."
+  is: "The operating system of the shack's PC: the shack reads the PC clock's time of day and the
+    PC's active AudioEndpoints through it."
   for: "The shack takes the PC clock and the PC's AudioEndpoints as the PC keeps them, with nothing
     of its own between."
   limits: "The shack only reads the clock and the list of the AudioEndpoints through it; it never
@@ -793,10 +793,10 @@ DecodedMessage:
   for: "Every reader takes the same decoded message with the same number from the band picture, so
     none decodes again or keeps a list of its own."
   limits: "Receive numbers them without a gap from the start of each source; a new start of the
-    slice audio or another OperatingMode begins a new source. One receive drops, because its
-    source or the context of its decoder run is no longer the station's, has no number and no
-    reader. It never changes once given: a hashed callsign learned later leaves its text as it
-    was."
+    slice audio, another OperatingMode or the shack time set back begins a new source. One
+    receive drops, because its source or the context of its decoder run is no longer the
+    station's, has no number and no reader. It never changes once given: a hashed callsign
+    learned later leaves its text as it was."
   specializes: [Message]
   source: "WSJT-X (a decode)"
 
@@ -1481,19 +1481,20 @@ clockCorrection:
   group: value
   is: "What the shack time adds to the PC clock's time of day."
   for: "The shack keeps the band's time without setting the PC clock."
-  limits: "The shack time owns it; receive asks for a change from the stations heard, bounded
-    within a span. A coarse one is taken only before the first from the stations heard is taken,
-    and the shack time is coarse only until that one. A transmission already asked for keeps its
-    plan; the next takes the new one."
+  limits: "Positive or negative, 0 at the shack's start. The shack time owns it and takes each one a
+    receive asks for, from the stations heard or from the rhythm of the band, at once and whole;
+    nothing else changes it. A transmission already asked for keeps its plan; the next takes the
+    new one."
   source: "ours: WSJT-X has none"
 
 ShackTimeCondition:
   group: value
-  is: "Whether the shack time agrees with the stations heard: synchronized, unsynchronized, or
-    coarse after a correction from the band's rhythm."
+  is: "Whether the timing of the transmissions on the band fits the shack time: synchronized, or
+    unsynchronized."
   for: "No station transmits off the band's time, and the operator sees why."
-  limits: "The state of the shack time's life, which owns it; the ShackUI shows it. While it is
-    not synchronized no transmission starts."
+  limits: "The state of the shack time's life, which owns it; a receive tells whether the timing
+    fits, and the ShackUI shows the condition. While it is unsynchronized no transmission starts.
+    Neither time nor a silent band ends that, only a timing that fits."
   source: "ours"
 
 APrioriContext:

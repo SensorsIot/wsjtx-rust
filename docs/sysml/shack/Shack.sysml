@@ -197,14 +197,14 @@ package WstxShack {
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {
-            doc /* The shack time gives each station's receive the shack time, its clock correction,
-                   the PC's monotonic time and each step of the PC clock; receive asks it for a
-                   clock correction. It flows both ways. */
+            doc /* The shack time gives each station's receive the shack time, its clock correction
+                   and its condition; receive asks it for a clock correction and tells it whether
+                   the timing of its band fits. It flows both ways. */
         }
         connection sliceTwinTime connect [1] shackTime.sliceTwinTimePort
             to [1..6] radioController.sliceTwins.sliceTwinTimePort {
-            doc /* The shack time gives each slice twin the PC clock's time of day and the PC's
-                   monotonic time, by which the slice twin times the samples of its slice audio. */
+            doc /* The shack time gives each slice twin the PC clock's time of day, by which the
+                   slice twin times the samples of its slice audio. */
         }
         connection txBegin connect [1] shackTime.txBeginPort
             to [1..6] stations.transmit.txBeginPort {
@@ -701,8 +701,8 @@ package WstxShack {
         }
         connection pcTime : PCTimeLink connect [1] pcClock.pcTimePort
             to [1] shack.shackTime.pcTimePort {
-            doc /* The PC clock gives the shack time its time of day and its monotonic time, read
-                   through the OperatingSystem. */
+            doc /* The PC clock gives the shack time its time of day, read through the
+                   OperatingSystem. */
         }
         connection pcAudioEndpoints : PCAudioLink connect [1] pcAudio.pcAudioPort
             to [1] shack.settings.pcAudioPort {
@@ -1141,7 +1141,6 @@ package WstxShack {
         bind bandPicture.dialFrequency = receive.sliceAudioPort.actualDialFrequency;
         bind bandPicture.sliceLive = receive.sliceAudioPort.sliceLive;
         bind bandPicture.currentTimeMs = receive.receiveShackTimePort.currentTimeMs;
-        bind bandPicture.monotonicMs = receive.receiveShackTimePort.monotonicMs;
         bind bandPicture.stationStatus.otherGrid = qso.aPrioriContext.otherGrid;
         bind bandPicture.stationStatus.reportSent = qso.qsoExchangeSent;
         bind bandPicture.stationStatus.autoOn = autoOn;
