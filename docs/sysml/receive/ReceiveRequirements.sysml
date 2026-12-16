@@ -81,16 +81,15 @@ package WstxReceiveRequirements {
              The first sample of a new start, and the first sample receive takes after a change of
              the OperatingMode, begin a new period, the one their shack time gives, also when it
              has the start of the period they end. With each new start, and with each change of
-             the OperatingMode while it has a source, receive begins a new source (NewSource). The
-             moment it halts being ready ends its source, and it has none until the next new
-             start. A gap of known length keeps the source.
+             the OperatingMode while it has a source, receive begins a new source (NewSource),
+             which ends the one before. The moment it halts being ready ends its source, and it has
+             none until the next new start. A gap of known length keeps the source.
              Receive numbers the decoded messages it writes: messageNumber is 0 for the first of
              a source and one more for each after it, without a gap.
-             A new start and a change of the OperatingMode while receive is ready, and the moment
-             it halts being ready, withdraw the decoder run in work, whatever its period; that
-             moment ends the period in work; a period that a new start, a change of the
-             OperatingMode or that moment ends gets no further decoder run, and its decoding, when
-             it was not done before, is never done.
+             The end of a source withdraws the decoder run in work, whatever its period, and ends
+             the period in work. After it no period of that source gets a decoder run, and the
+             decoding of each that was not done before, also of the one before the period in work,
+             is never done.
              Each decoded message is a message a station on the band transmitted in its period,
              heard in the slice audio.
              A decoder run belongs to the source that is current when it is made. Receive drops a
@@ -167,7 +166,14 @@ package WstxReceiveRequirements {
                        */
             }
         }
-        enum def EarlierRun { enum earlierEnded; enum earlierInWorkAtLastRun; }
+        enum def EarlierRun {
+            enum earlierEnded; enum earlierInWorkAtLastRun;
+            enum earlierInWorkAtSourceEnd {
+                doc /* A decoder run of the period before is in work when the source ends: no
+                       decoded message and no PeriodDecoded of that source follows; its runs:
+                       audioLostWhileDecoding true, and modeChangeWhileDecoding true. */
+            }
+        }
         enum def ContextChange {
             enum noContextChange;
             enum dialChangedInRun {
@@ -205,6 +211,10 @@ package WstxReceiveRequirements {
         in contextChange : ContextChange default ContextChange::noContextChange {
             ref :> receive.sliceAudioPort.actualDialFrequency; ref :> receive.activityInForce;
             ref :> receive.settingsPort.callsign; }
+        assert constraint sourceEndNeedsItsCause {
+            earlierRun == EarlierRun::earlierInWorkAtSourceEnd
+                implies audioLostWhileDecoding or modeChangeWhileDecoding
+                    or timeMove == TimeMove::pcClockSetBack }
         objective { verify 'CL-007-01'; }
     }
 
@@ -290,7 +300,9 @@ package WstxReceiveRequirements {
              transmit period (transmitPeriod, TransmitPeriods).
              A period is a transmit period when it contains a shack time that receive reads
              (CL-007-01) while onAir is true, and when the station's lastTransmissionStartMs lies in
-             it; receive remembers the latest keptPeriods of them. Before the first transmission
+             it; receive remembers the latest keptPeriods of them that began after the latest step
+             of the PC clock (pcClockStepped). A lastTransmissionStartMs receive had read before
+             that step counts for no period that begins after it. Before the first transmission
              the station is not on the air and has no lastTransmissionStartMs.
              A decoder run and a row are judged by onAir and lastTransmissionStartMs as they stand
              before the decoder run is due or the row is finished; what was given before stays as
@@ -330,9 +342,16 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         enum def TxMark { enum notOnAir; enum onAirWholePeriod; enum onAirAfterFirstRun;
-            enum lastPeriodOnly; }
+            enum lastPeriodOnly;
+            enum pcClockSetBackAfter {
+                doc /* After a transmit period the PC clock is set back by more than a period
+                       (pcClockStepped), and the slice audio begins a new start: its period with the
+                       start of that transmit period is decoded, with transmitPeriod false. */
+            }
+        }
         in txMark : TxMark default TxMark::notOnAir {
-            ref :> receive.onAir; ref :> receive.lastTransmissionStartMs; }
+            ref :> receive.onAir; ref :> receive.lastTransmissionStartMs;
+            ref :> receive.receiveShackTimePort.pcClockStepped; }
         objective { verify 'CL-061-04'; }
     }
 
