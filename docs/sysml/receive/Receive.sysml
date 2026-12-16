@@ -366,8 +366,14 @@ package WstxReceive {
     }
 
     attribute def CoarseRule {
-        doc /* When receive asks for a coarse clock correction, and how near the rhythm is found. */
+        doc /* When receive asks for a coarse clock correction, from how much of a transmission it
+               finds the rhythm, and how near. While stations transmit in both parities at DTs
+               within DecodeQuality::levelDTS, a period's audio up to the place of its last decoder
+               run holds a part of a transmission of at least ft8MinPartMs or ft4MinPartMs, however
+               far the PC clock is off. */
         attribute unheardPeriods : Integer = 4;
+        attribute ft8MinPartMs : Integer = 5500;
+        attribute ft4MinPartMs : Integer = 1300;
         attribute foundWithinMs : Integer = 500;
         attribute agreeWithinMs : Integer = 1000;
     }

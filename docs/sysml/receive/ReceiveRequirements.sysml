@@ -1293,18 +1293,21 @@ package WstxReceiveRequirements {
              At each period end (CL-007-13) receive looks in that period's audio for the rhythm's
              period start: the moment at which the period of the transmissions in that audio
              starts, their start less the nominal start of the OperatingMode
-             (OperatingModeFigures), in FT8 as in FT4. It finds it, within foundWithinMs of the
-             stations' period start, in every period's audio that contains, in noise made as
-             CL-007-06 makes it, at least one transmission of that OperatingMode, each at or
-             above the strong level of DecodeQuality (ft8StrongSnrDb, ft4StrongSnrDb) and each
-             starting at a DT from the first to the last of DecodeQuality::levelDTS against one
-             period start, the stations' period start. It finds none in audio without
-             transmissions; in any other audio it may find one or none.
+             (OperatingModeFigures). It finds it, within foundWithinMs of the stations' period
+             start, whole periods apart not counted, in every period's audio that contains, in
+             noise made as CL-007-06 makes it, at least one transmission of that OperatingMode of
+             which a part of at least ft8MinPartMs or ft4MinPartMs lies in that audio, its
+             beginning or its end cut off or not, and in which every transmission, also one with a
+             shorter part, is at or above the strong level of DecodeQuality (ft8StrongSnrDb,
+             ft4StrongSnrDb) and starts at a DT from the first to the last of
+             DecodeQuality::levelDTS against that one period start, whole periods apart not
+             counted. It finds none in audio without transmissions; in any other audio it may find
+             one or none.
              The rhythm's period start on the PC clock is the one found in the period's audio less
-             the clock correction receive used for the period's first sample (CL-007-13). The
-             rhythm's distance at a period end is that start plus the clock correction at the
-             period end, less the shack time's period start, the nearer way round: at most half a
-             period either way, so that the time of day stays the PC clock's within half a period.
+             the clock correction receive used for the period's first sample. The rhythm's
+             distance at a period end is that start plus the clock correction at the period end,
+             less the shack time's period start, the nearer way round: at most half a period
+             either way.
              A period is unheard when the rhythm's period start was found in its audio and no
              station was heard after the period end before it, or after the shack's start for
              the first.
@@ -1314,16 +1317,13 @@ package WstxReceiveRequirements {
              of one period length; the rhythm's period starts of those periods on the PC clock lie
              within agreeWithinMs of one another, whole periods apart not counted; and the rhythm's
              distance at the present period end is more than the shack time's txBoundMs either way.
-             Where those periods' rhythms do not agree, nothing happens.
              The coarse request (clockCorrectionRequest with coarseChange) carries that distance.
-             Only period ends after a coarse request count for the next one, which follows by the
-             same rule while no estimate has been evidence. Period ends of periods that began
-             before the latest step of the PC clock (pcClockStepped) do not count. The PC clock is
-             never set. */
+             No period end counts that came before receive's latest coarse request or with it, or
+             whose period began before the latest step of the PC clock (pcClockStepped). */
         require 'CL-043-02' { in :>> receive = receive; }
         @LeftOpen {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
-                + "finds it as 'CL-043-04' states, within CoarseRule::foundWithinMs";
+                + "finds it where and as near as 'CL-043-04' states";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1332,7 +1332,12 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         enum def BandBefore {
-            enum unheardSignals; enum noTransmissions; enum decodedBefore; enum withinBound;
+            enum unheardSignals {
+                doc /* The PC clock is off by about half a period and stations transmit in both
+                       parities: in each of the unheardPeriods every transmission is cut, and the
+                       longest part has at least ft8MinPartMs or ft4MinPartMs. A request. */
+            }
+            enum noTransmissions; enum decodedBefore; enum withinBound;
             enum fewerPeriods; enum notAgreeing; enum periodLengthChanged;
             enum correctedByOtherStation {
                 doc /* As unheardSignals, but another station's request moves the clock correction
