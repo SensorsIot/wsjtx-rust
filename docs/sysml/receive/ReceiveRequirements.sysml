@@ -616,7 +616,8 @@ package WstxReceiveRequirements {
         enum def BuildCounted { enum someCounted; enum noneCounted; enum gapLeft; }
         enum def AtOffsets {
             enum quiet {
-                doc /* Noise only at the offsets judged: with a counted period they are free. */
+                doc /* Noise only at the offsets judged in the counted periods, their level at most
+                       FreeSlotLimits::highestFreeLevelDb: with a counted period they are free. */
             }
             enum signalNotDecoded {
                 doc /* A signal that is not decoded, its level above

@@ -703,10 +703,12 @@ Who saves which call:
   a decoder rejects before the unpacking saves nothing. In FT4 (`lib/ft4_decode.f90`) no test
   follows the unpacking.
 - **The own call**, when it has at least 3 characters, is saved by the unpacker
-  (`unpack77_for_state`), at its first unpacking after the call changed; by rule 3 it goes only
-  into `calls22`. In a decoder run in which no decode happens because of its audio (3.2.1), and in
-  the FT8 decoder runs of stages 41 and 47 at depth 1 (`lib/ft8_decode.f90`, 3.5.1), nothing is
-  unpacked, so it is not saved either.
+  (`unpack77_for_state`), at its first unpacking after the call changed, before it unpacks; by
+  rule 3 it goes only into `calls22`. In a decoder run the unpacker compares the call that
+  `lib/ft8/ft8b.f90` and `lib/ft4_decode.f90` set. The SuperFox decoder (`lib/superfox`) sets
+  none, so its unpacking saves no own call of its decoder run. In a decoder run in which no decode
+  happens because of its audio (3.2.1), and in the FT8 decoder runs of stages 41 and 47 at depth 1
+  (`lib/ft8_decode.f90`, 3.5.1), nothing is unpacked, so it is not saved either.
 - **The decoder** packs and unpacks texts of its own, and packer and unpacker save as above:
   - When it prepares its a-priori decoding, also while AP is off, and only with a MyCall of at
     least 3 characters:
@@ -717,7 +719,8 @@ Who saves which call:
     - FT4 (`lib/ft4_decode.f90`), in its first decoder run and in each one whose MyCall or DxCall
       differs from the one before: it takes "MyCall DxCall RR73", or "MyCall MyCall RR73" without
       a DxCall. Where the packer takes none of the types 1 to 5 for that text, as with a
-      nonstandard callsign (1.5.1, 1.5.2), nothing is saved.
+      nonstandard callsign (1.5.1, 1.5.2), none of the calls of the text is saved. A changed own
+      call is saved all the same: the unpacker is called after the packer without a condition.
   - In a7 (`ft8_a7d` in `lib/ft8/ft8_a7.f90`), only when a7 runs (3.5.10): for each entry it
     tries, each of its 206 messages in order, whether or not it then accepts one. Of a `CQ` entry
     only message 5 can save: the packer refuses a call beginning with Q in types 1 and 2
