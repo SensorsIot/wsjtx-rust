@@ -581,10 +581,10 @@ package WstxReceiveRequirements {
              absent while it has none or there is no QSO; the step (nQSOProgress) as the
              aPrioriContext gives it, 5 also from a QSO that is logged, as WSJT-X keeps
              nQSOProgress after logging, and 0 without a QSO; the Rx offset (nfqso) and the Tx
-             offset (nftx); Enable AP (lft8apon), Decode depth (ndepth) and F Tol as the shack's
-             settings give them (enableAP, decodeDepth, superFoxTolerance); the activity in
-             force (activityInForce; ncontest: none 0, naVHF, wwDigi and arrlDigi 1, euVHF 2,
-             fieldDay 3, rtty 4, hound 7); and cqOnly.
+             offset (nftx); Enable AP (lft8apon) and Decode depth (ndepth) as the shack's settings
+             give them (enableAP, decodeDepth); the activity in force (activityInForce; ncontest:
+             none 0, naVHF, wwDigi and arrlDigi 1, euVHF 2, fieldDay 3, rtty 4, hound 7); and
+             cqOnly.
              cqOnly is true when more than CQOnlyRule::afterS have passed since the station was
              last allowed to transmit (transmitAllowed) or on the air (onAir, transmitting or
              tuning), whatever the PC clock and the shack time do, or neither happened since the
@@ -639,8 +639,8 @@ package WstxReceiveRequirements {
              and these parameters: WSJT-X's standard FT8 decoder, not the multithreaded one;
              a-priori decoding as CL-007-10 says; nfa and nfb from AudioRange, and nfb
              AudioRange::houndHighHz for an FT8 decoder run under the hound; new data (newdat),
-             and nagain off. An FT8 decoder run of an even period under the hound is decoded for
-             the SuperFox transmission instead (CL-007-16).
+             and nagain off; and WSJT-X's setting SuperFox off, so that an FT8 decoder run under
+             the hound decodes the FT8 transmissions in every period, even or odd.
              The decoder holds from one decoder run to the next what WSJT-X's decoder holds: within
              a period, the messages of the FT8 decoder runs, their subtraction and the period's
              list of messages; from period to period, what a7 uses. A decoder run whose
@@ -660,11 +660,10 @@ package WstxReceiveRequirements {
              decoder run in work, whichever it is, at its next halt point with a withdrawn end.
              The halt points are: in the first decoder run after the candidate in work; in the
              second before its next subtraction; in the final and in FT4 after the candidate, the
-             a7 entry or the a8 decoding in work. A final decoder run that decodes a SuperFox
-             transmission (CL-007-16) has no halt point before its end. Up to its halt point a
-             decoder run gives and holds the messages it gives without the time limit or the
-             withdrawal, that of the candidate in work among them, and none after it. A withdrawal
-             while no decoder run is in work changes nothing.
+             a7 entry or the a8 decoding in work. Up to its halt point a decoder run gives and
+             holds the messages it gives without the time limit or the withdrawal, that of the
+             candidate in work among them, and none after it. A withdrawal while no decoder run is
+             in work changes nothing.
              A restart of the decoder ends the decoder run in work at once, at a halt point or
              not, also after a withdrawal, as WSJT-X ends the open run when it restarts its
              decoder process: no message follows, and its end is withdrawn. The decoder then drops
@@ -676,11 +675,15 @@ package WstxReceiveRequirements {
              with. */
         require 'CL-007-09' { in :>> receive = receive; }
         require 'CL-007-10' { in :>> receive = receive; }
-        require 'CL-007-16' { in :>> receive = receive; }
         require 'CL-024-01' { in :>> receive = receive; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1 to 3.6"; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1.3, 3.2.1, "
             + "3.5.1, 3.5.13"; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: lib/ft8_engine_kernel.f90 (the FT8 "
+                + "decoder, unless ncontest is 7, b_superfox and b_even_seq are set) and "
+                + "widgets/mainwindow.cpp (nfb 1000 for a Hound only while SuperFox is off)";
+        }
         @DiffersFromSource {
             what = "WSJT-X lets the operator choose its multithreaded FT8 decoder; receive decodes "
                 + "with the standard one only, so that its decoded messages do not depend on the "
@@ -781,11 +784,13 @@ package WstxReceiveRequirements {
              messages, so that the reference and the decoder get the same samples at every run.
              With Enable AP off the reference of an FT8 period is what the baseline's program
              wsjt-codec --stream, the same decoder, gives for the same files and values with
-             ft8_ap_on false and ap_width_hz 50; that of an FT4 period is the same as with Enable
-             AP on, what jt9 prints. For a file jt9 has no nftx, no CQ-only setting and, in FT8, a
-             window of 75 Hz, so the messages these rules exclude there are taken out of the
-             reference, and the decoder gives none of them but one it decodes without the
-             knowledge: in FT8, the hound aside, those of the types 3 to 6 for a signal more than
+             ft8_ap_on false, superfox_mode false and ap_width_hz 50; that of an FT4 period is the
+             same as with Enable AP on, what jt9 prints. wsjt-codec --stream is given each FT8 file
+             with its samples from place DecoderRunSchedule::ft8FinalSamples on set to 0, as jt9
+             sets them for its final decoder run. For a file jt9 has no nftx, no CQ-only setting
+             and, in FT8, a window of 75 Hz, so the messages these rules exclude there are taken
+             out of the reference, and the decoder gives none of them but one it decodes without
+             the knowledge: in FT8, the hound aside, those of the types 3 to 6 for a signal more than
              50 Hz from both the Rx and the Tx offset; those of a8 for a signal at the Tx offset,
              decoded with -f at the Tx offset; with cqOnly those of the types 2 to 6, where the FT8
              decoder may give instead an a8 message of the same text. In FT4 jt9 has the window of
@@ -799,6 +804,11 @@ package WstxReceiveRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline, Protocol.md 1.5.1, 2.10, 3.1.4, 3.2.1, "
                 + "3.5.7, 3.5.10, 3.5.11, 3.6.5, 3.7";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: lib/jt9.f90 (id2a(50*3456+1:)=0 before "
+                + "the final decoder run of a file) and lib/streaming_io.f90 (run_period_decode: "
+                + "from a file the final decoder run reads the whole period)";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -896,11 +906,14 @@ package WstxReceiveRequirements {
         doc /* For an FT8 decoder run of an even period under the hound, receive's decoder MUST
              decode the SuperFox transmission of that period as WSJT-X's decoder does with its
              setting SuperFox on, and give each message of it as a decoded message.
+             For such a decoder run this requirement holds in place of what CL-007-03, CL-007-09
+             and CL-007-10 say of the messages decoded.
              In such a period the first and second decoder runs give no message, and the final one
              decodes the SuperFox transmission in place of the FT8 transmissions, as WSJT-X's
              decoder does then (sfrx_decode): it looks for it at the Rx offset, as WSJT-X's at its
-             nfqso, within F Tol of the shack's settings (superFoxTolerance); a SuperFox signal
-             farther away gives no message.
+             nfqso, within F Tol of the shack's settings (superFoxTolerance) as it stands when the
+             decoder run is made; a SuperFox signal farther away gives no message. A final decoder
+             run that decodes a SuperFox transmission has no halt point before its end.
              Each message WSJT-X's SuperFox unpacker gives for a decoded transmission is one
              decoded message, in the order of the unpacker: the CQ of the Fox, each message to a
              Hound (its callsign, the Fox's callsign and RR73 or a signal report) and the free
@@ -986,8 +999,7 @@ package WstxReceiveRequirements {
              The text (content) is the text WSJT-X's unpacker gives for a received message, its
              hashed callsigns looked up in the table of CL-024-01 as it stands when that message is
              given, at most 37 characters. The fields are those of the family's variant of
-             PayloadFields; a message of the family wspr has none. A message of a SuperFox
-             transmission has no 77 bits: its text and fields are those of CL-007-16.
+             PayloadFields; a message of the family wspr has none.
              It is compared with, for a message of each family, the text jt9 prints for the same
              audio, with no option, one run per file, and the fields by the words of
              PayloadFields; a payload WSJT-X's unpacker rejects gives no decoded message. */
@@ -1110,11 +1122,11 @@ package WstxReceiveRequirements {
              -8 or -5 and -d 3 and no other option: the callsigns K1ABC and W9XYZ, the grid EN37,
              the step 0, nfqso 1500 Hz, no CQ-only and the activity none. With Enable AP off it is,
              for an FT8 recording, what wsjt-codec --stream gives for it with the same values,
-             ft8_ap_on false and ap_width_hz 50, and for an FT4 recording the same as with it on
-             (CL-007-10). The decoder's runs for them have the same values, Enable AP as the
-             reference has it, and the Tx offset 1500 Hz. jt9's missing nftx and its window of
-             75 Hz (CL-007-10) take no message out here: the step 0 tries none of the types 3 to
-             6. A message of the reference counts when its transmission lies wholly inside the
+             ft8_ap_on false and ap_width_hz 50, its last samples set to 0 as CL-007-10 says, and
+             for an FT4 recording the same as with it on (CL-007-10). The decoder's runs for them
+             have the same values, Enable AP as the reference has it, and the Tx offset 1500 Hz.
+             jt9's missing nftx and its window of 75 Hz (CL-007-10) take no message out here: the
+             step 0 tries none of the types 3 to 6. A message of the reference counts when its transmission lies wholly inside the
              recording and its frequency is from AudioRange::lowHz to highHz less the
              OperatingMode's bandwidth (OperatingModeFigures); it matches when the decoder gives a
              decoded message of the same text within jt9MatchHz, its SNR within jt9SnrToleranceDb
@@ -1451,6 +1463,11 @@ package WstxReceiveRequirements {
             enum silentAfterOff {
                 doc /* As undecodedSignals for one period, then no transmissions: rhythmOff once,
                        then noEvidence at each period end, and no request. */
+            }
+            enum silentAfterDecoded {
+                doc /* One station is decoded in a period, then no transmissions: stationDecoded at
+                       once and at that period's end, noEvidence at the next period end, and no
+                       request. */
             }
             enum freeTextAfterOff {
                 doc /* As undecodedSignals for one period, then a station in step with the shack

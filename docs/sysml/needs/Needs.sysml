@@ -273,6 +273,7 @@ package WstxNeeds {
             in :>> manualSelector = shack.stations.manualSelector; }
         require WstxAutoRequirements::'CL-039-05' { in :>> auto = shack.stations.auto; }
         require WstxReceiveRequirements::'CL-003-11' { in :>> receive = shack.stations.receive; }
+        require WstxReceiveRequirements::'CL-007-16' { in :>> receive = shack.stations.receive; }
         require WstxRadioControllerRequirements::'CL-008-02' {
             in :>> sliceTwin = shack.radioController.sliceTwins; }
         require WstxRadioControllerRequirements::'CL-009-06' {
