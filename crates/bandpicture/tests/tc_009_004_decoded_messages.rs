@@ -1,0 +1,253 @@
+//! TC-009-004 'DecodedMessages across a loss of the slice audio and a band change' (CL-008-03).
+
+mod common;
+
+use common::*;
+use wstx_bandpicture::kept_messages::{MAXIMUM_KEPT, MINIMUM_KEPT};
+use wstx_bandpicture::*;
+
+fn marked(message: DecodedMessage) -> DecodedMessage {
+    DecodedMessage {
+        for_rx_frequency: true,
+        ..message
+    }
+}
+
+/// What each reader got, in the order it got it.
+struct ByReader {
+    qso: Vec<DecodedMessage>,
+    ranking: Vec<Given>,
+    rx_frequency: Vec<DecodedMessage>,
+    shack_log: Vec<Given>,
+}
+
+fn by_reader(given: Vec<Given>) -> ByReader {
+    let mut by = ByReader {
+        qso: Vec::new(),
+        ranking: Vec::new(),
+        rx_frequency: Vec::new(),
+        shack_log: Vec::new(),
+    };
+    for g in given {
+        match g {
+            Given::Qso(m) => by.qso.push(m),
+            Given::RxFrequency(m) => by.rx_frequency.push(m),
+            Given::Ranking(_) | Given::RankingPeriodDecoded(_) | Given::RankingNewSource => {
+                by.ranking.push(g)
+            }
+            Given::ShackLogDecode(_) | Given::ShackLogCleared(_) => by.shack_log.push(g),
+        }
+    }
+    by
+}
+
+fn log_decode(message: &DecodedMessage, letter: &str, mode: OperatingMode) -> Given {
+    Given::ShackLogDecode(StationDecode {
+        station_letter: letter.into(),
+        operating_mode: mode,
+        decoded_message: message.clone(),
+    })
+}
+
+fn cleared(letter: &str) -> Given {
+    Given::ShackLogCleared(DecodesCleared {
+        station_letter: letter.into(),
+    })
+}
+
+fn numbers(bench: &Bench) -> Vec<u32> {
+    let kept = bench.bp.decoded_messages().iter();
+    kept.map(|m| m.message_number).collect()
+}
+
+// Proves: TC-009-004-P
+#[test]
+fn messages_are_kept_by_number_and_given_to_each_reader_in_order() {
+    let mut b = Bench::default();
+    b.at(13_000);
+    b.make_run();
+    let first = b.decode(cq(OTHER, Some("FN42")));
+    let second = b.decode(marked(with_report(SHACK, OTHER)));
+    let period = b.end_period(true);
+    b.at(28_000);
+    b.make_run();
+    let third = b.decode(with_grid("HB9XYZ", "DL1AA", "JO31"));
+    let next_period = b.end_period(true);
+
+    assert_eq!(
+        b.bp.decoded_messages(),
+        [first.clone(), second.clone(), third.clone()]
+    );
+    assert_eq!(numbers(&b), [0, 1, 2]);
+    assert!(b.bp.receive_ready());
+    let by = by_reader(b.take_given());
+    assert_eq!(by.qso, [first.clone(), second.clone(), third.clone()]);
+    assert_eq!(
+        by.ranking,
+        [
+            Given::RankingNewSource,
+            Given::Ranking(first.clone()),
+            Given::Ranking(second.clone()),
+            Given::RankingPeriodDecoded(period),
+            Given::Ranking(third.clone()),
+            Given::RankingPeriodDecoded(next_period),
+        ]
+    );
+    assert_eq!(by.rx_frequency, std::slice::from_ref(&second));
+    let log = [first, second, third].map(|m| log_decode(&m, "A", OperatingMode::Ft8));
+    assert_eq!(by.shack_log, log);
+}
+
+// Factor: operatingMode=ft4
+// Proves: TC-009-004-P
+#[test]
+fn station_decode_carries_its_letter_and_ft4() {
+    let mut setup = Setup::default();
+    setup.station.operating_mode = OperatingMode::Ft4;
+    setup.station.station_letter = "C".into();
+    let mut b = Bench::new(setup);
+    b.at(6_000);
+    let heard = b.hear(vec![cq(OTHER, None)]);
+    let by = by_reader(b.take_given());
+    assert_eq!(
+        by.shack_log,
+        [log_decode(&heard[0], "C", OperatingMode::Ft4)]
+    );
+}
+
+// Factor: sourceEvent=newSourceGiven
+// Proves: TC-009-004-P
+#[test]
+fn new_source_drops_the_kept_messages_and_numbers_start_from_0() {
+    let mut b = Bench::default();
+    b.at(13_000);
+    b.hear(vec![cq(OTHER, None), cq("DL1AA", None)]);
+    b.take_given();
+    b.slice_audio_starts_anew();
+    assert_eq!(b.bp.decoded_messages(), []);
+    b.at(28_000);
+    let heard = b.hear(vec![cq("F5XX", None)]);
+    assert_eq!(b.bp.decoded_messages(), heard);
+    assert_eq!(numbers(&b), [0]);
+    assert_eq!(
+        by_reader(b.take_given()).ranking,
+        [Given::RankingNewSource, Given::Ranking(heard[0].clone())]
+    );
+}
+
+// Factor: sourceEvent=receiveHalted
+// Proves: TC-009-004-P
+#[test]
+fn receive_halted_drops_the_kept_messages_and_the_next_source_starts_anew() {
+    let mut b = Bench::default();
+    b.at(13_000);
+    // The run in work is withdrawn by the halt: its period is never done.
+    b.make_run();
+    b.decode(cq(OTHER, None));
+    b.take_given();
+    b.receive_halts();
+    assert!(!b.bp.receive_ready());
+    assert_eq!(b.bp.decoded_messages(), []);
+    b.end_run();
+    assert_eq!(b.take_given(), [], "a halt gives the readers no item");
+
+    b.at(28_000);
+    b.receive_starts();
+    assert!(b.bp.receive_ready());
+    let heard = b.hear(vec![cq("DL1AA", None)]);
+    assert_eq!(b.bp.decoded_messages(), heard);
+    assert_eq!(numbers(&b), [0]);
+    assert_eq!(
+        by_reader(b.take_given()).ranking,
+        [Given::RankingNewSource, Given::Ranking(heard[0].clone())]
+    );
+}
+
+// Factor: bandEvent=bandChanged
+// Proves: TC-009-004-P
+#[test]
+fn band_change_clears_the_log_once_and_keeps_the_messages() {
+    let mut b = Bench::default();
+    b.at(13_000);
+    let before = b.hear(vec![cq(OTHER, None)]);
+    b.take_given();
+    b.band(Some("40m"));
+    assert_eq!(b.take_given(), [cleared("A")]);
+    assert_eq!(b.bp.decoded_messages(), before);
+    let after = b.hear(vec![cq("DL1AA", None)]);
+    assert_eq!(
+        b.bp.decoded_messages(),
+        [before[0].clone(), after[0].clone()]
+    );
+}
+
+// The band taken up at the shack's start is no change; a band that goes and one that comes are.
+// Proves: TC-009-004-E
+#[test]
+fn band_absent_or_present_is_a_change_and_the_band_at_the_start_is_none() {
+    for at_start in [None, Some("20m")] {
+        let mut setup = Setup::default();
+        setup.station.band = at_start.map(String::from);
+        let mut b = Bench::new(setup);
+        b.advance(1_000);
+        let by = by_reader(b.take_given());
+        assert_eq!(by.shack_log, [], "{at_start:?} at the start");
+        let next = match at_start {
+            None => Some("20m"),
+            Some(_) => None,
+        };
+        b.band(next);
+        assert_eq!(b.take_given(), [cleared("A")], "{at_start:?} to {next:?}");
+    }
+}
+
+// Proves: TC-009-004-E
+#[test]
+fn band_change_of_a_station_not_active_clears_the_log() {
+    let mut b = Bench::new(Setup {
+        active: false,
+        ..Setup::default()
+    });
+    b.band(Some("40m"));
+    assert_eq!(b.take_given(), [cleared("A")]);
+}
+
+// Proves: TC-009-004-E
+#[test]
+fn at_most_maximum_and_at_least_the_latest_minimum_messages_are_kept() {
+    let mut b = Bench::default();
+    b.at(13_000);
+    b.make_run();
+    for n in 0..(2 * MAXIMUM_KEPT + 3) as u32 {
+        b.decode(cq(OTHER, None));
+        let kept = numbers(&b);
+        let taken = n as usize + 1;
+        assert!(kept.len() <= MAXIMUM_KEPT, "{} of {taken}", kept.len());
+        assert!(
+            kept.len() >= taken.min(MINIMUM_KEPT),
+            "{} of {taken}",
+            kept.len()
+        );
+        let first = n + 1 - kept.len() as u32;
+        assert!(
+            kept.iter().copied().eq(first..=n),
+            "the latest, without a gap"
+        );
+    }
+}
+
+// Receive fails its decoder run: it is withdrawn for lack of progress. The messages written
+// before stay written, and the PeriodDecoded says that they were cut short.
+// Proves: TC-009-004-N
+#[test]
+fn messages_of_a_withdrawn_run_stay_kept_and_its_period_goes_on_as_receive_gives_it() {
+    let mut b = Bench::default();
+    b.at(13_000);
+    b.make_run();
+    let heard = b.decode(cq(OTHER, None));
+    b.take_given();
+    let cut_short = b.end_period(false);
+    assert!(!cut_short.complete && cut_short.decoded_late);
+    assert_eq!(b.take_given(), [Given::RankingPeriodDecoded(cut_short)]);
+    assert_eq!(b.bp.decoded_messages(), [heard]);
+}

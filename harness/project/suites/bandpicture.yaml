@@ -11,4 +11,4 @@
   - crates/bandpicture/
   - Cargo.toml
   - Cargo.lock
-  needs: "Rust (cargo) on the Windows PC. The tests of the part bandpicture. No radio and no live service."
+  needs: "Rust (cargo) on the Windows PC. The tests of the part bandpicture. No radio and no live service; the tests with the PSK Reporter simulator are ignored here and run in the suite bandpicture-simulator."

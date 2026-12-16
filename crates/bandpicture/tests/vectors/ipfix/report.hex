@@ -1,0 +1,25 @@
+# One ReceptionReport without templates: the receiver K1ABC, FN20, software "W", antenna "", rig
+# "R"; one sender K2DEF, 14075500 Hz, -10 dB, FT8, FN21, started 1797249600; exported at
+# 1797249721 with the sequence number 17 and the observation domain 23.
+# Source: WSJT-X at 0f7d5928, Network/PSKReporterIPFIX.cpp, message(), receiverSet(),
+# spotRecord() and senderSet(), written out by hand. Exact.
+
+# Header: version 10, length 16 + 20 + 32 = 68, export time, sequence number, observation domain.
+000A 0044 6B1FDAB9 00000011 00000017
+# Receiver set 50E2: 4 + 6 + 5 + 2 + 1 + 2 = 20 bytes, no padding.
+50E2 0014
+05 4B31414243
+04 464E3230
+01 57
+00
+01 52
+# Sender set 50E3: 4 + 6 + 5 + 1 + 4 + 5 + 1 + 4 = 30 bytes, 2 bytes of padding, 32.
+50E3 0020
+05 4B32444546
+00 00D6C66C
+F6
+03 465438
+04 464E3231
+01
+6B1FDA40
+0000

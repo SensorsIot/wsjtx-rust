@@ -1,0 +1,22 @@
+# The two template sets a ReceptionReport carries when it carries templates.
+# Source: WSJT-X at 0f7d5928, Network/PSKReporterIPFIX.cpp, descriptorSets(), written out by hand
+# from its fields; enterprise number 30351 = 0000768F. Exact.
+
+# Template set 2, length 60: template 50E3 with 7 fields.
+0002 003C 50E3 0007
+8001 FFFF 0000768F
+8005 0005 0000768F
+8006 0001 0000768F
+800A FFFF 0000768F
+8003 FFFF 0000768F
+800B 0001 0000768F
+0096 0004
+# Options template set 3, length 52: template 50E2 with 5 fields, 1 of them the scope, 2 bytes
+# of padding.
+0003 0034 50E2 0005 0001
+8002 FFFF 0000768F
+8004 FFFF 0000768F
+8008 FFFF 0000768F
+8009 FFFF 0000768F
+800D FFFF 0000768F
+0000
