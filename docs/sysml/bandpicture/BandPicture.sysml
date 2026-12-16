@@ -475,7 +475,8 @@ package WstxBandPicture {
 
     attribute def NonstandardFields :> PayloadFields {
         doc /* The fields of the family nonstandard: a full callsign, a hashed one, and RRR, RR73 or
-               73. */
+               73. With cq the text has no word for the hashed one: it is the 12-bit hash the
+               message carries, looked up like any other ('CL-007-09'). */
         attribute fullCallsign : CallsignField;
         attribute hashedCallsign : CallsignField;
         attribute hashSecond : Boolean;
@@ -498,7 +499,10 @@ package WstxBandPicture {
     }
 
     attribute def CallsignField {
-        doc /* One callsign field of a message: a callsign, a token or a hashed callsign. */
+        doc /* One callsign field of a message: a callsign, a token or a hashed callsign. A hash has
+               its hashBits and hashValue. A callsign number with no callsign assigned (Protocol.md
+               1.3.2, 532444 to 2063591) is isHash with no hashBits, no hashValue and no text, since
+               it carries no hash. */
         attribute callsignKind : CallsignFieldKind;
         attribute text : String[0..1];
         attribute hashBits : Integer[0..1];
