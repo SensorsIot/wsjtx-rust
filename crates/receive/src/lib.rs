@@ -2,13 +2,39 @@
 
 #![forbid(unsafe_code)]
 
+mod a_priori;
+mod callsign_table;
+mod code;
+mod code_tables;
+mod decoder;
+mod decoder_run;
+mod dial;
+mod exchange_tables;
+mod fft;
+mod free_slots;
+mod ft4;
+mod ft8;
+mod level;
 mod limits;
+mod math;
 mod message;
 mod neighbours;
 mod operating_system;
+mod pack;
 mod part;
+mod payload;
+mod period;
 mod port;
+mod rhythm;
+mod rows;
 mod seams;
+mod shack_clock;
+mod soft_bits;
+mod stations;
+mod timing;
+mod transmitted;
+mod unpack;
+mod waveform;
 
 pub use limits::{
     audio_range, coarse_rule, cq_only_rule, decoder_run_schedule, decoder_window, estimate_limits,

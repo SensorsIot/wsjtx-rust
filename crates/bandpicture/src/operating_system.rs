@@ -18,19 +18,22 @@ use crate::seams::{MonotonicMs, NameResolutionSeam, RandomSeam};
 /// high-resolution time stamps").
 #[derive(Debug, Clone, Copy)]
 pub struct OperatingSystemPassedTime {
-    _origin: Instant,
+    origin: Instant,
 }
 
 impl OperatingSystemPassedTime {
     /// The passed time, 0 at this moment.
     #[allow(clippy::new_without_default)] // It reads a clock, which a default does not tell.
     pub fn new() -> Self {
-        todo!()
+        Self {
+            origin: Instant::now(),
+        }
     }
 
     /// The passed time, read now.
     pub fn read(&self) -> MonotonicMs {
-        todo!()
+        let passed = self.origin.elapsed().as_millis();
+        MonotonicMs(passed.try_into().unwrap_or(i64::MAX))
     }
 }
 
