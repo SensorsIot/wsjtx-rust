@@ -29,8 +29,8 @@ package WstxShackTime {
         }
         attribute timeCondition : ShackTimeCondition;
         attribute rhythmOffStands : Boolean {
-            doc /* The latest BandTiming of at least one station is rhythmOff and that of none is
-                   stationHeard ('CL-043-01'), the one just taken counted. */
+            doc /* The BandTiming kept of at least one station is rhythmOff and that of none is
+                   stationDecoded ('CL-043-01'), the one just taken counted. */
         }
         bind shackTimePort.currentTimeMs = currentTimeMs;
         bind receiveShackTimePort.currentTimeMs = currentTimeMs;
@@ -53,9 +53,9 @@ package WstxShackTime {
             transition foundOff first synchronized
                 accept timing : BandTiming via receiveShackTimePort if rhythmOffStands
                 then unsynchronized;
-            transition foundHeard first unsynchronized
+            transition foundDecoded first unsynchronized
                 accept timing : BandTiming via receiveShackTimePort
-                if timing.evidence == TimingEvidence::stationHeard
+                if timing.evidence == TimingEvidence::stationDecoded
                 then synchronized;
         }
     }
@@ -122,9 +122,11 @@ package WstxShackTime {
     }
 
     enum def TimingEvidence {
-        enum stationHeard { doc /* A station is heard: the shack time is right for the band. */ }
+        enum stationDecoded {
+            doc /* A station is decoded ('CL-007-13'): the shack time is right for the band. */
+        }
         enum rhythmOff {
-            doc /* No station is heard, and the rhythm of the band is off the shack time by more
+            doc /* No station is decoded, and the rhythm of the band is off the shack time by more
                    than the decoder takes. */
         }
         enum noEvidence { doc /* Neither of the two. */ }

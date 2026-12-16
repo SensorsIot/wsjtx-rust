@@ -385,7 +385,7 @@ package WstxReceive {
                within DecodeQuality::levelDTS, a period's audio up to the place of its last decoder
                run holds a part of a transmission of at least ft8MinPartMs or ft4MinPartMs, however
                far the PC clock is off. */
-        attribute unheardPeriods : Integer = 4;
+        attribute undecodedPeriods : Integer = 4;
         attribute ft8MinPartMs : Integer = 5500;
         attribute ft4MinPartMs : Integer = 1300;
         attribute foundWithinMs : Integer = 500;
