@@ -1483,20 +1483,20 @@ clockCorrection:
   for: "The shack keeps the band's time without setting the PC clock."
   limits: "Positive or negative, 0 at the shack's start. The shack time owns it and takes each one a
     receive asks for, from the stations heard or from the rhythm of the band, at once and whole,
-    but none from a band on which no message is decoded while one is decoded on another; nothing
+    but none from a band on which no station is decoded while one is decoded on another; nothing
     else changes it. A transmission already asked for keeps its plan; the next takes the new one."
   source: "ours: WSJT-X has none"
 
 ShackTimeCondition:
   group: value
   is: "Whether the rhythm of the band was found off the shack time: synchronized, or
-    unsynchronized from then until a message is decoded."
+    unsynchronized from then until a station is decoded."
   for: "No station transmits off the band's time, and the operator sees why."
   limits: "The state of the shack time's life, which owns it; it follows what the receives tell of
-    their bands, and the ShackUI shows it. A message decoded on one band counts over a rhythm
-    that is off on another. While it is unsynchronized no transmission starts. Only a message
-    decoded, one that names no station too, ends that: no rhythm that fits, no clock correction
-    taken, no time and no silent band."
+    their bands, and the ShackUI shows it. A station decoded on one band counts over a rhythm
+    that is off on another. While it is unsynchronized no transmission starts. Only a station
+    decoded, also one its message does not name, ends that: no rhythm that fits, no clock
+    correction taken, no time and no silent band."
   source: "ours"
 
 APrioriContext:

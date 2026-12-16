@@ -782,23 +782,26 @@ package WstxReceiveRequirements {
              aPriori N where jt9 marks aN and with lowConfidence where jt9 shows ?, and no other.
              That audio is made in the way of CL-007-06, its signals and its noise, from its own
              messages, so that the reference and the decoder get the same samples at every run.
-             With Enable AP off the reference of an FT8 period is what the baseline's program
-             wsjt-codec --stream, the same decoder, gives for the same files and values with
-             ft8_ap_on false, superfox_mode false and ap_width_hz 50; that of an FT4 period is the
-             same as with Enable AP on, what jt9 prints. wsjt-codec --stream is given each FT8 file
-             with its samples from place DecoderRunSchedule::ft8FinalSamples on set to 0, as jt9
-             sets them for its final decoder run. For a file jt9 has no nftx, no CQ-only setting
-             and, in FT8, a window of 75 Hz, so the messages these rules exclude there are taken
-             out of the reference, and the decoder gives none of them but one it decodes without
-             the knowledge: in FT8, the hound aside, those of the types 3 to 6 for a signal more
-             than 50 Hz from both the Rx and the Tx offset; those of a8 for a signal at the Tx
-             offset, decoded with -f at the Tx offset; with cqOnly those of the types 2 to 6, where
-             the FT8 decoder may give instead an a8 message of the same text. In FT4 jt9 has the
-             window of 50 Hz from the Rx offset, so nothing is taken out for the Tx offset. After a
-             restart that meets the final decoder run of the earlier period, the reference is that
-             of no earlier period: no a7 message. An FT4 decoder run between the two periods, and a
-             withdrawal that meets the decoder run of the earlier period after its message, leave
-             the reference that of the earlier period decoded. */
+             With Enable AP off the reference of an FT8 period without the hound is what the
+             baseline's program wsjt-codec --stream, the same decoder, gives for the same files and
+             values with ft8_ap_on false and ap_width_hz 50; no message of it has aPriori. Under
+             the hound, as in FT4, Enable AP changes nothing, and the reference is the same as with
+             it on, what jt9 prints. wsjt-codec --stream is given each FT8 file with its samples
+             from place DecoderRunSchedule::ft8FinalSamples on set to 0, as jt9 sets them for its
+             final decoder run. Both programs are given the search range of the decoder
+             (CL-007-03): jt9 its upper end with -H, its lower end being jt9's default, and
+             wsjt-codec --stream both ends as nfa and nfb. For a file jt9 has no nftx, no CQ-only
+             setting and, in FT8, a window of 75 Hz, so the messages these rules exclude there are
+             taken out of the reference, and the decoder gives none of them but one it decodes
+             without the knowledge: in FT8, the hound aside, those of the types 3 to 6 for a signal
+             more than 50 Hz from both the Rx and the Tx offset; those of a8 for a signal at the
+             Tx offset, decoded with -f at the Tx offset; with cqOnly those of the types 2 to 6,
+             where the FT8 decoder may give instead an a8 message of the same text. In FT4 jt9 has
+             the window of 50 Hz from the Rx offset, so nothing is taken out for the Tx offset.
+             After a restart that meets the final decoder run of the earlier period, the reference
+             is that of no earlier period: no a7 message. An FT4 decoder run between the two
+             periods, and a withdrawal that meets the decoder run of the earlier period after its
+             message, leave the reference that of the earlier period decoded. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.5.7, "
             + "3.5.10, 3.5.11, 3.6.5"; }
         @FollowsSource {
@@ -809,6 +812,12 @@ package WstxReceiveRequirements {
             reference = "WSJT-X at the behaviour baseline: lib/jt9.f90 (id2a(50*3456+1:)=0 before "
                 + "the final decoder run of a file) and lib/streaming_io.f90 (run_period_decode: "
                 + "from a file the final decoder run reads the whole period)";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: lib/ft8/ft8b.f90 (lapon.or.ncontest.eq."
+                + "7), lib/ft8_decode.f90 (a7 and a8 only for an ncontest other than 6 and 7) and "
+                + "lib/ft8/sync8.f90 (the search range enters the noise baseline and the threshold "
+                + "of the candidates)";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1119,21 +1128,21 @@ package WstxReceiveRequirements {
              9fec6ca39886edbf96f4f5e71edc76da5074e871 (test/wav, 191111_*.wav and
              websdr_test*.wav), and WSJT-X's sample recordings ft8Recording and ft4Recording at the
              behaviour baseline. Their reference with Enable AP on is what jt9 prints for them with
-             -8 or -5 and -d 3 and no other option: the callsigns K1ABC and W9XYZ, the grid EN37,
-             the step 0, nfqso 1500 Hz, no CQ-only and the activity none. With Enable AP off it is,
-             for an FT8 recording, what wsjt-codec --stream gives for it with the same values,
-             ft8_ap_on false and ap_width_hz 50, its last samples set to 0 as CL-007-10 says, and
-             for an FT4 recording the same as with it on (CL-007-10). The decoder's runs for them
-             have the same values, Enable AP as the reference has it, and the Tx offset 1500 Hz.
-             jt9's missing nftx and its window of 75 Hz (CL-007-10) take no message out here: the
-             step 0 tries none of the types 3 to 6. A message of the reference counts when its
-             transmission lies wholly inside the recording and its frequency is from
-             AudioRange::lowHz to highHz less the OperatingMode's bandwidth (OperatingModeFigures);
-             it matches when the decoder gives a decoded message of the same text within
-             jt9MatchHz, its SNR within jt9SnrToleranceDb of the reference's. The program that
-             gives the reference of a recording is run once for that file alone. The decoder
-             decodes each recording from the shack's start, so no a7 table carries over from one
-             recording to the next; its decoder runs take as period start 00:00:00 UTC on
+             -8 or -5, -d 3, the search range of CL-007-10 and no other option: the callsigns K1ABC
+             and W9XYZ, the grid EN37, the step 0, nfqso 1500 Hz, no CQ-only and the activity none.
+             With Enable AP off it is, for an FT8 recording, what wsjt-codec --stream gives for it
+             with the same values, ft8_ap_on false and ap_width_hz 50, its last samples set to 0 as
+             CL-007-10 says, and for an FT4 recording the same as with it on (CL-007-10). The
+             decoder's runs for them have the same values, Enable AP as the reference has it, and
+             the Tx offset 1500 Hz. jt9's missing nftx and its window of 75 Hz (CL-007-10) take no
+             message out here: the step 0 tries none of the types 3 to 6. A message of the
+             reference counts when its transmission lies wholly inside the recording and its
+             frequency is from AudioRange::lowHz to highHz less the OperatingMode's bandwidth
+             (OperatingModeFigures); it matches when the decoder gives a decoded message of the
+             same text within jt9MatchHz, its SNR within jt9SnrToleranceDb of the reference's. The
+             program that gives the reference of a recording is run once for that file alone. The
+             decoder decodes each recording from the shack's start, so no a7 table carries over
+             from one recording to the next; its decoder runs take as period start 00:00:00 UTC on
              2000-01-01. */
         @FollowsSource {
             reference = "WSJT-X v3.3.0-beta5: of what ft4sim runs only lib/ft4/gen_ft4wave.f90 "
@@ -1160,13 +1169,13 @@ package WstxReceiveRequirements {
              (NoTransmissionCorpus).
              A period of the corpus of DecodeQuality gives no decoded message other than its
              signals. A period of NoTransmissionCorpus gives none, unless jt9 at Decode depth deep
-             with the same callsigns prints the same message for it. NoTransmissionCorpus is
-             noisePeriods periods of each OperatingMode of noise made as CL-007-06 makes it, a
-             quarter each at the standard deviations noiseStdDevs of full scale; and
-             one period each of silence, of a transmission of the other OperatingMode, and of a
-             transmission whose 91 bits carry a wrong CRC under a valid code (Protocol.md part 2),
-             the last two without noise at the amplitude signalAmplitude; its decoder runs are
-             those of DecodeQuality. */
+             with the same callsigns and the search range of CL-007-10 prints the same message for
+             it. NoTransmissionCorpus is noisePeriods periods of each OperatingMode of noise made
+             as CL-007-06 makes it, a quarter each at the standard deviations noiseStdDevs of full
+             scale; and one period each of silence, of a transmission of the other OperatingMode,
+             and of a transmission whose 91 bits carry a wrong CRC under a valid code (Protocol.md
+             part 2), the last two without noise at the amplitude signalAmplitude; its decoder
+             runs are those of DecodeQuality. */
         @DesignGoal;
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1245,8 +1254,9 @@ package WstxReceiveRequirements {
     requirement <'CL-007-13'> 'Stations taken for the shack time' {
         subject receive : WstxReceive::Receive;
         doc /* Receive MUST take every station it hears for its estimate of the shack time
-             (CL-043-02), every station it decodes for the timing of the band (CL-043-04), and the
-             end and the audio of every period whose decoding is done for both.
+             (CL-043-02), every station it decodes for the timing of the band (CL-043-04), and for
+             both the end and the audio of every period whose decoding is done, but of no transmit
+             period.
              A station is decoded with each decoded message receive writes (CL-007-01), of any
              family, and it is also heard when the message names it: the from of a standard, Field
              Day or RTTY Roundup message, and the full callsign of a nonstandard message with CQ,
@@ -1254,8 +1264,6 @@ package WstxReceiveRequirements {
              text, a /R or /P it carries included. No other family, and no hash or token, names an
              other station. With a message that so names the shack's callsign, letter case ignored,
              no station is decoded and none heard.
-             A station decoded is new at a period end when it was decoded after the period end
-             before, if there is one, and after receive's latest source began (CL-007-01).
              The DT on the PC clock of a station heard is the decoded message's dt in ms, rounded to
              the nearest whole ms with halves away from zero, less the clock correction receive
              used for the first sample of its period; it is not brought into a half period. Its SNR
@@ -1392,15 +1400,16 @@ package WstxReceiveRequirements {
              distance at a period end is that start plus the clock correction at the period end,
              less the shack time's period start, the nearer way round: at most half a period
              either way.
-             A period is undecoded when the rhythm's period start was found in its audio and no
-             station decoded is new at its period end (CL-007-13).
+             A period is undecoded when the rhythm's period start was found in its audio and its
+             own decoder runs decoded no station (CL-007-13).
              The bound is that of the OperatingMode (DecoderWindow). Receive tells stationDecoded at
-             once with each station decoded, and at each period end at which one is new, also where
-             the rhythm's distance is beyond the bound. It tells rhythmOff at each period end that
-             ends an undecoded period and at which the rhythm's distance is beyond the bound either
-             way. It tells noEvidence at every other period end, and when its source ends
-             (CL-007-01). What it told last stands through a transmit period. At a period end it
-             tells this before it asks for a clock correction, here or by CL-043-02.
+             once with each station decoded, and at the period end of each period whose own decoder
+             runs decoded one, also where the rhythm's distance is beyond the bound. It tells
+             rhythmOff at each period end that ends an undecoded period and at which the rhythm's
+             distance is beyond the bound either way. It tells noEvidence at every other period
+             end, and when its source ends (CL-007-01). The end of a transmit period tells nothing.
+             At a period end it tells this before it asks for a clock correction, here or by
+             CL-043-02.
              A coarse request is due at a period end when all of these are true: the last
              undecodedPeriods period ends, the present one among them, end undecoded periods of one
              period length; the rhythm's period starts of those periods on the PC clock lie within
@@ -1470,6 +1479,11 @@ package WstxReceiveRequirements {
                        once and at that period's end, noEvidence at the next period end, and no
                        request. */
             }
+            enum transmitAfterDecoded {
+                doc /* As silentAfterDecoded, but the period in which the station is decoded then
+                       becomes a transmit period (CL-061-04): stationDecoded at once, nothing at
+                       that period's end, noEvidence at the next period end, and no request. */
+            }
             enum freeTextAfterOff {
                 doc /* As undecodedSignals for one period, then a station in step with the shack
                        time transmits free text: rhythmOff once, then stationDecoded at once with
@@ -1517,7 +1531,7 @@ package WstxReceiveRequirements {
             }
         }
         in bandBefore : BandBefore default BandBefore::undecodedSignals {
-            ref :> receive.sliceAudioPort.audioBlock;
+            ref :> receive.sliceAudioPort.audioBlock; ref :> receive.onAir;
             ref :> receive.receiveShackTimePort.clockCorrection;
             ref :> receive.receiveShackTimePort.bandTiming;
             ref :> receive.receiveShackTimePort.clockCorrectionRequest; }
