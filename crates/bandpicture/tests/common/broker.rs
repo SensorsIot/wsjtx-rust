@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use rcgen::{
     date_time_ymd, BasicConstraints, Certificate, CertificateParams, DnType,
-    ExtendedKeyUsagePurpose, IsCa, KeyPair, KeyUsagePurpose,
+    ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair, KeyUsagePurpose,
 };
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
@@ -51,7 +51,7 @@ struct Pki {
 
 struct Authority {
     certificate: Certificate,
-    key: KeyPair,
+    issuer: Issuer<'static, KeyPair>,
 }
 
 fn params(name: &str, hosts: &[&str], until: i32) -> CertificateParams {
@@ -70,12 +70,12 @@ fn authority(name: &str, issuer: Option<&Authority>) -> Authority {
     params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
     let key = KeyPair::generate().expect("a key");
     let certificate = match issuer {
-        Some(issuer) => params.signed_by(&key, &issuer.certificate, &issuer.key),
+        Some(authority) => params.signed_by(&key, &authority.issuer),
         None => params.self_signed(&key),
     };
     Authority {
         certificate: certificate.expect("a certificate"),
-        key,
+        issuer: Issuer::new(params, key),
     }
 }
 
@@ -85,7 +85,7 @@ fn server(intermediate: &Authority, hosts: &[&str], until: i32, whole: bool) -> 
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     let key = KeyPair::generate().expect("a key");
     let leaf = params
-        .signed_by(&key, &intermediate.certificate, &intermediate.key)
+        .signed_by(&key, &intermediate.issuer)
         .expect("a certificate");
     let mut chain: Vec<CertificateDer<'static>> = vec![leaf.der().clone()];
     if whole {
@@ -102,9 +102,8 @@ fn server(intermediate: &Authority, hosts: &[&str], until: i32, whole: bool) -> 
 }
 
 /// The cryptography of the tests' TLS.
-#[allow(deprecated)] // rustls asks for a post-quantum key exchange, which no test needs.
 pub fn provider() -> Arc<rustls::crypto::CryptoProvider> {
-    Arc::new(rustls::crypto::ring::default_provider())
+    Arc::new(rustls::crypto::aws_lc_rs::default_provider())
 }
 
 fn pki() -> &'static Pki {

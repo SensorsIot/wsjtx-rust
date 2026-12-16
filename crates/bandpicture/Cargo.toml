@@ -18,7 +18,8 @@ serde_json = "1"
 [dev-dependencies]
 # The SHA-256 fingerprints of the built-in roots; rustls already brings it.
 aws-lc-rs = { version = "1", default-features = false }
-# The certificates of a broker on this PC (the coder's 0.14; the TestWriter wrote for 0.13 with ring).
-rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto", "ring"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The certificates of a broker on this PC.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
+# One provider in the whole build, the product's: with two, rustls has no process default.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 webpki-roots = "1"
