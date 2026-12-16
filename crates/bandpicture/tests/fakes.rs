@@ -335,6 +335,29 @@ fn receive_makes_each_decoder_run_at_its_place_and_once() {
         b.at(14_400);
         b.make_run();
     });
+    // The test makes no first decoder run; receive made it at its place.
+    refuses("a period an earlier source passed a place of", |b| {
+        b.at(11_809);
+        b.slice_audio_starts_anew();
+        b.at(14_400);
+        b.make_run();
+    });
+}
+
+#[test]
+fn receive_begins_a_new_source_only_for_another_operating_mode() {
+    let mut b = Bench::default();
+    b.at(11_809);
+    b.take_given();
+    b.operating_mode(OperatingMode::Ft8);
+    assert_eq!(b.take_given(), []);
+    // The source goes on, and with it its period.
+    b.at(14_400);
+    b.make_run();
+    b.end_run();
+    b.take_given();
+    b.operating_mode(OperatingMode::Ft4);
+    assert_eq!(b.take_given(), [Given::RankingNewSource]);
 }
 
 #[test]

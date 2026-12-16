@@ -6,7 +6,9 @@
 //!   source, numbers from 0 without a gap, decoder runs only at their places in a period and each
 //!   once, decoded messages only of a decoder run in work, before its time limit and its stall
 //!   time, `decoding` true from the making of a run to its end, also after a withdrawal, and a
-//!   PeriodDecoded at the end of the last decoder run of a period (common/receive.rs).
+//!   PeriodDecoded at the end of the last decoder run of a period (common/receive.rs). A test makes
+//!   only the decoder runs it needs; the band picture is not told of the others, those at the
+//!   places the test passes, neither by `decoding` nor by a PeriodDecoded.
 //! - OwnStation (CL-005-09): it starts inactive; while it is not active its slice has no dial
 //!   frequency and receive is not ready; its band, OperatingMode and letter stay.
 //! - The settings: the callsign, the grid locator, the shack's id and the broker only in the forms
@@ -492,7 +494,7 @@ struct RunInWork {
     of_source: bool,
 }
 
-/// The last period in which the TestFake of Receive made a decoder run.
+/// The last period in which receive made a decoder run, for the test or at a place passed.
 struct PeriodInWork {
     period_start_ms: i64,
     /// Which source it belongs to.
@@ -759,8 +761,12 @@ impl Bench {
         self.tell(StationAttribute::SliceLive, |s| s.slice_live = false);
     }
 
-    /// The station's OperatingMode changes; receive begins a new source for it.
+    /// The station has this OperatingMode from now on; receive begins a new source when it is
+    /// another one.
     pub fn operating_mode(&mut self, mode: OperatingMode) {
+        if mode == self.mode() {
+            return;
+        }
         self.places_passed();
         self.station.borrow_mut().operating_mode = mode;
         if self.ready.get() {
@@ -780,11 +786,30 @@ impl Bench {
         let since = now - self.since_start() + self.waiting_since;
         let mode = self.mode();
         let period = schedule().period_ms(mode);
-        self.one_ended |= (schedule().period_start(mode, since)..now)
-            .step_by(period as usize)
-            .flat_map(|start| schedule().runs(mode).into_iter().map(move |r| start + r.1))
-            .any(|place| since < place && place < now);
+        for start in (schedule().period_start(mode, since)..now).step_by(period as usize) {
+            for (run, place) in schedule().runs(mode) {
+                let passed = since < start + place && start + place < now;
+                if passed && self.is_to_come(start, run) {
+                    self.one_ended = true;
+                    self.made(start, run);
+                }
+            }
+        }
         self.waiting_since = self.since_start();
+    }
+
+    /// Receive has made this decoder run of this period for the source that is current.
+    fn made(&mut self, period_start_ms: i64, run: DecoderRun) {
+        let first_number = match &self.period {
+            Some(p) if p.period_start_ms == period_start_ms => p.first_number,
+            _ => self.next_number,
+        };
+        self.period = Some(PeriodInWork {
+            period_start_ms,
+            source: self.sources,
+            last_run: run,
+            first_number,
+        });
     }
 
     fn new_source(&mut self) {
@@ -829,7 +854,7 @@ impl Bench {
     }
 
     /// Whether receive may still make this decoder run of this period: after the ones it made, and
-    /// in no period in which an earlier source had one.
+    /// in no period in which an earlier source had one, those at the places passed among them.
     fn is_to_come(&self, period_start_ms: i64, run: DecoderRun) -> bool {
         self.period.as_ref().map_or(true, |p| {
             p.period_start_ms != period_start_ms || (p.source == self.sources && p.last_run < run)
@@ -888,16 +913,7 @@ impl Bench {
             "each decoder run of a period is made once"
         );
         self.places_passed();
-        let first_number = match &self.period {
-            Some(p) if p.period_start_ms == period_start_ms => p.first_number,
-            _ => self.next_number,
-        };
-        self.period = Some(PeriodInWork {
-            period_start_ms,
-            source: self.sources,
-            last_run: run,
-            first_number,
-        });
+        self.made(period_start_ms, run);
         self.run_in_work = Some(RunInWork {
             period_start_ms,
             run,

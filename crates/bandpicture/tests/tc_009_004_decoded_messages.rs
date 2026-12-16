@@ -246,10 +246,11 @@ fn station_status_gives_each_value_of_the_station_and_the_settings_in_its_own_pl
     setup.station.tx_offset_hz = 2345.0;
     setup.station.activity_in_force = Activity::Hound;
     setup.station.message_to_send = Some("K1ABC HB9BLA R-07".into());
+    setup.active = false;
     let mut b = Bench::new(setup);
     let mut expected = StationStatus {
         station_letter: "C".into(),
-        dial_frequency_hz: Some(DIAL),
+        dial_frequency_hz: None,
         operating_mode: OperatingMode::Ft4,
         other_callsign: Some(OTHER.into()),
         other_grid: Some("FN42".into()),
@@ -264,7 +265,10 @@ fn station_status_gives_each_value_of_the_station_and_the_settings_in_its_own_pl
         activity_in_force: Activity::Hound,
         message_to_send: Some("K1ABC HB9BLA R-07".into()),
     };
-    assert_eq!(b.bp.station_status(), expected);
+    assert_eq!(b.bp.station_status(), expected, "not active");
+    b.activate();
+    expected.dial_frequency_hz = Some(DIAL);
+    assert_eq!(b.bp.station_status(), expected, "active");
     // Each of the three that are true or false, true alone.
     b.station.borrow_mut().auto_on = true;
     expected.auto_on = true;

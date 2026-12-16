@@ -249,17 +249,24 @@ fn without_a_callsign_no_attempt_begins_until_the_shack_has_one() {
 }
 
 // Factor: callsignLonger=true
+// The "/" is left out before the 11 are counted.
 // Proves: TC-039-052-P
 #[test]
 fn client_identifier_takes_the_first_11_letters_and_digits_of_a_longer_callsign() {
-    let broker = Broker::default();
-    let mut setup = Setup::default();
-    setup.settings.callsign = "VP2EDL1ABCDE".into();
-    let mut b = linked(setup, &broker);
-    until_session(&mut b, &broker, 0, &topics("VP2EDL1ABCDE", OTHER));
-    let client_id = broker.connect(0).expect("a CONNECT").client_id;
-    assert_eq!(client_id, format!("wstxVP2EDL1ABCD{SHACK_ID}A"));
-    assert_eq!(client_id.len(), 23);
+    for (callsign, in_topic) in [
+        ("VP2EDL1ABCDE", "VP2EDL1ABCDE"),
+        ("VP2E/DL1ABCD", "VP2E.DL1ABCD"),
+    ] {
+        let broker = Broker::default();
+        let mut setup = Setup::default();
+        setup.settings.callsign = callsign.into();
+        let mut b = linked(setup, &broker);
+        until_session(&mut b, &broker, 0, &topics(in_topic, OTHER));
+        let client_id = broker.connect(0).expect("a CONNECT").client_id;
+        let expected = format!("wstxVP2EDL1ABCD{SHACK_ID}A");
+        assert_eq!(client_id, expected, "{callsign}");
+        assert_eq!(client_id.len(), 23);
+    }
 }
 
 // Factor: otherShackSameCallsign=true

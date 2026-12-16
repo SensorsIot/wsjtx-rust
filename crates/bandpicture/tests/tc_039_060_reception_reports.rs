@@ -1201,6 +1201,46 @@ fn of_the_send_moments_that_pass_while_the_pc_sleeps_only_the_last_comes() {
     assert_eq!(got, expected);
 }
 
+// The PC sleeps over the end of templateSeconds, and the one send moment it sleeps over lies before
+// that end: it comes at the waking without the templates, so it sends only what waits. The next
+// three carry them.
+// Proves: TC-039-060-E
+#[test]
+fn send_moment_slept_over_before_the_template_time_carries_no_templates_after_it() {
+    const ASLEEP_MS: i64 = 3_400_000;
+    const WOKEN_MS: i64 = 3_605_000;
+    const PASSED: i64 = WOKEN_MS / SEND_MS;
+    const {
+        assert!((PASSED - 1) * SEND_MS < ASLEEP_MS && ASLEEP_MS < PASSED * SEND_MS);
+        assert!(PASSED * SEND_MS < TEMPLATE_SECONDS * 1000 && TEMPLATE_SECONDS * 1000 < WOKEN_MS);
+        assert!(PASSED % FLUSH_SEND_MOMENTS as i64 != 0);
+    }
+    for waits in [true, false] {
+        let mut r = Reports::new(sending());
+        r.moments(1, PASSED - 1);
+        if waits {
+            r.b.hear(vec![cq(STATION, None)]);
+        }
+        r.b.at(ASLEEP_MS);
+        r.b.sleep(WOKEN_MS - ASLEEP_MS);
+        // When each is sent, whether with templates, and how many stations it reports.
+        let mut expected: Vec<(u32, bool, usize)> =
+            (1..=3).map(|n| (export(n * SEND_MS), true, 0)).collect();
+        if waits {
+            expected.push((export(WOKEN_MS), false, 1));
+        }
+        r.sent(expected.len());
+        r.moments(PASSED + 1, PASSED + 4);
+        expected.extend((1..=3).map(|n| (export((PASSED + n) * SEND_MS), true, 0)));
+        let got: Vec<(u32, bool, usize)> = r
+            .sent(expected.len())
+            .iter()
+            .map(|report| (report.export_time, report.templates, report.senders.len()))
+            .collect();
+        assert_eq!(got, expected, "a SenderRecord waits: {waits}");
+    }
+}
+
 // Factor: sendMoment=bandChanged
 // The send moments of sendSeconds stay at their times.
 // Proves: TC-039-060-P
