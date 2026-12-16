@@ -697,7 +697,11 @@ Who saves which call:
   call (with `/R` or `/P` if present), if it is not in angle brackets; in type 4 with iflip = 0 the
   NONSTD call; in type 0.6 subtype 1 the call, in subtype 2 the call with its affix (for example
   `PJ4/K1ABC`). It saves nothing from the other types. This holds on transmit too: `genft8` and
-  `genft4` unpack what they packed.
+  `genft4` unpack what they packed. In a decoder run it saves from each message it accepts, also
+  one the FT8 decoder rejects after the unpacking (`lib/ft8/ft8b.f90`: the contest-only texts and
+  the weak and badly synchronized of 3.1.3) and one whose text was given before in the period. What
+  a decoder rejects before the unpacking saves nothing. In FT4 (`lib/ft4_decode.f90`) no test
+  follows the unpacking.
 - **The own call** is saved when it changes and has at least 3 characters; by rule 3 it goes only
   into `calls22`.
 - **The decoder** packs and unpacks texts of its own, and packer and unpacker save as above:

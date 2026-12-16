@@ -527,20 +527,23 @@ package WstxReceiveRequirements {
              says, so none by a message whose from is the shack's callsign; no clearance and no
              fallback apply to them.
              Every offset f stands for the signal [f, f + width) of the OperatingMode
-             (FreeSlotLimits::ft8SignalHz, ft4SignalHz). The judged parity is the parity of the
-             periods the station receives in: while the QSO has an other station, the parity he
-             transmits in; while the QSO calls CQ, the other of the parity its CQ is transmitted
-             in; both are the parity opposite the station's ownParity, while the QSO's
-             aPrioriContext has qsoActive; otherwise, and without a QSO, the parity of the period
-             in progress. The counted
-             periods are the received ones among the last FreeSlotLimits::periodsPerParity periods
-             of the judged parity that are due: a period is due once it has ended, or earlier,
-             while in progress, once its complete PeriodDecoded is given, and never before it
-             starts. A period the station transmitted in, or did not receive, leaves a gap that no
-             older period fills. Only periods that start at or after the last change of the dial
-             frequency of the station's slice, and of receive's source, count; a change before the
-             latest set back of the shack time (CL-007-01) lies before every period that starts
-             after that set back, and the part of a period that begins with it does not count.
+             (FreeSlotLimits::ft8SignalHz, ft4SignalHz). The signal of a decoded station is
+             [d, d + width), d the frequency of its decoded message as the DecodedMessage gives
+             it, not rounded further.
+             The judged parity is the parity of the periods the station receives in: while the QSO
+             has an other station, the parity he transmits in; while the QSO calls CQ, the other of
+             the parity its CQ is transmitted in; both are the parity opposite the station's
+             ownParity, while the QSO's aPrioriContext has qsoActive; otherwise, and without a QSO,
+             the parity of the period in progress.
+             The counted periods are the received ones among the last
+             FreeSlotLimits::periodsPerParity periods of the judged parity that are due: a period
+             is due once it has ended, or earlier, while in progress, once its complete
+             PeriodDecoded is given, and never before it starts. A period the station transmitted
+             in, or did not receive, leaves a gap that no older period fills.
+             Only periods that start at or after the last change of the dial frequency of the
+             station's slice, and of receive's source, count; a change before the latest set back
+             of the shack time (CL-007-01) lies before every period that starts after that set
+             back, and the part of a period that begins with it does not count.
              A period of which no detailed spectrum row is given does not count.
              In a period each bin of the detailed spectrum rows reads, in dB, the mean of its power
              over the period's rows (those whose periodStartMs is that period's start): 10 times
@@ -1122,16 +1125,17 @@ package WstxReceiveRequirements {
              OperatingModes. Receive owns it and gives it transmit (hashedCallsignTable), whose
              packer checks against it; transmit gives receive each text it packs (packedText).
              It learns as WSJT-X's tables learn, from three things, each when it comes: from each
-             decoded message, also one receive drops (CL-007-01), the callsigns WSJT-X's unpacker
-             adds to its tables from that message; from each text transmit packs ('CL-009-10'),
-             also one whose tone is out of range and whether transmit then sends it or not, the
-             callsigns WSJT-X's packer adds for that text, and then those its unpacker adds when
-             WSJT-X transmits it; a text that is refused is not packed and teaches nothing; from
-             each decoder run made, the shack's callsign of its knowledge and the callsigns
-             Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation also while
-             Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in which they
-             run. An a7 entry or an a8 decoding that a decoder run does not reach because of a
-             withdrawal teaches nothing.
+             message WSJT-X's unpacker accepts in a decoder run, also one the decoder then rejects
+             or does not give again (CL-007-03) and one receive drops (CL-007-01), the callsigns
+             the unpacker adds to its tables from that message; from each text transmit packs
+             ('CL-009-10'), also one whose tone is out of range and whether transmit then sends it
+             or not, the callsigns WSJT-X's packer adds for that text, and then those its unpacker
+             adds when WSJT-X transmits it; a text that is refused is not packed and teaches
+             nothing; from each decoder run made, the shack's callsign of its knowledge and the
+             callsigns Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation
+             also while Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in
+             which they run. An a7 entry or an a8 decoding that a decoder run does not reach
+             because of a withdrawal teaches nothing.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known
@@ -1145,7 +1149,8 @@ package WstxReceiveRequirements {
             reference = "WSJT-X at the behaviour baseline: lib/ft8/ft8apset.f90, called by "
                 + "lib/ft8_decode.f90, and lib/ft4_decode.f90 (the callsigns saved for the "
                 + "a-priori decoding); ft8_a7d of lib/ft8/ft8_a7.f90 and ft8_a8d of "
-                + "lib/ft8/ft8_a8d.f90, which call genft8_for_state (those saved by a7 and a8)";
+                + "lib/ft8/ft8_a8d.f90, which call genft8_for_state (those saved by a7 and a8); "
+                + "lib/ft8/ft8b.f90, where unpack77_for_state saves before the tests after it";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1166,6 +1171,11 @@ package WstxReceiveRequirements {
                        same parity; after the final decoder run of that period a message with the
                        hash of W9XYZ shows <W9XYZ>. */
             }
+            enum fromRejectedMessage {
+                doc /* In FT8 with no activity in force, the transmission K1ABC/R W9XYZ EN37 gives
+                       no decoded message, W9XYZ known from nothing else; a later message with the
+                       hash of W9XYZ shows <W9XYZ>. */
+            }
             enum notLearned;
         }
         enum def HashWidth { enum h22; enum h12; enum h10; }
@@ -1184,7 +1194,7 @@ package WstxReceiveRequirements {
         in learnedFrom : LearnedFrom default LearnedFrom::fromDecodedMessage {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.hashedCallsignsPort.packedText;
             ref :> receive.settingsPort.callsign; ref :> receive.settingsPort.enableAP;
-            ref :> receive.settingsPort.decodeDepth;
+            ref :> receive.settingsPort.decodeDepth; ref :> receive.activityInForce;
             ref :> receive.qsoReceivePort.aPrioriContext; }
         in hashWidth : HashWidth default HashWidth::h22 {
             ref :> receive.sliceAudioPort.audioBlock; }
