@@ -14,6 +14,14 @@ package WstxBandPicture {
     private import WstxCarriers::MQTT;
 
     part def BandPicture {
+        @ImplementedIn {
+            module = "crates/bandpicture/src/lib.rs; crates/bandpicture/src/dial.rs"
+                + "; crates/bandpicture/src/ipfix.rs; crates/bandpicture/src/limits.rs"
+                + "; crates/bandpicture/src/message.rs; crates/bandpicture/src/neighbours.rs"
+                + "; crates/bandpicture/src/operating_system.rs; crates/bandpicture/src/part.rs"
+                + "; crates/bandpicture/src/port.rs; crates/bandpicture/src/reports.rs"
+                + "; crates/bandpicture/src/seams.rs; crates/bandpicture/src/spots.rs";
+        }
         part otherStations : OtherStation[*];
         port decodingPort : ~DecodingPort;
         port decodedMessagePort : DecodedMessagePort;
@@ -218,7 +226,9 @@ package WstxBandPicture {
                the band where it gives them, when it was sent and its SNR. It is read from one JSON
                object, each feature from the key its doc names; every other key is not read. A
                payload that does not give heardCallsign, receiver and sentSeconds as their docs say
-               is no PSKSpot. */
+               is no PSKSpot. A whole number is a number without a fraction, however JSON writes it,
+               such as 12.0. */
+        @CoderChoice { what = "a whole number written with a point or an exponent is taken"; }
         @FollowsSource {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
@@ -411,7 +421,7 @@ package WstxBandPicture {
         doc /* The fields of a decoded message: one variant for each message family, each field the
                value of its word in the text. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.5, 1.6.5"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     attribute def FreeTextFields :> PayloadFields {

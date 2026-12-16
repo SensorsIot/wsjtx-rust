@@ -32,7 +32,7 @@ package WstxBandPictureRequirements {
             what = "when the oldest decoded messages leave before maximumKept is reached; at least "
                 + "minimumKept stay";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-004'>
@@ -107,7 +107,7 @@ package WstxBandPictureRequirements {
             reference = "PSK Reporter MQTT feed (mqtt.pskreporter.info), the JSON payload of "
                 + "pskr/filter/v2";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-020'> 'Who hears the station, from PSK Reporter' {
@@ -235,8 +235,10 @@ package WstxBandPictureRequirements {
              broker ends; a broker the settings name gets the same check, with no other root.
              With any other chain the attempt ends and the broker gets no CONNECT.
              It waits at most stepWaitSeconds for each address to take the connection, for each
-             answer of the TLS handshake and for the CONNACK. Every wait, every silence and the
-             time a connection lasted are taken on the monotonic time (monotonicMs).
+             answer of the TLS handshake and for the CONNACK; an answer of the handshake has come
+             once the broker has sent all that the program answers next or that ends the handshake.
+             Every wait, every silence and the time a connection lasted are taken on the monotonic
+             time (monotonicMs).
              An attempt begins when the broker's name starts to be resolved, and runs until the
              broker answers its CONNECT or the attempt ends. An attempt begins while the station
              is active, pskSpotsRead is on, the shack has a callsign, no attempt runs, no session
@@ -282,14 +284,23 @@ package WstxBandPictureRequirements {
              wait is firstRetrySeconds; each later wait is twice the one before, up to
              maxRetrySeconds. When the connection of that end had lasted stableSessionSeconds or
              more, from its opening to its end, the wait is firstRetrySeconds again. The first
-             attempt after the station becomes active does not wait; nothing else shortens a
-             wait, a switch of pskSpotsRead off and on neither. */
+             attempt after the station becomes active does not wait, which leaves the doubling of
+             the waits as it is; nothing else shortens a wait, a switch of pskSpotsRead off and on
+             neither. */
+        @CoderChoice { what = "when an answer of the TLS handshake has come"; }
+        @CoderChoice { what = "the doubling of the waits when the station becomes active"; }
+        @ImplementedIn {
+            module = "crates/bandpicture/src/psk_spot_link.rs"
+                + "; crates/bandpicture/src/broker_connection.rs; crates/bandpicture/src/mqtt.rs"
+                + "; crates/bandpicture/src/operating_system.rs; crates/bandpicture/src/port.rs"
+                + "; crates/bandpicture/src/limits.rs";
+        }
         @FollowsSource {
             reference = "MQTT 3.1.1 (OASIS), sections 3.1.3.1 and 3.1.4; PSK Reporter MQTT feed "
                 + "(mqtt.pskreporter.info), its topics pskr/filter/v2 and its page, by which a / "
                 + "in a callsign is written as . in the topic; ISRG Root X1 and X2";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     state def FeedLife {
@@ -460,14 +471,15 @@ package WstxBandPictureRequirements {
              The last dial frequency of the station is the one it has or, while it has none, the
              last one it had. A change of the dial frequency is a value other than that one, and
              the first value since the shack's start; an absence by itself is no change. A decoder
-             run is made when stationStatus.decoding becomes true; a decoded message belongs to the
-             decoder run made last ('CL-007-05').
+             run is made when stationStatus.decoding becomes true, and at the shack's start where it
+             is true then; a decoded message belongs to the decoder run made last ('CL-007-05').
              The period's dial frequency takes the last dial frequency of the station
              ReceptionReportLimits::dialTakenFt8Ms or dialTakenFt4Ms after each change of the dial
              frequency, by the station's OperatingMode at that change, on the monotonic time; a
-             later change neither moves nor cancels this moment. While the period's dial frequency
-             is absent, it takes the last dial frequency of the station also when a decoder run is
-             made.
+             later change neither moves nor cancels this moment, and where a change or a decoder run
+             falls on it, the period's dial frequency is taken first. While the period's dial
+             frequency is absent, it takes the last dial frequency of the station also when a
+             decoder run is made.
              The base of the shack's callsign is the callsign in capitals with each "/" and the
              text after it taken off its end, one after the other, while that text is one of the
              endings of step 3 of 'CL-055-03'; where a "/" is left, it is the side after
@@ -499,7 +511,9 @@ package WstxBandPictureRequirements {
              templateSendMoments send moments after the start of the sending, and the first
              templateSendMoments after each templateSeconds since that start, carry PSK
              Reporter's templates, in their first ReceptionReport only. sendSeconds and
-             templateSeconds run on the monotonic time (monotonicMs).
+             templateSeconds run on the monotonic time (monotonicMs). Where several send moments of
+             sendSeconds pass before the band picture can send, as while the PC sleeps, only the
+             last of them comes; the others are no send moments.
              While the shack has no callsign, and while the station is not active (sliceLive),
              there is no send moment, neither at a change of the band nor at the switch off; the
              SenderRecords that wait stay until the next one, or until the sending ends, which
@@ -510,10 +524,19 @@ package WstxBandPictureRequirements {
              count of the SenderRecords of every ReceptionReport of this band picture before it
              since the shack's start, also of one the PC did not take, but not of one lost because
              the collector's name did not resolve.
-             A ReceptionReport cannot be sent when the name of the collector does not resolve or
-             the PC does not take the datagram. It is lost with its SenderRecords;
-             receptionReportLost is true from then until one is sent again or the sending ends,
-             and Rx Frequency shows it; the next send moment comes at its time. */
+             A ReceptionReport goes to the first of the collector's addresses to which the PC takes
+             its datagram; the band picture sends every one of the run from the same port of the PC,
+             one for IPv4 and one for IPv6. It cannot be sent when the name of the collector does
+             not resolve or the PC takes the datagram to none of its addresses. It is lost with its
+             SenderRecords; receptionReportLost is true from then until one is sent again or the
+             sending ends, and Rx Frequency shows it; the next send moment comes at its time. */
+        @CoderChoice { what = "a decoder run that runs at the shack's start counts as made then"; }
+        @CoderChoice {
+            what = "the order where a change of the dial frequency or a decoder run falls on the "
+                + "moment the period's dial frequency is taken";
+        }
+        @CoderChoice { what = "of several send moments passed at once only the last comes"; }
+        @CoderChoice { what = "the collector's address and the PC's port of a ReceptionReport"; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp "
                 + "(setLocalStation, addRemoteStation, sendReport, send_report, flushing, the spot "
@@ -523,7 +546,7 @@ package WstxBandPictureRequirements {
                 + "currentDecodeOperatingContext, publishDecodeRequest, "
                 + "decodeOperatingContextMatchesCurrent)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-060'> 'The other stations decoded, in reception reports to PSK Reporter' {
