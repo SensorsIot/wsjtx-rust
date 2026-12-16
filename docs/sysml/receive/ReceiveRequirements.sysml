@@ -814,10 +814,10 @@ package WstxReceiveRequirements {
                 + "from a file the final decoder run reads the whole period)";
         }
         @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: lib/ft8/ft8b.f90 (lapon.or.ncontest.eq."
-                + "7), lib/ft8_decode.f90 (a7 and a8 only for an ncontest other than 6 and 7) and "
-                + "lib/ft8/sync8.f90 (the search range enters the noise baseline and the threshold "
-                + "of the candidates)";
+            reference = "WSJT-X at the behaviour baseline: lib/ft8/ft8b.f90 "
+                + "(lapon.or.ncontest.eq.7), lib/ft8_decode.f90 (a7 and a8 only for an ncontest "
+                + "other than 6 and 7) and lib/ft8/sync8.f90 (the search range enters the noise "
+                + "baseline and the threshold of the candidates)";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
