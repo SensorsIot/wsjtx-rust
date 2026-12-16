@@ -65,10 +65,12 @@ pub struct Control {
     pub name: &'static str,
     /// The Rx offset of a call made as control alone; none: another reference's output.
     pub call_hz: Option<f64>,
-    /// It has messages of these types.
-    pub types: &'static [u8],
-    /// The reference has one of them too; false: one of them is missing there.
+    /// It has messages of each of these groups of types.
+    pub types: &'static [&'static [u8]],
+    /// The reference has one of each group too; false: one of each is missing there.
     pub given: bool,
+    /// It lacks these texts.
+    pub lacks: &'static [&'static str],
 }
 
 /// One run of a reference program, with its audio.
@@ -146,8 +148,9 @@ pub fn all() -> Vec<Reference> {
             control: Some(Control {
                 name: "ft8",
                 call_hz: None,
-                types: &[2],
+                types: &[&[2]],
                 given: false,
+                lacks: &[],
             }),
             ..STREAM
         },
@@ -193,8 +196,31 @@ pub fn all() -> Vec<Reference> {
             control: Some(Control {
                 name: "ft8-step3",
                 call_hz: None,
-                types: HIS,
+                types: &[HIS],
                 given: false,
+                lacks: &[],
+            }),
+            ..STREAM
+        },
+        Reference {
+            name: "ft4-step2-cq-only",
+            mode: Ft4,
+            step: 2,
+            other: BOTH,
+            place: Place::AtRx,
+            levels: Levels {
+                other: [-23.0; 3],
+                ..LEVELS
+            },
+            earlier: false,
+            cq_only: true,
+            texts: &["CQ F5XYZ JN18"],
+            control: Some(Control {
+                name: "ft4-step2-cq-only",
+                call_hz: Some(1500.0),
+                types: &[&[2], &[3]],
+                given: false,
+                lacks: &["CQ F5XYZ JN18"],
             }),
             ..STREAM
         },
@@ -213,8 +239,9 @@ pub fn all() -> Vec<Reference> {
             control: Some(Control {
                 name: "ft8-step3-away",
                 call_hz: Some(1500.0),
-                types: HIS,
+                types: &[HIS],
                 given: false,
+                lacks: &[],
             }),
             ..STREAM
         },
@@ -245,8 +272,9 @@ pub fn all() -> Vec<Reference> {
             control: Some(Control {
                 name: "ft8",
                 call_hz: None,
-                types: &[7],
+                types: &[&[7]],
                 given: false,
+                lacks: &[],
             }),
             ..STREAM
         },
@@ -284,8 +312,9 @@ pub fn all() -> Vec<Reference> {
             control: Some(Control {
                 name: "ft8-a8-at-tx",
                 call_hz: Some(TX_HZ),
-                types: &[8],
+                types: &[&[8]],
                 given: false,
+                lacks: &[],
             }),
             ..STREAM
         },
@@ -297,8 +326,9 @@ pub fn all() -> Vec<Reference> {
             control: Some(Control {
                 name: "ft8-tx",
                 call_hz: Some(TX_HZ),
-                types: HIS,
+                types: &[HIS],
                 given: true,
+                lacks: &[],
             }),
             ..STREAM
         },
@@ -317,8 +347,9 @@ pub fn all() -> Vec<Reference> {
             control: Some(Control {
                 name: "ft4-tx-at-rx",
                 call_hz: Some(TX_HZ),
-                types: HIS,
+                types: &[HIS],
                 given: false,
+                lacks: &[],
             }),
             ..FT8
         },
@@ -475,22 +506,35 @@ impl Reference {
         }
         if let Some(control) = self.control {
             let output = format!("apriori/{}.txt", control.name);
-            let marked: Vec<Expected> = jt9_at(&output, self.time())
-                .into_iter()
-                .filter(|e| e.a_priori.is_some_and(|n| control.types.contains(&n)))
-                .collect();
-            assert!(
-                marked.iter().any(|e| has(&e.text) == control.given),
-                "the audio of {name} proves nothing: {output} has of the types {:?} {marked:?}, \
-                 the reference {given:?}",
-                control.types
-            );
+            let shown = jt9_at(&output, self.time());
+            for group in control.types {
+                let mut marked = shown
+                    .iter()
+                    .filter(|e| e.a_priori.is_some_and(|n| group.contains(&n)));
+                assert!(
+                    marked.any(|e| has(&e.text) == control.given),
+                    "the audio of {name} proves nothing of the types {group:?}: {output} has \
+                     {shown:?}, the reference {given:?}"
+                );
+            }
+            for text in control.lacks {
+                assert!(
+                    shown.iter().all(|e| e.text != *text),
+                    "the audio of {name} proves nothing: {output} has {text}"
+                );
+            }
         }
         given
     }
 
-    /// The types WSJT-X tries in FT8 without the hound for a signal here, with this knowledge.
+    /// The types WSJT-X tries for a signal here, with this knowledge, in the cases a stream is the
+    /// reference of: FT8 without the hound, and FT4 with CQ only.
     fn tried(&self, hz: f64) -> Vec<u8> {
+        if self.mode == Ft4 {
+            assert!(self.cq_only, "jt9 is the reference of {}", self.name);
+            // FT4 has no a7 and no a8.
+            return vec![1];
+        }
         if self.ap_off {
             return Vec::new();
         }
@@ -617,16 +661,22 @@ impl Reference {
         periods
     }
 
-    /// What wsjt-codec --stream is given: for each period its configuration and its samples, those
-    /// from the final decoder run's place on 0 as jt9 sets them.
+    /// What wsjt-codec --stream is given: for each period its configuration and its samples, in
+    /// FT8 those from the final decoder run's place on 0 as jt9 sets them.
     pub fn stream_periods(&self) -> Vec<(String, Vec<f32>)> {
-        assert_eq!((self.mode, self.activity), (Ft8, Activity::None));
+        assert_eq!(self.activity, Activity::None);
+        let mode = match self.mode {
+            Ft8 => "FT8",
+            Ft4 => "FT4",
+        };
         let (other, grid) = self.other.unwrap_or(("", None));
         let periods = self.periods().into_iter().map(|(time, mut audio)| {
-            audio[FT8_FINAL_SAMPLES as usize..].fill(0.0);
+            if self.mode == Ft8 {
+                audio[FT8_FINAL_SAMPLES as usize..].fill(0.0);
+            }
             let utc = format!("{}:{}:{}", &time[..2], &time[2..4], &time[4..]);
             let config = format!(
-                "{{\"t\":\"configure\",\"mode\":\"FT8\",\"depth\":3,\"ft8_ap_on\":{},\
+                "{{\"t\":\"configure\",\"mode\":\"{mode}\",\"depth\":3,\"ft8_ap_on\":{},\
                  \"ap_cq_only\":{},\"ap_width_hz\":{WINDOW_HZ},\"mycall\":\"{}\",\
                  \"his_call\":\"{other}\",\"his_grid\":\"{}\",\"rxfreq\":{},\
                  \"tx_audio_offset_hz\":{TX_HZ},\"qso_progress_state\":{},\

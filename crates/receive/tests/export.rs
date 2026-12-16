@@ -143,29 +143,36 @@ fn stream_tells_the_whole_knowledge_with_each_period() {
     let same = "\"ap_width_hz\":50,\"mycall\":\"HB9BLA\"";
     let common = "\"rxfreq\":1500,\"tx_audio_offset_hz\":2400";
     let fixed = "\"contest_type\":\"none\",\"superfox_mode\":false,\"nfa\":200,\"nfb\":3500";
-    for (name, ap, his, step) in [
+    let both = "\"his_call\":\"K1ABC\",\"his_grid\":\"FN42\"";
+    let cq_only = "\"ft8_ap_on\":true,\"ap_cq_only\":true";
+    let two = &["12:00:00", "12:00:30"][..];
+    for (name, mode, ap, his, step, utcs) in [
         (
             "ft8-ap-off",
+            Ft8,
             "\"ft8_ap_on\":false,\"ap_cq_only\":false",
             "\"his_call\":\"\",\"his_grid\":\"\"",
             0,
+            two,
         ),
-        (
-            "ft8-step3-cq-only",
-            "\"ft8_ap_on\":true,\"ap_cq_only\":true",
-            "\"his_call\":\"K1ABC\",\"his_grid\":\"FN42\"",
-            3,
-        ),
+        ("ft8-step3-cq-only", Ft8, cq_only, both, 3, two),
+        ("ft4-step2-cq-only", Ft4, cq_only, both, 2, &two[..1]),
     ] {
-        let periods = apriori::reference(name).stream_periods();
-        assert_eq!(periods.len(), 2);
-        for ((config, audio), utc) in periods.iter().zip(["12:00:00", "12:00:30"]) {
+        let reference = apriori::reference(name);
+        let periods = reference.stream_periods();
+        assert_eq!(periods.len(), utcs.len());
+        let shown = if mode == Ft8 { "FT8" } else { "FT4" };
+        for ((config, audio), utc) in periods.iter().zip(utcs) {
             let expected = format!(
-                "{{\"t\":\"configure\",\"mode\":\"FT8\",\"depth\":3,{ap},{same},{his},{common},\
-                 \"qso_progress_state\":{step},{fixed},\"utc\":\"{utc}\"}}"
+                "{{\"t\":\"configure\",\"mode\":\"{shown}\",\"depth\":3,{ap},{same},{his},\
+                 {common},\"qso_progress_state\":{step},{fixed},\"utc\":\"{utc}\"}}"
             );
             assert_eq!(*config, expected);
-            assert_eq!(audio.len(), period_samples(Ft8));
+            assert_eq!(audio.len(), period_samples(mode));
+            if mode == Ft4 {
+                assert!(*audio == reference.audio(), "the FT4 samples as they are");
+                continue;
+            }
             let (heard, after) = audio.split_at(FT8_FINAL_SAMPLES as usize);
             assert!(heard.iter().any(|x| *x != 0.0));
             assert!(after.iter().all(|x| *x == 0.0));

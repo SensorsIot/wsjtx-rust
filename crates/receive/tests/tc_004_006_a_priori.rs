@@ -180,6 +180,14 @@ fn station_that_has_not_transmitted_expects_only_cq() {
     }
 }
 
+// Factor: typesTried=onlyCQ, stationOperatingMode=ft4, contextStep=step1or2,
+// callsigns=bothWithGrid, signalAt=atRxOffset
+// Proves: TC-004-006-N
+#[test]
+fn station_that_has_not_transmitted_expects_only_cq_in_ft4_too() {
+    assert_as("ft4-step2-cq-only");
+}
+
 // Factor: apSetting=apOff
 // Proves: TC-004-006-N
 #[test]
