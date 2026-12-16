@@ -2709,7 +2709,8 @@ by bits 32 of 32; the signs of `llra` are the 174 bits of the codeword, 0 errors
 
 ### 3.7 Comparing a decoder with WSJT-X
 
-Source: `lib/jt9.f90` lines 45–133, 403–612; `lib/jt9_params_init.f90`; 3.1.4.
+Source: `lib/jt9.f90` lines 45–133, 403–612; `lib/jt9_params_init.f90`;
+`lib/streaming_apply.f90`; `streaming_emit_decode`; 3.1.4.
 
 A decoder cannot be checked against fixed vectors bit for bit, because many choices (candidate
 order, thresholds, subtraction) change which weak signals it finds. It is checked by decoding
@@ -2730,6 +2731,13 @@ from the file name. For FT8, `jt9` runs the three stages 41, 47 and 50 of 3.5.1 
 other on the file (without the time limits); for FT4 it decodes the first 72576 samples. It
 prints each decode in the format of 3.1.4 and has AP on for FT8 (FT4 uses AP at depth 2 and 3).
 With several files in one run, the a7 table carries over from file to file.
+
+**`wsjt-codec --stream`**, the same decoder, can be told with each period also what `jt9` cannot:
+CQ-only AP (`ap_cq_only`), `nftx` (`tx_audio_offset_hz`), AP off in FT8 (`ft8_ap_on`) and napwid
+(`ap_width_hz`); and, as `jt9` can, `nfqso` (`rxfreq`), `nQSOProgress` (`qso_progress_state`),
+`ncontest` (`contest_type`), MyCall, DxCall and DxGrid (`mycall`, `his_call`, `his_grid`), `nfa`,
+`nfb`, `depth` and `utc`. The line it gives for a decode has the message with its `?` (3.1.4), but
+not the AP type.
 
 | Value | Comparison between two decoders |
 |---|---|

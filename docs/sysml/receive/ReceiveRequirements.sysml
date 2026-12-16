@@ -125,6 +125,9 @@ package WstxReceiveRequirements {
              context of none of its decoder runs has changed; transmitPeriod is as CL-061-04 says;
              decodedLate as CL-007-14 says. A PeriodDecoded is not given when one of a later
              period of its source was given before it.
+             A gap of known length is a gap of the audio of each period one of whose places it
+             covers, so one across a period start is a gap of both periods. complete judges the gaps
+             known when the decoding of the period is done; a PeriodDecoded already given stays.
              A withdrawn end ends its decoder run as an end that is not withdrawn does; receiving
              goes on. The decoded messages written before a withdrawal or a restart of the decoder
              stay written. */
@@ -907,9 +910,9 @@ package WstxReceiveRequirements {
              In FT8 it tries it as WSJT-X's decoder does with lft8apon as Enable AP: while Enable
              AP is off, only under the hound, and no a7 and no a8. In FT4 Enable AP changes
              nothing.
-             The types, the bits they fix, which types each step and activity tries and which of
-             them cqOnly leaves, and where in frequency they are tried, are WSJT-X's. The types 3
-             to 6 are tried only for a signal at most 50 Hz (WSJT-X's napwid) from the Rx offset
+             The types, the bits they fix, which types each step and activity tries, and where in
+             frequency they are tried, are WSJT-X's. With cqOnly type 1 is tried at every step in
+             place of the step's types; a7 and a8 stay. The types 3 to 6 are tried only for a signal at most 50 Hz (WSJT-X's napwid) from the Rx offset
              or, in FT8 alone, from the Tx offset; the hound has no such window. A message of an
              a-priori type whose quality is below WSJT-X's mark is given with lowConfidence.
              aPriori is 1 for a CQ; 2 for a message to the shack's callsign; 3 for a message of
@@ -917,30 +920,27 @@ package WstxReceiveRequirements {
              or RR73; 7 for a message like one of the period before of the same parity (a7); 8 for
              a message of the other station to the shack's callsign, or his CQ, at the Rx offset
              (a8); absent for a message decoded without the knowledge.
-             It is compared with what jt9 prints for the same audio, one run per file, the file of
-             an earlier period of the same parity decoded before it first in the same jt9 run,
-             with -8 or -5, -d 3, -c, -x and -g from the knowledge's callsigns and grid locator
-             (each b where it has none), -Q the step's number, -X the activity's ncontest and -f
-             the Rx offset: a decoded message for each message jt9 prints, with its text, with
-             aPriori N where jt9 marks aN and with lowConfidence where jt9 shows ?, and no other.
-             That audio is made in the way of CL-007-06, its signals and its noise, from its own
+             It gives a decoded message for each message of its reference for the same audio, with
+             its text and with lowConfidence where the reference shows ?, and no other.
+             The reference is what jt9 prints, one run per file, the file of an earlier period of
+             the same parity decoded before it first in the same run, with -8 or -5, -d 3, -c, -x
+             and -g from the knowledge's callsigns and grid locator (each b where it has none), -Q
+             the step's number, -X the activity's ncontest, -f the Rx offset, and -L and -H both
+             ends of the search range of the decoder (CL-007-03).
+             jt9 can be told neither cqOnly nor the Tx offset nor, in FT8, Enable AP off, and its
+             FT8 window is 75 Hz. The reference is therefore what the baseline's program wsjt-codec
+             --stream, the same decoder, gives for the same files in the same order, each with the
+             UTC of its period, told the whole knowledge, the same search range and a window of
+             50 Hz (Protocol.md 3.7): with cqOnly, in FT8 and FT4; and in FT8 without the hound
+             also with Enable AP off, and where at the steps 1 to 5 the audio has a signal more than
+             50 and at most 75 Hz from the Rx offset or at most 50 Hz from the Tx offset. It is
+             given each FT8 file with its samples from place DecoderRunSchedule::ft8FinalSamples on
+             set to 0, as jt9 sets them for its final decoder run.
+             aPriori is N where jt9 marks aN. wsjt-codec --stream does not show the type: against it
+             aPriori is absent or a type WSJT-X tries for that signal with that knowledge, so in FT8
+             without the hound absent with Enable AP off, and with cqOnly never 2 to 6.
+             The audio is made in the way of CL-007-06, its signals and its noise, from its own
              messages, so that the reference and the decoder get the same samples at every run.
-             With Enable AP off the reference of an FT8 period without the hound is what the
-             baseline's program wsjt-codec --stream, the same decoder, gives for the same files and
-             values with ft8_ap_on false and ap_width_hz 50; no message of it has aPriori. Under
-             the hound, as in FT4, Enable AP changes nothing, and the reference is the same as with
-             it on, what jt9 prints. wsjt-codec --stream is given each FT8 file with its samples
-             from place DecoderRunSchedule::ft8FinalSamples on set to 0, as jt9 sets them for its
-             final decoder run. Both programs are given both ends of the search range of the
-             decoder (CL-007-03), jt9 with -L and -H, and wsjt-codec --stream as nfa and nfb. For
-             a file jt9 has no nftx, no CQ-only setting and, in FT8, a window of 75 Hz, so the
-             messages these rules exclude there are taken out of the reference, and the decoder
-             gives none of them but one it decodes without the knowledge: in FT8, the hound aside,
-             those of the types 3 to 6 for a signal more than 50 Hz from both the Rx and the Tx
-             offset; those of a8 for a signal at the Tx offset, decoded with -f at the Tx offset;
-             with cqOnly those of the types 2 to 6, where the FT8 decoder may give
-             instead an a8 message of the same text. In FT4 jt9 has the window of 50 Hz from the Rx
-             offset, so nothing is taken out for the Tx offset.
              After a restart that meets the final decoder run of the earlier period, the reference
              is that of no earlier period: no a7 message. An FT4 decoder run between the two
              periods, and a withdrawal that meets the decoder run of the earlier period after its
@@ -993,9 +993,10 @@ package WstxReceiveRequirements {
         enum def TypesTried {
             enum allTypes;
             enum onlyCQ {
-                doc /* The audio has a CQ and a message of a type cqOnly leaves out, of type 2 and
-                       of the types 3 to 6; its runs: contextStep step0, and contextStep step3or4,
-                       callsigns bothWithGrid, signalAt atRxOffset. */
+                doc /* The audio has a CQ, which type 1 finds at every step, and a message of type 2
+                       and one of the types 3 to 6, which are not tried; its runs: contextStep
+                       step0, and contextStep step3or4, callsigns bothWithGrid, signalAt atRxOffset.
+                       */
             }
         }
         enum def APSetting {
@@ -1154,8 +1155,8 @@ package WstxReceiveRequirements {
         doc /* Receive's decoder MUST give every decoded message the text WSJT-X's decoder shows
              for its 77 bits, and the fields of its message family (PayloadFields).
              The text (content) is the text WSJT-X's unpacker gives for a received message, its
-             hashed callsigns looked up in the table of CL-024-01 as it stands when that message is
-             given, at most 37 characters. The fields are those of the family's variant of
+             hashed callsigns looked up in the table of CL-024-01 as it stands before that message
+             teaches it, at most 37 characters. The fields are those of the family's variant of
              PayloadFields; a message of the family wspr has none.
              It is compared with, for a message of each family, the text jt9 prints for the same
              audio with -8 or -5 and no other option, one run per file, and the fields by the words
@@ -1327,11 +1328,11 @@ package WstxReceiveRequirements {
              -8 or -5, -d 3, the search range of CL-007-10 and no other option: the callsigns K1ABC
              and W9XYZ, the grid EN37, the step 0, nfqso 1500 Hz, no CQ-only and the activity none.
              With Enable AP off it is, for an FT8 recording, what wsjt-codec --stream gives for it
-             with the same values, ft8_ap_on false and ap_width_hz 50, its last samples set to 0 as
-             CL-007-10 says, and for an FT4 recording the same as with it on (CL-007-10). The
-             decoder's runs for them have the same values, Enable AP as the reference has it, and
-             the Tx offset 1500 Hz. jt9's missing nftx and its window of 75 Hz (CL-007-10) take no
-             message out here: the step 0 tries none of the types 3 to 6. A message of the
+             with the same values and a window of 50 Hz, its last samples set to 0 as CL-007-10
+             says, and for an FT4 recording the same as with it on (CL-007-10). The decoder's runs
+             for them have the same values, Enable AP as the reference has it, and the Tx offset
+             1500 Hz. jt9's missing nftx and its window of 75 Hz (CL-007-10) change no message here:
+             the step 0 tries none of the types 3 to 6. A message of the
              reference counts when its transmission lies wholly inside the recording and its
              frequency is from AudioRange::lowHz to highHz less the OperatingMode's bandwidth
              (OperatingModeFigures); it matches when the decoder gives a decoded message of the
@@ -1363,10 +1364,10 @@ package WstxReceiveRequirements {
         doc /* Receive's decoder MUST give no decoded message that is not a transmission of its
              audio, beyond the messages WSJT-X's jt9 prints for the same audio
              (NoTransmissionCorpus).
-             A period of the corpus of DecodeQuality gives no decoded message other than its
-             signals. A period of NoTransmissionCorpus gives none, unless jt9 at Decode depth deep
-             with the same callsigns and the search range of CL-007-10 prints the same message for
-             it. NoTransmissionCorpus is noisePeriods periods of each OperatingMode of noise made
+             A period of the levels, the pairs and the accuracy of DecodeQuality gives no decoded
+             message other than its signals, and a period of NoTransmissionCorpus none, unless jt9
+             at Decode depth deep, with the same callsigns (none) and the search range of CL-007-10,
+             prints a message of the same text for it. NoTransmissionCorpus is noisePeriods periods of each OperatingMode of noise made
              as CL-007-06 makes it, a quarter each at the standard deviations noiseStdDevs of full
              scale; and one period each of silence, of a transmission of the other OperatingMode,
              and of a transmission whose 91 bits carry a wrong CRC under a valid code (Protocol.md
