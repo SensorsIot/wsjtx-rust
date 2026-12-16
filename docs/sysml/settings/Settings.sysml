@@ -2208,10 +2208,10 @@ package WstxSettings {
             doc /* Any text, as the station gives it. */
         }
         attribute rxOffset : FrequencyValue[0..1] {
-            doc /* Absent, or whole Hz from 0; the station owns its range. */
+            doc /* Absent, or whole Hz from 0; receive owns its range. */
         }
         attribute txOffset : FrequencyValue[0..1] {
-            doc /* As rxOffset. */
+            doc /* Absent, or whole Hz from 0; transmit owns its range. */
         }
         attribute txPower : String[0..1] {
             doc /* Any text. */

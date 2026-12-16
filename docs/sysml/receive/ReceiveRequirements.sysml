@@ -328,8 +328,8 @@ package WstxReceiveRequirements {
              (CL-007-01) has transmitPeriod true and spans no decoded message; the decoded messages
              of its decoder runs made before stay written.
              A spectrum row and a detailed spectrum row have transmitPeriod true when their middle
-             lies in a transmit period, and when they are finished while the station is on the
-             air.
+             sample (CL-006-03) lies in a transmit period, and when they are finished while the
+             station is on the air.
              The slice audio runs on through a transmit period, and no new start begins.
              The receive level is absent while the station is on the air, and for the rest of a
              transmit period; the samples of that time enter no later value. */
@@ -457,12 +457,15 @@ package WstxReceiveRequirements {
              firstSample on, a whole multiple of 12000: level g is the highest of the bins of a
              transform of 2048 samples centred at b times 12000 / 2048 Hz, for b from 4g to
              4g + 3. A detailed spectrum row has 1024 levels over 0 to 3000 Hz for the 2400
-             samples from its firstSample on, a whole multiple of 2400: level k is the bin of a
-             transform of 4096 samples centred at k times 12000 / 4096 Hz; its periodStartMs is the
-             start of the period of the OperatingMode in which the shack time (CL-007-01) of its
-             middle sample lies. Each level is in dB above -120 dBFS, where 0 dBFS is a sine of
-             full scale centred on the bin, rounded to the nearest whole dB with halves away from
-             zero, then limited to 0 to 120. A row is for display; a reader may leave rows out.
+             samples from its firstSample on, a whole multiple of 2400: level k is the bin centred
+             at k times 12000 / 4096 Hz of one transform of the 4096 samples from its firstSample
+             on, under the Nuttall window of 4096 points (Protocol.md 3.3); its periodStartMs is
+             the start of the period of the OperatingMode in which the shack time (CL-007-01) of
+             its middle sample lies. The middle sample of a row is the one half the row's length
+             after its firstSample: 1200 samples after it for a detailed spectrum row.
+             Each level is in dB above -120 dBFS, where 0 dBFS is a sine of full scale centred on
+             the bin, rounded to the nearest whole dB with halves away from zero, then limited to 0
+             to 120. A row is for display; a reader may leave rows out.
              firstSample counts the samples of the slice audio since the shack's start: the first
              sample receive takes after it is 0, and each later one is one more, the samples of a
              gap of known length counted with them. The count runs on through a new start, a change
@@ -485,12 +488,17 @@ package WstxReceiveRequirements {
             reference = "WSJT-X at the behaviour baseline: lib/flat4.f90 called from "
                 + "widgets/plotter.cpp while Flatten is on, and lib/pctile.f90 (Protocol.md 3.3)";
         }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the Nuttall window, in lib/symspec.f90 "
+                + "for the waterfall while LowSidelobes of Configuration.cpp is on, as by default, "
+                + "and in lib/ft8/get_spectrum_baseline.f90 for the decoder's baseline";
+        }
         @LeftOpen {
-            what = "the window of the transform, how the transforms of one row combine, and how "
-                + "many samples after a row its levels are formed from, and so how many whole rows "
-                + "before a break are not given; the limits: a steady sine gives its level as "
-                + "'CL-006-03' says, and every row given is whole and begins on a multiple of its "
-                + "row length";
+            what = "of the spectrum row: the window of its transforms, how they combine, and how "
+                + "many samples after the row its levels are formed from, and so how many whole "
+                + "spectrum rows before a break are not given; the limits: a steady sine gives its "
+                + "level as 'CL-006-03' says, and every row given is whole and begins on a "
+                + "multiple of its row length";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -551,8 +559,8 @@ package WstxReceiveRequirements {
              are written, and when the complete PeriodDecoded of the period in progress of the
              judged parity is given; at once when qsoActive changes, as a QSO or a CQ
              starts, completes or ends; at once when receive's source, its OperatingMode or
-             the dial frequency of the station's slice changes. While receive is not ready no
-             freeSlotStatus is given.
+             the dial frequency of the station's slice changes. A build reads the detailed spectrum
+             rows given up to that moment. While receive is not ready no freeSlotStatus is given.
              The rows of a transmit period (transmitPeriod true) are not kept, and a new source
              starts empty. */
         require 'CL-007-01' { in :>> receive = receive; }
@@ -653,11 +661,13 @@ package WstxReceiveRequirements {
              QSO or the waterfall asks it to (SetRxOffset).
              At the shack's start the Rx offset is the one the station gives from its StationRecord
              ('CL-045-01'), else 1500 Hz.
-             Receive takes a SetRxOffset at once, whether it is ready or not, when its frequency
-             lies within rxOffsetRange, both ends included; the last one taken stands. It refuses
-             one outside the range, and one of the waterfall while autoOn is true ('CL-119-09');
-             one of the QSO it takes also then. After a refused one the Rx offset stays, and no
-             item tells the refusal: both ports go on giving the Rx offset as it stands.
+             The Rx offset is a whole number of Hz: the frequency of a SetRxOffset is first rounded
+             to the nearest whole Hz with halves away from zero. Receive takes a SetRxOffset at
+             once, whether it is ready or not, when its rounded frequency lies within
+             rxOffsetRange, both ends included; the last one taken stands. It refuses one outside
+             the range, and one of the waterfall while autoOn is true ('CL-119-09'); one of the
+             QSO it takes also then. After a refused one the Rx offset stays, and no item tells
+             the refusal: both ports go on giving the Rx offset as it stands.
              Nothing else changes the Rx offset. A decoder run in work keeps the one of its
              knowledge (CL-010-26). */
         @BuildStatus { build = BuildProgress::planned; }
@@ -1092,8 +1102,7 @@ package WstxReceiveRequirements {
              callsigns WSJT-X's packer adds for that text, and then those its unpacker adds when
              WSJT-X transmits it; a text that is refused is not packed and teaches nothing; from
              each decoder run made, the shack's callsign of its knowledge and the callsigns
-             WSJT-X's decoder adds when it prepares its a-priori decoding, the other station's of
-             the knowledge among them, also while Enable AP is off.
+             Protocol.md 1.6.3 names for the decoder, also while Enable AP is off.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known
@@ -1118,8 +1127,8 @@ package WstxReceiveRequirements {
             enum fromShackCallsign;
             enum fromOtherStation {
                 doc /* The callsign of the QSO's other station, known from nothing else, is learned
-                       by a decoder run made with Enable AP off; after the QSO has ended, a message
-                       with its hash shows it. */
+                       by an FT8 decoder run made at Decode depth normal or deep with Enable AP
+                       off; after the QSO has ended, a message with its hash shows it. */
             }
             enum notLearned;
         }
@@ -1129,11 +1138,11 @@ package WstxReceiveRequirements {
         enum def HashedStation {
             enum anyStation;
             enum qsoOtherStation {
-                doc /* The hash is that of the other station of the decoder run's knowledge, and its
-                       place in the table is taken by another callsign with the same hash, decoded
-                       after the decoder run has learned his: the table alone would show that one,
-                       and the rule after the lookup shows the other station's; its run: hashWidth
-                       h10. */
+                doc /* The hash is that of the other station of the decoder run's knowledge. The
+                       same decoder run gives first a message of another callsign with the same
+                       hash, which takes its place in the table, and then the hashed message: the
+                       table alone would show the other callsign, and the rule after the lookup
+                       shows the other station's; its run: hashWidth h10. */
             }
         }
         in learnedFrom : LearnedFrom default LearnedFrom::fromDecodedMessage {
@@ -1295,8 +1304,7 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         in oneProcessor : Boolean default false {
-            doc /* The decoder runs are made on one logical processor, else on several. */
-            ref :> receive.decoderRunInWork; }
+            doc /* The decoder runs are made on one logical processor, else on several. */ }
         objective { verify 'CL-057-02'; }
     }
 
@@ -1336,8 +1344,10 @@ package WstxReceiveRequirements {
              token, names an other station.
              With a message whose from is the shack's callsign, letter case ignored, no station is
              decoded and none heard: the from of any family that has one, and of a nonstandard
-             message the full callsign with CQ, else the second of its two callsigns; each also
-             when it is a hashed callsign shown in angle brackets (CL-024-01).
+             message the full callsign with CQ, else the second of its two callsigns. Whether it is
+             the shack's is judged by the text its field shows, the angle brackets of a hashed
+             callsign left out (CL-024-01). So a message whose from shows as '<...>' decodes a
+             station, and so does a DXpedition message, which has no from here.
              The DT on the PC clock of a station heard is the decoded message's dt in ms, rounded to
              the nearest whole ms with halves away from zero, less the clock correction receive
              used for the first sample of its period; it is not brought into a half period. Its SNR
@@ -1418,7 +1428,11 @@ package WstxReceiveRequirements {
         @CaseLevel { level = 1; }
         enum def StationCount { enum atLeastMinStations; enum fewerThanMinStations; }
         enum def HeardKind {
-            enum observations; enum withOneNoObservation;
+            enum observations;
+            enum withOneNoObservation {
+                doc /* minStations stations are heard, and one of them gives no observation: no
+                       request. */
+            }
             enum beforeOff {
                 doc /* Stations enough for evidence are heard, receive tells rhythmOff, and then
                        fewer than minStations are heard, the clock correction unchanged throughout:
