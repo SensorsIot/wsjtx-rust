@@ -700,17 +700,24 @@ Who saves which call:
   `genft4` unpack what they packed.
 - **The own call** is saved when it changes and has at least 3 characters; by rule 3 it goes only
   into `calls22`.
-- **The decoder**, when it prepares its a-priori decoding, also while AP is off, and only with a
-  MyCall of at least 3 characters. It packs and unpacks a text, and packer and unpacker save as
-  above:
-  - FT8 (`lib/ft8/ft8apset.f90`, called by `lib/ft8_decode.f90`), in each decoder run but those of
-    stages 41 and 47 at depth 1: it saves DxCall, then takes "MyCall DxCall RRR". When DxCall has
-    fewer than 3 characters the text is "MyCall KA1ABC RRR", and `KA1ABC` is saved. A MyCall that
-    is not a standard call stands in angle brackets.
-  - FT4 (`lib/ft4_decode.f90`), in its first decoder run and in each one whose MyCall or DxCall
-    differs from the one before: it takes "MyCall DxCall RR73", or "MyCall MyCall RR73" without a
-    DxCall. Where the packer takes none of the types 1 to 5 for that text, as with a nonstandard
-    callsign (1.5.1, 1.5.2), nothing is saved.
+- **The decoder** packs and unpacks texts of its own, and packer and unpacker save as above:
+  - When it prepares its a-priori decoding, also while AP is off, and only with a MyCall of at
+    least 3 characters:
+    - FT8 (`lib/ft8/ft8apset.f90`, called by `lib/ft8_decode.f90`), in each decoder run but those
+      of stages 41 and 47 at depth 1: it saves DxCall, then takes "MyCall DxCall RRR". When DxCall
+      has fewer than 3 characters the text is "MyCall KA1ABC RRR", and `KA1ABC` is saved. A MyCall
+      that is not a standard call stands in angle brackets.
+    - FT4 (`lib/ft4_decode.f90`), in its first decoder run and in each one whose MyCall or DxCall
+      differs from the one before: it takes "MyCall DxCall RR73", or "MyCall MyCall RR73" without
+      a DxCall. Where the packer takes none of the types 1 to 5 for that text, as with a
+      nonstandard callsign (1.5.1, 1.5.2), nothing is saved.
+  - In a7 (`ft8_a7d` in `lib/ft8/ft8_a7.f90`), only when a7 runs (3.5.10): for each entry it
+    tries, each of its 206 messages in order, whether or not it then accepts one; for a `CQ` entry
+    those with `QU1RK` among them.
+  - In a8 (`ft8_a8d` in `lib/ft8/ft8_a8d.f90`), only when a8 runs (3.5.11): each message of its
+    list in order, whether or not it then accepts one. A blank message saves nothing.
+  - a7 and a8 pack with the truncating fallback (1.8.4) and unpack what gave a type
+    (`genft8_for_state`).
 
 WSJT-X also keeps a list of the ten most recently decoded calls; FT8 and FT4 messages do not
 depend on it.

@@ -328,8 +328,8 @@ package WstxReceiveRequirements {
              (CL-007-01) has transmitPeriod true and spans no decoded message; the decoded messages
              of its decoder runs made before stay written.
              A spectrum row and a detailed spectrum row have transmitPeriod true when their middle
-             sample (CL-006-03) lies in a transmit period, and when they are finished while the
-             station is on the air.
+             sample lies in a transmit period, and when they are finished while the station is on
+             the air (CL-006-03).
              The slice audio runs on through a transmit period, and no new start begins.
              The receive level is absent while the station is on the air, and for the rest of a
              transmit period; the samples of that time enter no later value. */
@@ -366,6 +366,7 @@ package WstxReceiveRequirements {
         }
         in txMark : TxMark default TxMark::notOnAir {
             ref :> receive.onAir; ref :> receive.lastTransmissionStartMs;
+            ref :> receive.receiveShackTimePort.currentTimeMs;
             ref :> receive.sliceAudioPort.audioBlock; }
         objective { verify 'CL-061-04'; }
     }
@@ -463,9 +464,13 @@ package WstxReceiveRequirements {
              the start of the period of the OperatingMode in which the shack time (CL-007-01) of
              its middle sample lies. The middle sample of a row is the one half the row's length
              after its firstSample: 1200 samples after it for a detailed spectrum row.
-             Each level is in dB above -120 dBFS, where 0 dBFS is a sine of full scale centred on
-             the bin, rounded to the nearest whole dB with halves away from zero, then limited to 0
-             to 120. A row is for display; a reader may leave rows out.
+             Each level is in dB above -120 dBFS, rounded to the nearest whole dB with halves away
+             from zero, then limited to 0 to 120. Every bin, the one at 0 Hz included, is scaled by
+             the same factor, the one with which a sine of full scale centred on a bin above 0 Hz,
+             its mirror image below 0 Hz left out, reads 0 dBFS. A row is for display; a reader may
+             leave rows out.
+             A row is finished when receive has taken the last sample its levels are formed from,
+             for a detailed spectrum row the 4096th from its firstSample, and is given then.
              firstSample counts the samples of the slice audio since the shack's start: the first
              sample receive takes after it is 0, and each later one is one more, the samples of a
              gap of known length counted with them. The count runs on through a new start, a change
@@ -518,8 +523,9 @@ package WstxReceiveRequirements {
              build after it was not ready (freeSlotStatus).
              The free slots are the offsets of the grid (FreeSlotLimits::stepHz) within the
              FreeSlotRange of the OperatingMode, from its low offset, whose level is 0 or less and
-             whose signal overlaps no decoded station of a counted period, one of a decoded message
-             receive wrote (CL-007-01); no clearance and no fallback apply to them.
+             whose signal overlaps no decoded station of a counted period, one decoded as CL-007-13
+             says, so none by a message whose from is the shack's callsign; no clearance and no
+             fallback apply to them.
              Every offset f stands for the signal [f, f + width) of the OperatingMode
              (FreeSlotLimits::ft8SignalHz, ft4SignalHz). The judged parity is the parity of the
              periods the station receives in: while the QSO has an other station, the parity he
@@ -536,37 +542,45 @@ package WstxReceiveRequirements {
              latest set back of the shack time (CL-007-01) lies before every period that starts
              after that set back, and the part of a period that begins with it does not count.
              A period of which no detailed spectrum row is given does not count.
-             In a period each bin of the detailed spectrum rows reads the mean of its levels, in
-             dB, over the period's rows (those whose periodStartMs is that period's start), the
-             levels taken before Flatten (CL-006-03), whether the setting flatten is on or off.
+             In a period each bin of the detailed spectrum rows reads, in dB, the mean of its power
+             over the period's rows (those whose periodStartMs is that period's start): 10 times
+             log10 of the mean of 10^(L/10) over its levels L there, taken before Flatten
+             (CL-006-03), whether the setting flatten is on or off.
              The period's passband floor is fitted to what the bins read, in dB, as WSJT-X's
              decoder fits its baseline: the bins whose centre is at least 300 and below 2700 Hz are
              cut, from the lowest up, into 10 segments of equal length, the bins left over being in
              none; the bins at or below the 10th percentile of their segment (CL-006-03) are the
              points; the floor is the polynomial of degree 4 fitted to all the points by least
              squares, plus 0.65 dB.
-             In a counted period an offset reads the mean of what the bins of its signal read,
-             those whose centre lies in [f, f + width), less the mean of the period's passband
-             floor over the same bins. Its level is the highest of these over the counted periods,
-             then rounded to the nearest whole dB with halves away from zero; a level below the
-             floor is negative. Without a counted period an offset has no level. Each build also
-             gives every offset of the grid within the FreeSlotRange of the OperatingMode with its
-             level and whether its signal overlaps a decoded station of a counted period
-             (FreeSlotGridOffset), so that every reader reads the one judgement.
+             In a counted period an offset reads the mean of the dB values the bins of its signal
+             read, those whose centre lies in [f, f + width), less the mean of the period's
+             passband floor over the same bins. Its level is the highest of these over the counted
+             periods, then rounded to the nearest whole dB with halves away from zero; a level
+             below the floor is negative. Without a counted period an offset has no level. Each
+             build also gives every offset of the grid within the FreeSlotRange of the
+             OperatingMode with its level and whether its signal overlaps a decoded station of a
+             counted period (FreeSlotGridOffset), so that every reader reads the one judgement.
              The free slots are the union of their signals: overlapping ones join, touching ones
              stay apart, so each is at least one width long, and they ascend without overlap.
-             A build happens at each period start; when the decoded messages of a counted period
-             are written, and when the complete PeriodDecoded of the period in progress of the
-             judged parity is given; at once when qsoActive changes, as a QSO or a CQ
-             starts, completes or ends; at once when receive's source, its OperatingMode or
-             the dial frequency of the station's slice changes. A build reads the detailed spectrum
-             rows given up to that moment. While receive is not ready no freeSlotStatus is given.
+             A build happens at each period start, when the shack time at a moment, as CL-007-05
+             reads it, reaches it, whether or not a sample of that period has come; when the
+             decoded messages of a counted period are written, and when the complete PeriodDecoded
+             of the period in progress of the judged parity is given; at once when qsoActive
+             changes, as a QSO or a CQ starts, completes or ends; at once when receive's source,
+             its OperatingMode or the dial frequency of the station's slice changes. Which period
+             is in progress and which has ended, a build takes from the same shack time of its
+             moment. It reads the detailed spectrum rows given by then: one of the ended period
+             that is not finished at the period start is read from the next build on. While receive
+             is not ready no freeSlotStatus is given.
              The rows of a transmit period (transmitPeriod true) are not kept, and a new source
              starts empty. */
         require 'CL-007-01' { in :>> receive = receive; }
         require 'CL-006-03' { in :>> receive = receive; }
-        @FollowsSource { reference = "WSJT-X at the behaviour baseline: lib/ft8/baseline.f90, "
-            + "Protocol.md 3.3"; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: lib/ft8/baseline.f90, Protocol.md 3.3; "
+                + "its spectrum averaged in power in lib/ft8/get_spectrum_baseline.f90 and "
+                + "lib/ft4/getcandidates4.f90";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -660,7 +674,8 @@ package WstxReceiveRequirements {
         doc /* Receive MUST keep the Rx offset of its station (rxOffset) and change it only as the
              QSO or the waterfall asks it to (SetRxOffset).
              At the shack's start the Rx offset is the one the station gives from its StationRecord
-             ('CL-045-01'), else 1500 Hz.
+             ('CL-045-01'), else 1500 Hz; for one outside rxOffsetRange it is the nearer end of the
+             range, and nothing is refused or told.
              The Rx offset is a whole number of Hz: the frequency of a SetRxOffset is first rounded
              to the nearest whole Hz with halves away from zero. Receive takes a SetRxOffset at
              once, whether it is ready or not, when its rounded frequency lies within
@@ -670,6 +685,10 @@ package WstxReceiveRequirements {
              the refusal: both ports go on giving the Rx offset as it stands.
              Nothing else changes the Rx offset. A decoder run in work keeps the one of its
              knowledge (CL-010-26). */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp gives "
+                + "the stored RxFreq to RxFreqSpinBox, whose range limits it";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -681,12 +700,19 @@ package WstxReceiveRequirements {
             enum qso { doc /* Taken also while Auto is on; its run: underAuto true. */ }
         }
         enum def FrequencyAsked { enum insideRange; enum outsideRange; }
+        enum def StoredOffset {
+            enum withinRange;
+            enum belowRange { doc /* 100 Hz is stored: the Rx offset starts at 200 Hz. */ }
+            enum aboveRange { doc /* 9000 Hz is stored: the Rx offset starts at 5000 Hz. */ }
+        }
         in askedBy : AskedBy default AskedBy::waterfall {
             ref :> receive.receiveWaterfallPort.setRxOffset;
             ref :> receive.qsoReceivePort.setRxOffset; }
         in underAuto : Boolean default false { ref :> receive.autoOn; }
         in frequencyAsked : FrequencyAsked default FrequencyAsked::insideRange {
             ref :> receive.receiveWaterfallPort.setRxOffset; ref :> receive.rxOffsetRange; }
+        in storedOffset : StoredOffset default StoredOffset::withinRange {
+            ref :> receive.rxOffset; ref :> receive.rxOffsetRange; }
         objective { verify 'CL-006-10'; }
     }
 
@@ -1102,7 +1128,10 @@ package WstxReceiveRequirements {
              callsigns WSJT-X's packer adds for that text, and then those its unpacker adds when
              WSJT-X transmits it; a text that is refused is not packed and teaches nothing; from
              each decoder run made, the shack's callsign of its knowledge and the callsigns
-             Protocol.md 1.6.3 names for the decoder, also while Enable AP is off.
+             Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation also while
+             Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in which they
+             run. An a7 entry or an a8 decoding that a decoder run does not reach because of a
+             withdrawal teaches nothing.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known
@@ -1115,7 +1144,8 @@ package WstxReceiveRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/ft8/ft8apset.f90, called by "
                 + "lib/ft8_decode.f90, and lib/ft4_decode.f90 (the callsigns saved for the "
-                + "a-priori decoding)";
+                + "a-priori decoding); ft8_a7d of lib/ft8/ft8_a7.f90 and ft8_a8d of "
+                + "lib/ft8/ft8_a8d.f90, which call genft8_for_state (those saved by a7 and a8)";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1129,6 +1159,12 @@ package WstxReceiveRequirements {
                 doc /* The callsign of the QSO's other station, known from nothing else, is learned
                        by an FT8 decoder run made at Decode depth normal or deep with Enable AP
                        off; after the QSO has ended, a message with its hash shows it. */
+            }
+            enum fromA7 {
+                doc /* In FT8 with Enable AP on, W9XYZ K1ABC -11 is decoded in one period, W9XYZ
+                       known from nothing else, and K1ABC sends nothing in the next period of the
+                       same parity; after the final decoder run of that period a message with the
+                       hash of W9XYZ shows <W9XYZ>. */
             }
             enum notLearned;
         }
@@ -1148,6 +1184,7 @@ package WstxReceiveRequirements {
         in learnedFrom : LearnedFrom default LearnedFrom::fromDecodedMessage {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.hashedCallsignsPort.packedText;
             ref :> receive.settingsPort.callsign; ref :> receive.settingsPort.enableAP;
+            ref :> receive.settingsPort.decodeDepth;
             ref :> receive.qsoReceivePort.aPrioriContext; }
         in hashWidth : HashWidth default HashWidth::h22 {
             ref :> receive.sliceAudioPort.audioBlock; }

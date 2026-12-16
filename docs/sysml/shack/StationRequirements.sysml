@@ -200,10 +200,10 @@ package WstxStationRequirements {
              OperatingMode; its selection where the settings hold the strategy by its exact name
              or the contest, the contest with the contestSelectedAt the record keeps, so that its
              count goes on ('CL-063-09'), else Default and no contest ('CL-063-03'); its special
-             activity and QSO exchange; the Rx offset as its receive's rxOffset and the Tx offset
-             as its transmit's txOffset; the Tx power and the propagation mode each while its
-             retain is on (retainTxPower, retainPropagationMode), as WSJT-X's Log QSO window,
-             else absent.
+             activity and QSO exchange; the Rx offset as its receive's rxOffset, as 'CL-006-10'
+             says, and the Tx offset as its transmit's txOffset; the Tx power and the propagation
+             mode each while its retain is on (retainTxPower, retainPropagationMode), as WSJT-X's
+             Log QSO window, else absent.
              Its slice twin takes up its band ('CL-008-11'). Without a record of its letter the
              station starts with WSJT-X's values at its first start: ft8, Default and no contest,
              no special activity and no QSO exchange, Rx and Tx offsets of 1500 Hz, no Tx power
