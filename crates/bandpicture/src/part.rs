@@ -113,9 +113,6 @@ impl BandPicture {
             seams.station.operating_mode(),
             now,
         );
-        if told.decoding {
-            reports.dial.decoder_run_made();
-        }
         if told.reception_reports_sent {
             reports.start_sending(now.monotonic);
         }

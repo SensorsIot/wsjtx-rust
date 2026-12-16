@@ -277,7 +277,7 @@ fn sender_of(message: &DecodedMessage) -> Option<(&str, Option<&str>)> {
         QSOExchangeKind::Grid => fields.exchange.text_value.as_deref(),
         _ => None,
     }
-    .map(|text| text.strip_prefix("R ").unwrap_or(text).trim())
+    .map(str::trim)
     .filter(|text| !text.is_empty());
     (!callsign.is_empty() && (grid.is_some() || is_cq(fields))).then_some((callsign, grid))
 }
