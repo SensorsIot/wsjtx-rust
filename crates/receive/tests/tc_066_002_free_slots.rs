@@ -515,7 +515,10 @@ fn loud_last_row_marked_as_of_a_transmit_period_is_never_read() {
 fn period_counts_when_it_starts_at_the_start_of_the_source() {
     for (after_ms, counts) in [(0, true), (1, false)] {
         let mut a = Band::at(T0 + after_ms, |w| w.mode = Ft4);
-        a.feed(&noise(2 * period_samples(Ft4) - samples_of_ms(after_ms), 54));
+        a.feed(&noise(
+            2 * period_samples(Ft4) - samples_of_ms(after_ms),
+            54,
+        ));
         a.feed(&noise(BLOCK, 55));
         if counts {
             a.assert_build(Even, &[a.rows_now(T0)], &[]);

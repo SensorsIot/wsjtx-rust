@@ -322,8 +322,12 @@ pub fn digits(text: &str) -> Vec<u8> {
     text.bytes().map(|b| b - b'0').collect()
 }
 
-/// The 77 bits of a text: those of the vectors, else those of the maker's packer.
+/// The 77 bits of a text: those of the vectors, else those of the maker's packer. 77 characters
+/// `0` and `1` are the bits themselves, for a payload no text gives.
 pub fn bits77(text: &str) -> [u8; 77] {
+    if text.len() == 77 {
+        return digits(text).try_into().expect("77 bits");
+    }
     ft8code()
         .get(text)
         .copied()
@@ -594,6 +598,8 @@ pub struct Signal {
     pub snr_db: f64,
     pub amplitude: Option<f64>,
     pub wrong_crc: bool,
+    /// Of the 21 sync symbols of FT8 only 9 have their tone.
+    pub bad_sync: bool,
 }
 
 /// This text at this lowest tone, loud and at DT 0.
@@ -605,6 +611,7 @@ pub fn signal(text: &str, hz: f64) -> Signal {
         snr_db: 0.0,
         amplitude: None,
         wrong_crc: false,
+        bad_sync: false,
     }
 }
 
@@ -626,6 +633,25 @@ impl Signal {
         self.wrong_crc = true;
         self
     }
+}
+
+/// An FT8 period in which WSJT-X's decoder reads `CQ PJ4/K1ABC` with 9 of its 21 sync symbols
+/// right. With the burst before the signal the noise it reckons is so high that the SNR falls
+/// below -25 dB, and it rejects the message (Protocol.md 3.1.3, 3.5.8).
+pub fn weak_and_badly_synchronized(burst: bool) -> Vec<f32> {
+    let mut mix = Mix::noise(period_samples(Ft8), NOISE, 960);
+    if burst {
+        let mut noise = Noise::new(0.2, 961);
+        for y in &mut mix.0[..14 * RATE / 10] {
+            *y += noise.sample();
+        }
+    }
+    let cq = Signal {
+        bad_sync: true,
+        ..signal("CQ PJ4/K1ABC", 1500.0).dt(1.0).snr(-14.0)
+    };
+    mix.add(Ft8, 0, &cq);
+    mix.audio()
 }
 
 /// The samples of a period.
@@ -651,7 +677,13 @@ impl Mix {
 
     /// Adds the signal of a period that starts at this sample; what lies outside is cut.
     pub fn add(&mut self, mode: OperatingMode, period_start: i64, signal: &Signal) {
-        let tones = tones(mode, &bits77(&signal.text), signal.wrong_crc);
+        let mut tones = tones(mode, &bits77(&signal.text), signal.wrong_crc);
+        if signal.bad_sync {
+            assert_eq!(mode, Ft8);
+            for symbol in [0, 36, 72].iter().flat_map(|a| [0, 2, 4, 6].map(|n| a + n)) {
+                tones[symbol] = (tones[symbol] + 4) % 8;
+            }
+        }
         let wave = waveform(mode, &tones, signal.hz);
         let level = signal
             .amplitude

@@ -14,6 +14,10 @@
 #![allow(dead_code)]
 
 pub mod apriori;
+pub mod band;
+pub mod child;
+pub mod corpus;
+pub mod families;
 pub mod model;
 pub mod reference;
 pub mod signal;
@@ -341,7 +345,7 @@ struct PaceState {
     held: bool,
     /// Every step the decoder has reached.
     steps: Vec<DecoderStep>,
-    /// The test is over: nothing is held any more.
+    /// The test is over: from now on nothing is held.
     over: bool,
 }
 
@@ -383,6 +387,15 @@ impl Pace {
     }
     pub fn is_held(&self) -> bool {
         self.state.lock().unwrap().held
+    }
+    /// Waits without Receive running, so that nothing takes what the decoder gives.
+    #[track_caller]
+    pub fn wait_until_held(&self) {
+        let begun = Instant::now();
+        while !self.is_held() {
+            assert!(begun.elapsed() < HANGS, "the decoder never comes there");
+            thread::sleep(Duration::from_micros(200));
+        }
     }
     pub fn release(&self) {
         self.state.lock().unwrap().held = false;

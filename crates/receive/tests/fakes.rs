@@ -101,6 +101,66 @@ fn ft4_samples_are_those_of_ft4sim() {
 }
 
 #[test]
+fn every_text_of_the_families_has_its_bits() {
+    for (name, _, texts) in common::families::FAMILIES {
+        for text in texts {
+            assert_eq!(bits77(text).len(), 77, "{name}: {text}");
+        }
+    }
+    let raw = "1".repeat(74) + "110";
+    assert_eq!(bits77(&raw).to_vec(), digits(&raw));
+}
+
+#[test]
+fn badly_synchronized_signal_has_9_of_21_sync_tones() {
+    let right = tones(Ft8, &bits77("CQ PJ4/K1ABC"), false);
+    let mut mix = Mix::silence(period_samples(Ft8));
+    let bad = Signal {
+        bad_sync: true,
+        ..signal("CQ PJ4/K1ABC", 1500.0).amplitude(0.1)
+    };
+    mix.add(Ft8, 0, &bad);
+    let costas = [0, 36, 72].iter().flat_map(|a| (0..7).map(move |n| a + n));
+    // The tone of each sync symbol, from its strongest frequency.
+    let symbol = symbol_samples(Ft8);
+    let start = RATE / 2;
+    let kept = costas
+        .filter(|k| {
+            let at = start + k * symbol;
+            let samples = &mix.0[at..at + symbol];
+            let power = |tone: usize| {
+                let hz = 1500.0 + tone as f64 * tone_spacing_hz(Ft8);
+                let (mut c, mut s) = (0.0, 0.0);
+                for (n, x) in samples.iter().enumerate() {
+                    let phase = 2.0 * std::f64::consts::PI * hz * n as f64 / RATE as f64;
+                    c += x * phase.cos();
+                    s += x * phase.sin();
+                }
+                c * c + s * s
+            };
+            let strongest = (0..8).max_by(|a, b| power(*a).total_cmp(&power(*b)));
+            strongest == Some(usize::from(right[*k]))
+        })
+        .count();
+    assert_eq!(kept, 9);
+}
+
+#[test]
+fn median_of_an_even_count_is_the_floor_of_the_mean_of_the_middle_two() {
+    use common::band::median;
+    assert_eq!(median(vec![5, -1, 3]), 3);
+    assert_eq!(median(vec![-2, -3]), -3);
+    assert_eq!(median(vec![400, 100, 201, 300]), 250);
+}
+
+#[test]
+fn noise_reference_names_its_periods_by_their_time() {
+    use common::corpus::label;
+    assert_eq!(label(0), "000000");
+    assert_eq!(label(999), "040945");
+}
+
+#[test]
 fn wrong_crc_stands_under_a_valid_code() {
     let bits = bits77("CQ K1ABC FN42");
     let (right, wrong) = (codeword(&bits, false), codeword(&bits, true));
@@ -229,6 +289,7 @@ fn reader_of_the_model_gives_its_values() {
     assert!(model::quality("strongDecodedPct") > 0.0);
     assert_eq!(model::numbers("DecodeQuality", "levelDTS").len(), 3);
     assert!(model::text("DecodeQuality", "ft8Recording").ends_with(".wav"));
+    assert!(model::figure("ft8BandwidthHz") > 0.0);
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1,14 +1,14 @@
-//! The values of the corpora, which the crate does not hold: read from the SysmlModel, the
-//! definitions DecodeQuality, NoTransmissionCorpus, Repeatability and DecodeBudgets of
-//! docs/sysml/receive/Receive.sysml.
+//! The values the crate does not hold: read from the SysmlModel, the definitions DecodeQuality,
+//! NoTransmissionCorpus, Repeatability and DecodeBudgets of docs/sysml/receive/Receive.sysml, and
+//! OperatingModeFigures of docs/sysml/settings/Settings.sysml.
 
 #![allow(dead_code)]
 
 use super::signal::{read_text, repository_file};
 
-/// The text of the value of an attribute of an `attribute def`.
-fn value(definition: &str, name: &str) -> String {
-    let path = repository_file("docs/sysml/receive/Receive.sysml");
+/// The text of the value of an attribute of an `attribute def` of this file.
+fn value_in(file: &str, definition: &str, name: &str) -> String {
+    let path = repository_file(file);
     let text = read_text(&path);
     let (_, rest) = text
         .split_once(&format!("attribute def {definition} {{"))
@@ -22,9 +22,16 @@ fn value(definition: &str, name: &str) -> String {
     value.trim().into()
 }
 
-pub fn number(definition: &str, name: &str) -> f64 {
-    let value = value(definition, name);
+fn value(definition: &str, name: &str) -> String {
+    value_in("docs/sysml/receive/Receive.sysml", definition, name)
+}
+
+fn parse(value: &str) -> f64 {
     value.parse().unwrap_or_else(|e| panic!("{value}: {e}"))
+}
+
+pub fn number(definition: &str, name: &str) -> f64 {
+    parse(&value(definition, name))
 }
 
 pub fn numbers(definition: &str, name: &str) -> Vec<f64> {
@@ -32,7 +39,7 @@ pub fn numbers(definition: &str, name: &str) -> Vec<f64> {
     value
         .trim_matches(['(', ')'])
         .split(',')
-        .map(|n| n.trim().parse().unwrap_or_else(|e| panic!("{value}: {e}")))
+        .map(|n| parse(n.trim()))
         .collect()
 }
 
@@ -43,4 +50,10 @@ pub fn text(definition: &str, name: &str) -> String {
 /// A value of DecodeQuality.
 pub fn quality(name: &str) -> f64 {
     number("DecodeQuality", name)
+}
+
+/// A value of OperatingModeFigures.
+pub fn figure(name: &str) -> f64 {
+    let file = "docs/sysml/settings/Settings.sysml";
+    parse(&value_in(file, "OperatingModeFigures", name))
 }
