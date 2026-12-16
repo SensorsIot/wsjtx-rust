@@ -1057,14 +1057,15 @@ package WstxReceiveRequirements {
              values and ft8_ap_on false, and for an FT4 recording the same as with it on
              (CL-007-10). The decoder's runs for them have the shack's callsign K1ABC, the other
              station W9XYZ, his grid locator EN37, the step calling, the Rx and Tx offsets 1500 Hz,
-             cqOnly false, Enable AP as that reference has it, and the activity none. A message of the reference counts when its transmission lies
-             wholly inside the recording and its frequency is from AudioRange::lowHz to highHz
-             less the OperatingMode's bandwidth (OperatingModeFigures); it matches when the
-             decoder gives a decoded message of the same text within jt9MatchHz, its SNR within
-             jt9SnrToleranceDb of the reference's. The program that gives the reference of a
-             recording is run once for that file alone. The decoder decodes each
-             recording from the shack's start, so no a7 table carries over from one recording
-             to the next; its decoder runs take as period start 00:00:00 UTC on 2000-01-01. */
+             cqOnly false, Enable AP as that reference has it, and the activity none. A message of
+             the reference counts when its transmission lies wholly inside the recording and its
+             frequency is from AudioRange::lowHz to highHz less the OperatingMode's bandwidth
+             (OperatingModeFigures); it matches when the decoder gives a decoded message of the
+             same text within jt9MatchHz, its SNR within jt9SnrToleranceDb of the reference's. The
+             program that gives the reference of a recording is run once for that file alone. The
+             decoder decodes each recording from the shack's start, so no a7 table carries over
+             from one recording to the next; its decoder runs take as period start 00:00:00 UTC on
+             2000-01-01. */
         @DesignGoal;
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1175,11 +1176,11 @@ package WstxReceiveRequirements {
              A station is heard with each decoded message receive writes (CL-007-01) whose message
              names its other station: the from of a standard, Field Day or RTTY Roundup message,
              and the full callsign of a nonstandard message with CQ, each only when its callsign
-             field holds a callsign; the callsign is that field's text, a /R or /P it carries included. No other family, and
-             no hash or token, names an other station. Its DT on the PC clock is the decoded
-             message's dt in ms, rounded to the nearest whole ms with halves away from zero, less
-             the clock correction receive used for the first sample of its period; it is not
-             brought into a half period. Its SNR is the decoded message's.
+             field holds a callsign; the callsign is that field's text, a /R or /P it carries
+             included. No other family, and no hash or token, names an other station. Its DT on the
+             PC clock is the decoded message's dt in ms, rounded to the nearest whole ms with
+             halves away from zero, less the clock correction receive used for the first sample of
+             its period; it is not brought into a half period. Its SNR is the decoded message's.
              A period end counts when the decoding of a period that is not a transmit period is
              done (CL-007-01), also when its PeriodDecoded is not given, with its period length
              (OperatingModeFigures::ft8PeriodMs or ft4PeriodMs) and its audio: its samples from
