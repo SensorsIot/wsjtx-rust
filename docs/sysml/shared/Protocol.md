@@ -2102,9 +2102,9 @@ for that candidate.
 (The code comment says the second pass of each AP type uses the 2-symbol metric; the code uses
 `llrc`, the 3-symbol metric.)
 
-Number of passes: 5 + 2·(number of AP types for `nQSOProgress`) when AP is on (or `ncontest`
-= 7) and CQ-only is off; 7 when AP and CQ-only are on (both AP passes of type 1); 5 when AP is
-off; and 5 at stages before 50.
+Number of passes: when AP is on or `ncontest` = 7, 5 + 2·(number of AP types for `nQSOProgress`)
+with CQ-only off, and 7 with CQ-only on (both AP passes of type 1); otherwise 5; and always 5 at
+stages before 50.
 
 Decoder settings per pass: order 2; `maxosd` = 2, or −1 (BP only) at depth 1. So depth 2 and
 depth 3 use the same BP+OSD.

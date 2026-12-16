@@ -788,16 +788,16 @@ package WstxReceiveRequirements {
              the hound, as in FT4, Enable AP changes nothing, and the reference is the same as with
              it on, what jt9 prints. wsjt-codec --stream is given each FT8 file with its samples
              from place DecoderRunSchedule::ft8FinalSamples on set to 0, as jt9 sets them for its
-             final decoder run. Both programs are given the search range of the decoder
-             (CL-007-03): jt9 its upper end with -H, its lower end being jt9's default, and
-             wsjt-codec --stream both ends as nfa and nfb. For a file jt9 has no nftx, no CQ-only
-             setting and, in FT8, a window of 75 Hz, so the messages these rules exclude there are
-             taken out of the reference, and the decoder gives none of them but one it decodes
-             without the knowledge: in FT8, the hound aside, those of the types 3 to 6 for a signal
-             more than 50 Hz from both the Rx and the Tx offset; those of a8 for a signal at the
-             Tx offset, decoded with -f at the Tx offset; with cqOnly those of the types 2 to 6,
-             where the FT8 decoder may give instead an a8 message of the same text. In FT4 jt9 has
-             the window of 50 Hz from the Rx offset, so nothing is taken out for the Tx offset.
+             final decoder run. Both programs are given both ends of the search range of the
+             decoder (CL-007-03), jt9 with -L and -H, and wsjt-codec --stream as nfa and nfb. For
+             a file jt9 has no nftx, no CQ-only setting and, in FT8, a window of 75 Hz, so the
+             messages these rules exclude there are taken out of the reference, and the decoder
+             gives none of them but one it decodes without the knowledge: in FT8, the hound aside,
+             those of the types 3 to 6 for a signal more than 50 Hz from both the Rx and the Tx
+             offset; those of a8 for a signal at the Tx offset, decoded with -f at the Tx offset;
+             with cqOnly those of the types 2 to 6, where the FT8 decoder may give
+             instead an a8 message of the same text. In FT4 jt9 has the window of 50 Hz from the Rx
+             offset, so nothing is taken out for the Tx offset.
              After a restart that meets the final decoder run of the earlier period, the reference
              is that of no earlier period: no a7 message. An FT4 decoder run between the two
              periods, and a withdrawal that meets the decoder run of the earlier period after its
