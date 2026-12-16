@@ -2,13 +2,18 @@
 
 #![forbid(unsafe_code)]
 
+mod callsign_table;
+mod exchange_tables;
 mod limits;
 mod message;
 mod neighbours;
 mod operating_system;
+mod pack;
 mod part;
+mod payload;
 mod port;
 mod seams;
+mod unpack;
 
 pub use limits::{
     audio_range, coarse_rule, cq_only_rule, decoder_run_schedule, decoder_window, estimate_limits,
