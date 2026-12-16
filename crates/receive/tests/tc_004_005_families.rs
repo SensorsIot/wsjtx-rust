@@ -120,14 +120,7 @@ fn assert_family(name: &str, fields: &[Option<Fields>]) {
         let written = written.unwrap_or_else(|| panic!("jt9 prints {text:?}"));
         assert_eq!(given.content, written.text);
         assert_eq!(given.family, Some(family), "{text:?}");
-        let mut given = given.fields.clone();
-        if let Some(Fields::Nonstandard(f)) = &mut given {
-            if f.cq {
-                // A CQ has no word for its hash.
-                f.hashed_callsign = unknown("KH1/KH7Z", 12);
-            }
-        }
-        assert_eq!(given, *fields, "{text:?}");
+        assert_eq!(given.fields, *fields, "{text:?}");
     }
 }
 
@@ -295,6 +288,64 @@ fn nonstandard_message_gives_the_full_and_the_hashed_callsign_and_their_order() 
             nonstandard("YW18FIFA", w9xyz(), false, false, ""),
         ],
     );
+}
+
+// Factor: messageFamily=nonstandard, a CQ before and after its callsign is learned; from the
+// requirement
+// Proves: TC-004-005-E
+#[test]
+fn nonstandard_cq_gives_the_hash_of_its_callsign_and_once_learned_the_callsign() {
+    const KH1: &str = "KH1/KH7Z";
+    let mut b = as_jt9();
+    // The hash is looked up before the message teaches its callsign.
+    for hashed_callsign in [unknown(KH1, 12), known(KH1, 12)] {
+        b.take();
+        b.feed(&period(Ft8, &[signal("CQ KH1/KH7Z", 900.0)], 953));
+        assert_eq!(b.texts(), ["CQ KH1/KH7Z"]);
+        let expected = Fields::Nonstandard(NonstandardFields {
+            full_callsign: callsign(KH1),
+            hashed_callsign,
+            hash_second: false,
+            cq: true,
+            roger_word: String::new(),
+        });
+        assert_eq!(b.messages()[0].fields, Some(expected));
+    }
+}
+
+// Factor: base run, a callsign number with no callsign assigned, the first and the last and those
+// beside them; from the requirement
+// Proves: TC-004-005-E
+#[test]
+fn unassigned_callsign_number_is_a_hash_without_a_hash() {
+    let unassigned = || CallsignField {
+        callsign_kind: IsHash,
+        text: None,
+        hash_bits: None,
+        hash_value: None,
+    };
+    let lowest_hash = CallsignField {
+        hash_bits: Some(22),
+        hash_value: Some(0),
+        ..unassigned()
+    };
+    for (number, text, to) in [
+        (532_443, "CQ ZZZZ W9XYZ EN37", token("CQ ZZZZ")),
+        (532_444, "<...> W9XYZ EN37", unassigned()),
+        (2_063_591, "<...> W9XYZ EN37", unassigned()),
+        (2_063_592, "<...> W9XYZ EN37", lowest_hash),
+    ] {
+        let mut payload = bits77("K1ABC W9XYZ EN37");
+        for (n, bit) in payload[..28].iter_mut().enumerate() {
+            *bit = (number >> (27 - n) & 1) as u8;
+        }
+        let payload: String = payload.map(|bit| char::from(b'0' + bit)).iter().collect();
+        let mut b = as_jt9();
+        b.feed(&period(Ft8, &[signal(&payload, 900.0)], 954));
+        assert_eq!(b.texts(), [text], "{number}");
+        let expected = standard(to, callsign("W9XYZ"), false, word(Grid, "EN37"));
+        assert_eq!(b.messages()[0].fields, expected, "{number}");
+    }
 }
 
 // Factor: messageFamily=euVHF

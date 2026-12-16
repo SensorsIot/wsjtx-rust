@@ -1,13 +1,15 @@
 //! TC-004-003: no decoded message that is not a transmission, the same decoded messages for the
 //! same decoder runs, and the memory of decoding (CL-007-07, CL-007-08, CL-007-04).
 //!
-//! The messages allowed in the noise are those jt9 printed for the same period; the budgets and
-//! the tolerances are read from the SysmlModel.
+//! The messages allowed beyond the signals of a period are those jt9 printed for the same period;
+//! the budgets and the tolerances are read from the SysmlModel.
 //!
 //! A `Factor:` line names the run by the VerificationCase's inputs; "from the requirement" marks
 //! one it does not list.
 
 mod common;
+
+use std::collections::HashMap;
 
 use common::child;
 use common::corpus::{self, *};
@@ -43,36 +45,39 @@ fn assert_no_false_message(mode: OperatingMode) {
         assert_eq!(messages, [], "{name}");
     }
 
-    let allowed = noise_reference(mode);
-    let periods = noise_periods();
-    let indices: Vec<usize> = (0..periods.len()).collect();
-    let false_ones = on_all_processors(&indices, |n| {
-        let messages = corpus::decode(mode, &periods[*n].audio(mode), |_| ());
-        let jt9 = allowed.get(&label(*n)).cloned().unwrap_or_default();
-        let texts = messages.into_iter().map(|m| m.content);
-        let beyond: Vec<String> = texts.filter(|t| !jt9.contains(t)).collect();
-        (*n, beyond)
-    });
-    let false_ones: Vec<_> = false_ones
-        .into_iter()
-        .filter(|(_, b)| !b.is_empty())
-        .collect();
-    assert!(
-        false_ones.is_empty(),
-        "beyond jt9: {false_ones:?}; the call of noise period n is {}",
-        noise_call(mode, 0)
-    );
+    let noise = folder("noise", mode);
+    assert_only_signals(mode, &noise_periods(), &noise, &printed(&noise));
+    // Nothing beyond the signals is decoded in those of FT4, so that they need no jt9.
+    let signals = folder("signals", mode);
+    let allowed = match mode {
+        Ft8 => printed(&signals),
+        Ft4 => HashMap::new(),
+    };
+    assert_only_signals(mode, &all_with_signals(mode), &signals, &allowed);
+}
 
-    let periods = all_with_signals(mode);
-    let given = on_all_processors(&periods, |p| corpus::decode(mode, &p.audio(mode), |_| ()));
-    for (period, messages) in periods.iter().zip(given) {
-        let sent: Vec<&String> = period.signals.iter().map(|s| &s.text).collect();
-        let other: Vec<&DecodedMessage> = messages
-            .iter()
-            .filter(|m| !sent.contains(&&m.content))
-            .collect();
-        assert!(other.is_empty(), "{:?}: {other:?}", period.signals);
-    }
+/// Each of these periods gives no message but its signals and those jt9 prints for it.
+#[track_caller]
+fn assert_only_signals(
+    mode: OperatingMode,
+    periods: &[Period],
+    folder: &str,
+    allowed: &HashMap<String, Vec<String>>,
+) {
+    let indices: Vec<usize> = (0..periods.len()).collect();
+    let beyond = on_all_processors(&indices, |n| {
+        let mut messages = corpus::decode(mode, &periods[*n].audio(mode), |_| ());
+        let jt9 = allowed.get(&label(*n)).cloned().unwrap_or_default();
+        let sent = |m: &DecodedMessage| periods[*n].signals.iter().any(|s| s.text == m.content);
+        messages.retain(|m| !sent(m) && !jt9.contains(&m.content));
+        (wav(folder, *n), messages)
+    });
+    let beyond: Vec<_> = beyond.into_iter().filter(|(_, m)| !m.is_empty()).collect();
+    assert!(
+        beyond.is_empty(),
+        "beyond the signals and jt9: {beyond:?}; jt9's call is like {}",
+        call(mode, folder, 0)
+    );
 }
 
 // Proves: TC-004-003-N

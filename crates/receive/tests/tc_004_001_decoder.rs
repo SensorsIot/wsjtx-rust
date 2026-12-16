@@ -8,14 +8,16 @@
 
 mod common;
 
-use common::reference;
+use std::sync::OnceLock;
+
 use common::signal::*;
 use common::*;
+use common::{corpus, reference};
 use wstx_receive::decoder_run_schedule as schedule;
 use wstx_receive::DecoderPoint::{self, BeforeEnd, Begun, HaltPoint, MessageGiven};
 use wstx_receive::FT8DecoderRun::{self, Final, First, Second};
 use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::{Activity, DecodeDepth, PeriodDecoded};
+use wstx_receive::{Activity, DecodeDepth, PeriodDecoded, TimingEvidence};
 
 const P: i64 = 15_000;
 
@@ -249,14 +251,22 @@ fn withdrawn_final_run_gives_nothing_after_its_next_halt_point() {
 // Factor: during=withdrawal, moment=afterEnd
 // Proves: TC-004-001-N
 #[test]
-fn audio_lost_while_no_run_is_in_work_changes_nothing() {
+fn audio_lost_while_no_run_is_in_work_ends_the_source_and_nothing_else() {
     let mut b = Bench::at_t0(|_| ());
     b.feed(&period(Ft8, &cqs(2), 89)[..samples_of_ms(13_000)]);
     assert!(!b.receive.decoder_run_in_work());
     b.take();
     b.lose_audio();
     b.wait(1000);
-    assert_eq!(b.take(), [Event::ReadyChanged(false)]);
+    // The two go to two neighbours, in no promised order.
+    let told = b.take();
+    for event in [
+        Event::ReadyChanged(false),
+        Event::Timing(TimingEvidence::NoEvidence),
+    ] {
+        assert!(told.contains(&event), "{event:?} in {told:?}");
+    }
+    assert_eq!(told.len(), 2, "{told:?}");
     assert_decodes_again(&mut b, Ft8);
 }
 
@@ -347,34 +357,67 @@ fn period_decoded_again_after_a_set_back_gives_its_messages_again() {
     b.feed_silence(samples_of_ms(2000));
     b.take();
     b.move_pc_clock(-P - 3000);
+    // The last second of the period before, which is joined before its last place.
     b.feed_silence(samples_of_ms(1000));
     b.feed(&audio);
     assert_eq!(sorted(b.texts()), said(&cqs(3)));
-    assert_eq!(b.periods(), [received(T0, 0, 3)]);
+    assert_eq!(b.periods(), [received(T0 - P, 0, 0), received(T0, 0, 3)]);
 }
 
-// Factor: base run, the messages of WSJT-X's sample recording; from the requirement
+/// A recorded FT8 period: its name, the texts given, and those jt9 printed for the same samples
+/// and knowledge.
+struct Recorded {
+    name: String,
+    given: Vec<String>,
+    written: Vec<String>,
+}
+
+/// Every FT8 recording, decoded once.
+fn recorded() -> &'static Vec<Recorded> {
+    static RECORDED: OnceLock<Vec<Recorded>> = OnceLock::new();
+    RECORDED.get_or_init(|| {
+        corpus::on_all_processors(&corpus::ft8_recordings(), |name| {
+            let audio = corpus::recording_audio(Ft8, name);
+            let given = corpus::decode(Ft8, &audio, corpus::as_jt9);
+            let written = reference::jt9(&format!("recordings/jt9/{name}.txt"));
+            assert!(!written.is_empty(), "{name}");
+            Recorded {
+                name: name.clone(),
+                given: given.into_iter().map(|m| m.content).collect(),
+                written: written.into_iter().map(|e| e.text).collect(),
+            }
+        })
+    })
+}
+
+// Factor: base run, the messages of every FT8 recording; from the requirement
 // Proves: TC-004-001-P
 #[test]
 fn messages_come_in_the_order_in_which_wsjtx_writes_them() {
-    let name = "210703_133430";
-    let mut b = Bench::at_t0(|w| {
-        w.callsign = "K1ABC".into();
-        w.context = wstx_receive::APrioriContext {
-            qso_active: false,
-            ..qso_with("W9XYZ", Some("EN37"), 0)
+    let mut other_order = Vec::new();
+    for r in recorded() {
+        let both = |texts: &[String], others: &[String]| -> Vec<String> {
+            let texts = texts.iter().filter(|t| others.contains(t));
+            texts.cloned().collect()
         };
-        w.tx_offset_hz = 1500.0;
-    });
-    b.feed(&wav_audio(&reference::recording(name)));
-    let written = reference::jt9(&format!("recordings/jt9/{name}.txt"));
-    let written: Vec<String> = written.into_iter().map(|e| e.text).collect();
-    let given = b.texts();
-    let both = |texts: &[String], others: &[String]| -> Vec<String> {
-        let texts = texts.iter().filter(|t| others.contains(t));
-        texts.cloned().collect()
-    };
-    let given_too = both(&written, &given);
-    assert!(given_too.len() > 15, "{given:?}");
-    assert_eq!(both(&given, &written), given_too);
+        let (given, written) = (both(&r.given, &r.written), both(&r.written, &r.given));
+        if given != written {
+            other_order.push((&r.name, given, written));
+        }
+    }
+    assert!(other_order.is_empty(), "given, written: {other_order:#?}");
+}
+
+// Factor: base run, the messages of every FT8 recording; from the requirement
+// Proves: TC-004-001-N
+#[test]
+fn recorded_periods_give_no_message_wsjtx_does_not_decode() {
+    let extra: Vec<(&String, &String)> = recorded()
+        .iter()
+        .flat_map(|r| {
+            let others = r.given.iter().filter(|t| !r.written.contains(t));
+            others.map(move |t| (&r.name, t))
+        })
+        .collect();
+    assert!(extra.is_empty(), "{extra:?}");
 }

@@ -29,10 +29,14 @@ enum Earlier {
     Withdrawn,
 }
 
-/// The Bench with the station's knowledge that the reference program was given.
+/// The Bench with the station's knowledge that the reference program was given, or, where jt9
+/// cannot be told it, what the reference is made for.
 fn bench(r: &Reference, set: impl FnOnce(&mut World)) -> Bench {
     let mut b = Bench::with(|w| {
         w.mode = r.mode;
+        w.enable_ap = !r.ap_off;
+        // A station that never was allowed to transmit expects only CQ (CL-010-26).
+        w.transmit_allowed = !r.cq_only;
         w.callsign = r.own.into();
         w.activity = r.activity;
         w.tx_offset_hz = TX_HZ;
@@ -99,7 +103,7 @@ fn decode(r: &Reference, earlier: Earlier, set: impl FnOnce(&mut World)) -> Vec<
 #[track_caller]
 fn assert_as(name: &str) {
     let r = reference(name);
-    r.assert_decoded(false, &decode(&r, Earlier::Decoded, |_| ()));
+    r.assert_decoded(&decode(&r, Earlier::Decoded, |_| ()));
 }
 
 // Proves: TC-004-006-P
@@ -127,13 +131,14 @@ fn each_step_of_the_qso_expects_its_messages() {
         ("ft8-step2", 2),
         ("ft8-step3", 3),
         ("ft8-step3", 4),
+        ("ft8-step3-rrr", 3),
         ("ft8-step5", 5),
     ] {
         let r = Reference {
             step,
             ..reference(name)
         };
-        r.assert_decoded(false, &decode(&r, Earlier::Decoded, |_| ()));
+        r.assert_decoded(&decode(&r, Earlier::Decoded, |_| ()));
     }
 }
 
@@ -170,12 +175,8 @@ fn without_callsigns_only_cq_and_stations_heard_before_are_expected() {
 // Proves: TC-004-006-N
 #[test]
 fn station_that_has_not_transmitted_expects_only_cq() {
-    for name in ["ft8", "ft8-step3"] {
-        let r = reference(name);
-        let (_, excluded) = r.expected(true);
-        assert!(!excluded.is_empty(), "{name}: CQ only leaves something out");
-        let messages = decode(&r, Earlier::Decoded, |w| w.transmit_allowed = false);
-        r.assert_decoded(true, &messages);
+    for name in ["ft8-cq-only", "ft8-step3-cq-only"] {
+        assert_as(name);
     }
 }
 
@@ -183,10 +184,7 @@ fn station_that_has_not_transmitted_expects_only_cq() {
 // Proves: TC-004-006-N
 #[test]
 fn nothing_is_expected_in_ft8_with_enable_ap_off() {
-    let r = reference("ft8-ap-off");
-    let messages = decode(&r, Earlier::Decoded, |w| w.enable_ap = false);
-    assert!(messages.iter().all(|m| m.a_priori.is_none()));
-    r.assert_decoded(false, &messages);
+    assert_as("ft8-ap-off");
 }
 
 // Factor: apSetting=apOff, stationOperatingMode=ft4
@@ -198,7 +196,7 @@ fn ft4_and_the_hound_expect_messages_with_enable_ap_off_too() {
     for name in ["ft4", "ft8-hound"] {
         let r = reference(name);
         let messages = decode(&r, Earlier::Decoded, |w| w.enable_ap = false);
-        r.assert_decoded(false, &messages);
+        r.assert_decoded(&messages);
     }
 }
 
@@ -221,7 +219,7 @@ fn each_activity_expects_its_own_cq() {
             activity,
             ..reference(name)
         };
-        r.assert_decoded(false, &decode(&r, Earlier::Decoded, |_| ()));
+        r.assert_decoded(&decode(&r, Earlier::Decoded, |_| ()));
     }
 }
 
@@ -250,14 +248,22 @@ fn other_stations_messages_are_expected_at_the_tx_offset_in_ft8_alone() {
     }
 }
 
+// Factor: signalAt=atTxOffset, contextStep=step3or4, callsigns=bothWithGrid, his CQ; from the
+// requirement
+// Proves: TC-004-006-N
+#[test]
+fn no_a8_is_tried_at_the_tx_offset() {
+    assert_as("ft8-a8-at-tx");
+}
+
 // Factor: earlier=noEarlier
 // Factor: earlier=restartedAfter
 // Proves: TC-004-006-N
 #[test]
 fn without_an_earlier_period_held_no_a7_is_tried() {
     let r = reference("ft8-no-earlier");
-    r.assert_decoded(false, &decode(&r, Earlier::Decoded, |_| ()));
-    r.assert_decoded(false, &decode(&r, Earlier::Restarted, |_| ()));
+    r.assert_decoded(&decode(&r, Earlier::Decoded, |_| ()));
+    r.assert_decoded(&decode(&r, Earlier::Restarted, |_| ()));
 }
 
 // Factor: earlier=ft4Between
@@ -267,6 +273,6 @@ fn without_an_earlier_period_held_no_a7_is_tried() {
 fn stations_heard_before_are_held_over_an_ft4_run_and_a_withdrawal() {
     let r = reference("ft8");
     for earlier in [Earlier::Ft4Between, Earlier::Withdrawn] {
-        r.assert_decoded(false, &decode(&r, earlier, |_| ()));
+        r.assert_decoded(&decode(&r, earlier, |_| ()));
     }
 }

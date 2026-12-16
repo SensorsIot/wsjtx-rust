@@ -10,7 +10,7 @@ use common::model::quality;
 use common::signal::*;
 use common::*;
 use wstx_receive::reception_report_limits as dial_taken;
-use wstx_receive::DecoderPoint::{Begun, MessageGiven};
+use wstx_receive::DecoderPoint::{BeforeEnd, Begun, MessageGiven};
 use wstx_receive::FT8DecoderRun::{Final, First, Second};
 use wstx_receive::OperatingMode::{self, Ft4, Ft8};
 use wstx_receive::{Activity, DecodedMessage, PeriodDecoded};
@@ -242,17 +242,40 @@ fn gap_across_a_period_start_ends_the_period_whose_last_run_does_not_come_due() 
     b.miss(samples_of_ms(2000));
     let signals = cqs(3);
     b.feed(&period(Ft8, &signals, 10)[samples_of_ms(1000)..]);
-    let periods = b.periods();
-    assert_eq!(periods[0], incomplete(received(T0, 0, 2), true));
     assert_heard(Ft8, &b.messages()[2..], T0 + P, 2, &signals);
-    let PeriodDecoded {
-        period_start_ms,
-        first_number,
-        next_number,
-        ..
-    } = periods[1];
-    assert_eq!((period_start_ms, first_number, next_number), (T0 + P, 2, 5));
-    assert_eq!((periods.len(), b.sources()), (2, 1));
+    // The gap covers places of both periods, and both are decoded in time.
+    let expected = [
+        incomplete(received(T0, 0, 2), false),
+        incomplete(received(T0 + P, 2, 5), false),
+    ];
+    assert_eq!(b.periods(), expected);
+    assert_eq!(b.sources(), 1);
+}
+
+// Factor: audioGap=gapInPeriod, up to the period start and from it on; from the requirement
+// Proves: TC-007-012-E
+#[test]
+fn gap_that_touches_a_period_start_is_a_gap_of_one_period_only() {
+    for (from_ms, to_ms, first, second) in
+        [(14_500, 15_000, false, true), (15_000, 15_500, true, false)]
+    {
+        let mut b = Bench::at_t0(|_| ());
+        let audio = [period(Ft8, &cqs(2), 35), period(Ft8, &cqs(3), 36)].concat();
+        // The gap is known when the decoding of the first period is done.
+        b.pace.hold(hold(Final, BeforeEnd));
+        b.feed(&audio[..samples_of_ms(from_ms)]);
+        b.assert_held();
+        b.miss(samples_of_ms(to_ms - from_ms));
+        b.feed(&audio[samples_of_ms(to_ms)..samples_of_ms(16_000)]);
+        b.release();
+        b.feed(&audio[samples_of_ms(16_000)..]);
+        let complete = |p: PeriodDecoded, complete| PeriodDecoded { complete, ..p };
+        let expected = [
+            complete(received(T0, 0, 2), first),
+            complete(received(T0 + P, 2, 5), second),
+        ];
+        assert_eq!(b.periods(), expected, "from {from_ms} to {to_ms} ms");
+    }
 }
 
 /// The decoder run is held after its first message, the source ends by `end`, and nothing more of
@@ -311,13 +334,14 @@ fn shack_time_moved_forward_ends_the_period_early_and_keeps_its_samples() {
     let (one, two) = (early_and_late(), cqs(3));
     let audio = period(Ft8, &one, 15);
     b.feed(&audio[..samples_of_ms(5000)]);
-    b.set_clock_correction(2000);
-    b.feed(&audio[samples_of_ms(5000)..samples_of_ms(13_000)]);
+    // The first decoder run still comes before its time limit.
+    b.set_clock_correction(1000);
+    b.feed(&audio[samples_of_ms(5000)..samples_of_ms(14_000)]);
     b.feed(&period(Ft8, &two, 16));
     let messages = b.messages();
     assert_heard(Ft8, &messages[..2], T0, 0, &one);
     assert_heard(Ft8, &messages[2..], T0 + P, 2, &two);
-    let cut = incomplete(received(T0, 0, 2), true);
+    let cut = incomplete(received(T0, 0, 2), false);
     assert_eq!(b.periods(), [cut, received(T0 + P, 2, 5)]);
     assert_eq!(b.sources(), 1);
 }
@@ -363,7 +387,13 @@ fn pc_clock_set_back_begins_one_source_whose_periods_are_decoded_again() {
         let messages = b.messages();
         assert_heard(Ft8, &messages[..2], T0, 0, &one);
         assert_heard(Ft8, &messages[2..], T0 + P, 2, &two);
-        assert_eq!(b.periods(), [received(T0, 0, 2), received(T0 + P, 2, 5)]);
+        // The first is joined 2.5 s before its end, before its last place.
+        let expected = [
+            received(T0 - P, 0, 0),
+            received(T0, 0, 2),
+            received(T0 + P, 2, 5),
+        ];
+        assert_eq!(b.periods(), expected, "a new start: {new_start}");
     }
 }
 

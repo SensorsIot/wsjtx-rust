@@ -70,17 +70,17 @@ fn assert_heard_and_asked(mode: OperatingMode, last: &str) {
 // Proves: TC-007-014-P
 #[test]
 fn ft8_station_named_as_from_is_heard_and_decoded() {
-    assert_heard_and_asked(Ft8, "CQ F5XYZ JN18");
+    assert_heard_and_asked(Ft8, "CQ OE3ABC JN88");
 }
 
 // Factor: stationOperatingMode=ft4
 // Proves: TC-007-014-P
 #[test]
 fn ft4_station_named_as_from_is_heard_and_decoded() {
-    let signals: Vec<Signal> = with("CQ F5XYZ JN18")
+    let signals: Vec<Signal> = with("CQ OE3ABC JN88")
         .into_iter()
         .map(|s| Signal {
-            dt: s.dt - 0.3,
+            dt: s.dt - 0.1,
             ..s
         })
         .collect();
@@ -147,10 +147,26 @@ fn each_family_decodes_and_hears_as_its_from_says() {
 // Proves: TC-007-014-P
 #[test]
 fn dt_on_the_pc_clock_is_the_dt_less_the_clock_correction() {
-    let b = one_period(Ft8, &with("CQ F5XYZ JN18"), |w| {
+    let b = one_period(Ft8, &with("CQ OE3ABC JN88"), |w| {
         w.clock_correction_ms = 700;
     });
     assert_eq!(b.requests(), [request_of(&b.messages(), 700)]);
+}
+
+// Factor: stationOperatingMode=ft4, a DT just beside a half ms; from the requirement
+// Proves: TC-007-014-E
+#[test]
+fn dt_on_the_pc_clock_is_rounded_to_whole_ms_and_not_cut_off() {
+    // Sample 251 of the FT4 decoder's 666.67 in a second, against the nominal start at 0.5 s.
+    let dt: f64 = 251.0 / 666.67 - 0.5;
+    let ms = dt * 1000.0;
+    assert_eq!((ms.round(), ms.trunc()), (-124.0, -123.0));
+    let signals: Vec<Signal> = (0..4).map(|n| cq(n).dt(dt)).collect();
+    let b = one_period(Ft4, &signals, |_| ());
+    for m in b.messages() {
+        assert!((m.dt_s - dt).abs() < 1e-5, "the test's DT: {m:?}");
+    }
+    assert_eq!(b.requests(), [124]);
 }
 
 // Factor: correction=changedInPeriod
@@ -158,7 +174,7 @@ fn dt_on_the_pc_clock_is_the_dt_less_the_clock_correction() {
 #[test]
 fn clock_correction_of_the_first_sample_of_the_period_counts() {
     let mut b = Bench::at_t0(|_| ());
-    let audio = period(Ft8, &with("CQ F5XYZ JN18"), 991);
+    let audio = period(Ft8, &with("CQ OE3ABC JN88"), 991);
     b.feed(&audio[..samples_of_ms(2000)]);
     b.set_clock_correction(100);
     b.feed(&audio[samples_of_ms(2000)..]);
@@ -172,8 +188,9 @@ fn clock_correction_of_the_first_sample_of_the_period_counts() {
 #[test]
 fn transmit_period_gives_no_period_end() {
     let mut b = Bench::at_t0(|_| ());
-    let audio = period(Ft8, &with("CQ F5XYZ JN18"), 992);
-    b.pace.hold(hold(First, MessageGiven));
+    let audio = period(Ft8, &with("CQ OE3ABC JN88"), 992);
+    // Four stations are evidence, so only the transmit period leaves the request out.
+    b.pace.hold(hold(First, MessageGiven).after(3));
     b.feed(&audio[..samples_of_ms(12_000)]);
     b.assert_held();
     b.transmit();
@@ -181,9 +198,8 @@ fn transmit_period_gives_no_period_end() {
     b.feed(&audio[samples_of_ms(12_000)..]);
     b.on_air(false);
     b.feed_silence(samples_of_ms(1000));
-    let written = b.messages().len();
-    assert!(written > 0);
-    assert_eq!(b.timings(), decoded(written), "at once only");
+    assert_eq!(b.messages().len(), 4, "{:?}", b.texts());
+    assert_eq!(b.timings(), decoded(4), "at once only");
     assert_eq!(b.requests(), []);
 }
 
@@ -192,10 +208,12 @@ fn transmit_period_gives_no_period_end() {
 #[test]
 fn period_end_counts_when_its_period_decoded_is_not_given() {
     let mut b = Bench::at_t0(|_| ());
-    let signals = with("CQ F5XYZ JN18");
-    b.pace.hold(hold(First, MessageGiven));
+    let signals = with("CQ OE3ABC JN88");
+    // All four are heard before the first decoder run passes its time limit.
+    b.pace.hold(hold(First, MessageGiven).after(3));
     b.feed(&period(Ft8, &signals, 993)[..samples_of_ms(12_000)]);
     b.assert_held();
+    assert_eq!(b.messages().len(), 4, "{:?}", b.texts());
     // The next period's decoding is done, without a decoder run, while the first one is in work.
     let next = noise(samples_of_ms(15_000 + 1000), 994);
     let rest = period(Ft8, &signals, 993)[samples_of_ms(12_000)..].to_vec();
@@ -205,8 +223,8 @@ fn period_end_counts_when_its_period_decoded_is_not_given() {
     b.take();
     b.release();
     assert_eq!(b.periods(), [], "the first period's is not given");
-    let at_once = b.messages().len();
-    assert_eq!(b.timings(), decoded(at_once + 1), "and one at its end");
+    assert_eq!(b.messages(), []);
+    assert_eq!(b.timings(), decoded(1), "at its end");
     assert_eq!(b.requests().len(), 1);
 }
 
@@ -215,7 +233,7 @@ fn period_end_counts_when_its_period_decoded_is_not_given() {
 #[test]
 fn period_whose_decoding_is_never_done_gives_no_period_end() {
     let mut b = Bench::at_t0(|_| ());
-    let audio = period(Ft8, &with("CQ F5XYZ JN18"), 995);
+    let audio = period(Ft8, &with("CQ OE3ABC JN88"), 995);
     b.feed(&audio[..place(Final) - BLOCK]);
     let written = b.messages().len();
     assert_eq!(written, 4);

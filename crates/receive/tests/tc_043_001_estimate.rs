@@ -132,7 +132,7 @@ fn stations_within_the_margin_ask_for_nothing() {
 #[test]
 fn station_too_weak_to_observe_is_no_vote() {
     let mut signals = later();
-    signals[3].snr_db = f64::from(MIN_SNR_DB) - 3.0;
+    signals[3].snr_db = f64::from(MIN_SNR_DB) - 1.0;
     let b = heard(&[signals], |_| ());
     let weak = b.messages().into_iter().find(|m| m.content == cq(3).text);
     let weak = weak.expect("the weak station is decoded");

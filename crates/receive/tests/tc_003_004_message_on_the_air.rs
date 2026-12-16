@@ -25,6 +25,8 @@ fn assert_written_as_transmitted(mode: OperatingMode) {
     let mut b = Bench::with(|w| {
         w.mode = mode;
         w.clock_correction_ms = 300;
+        // The shack starts before the slice audio, which starts a period before T0.
+        w.pc_ms = (T0 - p - 2000) as f64;
     });
     let lead = samples_of_ms(p - 2 * EARLY_MS);
     b.start_audio_at(T0 - p + EARLY_MS);

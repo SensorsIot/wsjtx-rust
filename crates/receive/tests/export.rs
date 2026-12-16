@@ -2,115 +2,186 @@
 //! (fixtures/decoder/reference/README.md): the WAV files and streams, and `calls.txt`, one line for
 //! each call: the reference file it gives, a tab, and the call.
 //!
-//! `WSTX_EXPORT=<folder> cargo test -p wstx-receive --test export -- --ignored`
+//! `cargo test -p wstx-receive --test export -- --ignored --nocapture` writes them to the folder of
+//! the environment variable WSTX_EXPORT, without it to `reference-export` in Cargo's folder for
+//! the files of tests.
 
 mod common;
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use common::apriori;
-use common::corpus::{label, noise_call, noise_periods};
+use common::apriori::{self, Program};
+use common::corpus::{self, all_with_signals, noise_periods, Period};
 use common::families::{self, FAMILIES};
 use common::signal::*;
 use common::SHACK;
-use wstx_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
-use wstx_receive::OperatingMode::{Ft4, Ft8};
+use wstx_receive::OperatingMode::{self, Ft4, Ft8};
 
-fn wav(root: &Path, file: &str, audio: &[f32]) {
-    let path = root.join(file);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    write_wav(&path, audio);
+struct Export {
+    root: PathBuf,
+    /// The lines of calls.txt.
+    calls: Vec<String>,
 }
 
-/// The stream wsjt-codec --stream reads: its header, the configuration and the samples.
-fn stream(config: &str, audio: &[f32]) -> Vec<u8> {
+impl Export {
+    fn file(&self, file: &str) -> PathBuf {
+        let path = self.root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        path
+    }
+
+    fn wav(&self, file: &str, audio: &[f32]) {
+        write_wav(&self.file(file), audio);
+    }
+
+    fn call(&mut self, output: &str, call: &str) {
+        self.calls.push(format!("{output}\t{call}"));
+    }
+
+    /// The periods of a corpus, one call for each.
+    fn corpus(&mut self, name: &str, mode: OperatingMode, periods: &[Period]) {
+        let folder = corpus::folder(name, mode);
+        for (n, period) in periods.iter().enumerate() {
+            self.wav(&corpus::wav(&folder, n), &period.audio(mode));
+            let call = corpus::call(mode, &folder, n);
+            self.call(&format!("{folder}.txt"), &call);
+        }
+    }
+
+    fn apriori(&mut self) {
+        for r in apriori::all() {
+            let calls = r.calls();
+            if calls.iter().any(|(_, call)| call.starts_with("jt9")) {
+                for (time, audio) in r.periods() {
+                    self.wav(&r.wav(time), &audio);
+                }
+            }
+            if r.program == Program::Stream {
+                let path = self.file(&format!("apriori/{}/in.bin", r.name));
+                std::fs::write(path, stream(&r.stream_periods())).unwrap();
+            }
+            for (output, call) in calls {
+                self.call(&output, &call);
+            }
+        }
+    }
+
+    /// The second file of each call shows the callsign the first one taught.
+    fn rejected(&mut self) {
+        for (name, burst) in [("bad-sync", false), ("weak-and-bad-sync", true)] {
+            let first = format!("rejected/{name}/261214_120000.wav");
+            let second = format!("rejected/{name}/261214_120015.wav");
+            self.wav(&first, &weak_and_badly_synchronized(burst));
+            self.wav(&second, &after_weak_and_badly_synchronized());
+            let call = format!(
+                "jt9.exe -8 -d 3 -L 200 -H 3500 -c {SHACK} -x b -g b -a . -t . \
+                 ../../{first} ../../{second}"
+            );
+            self.call(&format!("rejected/{name}.txt"), &call);
+        }
+    }
+}
+
+/// The stream wsjt-codec --stream reads: its header, and for each period the configuration and
+/// the samples.
+fn stream(periods: &[(String, Vec<f32>)]) -> Vec<u8> {
     let mut bytes = b"WSJT".to_vec();
     bytes.extend([0, 1]);
     bytes.extend(12u16.to_le_bytes());
-    bytes.push(2);
-    bytes.extend((config.len() as u32).to_le_bytes());
-    bytes.extend(config.as_bytes());
-    let pcm: Vec<u8> = audio
-        .iter()
-        .flat_map(|x| ((f64::from(*x) * STEPS) as i16).to_le_bytes())
-        .collect();
-    bytes.push(1);
-    bytes.extend((pcm.len() as u32).to_le_bytes());
-    bytes.extend(pcm);
+    for (config, audio) in periods {
+        let pcm: Vec<u8> = audio
+            .iter()
+            .flat_map(|x| ((f64::from(*x) * STEPS) as i16).to_le_bytes())
+            .collect();
+        for (kind, body) in [(2, config.as_bytes()), (1, &pcm[..])] {
+            bytes.push(kind);
+            bytes.extend((body.len() as u32).to_le_bytes());
+            bytes.extend(body);
+        }
+    }
     bytes
 }
 
-fn export_apriori(root: &Path, calls: &mut String) {
-    for r in apriori::all() {
-        let folder = format!("apriori/{}", r.name);
-        if r.earlier {
-            wav(
-                root,
-                &format!("{folder}/261214_120000.wav"),
-                &r.earlier_audio(),
-            );
-        }
-        let mut audio = r.audio();
-        wav(root, &format!("{folder}/261214_{}.wav", r.time()), &audio);
-        if r.ap_off {
-            // The samples after the final decoder run's place are not decoded (CL-007-10).
-            for x in &mut audio[FT8_FINAL_SAMPLES as usize..] {
-                *x = 0.0;
-            }
-            let own = if r.own.is_empty() { SHACK } else { r.own };
-            let (other, grid) = r.other.unwrap_or(("", None));
-            let config = format!(
-                "{{\"t\":\"configure\",\"mode\":\"FT8\",\"depth\":3,\"ft8_ap_on\":false,\
-                 \"ap_width_hz\":50,\"mycall\":\"{own}\",\"his_call\":\"{other}\",\
-                 \"his_grid\":\"{}\",\"rxfreq\":{},\"utc\":\"12:00:00\",\"nfa\":200,\
-                 \"nfb\":{}}}",
-                grid.unwrap_or(""),
-                r.rx_hz(),
-                r.high_hz()
-            );
-            std::fs::write(root.join(&folder).join("in.bin"), stream(&config, &audio)).unwrap();
-        }
-        let output = r.output();
-        let output = output
-            .strip_prefix(common::reference::references())
-            .unwrap();
-        writeln!(calls, "{}\t{}", output.display(), r.call()).unwrap();
+/// The folder the files go to.
+fn root() -> PathBuf {
+    match std::env::var_os("WSTX_EXPORT") {
+        Some(folder) => folder.into(),
+        None => Path::new(env!("CARGO_TARGET_TMPDIR")).join("reference-export"),
     }
 }
 
 #[test]
 #[ignore = "run by hand to make the audio of the reference outputs"]
 fn export() {
-    let root = PathBuf::from(std::env::var("WSTX_EXPORT").expect("the folder WSTX_EXPORT"));
-    let mut calls = String::new();
-
+    let mut export = Export {
+        root: root(),
+        calls: Vec::new(),
+    };
     for (name, _, texts) in FAMILIES {
-        wav(
-            &root,
+        export.wav(
             &format!("families/{name}/261214_120000.wav"),
             &families::audio(texts),
         );
-        writeln!(calls, "families/{name}.txt\t{}", families::call(name)).unwrap();
+        export.call(&format!("families/{name}.txt"), &families::call(name));
+    }
+    export.apriori();
+    export.rejected();
+    // FT4 needs no reference for the periods with signals: no other message is allowed in them.
+    export.corpus("signals", Ft8, &all_with_signals(Ft8));
+    for mode in [Ft8, Ft4] {
+        export.corpus("noise", mode, &noise_periods());
     }
 
-    export_apriori(&root, &mut calls);
+    let calls = export.file("calls.txt");
+    std::fs::write(&calls, export.calls.join("\n") + "\n").unwrap();
+    println!("{} lines in {}", export.calls.len(), calls.display());
+}
 
-    for (name, burst) in [("bad-sync", false), ("weak-and-bad-sync", true)] {
-        let file = format!("rejected/{name}/261214_120000.wav");
-        wav(&root, &file, &weak_and_badly_synchronized(burst));
-        let call =
-            format!("jt9.exe -8 -d 3 -L 200 -H 3500 -c {SHACK} -x b -g b -a . -t . ../../{file}");
-        writeln!(calls, "rejected/{name}.txt\t{call}").unwrap();
-    }
-
-    for (mode, name) in [(Ft8, "ft8"), (Ft4, "ft4")] {
-        for (n, period) in noise_periods().iter().enumerate() {
-            let file = format!("noise/{name}/000101_{}.wav", label(n));
-            wav(&root, &file, &period.audio(mode));
-            writeln!(calls, "noise/{name}.txt\t{}", noise_call(mode, n)).unwrap();
+#[test]
+fn stream_tells_the_whole_knowledge_with_each_period() {
+    use wstx_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
+    let same = "\"ap_width_hz\":50,\"mycall\":\"HB9BLA\"";
+    let common = "\"rxfreq\":1500,\"tx_audio_offset_hz\":2400";
+    let fixed = "\"contest_type\":\"none\",\"superfox_mode\":false,\"nfa\":200,\"nfb\":3500";
+    for (name, ap, his, step) in [
+        (
+            "ft8-ap-off",
+            "\"ft8_ap_on\":false,\"ap_cq_only\":false",
+            "\"his_call\":\"\",\"his_grid\":\"\"",
+            0,
+        ),
+        (
+            "ft8-step3-cq-only",
+            "\"ft8_ap_on\":true,\"ap_cq_only\":true",
+            "\"his_call\":\"K1ABC\",\"his_grid\":\"FN42\"",
+            3,
+        ),
+    ] {
+        let periods = apriori::reference(name).stream_periods();
+        assert_eq!(periods.len(), 2);
+        for ((config, audio), utc) in periods.iter().zip(["12:00:00", "12:00:30"]) {
+            let expected = format!(
+                "{{\"t\":\"configure\",\"mode\":\"FT8\",\"depth\":3,{ap},{same},{his},{common},\
+                 \"qso_progress_state\":{step},{fixed},\"utc\":\"{utc}\"}}"
+            );
+            assert_eq!(*config, expected);
+            assert_eq!(audio.len(), period_samples(Ft8));
+            let (heard, after) = audio.split_at(FT8_FINAL_SAMPLES as usize);
+            assert!(heard.iter().any(|x| *x != 0.0));
+            assert!(after.iter().all(|x| *x == 0.0));
         }
     }
+}
 
-    std::fs::write(root.join("calls.txt"), calls).unwrap();
+#[test]
+fn stream_holds_each_period_after_its_configuration() {
+    let bytes = stream(&[("{1}".into(), vec![0.5]), ("{2}".into(), vec![0.0, -0.5])]);
+    let expected = [
+        &b"WSJT\x00\x01\x0c\x00"[..],
+        b"\x02\x03\x00\x00\x00{1}",
+        b"\x01\x02\x00\x00\x00\x00\x40",
+        b"\x02\x03\x00\x00\x00{2}",
+        b"\x01\x04\x00\x00\x00\x00\x00\x00\xc0",
+    ];
+    assert_eq!(bytes, expected.concat());
 }

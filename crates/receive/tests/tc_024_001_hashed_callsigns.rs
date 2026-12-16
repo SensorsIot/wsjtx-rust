@@ -268,14 +268,21 @@ fn contest_message_that_is_not_given_teaches_its_callsign() {
 #[test]
 fn weak_and_badly_synchronized_message_that_is_not_given_teaches_its_callsign() {
     for (name, burst) in [("bad-sync", false), ("weak-and-bad-sync", true)] {
-        let written = reference::jt9(&format!("rejected/{name}.txt"));
-        let written: Vec<String> = written.into_iter().map(|e| e.text).collect();
+        let written = |time: &str| -> Vec<String> {
+            let written = reference::jt9_at(&format!("rejected/{name}.txt"), time);
+            written.into_iter().map(|e| e.text).collect()
+        };
+        let (first, second) = (written("120000"), written("120015"));
         let shown: &[&str] = if burst { &[] } else { &[PJ4_CQ] };
-        assert_eq!(written, shown, "what the audio {name} is for");
+        assert_eq!(first, shown, "what the audio {name} is for");
+        assert_eq!(second, ["W9XYZ <PJ4/K1ABC> -11"], "jt9 has learned it");
         let mut b = Bench::at_t0(|_| ());
         b.feed(&weak_and_badly_synchronized(burst));
-        assert_eq!(b.texts(), written, "{name}");
+        assert_eq!(b.texts(), first, "{name}");
         assert_eq!(b.learned(PJ4), ALL, "{name}");
+        b.take();
+        b.feed(&after_weak_and_badly_synchronized());
+        assert_eq!(b.texts(), second, "{name}");
     }
 }
 

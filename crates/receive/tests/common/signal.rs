@@ -642,16 +642,21 @@ pub fn weak_and_badly_synchronized(burst: bool) -> Vec<f32> {
     let mut mix = Mix::noise(period_samples(Ft8), NOISE, 960);
     if burst {
         let mut noise = Noise::new(0.2, 961);
-        for y in &mut mix.0[..14 * RATE / 10] {
+        for y in &mut mix.0[..144 * RATE / 100] {
             *y += noise.sample();
         }
     }
     let cq = Signal {
         bad_sync: true,
-        ..signal("CQ PJ4/K1ABC", 1500.0).dt(1.0).snr(-14.0)
+        ..signal("CQ PJ4/K1ABC", 1503.0).dt(1.04).snr(-14.0)
     };
     mix.add(Ft8, 0, &cq);
     mix.audio()
+}
+
+/// The period after it, in which a message names PJ4/K1ABC by its hash.
+pub fn after_weak_and_badly_synchronized() -> Vec<f32> {
+    period(Ft8, &[signal("W9XYZ <PJ4/K1ABC> -11", 900.0)], 962)
 }
 
 /// The samples of a period.

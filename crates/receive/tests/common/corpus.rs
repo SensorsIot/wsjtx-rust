@@ -133,20 +133,28 @@ pub fn noise_periods() -> Vec<Period> {
         .collect()
 }
 
-/// The time in the name of the WAV file of noise period n, which jt9 prints with its messages:
-/// 15 s apart from 00:00:00 on.
+/// The time in the name of the WAV file of period n of a corpus, which jt9 prints with its
+/// messages: 15 s apart from 00:00:00 on.
 pub fn label(n: usize) -> String {
     let s = n * 15;
     format!("{:02}{:02}{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
-/// The texts jt9 printed for each noise period, by its label; a period without a line has none.
-pub fn noise_reference(mode: OperatingMode) -> std::collections::HashMap<String, Vec<String>> {
-    let name = match mode {
+/// The periods of a corpus of this mode that jt9 is called for, one call for each: `noise`, or
+/// `signals`, those of all_with_signals.
+pub fn folder(corpus: &str, mode: OperatingMode) -> String {
+    let mode = match mode {
         Ft8 => "ft8",
         Ft4 => "ft4",
     };
-    let path = reference::references().join(format!("noise/{name}.txt"));
+    format!("{corpus}/{mode}")
+}
+
+/// The texts jt9 printed for each period of this folder, by its label; a period without a line
+/// has none.
+#[track_caller]
+pub fn printed(folder: &str) -> std::collections::HashMap<String, Vec<String>> {
+    let path = reference::references().join(format!("{folder}.txt"));
     assert!(
         path.is_file(),
         "the reference output {} is not there; README.md beside it says how it is made",
@@ -161,15 +169,21 @@ pub fn noise_reference(mode: OperatingMode) -> std::collections::HashMap<String,
     texts
 }
 
-/// The call of jt9 for noise period n, in an empty folder, the WAV file two folders above.
-pub fn noise_call(mode: OperatingMode, n: usize) -> String {
-    let (flag, name) = match mode {
-        Ft8 => ("-8", "ft8"),
-        Ft4 => ("-5", "ft4"),
+/// The WAV file of period n of this folder.
+pub fn wav(folder: &str, n: usize) -> String {
+    format!("{folder}/000101_{}.wav", label(n))
+}
+
+/// The call of jt9 for period n of this folder, in an empty folder, the WAV file two folders
+/// above.
+pub fn call(mode: OperatingMode, folder: &str, n: usize) -> String {
+    let flag = match mode {
+        Ft8 => "-8",
+        Ft4 => "-5",
     };
     format!(
-        "jt9.exe {flag} -d 3 -L 200 -H 3500 -c b -x b -g b -a . -t . ../../noise/{name}/000101_{}.wav",
-        label(n)
+        "jt9.exe {flag} -d 3 -L 200 -H 3500 -c b -x b -g b -a . -t . ../../{}",
+        wav(folder, n)
     )
 }
 
@@ -206,6 +220,15 @@ pub fn recording_audio(mode: OperatingMode, name: &str) -> Vec<f32> {
     let mut audio = wav_audio(&reference::recording(name));
     audio.resize(period_samples(mode), 0.0);
     audio
+}
+
+/// The FT8 recordings CL-007-06 names.
+pub fn ft8_recordings() -> Vec<String> {
+    let sample = sample_recording(Ft4);
+    let mut names = reference::recorded("recordings/jt9");
+    names.retain(|n| *n != sample);
+    assert_eq!(names.len(), 23, "the recordings CL-007-06 names");
+    names
 }
 
 /// The name of the recording of Repeatability and DecodeBudgets.

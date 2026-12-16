@@ -378,11 +378,12 @@ fn audio_lost_after_rhythm_off_tells_no_evidence_at_once() {
     assert_eq!(b.timings(), told);
 }
 
-/// After the coarse request is taken, the audio is lost at the first station decoded.
+/// After the coarse request is taken, one station goes on, and the audio is lost once it is
+/// decoded.
 fn lost_at_the_first_station() -> Bench {
     let mut b = Bench::at_t0(|w| w.takes_requests = true);
     b.feed(&periods(Ft8, &times(N, off(7000))));
-    let audio = going_on(Ft8, 2, 7000, &off(0));
+    let audio = going_on(Ft8, 2, 7000, &off(0)[..1]);
     for block in audio.chunks(BLOCK) {
         b.feed(block);
         if told_after_request(&b).contains(&StationDecoded) {

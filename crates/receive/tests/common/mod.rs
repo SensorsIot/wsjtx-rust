@@ -431,8 +431,11 @@ pub struct Bench {
     after_call: AfterCall,
     pub world: Rc<RefCell<World>>,
     pub pace: Arc<Pace>,
-    /// The PC clock time of the next sample of the slice audio.
-    next_ms: f64,
+    /// The PC clock time of the first sample of the slice audio.
+    start_ms: f64,
+    /// The samples since then, the missing ones included. The times come from this count, not
+    /// from a sum of block lengths, so that no rounding adds up.
+    since_start: u64,
     /// The next block is the first of a new start.
     new_start: bool,
     /// The samples of a gap before the next block.
@@ -485,13 +488,14 @@ impl Bench {
             decoder_pace: pace.clone(),
         };
         let after_call = fill(&mut seams, &world);
-        let next_ms = world.borrow().pc_ms;
+        let start_ms = world.borrow().pc_ms;
         let mut bench = Bench {
             receive: Receive::new(seams, rx_offset_hz),
             after_call,
             world,
             pace,
-            next_ms,
+            start_ms,
+            since_start: 0,
             new_start: true,
             gap: 0,
             block: BLOCK,
@@ -571,7 +575,7 @@ impl Bench {
     /// The PC clock is moved; the slice audio that runs on gives its times on the moved clock.
     pub fn move_pc_clock(&mut self, ms: i64) {
         self.world.borrow_mut().pc_ms += ms as f64;
-        self.next_ms += ms as f64;
+        self.start_ms += ms as f64;
         self.run();
     }
 
@@ -585,7 +589,8 @@ impl Bench {
 
     /// The slice gives audio from now on: the next block is the first of a new start.
     pub fn start_audio(&mut self) {
-        self.next_ms = self.world.borrow().pc_ms;
+        self.start_ms = self.world.borrow().pc_ms;
+        self.since_start = 0;
         self.new_start = true;
         self.world.borrow_mut().audio_ready = true;
         self.receive
@@ -614,7 +619,12 @@ impl Bench {
     /// This many samples are missing, a gap of known length.
     pub fn miss(&mut self, samples: usize) {
         self.gap += samples as u64;
-        self.next_ms += samples as f64 * 1000.0 / RATE as f64;
+        self.since_start += samples as u64;
+    }
+
+    /// The PC clock time of the next sample of the slice audio.
+    fn next_ms(&self) -> f64 {
+        self.start_ms + self.since_start as f64 * 1000.0 / RATE as f64
     }
 
     /// Gives the samples in blocks, and after each lets the decoder come to its end or to where
@@ -628,9 +638,9 @@ impl Bench {
 
     /// Gives one block, and does not wait for the decoder.
     pub fn give(&mut self, samples: &[f32]) {
-        let first_sample_time_ms = self.next_ms;
-        self.next_ms += samples.len() as f64 * 1000.0 / RATE as f64;
-        let taken = self.next_ms + LATENCY_MS;
+        let first_sample_time_ms = self.next_ms();
+        self.since_start += samples.len() as u64;
+        let taken = self.next_ms() + LATENCY_MS;
         let ms = taken - self.world.borrow().pc_ms;
         match ms > 0.0 {
             true => self.run_for(ms),

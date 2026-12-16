@@ -134,15 +134,6 @@ fn assert_recordings(mode: OperatingMode, names: &[String], enable_ap: bool) {
     assert!(given >= quality("jt9MatchedPct"), "{given} %: {missing:?}");
 }
 
-/// The FT8 recordings.
-fn ft8_recordings() -> Vec<String> {
-    let sample = sample_recording(Ft4);
-    let mut names = reference::recorded("recordings/jt9");
-    names.retain(|n| *n != sample);
-    assert_eq!(names.len(), 23, "the recordings CL-007-06 names");
-    names
-}
-
 // Proves: TC-004-007-P
 #[test]
 fn ft8_signals_and_recordings_are_decoded_in_the_shares_promised() {

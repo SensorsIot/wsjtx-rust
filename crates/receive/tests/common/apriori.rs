@@ -2,14 +2,17 @@
 //! programs are called with.
 //!
 //! Each audio has weak signals of every kind the a-priori types know, a few dB around the level at
-//! which a decoder without the knowledge loses them.
+//! which a decoder without the knowledge loses them. The reference is jt9's output; where jt9
+//! cannot be told the case, it is that of wsjt-codec --stream, which shows no a-priori type.
 
 #![allow(dead_code)]
 
+use wstx_receive::audio_range::{HIGH_HZ, HOUND_HIGH_HZ, LOW_HZ};
+use wstx_receive::decoder_run_schedule::FT8_FINAL_SAMPLES;
 use wstx_receive::OperatingMode::{self, Ft4, Ft8};
 use wstx_receive::{Activity, DecodedMessage};
 
-use super::reference::{jt9_at, references, Expected};
+use super::reference::{codec_at, jt9_at, Expected};
 use super::signal::{period, signal, Signal};
 use super::SHACK;
 
@@ -19,6 +22,14 @@ pub const TX_HZ: f64 = 2400.0;
 /// WSJT-X's napwid of receive.
 const WINDOW_HZ: f64 = 50.0;
 
+/// The program that made a reference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Program {
+    Jt9,
+    /// wsjt-codec --stream.
+    Stream,
+}
+
 /// Where the other station's messages are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
@@ -26,12 +37,45 @@ pub enum Place {
     Away,
     AtRx,
     AtTx,
+    /// At the Tx offset his CQ alone.
+    CqAtTx,
 }
 
-/// One run of the reference program, with its audio.
+/// The levels of the weak signals in dB of SNR, in FT8; FT4 needs 4 dB more for the same.
+#[derive(Debug, Clone, Copy)]
+pub struct Levels {
+    /// Three stations calling CQ.
+    pub cqs: [f64; 3],
+    /// Three stations calling the shack.
+    pub calls: [f64; 3],
+    /// The other station's messages: below, above and at the place.
+    pub other: [f64; 3],
+}
+
+const LEVELS: Levels = Levels {
+    cqs: [-19.5, -21.0, -22.0],
+    calls: [-20.5, -21.5, -22.5],
+    other: [-21.0, -22.5, -23.0],
+};
+
+/// An output of jt9 that shows what the audio of a reference can tell.
+#[derive(Debug, Clone, Copy)]
+pub struct Control {
+    /// The output's name; its audio is that of the reference.
+    pub name: &'static str,
+    /// The Rx offset of a call made as control alone; none: another reference's output.
+    pub call_hz: Option<f64>,
+    /// It has messages of these types.
+    pub types: &'static [u8],
+    /// The reference has one of them too; false: one of them is missing there.
+    pub given: bool,
+}
+
+/// One run of a reference program, with its audio.
 #[derive(Debug, Clone)]
 pub struct Reference {
     pub name: &'static str,
+    pub program: Program,
     pub mode: OperatingMode,
     /// nQSOProgress.
     pub step: u8,
@@ -40,29 +84,50 @@ pub struct Reference {
     pub other: Option<(&'static str, Option<&'static str>)>,
     pub activity: Activity,
     pub place: Place,
+    pub levels: Levels,
+    /// What the other station's message above the place ends with.
+    pub above: &'static str,
     /// The earlier period of the same parity is decoded first.
     pub earlier: bool,
-    /// Made with wsjt-codec --stream and Enable AP off.
     pub ap_off: bool,
-    /// Of each of these groups of types the reference shows at least one message, or its audio
-    /// proves nothing.
+    pub cq_only: bool,
+    /// Of each of these groups of types jt9 shows at least one message, or the audio proves
+    /// nothing.
     pub shows: &'static [&'static [u8]],
+    /// The reference has these texts, or its audio proves nothing.
+    pub texts: &'static [&'static str],
+    pub control: Option<Control>,
 }
 
 const FT8: Reference = Reference {
     name: "",
+    program: Program::Jt9,
     mode: Ft8,
     step: 0,
     own: SHACK,
     other: None,
     activity: Activity::None,
     place: Place::Away,
+    levels: LEVELS,
+    above: "73",
     earlier: true,
     ap_off: false,
+    cq_only: false,
     shows: &[&[1], &[2], &[7]],
+    texts: &[],
+    control: None,
+};
+
+const STREAM: Reference = Reference {
+    program: Program::Stream,
+    shows: &[],
+    ..FT8
 };
 
 const BOTH: Option<(&str, Option<&str>)> = Some((OTHER, Some(GRID)));
+const HIS: &[u8] = &[3, 4, 5, 6];
+/// A CQ only type 1 finds, and a message of a7.
+const CQ_AND_A7: &[&str] = &["CQ F5XYZ JN18", "W9XYZ DL2ABC RR73"];
 
 /// Every reference the tests of the a-priori decoding need.
 pub fn all() -> Vec<Reference> {
@@ -74,6 +139,18 @@ pub fn all() -> Vec<Reference> {
     };
     vec![
         Reference { name: "ft8", ..FT8 },
+        Reference {
+            name: "ft8-cq-only",
+            cq_only: true,
+            texts: CQ_AND_A7,
+            control: Some(Control {
+                name: "ft8",
+                call_hz: None,
+                types: &[2],
+                given: false,
+            }),
+            ..STREAM
+        },
         Reference {
             name: "ft4",
             mode: Ft4,
@@ -94,8 +171,32 @@ pub fn all() -> Vec<Reference> {
             step: 3,
             other: BOTH,
             place: Place::AtRx,
-            shows: &[&[3, 4, 5, 6]],
+            shows: &[&[3], &[5], &[6]],
             ..FT8
+        },
+        Reference {
+            name: "ft8-step3-rrr",
+            step: 3,
+            other: BOTH,
+            place: Place::AtRx,
+            above: "RRR",
+            shows: &[&[4]],
+            ..FT8
+        },
+        Reference {
+            name: "ft8-step3-cq-only",
+            step: 3,
+            other: BOTH,
+            place: Place::AtRx,
+            cq_only: true,
+            texts: CQ_AND_A7,
+            control: Some(Control {
+                name: "ft8-step3",
+                call_hz: None,
+                types: HIS,
+                given: false,
+            }),
+            ..STREAM
         },
         Reference {
             name: "ft8-step5",
@@ -109,8 +210,13 @@ pub fn all() -> Vec<Reference> {
             name: "ft8-step3-away",
             step: 3,
             other: BOTH,
-            shows: &[&[3, 4, 5, 6]],
-            ..FT8
+            control: Some(Control {
+                name: "ft8-step3-away",
+                call_hz: Some(1500.0),
+                types: HIS,
+                given: false,
+            }),
+            ..STREAM
         },
         Reference {
             name: "ft8-no-grid",
@@ -121,6 +227,10 @@ pub fn all() -> Vec<Reference> {
         Reference {
             name: "ft8-compound",
             own: "PJ4/K1ABC",
+            levels: Levels {
+                calls: [-21.5, -21.75, -21.25],
+                ..LEVELS
+            },
             ..FT8
         },
         Reference {
@@ -131,15 +241,25 @@ pub fn all() -> Vec<Reference> {
         },
         Reference {
             name: "ft8-ap-off",
-            earlier: false,
             ap_off: true,
-            shows: &[],
-            ..FT8
+            control: Some(Control {
+                name: "ft8",
+                call_hz: None,
+                types: &[7],
+                given: false,
+            }),
+            ..STREAM
         },
         contest("ft8-na-vhf", Activity::NaVhf),
         contest("ft8-eu-vhf", Activity::EuVhf),
         contest("ft8-field-day", Activity::FieldDay),
-        contest("ft8-rtty", Activity::Rtty),
+        Reference {
+            levels: Levels {
+                cqs: [-20.5, -21.5, -20.75],
+                ..LEVELS
+            },
+            ..contest("ft8-rtty", Activity::Rtty)
+        },
         Reference {
             name: "ft8-hound",
             step: 3,
@@ -157,12 +277,30 @@ pub fn all() -> Vec<Reference> {
             ..FT8
         },
         Reference {
+            name: "ft8-a8-at-tx",
+            step: 3,
+            other: BOTH,
+            place: Place::CqAtTx,
+            control: Some(Control {
+                name: "ft8-a8-at-tx",
+                call_hz: Some(TX_HZ),
+                types: &[8],
+                given: false,
+            }),
+            ..STREAM
+        },
+        Reference {
             name: "ft8-tx",
             step: 3,
             other: BOTH,
             place: Place::AtTx,
-            shows: &[&[3, 4, 5, 6]],
-            ..FT8
+            control: Some(Control {
+                name: "ft8-tx",
+                call_hz: Some(TX_HZ),
+                types: HIS,
+                given: true,
+            }),
+            ..STREAM
         },
         Reference {
             name: "ft4-tx",
@@ -170,8 +308,18 @@ pub fn all() -> Vec<Reference> {
             step: 3,
             other: BOTH,
             place: Place::AtTx,
+            levels: Levels {
+                other: [-20.5, -22.0, -22.5],
+                ..LEVELS
+            },
             earlier: false,
             shows: &[],
+            control: Some(Control {
+                name: "ft4-tx-at-rx",
+                call_hz: Some(TX_HZ),
+                types: HIS,
+                given: false,
+            }),
             ..FT8
         },
         Reference {
@@ -215,16 +363,7 @@ impl Reference {
         }
     }
 
-    /// The frequency the program takes as the Rx offset: it has no Tx offset of its own.
-    pub fn f_hz(&self) -> f64 {
-        match (self.mode, self.place) {
-            (Ft8, Place::AtTx) => TX_HZ,
-            _ => self.rx_hz(),
-        }
-    }
-
     pub fn high_hz(&self) -> i64 {
-        use wstx_receive::audio_range::{HIGH_HZ, HOUND_HIGH_HZ};
         if self.hound() {
             HOUND_HIGH_HZ
         } else {
@@ -245,7 +384,6 @@ impl Reference {
 
     /// The signals of the period compared.
     pub fn signals(&self) -> Vec<Signal> {
-        // FT4 needs 4 dB more for the same.
         let (lift, spacing) = match self.mode {
             Ft8 => (0.0, 48.0),
             Ft4 => (4.0, 45.0),
@@ -262,13 +400,14 @@ impl Reference {
             own => own.to_string(),
         };
         let weak = |text: String, hz: f64, snr: f64| signal(&text, hz).snr(snr + lift);
+        let Levels { cqs, calls, other } = self.levels;
         let mut signals = vec![
-            weak(format!("{cq} DL1ABC JO62"), 450.0, -19.5),
-            weak(format!("{cq} F5XYZ JN18"), 750.0, -21.0),
-            weak(format!("{cq} G3ABC IO91"), 900.0, -22.0),
-            weak(format!("{own} I2XYZ JN45"), 1900.0, -20.5),
-            weak(format!("{own} OE3ABC JN88"), 2050.0, -21.5),
-            weak(format!("{own} PA3XYZ JO22"), 2200.0, -22.5),
+            weak(format!("{cq} DL1ABC JO62"), 450.0, cqs[0]),
+            weak(format!("{cq} F5XYZ JN18"), 750.0, cqs[1]),
+            weak(format!("{cq} G3ABC IO91"), 900.0, cqs[2]),
+            weak(format!("{own} I2XYZ JN45"), 1900.0, calls[0]),
+            weak(format!("{own} OE3ABC JN88"), 2050.0, calls[1]),
+            weak(format!("{own} PA3XYZ JO22"), 2200.0, calls[2]),
         ];
         // FT4 has no a7.
         if self.mode == Ft8 {
@@ -278,19 +417,21 @@ impl Reference {
             ]);
         }
         let to_own = |text: &str, hz: f64, snr| weak(format!("{own} {OTHER} {text}"), hz, snr);
+        let around = |hz: f64| (hz - spacing, Some(hz), hz + spacing);
         let (low, at, high) = match self.place {
             Place::Away => (self.rx_hz() - 62.0, None, self.rx_hz() + 62.0),
-            Place::AtRx => {
-                let hz = self.rx_hz();
-                (hz - spacing, Some(hz), hz + spacing)
+            Place::AtRx => around(self.rx_hz()),
+            Place::AtTx => around(TX_HZ),
+            Place::CqAtTx => {
+                signals.push(weak(format!("CQ {OTHER} {GRID}"), TX_HZ, other[2]));
+                return signals;
             }
-            Place::AtTx => (TX_HZ - spacing, Some(TX_HZ), TX_HZ + spacing),
         };
-        signals.push(to_own("R-11", low, -21.0));
-        signals.push(to_own("73", high, -22.5));
+        signals.push(to_own("R-11", low, other[0]));
+        signals.push(to_own(self.above, high, other[1]));
         // An FT4 signal is too wide for three of them within the window.
         if let (Some(hz), Ft8) = (at, self.mode) {
-            signals.push(to_own("RR73", hz, -23.0));
+            signals.push(to_own("RR73", hz, other[2]));
         }
         signals.retain(|s| s.hz < self.high_hz() as f64);
         signals
@@ -298,16 +439,6 @@ impl Reference {
 
     pub fn audio(&self) -> Vec<f32> {
         period(self.mode, &self.signals(), 901)
-    }
-
-    /// What the program gave for the period compared.
-    fn given(&self) -> Vec<Expected> {
-        let folder = format!("apriori/{}", self.name);
-        if self.ap_off {
-            super::reference::codec(&format!("{folder}.jsonl"))
-        } else {
-            jt9_at(&format!("{folder}.txt"), self.time())
-        }
     }
 
     /// The time in the name of the file compared.
@@ -319,94 +450,197 @@ impl Reference {
         }
     }
 
-    /// The messages the decoder gives, and those receive's rules take out of the reference: the
-    /// program has no Tx offset, no setting for CQ only and, in FT8, a wider window.
+    /// The messages the program gave for the period compared. The audio shows what it is made
+    /// for, or the test fails.
     #[track_caller]
-    pub fn expected(&self, cq_only: bool) -> (Vec<Expected>, Vec<Expected>) {
-        let given = self.given();
+    pub fn expected(&self) -> Vec<Expected> {
+        let given = match self.program {
+            Program::Jt9 => jt9_at(&self.output(), self.time()),
+            Program::Stream => codec_at(&self.output(), self.time()),
+        };
+        let name = self.name;
         for group in self.shows {
+            let mut types = given.iter().filter_map(|e| e.a_priori);
             assert!(
-                given
-                    .iter()
-                    .any(|e| e.a_priori.is_some_and(|n| group.contains(&n))),
-                "the audio of {} shows no message of the types {group:?}: {given:?}",
-                self.name
+                types.any(|n| group.contains(&n)),
+                "the audio of {name} shows no message of the types {group:?}: {given:?}"
             );
         }
-        let excluded = |e: &Expected| {
-            let Some(type_number) = e.a_priori else {
-                return false;
-            };
-            let near = |hz: f64| (e.hz - hz).abs() <= WINDOW_HZ;
-            let types_3_to_6 = (3..=6).contains(&type_number);
-            let outside = types_3_to_6 && !near(self.rx_hz()) && !near(TX_HZ);
-            let a8_at_tx = type_number == 8 && self.place == Place::AtTx;
-            let ft8 = self.mode == Ft8 && !self.hound();
-            (ft8 && (outside || a8_at_tx)) || (cq_only && (2..=6).contains(&type_number))
-        };
-        given.into_iter().partition(|e| !excluded(e))
+        let has = |text: &str| given.iter().any(|e| e.text == text);
+        for text in self.texts {
+            assert!(
+                has(text),
+                "the audio of {name} does not show {text}: {given:?}"
+            );
+        }
+        if let Some(control) = self.control {
+            let output = format!("apriori/{}.txt", control.name);
+            let marked: Vec<Expected> = jt9_at(&output, self.time())
+                .into_iter()
+                .filter(|e| e.a_priori.is_some_and(|n| control.types.contains(&n)))
+                .collect();
+            assert!(
+                marked.iter().any(|e| has(&e.text) == control.given),
+                "the audio of {name} proves nothing: {output} has of the types {:?} {marked:?}, \
+                 the reference {given:?}",
+                control.types
+            );
+        }
+        given
     }
 
-    /// The decoder gave the reference's messages with their types and marks, and no other.
-    #[track_caller]
-    pub fn assert_decoded(&self, cq_only: bool, messages: &[DecodedMessage]) {
-        let (expected, excluded) = self.expected(cq_only);
-        type Key = (String, Option<u8>, bool);
-        let mut missing: Vec<Key> = expected
-            .into_iter()
-            .map(|e| (e.text, e.a_priori, e.low_confidence))
-            .collect();
-        let mut more: Vec<Key> = Vec::new();
-        for m in messages {
-            let key = (m.content.clone(), m.a_priori, m.low_confidence);
-            if let Some(n) = missing.iter().position(|e| *e == key) {
-                missing.remove(n);
-                continue;
-            }
-            // Decoded without the knowledge; with CQ only the a8 decoding may give it.
-            let allowed = m.a_priori.is_none() || (cq_only && m.a_priori == Some(8));
-            if !(allowed && excluded.iter().any(|e| e.text == m.content)) {
-                more.push(key);
-            }
+    /// The types WSJT-X tries in FT8 without the hound for a signal here, with this knowledge.
+    fn tried(&self, hz: f64) -> Vec<u8> {
+        if self.ap_off {
+            return Vec::new();
         }
-        assert!(
-            missing.is_empty() && more.is_empty(),
-            "{}: not decoded {missing:?}, not in the reference {more:?}",
+        let near = |offset: f64| (hz - offset).abs() <= WINDOW_HZ;
+        let mut types = match (self.cq_only, self.step) {
+            (true, _) => vec![1],
+            (false, 0) => vec![1, 2],
+            (false, 1 | 2) => vec![2, 3],
+            (false, 3 | 4) => vec![3, 4, 5, 6],
+            (false, _) => vec![3, 1, 2],
+        };
+        types.retain(|n| !HIS.contains(n) || near(self.rx_hz()) || near(TX_HZ));
+        if self.earlier {
+            types.push(7);
+        }
+        if matches!(self.other, Some((_, Some(_)))) && near(self.rx_hz()) {
+            types.push(8);
+        }
+        types
+    }
+
+    /// The decoder gave the reference's messages with their marks, and no other. Their types are
+    /// jt9's; those of a stream's messages are none or one WSJT-X tries there.
+    #[track_caller]
+    pub fn assert_decoded(&self, messages: &[DecodedMessage]) {
+        type Key = (String, bool, Option<u8>);
+        let jt9 = self.program == Program::Jt9;
+        let shown = |a_priori: Option<u8>| a_priori.filter(|_| jt9);
+        let mut expected: Vec<Key> = self
+            .expected()
+            .into_iter()
+            .map(|e| (e.text, e.low_confidence, e.a_priori))
+            .collect();
+        let mut given: Vec<Key> = messages
+            .iter()
+            .map(|m| (m.content.clone(), m.low_confidence, shown(m.a_priori)))
+            .collect();
+        expected.sort();
+        given.sort();
+        assert_eq!(
+            given, expected,
+            "{}: given, and in the reference",
             self.name
         );
+        if !jt9 {
+            for m in messages {
+                let tried = self.tried(m.frequency_hz);
+                assert!(
+                    m.a_priori.map_or(true, |n| tried.contains(&n)),
+                    "{}: {tried:?} are tried for {m:?}",
+                    self.name
+                );
+            }
+        }
     }
 
-    /// The call of the reference program in an empty folder, its WAV files two folders above.
-    pub fn call(&self) -> String {
-        let folder = format!("../../apriori/{}", self.name);
-        if self.ap_off {
-            return format!("wsjt-codec.exe --stream -a . -t . < {folder}/in.bin");
+    /// The reference file, in the folder of the references.
+    pub fn output(&self) -> String {
+        let ending = match self.program {
+            Program::Jt9 => "txt",
+            Program::Stream => "jsonl",
+        };
+        format!("apriori/{}.{ending}", self.name)
+    }
+
+    /// The calls of the programs, each with the file it gives, in an empty folder two folders
+    /// below the audio.
+    pub fn calls(&self) -> Vec<(String, String)> {
+        let mut calls = vec![match self.program {
+            Program::Jt9 => (self.output(), self.jt9_call(self.rx_hz())),
+            Program::Stream => {
+                let input = format!("../../apriori/{}/in.bin", self.name);
+                let call = format!("wsjt-codec.exe --stream -a . -t . < {input}");
+                (self.output(), call)
+            }
+        }];
+        if let Some(control) = self.control {
+            if let Some(hz) = control.call_hz {
+                calls.push((format!("apriori/{}.txt", control.name), self.jt9_call(hz)));
+            }
         }
-        let or_b = |text: &str| if text.is_empty() { "b" } else { text }.to_string();
-        let other = self.other.map_or("", |(callsign, _)| callsign);
-        let grid = self.other.and_then(|(_, grid)| grid).unwrap_or("");
+        calls
+    }
+
+    fn jt9_call(&self, f_hz: f64) -> String {
+        // jt9 reads the value as a Fortran list, in which `/` ends it outside apostrophes.
+        let value = |text: &str| match text {
+            "" => "b".to_string(),
+            text if text.contains('/') => format!("\"'{text}'\""),
+            text => text.to_string(),
+        };
         let mode = match self.mode {
             Ft8 => "-8",
             Ft4 => "-5",
         };
-        let mut files = format!("{folder}/261214_{}.wav", self.time());
-        if self.earlier {
-            files = format!("{folder}/261214_120000.wav {files}");
-        }
+        let files: Vec<String> = self
+            .periods()
+            .iter()
+            .map(|(time, _)| format!("../../{}", self.wav(time)))
+            .collect();
         format!(
-            "jt9.exe {mode} -d 3 -a . -t . -L 200 -H {} -f {} -c {} -x {} -g {} -Q {} -X {} {files}",
+            "jt9.exe {mode} -d 3 -a . -t . -L {LOW_HZ} -H {} -f {f_hz} -c {} -x {} -g {} -Q {} -X {} {}",
             self.high_hz(),
-            self.f_hz(),
-            or_b(self.own),
-            or_b(other),
-            or_b(grid),
+            value(self.own),
+            value(self.other.map_or("", |(callsign, _)| callsign)),
+            value(self.other.and_then(|(_, grid)| grid).unwrap_or("")),
             self.step,
             ncontest(self.activity),
+            files.join(" ")
         )
     }
 
-    pub fn output(&self) -> std::path::PathBuf {
-        let ending = if self.ap_off { "jsonl" } else { "txt" };
-        references().join(format!("apriori/{}.{ending}", self.name))
+    /// The WAV file of the period at this time.
+    pub fn wav(&self, time: &str) -> String {
+        format!("apriori/{}/261214_{time}.wav", self.name)
+    }
+
+    /// The periods the program is given, each with the time in its file's name.
+    pub fn periods(&self) -> Vec<(&'static str, Vec<f32>)> {
+        let mut periods = vec![(self.time(), self.audio())];
+        if self.earlier {
+            periods.insert(0, ("120000", self.earlier_audio()));
+        }
+        periods
+    }
+
+    /// What wsjt-codec --stream is given: for each period its configuration and its samples, those
+    /// from the final decoder run's place on 0 as jt9 sets them.
+    pub fn stream_periods(&self) -> Vec<(String, Vec<f32>)> {
+        assert_eq!((self.mode, self.activity), (Ft8, Activity::None));
+        let (other, grid) = self.other.unwrap_or(("", None));
+        let periods = self.periods().into_iter().map(|(time, mut audio)| {
+            audio[FT8_FINAL_SAMPLES as usize..].fill(0.0);
+            let utc = format!("{}:{}:{}", &time[..2], &time[2..4], &time[4..]);
+            let config = format!(
+                "{{\"t\":\"configure\",\"mode\":\"FT8\",\"depth\":3,\"ft8_ap_on\":{},\
+                 \"ap_cq_only\":{},\"ap_width_hz\":{WINDOW_HZ},\"mycall\":\"{}\",\
+                 \"his_call\":\"{other}\",\"his_grid\":\"{}\",\"rxfreq\":{},\
+                 \"tx_audio_offset_hz\":{TX_HZ},\"qso_progress_state\":{},\
+                 \"contest_type\":\"none\",\"superfox_mode\":false,\"nfa\":{LOW_HZ},\
+                 \"nfb\":{HIGH_HZ},\"utc\":\"{utc}\"}}",
+                !self.ap_off,
+                self.cq_only,
+                self.own,
+                grid.unwrap_or(""),
+                self.rx_hz(),
+                self.step,
+            );
+            (config, audio)
+        });
+        periods.collect()
     }
 }

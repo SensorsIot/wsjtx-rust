@@ -1,6 +1,6 @@
 //! The own tests of what the tests of the part Receive share: the signal maker, the reference of
-//! the spectrum rows and the free slots, the readers of the reference outputs and of the model,
-//! and the TestFake of the decoder's pace.
+//! the spectrum rows and the free slots, the readers of the reference outputs, of a child's report
+//! and of the model, and the TestFake of the decoder's pace.
 
 mod common;
 
@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use common::reference::{parse_codec, parse_jt9, Expected};
+use common::reference::{of_period, parse_codec, parse_jt9, Expected};
 use common::signal::*;
 use common::spectrum::{self, Rows};
-use common::{hold, model, Pace, T0};
+use common::{child, hold, model, Pace, T0};
 use wstx_receive::OperatingMode::{Ft4, Ft8};
 use wstx_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, FT8DecoderRun};
 
@@ -282,6 +282,40 @@ fn reader_of_wsjt_codec_gives_its_decodes() {
             low_confidence: false,
         }]
     );
+}
+
+#[test]
+fn reader_of_wsjt_codec_gives_the_mark_and_tells_the_periods_apart() {
+    let decode = |time: &str, message: &str| {
+        format!(
+            "{{\"v\":1,\"t\":\"decode\",\"mode\":\"FT8\",\"time\":\"{time}\",\"snr\":-22,\
+             \"dt\":0.01,\"freq\":750,\"message\":\"{message}\"}}\n\
+             {{\"v\":1,\"t\":\"decode_finished\",\"period_end\":\"{time}\"}}\n"
+        )
+    };
+    let marked = format!("{:<36}?", "CQ F5XYZ JN18");
+    let output = decode("120000", "CQ DL1ABC JO62") + &decode("120030", &marked);
+    let texts = |time: &str| -> Vec<(String, bool)> {
+        let messages = parse_codec(&of_period(&output, time)).into_iter();
+        messages.map(|e| (e.text, e.low_confidence)).collect()
+    };
+    assert_eq!(texts("120000"), [("CQ DL1ABC JO62".into(), false)]);
+    assert_eq!(texts("120030"), [("CQ F5XYZ JN18".into(), true)]);
+}
+
+#[test]
+#[ignore = "the child of every_line_of_a_childs_report_arrives"]
+fn reporting_child() {
+    child::report("first");
+    child::report(&child::value().unwrap());
+}
+
+#[test]
+fn every_line_of_a_childs_report_arrives() {
+    for one_processor in [false, true] {
+        let report = child::run("reporting_child", "second", one_processor);
+        assert_eq!(report, ["first", "second"]);
+    }
 }
 
 #[test]

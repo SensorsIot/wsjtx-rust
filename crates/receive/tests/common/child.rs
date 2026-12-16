@@ -46,9 +46,10 @@ pub fn run(test: &str, value: &str, one_processor: bool) -> Vec<String> {
     lines.map(String::from).collect()
 }
 
-/// One line of the child's report.
+/// One line of the child's report. It begins a line of its own: the test runner has written the
+/// test's name before it, without an end of line.
 pub fn report(line: &str) {
-    println!("{LINE}{line}");
+    println!("\n{LINE}{line}");
 }
 
 /// What a PowerShell expression gives about this process.
