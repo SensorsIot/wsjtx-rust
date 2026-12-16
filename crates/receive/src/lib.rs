@@ -3,8 +3,12 @@
 #![forbid(unsafe_code)]
 
 mod callsign_table;
+mod code;
+mod code_tables;
 mod exchange_tables;
+mod fft;
 mod limits;
+mod math;
 mod message;
 mod neighbours;
 mod operating_system;
