@@ -479,10 +479,11 @@ package WstxReceiveRequirements {
              what is left; the levels at or below the 10th percentile of each segment form the
              lower envelope; a polynomial of degree 4 in the distance from the row's middle, fitted
              to the envelope by least squares, is subtracted from every level; each result is
-             rounded and limited as a level is. */
+             rounded and limited as a level is. The 10th percentile of n levels is the level at the
+             rank 0.1 times n from the lowest up, rounded to the nearest whole, at least 1. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/flat4.f90 called from "
-                + "widgets/plotter.cpp while Flatten is on";
+                + "widgets/plotter.cpp while Flatten is on, and lib/pctile.f90 (Protocol.md 3.3)";
         }
         @LeftOpen {
             what = "the window of the transform, how the transforms of one row combine, and how "
@@ -533,9 +534,9 @@ package WstxReceiveRequirements {
              The period's passband floor is fitted to what the bins read, in dB, as WSJT-X's
              decoder fits its baseline: the bins whose centre is at least 300 and below 2700 Hz are
              cut, from the lowest up, into 10 segments of equal length, the bins left over being in
-             none; the bins at or below the 10th percentile of their segment are the points; the
-             floor is the polynomial of degree 4 fitted to all the points by least squares, plus
-             0.65 dB.
+             none; the bins at or below the 10th percentile of their segment (CL-006-03) are the
+             points; the floor is the polynomial of degree 4 fitted to all the points by least
+             squares, plus 0.65 dB.
              In a counted period an offset reads the mean of what the bins of its signal read,
              those whose centre lies in [f, f + width), less the mean of the period's passband
              floor over the same bins. Its level is the highest of these over the counted periods,
@@ -1084,13 +1085,15 @@ package WstxReceiveRequirements {
              One table exists for each station, until the shack ends, across bands and
              OperatingModes. Receive owns it and gives it transmit (hashedCallsignTable), whose
              packer checks against it; transmit gives receive each text it packs (packedText).
-             It learns as WSJT-X's tables learn, from three things, each when it
-             comes: from each decoded message, also one receive drops (CL-007-01), the callsigns
-             WSJT-X's unpacker adds to its tables from that message; from each text transmit packs
-             ('CL-009-10'), also one whose tone is out of range and whether transmit then sends it
-             or not, the callsigns WSJT-X's packer adds for that text, and then those its unpacker
-             adds when WSJT-X transmits it; a text that is refused is not packed and teaches
-             nothing; from each decoder run made, the shack's callsign of its knowledge.
+             It learns as WSJT-X's tables learn, from three things, each when it comes: from each
+             decoded message, also one receive drops (CL-007-01), the callsigns WSJT-X's unpacker
+             adds to its tables from that message; from each text transmit packs ('CL-009-10'),
+             also one whose tone is out of range and whether transmit then sends it or not, the
+             callsigns WSJT-X's packer adds for that text, and then those its unpacker adds when
+             WSJT-X transmits it; a text that is refused is not packed and teaches nothing; from
+             each decoder run made, the shack's callsign of its knowledge and the callsigns
+             WSJT-X's decoder adds when it prepares its a-priori decoding, the other station's of
+             the knowledge among them, also while Enable AP is off.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known
@@ -1100,6 +1103,11 @@ package WstxReceiveRequirements {
              learned later. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.6, 1.5.1, "
             + "1.5.2, 1.5.4, 1.5.7"; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: lib/ft8/ft8apset.f90, called by "
+                + "lib/ft8_decode.f90, and lib/ft4_decode.f90 (the callsigns saved for the "
+                + "a-priori decoding)";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1107,25 +1115,36 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         enum def LearnedFrom { enum fromDecodedMessage; enum fromPackedText;
-            enum fromShackCallsign; enum notLearned; }
+            enum fromShackCallsign;
+            enum fromOtherStation {
+                doc /* The callsign of the QSO's other station, known from nothing else, is learned
+                       by a decoder run made with Enable AP off; after the QSO has ended, a message
+                       with its hash shows it. */
+            }
+            enum notLearned;
+        }
         enum def HashWidth { enum h22; enum h12; enum h10; }
         enum def Between { enum nothingBetween; enum withdrawal; enum decoderRestart;
             enum otherOperatingMode; }
         enum def HashedStation {
             enum anyStation;
             enum qsoOtherStation {
-                doc /* The hash is that of the other station of the decoder run's knowledge, and is
-                       shown by the rule after the lookup; its run: learnedFrom notLearned,
-                       hashWidth h10. */
+                doc /* The hash is that of the other station of the decoder run's knowledge, and its
+                       place in the table is taken by another callsign with the same hash, decoded
+                       after the decoder run has learned his: the table alone would show that one,
+                       and the rule after the lookup shows the other station's; its run: hashWidth
+                       h10. */
             }
         }
         in learnedFrom : LearnedFrom default LearnedFrom::fromDecodedMessage {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.hashedCallsignsPort.packedText;
-            ref :> receive.settingsPort.callsign; }
+            ref :> receive.settingsPort.callsign; ref :> receive.settingsPort.enableAP;
+            ref :> receive.qsoReceivePort.aPrioriContext; }
         in hashWidth : HashWidth default HashWidth::h22 {
             ref :> receive.sliceAudioPort.audioBlock; }
         in hashedStation : HashedStation default HashedStation::anyStation {
-            ref :> receive.qsoReceivePort.aPrioriContext; }
+            ref :> receive.qsoReceivePort.aPrioriContext;
+            ref :> receive.sliceAudioPort.audioBlock; }
         in between : Between default Between::nothingBetween {
             ref :> receive.sliceAudioPort.audioReady; ref :> receive.decoderRunInWork;
             ref :> receive.operatingMode; }

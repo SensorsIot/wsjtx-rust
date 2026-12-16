@@ -285,7 +285,9 @@ package WstxShackRequirements {
              from Auto, a transmission, a Tune, a station's selection, a contest selected at a
              station, for the contest file, and for the values of the stations' whole run the
              running stations (stationsRunning). A refused change takes nothing half-way and
-             changes nothing, and its refusal names what runs, which the UI shows.
+             changes nothing, and its refusal names what runs, which the UI shows. The refusal of
+             the waterfall's request for an Rx or Tx offset is told by no item, since the StationUI
+             gives no such request while Auto is on ('CL-010-16').
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
              What uses a value is decided value by value:
