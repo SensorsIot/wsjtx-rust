@@ -54,9 +54,9 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         doc /* Receive MUST, while it is ready, cut its slice audio into the periods of its
              OperatingMode on the shack time, decode each period in the decoder runs of CL-007-05,
-             write each decoded message it does not drop into the band picture as soon as its
-             decoder finds it, and give the band picture a PeriodDecoded when the decoding of a
-             period is done.
+             write each decoded message it does not drop into the band picture when it comes
+             (CL-007-05), and give the band picture a PeriodDecoded when the decoding of a period
+             is done.
              The shack time of a sample is the PC clock time the slice audio gives it plus the
              clock correction receive read from the shack time when it took the sample's block.
              A period begins with the first sample whose shack time lies in a later period of the
@@ -250,12 +250,17 @@ package WstxReceiveRequirements {
              A decoder run is in work from when it is made to its end, also after receive has
              withdrawn it or restarted the decoder. A decoder run that is due while another is in
              work is not made, and is not made later.
+             A message comes, and a decoder run ends, when receive takes it from its decoder, in
+             the order in which the decoder gave them; only a restart ends a decoder run without
+             that (CL-007-03). What its decoder has given, receive takes before it judges a time
+             limit, a stall time or a period start on the shack time, and before it takes a block
+             of the slice audio.
              While the first decoder run of a period is in work, receive ends it at its time limit
              when the shack time reaches the period start plus ft8FirstLimitMs; while its second
              is in work, at the period start plus ft8SecondLimitMs. The shack time at a moment is
              the PC clock then plus the clock correction receive read last.
-             A decoder run shows progress when it is made and with each message it decodes. When
-             the decoder run in work has shown no progress for its stall time, also after a
+             A decoder run shows progress when it is made and when a message of it comes. When the
+             decoder run in work has shown no progress for its stall time, also after a
              withdrawal, receive withdraws it and restarts the decoder. The stall time counts the
              time that has passed, which no change of the PC clock or of the shack time moves. It
              is firstStallMs until a decoder run has gone to its end (an end not withdrawn) since
@@ -269,6 +274,12 @@ package WstxReceiveRequirements {
         @DiffersFromSource {
             what = "WSJT-X's decoder reads the time limits of its first and second decoder runs "
                 + "on the PC clock; receive takes them on the shack time ('CL-043-01').";
+        }
+        @LeftOpen {
+            what = "how soon after its decoder gave it receive takes a message or an end, and "
+                + "which goes first where a time limit, a stall time, a period start on the shack "
+                + "time and a block of the slice audio fall together; the limit: what its decoder "
+                + "has given, receive takes before each of them, as 'CL-007-05' says";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1170,7 +1181,12 @@ package WstxReceiveRequirements {
              One table exists for each station, until the shack ends, across bands and
              OperatingModes. Receive owns it and gives it transmit (hashedCallsignTable), whose
              packer checks against it; transmit gives receive each text it packs (packedText).
-             It learns as WSJT-X's tables learn, from three things, each when it comes: from each
+             For each hash the table gives the callsign learned last with it. The shack's callsign
+             is entered by its 22-bit hash only: for a decoder run that of its knowledge, for a
+             packed text the settings' callsign when the text comes. Of the 22-bit entries the
+             table keeps as many as WSJT-X does, as Protocol.md 1.6.3 says.
+             It learns as WSJT-X's tables learn, from three things, each at once, from a message
+             when the decoder has unpacked it and not only when it comes (CL-007-05): from each
              message WSJT-X's unpacker accepts in a decoder run, also one the decoder then rejects
              or does not give again (CL-007-03) and one receive drops (CL-007-01), the callsigns
              the unpacker adds to its tables from that message; from each text transmit packs

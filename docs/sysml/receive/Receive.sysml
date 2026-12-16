@@ -286,7 +286,17 @@ package WstxReceive {
     }
 
     attribute def HashedCallsignTable {
-        attribute learnedCallsigns : String[*];
+        doc /* At most one entry for each hashBits and hashValue; their order means nothing. */
+        attribute hashedCallsigns : HashedCallsign[*];
+    }
+
+    attribute def HashedCallsign {
+        doc /* One entry of the table of hashed callsigns: the callsign found by one hash. Its
+               hashBits and hashValue are those of a CallsignField with that hash. */
+        attribute hashBits : Integer;
+        attribute hashValue : Integer;
+        attribute callsign : String;
+        assert constraint hashWidths { hashBits == 10 or hashBits == 12 or hashBits == 22 }
     }
 
     item def PackedText {

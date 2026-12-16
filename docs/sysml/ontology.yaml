@@ -1499,6 +1499,15 @@ ShackTimeCondition:
     correction taken, no time and no silent band."
   source: "ours"
 
+time that has passed:
+  group: value
+  is: "The time gone by since a moment."
+  for: "Waits and limits hold however the PC clock is set."
+  limits: "No change of the PC clock or of the shack time moves it. The time the PC sleeps counts
+    with it."
+  not: [PCClock, ShackTime]
+  source: "ours"
+
 APrioriContext:
   group: value
   is: "What the QSO tells receive's decoder before it decodes: the QSO's callsigns, the other
