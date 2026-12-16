@@ -13,15 +13,15 @@ package WstxBandPictureRequirements {
              messages, at most maximumKept of them; the oldest may leave earlier, and at least
              minimumKept of the latest stay.
              It gives its readers: the QSO and ranking each decoded message as it takes it,
-             ranking each NewSource and each PeriodDecoded as it comes, Rx Frequency each decoded
-             message receive marks for it (forRxFrequency, 'CL-007-17'), and the shack log each
-             decoded message once, with its station's letter and OperatingMode (StationDecode via
-             stationReportsPort). Everything goes out in the order receive gives it: a NewSource
-             before the first decoded message of its source, a PeriodDecoded after the decoded
-             messages of its period that it follows.
-             The band picture also gives ranking receive's readiness (receiveReady via
-             bandPicturePort) and the shack log its station's status (stationStatus via
-             stationReportsPort).
+             ranking receive's readiness (receiveReady via bandPicturePort), each NewSource and
+             each PeriodDecoded as it comes, Rx Frequency each decoded message receive marks for it
+             (forRxFrequency, 'CL-007-17'), and the shack log each decoded message once, with its
+             station's letter and OperatingMode (StationDecode via stationReportsPort). Everything
+             goes out in the order receive gives it: a NewSource before the first decoded message
+             of its source, a PeriodDecoded after the decoded messages of its period that it
+             follows.
+             The band picture gives the shack log its station's status, also while the station is
+             not active (stationStatus via stationReportsPort).
              At each change of the station's band it gives the shack log a DecodesCleared with its
              station's letter, also while the station is not active. Every change of the value of
              band is a change of the band, also from absent to a band and from a band to absent;
@@ -239,8 +239,8 @@ package WstxBandPictureRequirements {
              With any other chain the attempt ends and the broker gets no CONNECT.
              It waits at most stepWaitSeconds for each address to take the connection, for each
              answer of the TLS handshake and for the CONNACK; an answer of the handshake has come
-             as soon as, after something came from the broker, the program has something of the
-             handshake to send or the handshake has ended.
+             once what came from the broker gives the program something of the handshake to send, or
+             ends the handshake.
              Every wait, every silence and the time a connection lasted are taken on the monotonic
              time (monotonicMs).
              An attempt begins when the broker's name starts to be resolved, and runs until the
@@ -516,8 +516,10 @@ package WstxBandPictureRequirements {
              templateSendMoments after each templateSeconds since that start, carry PSK
              Reporter's templates, in their first ReceptionReport only. sendSeconds and
              templateSeconds run on the monotonic time (monotonicMs). Where send moments of
-             sendSeconds pass while the band picture does not run, as while the PC sleeps, the last
-             of them comes when it runs again, and the others are no send moments.
+             sendSeconds pass while the program stands still, as while the PC sleeps, the last of
+             them comes when the program goes on, and the others are no send moments. Whether it
+             carries the templates is judged by the time at which it should have come; its export
+             time is the shack time when it comes.
              While the shack has no callsign, and while the station is not active (sliceLive),
              there is no send moment, neither at a change of the band nor at the switch off; the
              SenderRecords that wait stay until the next one, or until the sending ends, which
@@ -528,6 +530,9 @@ package WstxBandPictureRequirements {
              the count of the SenderRecords of every ReceptionReport of this band picture before it
              since the shack's start, also of one the PC did not take, but not of one lost because
              the collector's name did not resolve.
+             Each ReceptionReport goes to the first of the collector's addresses, in the order the
+             name resolution gives them, to which the PC takes its datagram. From the shack's start
+             on all go from the same port of the PC, one for IPv4 and one for IPv6.
              A ReceptionReport cannot be sent when the name of the collector does not resolve or the
              PC takes its datagram to none of the collector's addresses. It is lost with its
              SenderRecords; receptionReportLost is true from then until one is sent again or the
@@ -538,9 +543,11 @@ package WstxBandPictureRequirements {
                 + "moment the period's dial frequency is taken";
         }
         @CoderChoice {
-            what = "of the send moments that pass while the band picture does not run only the "
-                + "last comes";
+            what = "of the send moments that pass while the program stands still only the last "
+                + "comes, and whether it carries the templates is judged by the time at which it "
+                + "should have come";
         }
+        @CoderChoice { what = "the collector's address and the PC's port of a ReceptionReport"; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp "
                 + "(setLocalStation, addRemoteStation, sendReport, send_report, flushing, the spot "

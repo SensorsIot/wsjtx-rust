@@ -522,12 +522,7 @@ package WstxBandPicture {
                collector, each ReceptionReport one datagram in the IPFIX form PSK Reporter takes:
                the templates 0x50e2 and 0x50e3, the fields, their limits of length and the padding
                as WSJT-X writes them, with a header of the export time, the sequence number and the
-               observation domain ('CL-039-28').
-               Each datagram goes to the first of the collector's addresses to which the PC takes
-               it, in the order the name resolution gives them. From the shack's start on the band
-               picture sends all of them from the same port of the PC, one for IPv4 and one for
-               IPv6. */
-        @CoderChoice { what = "the collector's address and the PC's port of a datagram"; }
+               observation domain ('CL-039-28'). */
         @FollowsSource {
             reference = "PSK Reporter, pskreporter.info/pskdev.html; WSJT-X at the behaviour "
                 + "baseline: Network/PSKReporterIPFIX.cpp, Network/PSKReporter.hpp";
