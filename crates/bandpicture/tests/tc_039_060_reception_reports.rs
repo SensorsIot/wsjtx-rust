@@ -10,6 +10,7 @@ mod common;
 
 use common::ipfix::{self, Receiver, Report, Sender};
 use common::*;
+use std::net::{SocketAddr, UdpSocket};
 use wstx_bandpicture::reception_report::*;
 use wstx_bandpicture::reception_report_limits::*;
 use wstx_bandpicture::reception_report_link::*;
@@ -1301,9 +1302,16 @@ fn sequence_after_loss(answer: Resolved) -> u32 {
     report.sequence_number
 }
 
-/// An address the PC refuses to send a datagram to: port 0.
+/// An address the PC refuses to send a datagram to: the broadcast address, which Windows and Linux
+/// both refuse to a socket without SO_BROADCAST; the datagram does not leave the PC.
 fn refused() -> Resolved {
-    Resolved::To(vec!["127.0.0.1:0".parse().expect("an address")])
+    let address: SocketAddr = "255.255.255.255:9".parse().expect("an address");
+    let socket = UdpSocket::bind("0.0.0.0:0").expect("a free port");
+    assert!(
+        socket.send_to(&[0], address).is_err(),
+        "the PC takes a datagram to {address}: no refusal to test with"
+    );
+    Resolved::To(vec![address])
 }
 
 // Proves: TC-039-060-N
