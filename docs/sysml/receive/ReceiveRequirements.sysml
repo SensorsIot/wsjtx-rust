@@ -997,8 +997,9 @@ package WstxReceiveRequirements {
             enum onlyCQ {
                 doc /* The audio has a CQ, which type 1 finds at every step, and a message of type 2
                        and one of the types 3 to 6, which are not tried; its runs: contextStep
-                       step0, and contextStep step3or4, callsigns bothWithGrid, signalAt atRxOffset.
-                       */
+                       step0, and contextStep step3or4, callsigns bothWithGrid, signalAt atRxOffset,
+                       and stationOperatingMode ft4, contextStep step1or2, callsigns bothWithGrid,
+                       signalAt atRxOffset. */
             }
         }
         enum def APSetting {
