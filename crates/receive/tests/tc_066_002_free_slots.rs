@@ -328,6 +328,72 @@ fn free_slots_are_absent_until_the_first_build_after_receive_was_not_ready() {
     a.assert_none_counted(Even);
 }
 
+/// Two received periods and a second of the third, and then the slice audio is lost.
+fn lost_after_two_periods(set: impl FnOnce(&mut World)) -> Band {
+    let mut a = Band::new(set);
+    a.periods(&[&[], &[]]);
+    a.feed(&noise(samples_of_ms(1000), 64));
+    assert!(!a.status().slots.is_empty(), "before the loss");
+    a.b.lose_audio();
+    a
+}
+
+// Factor: readiness=false, countedPeriods=noneCounted, a period start after the audio is ready
+// again and before its first block; from the requirement
+// Proves: TC-066-002-N
+#[test]
+fn period_start_before_the_first_block_counts_no_period_from_before_the_loss() {
+    // The audio is ready again in the same period, or after a period start.
+    for (lost_ms, next_start, parity) in [(0, T0 + 45_000, Odd), (15_000, T0 + 60_000, Even)] {
+        let mut a = lost_after_two_periods(|_| ());
+        a.b.wait(lost_ms);
+        a.b.start_audio();
+        a.b.wait_until(next_start);
+        a.assert_none_counted(parity);
+    }
+}
+
+// Factor: trigger=qsoStartsOrEnds, readiness=false, inQSO=true, countedPeriods=noneCounted, the
+// QSO starts after the audio is ready again and before its first block; from the requirement
+// Proves: TC-066-002-N
+#[test]
+fn qso_start_before_the_first_block_counts_no_period_from_before_the_loss() {
+    let mut a = lost_after_two_periods(|w| w.own_parity = Odd);
+    a.b.start_audio();
+    a.b.context(in_qso());
+    a.assert_none_counted(Even);
+}
+
+// Factor: trigger=sourceModeOrBand, readiness=false, countedPeriods=noneCounted, the OperatingMode
+// changes while the audio is not ready; from the requirement
+// Proves: TC-066-002-E
+#[test]
+fn mode_changed_without_audio_is_the_mode_of_the_first_build() {
+    let mut a = Band {
+        b: Bench::new(),
+        audio: Vec::new(),
+        start_ms: T0,
+        from: 0,
+    };
+    a.b.mode(Ft4);
+    assert_eq!(a.b.receive.free_slot_status(), None, "not ready");
+    a.b.start_audio();
+    // A period start of FT4 and none of FT8.
+    a.b.wait_until(T0 + period_ms(Ft4));
+    a.assert_none_counted(Odd);
+}
+
+// Factor: trigger=sourceModeOrBand, countedPeriods=noneCounted, the OperatingMode changes after
+// the audio is ready and before its first block; from the requirement
+// Proves: TC-066-002-E
+#[test]
+fn mode_changed_before_the_first_block_builds_at_once() {
+    let mut a = Band::new(|_| ());
+    a.b.wait(1000);
+    a.b.mode(Ft4);
+    a.assert_none_counted(Even);
+}
+
 // Factor: inQSO=true
 // Proves: TC-066-002-P
 #[test]

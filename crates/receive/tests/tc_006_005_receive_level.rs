@@ -195,3 +195,22 @@ fn second_is_the_time_passed_and_no_clock_moves_it() {
     b.give(&at(70.0));
     assert_eq!(level(&b), (Some(70), None));
 }
+
+// Factor: base run, the PC clock is set back so far that the shack time is set back; from the
+// requirement
+// Proves: TC-006-005-E
+#[test]
+fn shack_time_set_back_leaves_the_level_and_its_second() {
+    let mut b = Bench::at_t0(|_| ());
+    feed(&mut b, &at(MID), 1 + BLOCKS);
+    feed(&mut b, &at(60.0), BLOCKS / 2);
+    b.move_pc_clock(-30_000);
+    feed(&mut b, &square(0.0), 1);
+    assert_eq!(b.sources(), 2, "the shack time is set back");
+    assert_eq!(level(&b), (Some(50), None), "the value stays");
+    feed(&mut b, &square(0.0), BLOCKS / 2 - 2);
+    assert_eq!(level(&b), (Some(50), None), "until the second has passed");
+    // The mean power of both halves of the second, the one before the set back too.
+    feed(&mut b, &square(0.0), 1);
+    assert_eq!(level(&b), (Some(57), None));
+}

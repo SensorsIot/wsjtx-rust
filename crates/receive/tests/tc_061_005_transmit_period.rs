@@ -164,6 +164,28 @@ fn period_with_the_start_of_a_transmit_period_is_decoded_after_the_shack_time_is
     assert!(b.detailed_rows().iter().all(|r| !r.transmit_period));
 }
 
+// Factor: txMark=onAirWholePeriod, the one block taken on the air is the one that sets the shack
+// time back; from the requirement
+// Proves: TC-061-005-E
+#[test]
+fn block_on_the_air_that_sets_the_shack_time_back_marks_the_period_it_begins() {
+    let mut b = Bench::at_t0(|_| ());
+    b.feed_silence(samples_of_ms(20_000));
+    b.on_air(true);
+    b.move_pc_clock(-30_000);
+    b.feed_silence(BLOCK);
+    assert_eq!(b.sources(), 2, "the shack time is set back");
+    b.on_air(false);
+    b.feed_silence(samples_of_ms(10_000));
+    assert_eq!(
+        b.periods(),
+        [received(T0, 0, 0), transmitted(T0 - P, 0)],
+        "the decoder runs made: {:?}",
+        b.pace.runs()
+    );
+    assert_eq!(decoded(&b), [T0]);
+}
+
 // Factor: txMark=onAirWholePeriod, a transmission between two blocks; from the requirement
 // Proves: TC-061-005-E
 #[test]
