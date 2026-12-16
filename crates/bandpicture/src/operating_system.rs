@@ -1,5 +1,5 @@
 //! WstxCarriers::OperatingSystem as the band picture uses it: the fillers of NameResolutionSeam
-//! and RandomSeam.
+//! and RandomSeam, and the passed time of ShackTimeSeam.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
@@ -8,8 +8,29 @@ use std::net::{SocketAddr, ToSocketAddrs};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::thread;
+use std::time::Instant;
 
-use crate::seams::{NameResolutionSeam, RandomSeam};
+use crate::seams::{MonotonicMs, NameResolutionSeam, RandomSeam};
+
+/// What gives ShackTimeReading::monotonic in the product: the PC's monotonic clock, from the
+/// moment `new` is called.
+#[derive(Debug, Clone, Copy)]
+pub struct OperatingSystemPassedTime {
+    _origin: Instant,
+}
+
+impl OperatingSystemPassedTime {
+    /// The passed time, 0 at this moment.
+    #[allow(clippy::new_without_default)] // It reads a clock, which a default does not tell.
+    pub fn new() -> Self {
+        todo!()
+    }
+
+    /// The passed time, read now.
+    pub fn read(&self) -> MonotonicMs {
+        todo!()
+    }
+}
 
 /// The filler of NameResolutionSeam: the operating system resolves the name.
 #[derive(Debug, Clone, Copy)]

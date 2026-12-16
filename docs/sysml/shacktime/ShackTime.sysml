@@ -7,10 +7,9 @@ package WstxShackTime {
 
     part def ShackTime {
         @ImplementedIn {
-            module = "crates/shacktime/src/lib.rs; crates/shacktime/src/limits.rs; "
-                + "crates/shacktime/src/operating_system.rs; crates/shacktime/src/part.rs; "
-                + "crates/shacktime/src/pc_clock.rs; crates/shacktime/src/port.rs; "
-                + "crates/shacktime/src/seams.rs; crates/shacktime/src/slew.rs";
+            module = "crates/shacktime/src/lib.rs; crates/shacktime/src/operating_system.rs; "
+                + "crates/shacktime/src/part.rs; crates/shacktime/src/port.rs; "
+                + "crates/shacktime/src/seams.rs";
         }
         port pcTimePort : ~PCTimePort;
         port shackTimePort : ShackTimePort;

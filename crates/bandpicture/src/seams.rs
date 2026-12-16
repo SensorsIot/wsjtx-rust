@@ -52,7 +52,7 @@ pub enum SettingsAttribute {
 }
 
 /// The attributes of BandPicture the station binds (WstxShack, the station's binds of
-/// bandPicture), but the two of ShackTimeSeam.
+/// bandPicture), but the one of ShackTimeSeam.
 pub trait StationSeam {
     /// BandPicture::sliceLive.
     fn slice_live(&self) -> bool;
@@ -113,8 +113,8 @@ impl CurrentTimeMs {
     }
 }
 
-/// BandPicture::monotonicMs: the monotonic time the shack time gives, in ms from an origin of
-/// its own. It never goes back.
+/// The time that has passed, in ms from an origin of its own. It never goes back, and no change
+/// of the PC clock or of the shack time moves it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct MonotonicMs(pub i64);
 
@@ -123,13 +123,13 @@ pub struct MonotonicMs(pub i64);
 pub struct ShackTimeReading {
     /// BandPicture::currentTimeMs.
     pub current_time: CurrentTimeMs,
-    /// BandPicture::monotonicMs.
+    /// The passed time; in the product an OperatingSystemPassedTime gives it.
     pub monotonic: MonotonicMs,
 }
 
-/// BandPicture::currentTimeMs and monotonicMs, which the station binds to its receive's
-/// WstxShackTime::ReceiveShackTimePort. Every time, age and wait of BandPicture and of its two
-/// connections is taken from these two.
+/// BandPicture::currentTimeMs, which the station binds to its receive's
+/// WstxShackTime::ReceiveShackTimePort, and the passed time of the PC. Every time, age and wait
+/// of BandPicture and of its two connections is taken from these two.
 pub trait ShackTimeSeam {
     /// The two clocks, read now.
     fn read(&self) -> ShackTimeReading;

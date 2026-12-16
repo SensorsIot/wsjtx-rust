@@ -1,0 +1,20 @@
+- suite: receive
+  run: cargo test --locked -p wstx-receive
+  filter: >-
+    python harness/project/tools/filter_run.py receive {filter}
+    @libtest cargo test --locked -p wstx-receive
+  paths:
+  - crates/receive/
+  - docs/sysml/receive/Receive.sysml
+  - docs/sysml/settings/Settings.sysml
+  - fixtures/decoder/
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/receive/
+  - docs/sysml/receive/Receive.sysml
+  - docs/sysml/settings/Settings.sysml
+  - fixtures/decoder/
+  - Cargo.toml
+  - Cargo.lock
+  needs: "Rust (cargo) on the Windows PC. The tests of the part receive, its decoder among them, at CaseLevel 1 with TestFakes. No radio and no live service."

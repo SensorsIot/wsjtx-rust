@@ -29,7 +29,9 @@ pub use message::{
 pub use neighbours::{
     Activity, NewSource, OperatingMode, PeriodDecoded, QSOExchange, QSOExchangeKind,
 };
-pub use operating_system::{OperatingSystemNameResolution, OperatingSystemRandom};
+pub use operating_system::{
+    OperatingSystemNameResolution, OperatingSystemPassedTime, OperatingSystemRandom,
+};
 pub use part::{BandPicture, BandPictureSeams};
 pub use port::{
     DecodesCleared, FeedCondition, HearingCondition, OtherStationHearing, PSKSpot, StationDecode,

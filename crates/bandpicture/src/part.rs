@@ -29,7 +29,7 @@ pub struct BandPictureSeams {
     pub settings: Box<dyn SettingsSeam>,
     /// The attributes of BandPicture the station binds.
     pub station: Box<dyn StationSeam>,
-    /// BandPicture::currentTimeMs and monotonicMs.
+    /// BandPicture::currentTimeMs, and the passed time.
     pub shack_time: Box<dyn ShackTimeSeam>,
     /// BandPicture::decodedMessagePort.
     pub qso: Box<dyn QsoSeam>,

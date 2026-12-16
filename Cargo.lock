@@ -669,6 +669,10 @@ name = "wstx-ranking"
 version = "0.1.0"
 
 [[package]]
+name = "wstx-receive"
+version = "0.1.0"
+
+[[package]]
 name = "wstx-settings"
 version = "0.1.0"
 

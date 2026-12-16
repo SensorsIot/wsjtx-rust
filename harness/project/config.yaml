@@ -21,7 +21,7 @@ simulators: {simulator: {identity: python tools/test/simulator_identity.py}}
 parts:
   shack: [docs/sysml/shack/]
   shacktime: [docs/sysml/shacktime/, crates/shacktime/]
-  receive: [docs/sysml/receive/]
+  receive: [docs/sysml/receive/, crates/receive/]
   bandpicture: [docs/sysml/bandpicture/, crates/bandpicture/]
   transmit: [docs/sysml/transmit/]
   radiocontroller: [docs/sysml/radiocontroller/]

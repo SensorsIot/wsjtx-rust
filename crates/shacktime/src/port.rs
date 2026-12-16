@@ -1,6 +1,5 @@
-//! What crosses the ports of ShackTime to its readers: the values of each port, and the items.
-
-use std::num::NonZeroU32;
+//! What crosses the ports of ShackTime: the values of each port to its readers, and the items it
+//! takes.
 
 /// currentTimeMs: the shack time, as Unix time in ms (UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -10,10 +9,6 @@ pub struct CurrentTimeMs(pub i64);
 /// correction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TimeOfDayMs(pub i64);
-
-/// monotonicMs: the PC's monotonic time, in ms from the origin PCTimePort::monotonicMs names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct MonotonicMs(pub i64);
 
 /// clockCorrection, in ms.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -26,8 +21,24 @@ pub enum ShackTimeCondition {
     Synchronized,
     /// unsynchronized.
     Unsynchronized,
-    /// coarse.
-    Coarse,
+}
+
+/// WstxSettings::StationLetter: the station whose end of ShackTime::receiveShackTimePort an item
+/// comes over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StationLetter {
+    /// A.
+    A,
+    /// B.
+    B,
+    /// C.
+    C,
+    /// D.
+    D,
+    /// E.
+    E,
+    /// F.
+    F,
 }
 
 /// The out attributes of WstxShackTime::ReceiveShackTimePort, from one reading.
@@ -37,21 +48,13 @@ pub struct ReceiveShackTimeValues {
     pub current_time: CurrentTimeMs,
     /// clockCorrection.
     pub clock_correction: ClockCorrectionMs,
-    /// timeCondition.
-    pub time_condition: ShackTimeCondition,
-    /// monotonicMs.
-    pub monotonic: MonotonicMs,
-    /// txBoundMs.
-    pub tx_bound_ms: i64,
 }
 
-/// The out attributes of WstxShackTime::SliceTwinTimePort, from one reading.
+/// The out attribute of WstxShackTime::SliceTwinTimePort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SliceTwinTimeValues {
     /// timeOfDayMs.
     pub time_of_day: TimeOfDayMs,
-    /// monotonicMs.
-    pub monotonic: MonotonicMs,
 }
 
 /// The out attributes of WstxShackTime::TimeConditionPort, from one reading.
@@ -79,14 +82,24 @@ pub struct TxBeginValues {
 /// WstxShackTime::ClockCorrectionRequest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClockCorrectionRequest {
-    /// differenceMs.
-    pub difference_ms: i64,
-    /// coarseChange.
-    pub coarse_change: bool,
-    /// periodMs.
-    pub period_ms: NonZeroU32,
+    /// clockCorrection: the one asked for itself, no difference from the one in force.
+    pub clock_correction: ClockCorrectionMs,
 }
 
-/// WstxShackTime::PCClockStepped.
+/// WstxShackTime::BandTiming.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PCClockStepped;
+pub struct BandTiming {
+    /// evidence.
+    pub evidence: TimingEvidence,
+}
+
+/// WstxShackTime::TimingEvidence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TimingEvidence {
+    /// stationDecoded.
+    StationDecoded,
+    /// rhythmOff.
+    RhythmOff,
+    /// noEvidence.
+    NoEvidence,
+}
