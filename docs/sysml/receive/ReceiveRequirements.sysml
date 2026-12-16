@@ -307,11 +307,16 @@ package WstxReceiveRequirements {
         doc /* Receive MUST decode nothing and measure no receive level in a period the station
              transmitted in, and mark the PeriodDecoded and the spectrum rows of that period as a
              transmit period (transmitPeriod, TransmitPeriods).
-             A period is a transmit period when it contains a shack time that receive reads
-             (CL-007-01) while onAir is true, and when the station's lastTransmissionStartMs lies in
-             it; receive remembers the latest keptPeriods of them that began with or after the
-             latest set back of the shack time (CL-007-01). A lastTransmissionStartMs receive had
-             read before that set back counts for none of these. Before the first transmission the
+             A period is a transmit period when it contains the shack time of a moment at which
+             receive takes a block of the slice audio while onAir is true (currentTimeMs, as
+             CL-007-05 reads it), whatever the shack times of the block's samples, and when the
+             station's lastTransmissionStartMs lies in it. So a block that still holds the end of
+             the period before, taken when the station has just gone on the air, marks the new
+             period and not the one before, and a Tune across a period start marks both, each by a
+             block taken in it.
+             Receive remembers the latest keptPeriods of them that began with or after the latest
+             set back of the shack time (CL-007-01). A lastTransmissionStartMs receive had read
+             before that set back counts for none of these. Before the first transmission the
              station is not on the air and has no lastTransmissionStartMs.
              A decoder run and a row are judged by onAir and lastTransmissionStartMs as they stand
              before the decoder run is due or the row is finished; what was given before stays as
@@ -454,22 +459,27 @@ package WstxReceiveRequirements {
              4g + 3. A detailed spectrum row has 1024 levels over 0 to 3000 Hz for the 2400
              samples from its firstSample on, a whole multiple of 2400: level k is the bin of a
              transform of 4096 samples centred at k times 12000 / 4096 Hz; its periodStartMs is the
-             start of the period of the OperatingMode in which the
-             shack time (CL-007-01) of its middle sample lies. Each level is from 0 to 120, in dB
-             above -120 dBFS, where 0 dBFS is a sine of full scale centred on the bin. A row is for
-             display; a reader may leave rows out.
+             start of the period of the OperatingMode in which the shack time (CL-007-01) of its
+             middle sample lies. Each level is in dB above -120 dBFS, where 0 dBFS is a sine of
+             full scale centred on the bin, rounded to the nearest whole dB with halves away from
+             zero, then limited to 0 to 120. A row is for display; a reader may leave rows out.
+             firstSample counts the samples of the slice audio since the shack's start: the first
+             sample receive takes after it is 0, and each later one is one more, the samples of a
+             gap of known length counted with them. The count runs on through a new start, a change
+             of the OperatingMode and a set back of the shack time, and never starts again.
              No row is short and none spans a break in the slice audio (a new start, a gap of
              known length, a change of the OperatingMode, or a set back of the shack time,
              CL-007-01): a row is given only when every sample its levels are formed from has come
              before the next break, and a row whose later samples lie beyond a break, or never
              come, is not given; the next row begins at the first whole multiple of its row length
              at or after the break.
-             While the setting flatten is on (displaySettings via settingsPort), the levels of
-             each row are flattened as WSJT-X's Wide Graph: the row is cut into 10 segments of
-             equal length, the last taking what is left; the levels at or below the 10th
-             percentile of each segment form the lower envelope; a polynomial of degree 4 in the
-             distance from the row's middle, fitted to the envelope by least squares, is
-             subtracted from every level; each result is limited to 0 to 120. */
+             Flatten concerns only the rows the waterfall is given: while the setting flatten is on
+             (displaySettings via settingsPort), these levels of each such row are flattened as
+             WSJT-X's Wide Graph: the row is cut into 10 segments of equal length, the last taking
+             what is left; the levels at or below the 10th percentile of each segment form the
+             lower envelope; a polynomial of degree 4 in the distance from the row's middle, fitted
+             to the envelope by least squares, is subtracted from every level; each result is
+             rounded and limited as a level is. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/flat4.f90 called from "
                 + "widgets/plotter.cpp while Flatten is on";
@@ -516,16 +526,24 @@ package WstxReceiveRequirements {
              frequency of the station's slice, and of receive's source, count; a change before the
              latest set back of the shack time (CL-007-01) lies before every period that starts
              after that set back, and the part of a period that begins with it does not count.
-             In a counted period an offset reads the mean level of the detailed spectrum row bins
-             of its signal over the period's rows (those whose periodStartMs is that period's
-             start), less the mean of that period's passband floor over the same bins. Its level
-             is the highest of these over the counted periods, in whole dB; a level below the
-             floor is negative. Without a counted period an offset has no level. The passband
-             floor of a period is the one WSJT-X's decoder fits to the period's levels from 300 to
-             2700 Hz. A period whose levels do not reach the floor's top bin has no floor and does
-             not count. Each build also gives every offset of the grid within the FreeSlotRange of
-             the OperatingMode with its level and whether its signal overlaps a decoded station of
-             a counted period (FreeSlotGridOffset), so that every reader reads the one judgement.
+             A period of which no detailed spectrum row is given does not count.
+             In a period each bin of the detailed spectrum rows reads the mean of its levels, in
+             dB, over the period's rows (those whose periodStartMs is that period's start), the
+             levels taken before Flatten (CL-006-03), whether the setting flatten is on or off.
+             The period's passband floor is fitted to what the bins read, in dB, as WSJT-X's
+             decoder fits its baseline: the bins whose centre is at least 300 and below 2700 Hz are
+             cut, from the lowest up, into 10 segments of equal length, the bins left over being in
+             none; the bins at or below the 10th percentile of their segment are the points; the
+             floor is the polynomial of degree 4 fitted to all the points by least squares, plus
+             0.65 dB.
+             In a counted period an offset reads the mean of what the bins of its signal read,
+             those whose centre lies in [f, f + width), less the mean of the period's passband
+             floor over the same bins. Its level is the highest of these over the counted periods,
+             then rounded to the nearest whole dB with halves away from zero; a level below the
+             floor is negative. Without a counted period an offset has no level. Each build also
+             gives every offset of the grid within the FreeSlotRange of the OperatingMode with its
+             level and whether its signal overlaps a decoded station of a counted period
+             (FreeSlotGridOffset), so that every reader reads the one judgement.
              The free slots are the union of their signals: overlapping ones join, touching ones
              stay apart, so each is at least one width long, and they ascend without overlap.
              A build happens at each period start; when the decoded messages of a counted period
@@ -538,8 +556,8 @@ package WstxReceiveRequirements {
              starts empty. */
         require 'CL-007-01' { in :>> receive = receive; }
         require 'CL-006-03' { in :>> receive = receive; }
-        @FollowsSource { reference = "WSJT-X at the behaviour baseline: the decoder's baseline "
-            + "fit of the passband"; }
+        @FollowsSource { reference = "WSJT-X at the behaviour baseline: lib/ft8/baseline.f90, "
+            + "Protocol.md 3.3"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -590,6 +608,7 @@ package WstxReceiveRequirements {
              tuning), whatever the PC clock and the shack time do, or neither happened since the
              shack's start.
              The shack's callsign is the settings' callsign (settingsPort.callsign). */
+        require 'CL-006-10' { in :>> receive = receive; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp, "
                 + "m_dateTimeLastTX "
@@ -625,6 +644,39 @@ package WstxReceiveRequirements {
         in sinceTransmission : SinceTransmission default SinceTransmission::withinAfterS {
             ref :> receive.onAir; ref :> receive.transmitAllowed; }
         objective { verify 'CL-010-26'; }
+    }
+
+    requirement <'CL-006-10'> 'The Rx offset kept and changed' {
+        subject receive : WstxReceive::Receive;
+        doc /* Receive MUST keep the Rx offset of its station (rxOffset) and change it only as the
+             QSO or the waterfall asks it to (SetRxOffset).
+             At the shack's start the Rx offset is the one the station gives from its StationRecord
+             ('CL-045-01'), else 1500 Hz.
+             Receive takes a SetRxOffset at once, whether it is ready or not, when its frequency
+             lies within rxOffsetRange, both ends included; the last one taken stands. It refuses
+             one outside the range, and one of the waterfall while autoOn is true ('CL-119-09');
+             one of the QSO it takes also then. After a refused one the Rx offset stays, and no
+             item tells the refusal: both ports go on giving the Rx offset as it stands.
+             Nothing else changes the Rx offset. A decoder run in work keeps the one of its
+             knowledge (CL-010-26). */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-006-007'> 'The Rx offset as the QSO and the waterfall ask for it' {
+        subject receive : WstxReceive::Receive;
+        @CaseLevel { level = 1; }
+        enum def AskedBy {
+            enum waterfall;
+            enum qso { doc /* Taken also while Auto is on; its run: underAuto true. */ }
+        }
+        enum def FrequencyAsked { enum insideRange; enum outsideRange; }
+        in askedBy : AskedBy default AskedBy::waterfall {
+            ref :> receive.receiveWaterfallPort.setRxOffset;
+            ref :> receive.qsoReceivePort.setRxOffset; }
+        in underAuto : Boolean default false { ref :> receive.autoOn; }
+        in frequencyAsked : FrequencyAsked default FrequencyAsked::insideRange {
+            ref :> receive.receiveWaterfallPort.setRxOffset; ref :> receive.rxOffsetRange; }
+        objective { verify 'CL-006-10'; }
     }
 
     requirement <'CL-007-03'> 'Decoded messages of a decoder run' {
@@ -677,8 +729,6 @@ package WstxReceiveRequirements {
         require 'CL-007-10' { in :>> receive = receive; }
         require 'CL-024-01' { in :>> receive = receive; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1 to 3.6"; }
-        @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1.3, 3.2.1, "
-            + "3.5.1, 3.5.13"; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/ft8_engine_kernel.f90 (the FT8 "
                 + "decoder, unless ncontest is 7, b_superfox and b_even_seq are set) and "
@@ -802,8 +852,6 @@ package WstxReceiveRequirements {
              is that of no earlier period: no a7 message. An FT4 decoder run between the two
              periods, and a withdrawal that meets the decoder run of the earlier period after its
              message, leave the reference that of the earlier period decoded. */
-        @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.5.7, "
-            + "3.5.10, 3.5.11, 3.6.5"; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline, Protocol.md 1.5.1, 2.10, 3.1.4, 3.2.1, "
                 + "3.5.7, 3.5.10, 3.5.11, 3.6.5, 3.7";
@@ -1010,12 +1058,13 @@ package WstxReceiveRequirements {
              given, at most 37 characters. The fields are those of the family's variant of
              PayloadFields; a message of the family wspr has none.
              It is compared with, for a message of each family, the text jt9 prints for the same
-             audio, with no option, one run per file, and the fields by the words of
-             PayloadFields; a payload WSJT-X's unpacker rejects gives no decoded message. */
-        @FollowsSource { reference =
-            "WSJT-X at the behaviour baseline, Protocol.md 1.5, 1.6.5, 1.7"; }
-        @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.1, 1.7, "
-            + "1.10, 3.7"; }
+             audio with -8 or -5 and no other option, one run per file, and the fields by the words
+             of PayloadFields; a payload WSJT-X's unpacker rejects gives no decoded message. jt9
+             then has K1ABC as the shack's callsign, W9XYZ as the other station's and the grid
+             EN37, and both callsigns enter its lookup of hashed callsigns; the decoder's runs have
+             the same three in their knowledge. */
+        @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.1, 1.5, "
+            + "1.6.3, 1.6.5, 1.7, 1.10, 3.7"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1216,7 +1265,9 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         doc /* Receive's decoder MUST give for the same decoder runs the same decoded messages in
              the same order on any PC, whatever the number of its logical processors, as WSJT-X's
-             standard decoder gives them on one thread. */
+             standard decoder gives them on one thread.
+             It is shown on DecodeQuality::ft8Recording and ft4Recording, the decoded messages
+             compared as CL-007-08 says. */
         @DesignGoal;
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1224,16 +1275,17 @@ package WstxReceiveRequirements {
     verification <'TC-057-002'> 'Decoded messages on one and on several processors' {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
-        in oneProcessor : Boolean default false;
+        in oneProcessor : Boolean default false {
+            doc /* The decoder runs are made on one logical processor, else on several. */
+            ref :> receive.decoderRunInWork; }
         objective { verify 'CL-057-02'; }
     }
 
     requirement <'CL-003-15'> 'Strong messages decoded as they were transmitted' {
         subject receive : WstxReceive::Receive;
         doc /* Receive SHOULD write into the band picture the strong messages of periods decoded
-        whole,
-             in the share DecodeQuality sets, each with the text it was transmitted with, its
-             period and a dt within its OperatingMode's tolerance.
+             whole, in the share DecodeQuality sets, each with the text it was transmitted with,
+             its period and a dt within its OperatingMode's tolerance.
              The share is DecodeQuality::strongDecodedPct of the messages transmitted at its
              strong level; the dt differs from the true one by at most
              DecodeQuality::ft8DTToleranceS or ft4DTToleranceS. The true DT is the start of the
@@ -1258,12 +1310,15 @@ package WstxReceiveRequirements {
              both the end and the audio of every period whose decoding is done, but of no transmit
              period.
              A station is decoded with each decoded message receive writes (CL-007-01), of any
-             family, and it is also heard when the message names it: the from of a standard, Field
-             Day or RTTY Roundup message, and the full callsign of a nonstandard message with CQ,
-             each only when its callsign field holds a callsign; the callsign is that field's
-             text, a /R or /P it carries included. No other family, and no hash or token, names an
-             other station. With a message that so names the shack's callsign, letter case ignored,
-             no station is decoded and none heard.
+             family, and it is also heard when the message names it: the from of a standard,
+             portable, Field Day or RTTY Roundup message, and the full callsign of a nonstandard
+             message with CQ, each only when its callsign field holds a callsign; the callsign is
+             that field's text, a /R or /P it carries included. No other family, and no hash or
+             token, names an other station.
+             With a message whose from is the shack's callsign, letter case ignored, no station is
+             decoded and none heard: the from of any family that has one, and of a nonstandard
+             message the full callsign with CQ, else the second of its two callsigns; each also
+             when it is a hashed callsign shown in angle brackets (CL-024-01).
              The DT on the PC clock of a station heard is the decoded message's dt in ms, rounded to
              the nearest whole ms with halves away from zero, less the clock correction receive
              used for the first sample of its period; it is not brought into a half period. Its SNR
@@ -1317,12 +1372,13 @@ package WstxReceiveRequirements {
              the stations it hears, anew at each period end of CL-007-13, and, where the estimate is
              evidence and the own decoder runs of the period that ends heard a station, ask the
              shack time for the clock correction that puts it in step with them
-             (clockCorrectionRequest, AirClock).
-             An observation is a station heard whose SNR is at least minSnrDb, whose DT on the PC
-             clock plus the clock correction at the period end is at most maxDTMs either way, and
-             since which at most windowSeconds have passed at the period end, whatever the PC clock
-             and the shack time do. No station heard before receive last told rhythmOff
-             (CL-043-04), or before its latest source began (CL-007-01), is one.
+             (clockCorrectionRequest, EstimateLimits).
+             A station is heard at the moment receive writes the decoded message. An observation is
+             a station heard whose SNR is at least minSnrDb, whose DT on the PC clock plus the
+             clock correction at the period end is at most maxDTMs either way, and since which at
+             most windowSeconds have passed at the period end, exactly windowSeconds included,
+             whatever the PC clock and the shack time do. No station heard before receive last told
+             rhythmOff (CL-043-04), or before its latest source began (CL-007-01), is one.
              A station is its callsign, letter case ignored; its vote is the median of its
              observations' DTs on the PC clock in the window, for an even count the floor of the
              mean of the middle two. The estimate's median is the median of the votes, for an even
@@ -1341,8 +1397,7 @@ package WstxReceiveRequirements {
     verification <'TC-043-001'> 'The estimate from stations with known DT' {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
-        enum def StationCount { enum atLeastMinStations; enum fewerThanMinStations;
-            enum noStation; }
+        enum def StationCount { enum atLeastMinStations; enum fewerThanMinStations; }
         enum def HeardKind {
             enum observations; enum withOneNoObservation;
             enum beforeOff {
@@ -1372,7 +1427,9 @@ package WstxReceiveRequirements {
         in side : VoteSide default VoteSide::allLater { ref :> receive.sliceAudioPort.audioBlock; }
         in perStation : PerStation default PerStation::severalObservations {
             ref :> receive.sliceAudioPort.audioBlock; }
-        in earlierEvidence : Boolean default false {
+        in correctionInForce : Boolean default false {
+            doc /* The clock correction in force is not 0 while the stations are heard: the request
+                   carries the whole clock correction, not the difference from the one in force. */
             ref :> receive.receiveShackTimePort.clockCorrection; }
         objective { verify 'CL-043-02'; }
     }
@@ -1401,7 +1458,7 @@ package WstxReceiveRequirements {
              the clock correction receive used for the period's first sample. The rhythm's
              distance at a period end is that start plus the clock correction at the period end,
              less the shack time's period start, the nearer way round: at most half a period
-             either way.
+             either way, and at exactly half a period either sign is right.
              A period is undecoded when the rhythm's period start was found in its audio and its
              own decoder runs decoded no station (CL-007-13).
              The bound is that of the OperatingMode (DecoderWindow). Receive tells stationDecoded at

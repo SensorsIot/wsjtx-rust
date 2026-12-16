@@ -2377,7 +2377,8 @@ Source: `lib/ft8_decode.f90` lines 187–190, 223, 264–273; `lib/ft8/ft8b.f90`
 | Code decoder | BP only | BP + OSD (`maxosd` 2, order 2) | the same as 2 |
 | DT refinement at stage 47 | – | no | yes |
 | Subtraction | yes | yes | yes |
-| AP, a7, a8 | when AP is on | when AP is on | when AP is on |
+| AP (3.5.6) | when AP is on or `ncontest` = 7 | the same as 1 | the same as 1 |
+| a7, a8 | when AP is on and `ncontest` is neither 6 nor 7 | the same as 1 | the same as 1 |
 
 (A code comment says depth 1 is "1 pass, bp"; the code runs 2 passes with subtraction.)
 

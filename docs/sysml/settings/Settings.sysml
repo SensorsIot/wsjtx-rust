@@ -317,7 +317,8 @@ package WstxSettings {
             }
         }
         attribute enableAP : Boolean default false {
-            doc /* WSJT-X's Enable AP: in FT8 the decoder tries a-priori decoding; off at first. */
+            doc /* WSJT-X's Enable AP: in FT8 the decoder tries a-priori decoding, under the hound
+                   also while it is off ('CL-007-10'); off at first. */
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: the Decode menu's Enable AP "
                     + "(actionEnable_AP_FT8 and lft8apon of widgets/mainwindow.cpp; FT8AP of "

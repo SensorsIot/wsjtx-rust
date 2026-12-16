@@ -39,8 +39,8 @@ package WstxReceive {
         }
 
         attribute rxOffset : FrequencyValue {
-            doc /* At the shack's start the one its station's StationRecord keeps, else 1500 Hz
-                   ('CL-045-01'). Receive owns it; the station keeps it in its StationRecord. */
+            doc /* Receive owns it and changes it by 'CL-006-10'; the station keeps it in its
+                   StationRecord ('CL-045-01'). */
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp, "
                     + "RxFreq saved with the settings and 1500 at the first start";
@@ -88,7 +88,7 @@ package WstxReceive {
         attribute audioRange : AudioRange;
         attribute transmitPeriods : TransmitPeriods;
         attribute receiveLevelScale : ReceiveLevelScale;
-        attribute airClock : AirClock;
+        attribute estimateLimits : EstimateLimits;
         attribute decoderWindow : DecoderWindow;
         attribute coarseRule : CoarseRule;
         attribute cqOnlyRule : CQOnlyRule;
@@ -100,6 +100,8 @@ package WstxReceive {
         attribute decodeBudgets : DecodeBudgets;
 
         exhibit state life {
+            doc /* A PortSignal in a state that has no transition for it leaves the state as it is.
+                   */
             entry; then notReady;
             state notReady;
             state waiting;
@@ -126,7 +128,7 @@ package WstxReceive {
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute freeSlotStatus : FreeSlotStatus[0..1];
         in item setRxOffset : SetRxOffset {
-            doc /* A request for a new Rx offset, of the QSO or of the waterfall. */
+            doc /* The QSO's request for a new Rx offset. */
         }
         in attribute aPrioriContext : APrioriContext;
     }
@@ -150,7 +152,7 @@ package WstxReceive {
     }
 
     attribute def RxOffsetRange {
-        doc /* The range of the Rx offset: a request outside it is refused. */
+        doc /* The range of the Rx offset ('CL-006-10'). */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Rx frequency field "
                 + "(RxFreqSpinBox of widgets/mainwindow.ui)";
@@ -355,7 +357,7 @@ package WstxReceive {
         enum high;
     }
 
-    attribute def AirClock {
+    attribute def EstimateLimits {
         doc /* The limits of receive's estimate of the shack time from the stations heard. */
         attribute minSnrDb : Integer = -20;
         attribute maxDTMs : Integer = 3000;

@@ -609,13 +609,11 @@ package WstxQSORequirements {
              station it calls, ask transmit to move the Tx offset there unless Hold Tx is on or
              Auto chose it, and transmit in the parity opposite the other station's.
              A CallStation that starts the QSO asks receive (SetRxOffset) for the frequency of
-             its received message, rounded. Receive takes a SetRxOffset, of the QSO or of the
-             waterfall, only within its rxOffsetRange: one outside is refused, as is one of the
-             waterfall that 'CL-119-09' refuses, and the Rx offset stays. It
-             asks transmit (SetTxOffset) for the same frequency, unless the shack's setting
-             holdTx is on, autoOn is true (Auto chose the Tx offset, 'CL-039-09'), its received
-             message is to the shack's callsign, or activityInForce is hound; transmit keeps the
-             Tx offset within its range. StartCQ moves no offset.
+             its received message, rounded; what receive takes, 'CL-006-10' says. It asks transmit
+             (SetTxOffset) for the same frequency, unless the shack's setting holdTx is on, autoOn
+             is true (Auto chose the Tx offset, 'CL-039-09'), its received message is to the
+             shack's callsign, or activityInForce is hound; transmit keeps the Tx offset within
+             its range. StartCQ moves no offset.
              Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so,
              by the busy move and under the Hound by its rules (CL-024-04).
              The busy move: when the other station becomes busy with a callsign, or busy with
@@ -651,7 +649,6 @@ package WstxQSORequirements {
             enum selection; enum noSelection; enum busyMove; enum busyMoveNoneFree;
         }
         enum def OffsetMessage { enum followable; enum exception; }
-        enum def RxOffsetAsked { enum insideRange; enum outsideRange; }
         in trigger : OffsetTrigger default OffsetTrigger::selection {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
             ref :> qso.decodedMessagePort.decodedMessage;
@@ -661,8 +658,6 @@ package WstxQSORequirements {
         in underAuto : Boolean default false { ref :> qso.autoOn; }
         in offsetMessage : OffsetMessage default OffsetMessage::followable {
             ref :> qso.startPort.callStation; ref :> qso.activityInForce; }
-        in rxOffsetAsked : RxOffsetAsked default RxOffsetAsked::insideRange {
-            ref :> qso.qsoReceivePort.setRxOffset; ref :> qso.qsoReceivePort.rxOffset; }
         objective { verify 'CL-010-11'; }
     }
 

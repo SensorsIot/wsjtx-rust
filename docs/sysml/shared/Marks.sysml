@@ -83,6 +83,6 @@ package WstxMarks {
 
     metadata def DesignGoal {
         doc /* The mark of how well the product does its work, against a reference or within a
-               budget: it has its measure and its case, and nothing requires it. */
+               budget: it has its measure and its case, and nothing but a need requires it. */
     }
 }

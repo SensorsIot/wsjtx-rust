@@ -1666,8 +1666,8 @@ decode:
   is: "Receive finds the messages in a period's slice audio, as WSJT-X's decoder does."
   for: "Every reader gets what the station received, once."
   limits: "FT8 and FT4 only, only in the periods the station does not transmit in. A station is
-    decoded with every message decoded, also one that names none, but not with one from the shack's
-    own callsign."
+    decoded with a message receive writes, also one that names no station, but not with the shack's
+    own."
   not: [hear]
   source: "WSJT-X (decode)"
 
