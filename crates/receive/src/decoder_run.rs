@@ -190,7 +190,7 @@ pub trait RunHost {
 #[derive(Debug, Clone, Default)]
 pub struct SharedCallsigns(Arc<Mutex<Callsigns>>);
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 struct Callsigns {
     table: CallsignTable,
     /// The shack's callsign a decoder run learned last by itself.
@@ -206,6 +206,11 @@ impl SharedCallsigns {
     /// The table as it stands.
     pub fn table(&self) -> CallsignTable {
         self.lock().table.clone()
+    }
+
+    /// A copy of the callsigns that this one does not share.
+    pub fn parted(&self) -> Self {
+        Self(Arc::new(Mutex::new(self.lock().clone())))
     }
 
     /// Learns a callsign.

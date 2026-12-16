@@ -73,14 +73,19 @@ pub fn scale(metrics: &mut [f32]) {
 
 /// The noise under a power spectrum, in dB: a polynomial through its lowest parts.
 pub fn noise_floor_db(spectrum: &[f32]) -> Vec<f64> {
-    const SEGMENTS: usize = 10;
-    const LOWEST_PERCENT: f64 = 10.0;
-    const MOST_POINTS: usize = 1000;
-    const ABOVE_LOWEST_DB: f64 = 0.65;
     let levels: Vec<f32> = spectrum
         .iter()
         .map(|&power| decibels(f64::from(power.max(f32::MIN_POSITIVE))) as f32)
         .collect();
+    floor_under(&levels)
+}
+
+/// The noise under a spectrum whose levels are in dB.
+pub fn floor_under(levels: &[f32]) -> Vec<f64> {
+    const SEGMENTS: usize = 10;
+    const LOWEST_PERCENT: f64 = 10.0;
+    const MOST_POINTS: usize = 1000;
+    const ABOVE_LOWEST_DB: f64 = 0.65;
     let middle = (levels.len() / 2) as f64;
     let mut points: Vec<(f64, f64)> = Vec::new();
     let segment = levels.len() / SEGMENTS;

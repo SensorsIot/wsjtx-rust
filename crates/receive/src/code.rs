@@ -199,10 +199,10 @@ fn propagate(
             for ((turned, &bit), &from_check) in turned.iter_mut().zip(bits).zip(&*to_bits) {
                 *turned = tanh(-(beliefs[bit] - from_check) / 2.0);
             }
-            for place in 0..bits.len() {
+            for (place, to_bit) in to_bits.iter_mut().enumerate().take(bits.len()) {
                 let others = (0..bits.len()).filter(|&other| other != place);
                 let product: f32 = others.map(|other| turned[other]).product();
-                to_bits[place] = 2.0 * piecewise_atanh(-product);
+                *to_bit = 2.0 * piecewise_atanh(-product);
             }
         }
     }

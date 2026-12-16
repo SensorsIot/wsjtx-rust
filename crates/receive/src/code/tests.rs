@@ -114,7 +114,7 @@ fn a_known_bit_is_never_turned() {
         received[bit] = if codeword[bit] { 9.0 } else { -9.0 };
     }
     for bit in (40..170).step_by(9) {
-        received[bit] = -0.5 * received[bit];
+        received[bit] *= -0.5;
     }
     let found = decode(&received, &known, FULL_EFFORT).expect("the message");
     assert_eq!(found.codeword[..], codeword[..]);

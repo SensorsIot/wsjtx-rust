@@ -83,7 +83,7 @@ pub struct Ft8Decoder {
 /// How a candidate ended.
 enum Outcome {
     Nothing,
-    Decoded(Decoded),
+    Decoded(Box<Decoded>),
 }
 
 /// A message decoded from a candidate.
@@ -255,7 +255,7 @@ impl Ft8Decoder {
                         if self.period.heard.len() >= MOST_MESSAGES {
                             continue;
                         }
-                        self.take_up(decoded, knowledge, host);
+                        self.take_up(*decoded, knowledge, host);
                     }
                 }
                 if host.halts() {
@@ -339,7 +339,7 @@ impl Ft8Decoder {
         if hard_sync <= UNSURE_SYNC && snr_db < WEAKEST_DB {
             return Outcome::Nothing;
         }
-        Outcome::Decoded(Decoded {
+        Outcome::Decoded(Box::new(Decoded {
             unpacked,
             values: SignalValues {
                 snr_db: snr_db.max(WEAKEST_DB).round() as i32,
@@ -350,7 +350,7 @@ impl Ft8Decoder {
             },
             tones,
             first_sample: place.first_sample(),
-        })
+        }))
     }
 
     /// The likely texts: those of the stations of the period before, then those of the QSO's

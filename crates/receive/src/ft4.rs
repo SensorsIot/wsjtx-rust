@@ -44,7 +44,7 @@ enum Outcome {
     Nothing,
     /// A codeword whose message is not given: no further segment is tried.
     Finished,
-    Decoded(RunMessage),
+    Decoded(Box<RunMessage>),
 }
 
 /// What stays the same in one decoder run.
@@ -90,7 +90,7 @@ impl Ft4Decoder {
                 let outcome = self.decode_candidate(candidate, &mut audio, &in_run, &texts);
                 if let Outcome::Decoded(message) = outcome {
                     texts.push(message.text.clone());
-                    host.give(message);
+                    host.give(*message);
                 }
                 if host.halts() {
                     return;
@@ -210,7 +210,7 @@ impl Ft4Decoder {
             if texts.contains(&unpacked.text) {
                 return Outcome::Finished;
             }
-            return Outcome::Decoded(RunMessage::new(
+            return Outcome::Decoded(Box::new(RunMessage::new(
                 unpacked,
                 SignalValues {
                     snr_db: snr_db(signal.over_noise),
@@ -219,7 +219,7 @@ impl Ft4Decoder {
                     a_priori,
                     quality: quality(found.hard_errors, found.distance),
                 },
-            ));
+            )));
         }
         if without_message {
             Outcome::Finished
