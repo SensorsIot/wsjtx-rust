@@ -777,6 +777,8 @@ package WstxReceiveRequirements {
              (each b where it has none), -Q the step's number, -X the activity's ncontest and -f
              the Rx offset: a decoded message for each message jt9 prints, with its text, with
              aPriori N where jt9 marks aN and with lowConfidence where jt9 shows ?, and no other.
+             That audio is made as the audio of CL-007-06, its signals and its noise, so that the
+             reference and the decoder get the same samples at every run.
              With Enable AP off the reference of an FT8 period is what the baseline's program
              wsjt-codec --stream, the same decoder, gives for the same files and values with
              ft8_ap_on false and ap_width_hz 50; that of an FT4 period is the same as with Enable
@@ -1281,8 +1283,8 @@ package WstxReceiveRequirements {
              An observation is a station heard whose SNR is at least minSnrDb, whose DT on the PC
              clock plus the clock correction at the period end is at most maxDTMs either way, and
              since which at most windowSeconds have passed at the period end, whatever the PC clock
-             and the shack time do. No station heard before receive last told that the timing is
-             off (CL-043-04) is one.
+             and the shack time do. No station heard before receive last told rhythmOff (CL-043-04)
+             is one.
              A station is its callsign, letter case ignored; its vote is the median of its
              observations' DTs on the PC clock in the window, for an even count the floor of the
              mean of the middle two. The estimate's median is the median of the votes, for an even
@@ -1306,9 +1308,9 @@ package WstxReceiveRequirements {
         enum def HeardKind {
             enum observations; enum withOneNoObservation;
             enum beforeOff {
-                doc /* Stations enough for evidence are heard, receive tells that the timing is off,
-                       and then fewer than minStations are heard, the clock correction unchanged
-                       throughout: no request at the period end after them. */
+                doc /* Stations enough for evidence are heard, receive tells rhythmOff, and then
+                       fewer than minStations are heard, the clock correction unchanged throughout:
+                       no request at the period end after them. */
             }
             enum noneSincePeriodEnd {
                 doc /* Stations enough for evidence are heard, and none since the period end before,
@@ -1333,8 +1335,8 @@ package WstxReceiveRequirements {
 
     requirement <'CL-043-04'> 'The timing of the band told and coarsely corrected' {
         subject receive : WstxReceive::Receive;
-        doc /* Receive MUST tell the shack time whether the timing of the transmissions on its
-             station's band fits the shack time (bandTiming), and, when they are not decoded
+        doc /* Receive MUST tell the shack time what it has found of the timing of the transmissions
+             on its station's band (bandTiming, TimingEvidence), and, when they are not decoded
              because the PC clock is far off, find their rhythm and ask the shack time for a coarse
              clock correction that puts the period starts on it (CoarseRule).
              At each period end (CL-007-13) receive looks in that period's audio for the rhythm's
@@ -1358,11 +1360,14 @@ package WstxReceiveRequirements {
              A period is unheard when the rhythm's period start was found in its audio and no
              station was heard after the period end before it, or after the shack's start for
              the first.
-             The bound is that of the OperatingMode (DecoderWindow). Receive tells that the timing
-             fits at once with each station heard, and at each period end at which the rhythm's
-             distance is at most the bound either way. It tells that it is off at each period end
-             that ends an unheard period and at which the rhythm's distance is beyond the bound. At
-             any other period end it tells nothing.
+             The bound is that of the OperatingMode (DecoderWindow). Receive tells stationHeard at
+             once with each station heard, and at each period end with a station heard since the
+             period end before, or since the shack's start for the first, also where the rhythm's
+             distance is beyond the bound. It tells rhythmOff at each period end that ends an
+             unheard period and at which the rhythm's distance is beyond the bound either way. It
+             tells noEvidence at every other period end, and when its source ends (CL-007-01). What
+             it told last stands through a transmit period. At a period end it tells this before
+             it asks for a clock correction, here or by CL-043-02.
              A coarse request is due at a period end when all of these are true: the last
              unheardPeriods period ends, the present one among them, end unheard periods of one
              period length; the rhythm's period starts of those periods on the PC clock lie within
@@ -1377,11 +1382,6 @@ package WstxReceiveRequirements {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
                 + "finds it where and as near as 'CL-043-04' states";
         }
-        @NotStated {
-            what = "whether the timing fits when a station was heard in a period whose rhythm's "
-                + "distance is beyond the bound; meanwhile the station heard decides: the timing "
-                + "fits, and the period is not unheard";
-        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1392,62 +1392,76 @@ package WstxReceiveRequirements {
             enum unheardSignals {
                 doc /* The PC clock is off by about half a period and stations transmit in both
                        parities: in each of the unheardPeriods every transmission is cut, and the
-                       longest part has at least ft8MinPartMs or ft4MinPartMs. Off at each of those
-                       period ends, and a coarse request at the last; its clock correction is
+                       longest part has at least ft8MinPartMs or ft4MinPartMs. rhythmOff at each of
+                       those period ends, and a coarse request at the last; its clock correction is
                        compared with whole periods not counted, since either sign is right there.
                        */
             }
-            enum noTransmissions { doc /* Nothing is told, and no request. */ }
+            enum noTransmissions { doc /* noEvidence at each period end, and no request. */ }
             enum withinBound {
                 doc /* As unheardSignals, but the PC clock is off by 1.5 s in FT8 and by 0 in FT4,
-                       and the transmissions are free text, which names no station: fits at each
-                       of those period ends, and no request; its runs: stationOperatingMode ft8,
-                       and stationOperatingMode ft4. */
+                       and the transmissions are free text, which names no station: noEvidence at
+                       each of those period ends, and no request; its runs: stationOperatingMode
+                       ft8, and stationOperatingMode ft4. */
             }
             enum nearBound {
                 doc /* As unheardSignals, but the PC clock is off by just more than the bound, and
                        the transmissions are free text: a coarse request at the last of those
-                       period ends, whatever is told. */
+                       period ends, whether rhythmOff or noEvidence is told. */
             }
             enum betweenBounds {
                 doc /* As unheardSignals, but the PC clock is off by 2 s, beyond the bound of FT4
-                       and within that of FT8, and the transmissions are free text: off at each of
-                       those period ends, and a coarse request at the last; its run:
+                       and within that of FT8, and the transmissions are free text: rhythmOff at
+                       each of those period ends, and a coarse request at the last; its run:
                        stationOperatingMode ft4. */
             }
             enum heardThenClockMoved {
                 doc /* Stations are heard, and their estimate is evidence; then the PC clock is
-                       moved ahead by 3.2 s: off at the first unheard period end, a coarse request
-                       at the last. Its clock correction is the one in force less 3.2 s, to within
-                       foundWithinMs: a negative one. */
+                       moved ahead by 3.2 s: rhythmOff at the first unheard period end, a coarse
+                       request at the last. Its clock correction is the one in force less 3.2 s, to
+                       within foundWithinMs: a negative one. */
             }
-            enum fewerPeriods { doc /* Off at each period end, and no request. */ }
-            enum notAgreeing { doc /* Off at each period end, and no request. */ }
-            enum periodLengthChanged { doc /* Off at each period end, and no request. */ }
+            enum fewerPeriods { doc /* rhythmOff at each period end, and no request. */ }
+            enum notAgreeing { doc /* rhythmOff at each period end, and no request. */ }
+            enum periodLengthChanged { doc /* rhythmOff at each period end, and no request. */ }
             enum silentAfterOff {
-                doc /* As unheardSignals for one period, then no transmissions: off once, then
-                       nothing is told, and no request. */
+                doc /* As unheardSignals for one period, then no transmissions: rhythmOff once, then
+                       noEvidence at each period end, and no request. */
+            }
+            enum heardAmongOff {
+                doc /* In each of unheardPeriods periods one station is heard, and other, stronger
+                       transmissions are off by more than the bound: stationHeard at once and at
+                       each of those period ends, never rhythmOff, and no coarse request. */
             }
             enum correctedByOtherStation {
                 doc /* As unheardSignals, but another station's request moves the clock correction
-                       to the rhythm before the last of those period ends: fits there, and no
+                       to the rhythm before the last of those period ends: noEvidence there, and no
                        request. */
             }
         }
         enum def AfterCoarse {
             enum nothingAfter;
             enum stationHeard {
-                doc /* Fits at once with the first station heard; its runs: bandBefore
+                doc /* stationHeard at once with the first station heard; its runs: bandBefore
                        unheardSignals, and bandBefore heardThenClockMoved. */
             }
             enum rhythmWithin {
                 doc /* The shack time takes the request, and the transmissions are free text, so
-                       that no station is heard: fits at the first period end; its runs: bandBefore
-                       unheardSignals, and bandBefore heardThenClockMoved. */
+                       that no station is heard: noEvidence at the first period end; its runs:
+                       bandBefore unheardSignals, and bandBefore heardThenClockMoved. */
             }
             enum stillUnheard {
-                doc /* The rhythm is beyond the bound again: off at each of the next unheardPeriods
-                       period ends, and the next coarse request at the last of them. */
+                doc /* The rhythm is beyond the bound again: rhythmOff at each of the next
+                       unheardPeriods period ends, and the next coarse request at the last of them.
+                       */
+            }
+        }
+        enum def SourceEnd {
+            enum noSourceEnd;
+            enum audioLostAtEnd {
+                doc /* After what the other factors name, the slice audio is lost, which ends the
+                       source: noEvidence at once, after rhythmOff and after stationHeard; its runs:
+                       afterCoarse nothingAfter, and afterCoarse stationHeard. */
             }
         }
         in bandBefore : BandBefore default BandBefore::unheardSignals {
@@ -1458,6 +1472,8 @@ package WstxReceiveRequirements {
         in afterCoarse : AfterCoarse default AfterCoarse::nothingAfter {
             ref :> receive.sliceAudioPort.audioBlock;
                 ref :> receive.receiveShackTimePort.clockCorrection; }
+        in sourceEnd : SourceEnd default SourceEnd::noSourceEnd {
+            ref :> receive.sliceAudioPort.audioReady; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
         assert constraint afterARequestOnly {

@@ -28,6 +28,10 @@ package WstxShackTime {
                    negative. */
         }
         attribute timeCondition : ShackTimeCondition;
+        attribute rhythmOffStands : Boolean {
+            doc /* The latest BandTiming of at least one station is rhythmOff and that of none is
+                   stationHeard ('CL-043-01'), the one just taken counted. */
+        }
         bind shackTimePort.currentTimeMs = currentTimeMs;
         bind receiveShackTimePort.currentTimeMs = currentTimeMs;
         bind receiveShackTimePort.clockCorrection = clockCorrection;
@@ -47,10 +51,11 @@ package WstxShackTime {
             state unsynchronized;
 
             transition foundOff first synchronized
-                accept timing : BandTiming via receiveShackTimePort if not timing.fits
+                accept timing : BandTiming via receiveShackTimePort if rhythmOffStands
                 then unsynchronized;
-            transition foundFitting first unsynchronized
-                accept timing : BandTiming via receiveShackTimePort if timing.fits
+            transition foundHeard first unsynchronized
+                accept timing : BandTiming via receiveShackTimePort
+                if timing.evidence == TimingEvidence::stationHeard
                 then synchronized;
         }
     }
@@ -66,15 +71,16 @@ package WstxShackTime {
 
     port def ReceiveShackTimePort {
         doc /* Written from the shack time's side: the shack time and its clock correction go out;
-               a clock correction request and whether the timing of the band fits come in. Receive
-               uses the conjugate. */
+               a clock correction request and what receive has found of the band's timing come in,
+               those of each station over its own end of the connection. Receive uses the
+               conjugate. */
         out attribute currentTimeMs : Integer;
         out attribute clockCorrection : Integer;
         in item clockCorrectionRequest : ClockCorrectionRequest {
             doc /* A request of receive for a clock correction. */
         }
         in item bandTiming : BandTiming {
-            doc /* Whether the timing of the band of receive's station fits. */
+            doc /* What receive has found of the timing of its station's band. */
         }
     }
 
@@ -110,11 +116,18 @@ package WstxShackTime {
     }
 
     item def BandTiming {
-        doc /* What receive says of the timing of the transmissions on its station's band
+        doc /* What receive has found of the timing of the transmissions on its station's band
                ('CL-043-04'). */
-        attribute fits : Boolean {
-            doc /* True: it fits the shack time. False: it is off. */
+        attribute evidence : TimingEvidence;
+    }
+
+    enum def TimingEvidence {
+        enum stationHeard { doc /* A station is heard: the shack time is right for the band. */ }
+        enum rhythmOff {
+            doc /* No station is heard, and the rhythm of the band is off the shack time by more
+                   than the decoder takes. */
         }
+        enum noEvidence { doc /* Neither of the two. */ }
     }
 
     enum def ShackTimeCondition {

@@ -368,7 +368,8 @@ package WstxReceive {
 
     attribute def DecoderWindow {
         doc /* How far off the shack time, either way, the transmissions of each OperatingMode may
-               start and still be decoded: the bound of the band's timing ('CL-043-04'). */
+               start and still be decoded: the bound beyond which the rhythm of the band is off
+               ('CL-043-04'). */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/ft8/sync8.f90 (JZ=62, '+/- 2.5s "
                 + "relative to 0.5s TX start time') and lib/ft4_decode.f90 (ibmin=-344, "

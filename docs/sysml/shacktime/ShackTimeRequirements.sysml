@@ -5,7 +5,7 @@ package WstxShackTimeRequirements {
     requirement <'CL-043-01'> 'The shack time kept' {
         subject shackTime : WstxShackTime::ShackTime;
         doc /* While the shack runs, the shack time MUST give every reader the same time at once,
-             the PC clock's time of day plus the clock correction, take each clock correction the
+             the PC clock's time of day plus the clock correction, take the clock corrections the
              stations' receives ask for, and tell whether it is synchronized.
              The shack time (currentTimeMs) is at each read the PC clock's time of day at that
              moment plus clockCorrection. At the shack's start clockCorrection is 0 and the shack
@@ -15,12 +15,17 @@ package WstxShackTimeRequirements {
              reader must not do on a time that is not synchronized is that reader's rule. It gives
              the ShackUI its condition and its clock correction, to be shown, and each slice twin
              the PC clock's time of day (sliceTwinTimePort).
+             The shack time keeps the latest BandTiming of each station; at the shack's start, and
+             for a station that has told none, it is noEvidence.
              Only a ClockCorrectionRequest changes clockCorrection. The shack time takes each at
-             once and whole, from any station: the clock correction asked for takes the place of
-             the one in force.
-             Only a BandTiming changes the condition, from any station: one that does not fit makes
-             the shack time unsynchronized, one that fits makes it synchronized. No request, no
-             time that passes and no silence on the band changes it.
+             once and whole: the clock correction asked for takes the place of the one in force.
+             While the latest BandTiming of the station that asks is not stationHeard and that of
+             another station is, its request is not taken and changes nothing.
+             Only a BandTiming changes the condition. The shack time becomes unsynchronized with
+             any BandTiming, also noEvidence, after which the latest of at least one station is
+             rhythmOff and that of none is stationHeard. It becomes synchronized with a BandTiming
+             stationHeard of any station, and by nothing else: no rhythm that fits, no request
+             taken, no time that passes and no silence on the band.
              A move of the PC clock moves the shack time with it and changes neither
              clockCorrection nor the condition: the shack time does not judge the PC clock, and
              never sets it. */
@@ -29,20 +34,17 @@ package WstxShackTimeRequirements {
                 + "found from the stations heard and from the rhythm of the band ('CL-043-01', "
                 + "'CL-043-04').";
         }
-        @NotStated {
-            what = "when the timing of one station's band fits and that of another's is off, which "
-                + "BandTiming counts, and whether the coarse request of the station whose band is "
-                + "off is taken; meanwhile each BandTiming counts and each request is taken as it "
-                + "comes, the last one deciding";
-        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-043-002'> 'The clock correction and the condition of the shack time' {
         subject shackTime : WstxShackTime::ShackTime;
         @CaseLevel { level = 1; }
-        enum def RequestsTaken {
-            enum oneRequest { doc /* One station asks once. */ }
+        enum def RequestsMade {
+            enum oneRequest {
+                doc /* One station asks once, after every BandTiming of the run; where one is off,
+                       it is that one. */
+            }
             enum noRequest { doc /* The clock correction stays 0. */ }
             enum sameValueTwice {
                 doc /* Two stations ask for the same clock correction, one after the other: it is
@@ -55,16 +57,34 @@ package WstxShackTimeRequirements {
         }
         enum def CorrectionSign { enum positive; enum negative; }
         enum def TimingTold {
-            enum nothingTold { doc /* No BandTiming comes: synchronized. */ }
-            enum fitsAtStart { doc /* A BandTiming that fits: synchronized as before. */ }
+            enum nothingTold { doc /* No BandTiming comes: synchronized, the request taken. */ }
+            enum heardAtStart { doc /* Station A tells stationHeard: synchronized as before. */ }
             enum off {
-                doc /* A BandTiming that does not fit, before the requests: unsynchronized, also
-                       after them. */
+                doc /* Station A tells rhythmOff: unsynchronized, also after its request, which is
+                       taken. */
             }
-            enum offTwice { doc /* Two that do not fit: unsynchronized. */ }
-            enum offThenFits { doc /* One that does not fit, then one that fits: synchronized. */ }
+            enum offTwice { doc /* Station A tells rhythmOff twice: unsynchronized. */ }
+            enum offThenNoEvidence {
+                doc /* Station A tells rhythmOff, then noEvidence: still unsynchronized. */
+            }
+            enum offThenHeard {
+                doc /* Station A tells rhythmOff, then stationHeard: synchronized. */
+            }
             enum offThenSilence {
-                doc /* One that does not fit, then none while an hour passes: unsynchronized. */
+                doc /* Station A tells rhythmOff, then nothing comes while an hour passes:
+                       unsynchronized. */
+            }
+            enum offThenOtherHeard {
+                doc /* Station A tells rhythmOff, then station B stationHeard: synchronized. The
+                       request of A is not taken. */
+            }
+            enum heardThenOtherOff {
+                doc /* Station A tells stationHeard, then station B rhythmOff: synchronized. The
+                       request of B is not taken. */
+            }
+            enum heardGivesWay {
+                doc /* As heardThenOtherOff, then A tells noEvidence: unsynchronized. The request of
+                       B is taken. */
             }
         }
         enum def PCClockMove {
@@ -77,7 +97,7 @@ package WstxShackTimeRequirements {
                 doc /* As movedAhead, back by an hour; its run: timingTold off. */
             }
         }
-        in requestsTaken : RequestsTaken default RequestsTaken::oneRequest {
+        in requestsMade : RequestsMade default RequestsMade::oneRequest {
             ref :> shackTime.receiveShackTimePort.clockCorrectionRequest; }
         in correctionSign : CorrectionSign default CorrectionSign::positive {
             ref :> shackTime.receiveShackTimePort.clockCorrectionRequest.clockCorrection; }
@@ -87,7 +107,7 @@ package WstxShackTimeRequirements {
             ref :> shackTime.pcTimePort.timeOfDayMs; }
         assert constraint signNeedsARequest {
             correctionSign == CorrectionSign::negative
-                implies requestsTaken != RequestsTaken::noRequest
+                implies requestsMade != RequestsMade::noRequest
         }
         objective { verify 'CL-043-01'; }
     }
