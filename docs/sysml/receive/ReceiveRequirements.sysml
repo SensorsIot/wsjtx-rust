@@ -301,9 +301,9 @@ package WstxReceiveRequirements {
              (CL-007-01) while onAir is true, and when the station's lastTransmissionStartMs lies in
              it; receive remembers the latest keptPeriods of them that began after the latest step
              of the PC clock (pcClockStepped), and the period in work at that step, when it is a
-             transmit period, until it ends. A lastTransmissionStartMs receive had read before
-             that step counts for no period that begins after it. Before the first transmission
-             the station is not on the air and has no lastTransmissionStartMs.
+             transmit period, until its source ends (CL-007-01). A lastTransmissionStartMs receive
+             had read before that step counts for no period that begins after it. Before the first
+             transmission the station is not on the air and has no lastTransmissionStartMs.
              A decoder run and a row are judged by onAir and lastTransmissionStartMs as they stand
              before the decoder run is due or the row is finished; what was given before stays as
              it is.
@@ -1335,7 +1335,9 @@ package WstxReceiveRequirements {
             enum unheardSignals {
                 doc /* The PC clock is off by about half a period and stations transmit in both
                        parities: in each of the unheardPeriods every transmission is cut, and the
-                       longest part has at least ft8MinPartMs or ft4MinPartMs. A request. */
+                       longest part has at least ft8MinPartMs or ft4MinPartMs. A request; its
+                       distance is compared with whole periods not counted, since either sign is
+                       right there. */
             }
             enum noTransmissions; enum decodedBefore; enum withinBound;
             enum fewerPeriods; enum notAgreeing; enum periodLengthChanged;
