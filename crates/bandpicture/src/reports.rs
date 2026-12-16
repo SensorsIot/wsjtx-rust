@@ -329,7 +329,7 @@ fn utc_seconds(moment: &str) -> Option<i64> {
     let (date, time) = moment.strip_suffix('Z')?.split_once('T')?;
     let [year, month, day] = three_numbers(date, '-')?;
     let [hour, minute, second] = three_numbers(time, ':')?;
-    // The days since 1970-01-01, with the year taken from March to February.
+    // The days since the Unix epoch, with the year taken from March to February.
     let (year, month) = if month > 2 {
         (year, month - 3)
     } else {
