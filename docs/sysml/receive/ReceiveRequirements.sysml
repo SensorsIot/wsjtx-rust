@@ -921,8 +921,8 @@ package WstxReceiveRequirements {
              or RR73; 7 for a message like one of the period before of the same parity (a7); 8 for
              a message of the other station to the shack's callsign, or his CQ, at the Rx offset
              (a8); absent for a message decoded without the knowledge.
-             It gives a decoded message for each message of its reference for the same audio, with
-             its text and with lowConfidence where the reference shows ?, and no other.
+             The decoder gives a decoded message for each message of the reference for the same
+             audio, with its text and with lowConfidence where the reference shows ?, and no other.
              The reference is what jt9 prints, one run per file, the file of an earlier period of
              the same parity decoded before it first in the same run, with -8 or -5, -d 3, -c, -x
              and -g from the knowledge's callsigns and grid locator (each b where it has none), -Q
@@ -1371,10 +1371,10 @@ package WstxReceiveRequirements {
              at Decode depth deep, with the same callsigns (none) and the search range of CL-007-10,
              prints a message of the same text for it. NoTransmissionCorpus is noisePeriods periods
              of each OperatingMode of noise made as CL-007-06 makes it, a quarter each at the
-             standard deviations noiseStdDevs of full scale; and one period each of silence, of a transmission of the other OperatingMode,
-             and of a transmission whose 91 bits carry a wrong CRC under a valid code (Protocol.md
-             part 2), the last two without noise at the amplitude signalAmplitude; its decoder
-             runs are those of DecodeQuality. */
+             standard deviations noiseStdDevs of full scale; and one period each of silence, of a
+             transmission of the other OperatingMode, and of a transmission whose 91 bits carry a
+             wrong CRC under a valid code (Protocol.md part 2), the last two without noise at the
+             amplitude signalAmplitude; its decoder runs are those of DecodeQuality. */
         @DesignGoal;
         @BuildStatus { build = BuildProgress::planned; }
     }
