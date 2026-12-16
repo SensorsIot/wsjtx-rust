@@ -1,0 +1,4 @@
+120000   0 -0.0  400 ~  W9XYZ K1ABC 16D NB
+120000   0 -0.0 1000 ~  <...> W9XYZ 6A WI
+120000   0 -0.0  700 ~  K1ABC W9XYZ R 17B EMA
+<DecodeFinished>   0   3        0

@@ -1,0 +1,6 @@
+120000  -1  0.0  300 ~  W9XYZ DL2ABC R-10
+<DecodeFinished>   0   1        0
+120030 -20 -0.0  450 ~  CQ DL1ABC JO62
+120030 -24 -0.0  601 ~  HB9BLA K1ABC RR73                   ? a6
+120030 -22 -0.0  552 ~  HB9BLA K1ABC R-11                     a3
+<DecodeFinished>   0   3        0

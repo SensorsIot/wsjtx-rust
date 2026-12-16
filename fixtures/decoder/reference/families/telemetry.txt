@@ -1,0 +1,3 @@
+120000   0 -0.0  400 ~  123456789ABCDEF012
+120000   0 -0.0  700 ~  7FFFFFFFFFFFFFFFFF
+<DecodeFinished>   0   2        0

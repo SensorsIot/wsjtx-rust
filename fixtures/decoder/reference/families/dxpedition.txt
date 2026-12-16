@@ -1,0 +1,2 @@
+120000   0 -0.0  400 ~  K1ABC RR73; W9XYZ <...> -08
+<DecodeFinished>   0   1        0

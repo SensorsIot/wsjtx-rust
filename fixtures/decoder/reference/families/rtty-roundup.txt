@@ -1,0 +1,3 @@
+120000   0 -0.0  400 ~  K1ABC W9XYZ R 589 MA
+120000   0 -0.0  700 ~  W9XYZ G8ABC 529 7999
+<DecodeFinished>   0   2        0

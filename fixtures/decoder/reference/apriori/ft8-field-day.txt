@@ -1,0 +1,10 @@
+120000   0  0.0 1250 ~  CQ EA4XYZ IN80
+120000   0  0.0  300 ~  W9XYZ DL2ABC R-10
+120000   0  0.0 2700 ~  W9XYZ SM5ABC JO89
+<DecodeFinished>   0   3        0
+120030 -20 -0.0  450 ~  CQ FD DL1ABC JO62
+120030 -22 -0.0  900 ~  CQ FD G3ABC IO91                      a1
+120030 -21 -0.0 1438 ~  HB9BLA K1ABC R-11
+120030 -23  0.0  300 ~  W9XYZ DL2ABC RR73                     a7
+120030 -23 -0.0 2700 ~  W9XYZ SM5ABC R-12                     a7
+<DecodeFinished>   0   5        0

@@ -1,0 +1,4 @@
+120000   0 -0.0  700 ~  G4ABC/P PA9XYZ JO22
+120000   0 -0.0  400 ~  CQ G4ABC/P IO91
+120000   0  0.0 1000 ~  PA9XYZ G4ABC/P RR73
+<DecodeFinished>   0   3        0
