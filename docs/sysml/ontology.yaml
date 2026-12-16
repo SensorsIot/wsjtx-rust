@@ -371,10 +371,9 @@ PCClock:
   is: "The PC's clock: its time of day."
   for: "The shack time starts from the best time there is, without a network."
   limits: "Kept right outside the shack: the shack never sets it and asks no time server. Only the
-    shack time reads it, and every other part takes the PC's time from the shack time, with two
-    exceptions: the carriers of the slice audio give the times of its frames on it, and wherever
-    the shack checks a certificate, TLS checks whether it is in date against it. Whether it is
-    right, no part judges: a move of it moves the shack time with it."
+    shack time reads it, and every other part takes the PC's time from the shack time, with one
+    exception: wherever the shack checks a certificate, TLS checks whether it is in date against
+    it. Whether it is right, no part judges: a move of it moves the shack time with it."
   not: [ShackTime]
   source: "ours"
 

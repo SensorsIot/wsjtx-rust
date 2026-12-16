@@ -30,8 +30,10 @@ package WstxShackTimeRequirements {
                 + "'CL-043-04').";
         }
         @NotStated {
-            what = "which BandTiming counts when the timing of one station's band fits and that of "
-                + "another's is off; meanwhile each counts as it comes, the last one deciding";
+            what = "when the timing of one station's band fits and that of another's is off, which "
+                + "BandTiming counts, and whether the coarse request of the station whose band is "
+                + "off is taken; meanwhile each BandTiming counts and each request is taken as it "
+                + "comes, the last one deciding";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }

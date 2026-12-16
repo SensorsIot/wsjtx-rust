@@ -147,7 +147,6 @@
     "ShackEnvironment.shack.shackTime": [
       ["receiveShackTimePort.clockCorrection", "clockCorrection"],
       ["receiveShackTimePort.currentTimeMs", "currentTimeMs"],
-      ["receiveShackTimePort.timeCondition", "timeCondition"],
       ["shackTimePort.currentTimeMs", "currentTimeMs"],
       ["sliceTwinTimePort.timeOfDayMs", "timeOfDayMs"],
       ["timeConditionPort.clockCorrection", "clockCorrection"],

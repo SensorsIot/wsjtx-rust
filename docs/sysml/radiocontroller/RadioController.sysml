@@ -464,8 +464,9 @@ package WstxRadioController {
     item def AudioPacket {
         doc /* The frames a carrier of the slice audio gives at once: the samples of every channel
                of its frames on full scale 1, none when it is marked silent; its first frame;
-               its arrival time, the PC clock's time of day at which that frame came, absent where
-               the carrier marks that time as wrong; and the marks silent and discontinuity. */
+               its arrival time, at which that frame came, on the time of day the shack time gives
+               the slice twin (sliceTwinTimePort), absent where the carrier marks that time as
+               wrong; and the marks silent and discontinuity. */
         attribute samples : Real[0..*];
         attribute firstFrame : Integer;
         attribute arrivalTimeMs : Real[0..1];

@@ -1247,8 +1247,9 @@ package WstxRadioControllerRequirements {
              A packet carries the samples of every channel of its frames on full scale 1; a
              packet the AudioEndpoint marks silent carries none. Its first frame is the
              AudioEndpoint's position of the buffer; its arrival time is the AudioEndpoint's
-             time of it as the PC clock's time of day, absent where the AudioEndpoint marks that
-             time as wrong; it keeps the AudioEndpoint's marks silent and discontinuity
+             time of it, put on the time of day the shack time gives the slice twin, the shack's
+             end of this connection (sliceTwinTimePort), absent where the AudioEndpoint marks
+             that time as wrong; it keeps the AudioEndpoint's marks silent and discontinuity
              (AudioPacket). */
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1360,10 +1361,10 @@ package WstxRadioControllerRequirements {
              round. The first packet of a session that follows a lost one is marked a
              discontinuity too.
              The first frame counts every frame given and runs on from one session to the next.
-             The arrival time is the PC clock's time of day at which the first stream packet in or
-             after the packet came, less the length of the frames before its end; without such a
-             time, that of the packet before plus this one's length, and absent without one
-             before. */
+             The arrival time is the time at which the first stream packet in or after the packet
+             came, on the time of day the shack time gives the slice twin (sliceTwinTimePort), less
+             the length of the frames before its end; without such a time, that of the packet
+             before plus this one's length, and absent without one before. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1864,11 +1865,11 @@ package WstxRadioControllerRequirements {
     requirement <'CL-007-11'> 'The slice audio tied to the PC clock' {
         subject sliceTwin : WstxRadioController::SliceTwin;
         doc /* For each new start of the slice audio (CL-008-02) the slice twin MUST tie its
-             samples to the PC clock's time of day, follow the drift of the audio's clock against
-             it, and warn while that drift is high (captureClock, audioWarning).
+             samples to the PC clock's time of day as the shack time gives it (sliceTwinTimePort),
+             follow the drift of the audio's clock against it, and warn while that drift is high
+             (captureClock, audioWarning).
              The first sample of a new start stands at the arrival time of its first packet;
-             without an arrival time, at the time of day the shack time gives
-             (sliceTwinTimePort) when the slice twin takes the packet.
+             without an arrival time, at that time of day when the slice twin takes the packet.
              Each block gives the time of day of its first sample (AudioBlock::firstSampleTimeMs).
              Every packet with an arrival time gives the distance of the audio's clock from the
              tie; when that distance has moved by more than reanchorMs since the tie was last

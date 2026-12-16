@@ -197,9 +197,9 @@ package WstxShack {
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {
-            doc /* The shack time gives each station's receive the shack time, its clock correction
-                   and its condition; receive asks it for a clock correction and tells it whether
-                   the timing of its band fits. It flows both ways. */
+            doc /* The shack time gives each station's receive the shack time and its clock
+                   correction; receive asks it for a clock correction and tells it whether the
+                   timing of its band fits. It flows both ways. */
         }
         connection sliceTwinTime connect [1] shackTime.sliceTwinTimePort
             to [1..6] radioController.sliceTwins.sliceTwinTimePort {
