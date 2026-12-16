@@ -418,9 +418,7 @@ package WstxBandPicture {
     }
 
     attribute def PayloadFields {
-        doc /* The fields of a decoded message, each the value of its word in the text. Each message
-               family but wspr, which has none, has one variant; standard and portable share
-               StandardFields. */
+        doc /* The fields of a decoded message, each the value of its word in the text. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.5, 1.6.5"; }
         @BuildStatus { build = BuildProgress::built; }
     }
