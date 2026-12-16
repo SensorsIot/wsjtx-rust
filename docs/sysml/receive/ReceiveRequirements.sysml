@@ -599,13 +599,10 @@ package WstxReceiveRequirements {
              first drops what the decoder holds of that period: its audio, its early messages and
              their subtraction, and the list of its messages; the a7 tables stay, and an FT4
              decoder run leaves them as they are. The messages of a withdrawn decoder run stay in
-             the period's list and in the a7 table, and those of a withdrawn first decoder run are
-             the second's to subtract. The table of hashed callsigns is none of what the decoder
-             drops (CL-024-01).
-             A message whose text equals one in the period's list, given earlier in the same
-             period and not dropped since, is not given again: after a decoder run of the other
-             OperatingMode the final FT8 decoder run gives again a message its first gave. An a7 or
-             a8 message is not compared with the list (FT8), and an FT4 message only with those of
+             the a7 table. The table of hashed callsigns is none of what the decoder drops
+             (CL-024-01).
+             A message whose text equals one in the period's list is not given again. An a7 or a8
+             message is not compared with the list (FT8), and an FT4 message only with those of
              its own decoder run.
              The messages of a decoder run come in the order in which WSJT-X's decoder writes
              them.
@@ -684,7 +681,6 @@ package WstxReceiveRequirements {
             ref :> receive.operatingMode; }
         in activity : ActivityClass default ActivityClass::noActivity {
             ref :> receive.activityInForce; }
-        in otherModeBetween : Boolean default false { ref :> receive.operatingMode; }
         in during : During default During::nothingDuring {
             ref :> receive.receiveShackTimePort.currentTimeMs;
                 ref :> receive.sliceAudioPort.audioReady;
@@ -716,14 +712,15 @@ package WstxReceiveRequirements {
              AP is off, only under the hound, and no a7 and no a8. In FT4 Enable AP changes
              nothing.
              The types, the bits they fix, which types each step and activity tries and which of
-             them cqOnly leaves, and where in frequency they are tried against the Rx and Tx
-             offsets, are WSJT-X's. A message of an a-priori type whose quality is below WSJT-X's
-             mark is given with lowConfidence. aPriori is 1 for a CQ; 2 for a message to the
-             shack's callsign; 3 for a message of the other station to the shack's callsign; 4, 5
-             and 6 for that message with RRR, 73 or RR73; 7 for a message like one of the period
-             before of the same parity (a7); 8 for a message of the other station to the shack's
-             callsign, or his CQ, at the Rx offset (a8); absent for a message decoded without
-             the knowledge.
+             them cqOnly leaves, and where in frequency they are tried, are WSJT-X's. The types 3
+             to 6 are tried only for a signal at most 50 Hz (WSJT-X's napwid) from the Rx offset
+             or, in FT8 alone, from the Tx offset; the hound has no such window. A message of an
+             a-priori type whose quality is below WSJT-X's mark is given with lowConfidence.
+             aPriori is 1 for a CQ; 2 for a message to the shack's callsign; 3 for a message of
+             the other station to the shack's callsign; 4, 5 and 6 for that message with RRR, 73
+             or RR73; 7 for a message like one of the period before of the same parity (a7); 8 for
+             a message of the other station to the shack's callsign, or his CQ, at the Rx offset
+             (a8); absent for a message decoded without the knowledge.
              It is compared with what jt9 prints for the same audio, one run per file, the file of
              an earlier period of the same parity decoded before it first in the same jt9 run,
              with -8 or -5, -d 3, -c, -x and -g from the knowledge's callsigns and grid locator
@@ -732,19 +729,19 @@ package WstxReceiveRequirements {
              aPriori N where jt9 marks aN and with lowConfidence where jt9 shows ?, and no other.
              With Enable AP off the reference of an FT8 period is what the baseline's program
              wsjt-codec --stream, the same decoder, gives for the same files and values with
-             ft8_ap_on false; that of an FT4 period is the same as with Enable AP on, what jt9
-             prints. jt9 has no nftx for a file and no CQ-only setting, so the messages these rules
-             exclude there are taken out of the reference, and the decoder gives none of them: in
-             FT8, for a signal away from the Rx and Tx offsets, those of the types 3 to 6 and of
-             a8, and for a signal at the Tx offset, decoded with -f at the Tx offset, those of a8;
-             with cqOnly those of the types 2 to 6, where the FT8 decoder may give instead an a8
-             message of the same text. In FT4 the Tx offset counts for nothing: a signal more than
-             50 Hz from the Rx offset, one at the Tx offset too, gives no message of the types 3
-             to 6, and jt9 with -f the Rx offset prints none. After a restart that meets the final
-             decoder run of the earlier period, the reference is that of no earlier period: no a7
-             message. An FT4 decoder run between the two periods, and a withdrawal that meets the
-             decoder run of the earlier period after its message, leave the reference that of the
-             earlier period decoded. */
+             ft8_ap_on false and ap_width_hz 50; that of an FT4 period is the same as with Enable
+             AP on, what jt9 prints. For a file jt9 has no nftx, no CQ-only setting and, in FT8, a
+             window of 75 Hz, so the messages these rules exclude there are taken out of the
+             reference, and the decoder gives none of them but one it decodes without the
+             knowledge: in FT8, the hound aside, those of the types 3 to 6 for a signal more than
+             50 Hz from both the Rx and the Tx offset; those of a8 for a signal at the Tx offset,
+             decoded with -f at the Tx offset; with cqOnly those of the types 2 to 6, where the FT8
+             decoder may give instead an a8 message of the same text. In FT4 jt9 has the window of
+             50 Hz from the Rx offset, so nothing is taken out for the Tx offset. After a restart
+             that meets the final decoder run of the earlier period, the reference is that of no
+             earlier period: no a7 message. An FT4 decoder run between the two periods, and a
+             withdrawal that meets the decoder run of the earlier period after its message, leave
+             the reference that of the earlier period decoded. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.5.7, "
             + "3.5.10, 3.5.11, 3.6.5"; }
         @FollowsSource {
@@ -806,13 +803,16 @@ package WstxReceiveRequirements {
             }
         }
         enum def SignalAt {
-            enum awayFromOffsets;
+            enum awayFromOffsets {
+                doc /* More than 50 Hz from both offsets, and at most 75 Hz from the Rx offset,
+                       where jt9 still tries the types 3 to 6 in FT8. */
+            }
             enum atRxOffset { doc /* An a8 message; its run: callsigns bothWithGrid. */ }
             enum atTxOffset {
-                doc /* Away from the Rx offset: in FT8 the types 3 to 6 and no a8, in FT4 none of
-                       the types 3 to 6; its runs: stationOperatingMode ft8, contextStep step3or4,
-                       callsigns bothWithGrid, and stationOperatingMode ft4, contextStep step3or4,
-                       callsigns bothWithGrid. */
+                doc /* More than 50 Hz from the Rx offset: in FT8 the types 3 to 6 and no a8, in
+                       FT4 none of the types 3 to 6; its runs: stationOperatingMode ft8,
+                       contextStep step3or4, callsigns bothWithGrid, and stationOperatingMode ft4,
+                       contextStep step3or4, callsigns bothWithGrid. */
             }
         }
         enum def Earlier {
@@ -1006,7 +1006,7 @@ package WstxReceiveRequirements {
              another release shape a signal otherwise.
              A case is one period of OperatingModeFigures' decode samples, decoded as jt9 decodes a
              file: FT8 in the first, second and final decoder runs, each with the samples up to
-             its place and none after; the knowledge has no callsigns, the step calling, the Rx
+             its place and none after; the knowledge has no callsigns, the step 0, the Rx
              and Tx offsets both DecodeQuality::rxOffsetHz, cqOnly false, Enable AP on, also where
              the recorded periods are decoded with it off, and the activity none.
              A level is levelSignals periods of one OperatingMode, each with one signal of CQ K1ABC
@@ -1032,21 +1032,21 @@ package WstxReceiveRequirements {
              9fec6ca39886edbf96f4f5e71edc76da5074e871 (test/wav, 191111_*.wav and
              websdr_test*.wav), and WSJT-X's sample recordings ft8Recording and ft4Recording at the
              behaviour baseline. Their reference with Enable AP on is what jt9 prints for them with
-             -8 or -5 and -d 3 and no other option: the callsigns K1ABC and W9XYZ and the grid
-             EN37, nfqso 1500 Hz and no nftx, napwid 75 Hz, a-priori decoding on. With Enable AP
-             off it is, for an FT8 recording, what wsjt-codec --stream gives for it with the same
-             values and ft8_ap_on false, and for an FT4 recording the same as with it on
-             (CL-007-10). The decoder's runs for them have the shack's callsign K1ABC, the other
-             station W9XYZ, his grid locator EN37, the step calling, the Rx and Tx offsets 1500 Hz,
-             cqOnly false, Enable AP as that reference has it, and the activity none. A message of
-             the reference counts when its transmission lies wholly inside the recording and its
-             frequency is from AudioRange::lowHz to highHz less the OperatingMode's bandwidth
-             (OperatingModeFigures); it matches when the decoder gives a decoded message of the
-             same text within jt9MatchHz, its SNR within jt9SnrToleranceDb of the reference's. The
-             program that gives the reference of a recording is run once for that file alone. The
-             decoder decodes each recording from the shack's start, so no a7 table carries over
-             from one recording to the next; its decoder runs take as period start 00:00:00 UTC on
-             2000-01-01. */
+             -8 or -5 and -d 3 and no other option: the callsigns K1ABC and W9XYZ, the grid EN37,
+             the step 0, nfqso 1500 Hz, no CQ-only and the activity none. With Enable AP off it is,
+             for an FT8 recording, what wsjt-codec --stream gives for it with the same values,
+             ft8_ap_on false and ap_width_hz 50, and for an FT4 recording the same as with it on
+             (CL-007-10). The decoder's runs for them have the same values, Enable AP as the
+             reference has it, and the Tx offset 1500 Hz. jt9's missing nftx and its window of
+             75 Hz (CL-007-10) take no message out here: the step 0 tries none of the types 3 to
+             6. A message of the reference counts when its transmission lies wholly inside the
+             recording and its frequency is from AudioRange::lowHz to highHz less the
+             OperatingMode's bandwidth (OperatingModeFigures); it matches when the decoder gives a
+             decoded message of the same text within jt9MatchHz, its SNR within jt9SnrToleranceDb
+             of the reference's. The program that gives the reference of a recording is run once
+             for that file alone. The decoder decodes each recording from the shack's start, so no
+             a7 table carries over from one recording to the next; its decoder runs take as period
+             start 00:00:00 UTC on 2000-01-01. */
         @DesignGoal;
         @BuildStatus { build = BuildProgress::planned; }
     }
