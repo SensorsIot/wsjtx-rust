@@ -919,7 +919,9 @@ package WstxReceiveRequirements {
              audio, in their order, the verification code last. The audio is a SuperFox
              transmission made by the program sfoxsim of WSJT-X v3.3.0-beta5, which makes the
              baseline's signal. It has noise, at an SNR below 90: from 90 on the samples sfoxsim
-             makes overflow. */
+             makes overflow. sfoxsim refuses a Fox whose callsign is sent as a hash; the audio of
+             that one is the signal sfoxsim would make without its packer's check of the callsign
+             (valid_sfox_call), with the same kind of noise. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/ft8_engine_kernel.f90 (the SuperFox "
                 + "decoder of a Hound in an even period at nzhsym 50), lib/superfox/sfrx_sub.f90 "
@@ -935,6 +937,10 @@ package WstxReceiveRequirements {
                 + "sftx_sub.f90 differ from the behaviour baseline, and sfoxsim calls neither, but "
                 + "sfox_gen_gfsk and sfox_pack";
         }
+        @FollowsSource {
+            reference = "WSJT-X v3.0.1: lib/superfox/sfox_pack.f90, which has no check of the Fox's "
+                + "callsign and sends a nonstandard one as its 22-bit hash";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -943,8 +949,10 @@ package WstxReceiveRequirements {
         @CaseLevel { level = 1; }
         enum def SuperFoxContent { enum houndMessages; enum withCQ; enum withFreeText;
             enum hashedFox {
-                doc /* The Fox's callsign is sent as its hash: sfoxsim is given it in angle
-                       brackets. */
+                doc /* The Fox's callsign is sent as its hash. The station has decoded an FT8 message
+                       that names that callsign in full in an earlier odd period; then the SuperFox
+                       transmission comes, and its messages show the callsign in angle brackets.
+                       wsjt-codec --stream is given both periods, in that order. */
             }
             enum notDecoded {
                 doc /* The audio of a SuperFox transmission spoilt so that its check fails. */
