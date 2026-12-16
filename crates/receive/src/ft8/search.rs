@@ -9,6 +9,9 @@ use crate::math::{nuttall_window, power_ratio};
 use crate::soft_bits::noise_floor_db;
 use crate::waveform::{FT8_SYNC, FT8_SYNC_STARTS};
 
+#[cfg(test)]
+mod tests;
+
 /// The samples of a transform, two symbols.
 const TRANSFORM: usize = 3840;
 const SYMBOL_SAMPLES: usize = TRANSFORM / 2;
@@ -19,7 +22,8 @@ const BINS_PER_TONE: usize = 2;
 /// The spectra follow each other by a quarter of a symbol.
 const STEP_SAMPLES: usize = SYMBOL_SAMPLES / STEPS_PER_SYMBOL;
 const STEPS_PER_SYMBOL: usize = 4;
-const STEP_S: f64 = 0.04;
+/// In WSJT-X's single precision, as the starts below: `listed` tells by its rounding.
+const STEP_S: f32 = 0.04;
 /// The spectra of a period (NHSYM).
 const STEPS: usize = PERIOD_SAMPLES / STEP_SAMPLES - 3;
 /// The spectrum of the nominal start, counted from 1.
@@ -38,7 +42,7 @@ pub struct Candidate {
     /// The frequency of its lowest tone.
     pub frequency_hz: f64,
     /// Its start less the nominal start.
-    pub dt_s: f64,
+    pub dt_s: f32,
     /// How far its sync patterns stand out.
     sync: f32,
 }
@@ -206,7 +210,6 @@ fn stands_out(expected: f32, all: f32) -> f32 {
 fn listed(peaks: &[[Peak; 2]], first_bin: usize, threshold: f32) -> Vec<Candidate> {
     const COMMON_PART: f64 = 0.40;
     const CLOSE_HZ: f64 = 4.0;
-    const CLOSE_S: f64 = 0.04;
     let common = (COMMON_PART * peaks.len() as f64).round() as usize;
     let Some(common) = common.checked_sub(1) else {
         return Vec::new();
@@ -225,7 +228,7 @@ fn listed(peaks: &[[Peak; 2]], first_bin: usize, threshold: f32) -> Vec<Candidat
     for &bin in near_order.iter().rev().take(MOST_CANDIDATES) {
         let candidates = peaks[bin].iter().zip(bases).map(|(peak, base)| Candidate {
             frequency_hz: (first_bin + bin) as f64 * BIN_HZ,
-            dt_s: (peak.lag as f64 - 0.5) * STEP_S,
+            dt_s: (peak.lag as f32 - 0.5) * STEP_S,
             sync: peak.sync / base,
         });
         let same = peaks[bin][0].lag == peaks[bin][1].lag;
@@ -240,9 +243,10 @@ fn listed(peaks: &[[Peak; 2]], first_bin: usize, threshold: f32) -> Vec<Candidat
     for later in 1..list.len() {
         for earlier in 0..later {
             let (a, b) = (list[later], list[earlier]);
-            // A hair below the distance of two steps, as both are whole steps.
+            // Of neighbouring steps some lie closer than a step by the rounding of single
+            // precision: WSJT-X drops the weaker there, and the order of its messages shows it.
             let close = (a.frequency_hz - b.frequency_hz).abs() < CLOSE_HZ
-                && (a.dt_s - b.dt_s).abs() < CLOSE_S - 1e-9;
+                && (a.dt_s - b.dt_s).abs() < STEP_S;
             if close {
                 let weaker = if a.sync >= b.sync { earlier } else { later };
                 list[weaker].sync = 0.0;

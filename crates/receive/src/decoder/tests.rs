@@ -83,12 +83,16 @@ fn a_run_without_audio_ends_as_usual_and_teaches_nothing() {
     decoder.make(silent_run(FT8DecoderRun::Final));
     assert_eq!(pace.reached(1), [DecoderPoint::Begun]);
     assert_eq!(decoder.take(), None);
-    pace.let_go(2);
-    assert_eq!(until_end(&mut decoder), Given::End { withdrawn: false });
+    pace.let_go(1);
     assert_eq!(
         pace.reached(2),
         [DecoderPoint::Begun, DecoderPoint::BeforeEnd]
     );
+    assert_eq!(decoder.take(), None);
+    pace.let_go(1);
+    assert_eq!(pace.reached(3)[2], DecoderPoint::EndGiven);
+    // The end is there as soon as the decoder says so, while it is still held.
+    assert_eq!(decoder.take(), Some(Given::End { withdrawn: false }));
     assert!(decoder.hashed_callsigns().hashed_callsigns.is_empty());
 }
 

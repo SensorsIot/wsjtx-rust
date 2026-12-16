@@ -29,6 +29,7 @@ use sole_signal::SoleSignal;
 /// The samples of a period.
 const PERIOD_SAMPLES: usize = operating_mode_figures::FT8_PERIOD_MS as usize / 1000 * SAMPLE_RATE;
 const SYMBOL_SAMPLES: usize = 1920;
+const NOMINAL_START_S: f32 = operating_mode_figures::FT8_NOMINAL_START_MS as f32 / 1000.0;
 
 /// The messages of a period that are kept (MAX_EARLY).
 const MOST_MESSAGES: usize = 200;
@@ -41,8 +42,17 @@ struct Heard {
     text: String,
     tones: [usize; FT8_SYMBOLS],
     frequency_hz: f64,
-    first_sample: i64,
+    /// The start after the period start, WSJT-X's xdt.
+    start_s: f32,
     subtracted: bool,
+}
+
+impl Heard {
+    /// The first sample of the signal moved by some samples, as subtractft8.f90 reckons it: in
+    /// single precision and cut off, which puts some signals one sample aside.
+    fn first_sample(&self, shift: i64) -> i64 {
+        (self.start_s * SAMPLE_RATE as f32 + 1.0 + shift as f32) as i64 - 1
+    }
 }
 
 /// What the decoder holds of a period.
@@ -91,7 +101,7 @@ struct Decoded {
     unpacked: Unpacked,
     values: SignalValues,
     tones: [usize; FT8_SYMBOLS],
-    first_sample: i64,
+    start_s: f32,
 }
 
 /// What stays the same in one decoder run.
@@ -189,17 +199,14 @@ impl Ft8Decoder {
 
     /// The second decoder run: takes out the signals of the first that lie wholly in its audio.
     fn take_out_early(&mut self, refined: bool, host: &mut dyn RunHost) {
-        const LATEST_DT_S: f64 = 0.396;
-        const NOMINAL_SAMPLE: f64 =
-            operating_mode_figures::FT8_NOMINAL_START_MS as f64 / 1000.0 * SAMPLE_RATE as f64;
-        const LATEST_SAMPLE: f64 = NOMINAL_SAMPLE + LATEST_DT_S * SAMPLE_RATE as f64;
+        const LATEST_DT_S: f32 = 0.396;
         let period = &mut self.period;
         for heard in &mut period.heard {
             heard.subtracted = false;
         }
         let mut begun = false;
         for heard in &mut period.heard {
-            if (heard.first_sample as f64) < LATEST_SAMPLE {
+            if heard.start_s - NOMINAL_START_S < LATEST_DT_S {
                 if begun && host.halts() {
                     break;
                 }
@@ -272,13 +279,14 @@ impl Ft8Decoder {
             unpacked,
             values,
             tones,
-            first_sample,
+            start_s,
         } = decoded;
         self.period.heard.push(Heard {
             text: unpacked.text.clone(),
             tones,
             frequency_hz: values.frequency_hz,
-            first_sample,
+            // WSJT-X keeps its DT made a start again, which rounds it.
+            start_s: (start_s - NOMINAL_START_S) + NOMINAL_START_S,
             subtracted: false,
         });
         self.previous
@@ -310,7 +318,9 @@ impl Ft8Decoder {
     ) -> Outcome {
         const UNSURE_SYNC: usize = 10;
         let knowledge = in_run.knowledge;
-        let place = self.channels.place(candidate.frequency_hz, candidate.dt_s);
+        let place = self
+            .channels
+            .place(candidate.frequency_hz, f64::from(candidate.dt_s));
         let hard_sync = place.hard_sync();
         let least_sync = match (knowledge.depth, squared) {
             (DecodeDepth::Deep, false) => 7,
@@ -328,7 +338,7 @@ impl Ft8Decoder {
             text: unpacked.text.clone(),
             tones,
             frequency_hz: place.frequency_hz,
-            first_sample: place.first_sample(),
+            start_s: place.start_s(),
             subtracted: false,
         };
         self.signals.take_out(&mut self.period.audio, &heard);
@@ -349,7 +359,7 @@ impl Ft8Decoder {
                 quality: quality(found.hard_errors, found.distance),
             },
             tones,
-            first_sample: place.first_sample(),
+            start_s: place.start_s(),
         }))
     }
 
@@ -483,13 +493,12 @@ impl Signals {
     }
 
     fn wave(&self, heard: &Heard) -> Vec<Complex> {
-        let lowest = heard.frequency_hz / SAMPLE_RATE as f64;
-        self.keying.waveform(&heard.tones, lowest)
+        self.keying.waveform(&heard.tones, heard.frequency_hz)
     }
 
     fn take_out(&self, audio: &mut [f32], heard: &Heard) {
         self.subtractor
-            .subtract(audio, heard.first_sample, &self.wave(heard));
+            .subtract(audio, heard.first_sample(0), &self.wave(heard));
     }
 
     /// Takes a signal out at the start that leaves the least of it; not at all where there is
@@ -498,12 +507,12 @@ impl Signals {
         const REACH: i64 = 90;
         let wave = self.wave(heard);
         let [before, middle, after] = [-REACH, 0, REACH]
-            .map(|shift| self.rest(audio, heard.first_sample + shift, &wave, heard));
+            .map(|shift| self.rest(audio, heard.first_sample(shift), &wave, heard));
         let top = parabola_top(before, middle, after);
         if top.abs() <= 1.0 {
             let shift = (REACH as f64 * top).round() as i64;
             self.subtractor
-                .subtract(audio, heard.first_sample + shift, &wave);
+                .subtract(audio, heard.first_sample(shift), &wave);
         }
     }
 

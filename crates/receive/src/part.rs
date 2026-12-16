@@ -633,8 +633,12 @@ impl Receive {
         let mut begins_period = new_source || std::mem::take(&mut self.period_break);
         if gap > 0 && !begins_period {
             if let Some(current) = self.source.as_mut().and_then(|s| s.current.as_mut()) {
-                current.next_place += gap as i64;
-                current.gap = true;
+                // A gap that begins at the next period start is no gap of this period.
+                let next_start = SampleTime::of_ms(current.start_ms + period_ms(mode));
+                if first.after(-(gap as i64)) < next_start {
+                    current.next_place += gap as i64;
+                    current.gap = true;
+                }
             }
         }
         self.free_slots.source_sample(first);

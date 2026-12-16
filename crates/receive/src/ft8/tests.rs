@@ -68,7 +68,7 @@ fn period(signals: &[Sent<'_>], seed: u64) -> Vec<i16> {
         let amplitude = (2.0 * in_band * crate::math::power_ratio(snr_db)).sqrt();
         let start = ((0.5 + dt_s) * SAMPLE_RATE as f64) as usize;
         for (place, value) in keying
-            .waveform(&tones, frequency_hz / SAMPLE_RATE as f64)
+            .waveform(&tones, frequency_hz)
             .into_iter()
             .enumerate()
         {
@@ -135,10 +135,11 @@ fn the_steps_give_the_values_of_the_worked_example() {
     let audio: Vec<f32> = samples_of(wav).into_iter().map(f32::from).collect();
     let (candidates, _) = Search::new().candidates(&audio, 200.0..=3500.0, 1.3, 1500.0);
     assert_eq!(candidates[0].frequency_hz, 1500.0);
-    assert!((candidates[0].dt_s - 0.02).abs() < 1e-9);
+    assert!((candidates[0].dt_s - 0.02).abs() < 1e-6);
     let mut channels = Channels::new();
     channels.load(&audio);
-    let place = channels.place(candidates[0].frequency_hz, candidates[0].dt_s);
+    let dt_s = f64::from(candidates[0].dt_s);
+    let place = channels.place(candidates[0].frequency_hz, dt_s);
     assert_eq!(place.frequency_hz, 1500.0);
     assert!((place.dt_s() + 0.005).abs() < 1e-9);
     assert_eq!(place.hard_sync(), 21);
@@ -149,6 +150,24 @@ fn the_steps_give_the_values_of_the_worked_example() {
     )
     .expect("a codeword");
     assert_eq!(found.hard_errors, 0);
+}
+
+#[test]
+fn a_signal_is_taken_out_where_single_precision_puts_its_start() {
+    // The start in steps of 5 ms, 60 samples each.
+    let first_sample = |step: i16| {
+        let heard = Heard {
+            text: String::new(),
+            tones: [0; FT8_SYMBOLS],
+            frequency_hz: 1500.0,
+            start_s: f32::from(step) * 0.005,
+            subtracted: false,
+        };
+        heard.first_sample(0)
+    };
+    assert_eq!(first_sample(100), 6000);
+    // 105 * 0.005 * 12000 + 1 is 6300.9995 in single precision.
+    assert_eq!(first_sample(105), 6299);
 }
 
 #[test]

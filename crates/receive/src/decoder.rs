@@ -144,6 +144,7 @@ impl Worker {
                 if giving.send(end).is_err() {
                     return;
                 }
+                host.reached(DecoderPoint::EndGiven);
             }
         });
         Self {

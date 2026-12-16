@@ -150,9 +150,10 @@ pub trait PassedTimeSeam {
 /// never holds it.
 pub trait DecoderPaceSeam: Send + Sync {
     /// The decoder is at `step` and goes on when the call returns. It comes on the decoder's
-    /// thread, and Receive waits for it in no operation: while it holds, the decoder run stays
-    /// in work and gives nothing, until Receive restarts the decoder. A call of a decoder that
-    /// was restarted or dropped may still hold; what follows it reaches nobody.
+    /// thread, and Receive waits for it in no operation: while it holds before EndGiven, the
+    /// decoder run stays in work and gives nothing, until Receive restarts the decoder. A call
+    /// of a decoder that was restarted or dropped may still hold; what follows it reaches
+    /// nobody.
     fn reached(&self, step: DecoderStep);
 }
 
@@ -179,4 +180,8 @@ pub enum DecoderPoint {
     HaltPoint,
     /// The decoder run is over, and its end is not given.
     BeforeEnd,
+    /// The end of the decoder run has been given: the next operation of Receive takes it. While
+    /// the call holds, only the next decoder run waits. It does not come where Receive has
+    /// restarted or dropped the decoder before.
+    EndGiven,
 }

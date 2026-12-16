@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -7,6 +8,7 @@ use super::*;
 use crate::neighbours::{CurrentTimeMs, DecodeDepth};
 use crate::operating_system::OperatingSystemDecoderPace;
 use crate::port::APrioriContext;
+use crate::seams::{DecoderPoint, DecoderStep};
 
 /// A period start on the shack time.
 const START_MS: i64 = 1_700_000_010_000;
@@ -152,6 +154,13 @@ impl PassedTimeSeam for Seams {
 }
 
 fn receive(rx_offset_hz: Option<i64>) -> (Receive, Rc<RefCell<World>>) {
+    receive_at_pace(rx_offset_hz, Arc::new(OperatingSystemDecoderPace))
+}
+
+fn receive_at_pace(
+    rx_offset_hz: Option<i64>,
+    decoder_pace: Arc<dyn DecoderPaceSeam>,
+) -> (Receive, Rc<RefCell<World>>) {
     let world = Rc::new(RefCell::new(World {
         now_ms: START_MS - 100,
         correction_ms: 0,
@@ -172,7 +181,7 @@ fn receive(rx_offset_hz: Option<i64>) -> (Receive, Rc<RefCell<World>>) {
             band_picture: Box::new(seams.clone()),
             waterfall: Box::new(seams.clone()),
             passed_time: Box::new(seams),
-            decoder_pace: Arc::new(OperatingSystemDecoderPace),
+            decoder_pace,
         },
         rx_offset_hz,
     );
@@ -212,6 +221,73 @@ fn feed(receive: &mut Receive, world: &Rc<RefCell<World>>, audio: &[f32], first_
             receive.run();
         }
     }
+}
+
+/// Holds the final decoder run of the period at START_MS before its end until it is let go.
+#[derive(Default)]
+struct HeldPace {
+    let_go: Mutex<bool>,
+    changed: Condvar,
+}
+
+impl DecoderPaceSeam for HeldPace {
+    fn reached(&self, step: DecoderStep) {
+        let held = step.period_start_ms == START_MS
+            && step.ft8_decoder_run == Some(FT8DecoderRun::Final)
+            && step.point == DecoderPoint::BeforeEnd;
+        if held {
+            let let_go = self.let_go.lock().unwrap();
+            drop(self.changed.wait_while(let_go, |let_go| !*let_go).unwrap());
+        }
+    }
+}
+
+/// Whether a first and a second period are complete, when samples are missing between two places
+/// counted from the start of the first. The final decoder run of the first ends after the gap.
+fn complete_with_gap(from: usize, to: usize) -> [bool; 2] {
+    const FINAL: usize = crate::limits::decoder_run_schedule::FT8_FINAL_SAMPLES as usize;
+    let pace = Arc::new(HeldPace::default());
+    let (mut receive, world) = receive_at_pace(None, pace.clone());
+    let mut gap_samples = 0;
+    let mut place = 0;
+    while place < 360_000 {
+        if place == from {
+            gap_samples = (to - from) as u64;
+            place = to;
+        }
+        {
+            let mut world = world.borrow_mut();
+            world.now_ms = START_MS + place as i64 / 12 + 100;
+            world.passed_ms += 100;
+        }
+        receive.audio_block(AudioBlock {
+            samples: vec![0.0; 1200],
+            first_sample_time_ms: (START_MS + place as i64 / 12) as f64,
+            gap_samples: std::mem::take(&mut gap_samples),
+            new_start: place == 0,
+        });
+        place += 1200;
+        if place > to {
+            *pace.let_go.lock().unwrap() = true;
+            pace.changed.notify_all();
+        }
+        let held = (FINAL..=to).contains(&place);
+        while !held && receive.decoder_run_in_work() {
+            thread::sleep(Duration::from_millis(1));
+            receive.run();
+        }
+    }
+    let decoded = period_decoded(&world);
+    let starts = decoded.iter().map(|period| period.period_start_ms);
+    assert!(starts.eq([START_MS, START_MS + 15_000]));
+    [decoded[0].complete, decoded[1].complete]
+}
+
+#[test]
+fn a_gap_counts_for_each_period_it_covers() {
+    assert_eq!(complete_with_gap(177_600, 180_000), [false, true]);
+    assert_eq!(complete_with_gap(177_600, 182_400), [false, false]);
+    assert_eq!(complete_with_gap(180_000, 182_400), [true, false]);
 }
 
 fn period_decoded(world: &Rc<RefCell<World>>) -> Vec<PeriodDecoded> {

@@ -32,7 +32,7 @@ fn audio(mode: OperatingMode, samples: usize, sent: &[Sent<'_>], seed: u64) -> V
         };
         let in_band = NOISE * NOISE * 2500.0 / 6000.0;
         let amplitude = (2.0 * in_band * crate::math::power_ratio(snr_db)).sqrt();
-        let wave = keying.waveform(&tones, frequency_hz / 12_000.0);
+        let wave = keying.waveform(&tones, frequency_hz);
         for (place, value) in wave.into_iter().enumerate() {
             let at = start_ms * 12 - ramp + place as i64;
             if let Some(sample) = usize::try_from(at).ok().and_then(|at| audio.get_mut(at)) {
