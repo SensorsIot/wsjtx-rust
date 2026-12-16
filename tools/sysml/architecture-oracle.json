@@ -148,7 +148,6 @@
       ["receiveShackTimePort.clockCorrection", "clockCorrection"],
       ["receiveShackTimePort.currentTimeMs", "currentTimeMs"],
       ["receiveShackTimePort.monotonicMs", "monotonicMs"],
-      ["receiveShackTimePort.timeCondition", "timeCondition"],
       ["receiveShackTimePort.txBoundMs", "clockCorrectionLimits.txBoundMs"],
       ["shackTimePort.currentTimeMs", "currentTimeMs"],
       ["sliceTwinTimePort.monotonicMs", "monotonicMs"],

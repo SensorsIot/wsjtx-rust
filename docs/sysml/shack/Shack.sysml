@@ -198,8 +198,8 @@ package WstxShack {
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {
             doc /* The shack time gives each station's receive the shack time, its clock correction,
-                   its condition, the PC's monotonic time and each step of the PC clock; receive
-                   asks it for a clock correction. It flows both ways. */
+                   the PC's monotonic time and each step of the PC clock; receive asks it for a
+                   clock correction. It flows both ways. */
         }
         connection sliceTwinTime connect [1] shackTime.sliceTwinTimePort
             to [1..6] radioController.sliceTwins.sliceTwinTimePort {
@@ -220,7 +220,7 @@ package WstxShack {
                    flows both ways. */
         }
         connection stationSettings connect [1] settings.settingsPort
-            to [*] stations.settingsPort {
+            to [1..6] stations.settingsPort {
             doc /* The settings give each station the StationRecord they keep under its letter and
                    the retain switches; the station updates its StationRecord at each change of a
                    value the record keeps. Each station's request comes over its own end of the
@@ -240,14 +240,15 @@ package WstxShack {
                    lower the slice count when the operator answers no to its question. It flows
                    both ways. */
         }
-        connection qsoSettings connect [1] settings.settingsPort to [*] stations.qso.settingsPort {
+        connection qsoSettings connect [1] settings.settingsPort
+            to [0..6] stations.qso.settingsPort {
             doc /* The settings give every station's QSO the settings it needs: the callsign, the
                    grid locator, the operator's callsign, the QSO comment, Call 1st, Hold Tx, the
                    repetition limit and the Fox verifier's address. It flows one way: the QSO sends
                    the settings no request. */
         }
         connection rankingSettings connect [1] settings.settingsPort
-            to [*] stations.ranking.settingsPort {
+            to [1..6] stations.ranking.settingsPort {
             doc /* The settings give every station's ranking the operating strategies, the contests,
                    the MostWantedList, the CountryFile, the wantedList, the shack's continent,
                    its CQ words, its callsign, its grid locator and the display settings
@@ -255,12 +256,12 @@ package WstxShack {
                    It flows both ways. */
         }
         connection autoSettings connect [1] settings.settingsPort
-            to [*] stations.auto.settingsPort {
+            to [0..6] stations.auto.settingsPort {
             doc /* The settings give every station's Auto the operating strategies and contests it
                    works by, and the shack's callsign. */
         }
         connection workedBefore connect [1] shackLog.workedBeforePort
-            to [*] stations.ranking.workedBeforePort {
+            to [1..6] stations.ranking.workedBeforePort {
             doc /* The shack log gives every station's ranking whether it is ready and its records,
                    from which ranking finds what is WorkedBefore. */
         }
@@ -318,12 +319,12 @@ package WstxShack {
                    correction, to be shown. */
         }
         connection receiveSettings connect [1] settings.settingsPort
-            to [*] stations.receive.settingsPort {
+            to [1..6] stations.receive.settingsPort {
             doc /* The settings give each station's receive the callsign, Enable AP, the Decode
                    depth, the SuperFox tolerance and Flatten. */
         }
         connection bandPictureSettings connect [1] settings.settingsPort
-            to [*] stations.bandPicture.settingsPort {
+            to [1..6] stations.bandPicture.settingsPort {
             doc /* The settings give each station's band picture the callsign, the grid locator, the
                    switches of PSK Reporter's spots and reception reports, the broker of the spots,
                    the shack's id and the radio. */

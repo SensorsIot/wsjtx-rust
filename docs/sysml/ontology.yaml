@@ -793,8 +793,10 @@ DecodedMessage:
   for: "Every reader takes the same decoded message with the same number from the band picture, so
     none decodes again or keeps a list of its own."
   limits: "Receive numbers them without a gap from the start of each source; a new start of the
-    slice audio or another OperatingMode begins a new source. It never changes once given: a
-    hashed callsign learned later leaves its text as it was."
+    slice audio or another OperatingMode begins a new source. One receive drops, because its
+    source or the context of its decoder run is no longer the station's, has no number and no
+    reader. It never changes once given: a hashed callsign learned later leaves its text as it
+    was."
   specializes: [Message]
   source: "WSJT-X (a decode)"
 

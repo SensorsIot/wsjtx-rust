@@ -2685,9 +2685,10 @@ MyCall, DxCall, DxGrid (defaults `K1ABC`, `W9XYZ`, `EN37`; the value `b` makes a
 `-Q` `nQSOProgress` (default 0), `-X` `nexp_decode` (default 0), of which the decoders take
 the lowest three bits as `ncontest` (`lib/jt9.f90` lines 131, 256–258; `lib/decoder.f90` line
 98), so `-X n` with n from 0 to 7 gives the activity n of 3.5.7; napwid is 75 Hz
-(`lib/jt9_params_init.f90` line 123). `nftx` is set to the `-f` frequency only on jt9's
-streaming path (line 190, `init_streaming_extra_fields`); on a WAV file `jt9` does not set it
-(`lib/jt9.f90` lines 504–510 call `init_default_params` only). The UTC is taken
+(`lib/jt9_params_init.f90` line 123). `nftx` is set to the `-f` frequency only on the streaming
+path (line 190, `init_streaming_extra_fields`), which is that of the program
+`wsjt-codec --stream`; `jt9` refuses it (`lib/jt9_stream_stub.f90`). On a WAV file `jt9` does
+not set `nftx` (`lib/jt9.f90` lines 504–510 call `init_default_params` only). The UTC is taken
 from the file name. For FT8, `jt9` runs the three stages 41, 47 and 50 of 3.5.1 one after the
 other on the file (without the time limits); for FT4 it decodes the first 72576 samples. It
 prints each decode in the format of 3.1.4 and has AP on for FT8 (FT4 uses AP at depth 2 and 3).

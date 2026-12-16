@@ -4,7 +4,6 @@ package WstxReceiveRequirements {
     private import WstxMarks::*;
     private import WstxSettings::OperatingMode;
     private import WstxSettings::DecodeDepth;
-    private import ScalarValues::Integer;
     private import WstxQSO::PeriodParity;
     private import WstxBandPicture::MessageFamily;
 
@@ -36,9 +35,10 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         doc /* While the station is active, receive MUST decode the messages the stations on its
              band transmit in the periods the station does not transmit in, as far as it keeps up,
-             write each into the band picture, give the waterfall the spectrum rows, keep the shack
-             time in step with the stations it hears, and tell whether it is ready.
-             The messageNumber of each decoded message lies from the firstNumber up to the
+             write each it does not drop (CL-007-01) into the band picture, give the waterfall the
+             spectrum rows, keep the shack time in step with the stations it hears, and tell
+             whether it is ready.
+             The messageNumber of each decoded message written lies from the firstNumber up to the
              nextNumber of the PeriodDecoded of its period whenever that is given with
              transmitPeriod false. */
         require 'CL-007-01' { in :>> receive = receive; }
@@ -54,8 +54,9 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         doc /* Receive MUST, while it is ready, cut its slice audio into the periods of its
              OperatingMode on the shack time, decode each period in the decoder runs of CL-007-05,
-             write each decoded message into the band picture as soon as its decoder finds it, and
-             give the band picture a PeriodDecoded when the decoding of a period is done.
+             write each decoded message it does not drop into the band picture as soon as its
+             decoder finds it, and give the band picture a PeriodDecoded when the decoding of a
+             period is done.
              The shack time of a sample is the PC clock time the slice audio gives it plus the
              clock correction receive read from the shack time when it took the sample's block.
              A period begins with the first sample whose shack time lies in a later period of the
@@ -92,9 +93,19 @@ package WstxReceiveRequirements {
              it was not done before, is never done.
              Each decoded message is a message a station on the band transmitted in its period,
              heard in the slice audio.
-             A decoder run belongs to the source that is current when it is made; a message of a
-             decoder run that does not belong to the current source, also while receive has none,
-             is dropped.
+             A decoder run belongs to the source that is current when it is made. Receive drops a
+             message of a decoder run that does not belong to the current source, also while
+             receive has none, and a message of a decoder run whose context has changed.
+             The context of a decoder run has changed, and stays changed for it, once at one of
+             its messages or at its end the station's dial frequency
+             (sliceAudioPort.actualDialFrequency) is another than the period's dial frequency
+             ('CL-039-28') of the moment the decoder run was made, or activityInForce or the
+             shack's callsign is another than that of its knowledge (CL-010-26). An absent dial
+             frequency, the station's or the period's, is no other one. No other change of the
+             station, of its QSO or of the settings changes it.
+             A dropped message takes no messageNumber and is not written. Its decoder run is not
+             withdrawn for it and goes on to its end; what the decoder holds (CL-007-03) and the
+             table of hashed callsigns (CL-024-01) keep what they have of the message.
              A decoded message's periodStartMs is the period start of its decoder run; its dt is
              its start against the nominal start of that period on the shack time
              (OperatingModeFigures), as the decoder reports it.
@@ -105,11 +116,12 @@ package WstxReceiveRequirements {
              come due. The decoding of a period in which no decoder run comes due is never done,
              and a period whose decoding is never done has no PeriodDecoded.
              The PeriodDecoded of a period: firstNumber and nextNumber span the decoded messages
-             of its decoder runs, and are both the next number when there is none and when the
-             period is a transmit period (CL-061-04); complete is true when its last decoder run
-             was made, its end is not withdrawn and not refused, and its audio has no gap of known
-             length; transmitPeriod is as CL-061-04 says; decodedLate as CL-007-14 says. A
-             PeriodDecoded of an earlier period than the one last given is not given.
+             written of its decoder runs, and are both the next number when there is none and when
+             the period is a transmit period (CL-061-04); complete is true when its last decoder
+             run was made, its end is not withdrawn and not refused, its audio has no gap of known
+             length, and the context of none of its decoder runs has changed; transmitPeriod is as
+             CL-061-04 says; decodedLate as CL-007-14 says. A PeriodDecoded of an earlier period
+             than the one last given is not given.
              A withdrawn end, and a refused decoder run, end their decoder run as an end that is
              not withdrawn does; receiving goes on. The decoded messages written before a
              withdrawal or a restart of the decoder stay written. */
@@ -118,6 +130,11 @@ package WstxReceiveRequirements {
         require 'CL-006-02' { in :>> receive = receive; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.1.4, 3.2.1, "
             + "3.2.2, 3.2.4"; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
+                + "(handleDecoderOutputEvent, decodeOperatingContextMatchesCurrent, "
+                + "displayDialFrequency) and DecodeOperatingContext.hpp (hasSameDecodeIdentity)";
+        }
         @DiffersFromSource {
             what = "WSJT-X cuts its periods on the PC clock; receive cuts them on the shack time "
                 + "('CL-043-01').";
@@ -143,6 +160,26 @@ package WstxReceiveRequirements {
         enum def AudioGap { enum noGap; enum gapInPeriod; enum gapAcrossPeriodStart; }
         enum def TimeMove { enum noMove; enum movedForward; enum movedBack; }
         enum def EarlierRun { enum earlierEnded; enum earlierInWorkAtLastRun; }
+        enum def ContextChange {
+            enum noContextChange;
+            enum dialChangedInRun {
+                doc /* The dial frequency changes after a message of the decoder run has come: that
+                       message stays written, each later one of the decoder run is dropped, the
+                       numbers have no gap, and complete is false. */
+            }
+            enum dialChangedJustBefore {
+                doc /* The dial frequency changed less than ReceptionReportLimits::dialTakenFt8Ms
+                       before the decoder run was made: each of its messages is dropped, and
+                       complete is false. */
+            }
+            enum dialChangedLongBefore {
+                doc /* The dial frequency changed more than ReceptionReportLimits::dialTakenFt8Ms
+                       before the period's first decoder run was made: its messages are written,
+                       and complete is true. */
+            }
+            enum activityChangedInRun { doc /* As dialChangedInRun, with activityInForce. */ }
+            enum callsignChangedInRun { doc /* As dialChangedInRun, with the shack's callsign. */ }
+        }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
         in audioStart : AudioStart default AudioStart::startBeforePeriod {
@@ -157,6 +194,9 @@ package WstxReceiveRequirements {
         in earlierRun : EarlierRun default EarlierRun::earlierEnded {
             ref :> receive.decodingPort.periodDecoded; }
         in contextGiven : Boolean default true { ref :> receive.qsoReceivePort.aPrioriContext; }
+        in contextChange : ContextChange default ContextChange::noContextChange {
+            ref :> receive.sliceAudioPort.actualDialFrequency; ref :> receive.activityInForce;
+            ref :> receive.settingsPort.callsign; }
         objective { verify 'CL-007-01'; }
     }
 
@@ -215,8 +255,14 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         enum def RunEnd { enum endsBeforeLimit; enum endsAfterLimit; enum endsAfterNextPlace; }
-        enum def Stall { enum noStall; enum afterRunEnded; enum beforeAnyRunEnded;
-            enum afterWithdrawal; }
+        enum def Stall {
+            enum noStall;
+            enum afterRunEnded {
+                doc /* Each OperatingMode has its own stall time; its runs: stationOperatingMode
+                       ft8, and stationOperatingMode ft4. */
+            }
+            enum beforeAnyRunEnded; enum afterWithdrawal;
+        }
         enum def PeriodJoin { enum fromPeriodStart; enum afterFirstPlace;
             enum laterStartAfterRunMade; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
@@ -342,16 +388,23 @@ package WstxReceiveRequirements {
     verification <'TC-006-005'> 'Level of the slice audio' {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
-        enum def Level { enum midLevel; enum silence; enum atFullScale; }
-        enum def MarkGiven { enum noMark; enum low; enum high; }
+        enum def Level {
+            enum midLevel { doc /* From LevelMarks::lowBelowDb to highAboveDb: no mark. */ }
+            enum lowLevel { doc /* Below LevelMarks::lowBelowDb, not silence: marked low. */ }
+            enum highLevel {
+                doc /* Above LevelMarks::highAboveDb, below full scale: marked high. */
+            }
+            enum silence { doc /* The value 0, marked low. */ }
+            enum atFullScale { doc /* The value maxDb, marked high. */ }
+        }
         enum def LevelRestart {
             enum noRestart; enum newAudioStart; enum audioLost; enum transmitPeriodEnded;
         }
-        in audioLevel : Level default Level::midLevel { ref :> receive.sliceAudioPort.audioBlock; }
+        in audioLevel : Level default Level::midLevel {
+            ref :> receive.sliceAudioPort.audioBlock; ref :> receive.levelMark; }
         in levelRestart : LevelRestart default LevelRestart::noRestart {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.sliceAudioPort.audioReady;
             ref :> receive.onAir; }
-        in mark : MarkGiven default MarkGiven::noMark { ref :> receive.levelMark; }
         objective { verify 'CL-006-09'; }
     }
 
@@ -407,8 +460,8 @@ package WstxReceiveRequirements {
              build after it was not ready (freeSlotStatus).
              The free slots are the offsets of the grid (FreeSlotLimits::stepHz) within the
              FreeSlotRange of the OperatingMode, from its low offset, whose level is 0 or less and
-             whose signal overlaps no decoded station of a counted period; no clearance and no
-             fallback apply to them.
+             whose signal overlaps no decoded station of a counted period, one of a decoded message
+             receive wrote (CL-007-01); no clearance and no fallback apply to them.
              Every offset f stands for the signal [f, f + width) of the OperatingMode
              (FreeSlotLimits::ft8SignalHz, ft4SignalHz). The judged parity is the parity of the
              periods the station receives in: while the QSO has an other station, the parity he
@@ -469,6 +522,12 @@ package WstxReceiveRequirements {
             ref :> receive.decodingPort.periodDecoded; ref :> receive.onAir; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
+        assert constraint changeLeavesNoneCounted {
+            trigger == BuildTrigger::sourceModeOrBand
+                implies countedPeriods == BuildCounted::noneCounted }
+        assert constraint messagesOfACountedPeriod {
+            trigger == BuildTrigger::decodedMessagesWritten
+                implies countedPeriods != BuildCounted::noneCounted }
         objective { verify 'CL-065-01'; }
     }
 
@@ -502,7 +561,25 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         enum def SinceTransmission { enum withinAfterS; enum beyondAfterS; }
-        in contextStep : Integer default 0 { ref :> receive.qsoReceivePort.aPrioriContext.step; }
+        enum def QSOContext {
+            enum noQSO { doc /* The step 0, no other callsign and no grid locator. */ }
+            enum activeQSO {
+                doc /* The other station's callsign, his grid locator and the step, 0 to 4, as the
+                       aPrioriContext gives them. */
+            }
+            enum loggedQSO { doc /* The step 5. */ }
+        }
+        enum def KnowledgeTaken {
+            enum unchangedInRun;
+            enum qsoStartsInRun {
+                doc /* A QSO starts while a decoder run is in work: that decoder run keeps the
+                       knowledge without it, the next one has it. */
+            }
+        }
+        in qsoContext : QSOContext default QSOContext::noQSO {
+            ref :> receive.qsoReceivePort.aPrioriContext; }
+        in knowledgeTaken : KnowledgeTaken default KnowledgeTaken::unchangedInRun {
+            ref :> receive.qsoReceivePort.aPrioriContext; }
         in sinceTransmission : SinceTransmission default SinceTransmission::withinAfterS {
             ref :> receive.onAir; ref :> receive.transmitAllowed;
             ref :> receive.receiveShackTimePort.monotonicMs; }
@@ -598,16 +675,38 @@ package WstxReceiveRequirements {
     verification <'TC-004-001'> 'Decoding FT8 and FT4' {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
-        enum def ActivityClass { enum noActivity; enum exchangeActivity; enum hound;
-            enum houndFT4; }
+        enum def ActivityClass { enum noActivity; enum exchangeActivity; enum hound; }
         enum def During {
             enum nothingDuring; enum timeLimit; enum withdrawal; enum withdrawalThenRun;
             enum decoderRestart; enum withdrawalThenRestart;
         }
-        enum def Moment { enum afterADecodedMessage; enum beforeFirstDecodedMessage;
-            enum afterEnd; }
-        enum def MetRun { enum wholePeriod; enum ft8Second; enum ft8SecondWithdrawn;
-            enum finalOrFT4; }
+        enum def Moment {
+            enum afterADecodedMessage;
+            enum beforeFirstDecodedMessage {
+                doc /* The decoder run has given no message yet; its runs: during withdrawal, and
+                       during decoderRestart. */
+            }
+            enum afterEnd {
+                doc /* No decoder run is in work, and nothing changes; its runs: during timeLimit,
+                       and during withdrawal, and during decoderRestart. */
+            }
+        }
+        enum def MetRun {
+            enum wholePeriod {
+                doc /* The decoder runs of a whole period; what comes during one meets the first.
+                       */
+            }
+            enum ft8Second {
+                doc /* It gives no message: what comes during it falls between two of its
+                       subtractions; its runs: during timeLimit, and during withdrawal. */
+            }
+            enum finalOrFT4 {
+                doc /* The final FT8 decoder run or the one of FT4: a time limit changes nothing, a
+                       withdrawal ends it at its next halt point; its runs: during timeLimit, and
+                       during withdrawal, and stationOperatingMode ft4 during timeLimit, and
+                       stationOperatingMode ft4 during withdrawal. */
+            }
+        }
         enum def SamplesGiven { enum upToPlace; enum allOfPeriod; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
@@ -625,6 +724,8 @@ package WstxReceiveRequirements {
             ref :> receive.sliceAudioPort.audioBlock; }
         in depth : DecodeDepth default DecodeDepth::deep {
             ref :> receive.settingsPort.decodeDepth; }
+        assert constraint houndOnlyInFT8 {
+            activity == ActivityClass::hound implies stationOperatingMode == OperatingMode::ft8 }
         objective { verify 'CL-007-03'; }
     }
 
@@ -635,7 +736,8 @@ package WstxReceiveRequirements {
              whose Decode depth is not fast), by the decoder run's a-priori knowledge (CL-010-26),
              and give each message decoded so with its a-priori type (aPriori).
              In FT8 it tries it as WSJT-X's decoder does with lft8apon as Enable AP: while Enable
-             AP is off, only under the hound, and no a8.
+             AP is off, only under the hound, and no a7 and no a8. In FT4 Enable AP changes
+             nothing.
              The types, the bits they fix, which types each step and activity tries and which of
              them cqOnly leaves, and where in frequency they are tried against the Rx and Tx
              offsets, are WSJT-X's. A message of an a-priori type whose quality is below WSJT-X's
@@ -649,15 +751,17 @@ package WstxReceiveRequirements {
              an earlier period of the same parity decoded before it first in the same jt9 run,
              with -8 or -5, -d 3, -c, -x and -g from the knowledge's callsigns and grid locator
              (each b where it has none), -Q the step's number, -X the activity's ncontest and -f
-             the Rx offset, in its stream mode with ft8_ap_on false where Enable AP is off: a
-             decoded message for each message jt9 prints, with its text, with aPriori N where jt9
-             marks aN and with lowConfidence where jt9 shows ?, and no other. jt9 has no nftx for
-             a file and no CQ-only setting, so the messages these rules exclude there are taken
-             out of the reference, and the decoder gives none of them: for a signal away from the
-             Rx and Tx offsets, those of the types 3 to 6 and of a8; for a signal at the Tx
-             offset, decoded with -f at the Tx offset, those of a8; with cqOnly those of the types
-             2 to 6, where the decoder may give instead an a8 message of the same text. After a
-             restart that meets the final decoder run of the earlier period, the reference is that
+             the Rx offset: a decoded message for each message jt9 prints, with its text, with
+             aPriori N where jt9 marks aN and with lowConfidence where jt9 shows ?, and no other.
+             With Enable AP off the reference of an FT8 period is what the baseline's program
+             wsjt-codec --stream, the same decoder, gives for the same files and values with
+             ft8_ap_on false; that of an FT4 period is the same as with Enable AP on, what jt9
+             prints. jt9 has no nftx for a file and no CQ-only setting, so the messages these rules
+             exclude there are taken out of the reference, and the decoder gives none of them: for
+             a signal away from the Rx and Tx offsets, those of the types 3 to 6 and of a8; for a
+             signal at the Tx offset, decoded with -f at the Tx offset, those of a8; with cqOnly
+             those of the types 2 to 6, where the decoder may give instead an a8 message of the
+             same text. After a restart that meets the final decoder run of the earlier period, the reference is that
              of no earlier period: no a7 message. An FT4 decoder run between the two periods, and a
              withdrawal that meets the decoder run of the earlier period after its message, leave
              the reference that of the earlier period decoded. */
@@ -673,15 +777,62 @@ package WstxReceiveRequirements {
     verification <'TC-004-006'> 'A-priori decoding tried' {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
-        enum def StepClass { enum step0; enum step1or2; enum step3or4; enum step5; }
-        enum def Callsigns {
-            enum noOtherCallsign; enum bothWithGrid; enum bothWithoutGrid; enum ownCompoundCallsign;
-            enum noCallsigns;
+        enum def StepClass {
+            enum step0;
+            enum step1or2 {
+                doc /* The types 2 and 3; its run: callsigns bothWithGrid, signalAt atRxOffset. */
+            }
+            enum step3or4 {
+                doc /* The types 3 to 6; its run: callsigns bothWithGrid, signalAt atRxOffset. */
+            }
+            enum step5 {
+                doc /* The types 3, 1 and 2; its run: callsigns bothWithGrid, signalAt atRxOffset.
+                       */
+            }
         }
-        enum def APSetting { enum apOn; enum apOff; enum apOffHound; }
-        enum def APActivity { enum noActivity; enum naVHFOrDigi; enum euVHF; enum fieldDay;
-            enum rtty; enum hound; }
-        enum def SignalAt { enum awayFromOffsets; enum atRxOffset; enum atTxOffset; }
+        enum def Callsigns {
+            enum noOtherCallsign;
+            enum bothWithGrid {
+                doc /* Away from both offsets none of the types 3 to 6 and no a8; its run:
+                       contextStep step3or4. */
+            }
+            enum bothWithoutGrid {
+                doc /* No a8 without the grid locator; its run: signalAt atRxOffset. */
+            }
+            enum ownCompoundCallsign; enum noCallsigns;
+        }
+        enum def TypesTried {
+            enum allTypes;
+            enum onlyCQ {
+                doc /* The audio has a CQ and a message of a type cqOnly leaves out, of type 2 and
+                       of the types 3 to 6; its runs: contextStep step0, and contextStep step3or4,
+                       callsigns bothWithGrid, signalAt atRxOffset. */
+            }
+        }
+        enum def APSetting {
+            enum apOn;
+            enum apOff {
+                doc /* Off, FT8 tries the a-priori decoding only under the hound, and FT4 tries it
+                       as before; its runs: stationOperatingMode ft8, and stationOperatingMode ft4,
+                       and activity hound, contextStep step3or4, callsigns bothWithGrid, signalAt
+                       atRxOffset. */
+            }
+        }
+        enum def APActivity {
+            enum noActivity; enum naVHFOrDigi; enum euVHF; enum fieldDay; enum rtty;
+            enum hound {
+                doc /* Its types 2 and above need the other callsign; its run: contextStep step3or4,
+                       callsigns bothWithGrid, signalAt atRxOffset. */
+            }
+        }
+        enum def SignalAt {
+            enum awayFromOffsets;
+            enum atRxOffset { doc /* An a8 message; its run: callsigns bothWithGrid. */ }
+            enum atTxOffset {
+                doc /* The types 3 to 6 and no a8; its run: contextStep step3or4, callsigns
+                       bothWithGrid. */
+            }
+        }
         enum def Earlier {
             enum sameParityDecoded; enum noEarlier; enum restartedAfter; enum ft4Between;
             enum earlierWithdrawn;
@@ -692,7 +843,7 @@ package WstxReceiveRequirements {
             ref :> receive.qsoReceivePort.aPrioriContext.step; }
         in callsigns : Callsigns default Callsigns::noOtherCallsign {
             ref :> receive.settingsPort.callsign; ref :> receive.qsoReceivePort.aPrioriContext; }
-        in cqOnlyOn : Boolean default false {
+        in typesTried : TypesTried default TypesTried::allTypes {
             ref :> receive.cqOnly; ref :> receive.onAir; ref :> receive.transmitAllowed; }
         in apSetting : APSetting default APSetting::apOn {
             ref :> receive.settingsPort.enableAP; }
@@ -701,6 +852,8 @@ package WstxReceiveRequirements {
             ref :> receive.rxOffset; ref :> receive.txOffset; }
         in earlier : Earlier default Earlier::sameParityDecoded {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.operatingMode; }
+        assert constraint houndOnlyInFT8 {
+            activity == APActivity::hound implies stationOperatingMode == OperatingMode::ft8 }
         objective { verify 'CL-007-10'; }
     }
 
@@ -727,9 +880,10 @@ package WstxReceiveRequirements {
              is given last, as WSJT-X gives it: the text '$VERIFY$ <Fox's callsign> <six digits>',
              no fields ('CL-024-07'). An odd period, every period of another activity than hound and
              every FT4 decoder run are decoded as CL-007-03 says.
-             The decoder is compared with, for a SuperFox transmission made by WSJT-X's SuperFox
-             transmitter, the messages WSJT-X's decoder gives for it with its setting SuperFox on,
-             in their order, the verification code last. */
+             The decoder is compared with the messages the baseline's program wsjt-codec --stream
+             gives, with superfox_mode, even_sequence and the contest type hound, for a SuperFox
+             transmission made by the baseline's own SuperFox transmitter (sfoxsim), in their
+             order, the verification code last. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/ft8_engine_kernel.f90 (the SuperFox "
                 + "decoder of a Hound in an even period at nzhsym 50), lib/superfox/sfrx_sub.f90 "
@@ -738,7 +892,7 @@ package WstxReceiveRequirements {
         }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: lib/superfox (sfox_gen_gfsk.f90, "
-                + "sfrx_sub.f90, sfox_unpack.f90)";
+                + "sfrx_sub.f90, sfox_unpack.f90) and lib/streaming_control.f90";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -763,6 +917,8 @@ package WstxReceiveRequirements {
             ref :> receive.rxOffset; ref :> receive.settingsPort.superFoxTolerance; }
         in decoderRun : FT8RunMet default FT8RunMet::finalRun {
             ref :> receive.sliceAudioPort.audioBlock; }
+        assert constraint houndOnlyInFT8 {
+            activity == SuperFoxActivity::hound implies stationOperatingMode == OperatingMode::ft8 }
         objective { verify 'CL-007-16'; }
     }
 
@@ -802,11 +958,11 @@ package WstxReceiveRequirements {
              OperatingModes. Receive owns it and gives it transmit (hashedCallsignTable), whose
              packer checks against it; transmit gives receive each text it packs (packedText).
              It learns as WSJT-X's tables learn, from three things, each when it
-             comes: from each decoded message, the callsigns WSJT-X's unpacker adds to its tables
-             from that message; from each text transmit packs ('CL-009-10'), also one whose tone is
-             out of range and whether transmit then sends it or not, the callsigns WSJT-X's packer
-             adds for that text, and then those its unpacker adds when WSJT-X transmits it; a text
-             that is refused is not packed and teaches nothing; from each decoder run made and not
+             comes: from each decoded message, also one receive drops (CL-007-01), the callsigns
+             WSJT-X's unpacker adds to its tables from that message; from each text transmit packs
+             ('CL-009-10'), also one whose tone is out of range and whether transmit then sends it
+             or not, the callsigns WSJT-X's packer adds for that text, and then those its unpacker
+             adds when WSJT-X transmits it; a text that is refused is not packed and teaches nothing; from each decoder run made and not
              refused, the shack's callsign of its knowledge.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
@@ -828,12 +984,19 @@ package WstxReceiveRequirements {
         enum def HashWidth { enum h22; enum h12; enum h10; }
         enum def Between { enum nothingBetween; enum withdrawal; enum decoderRestart;
             enum otherOperatingMode; }
+        enum def HashedStation {
+            enum anyStation;
+            enum qsoOtherStation {
+                doc /* The hash is that of the other station of the decoder run's knowledge, and is
+                       shown by the rule after the lookup; its run: learnedFrom notLearned. */
+            }
+        }
         in learnedFrom : LearnedFrom default LearnedFrom::fromDecodedMessage {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.hashedCallsignsPort.packedText;
             ref :> receive.settingsPort.callsign; }
         in hashWidth : HashWidth default HashWidth::h22 {
             ref :> receive.sliceAudioPort.audioBlock; }
-        in qsoOtherCallsign : Boolean default false {
+        in hashedStation : HashedStation default HashedStation::anyStation {
             ref :> receive.qsoReceivePort.aPrioriContext; }
         in between : Between default Between::nothingBetween {
             ref :> receive.sliceAudioPort.audioReady;
@@ -847,14 +1010,18 @@ package WstxReceiveRequirements {
         doc /* For the decoder runs of the corpus of DecodeQuality, receive's decoder MUST give a
              decoded message for at least the shares of its transmissions that DecodeQuality
              states, with the accuracy of dt, frequency and SNR it states, and for at least
-             jt9MatchedPct of the messages WSJT-X's jt9 prints for its recorded periods, with Enable
-             AP on and with it off. No share is promised beyond that corpus: for another input
+             jt9MatchedPct of the messages of the reference of its recorded periods, with Enable AP
+             on and with it off. No share is promised beyond that corpus: for another input
              level, carrier phase, frequency drift or neighbouring signal the decoder gives what
              WSJT-X's decoder gives (CL-007-03).
              Each signal is the noise-free output of WSJT-X's ft8sim or ft4sim for its message,
              lowest tone and DT, with the SNR argument 99 and no fading, scaled to its level. The
-             noise is white Gaussian noise at 12 kHz from a seeded generator. The SNR of a signal
-             is its power over the power of the noise in 2500 Hz, as ft8sim and ft4sim reckon it.
+             noise is white Gaussian noise at 12 kHz from a generator that is fixed, its seed
+             included, with the VerificationCase: the noise and the signals of this corpus and of
+             NoTransmissionCorpus are the same samples at every run. The SNR of a signal is its
+             power over the power of the noise in 2500 Hz, as ft8sim and ft4sim reckon it.
+             jt9, wsjt-codec, ft8sim and ft4sim are the behaviour baseline's own programs; those of
+             another release shape a signal otherwise.
              A case is one period of OperatingModeFigures' decode samples, decoded as jt9 decodes a
              file: FT8 in the first, second and final decoder runs, each with the samples up to
              its place and none after; the knowledge has no callsigns, the step calling, the Rx
@@ -872,7 +1039,7 @@ package WstxReceiveRequirements {
              each signal is decoded in at least overlapDecodedPct. Of the pairs one tone spacing
              apart, the weaker oneSpacingDifferenceDb weaker, the stronger is decoded in at least
              oneSpacingStrongDecodedPct and the weaker in at least oneSpacingWeakDecodedPct.
-             The shares, the accuracy and the comparison with jt9 count the decoded messages of
+             The shares, the accuracy and the comparison with the reference count the messages of
              whole periods: in FT8 those of the first, second and final decoder runs together, in
              FT4 those of its one decoder run.
              The accuracy is measured on accuracySignals periods of one signal without noise at
@@ -882,18 +1049,19 @@ package WstxReceiveRequirements {
              The recorded periods are the 22 FT8 recordings of ft8_lib at commit
              9fec6ca39886edbf96f4f5e71edc76da5074e871 (test/wav, 191111_*.wav and
              websdr_test*.wav), and WSJT-X's sample recordings ft8Recording and ft4Recording at the
-             behaviour baseline. Their reference is what WSJT-X's jt9 prints for them with -8 or -5
-             and -d 3 and no other option: the callsigns K1ABC and W9XYZ and the grid EN37, nfqso
-             1500 Hz and no nftx, napwid 75 Hz, a-priori decoding on; with it off, what jt9 prints
-             in its stream mode with ft8_ap_on false. The decoder's runs for them have the
-             shack's callsign K1ABC, the other station W9XYZ, his grid locator EN37, the step
-             calling, the Rx and Tx offsets 1500 Hz, cqOnly false, Enable AP as that reference has
-             it, and the activity none. A message jt9 prints counts when its transmission lies
+             behaviour baseline. Their reference with Enable AP on is what jt9 prints for them with
+             -8 or -5 and -d 3 and no other option: the callsigns K1ABC and W9XYZ and the grid
+             EN37, nfqso 1500 Hz and no nftx, napwid 75 Hz, a-priori decoding on. With Enable AP
+             off it is, for an FT8 recording, what wsjt-codec --stream gives for it with the same
+             values and ft8_ap_on false, and for an FT4 recording the same as with it on
+             (CL-007-10). The decoder's runs for them have the shack's callsign K1ABC, the other
+             station W9XYZ, his grid locator EN37, the step calling, the Rx and Tx offsets 1500 Hz, cqOnly false, Enable AP as that reference has
+             it, and the activity none. A message of the reference counts when its transmission lies
              wholly inside the recording and its frequency is from AudioRange::lowHz to highHz
              less the OperatingMode's bandwidth (OperatingModeFigures); it matches when the
              decoder gives a decoded message of the same text within jt9MatchHz, its SNR within
-             jt9SnrToleranceDb of jt9's. The reference of each recording is what the baseline's
-             own jt9 prints for it, run once for that file alone. The decoder decodes each
+             jt9SnrToleranceDb of the reference's. The program that gives the reference of a
+             recording is run once for that file alone. The decoder decodes each
              recording from the shack's start, so no a7 table carries over from one recording
              to the next; its decoder runs take as period start 00:00:00 UTC on 2000-01-01. */
         @DesignGoal;
@@ -905,7 +1073,7 @@ package WstxReceiveRequirements {
         @CaseLevel { level = 1; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
-        in enableAPOn : Boolean default false { ref :> receive.settingsPort.enableAP; }
+        in enableAPOn : Boolean default true { ref :> receive.settingsPort.enableAP; }
         objective { verify 'CL-007-06'; }
     }
 
@@ -917,8 +1085,8 @@ package WstxReceiveRequirements {
              A period of the corpus of DecodeQuality gives no decoded message other than its
              signals. A period of NoTransmissionCorpus gives none, unless jt9 at Decode depth deep
              with the same callsigns prints the same message for it. NoTransmissionCorpus is
-             noisePeriods periods of each OperatingMode of white Gaussian noise from a seeded
-             generator, a quarter each at the standard deviations noiseStdDevs of full scale; and
+             noisePeriods periods of each OperatingMode of noise made as CL-007-06 makes it, a
+             quarter each at the standard deviations noiseStdDevs of full scale; and
              one period each of silence, of a transmission of the other OperatingMode, and of a
              transmission whose 91 bits carry a wrong CRC under a valid code (Protocol.md part 2),
              the last two without noise at the amplitude signalAmplitude; its decoder runs are
@@ -992,7 +1160,7 @@ package WstxReceiveRequirements {
 
     verification <'TC-003-004'> 'Message on the air to its DecodedMessage' {
         subject receive : WstxReceive::Receive;
-        @CaseLevel { level = 3; }
+        @CaseLevel { level = 1; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
         objective { verify 'CL-003-11'; verify 'CL-003-15'; }
@@ -1003,9 +1171,9 @@ package WstxReceiveRequirements {
         doc /* Receive MUST take every station it hears, and the end and the audio of every period
              whose decoding is done, for its estimate of the shack time (CL-043-02) and the rhythm
              of the band (CL-043-04).
-             A station is heard with each decoded message whose message names its other station:
-             the from of a standard, Field Day or RTTY Roundup message, and the full callsign of a
-             nonstandard message with CQ, each only when its callsign field holds a callsign; the
+             A station is heard with each decoded message receive writes (CL-007-01) whose message
+             names its other station: the from of a standard, Field Day or RTTY Roundup message,
+             and the full callsign of a nonstandard message with CQ, each only when its callsign field holds a callsign; the
              callsign is that field's text, a /R or /P it carries included. No other family, and
              no hash or token, names an other station. Its DT on the PC clock is the decoded
              message's dt in ms, rounded to the nearest whole ms with halves away from zero, less
@@ -1083,7 +1251,7 @@ package WstxReceiveRequirements {
             ref :> receive.sliceAudioPort.audioBlock; }
         in heardKind : HeardKind default HeardKind::observations {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.settingsPort.callsign; }
-        in side : VoteSide default VoteSide::mixed { ref :> receive.sliceAudioPort.audioBlock; }
+        in side : VoteSide default VoteSide::allLater { ref :> receive.sliceAudioPort.audioBlock; }
         in perStation : PerStation default PerStation::severalObservations {
             ref :> receive.sliceAudioPort.audioBlock; }
         in earlierEvidence : Boolean default false {
@@ -1102,8 +1270,8 @@ package WstxReceiveRequirements {
              period start: the moment at which the period of the transmissions in that audio
              starts, their start less the nominal start of the OperatingMode
              (OperatingModeFigures), in FT8 as in FT4. It finds it, within foundWithinMs of the
-             stations' period start, in every period's audio that contains, in noise as
-             DecodeQuality makes it, at least one transmission of that OperatingMode, each at or
+             stations' period start, in every period's audio that contains, in noise made as
+             CL-007-06 makes it, at least one transmission of that OperatingMode, each at or
              above the strong level of DecodeQuality (ft8StrongSnrDb, ft4StrongSnrDb) and each
              starting at a DT from the first to the last of DecodeQuality::levelDTS against one
              period start, the stations' period start. It finds none in audio without
@@ -1150,26 +1318,32 @@ package WstxReceiveRequirements {
                 ref :> receive.receiveShackTimePort.clockCorrection; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
+        assert constraint afterARequestOnly {
+            afterCoarse != AfterCoarse::nothingAfter
+                implies bandBefore == BandBefore::unheardSignals }
         objective { verify 'CL-043-04'; }
     }
 
     requirement <'CL-007-17'> 'Decoded messages marked for Rx Frequency' {
         subject receive : WstxReceive::Receive;
         doc /* Receive MUST mark each decoded message it gives that Rx Frequency shows
-             (forRxFrequency): every message within 10 Hz of the Rx offset, every message
-             addressed to the shack's callsign anywhere in the passband, and every message that
-             carries the shack's callsign followed by the callsign of the QSO's other station;
-             while activityInForce is hound only those addressed to the shack's callsign.
-             A message is addressed to the shack's callsign when its first callsign is the
-             shack's callsign (settingsPort.callsign); a compound callsign of the shack
-             counts only as written in full. The offset of a message is its frequency, the Rx
-             offset is rxOffset when the message is given. The shack's callsign followed by the
-             other station's (aPrioriContext.otherCallsign, absent with no QSO) counts with the
-             brackets of a hashed callsign left out, wherever it stands in the message.
+             (forRxFrequency): every message of at least two words within 10 Hz of the Rx offset,
+             every message addressed to the shack's callsign anywhere in the passband, and every
+             message that carries the shack's callsign followed by the callsign of the QSO's other
+             station; while activityInForce is hound none for its offset alone.
+             The words of a message are what its spaces separate. A message is addressed to the
+             shack's callsign when it has at least two words and its first callsign is the shack's
+             callsign (settingsPort.callsign); a compound callsign of the shack counts there only
+             as written in full. The offset of a message is its frequency, the Rx offset is
+             rxOffset when the message is given, each rounded to the nearest whole Hz, a half away
+             from zero; 10 Hz apart is within.
+             A message carries the shack's callsign followed by the other station's
+             (aPrioriContext.otherCallsign, absent with no QSO) when its text, the brackets of a
+             hashed callsign left out, contains anywhere the base of the shack's callsign
+             ('CL-039-28'), one space and the other station's callsign.
              The band picture gives Rx Frequency the marked messages ('CL-008-03'). */
         @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: DecodeOutputPlan.cpp, decideRouting, "
-                + "lines 391-447";
+            reference = "WSJT-X at the behaviour baseline: DecodeOutputPlan.cpp, decideRouting";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1178,12 +1352,29 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         enum def MessagePlace {
-            enum nearRxOffset; enum toShackElsewhere; enum shackAndOtherCallsign;
-            enum compoundShackCallsign; enum otherElsewhere;
+            enum nearRxOffset {
+                doc /* Two words or more, exactly 10 Hz from the Rx offset, neither callsign the
+                       shack's: marked, but not under the hound. */
+            }
+            enum oneWordAtRxOffset { doc /* Not marked. */ }
+            enum toShackElsewhere {
+                doc /* Marked under every activity; its runs: underHound false, and underHound
+                       true. */
+            }
+            enum shackAndOtherCallsign {
+                doc /* Away from the Rx offset, the base of the shack's compound callsign, one
+                       space and the other station's callsign: marked under every activity; its
+                       runs: underHound false, and underHound true. */
+            }
+            enum compoundShackCallsign {
+                doc /* Away from the Rx offset, the first callsign only the base of the shack's
+                       compound callsign, the next not the QSO's other station: not marked. */
+            }
+            enum otherElsewhere { doc /* Not marked. */ }
         }
         in messagePlace : MessagePlace default MessagePlace::nearRxOffset {
             ref :> receive.decodingPort.decodedMessage; ref :> receive.rxOffset;
-            ref :> receive.qsoReceivePort.aPrioriContext; }
+            ref :> receive.qsoReceivePort.aPrioriContext; ref :> receive.settingsPort.callsign; }
         in underHound : Boolean default false { ref :> receive.activityInForce; }
         objective { verify 'CL-007-17'; }
     }

@@ -48,7 +48,6 @@ package WstxShackTime {
         bind shackTimePort.currentTimeMs = currentTimeMs;
         bind receiveShackTimePort.currentTimeMs = currentTimeMs;
         bind receiveShackTimePort.clockCorrection = clockCorrection;
-        bind receiveShackTimePort.timeCondition = timeCondition;
         bind receiveShackTimePort.monotonicMs = monotonicMs;
         bind receiveShackTimePort.txBoundMs = clockCorrectionLimits.txBoundMs;
         bind sliceTwinTimePort.timeOfDayMs = timeOfDayMs;
@@ -112,11 +111,10 @@ package WstxShackTime {
 
     port def ReceiveShackTimePort {
         doc /* Written from the shack time's side: the shack time, the clock correction, the
-               condition, the monotonic time, the bound and a step of the PC clock go out; a clock
-               correction request comes in. Receive uses the conjugate. */
+               monotonic time, the bound and a step of the PC clock go out; a clock correction
+               request comes in. Receive uses the conjugate. */
         out attribute currentTimeMs : Integer;
         out attribute clockCorrection : Integer;
-        out attribute timeCondition : ShackTimeCondition;
         out attribute monotonicMs : Integer;
         out attribute txBoundMs : Integer {
             doc /* How far off the stations heard may be, either way, while the shack time is
