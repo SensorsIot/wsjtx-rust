@@ -1,5 +1,6 @@
 //! The tests of the TestFakes themselves: the broker, its certificates, the collector and the
-//! reader of a ReceptionReport. They carry no TestTag and need no band picture.
+//! reader of a ReceptionReport, which need no band picture, and the settings and Receive. They
+//! carry no TestTag.
 
 mod common;
 
@@ -16,6 +17,7 @@ use common::*;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
 use wstx_bandpicture::feed_session::BROKER_HOST;
+use wstx_bandpicture::OperatingMode;
 
 /// An MQTT client of the tests over TLS.
 struct Client {
@@ -262,4 +264,110 @@ fn collector_keeps_every_datagram_in_order() {
     wait("the datagrams", || collector.datagrams().len() == 100);
     let firsts: Vec<u8> = collector.datagrams().iter().map(|d| d[0]).collect();
     assert_eq!(firsts, (0..100).collect::<Vec<u8>>());
+    let origin = socket.local_addr().expect("its address");
+    assert_eq!(collector.origins(), vec![origin; 100]);
+}
+
+#[test]
+fn settings_take_only_the_forms_their_rules_allow() {
+    for callsign in ["", "K1A", "HB9BLA/P", "VP2EDL1ABCDE"] {
+        assert!(is_shacks_callsign(callsign), "{callsign}");
+    }
+    for callsign in ["K1", "VP2E/DL1ABCDE", "hb9bla", "HB/BLA", "1234", "K1-A"] {
+        assert!(!is_shacks_callsign(callsign), "{callsign}");
+    }
+    for grid in ["", "JN37", "JN37VL", "JN37VL42"] {
+        assert!(is_shacks_grid_locator(grid), "{grid}");
+    }
+    for grid in ["JN3", "JN37V", "SN37", "JN37YL", "jn37", "JN37VLAB"] {
+        assert!(!is_shacks_grid_locator(grid), "{grid}");
+    }
+    assert!(is_shack_id("0a1b2c3"));
+    assert!(!is_shack_id("0A1B2C3") && !is_shack_id("0a1b2c") && !is_shack_id("0a1b2cg"));
+    for broker in ["a-b.example", "127.0.0.1:65535", "[::1]", "[::1]:1"] {
+        assert!(is_broker(broker), "{broker}");
+    }
+    for broker in ["", "a:0", "a:65536", "a:", "::1", "[::1", "[a]", "a b"] {
+        assert!(!is_broker(broker), "{broker}");
+    }
+}
+
+/// What the TestFakes of a band picture do panics.
+fn refuses(what: &str, act: impl FnOnce(&mut Bench)) {
+    let mut b = Bench::default();
+    let act = std::panic::AssertUnwindSafe(|| act(&mut b));
+    assert!(std::panic::catch_unwind(act).is_err(), "{what}");
+}
+
+/// The places of CL-007-05, 141696, 162432, 172800 and 72576 samples at 12000 in a second.
+#[test]
+fn receive_makes_each_decoder_run_at_its_place_and_once() {
+    for (mode, places) in [
+        (OperatingMode::Ft8, &[11_808, 13_536, 14_400][..]),
+        (OperatingMode::Ft4, &[6_048, 13_548][..]),
+    ] {
+        let mut setup = Setup::default();
+        setup.station.operating_mode = mode;
+        let mut b = Bench::new(setup);
+        for place in places {
+            b.at(*place);
+            b.make_run();
+            b.end_run();
+        }
+    }
+    for wrong in [0, 11_807, 11_809, 15_000] {
+        refuses("no place of a decoder run", |b| {
+            b.at(wrong);
+            b.make_run();
+        });
+    }
+    refuses("a decoder run made twice", |b| {
+        b.at(11_808);
+        b.make_run();
+        b.end_run();
+        b.make_run();
+    });
+    refuses("a period an earlier source had a decoder run of", |b| {
+        b.at(11_808);
+        b.make_run();
+        b.end_run();
+        b.slice_audio_starts_anew();
+        b.at(14_400);
+        b.make_run();
+    });
+}
+
+#[test]
+fn receive_gives_no_message_after_a_time_limit_or_the_stall_time() {
+    refuses("the time limit of the first decoder run", |b| {
+        b.at(11_808);
+        b.make_run();
+        b.at(13_400);
+        b.decode(cq(OTHER, None));
+    });
+    // Decoder runs went to their end before this one: it has ft8StallMs.
+    let in_final_run = |b: &mut Bench, after_ms: i64| {
+        b.at(14_400);
+        b.make_run();
+        b.advance(after_ms);
+        b.decode(cq(OTHER, None));
+    };
+    in_final_run(&mut Bench::default(), 9_999);
+    refuses("the stall time", |b| in_final_run(b, 10_000));
+    refuses("a callsign the settings refuse", |b| b.callsign("hb9bla"));
+}
+
+#[test]
+fn bench_goes_on_to_the_next_decoder_run_that_decodes_messages() {
+    let mut b = Bench::default();
+    for (from, place) in [(0, 11_808), (11_809, 14_400), (14_401, 26_808)] {
+        b.at_decoder_run(from);
+        assert_eq!(b.since_start(), place);
+    }
+    b.make_run();
+    b.end_run();
+    b.at_decoder_run(0);
+    assert_eq!(b.since_start(), 29_400, "each once");
+    b.at_decoder_run_before(60_000);
+    assert_eq!(b.since_start(), 59_400);
 }

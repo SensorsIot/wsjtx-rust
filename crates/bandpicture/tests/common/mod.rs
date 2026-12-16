@@ -3,11 +3,14 @@
 //! Each TestFake fills one CodeSeam of the ModuleAPI and is built from the SysmlModel's promises
 //! of that neighbour:
 //! - Receive (CL-007-01, CL-007-05, CL-006-02): a NewSource before the first decoded message of a
-//!   source, numbers from 0 without a gap, decoded messages only of a decoder run in work,
-//!   `decoding` true from the making of a run to its end, also after a withdrawal, and a
-//!   PeriodDecoded only for a period whose decoding is done.
+//!   source, numbers from 0 without a gap, decoder runs only at their places in a period and each
+//!   once, decoded messages only of a decoder run in work, before its time limit and its stall
+//!   time, `decoding` true from the making of a run to its end, also after a withdrawal, and a
+//!   PeriodDecoded at the end of the last decoder run of a period (common/receive.rs).
 //! - OwnStation (CL-005-09): it starts inactive; while it is not active its slice has no dial
 //!   frequency and receive is not ready; its band, OperatingMode and letter stay.
+//! - The settings: the callsign, the grid locator, the shack's id and the broker only in the forms
+//!   the rules of their values allow.
 //! - The pskSpots connection (CL-039-27): spots only while the feed is connected.
 //!
 //! A TestFake that is asked to break such a promise panics: the test is wrong then.
@@ -16,8 +19,9 @@
 
 pub mod broker;
 pub mod ipfix;
+pub mod receive;
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, Ref, RefCell};
 use std::collections::HashMap;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
@@ -26,6 +30,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use receive::{schedule, DecoderRun};
 use wstx_bandpicture::*;
 
 /// A noon in ms of UTC: a period start of FT8 and of FT4, months away from every moment of
@@ -79,32 +84,99 @@ impl Default for SettingsState {
     }
 }
 
+/// Empty, or 3 to 12 characters of A to Z, 0 to 9 and "/" with a letter and a digit.
+pub fn is_shacks_callsign(text: &str) -> bool {
+    let has = |is: fn(u8) -> bool| text.bytes().any(is);
+    let allowed = |b: u8| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'/';
+    text.is_empty()
+        || ((3..=12).contains(&text.len())
+            && text.bytes().all(allowed)
+            && has(|b| b.is_ascii_uppercase())
+            && has(|b| b.is_ascii_digit()))
+}
+
+/// Empty, or a Maidenhead locator of 4, 6 or 8 characters in capitals.
+pub fn is_shacks_grid_locator(text: &str) -> bool {
+    let pairs: [fn(&u8) -> bool; 4] = [
+        |b| (b'A'..=b'R').contains(b),
+        |b| b.is_ascii_digit(),
+        |b| (b'A'..=b'X').contains(b),
+        |b| b.is_ascii_digit(),
+    ];
+    text.is_empty()
+        || (matches!(text.len(), 4 | 6 | 8)
+            && text.bytes().enumerate().all(|(n, b)| pairs[n / 2](&b)))
+}
+
+/// Seven lower-case hexadecimal digits.
+pub fn is_shack_id(text: &str) -> bool {
+    text.len() == 7 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// A host name, an IPv4 address or an IPv6 address in brackets, with or without a port.
+pub fn is_broker(text: &str) -> bool {
+    let is_port = |port: &str| port.parse::<u16>().is_ok_and(|port| port > 0);
+    if let Some(rest) = text.strip_prefix('[') {
+        let Some((address, after)) = rest.split_once(']') else {
+            return false;
+        };
+        return address.parse::<std::net::Ipv6Addr>().is_ok()
+            && (after.is_empty() || after.strip_prefix(':').is_some_and(is_port));
+    }
+    let (host, port) = match text.split_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (text, None),
+    };
+    (1..=253).contains(&host.len())
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+        && port.map_or(true, is_port)
+}
+
 struct FakeSettings(Rc<RefCell<SettingsState>>);
+
+impl FakeSettings {
+    /// The settings as they stand, each value in a form the settings take.
+    fn read(&self) -> Ref<'_, SettingsState> {
+        let s = self.0.borrow();
+        assert!(is_shacks_callsign(&s.callsign), "{:?}", s.callsign);
+        assert!(
+            is_shacks_grid_locator(&s.grid_locator),
+            "{:?}",
+            s.grid_locator
+        );
+        assert!(is_shack_id(&s.shack_id), "{:?}", s.shack_id);
+        let broker = &s.psk_spots_broker;
+        assert!(broker.as_deref().map_or(true, is_broker), "{broker:?}");
+        s
+    }
+}
 
 impl SettingsSeam for FakeSettings {
     fn callsign(&self) -> String {
-        self.0.borrow().callsign.clone()
+        self.read().callsign.clone()
     }
     fn grid_locator(&self) -> String {
-        self.0.borrow().grid_locator.clone()
+        self.read().grid_locator.clone()
     }
     fn radio_model(&self) -> Option<String> {
-        self.0.borrow().radio_model.clone()
+        self.read().radio_model.clone()
     }
     fn psk_spots_read(&self) -> bool {
-        self.0.borrow().psk_spots_read
+        self.read().psk_spots_read
     }
     fn psk_spots_used(&self) -> bool {
-        self.0.borrow().psk_spots_used
+        self.read().psk_spots_used
     }
     fn shack_id(&self) -> String {
-        self.0.borrow().shack_id.clone()
+        self.read().shack_id.clone()
     }
     fn psk_spots_broker(&self) -> Option<String> {
-        self.0.borrow().psk_spots_broker.clone()
+        self.read().psk_spots_broker.clone()
     }
     fn reception_reports_sent(&self) -> bool {
-        self.0.borrow().reception_reports_sent
+        self.read().reception_reports_sent
     }
 }
 
@@ -117,6 +189,14 @@ pub struct StationState {
     pub other_callsign: Option<String>,
     pub dial_frequency_hz: Option<f64>,
     pub decoding: bool,
+    pub other_grid: Option<String>,
+    pub report_sent: Option<QSOExchange>,
+    pub auto_on: bool,
+    pub on_air: bool,
+    pub rx_offset_hz: f64,
+    pub tx_offset_hz: f64,
+    pub activity_in_force: Activity,
+    pub message_to_send: Option<String>,
 }
 
 impl Default for StationState {
@@ -130,6 +210,14 @@ impl Default for StationState {
             other_callsign: Some(OTHER.into()),
             dial_frequency_hz: None,
             decoding: false,
+            other_grid: None,
+            report_sent: None,
+            auto_on: false,
+            on_air: false,
+            rx_offset_hz: 1500.0,
+            tx_offset_hz: 1700.0,
+            activity_in_force: Activity::None,
+            message_to_send: None,
         }
     }
 }
@@ -156,31 +244,31 @@ impl StationSeam for FakeStation {
         self.0.borrow().dial_frequency_hz
     }
     fn other_grid(&self) -> Option<String> {
-        None
+        self.0.borrow().other_grid.clone()
     }
     fn report_sent(&self) -> Option<QSOExchange> {
-        None
+        self.0.borrow().report_sent.clone()
     }
     fn auto_on(&self) -> bool {
-        false
+        self.0.borrow().auto_on
     }
     fn on_air(&self) -> bool {
-        false
+        self.0.borrow().on_air
     }
     fn decoding(&self) -> bool {
         self.0.borrow().decoding
     }
     fn rx_offset_hz(&self) -> f64 {
-        1500.0
+        self.0.borrow().rx_offset_hz
     }
     fn tx_offset_hz(&self) -> f64 {
-        1500.0
+        self.0.borrow().tx_offset_hz
     }
     fn activity_in_force(&self) -> Activity {
-        Activity::None
+        self.0.borrow().activity_in_force
     }
     fn message_to_send(&self) -> Option<String> {
-        None
+        self.0.borrow().message_to_send.clone()
     }
 }
 
@@ -397,9 +485,20 @@ impl Default for Setup {
 /// The decoder run in work at the TestFake of Receive.
 struct RunInWork {
     period_start_ms: i64,
-    first_number: u32,
+    run: DecoderRun,
+    /// The monotonic time at which it was made or decoded its last message.
+    progress_ms: i64,
     /// The run belongs to the source that is current; a withdrawn one gives no message.
     of_source: bool,
+}
+
+/// The last period in which the TestFake of Receive made a decoder run.
+struct PeriodInWork {
+    period_start_ms: i64,
+    /// Which source it belongs to.
+    source: u32,
+    last_run: DecoderRun,
+    first_number: u32,
 }
 
 pub struct Bench {
@@ -414,8 +513,16 @@ pub struct Bench {
     clock: Rc<Cell<ShackTimeReading>>,
     ready: Rc<Cell<bool>>,
     has_source: bool,
+    /// How many sources receive has begun.
+    sources: u32,
     next_number: u32,
     run_in_work: Option<RunInWork>,
+    period: Option<PeriodInWork>,
+    /// A decoder run has gone to its end since the shack's start or the decoder's last restart.
+    one_ended: bool,
+    /// Since when, in ms since the shack's start, receive has had a source and no decoder run of
+    /// the test's in work.
+    waiting_since: i64,
     /// The dial frequency the slice has when it is live.
     slice_dial: Option<f64>,
 }
@@ -472,8 +579,12 @@ impl Bench {
             clock,
             ready,
             has_source: false,
+            sources: 0,
             next_number: 0,
             run_in_work: None,
+            period: None,
+            one_ended: false,
+            waiting_since: 0,
             slice_dial: setup.dial,
         };
         bench.run();
@@ -496,6 +607,11 @@ impl Bench {
     /// The monotonic ms since the shack's start.
     pub fn since_start(&self) -> i64 {
         self.clock.get().monotonic.0 - MONO0
+    }
+
+    /// The PC sleeps: both clocks go on by `ms`, and the band picture runs once, after it.
+    pub fn sleep(&mut self, ms: i64) {
+        self.step(ms);
     }
 
     fn step(&mut self, ms: i64) {
@@ -645,6 +761,7 @@ impl Bench {
 
     /// The station's OperatingMode changes; receive begins a new source for it.
     pub fn operating_mode(&mut self, mode: OperatingMode) {
+        self.places_passed();
         self.station.borrow_mut().operating_mode = mode;
         if self.ready.get() {
             self.new_source();
@@ -653,11 +770,31 @@ impl Bench {
 
     // --- Receive.
 
+    /// A test makes only the decoder runs it needs. Receive made also those at the places passed
+    /// since `waiting_since`: they went to their end without a message.
+    fn places_passed(&mut self) {
+        if !self.has_source || self.run_in_work.is_some() {
+            return;
+        }
+        let now = self.shack_time();
+        let since = now - self.since_start() + self.waiting_since;
+        let mode = self.mode();
+        let period = schedule().period_ms(mode);
+        self.one_ended |= (schedule().period_start(mode, since)..now)
+            .step_by(period as usize)
+            .flat_map(|start| schedule().runs(mode).into_iter().map(move |r| start + r.1))
+            .any(|place| since < place && place < now);
+        self.waiting_since = self.since_start();
+    }
+
     fn new_source(&mut self) {
+        self.places_passed();
         if let Some(run) = &mut self.run_in_work {
             run.of_source = false;
         }
         self.has_source = true;
+        self.waiting_since = self.since_start();
+        self.sources += 1;
         self.next_number = 0;
         self.bp.new_source(NewSource);
     }
@@ -678,6 +815,7 @@ impl Bench {
 
     /// The slice audio is lost: receive halts being ready and withdraws the run in work.
     pub fn receive_halts(&mut self) {
+        self.places_passed();
         if let Some(run) = &mut self.run_in_work {
             run.of_source = false;
         }
@@ -686,22 +824,84 @@ impl Bench {
         self.bp.receive_ready_changed();
     }
 
-    /// The start of the period the shack time is in.
-    pub fn period_start(&self) -> i64 {
-        let length = match self.station.borrow().operating_mode {
-            OperatingMode::Ft8 => 15_000,
-            OperatingMode::Ft4 => 7_500,
-        };
-        self.shack_time() - self.shack_time().rem_euclid(length)
+    fn mode(&self) -> OperatingMode {
+        self.station.borrow().operating_mode
     }
 
-    /// Receive makes a decoder run of the period in progress.
+    /// Whether receive may still make this decoder run of this period: after the ones it made, and
+    /// in no period in which an earlier source had one.
+    fn is_to_come(&self, period_start_ms: i64, run: DecoderRun) -> bool {
+        self.period.as_ref().map_or(true, |p| {
+            p.period_start_ms != period_start_ms || (p.source == self.sources && p.last_run < run)
+        })
+    }
+
+    /// The places, in ms since the shack's start, of the decoder runs to come that decode messages,
+    /// in the period this time lies in, the one before and the one after. The second decoder run of
+    /// FT8 decodes none (Protocol.md 3.5.1).
+    fn places_around(&self, since_start_ms: i64) -> Vec<i64> {
+        let shack_start = self.shack_time() - self.since_start();
+        let mode = self.mode();
+        let start = schedule().period_start(mode, shack_start + since_start_ms);
+        let length = schedule().period_ms(mode);
+        let mut places = Vec::new();
+        for start in [start - length, start, start + length] {
+            for (run, place) in schedule().runs(mode) {
+                if run != DecoderRun::Second && self.is_to_come(start, run) {
+                    places.push(start + place - shack_start);
+                }
+            }
+        }
+        places.retain(|place| *place >= self.since_start());
+        places
+    }
+
+    /// Goes on to the first place of a decoder run that decodes messages at or after this time
+    /// since the shack's start.
+    pub fn at_decoder_run(&mut self, since_start_ms: i64) {
+        let from = since_start_ms.max(self.since_start());
+        let places = self.places_around(from);
+        let place = places.into_iter().find(|place| *place >= from);
+        self.at(place.expect("a decoder run in the next period"));
+    }
+
+    /// Goes on to the last place of a decoder run that decodes messages at or before this time
+    /// since the shack's start.
+    pub fn at_decoder_run_before(&mut self, since_start_ms: i64) {
+        let places = self.places_around(since_start_ms);
+        let place = places
+            .into_iter()
+            .rev()
+            .find(|place| *place <= since_start_ms);
+        self.at(place.expect("a decoder run in the period before"));
+    }
+
+    /// Receive makes the decoder run whose place the shack time is at.
     pub fn make_run(&mut self) {
         assert!(self.has_source, "a decoder run belongs to a source");
         assert!(self.run_in_work.is_none(), "one decoder run at a time");
+        let (period_start_ms, run) = schedule()
+            .run_at(self.mode(), self.shack_time())
+            .expect("a decoder run is made at its place in the period");
+        assert!(
+            self.is_to_come(period_start_ms, run),
+            "each decoder run of a period is made once"
+        );
+        self.places_passed();
+        let first_number = match &self.period {
+            Some(p) if p.period_start_ms == period_start_ms => p.first_number,
+            _ => self.next_number,
+        };
+        self.period = Some(PeriodInWork {
+            period_start_ms,
+            source: self.sources,
+            last_run: run,
+            first_number,
+        });
         self.run_in_work = Some(RunInWork {
-            period_start_ms: self.period_start(),
-            first_number: self.next_number,
+            period_start_ms,
+            run,
+            progress_ms: self.since_start(),
             of_source: true,
         });
         self.tell(StationAttribute::Decoding, |s| s.decoding = true);
@@ -709,8 +909,21 @@ impl Bench {
 
     /// The decoder run in work finds a message; it comes back with its number.
     pub fn decode(&mut self, message: DecodedMessage) -> DecodedMessage {
-        let run = self.run_in_work.as_ref().expect("a decoder run in work");
+        let (now, since_start) = (self.shack_time(), self.since_start());
+        let one_ended = self.one_ended;
+        let run = self.run_in_work.as_mut().expect("a decoder run in work");
         assert!(run.of_source, "a message of an old source is dropped");
+        if let Some(limit) = schedule().limit(run.run) {
+            assert!(
+                now < run.period_start_ms + limit,
+                "receive has ended the decoder run at its time limit"
+            );
+        }
+        assert!(
+            since_start - run.progress_ms < schedule().stall(run.run, one_ended),
+            "receive has withdrawn the decoder run for lack of progress"
+        );
+        run.progress_ms = since_start;
         let message = DecodedMessage {
             period_start_ms: run.period_start_ms,
             message_number: self.next_number,
@@ -721,31 +934,49 @@ impl Bench {
         message
     }
 
-    /// The decoder run in work ends.
-    pub fn end_run(&mut self) {
-        self.run_in_work.take().expect("a decoder run in work");
-        self.tell(StationAttribute::Decoding, |s| s.decoding = false);
+    /// The decoder run in work goes to its end, or, where its source has gone, its withdrawal comes
+    /// to its end. The end of the last decoder run of a period gives its PeriodDecoded.
+    pub fn end_run(&mut self) -> Option<PeriodDecoded> {
+        self.end(true)
     }
 
-    /// The decoder run in work ends and with it the decoding of its period.
-    pub fn end_period(&mut self, complete: bool) -> PeriodDecoded {
+    /// Receive withdraws the decoder run in work for lack of progress and restarts its decoder.
+    pub fn stall_run(&mut self) -> Option<PeriodDecoded> {
         let run = self.run_in_work.as_ref().expect("a decoder run in work");
-        assert!(run.of_source, "the decoding of its period is never done");
+        let stall = schedule().stall(run.run, self.one_ended);
+        let left = run.progress_ms + stall - self.since_start();
+        self.advance(left);
+        self.end(false)
+    }
+
+    fn end(&mut self, complete: bool) -> Option<PeriodDecoded> {
+        let run = self.run_in_work.take().expect("a decoder run in work");
+        if !complete {
+            self.one_ended = false;
+        } else if run.of_source {
+            self.one_ended = true;
+        }
+        self.waiting_since = self.since_start();
+        self.tell(StationAttribute::Decoding, |s| s.decoding = false);
+        if !(run.of_source && run.run.is_last_of_its_period()) {
+            return None;
+        }
+        let period = self.period.as_ref().expect("the period of the run");
         let decoded = PeriodDecoded {
             period_start_ms: run.period_start_ms,
-            first_number: run.first_number,
+            first_number: period.first_number,
             next_number: self.next_number,
             complete,
             transmit_period: false,
             decoded_late: !complete,
         };
-        self.end_run();
         self.bp.period_decoded(decoded);
-        decoded
+        Some(decoded)
     }
 
-    /// One decoder run that finds these messages.
+    /// The next decoder run that decodes messages finds these.
     pub fn hear(&mut self, messages: Vec<DecodedMessage>) -> Vec<DecodedMessage> {
+        self.at_decoder_run(self.since_start());
         self.make_run();
         let heard = messages.into_iter().map(|m| self.decode(m)).collect();
         self.end_run();
@@ -915,10 +1146,13 @@ pub fn spot(heard: &str, receiver: &str, age_s: i64) -> PSKSpot {
 // ---------------------------------------------------------------------------------------------
 // The collector's end of the receptionReports connection.
 
+/// A datagram with the address and port it came from.
+type Datagram = (SocketAddr, Vec<u8>);
+
 /// A UDP socket on a free port of 127.0.0.1 that keeps every datagram it gets, in order.
 pub struct Collector {
     pub address: SocketAddr,
-    got: Arc<Mutex<Vec<Vec<u8>>>>,
+    got: Arc<Mutex<Vec<Datagram>>>,
 }
 
 impl Default for Collector {
@@ -937,14 +1171,21 @@ impl Collector {
         // process.
         thread::spawn(move || {
             let mut buffer = [0u8; 65_536];
-            while let Ok(length) = socket.recv(&mut buffer) {
-                log.lock().unwrap().push(buffer[..length].to_vec());
+            while let Ok((length, from)) = socket.recv_from(&mut buffer) {
+                log.lock().unwrap().push((from, buffer[..length].to_vec()));
             }
         });
         Collector { address, got }
     }
 
     pub fn datagrams(&self) -> Vec<Vec<u8>> {
-        self.got.lock().unwrap().clone()
+        let got = self.got.lock().unwrap();
+        got.iter().map(|(_, datagram)| datagram.clone()).collect()
+    }
+
+    /// Where each datagram came from.
+    pub fn origins(&self) -> Vec<SocketAddr> {
+        let got = self.got.lock().unwrap();
+        got.iter().map(|(from, _)| *from).collect()
     }
 }

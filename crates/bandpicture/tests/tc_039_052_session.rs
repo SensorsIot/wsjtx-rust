@@ -254,9 +254,9 @@ fn without_a_callsign_no_attempt_begins_until_the_shack_has_one() {
 fn client_identifier_takes_the_first_11_letters_and_digits_of_a_longer_callsign() {
     let broker = Broker::default();
     let mut setup = Setup::default();
-    setup.settings.callsign = "VP2E/DL1ABCDE/P".into();
+    setup.settings.callsign = "VP2EDL1ABCDE".into();
     let mut b = linked(setup, &broker);
-    until_session(&mut b, &broker, 0, &topics("VP2E.DL1ABCDE.P", OTHER));
+    until_session(&mut b, &broker, 0, &topics("VP2EDL1ABCDE", OTHER));
     let client_id = broker.connect(0).expect("a CONNECT").client_id;
     assert_eq!(client_id, format!("wstxVP2EDL1ABCD{SHACK_ID}A"));
     assert_eq!(client_id.len(), 23);
@@ -600,14 +600,17 @@ fn callsign_that_goes_in_the_wait_leaves_the_error_until_it_is_back() {
     until_session(&mut b, &broker, 1, &topics(SHACK, OTHER));
 }
 
+// The doubling of the waits goes on: the wait after the next end is the second one.
 // Proves: TC-039-052-E
 #[test]
-fn station_active_again_in_the_wait_connects_without_the_rest_of_it() {
+fn station_active_again_in_the_wait_connects_at_once_and_the_next_wait_is_doubled() {
     let (mut b, broker) = wait_after_end();
     b.deactivate();
     assert_eq!(b.bp.feed_condition(), FeedCondition::Off);
     b.activate();
     until_session(&mut b, &broker, 1, &topics(SHACK, OTHER));
+    broker_ends(&mut b, &broker, 1);
+    assert_waits(&mut b, 2 * FIRST_RETRY_SECONDS);
 }
 
 // ---------------------------------------------------------------------------------------------

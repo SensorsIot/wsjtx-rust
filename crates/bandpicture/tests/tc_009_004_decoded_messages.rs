@@ -64,15 +64,15 @@ fn numbers(bench: &Bench) -> Vec<u32> {
 #[test]
 fn messages_are_kept_by_number_and_given_to_each_reader_in_order() {
     let mut b = Bench::default();
-    b.at(13_000);
+    b.at_decoder_run(13_000);
     b.make_run();
     let first = b.decode(cq(OTHER, Some("FN42")));
     let second = b.decode(marked(with_report(SHACK, OTHER)));
-    let period = b.end_period(true);
-    b.at(28_000);
+    let period = b.end_run().expect("a PeriodDecoded");
+    b.at_decoder_run(28_000);
     b.make_run();
     let third = b.decode(with_grid("HB9XYZ", "DL1AA", "JO31"));
-    let next_period = b.end_period(true);
+    let next_period = b.end_run().expect("a PeriodDecoded");
 
     assert_eq!(
         b.bp.decoded_messages(),
@@ -106,7 +106,6 @@ fn station_decode_carries_its_letter_and_ft4() {
     setup.station.operating_mode = OperatingMode::Ft4;
     setup.station.station_letter = "C".into();
     let mut b = Bench::new(setup);
-    b.at(6_000);
     let heard = b.hear(vec![cq(OTHER, None)]);
     let by = by_reader(b.take_given());
     assert_eq!(
@@ -120,12 +119,10 @@ fn station_decode_carries_its_letter_and_ft4() {
 #[test]
 fn new_source_drops_the_kept_messages_and_numbers_start_from_0() {
     let mut b = Bench::default();
-    b.at(13_000);
     b.hear(vec![cq(OTHER, None), cq("DL1AA", None)]);
     b.take_given();
     b.slice_audio_starts_anew();
     assert_eq!(b.bp.decoded_messages(), []);
-    b.at(28_000);
     let heard = b.hear(vec![cq("F5XX", None)]);
     assert_eq!(b.bp.decoded_messages(), heard);
     assert_eq!(numbers(&b), [0]);
@@ -140,7 +137,7 @@ fn new_source_drops_the_kept_messages_and_numbers_start_from_0() {
 #[test]
 fn receive_halted_drops_the_kept_messages_and_the_next_source_starts_anew() {
     let mut b = Bench::default();
-    b.at(13_000);
+    b.at_decoder_run(13_000);
     // The run in work is withdrawn by the halt: its period is never done.
     b.make_run();
     b.decode(cq(OTHER, None));
@@ -151,7 +148,7 @@ fn receive_halted_drops_the_kept_messages_and_the_next_source_starts_anew() {
     b.end_run();
     assert_eq!(b.take_given(), [], "a halt gives the readers no item");
 
-    b.at(28_000);
+    b.at(20_000);
     b.receive_starts();
     assert!(b.bp.receive_ready());
     let heard = b.hear(vec![cq("DL1AA", None)]);
@@ -168,7 +165,6 @@ fn receive_halted_drops_the_kept_messages_and_the_next_source_starts_anew() {
 #[test]
 fn band_change_clears_the_log_once_and_keeps_the_messages() {
     let mut b = Bench::default();
-    b.at(13_000);
     let before = b.hear(vec![cq(OTHER, None)]);
     b.take_given();
     b.band(Some("40m"));
@@ -216,7 +212,7 @@ fn band_change_of_a_station_not_active_clears_the_log() {
 #[test]
 fn at_most_maximum_and_at_least_the_latest_minimum_messages_are_kept() {
     let mut b = Bench::default();
-    b.at(13_000);
+    b.at_decoder_run(0);
     b.make_run();
     for n in 0..(2 * MAXIMUM_KEPT + 3) as u32 {
         b.decode(cq(OTHER, None));
@@ -236,17 +232,66 @@ fn at_most_maximum_and_at_least_the_latest_minimum_messages_are_kept() {
     }
 }
 
+// The station's status goes out at stationReportsPort (the binds of BandPicture::stationStatus). No
+// VerificationCase of this part verifies it, so the test has no TestTag; the messages of the
+// Status to the external log are the shack log's (CL-040-07).
+#[test]
+fn station_status_gives_each_value_of_the_station_and_the_settings_in_its_own_place() {
+    let mut setup = Setup::default();
+    setup.settings.grid_locator = "JN47AA".into();
+    setup.station.station_letter = "C".into();
+    setup.station.operating_mode = OperatingMode::Ft4;
+    setup.station.other_grid = Some("FN42".into());
+    setup.station.report_sent = Some(exchange(QSOExchangeKind::Report, None, Some(-7)));
+    setup.station.rx_offset_hz = 1234.0;
+    setup.station.tx_offset_hz = 2345.0;
+    setup.station.activity_in_force = Activity::Hound;
+    setup.station.message_to_send = Some("K1ABC HB9BLA R-07".into());
+    let mut b = Bench::new(setup);
+    let mut expected = StationStatus {
+        station_letter: "C".into(),
+        dial_frequency_hz: Some(DIAL),
+        operating_mode: OperatingMode::Ft4,
+        other_callsign: Some(OTHER.into()),
+        other_grid: Some("FN42".into()),
+        report_sent: Some(exchange(QSOExchangeKind::Report, None, Some(-7))),
+        auto_on: false,
+        on_air: false,
+        decoding: false,
+        rx_offset_hz: 1234.0,
+        tx_offset_hz: 2345.0,
+        callsign: SHACK.into(),
+        grid_locator: "JN47AA".into(),
+        activity_in_force: Activity::Hound,
+        message_to_send: Some("K1ABC HB9BLA R-07".into()),
+    };
+    assert_eq!(b.bp.station_status(), expected);
+    // Each of the three that are true or false, true alone.
+    b.station.borrow_mut().auto_on = true;
+    expected.auto_on = true;
+    assert_eq!(b.bp.station_status(), expected, "Auto is on");
+    b.station.borrow_mut().auto_on = false;
+    b.station.borrow_mut().on_air = true;
+    (expected.auto_on, expected.on_air) = (false, true);
+    assert_eq!(b.bp.station_status(), expected, "on the air");
+    b.station.borrow_mut().on_air = false;
+    b.at_decoder_run(0);
+    b.make_run();
+    (expected.on_air, expected.decoding) = (false, true);
+    assert_eq!(b.bp.station_status(), expected, "receive decodes");
+}
+
 // Receive fails its decoder run: it is withdrawn for lack of progress. The messages written
 // before stay written, and the PeriodDecoded says that they were cut short.
 // Proves: TC-009-004-N
 #[test]
 fn messages_of_a_withdrawn_run_stay_kept_and_its_period_goes_on_as_receive_gives_it() {
     let mut b = Bench::default();
-    b.at(13_000);
+    b.at_decoder_run(13_000);
     b.make_run();
     let heard = b.decode(cq(OTHER, None));
     b.take_given();
-    let cut_short = b.end_period(false);
+    let cut_short = b.stall_run().expect("a PeriodDecoded");
     assert!(!cut_short.complete && cut_short.decoded_late);
     assert_eq!(b.take_given(), [Given::RankingPeriodDecoded(cut_short)]);
     assert_eq!(b.bp.decoded_messages(), [heard]);

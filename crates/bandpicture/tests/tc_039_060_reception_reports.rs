@@ -18,8 +18,8 @@ use wstx_bandpicture::*;
 
 const SEND_MS: i64 = SEND_SECONDS * 1000;
 const T0_S: i64 = T0 / 1000;
-/// A moment at which a decoder run can be made whose messages are reported: the dial frequency
-/// of the start has been taken over, and the wait after it is over.
+/// The messages of a decoder run made from here on are reported: the dial frequency of the start
+/// has been taken over, and the wait after it is over.
 const SETTLED_MS: i64 = (DIAL_SETTLE_FT8_SECONDS + 1) * 1000;
 /// The other station whose decoded message a run is about.
 const STATION: &str = "DL1AA";
@@ -79,13 +79,20 @@ impl Reports {
     /// Goes through the send moments of sendSeconds from this number to that one; each of them
     /// that sends has its reports out before the next comes.
     fn moments(&mut self, from: i64, to: i64) {
+        self.moments_sending(from, to, |n| {
+            templates_at(n) || n % FLUSH_SEND_MOMENTS as i64 == 0
+        });
+    }
+
+    /// As `moments`, where `sends` says which of them send.
+    fn moments_sending(&mut self, from: i64, to: i64, sends: impl Fn(i64) -> bool) {
         for n in from..=to {
             self.b.at(n * SEND_MS - 100);
             let before = self.b.names.asked().len();
             self.b.at(n * SEND_MS);
             self.b.run();
             // A moment that sends asks for the collector's name, on a thread of its own.
-            if templates_at(n) || n % FLUSH_SEND_MOMENTS as i64 == 0 {
+            if sends(n) {
                 self.b.until("the collector's name asked for", |b| {
                     b.names.asked().len() > before
                 });
@@ -94,7 +101,7 @@ impl Reports {
         }
     }
 
-    /// `beside` and then the message, in one decoder run at a settled moment.
+    /// `beside` and then the message, in the first decoder run at a settled moment.
     fn hear_beside(&mut self, message: DecodedMessage) {
         self.b.at(SETTLED_MS);
         self.b.hear(vec![cq(BESIDE, None), message]);
@@ -183,6 +190,26 @@ fn stations_decoded_go_to_the_collector_at_the_first_send_moment() {
         [record(BESIDE, "", DIAL), record(STATION, "JO31", DIAL)]
     );
     assert!(!r.b.bp.reception_report_lost());
+}
+
+// The R before a grid locator stands in StandardFields::ack; the grid locator is reported alone.
+// Proves: TC-039-060-E
+#[test]
+fn grid_locator_after_an_r_is_reported_as_the_grid_locator_alone() {
+    let mut message = with_grid("HB9XYZ", STATION, "FN42");
+    message.content = format!("HB9XYZ {STATION} R FN42");
+    let Some(PayloadFields::Standard(fields)) = &mut message.fields else {
+        panic!("standard fields");
+    };
+    fields.ack = true;
+    assert_eq!(fields.exchange.text_value.as_deref(), Some("FN42"));
+    let mut r = Reports::new(sending());
+    r.hear_beside(message);
+    r.b.at(SEND_MS);
+    assert_eq!(
+        r.one().senders,
+        [record(BESIDE, "", DIAL), record(STATION, "FN42", DIAL)]
+    );
 }
 
 // Factor: decoded=cqWithoutGrid
@@ -306,15 +333,16 @@ fn base_of_the_shacks_callsign_follows_its_endings_and_sides() {
     let endings = [
         "7", "A", "M", "P", "Q", "R", "QRP", "FD", "FF", "AM", "MM", "LH", "LT", "LGT",
     ];
+    // Short enough for the longest ending within the 12 characters of a shack's callsign.
+    const BASE: &str = "HB9B";
     // The shack's callsign, the callsign in the text, whether the text holds the base.
     let mut rows: Vec<(String, &str, bool)> = endings
         .iter()
-        .map(|ending| (format!("DL/{SHACK}/{ending}"), SHACK, true))
+        .map(|ending| (format!("DL/{BASE}/{ending}"), BASE, true))
         .collect();
-    rows.push((format!("DL/{SHACK}/QRP/P"), SHACK, true));
-    rows.push((format!("DL/{SHACK}/X"), SHACK, false));
-    rows.push((format!("{SHACK}/DL"), SHACK, true));
-    rows.push(("hb9bla/p".into(), SHACK, true));
+    rows.push((format!("G/{BASE}/QRP/P"), BASE, true));
+    rows.push((format!("DL/{BASE}/X"), BASE, false));
+    rows.push((format!("{BASE}/DL"), BASE, true));
     rows.push(("AB1C/XY2Z".into(), "XY2Z", true));
     rows.push(("AB1C/XY2Z".into(), "AB1C", false));
     for (callsign, in_text, holds) in rows {
@@ -328,13 +356,19 @@ fn base_of_the_shacks_callsign_follows_its_endings_and_sides() {
 // ---------------------------------------------------------------------------------------------
 // A callsign again.
 
-/// The station heard at a settled moment and again at `again_ms` in the same band, both before
-/// the send moment; how often it is reported.
-fn heard_twice(setup: Setup, again_ms: i64) -> usize {
+/// When the station is heard again in the tests below, before the first send moment.
+const AGAIN_MS: i64 = 105_000;
+
+/// The station heard at a settled moment and again in the same band, its message at AGAIN_MS of
+/// the decoder run made last before; how often it is reported at the send moment.
+fn heard_twice(setup: Setup) -> usize {
     let mut r = Reports::new(setup);
     r.hear_beside(cq(STATION, Some("JO31")));
-    r.b.at(again_ms);
-    r.b.hear(vec![cq(STATION, Some("JO31"))]);
+    r.b.at_decoder_run_before(AGAIN_MS);
+    r.b.make_run();
+    r.b.at(AGAIN_MS);
+    r.b.decode(cq(STATION, Some("JO31")));
+    r.b.end_run();
     r.b.at(SEND_MS);
     let report = r.one();
     report.callsigns().iter().filter(|c| **c == STATION).count()
@@ -344,7 +378,7 @@ fn heard_twice(setup: Setup, again_ms: i64) -> usize {
 // Proves: TC-039-060-N
 #[test]
 fn callsign_again_within_the_repeat_time_is_not_reported() {
-    assert_eq!(heard_twice(sending(), 100_000), 1);
+    assert_eq!(heard_twice(sending()), 1);
 }
 
 // Factor: repeat=afterRepeat, sendMoment=later
@@ -374,13 +408,18 @@ fn callsign_is_kept_again_just_after_the_repeat_time_and_not_at_it() {
     };
     let mut r = Reports::new(sending());
     r.hear_beside(with_snr(0));
+    let first_ms = r.b.since_start();
     r.b.at(100_000);
     r.b.hear(vec![with_snr(1)]);
     r.moments(1, 2);
-    r.b.at(SETTLED_MS + REPEAT_SECONDS * 1000);
-    r.b.hear(vec![with_snr(2)]);
-    r.b.at(SETTLED_MS + (REPEAT_SECONDS + 1) * 1000);
-    r.b.hear(vec![with_snr(3)]);
+    // One decoder run decodes the station at the repeat time and a second after it.
+    r.b.at_decoder_run_before(first_ms + REPEAT_SECONDS * 1000);
+    r.b.make_run();
+    r.b.at(first_ms + REPEAT_SECONDS * 1000);
+    r.b.decode(with_snr(2));
+    r.b.at(first_ms + (REPEAT_SECONDS + 1) * 1000);
+    r.b.decode(with_snr(3));
+    r.b.end_run();
     r.b.at(3 * SEND_MS);
     let kept: Vec<i8> = r.sent(3)[2].senders.iter().map(|s| s.snr_db).collect();
     assert_eq!(kept, [3]);
@@ -408,7 +447,7 @@ fn callsign_again_above_the_limit_is_reported_each_time() {
     let mut setup = sending();
     setup.station.band = Some("6m".into());
     setup.dial = Some(50_313_000.0);
-    assert_eq!(heard_twice(setup, 100_000), 2);
+    assert_eq!(heard_twice(setup), 2);
 }
 
 // The limit is judged on the frequency of the SenderRecord.
@@ -418,7 +457,7 @@ fn limit_is_passed_one_hz_above_it_and_not_at_it() {
     for (above, times) in [(0, 1), (1, 2)] {
         let mut setup = sending();
         setup.dial = Some((LIMIT_ABOVE_HZ + above - 1500) as f64);
-        assert_eq!(heard_twice(setup, 100_000), times, "{above} Hz above");
+        assert_eq!(heard_twice(setup), times, "{above} Hz above");
     }
 }
 
@@ -431,10 +470,10 @@ fn eclipse_ms() -> i64 {
     ms
 }
 
-/// The setup with which the second message of `heard_twice` at 100 s comes at this moment.
+/// The setup with which the second message of `heard_twice` comes at this moment.
 fn second_at(moment_ms: i64) -> Setup {
     Setup {
-        start_ms: moment_ms - 100_000,
+        start_ms: moment_ms - AGAIN_MS,
         ..sending()
     }
 }
@@ -443,7 +482,7 @@ fn second_at(moment_ms: i64) -> Setup {
 // Proves: TC-039-060-P
 #[test]
 fn callsign_again_near_an_eclipse_is_reported_each_time() {
-    assert_eq!(heard_twice(second_at(eclipse_ms()), 100_000), 2);
+    assert_eq!(heard_twice(second_at(eclipse_ms())), 2);
 }
 
 // Proves: TC-039-060-E
@@ -457,7 +496,7 @@ fn hours_around_an_eclipse_hold_both_ends_and_nothing_beyond() {
         (hours + 1000, 1),
     ] {
         let setup = second_at(eclipse_ms() + offset);
-        assert_eq!(heard_twice(setup, 100_000), times, "{offset} ms from it");
+        assert_eq!(heard_twice(setup), times, "{offset} ms from it");
     }
 }
 
@@ -642,7 +681,7 @@ fn message_without_a_dial_frequency_is_not_reported() {
     let mut r = Reports::new(sending());
     r.b.at(SETTLED_MS);
     r.b.hear(vec![cq(BESIDE, None)]);
-    r.b.at(28_000);
+    r.b.at_decoder_run(28_000);
     r.b.make_run();
     r.b.dial(None);
     r.b.decode(cq(STATION, None));
@@ -692,21 +731,49 @@ fn station_in_ft4_reports_ft4() {
 // ---------------------------------------------------------------------------------------------
 // The dial frequency.
 
-/// The change of the dial frequency in the tests below.
-const C: i64 = 20_000;
+// Receive makes a decoder run only at its places in a period, so each test below sets its change of
+// the dial frequency so long before the place of one. The times of a test are in ms after that
+// change.
 
-/// The seconds after the change, in ms.
-fn after(seconds: f64) -> i64 {
-    C + (seconds * 1000.0) as i64
+/// The place, in ms since the shack's start, of the last decoder run of the period 37.5 s (FT4) or
+/// 30 s (FT8) after it.
+fn run_place(mode: OperatingMode) -> i64 {
+    let schedule = receive::schedule();
+    let start = schedule.period_start(mode, T0 + 40_000) - T0;
+    let (_, place) = *schedule.runs(mode).last().expect("a decoder run");
+    start + place
 }
 
-/// A station that has heard BESIDE on DIAL, at the moment C.
-fn before_change() -> Reports {
-    let mut r = Reports::new(sending());
+/// A station that has heard BESIDE on DIAL, at the moment of the change, `run` ms before the place
+/// of a decoder run of this OperatingMode; and that moment.
+fn before_run_of(setup: Setup, mode: OperatingMode, run: i64) -> (Reports, i64) {
+    let change = run_place(mode) - run;
+    let mut r = Reports::new(setup);
     r.b.at(SETTLED_MS);
     r.b.hear(vec![cq(BESIDE, None)]);
-    r.b.at(C);
-    r
+    r.b.at(change);
+    (r, change)
+}
+
+fn before_run(run: i64) -> (Reports, i64) {
+    before_run_of(sending(), OperatingMode::Ft8, run)
+}
+
+/// A station in the first decoder run since the shack's start, in which it has heard BESIDE on
+/// DIAL; with it the moment it is at. Receive gives this run firstStallMs, so that a message of it
+/// comes also after the wait for a new dial frequency. The slice audio was lost and came back just
+/// before the last decoder run of a period, so that there was none before.
+fn in_the_first_run() -> (Reports, i64) {
+    let place = run_place(OperatingMode::Ft8);
+    let mut r = Reports::new(sending());
+    r.b.at(5_000);
+    r.b.receive_halts();
+    r.b.at(place - 500);
+    r.b.receive_starts();
+    r.b.at(place);
+    r.b.make_run();
+    r.b.decode(cq(BESIDE, None));
+    (r, place)
 }
 
 /// The message comes now; whether it is reported at the first send moment, with which dial
@@ -725,61 +792,63 @@ fn reported_with(mut r: Reports) -> Option<f64> {
     Some((sender.frequency_hz - 1500) as f64)
 }
 
-/// The dial frequency changes at C; the decoder run is made and its message comes so many
-/// seconds after it.
-fn change_run_message(run: f64, message: f64) -> Reports {
-    let mut r = before_change();
+/// The dial frequency changes; the decoder run is made and its message comes so many ms after it.
+fn change_run_message(run: i64, message: i64) -> Reports {
+    let (mut r, change) = before_run(run);
     r.b.dial(Some(DIAL_2));
-    r.b.at(after(run));
+    r.b.at(change + run);
     r.b.make_run();
-    r.b.at(after(message));
+    r.b.at(change + message);
     r
 }
+
+/// A message this long after a change of the dial frequency in FT8 comes after the wait.
+const AFTER_WAIT_MS: i64 = (DIAL_SETTLE_FT8_SECONDS + 1) * 1000;
 
 // Factor: context=dialTaken
 // Proves: TC-039-060-P
 #[test]
 fn message_on_a_new_dial_frequency_taken_over_is_reported_with_it() {
-    assert_eq!(reported_with(change_run_message(10.0, 13.0)), Some(DIAL_2));
+    let r = change_run_message(10_400, AFTER_WAIT_MS);
+    assert_eq!(reported_with(r), Some(DIAL_2));
 }
 
 // Factor: context=dialJustChanged
 // Proves: TC-039-060-N
 #[test]
 fn message_just_after_a_change_of_the_dial_frequency_is_not_reported() {
-    assert_eq!(reported_with(change_run_message(10.0, 11.5)), None);
+    assert_eq!(reported_with(change_run_message(10_400, 11_500)), None);
 }
 
 // Both moments are taken in whole seconds, rounded down.
 // Proves: TC-039-060-E
 #[test]
 fn wait_after_a_change_of_the_dial_frequency_counts_whole_seconds() {
-    let settle = DIAL_SETTLE_FT8_SECONDS as f64;
-    assert_eq!(reported_with(change_run_message(10.0, settle)), None);
-    assert_eq!(reported_with(change_run_message(10.0, settle + 0.9)), None);
-    assert_eq!(
-        reported_with(change_run_message(10.0, settle + 1.0)),
-        Some(DIAL_2)
-    );
-    // A change at 900 ms of its second: 12.1 s after it 13 seconds have begun.
-    let mut r = before_change();
-    r.b.advance(900);
-    r.b.dial(Some(DIAL_2));
-    r.b.at(after(10.5));
-    r.b.make_run();
-    r.b.at(after(settle + 1.0));
-    assert_eq!(reported_with(r), Some(DIAL_2));
+    let settle = DIAL_SETTLE_FT8_SECONDS * 1000;
+    // A decoder run 10.4 s after the change: the change lies at a whole second. One 9.5 s after it:
+    // the change lies at 900 ms of its second, and 12.1 s after it 13 seconds have begun.
+    for (run, ms_of_second, message, reported) in [
+        (10_400, 0, settle, None),
+        (10_400, 0, settle + 900, None),
+        (10_400, 0, settle + 1000, Some(DIAL_2)),
+        (9_500, 900, settle + 99, None),
+        (9_500, 900, settle + 100, Some(DIAL_2)),
+    ] {
+        let change = run_place(OperatingMode::Ft8) - run;
+        assert_eq!(change % 1000, ms_of_second);
+        let got = reported_with(change_run_message(run, message));
+        assert_eq!(got, reported, "a run at {run} ms, the message at {message}");
+    }
 }
 
 // Factor: context=dialChangedInRun
 // Proves: TC-039-060-N
 #[test]
 fn message_of_a_run_made_before_the_change_is_not_reported() {
-    let mut r = before_change();
-    r.b.make_run();
-    r.b.at(C + 1_000);
+    let (mut r, run) = in_the_first_run();
+    r.b.at(run + 1_000);
     r.b.dial(Some(DIAL_2));
-    r.b.at(C + 1_000 + (DIAL_SETTLE_FT8_SECONDS + 1) * 1000);
+    r.b.at(run + 1_000 + AFTER_WAIT_MS);
     assert_eq!(reported_with(r), None);
 }
 
@@ -787,32 +856,31 @@ fn message_of_a_run_made_before_the_change_is_not_reported() {
 // Proves: TC-039-060-N
 #[test]
 fn message_of_a_run_made_before_the_new_dial_frequency_is_taken_is_not_reported() {
-    assert_eq!(reported_with(change_run_message(5.0, 13.0)), None);
+    let r = change_run_message(5_400, AFTER_WAIT_MS);
+    assert_eq!(reported_with(r), None);
 }
 
 // Proves: TC-039-060-E
 #[test]
 fn new_dial_frequency_is_taken_after_its_time_and_not_before() {
-    let taken = DIAL_TAKEN_FT8_MS as f64 / 1000.0;
-    assert_eq!(reported_with(change_run_message(taken - 0.1, 13.0)), None);
-    assert_eq!(
-        reported_with(change_run_message(taken + 0.1, 13.0)),
-        Some(DIAL_2)
-    );
+    let before = change_run_message(DIAL_TAKEN_FT8_MS - 100, AFTER_WAIT_MS);
+    assert_eq!(reported_with(before), None);
+    let after = change_run_message(DIAL_TAKEN_FT8_MS + 100, AFTER_WAIT_MS);
+    assert_eq!(reported_with(after), Some(DIAL_2));
 }
 
 // An absence by itself is no change: no new wait starts.
 // Proves: TC-039-060-E
 #[test]
 fn dial_frequency_absent_at_the_take_over_and_back_is_the_one_taken() {
-    let mut r = before_change();
+    let (mut r, change) = before_run(12_000);
     r.b.dial(Some(DIAL_2));
-    r.b.at(after(5.0));
+    r.b.at(change + 5_000);
     r.b.dial(None);
-    r.b.at(after(12.0));
+    r.b.at(change + 12_000);
     r.b.dial(Some(DIAL_2));
     r.b.make_run();
-    r.b.at(after(13.0));
+    r.b.at(change + AFTER_WAIT_MS);
     assert_eq!(reported_with(r), Some(DIAL_2));
 }
 
@@ -820,29 +888,37 @@ fn dial_frequency_absent_at_the_take_over_and_back_is_the_one_taken() {
 #[test]
 fn dial_frequency_back_with_another_value_has_its_own_take_over_and_wait() {
     // The decoder run 8 s and 10 s after the change to the third value.
-    for (run, reported) in [(20.0, None), (22.0, Some(DIAL_3))] {
-        let mut r = before_change();
+    for (run, reported) in [(20_000, None), (22_000, Some(DIAL_3))] {
+        let (mut r, change) = before_run(run);
         r.b.dial(Some(DIAL_2));
-        r.b.at(after(5.0));
+        r.b.at(change + 5_000);
         r.b.dial(None);
-        r.b.at(after(12.0));
+        r.b.at(change + 12_000);
         r.b.dial(Some(DIAL_3));
-        r.b.at(after(run));
+        r.b.at(change + run);
         r.b.make_run();
-        r.b.at(after(25.0));
-        assert_eq!(reported_with(r), reported, "a run at {run} s");
+        r.b.at(change + 12_000 + AFTER_WAIT_MS);
+        assert_eq!(reported_with(r), reported, "a run at {run} ms");
     }
 }
 
-/// A station whose slice goes live without a dial frequency; it gets one at C.
-fn first_dial_at_c() -> Reports {
+/// A station whose slice goes live without a dial frequency; it gets its first one `run` ms before
+/// the place of a decoder run, at the moment given with it.
+fn first_dial(setup: Setup, run: i64) -> (Reports, i64) {
+    let change = run_place(setup.station.operating_mode) - run;
     let mut r = Reports::new(Setup {
         dial: None,
-        ..sending()
+        ..setup
     });
-    r.b.at(C);
+    r.b.at(change);
     r.b.dial(Some(DIAL));
-    r
+    (r, change)
+}
+
+fn sending_in_ft4() -> Setup {
+    let mut setup = sending();
+    setup.station.operating_mode = OperatingMode::Ft4;
+    setup
 }
 
 /// The stations reported at the first send moment.
@@ -856,29 +932,32 @@ fn stations(mut r: Reports) -> Vec<String> {
 // Proves: TC-039-060-E
 #[test]
 fn first_dial_frequency_since_the_start_is_a_change_with_its_wait() {
-    let mut r = first_dial_at_c();
-    r.b.at(after(10.0));
+    let (mut r, change) = first_dial(sending(), 10_400);
+    r.b.at(change + 10_400);
     r.b.make_run();
-    r.b.at(after(12.0));
+    r.b.at(change + AFTER_WAIT_MS - 1000);
     r.b.decode(cq(BESIDE, None));
-    r.b.at(after(13.0));
+    r.b.at(change + AFTER_WAIT_MS);
     r.b.decode(cq(STATION, None));
     r.b.end_run();
     assert_eq!(stations(r), [STATION]);
 }
 
-// The period's dial frequency is still absent when the first decoder run is made: it takes the
-// last one the station had.
+// The period's dial frequency is still absent when the first decoder run since the first dial
+// frequency is made, before the take-over moment: it takes the last one the station had. In FT4,
+// which has one decoder run in a period.
 // Proves: TC-039-060-E
 #[test]
 fn first_decoder_run_takes_the_first_dial_frequency_also_while_it_is_absent() {
-    let mut r = first_dial_at_c();
-    r.b.at(after(5.0));
+    let (mut r, change) = first_dial(sending_in_ft4(), 4_000);
+    const { assert!(DIAL_TAKEN_FT4_MS > 4_000) };
+    r.b.at(change + 3_000);
     r.b.dial(None);
+    r.b.at(change + 4_000);
     r.b.make_run();
-    r.b.at(after(6.0));
+    r.b.at(change + 4_200);
     r.b.dial(Some(DIAL));
-    r.b.at(after(13.0));
+    r.b.at(change + (DIAL_SETTLE_FT4_SECONDS + 1) * 1000);
     r.b.decode(cq(STATION, None));
     r.b.end_run();
     assert_eq!(stations(r), [STATION]);
@@ -888,13 +967,16 @@ fn first_decoder_run_takes_the_first_dial_frequency_also_while_it_is_absent() {
 // Proves: TC-039-060-E
 #[test]
 fn second_change_before_the_take_over_of_the_first_is_taken_with_it() {
-    let mut r = before_change();
+    // The decoder run lies before the take-over moment of the second change.
+    const RUN: i64 = 16_000;
+    const { assert!(RUN > DIAL_TAKEN_FT8_MS && RUN < 8_000 + DIAL_TAKEN_FT8_MS) };
+    let (mut r, change) = before_run(RUN);
     r.b.dial(Some(DIAL_2));
-    r.b.at(after(8.0));
+    r.b.at(change + 8_000);
     r.b.dial(Some(DIAL_3));
-    r.b.at(after(10.0));
+    r.b.at(change + RUN);
     r.b.make_run();
-    r.b.at(after(8.0 + 13.0));
+    r.b.at(change + 8_000 + AFTER_WAIT_MS);
     assert_eq!(reported_with(r), Some(DIAL_3));
 }
 
@@ -902,15 +984,17 @@ fn second_change_before_the_take_over_of_the_first_is_taken_with_it() {
 // Proves: TC-039-060-E
 #[test]
 fn take_over_follows_the_operating_mode_at_the_change() {
-    for (run, reported) in [(5.0, None), (9.1, Some(DIAL_2))] {
-        let mut r = before_change();
+    // Both decoder runs come after the take-over moment of FT4; the messages come after its wait.
+    for (run, message, reported) in [(5_000, 9_000, None), (9_100, 10_000, Some(DIAL_2))] {
+        assert!(run > DIAL_TAKEN_FT4_MS && message > (DIAL_SETTLE_FT4_SECONDS + 1) * 1000);
+        let (mut r, change) = before_run_of(sending(), OperatingMode::Ft4, run);
         r.b.dial(Some(DIAL_2));
-        r.b.at(after(1.0));
+        r.b.at(change + 1_000);
         r.b.operating_mode(OperatingMode::Ft4);
-        r.b.at(after(run));
+        r.b.at(change + run);
         r.b.make_run();
-        r.b.at(after(13.0));
-        assert_eq!(reported_with(r), reported, "a run at {run} s");
+        r.b.at(change + message);
+        assert_eq!(reported_with(r), reported, "a run at {run} ms");
     }
 }
 
@@ -922,13 +1006,13 @@ fn wait_follows_the_operating_mode_when_the_message_comes() {
         (OperatingMode::Ft4, Some(DIAL_2)),
         (OperatingMode::Ft8, None),
     ] {
-        let mut r = before_change();
+        let (mut r, change) = before_run_of(sending(), mode, 9_500);
         r.b.dial(Some(DIAL_2));
-        r.b.at(after(9.2));
+        r.b.at(change + 9_200);
         r.b.operating_mode(mode);
-        r.b.at(after(9.5));
+        r.b.at(change + 9_500);
         r.b.make_run();
-        r.b.at(after(10.5));
+        r.b.at(change + 10_500);
         assert_eq!(reported_with(r), reported, "{mode:?}");
     }
 }
@@ -936,24 +1020,20 @@ fn wait_follows_the_operating_mode_when_the_message_comes() {
 // Proves: TC-039-060-E
 #[test]
 fn limits_of_ft4_hold_for_a_station_in_ft4() {
-    let taken = DIAL_TAKEN_FT4_MS as f64 / 1000.0;
-    let settle = DIAL_SETTLE_FT4_SECONDS as f64;
+    let settle = DIAL_SETTLE_FT4_SECONDS * 1000;
     for (run, message, reported) in [
-        (taken + 0.1, settle + 1.0, Some(DIAL_2)),
-        (taken + 0.1, settle + 0.9, None),
-        (taken - 0.1, settle + 1.0, None),
+        // The change lies at a whole second with this decoder run, at 100 ms of one with the last.
+        (DIAL_TAKEN_FT4_MS + 48, settle + 1000, Some(DIAL_2)),
+        (DIAL_TAKEN_FT4_MS + 48, settle + 900, None),
+        (DIAL_TAKEN_FT4_MS - 52, settle + 1000, None),
     ] {
-        let mut setup = sending();
-        setup.station.operating_mode = OperatingMode::Ft4;
-        let mut r = Reports::new(setup);
-        r.b.at(SETTLED_MS);
-        r.b.hear(vec![cq(BESIDE, None)]);
-        r.b.at(C);
+        let (mut r, change) = before_run_of(sending_in_ft4(), OperatingMode::Ft4, run);
+        assert!(change % 1000 <= 100, "{change}");
         r.b.dial(Some(DIAL_2));
-        r.b.at(after(run));
+        r.b.at(change + run);
         r.b.make_run();
-        r.b.at(after(message));
-        assert_eq!(reported_with(r), reported, "{run} s, {message} s");
+        r.b.at(change + message);
+        assert_eq!(reported_with(r), reported, "{run} ms, {message} ms");
     }
 }
 
@@ -961,17 +1041,16 @@ fn limits_of_ft4_hold_for_a_station_in_ft4() {
 #[test]
 fn run_that_had_a_message_on_another_dial_frequency_reports_none_after_it() {
     for (message_between, reported) in [(false, Some(DIAL)), (true, None)] {
-        let mut r = before_change();
-        r.b.make_run();
-        r.b.at(after(1.0));
+        let (mut r, run) = in_the_first_run();
+        r.b.at(run + 1_000);
         r.b.dial(Some(DIAL_2));
-        r.b.at(after(2.0));
+        r.b.at(run + 2_000);
         if message_between {
             r.b.decode(cq("ON4XX", None));
         }
-        r.b.at(after(3.0));
+        r.b.at(run + 3_000);
         r.b.dial(Some(DIAL));
-        r.b.at(after(3.0 + 13.0));
+        r.b.at(run + 3_000 + AFTER_WAIT_MS);
         let got = reported_with(r);
         assert_eq!(got, reported, "a message between: {message_between}");
     }
@@ -1085,6 +1164,41 @@ fn flush_moment_counts_the_change_of_the_band() {
     let last = r.sent(n).pop().expect("a report");
     assert_eq!(last.export_time, export((flush - 1) * SEND_MS));
     assert!(!last.templates);
+}
+
+// The PC sleeps over the send moments 5 to 32 of sendSeconds, the first ones after templateSeconds
+// among them, and wakes between 32 and 33. One comes, the last, as the fifth send moment since the
+// shack's start: it sends what waits, and the first templates after templateSeconds. The others
+// count neither for the templates nor for the flush.
+// Proves: TC-039-060-E
+#[test]
+fn of_the_send_moments_that_pass_while_the_pc_sleeps_only_the_last_comes() {
+    const LAST_PASSED: i64 = 32;
+    const SKIPPED: i64 = LAST_PASSED - 5;
+    let woken = LAST_PASSED * SEND_MS + SEND_MS / 2;
+    let flush = FLUSH_SEND_MOMENTS as i64 + SKIPPED;
+    let templates = |n: i64| templates_at(n) || n == LAST_PASSED + 1 || n == LAST_PASSED + 2;
+    let mut r = Reports::new(sending());
+    r.moments(1, 4);
+    r.b.hear(vec![cq(BESIDE, None), cq(STATION, None)]);
+    assert!(r.b.since_start() < 5 * SEND_MS && woken > TEMPLATE_SECONDS * 1000);
+    r.b.sleep(woken - r.b.since_start());
+    let reports = r.sent(4);
+    assert_eq!(reports[3].export_time, export(woken));
+    assert_eq!(reports[3].callsigns(), [BESIDE, STATION]);
+    assert!(reports[3].templates);
+
+    r.moments_sending(LAST_PASSED + 1, flush + 1, |n| templates(n) || n == flush);
+    let numbers = (1..=3).chain((LAST_PASSED + 1..=flush + 1).filter(|n| templates(*n)));
+    let mut expected: Vec<(u32, bool)> = numbers.map(|n| (export(n * SEND_MS), true)).collect();
+    expected.insert(3, (export(woken), true));
+    expected.push((export(flush * SEND_MS), false));
+    let got: Vec<(u32, bool)> = r
+        .sent(expected.len())
+        .iter()
+        .map(|report| (report.export_time, report.templates))
+        .collect();
+    assert_eq!(got, expected);
 }
 
 // Factor: sendMoment=bandChanged
@@ -1302,16 +1416,40 @@ fn sequence_after_loss(answer: Resolved) -> u32 {
     report.sequence_number
 }
 
+// The first address is one the PC refuses. The sending ends and starts again in between.
+// Proves: TC-039-060-E
+#[test]
+fn report_goes_to_the_first_address_the_pc_takes_and_always_from_one_port() {
+    let mut r = Reports::new(sending());
+    let after_it = Collector::start();
+    let addresses = vec![refused(), r.collector.address, after_it.address];
+    r.b.names.set(COLLECTOR_HOST, Resolved::To(addresses));
+    r.hear_beside(cq(STATION, None));
+    r.moments(1, 2);
+    r.b.reports_sent(false);
+    r.sent(3);
+    r.b.reports_sent(true);
+    r.b.at(3 * SEND_MS);
+    let reports = r.sent(4);
+    assert!(!r.b.bp.reception_report_lost());
+    assert_eq!(reports[0].callsigns(), [BESIDE, STATION]);
+    let numbers: Vec<u32> = reports.iter().map(|r| r.sequence_number).collect();
+    assert_eq!(numbers, [0, 2, 2, 2], "each report counts once");
+    let origins = r.collector.origins();
+    assert!(origins.iter().all(|o| *o == origins[0]), "{origins:?}");
+    assert_eq!(after_it.datagrams().len(), 0, "an address after it");
+}
+
 /// An address the PC refuses to send a datagram to: the broadcast address, which Windows and Linux
 /// both refuse to a socket without SO_BROADCAST; the datagram does not leave the PC.
-fn refused() -> Resolved {
+fn refused() -> SocketAddr {
     let address: SocketAddr = "255.255.255.255:9".parse().expect("an address");
     let socket = UdpSocket::bind("0.0.0.0:0").expect("a free port");
     assert!(
         socket.send_to(&[0], address).is_err(),
         "the PC takes a datagram to {address}: no refusal to test with"
     );
-    Resolved::To(vec![address])
+    address
 }
 
 // Proves: TC-039-060-N
@@ -1324,7 +1462,7 @@ fn report_is_lost_and_not_counted_when_the_collectors_name_does_not_resolve() {
 // Proves: TC-039-060-N
 #[test]
 fn report_is_lost_and_counted_when_the_pc_does_not_take_the_datagram() {
-    assert_eq!(sequence_after_loss(refused()), 1);
+    assert_eq!(sequence_after_loss(Resolved::To(vec![refused()])), 1);
 }
 
 // Proves: TC-039-060-E
@@ -1364,14 +1502,18 @@ fn leap_of_the_shack_time_moves_no_send_moment_and_no_templates() {
 // Proves: TC-039-060-E
 #[test]
 fn leap_of_the_shack_time_does_not_move_the_take_over_of_the_dial_frequency() {
-    for (run, reported) in [(8.9, None), (9.1, Some(DIAL_2))] {
-        let mut r = before_change();
+    for (run, reported) in [
+        (DIAL_TAKEN_FT8_MS - 100, None),
+        (DIAL_TAKEN_FT8_MS + 100, Some(DIAL_2)),
+    ] {
+        let (mut r, change) = before_run(run);
         r.b.dial(Some(DIAL_2));
-        r.b.at(after(1.0));
+        r.b.at(change + 1_000);
+        // An hour is a whole number of periods: the decoder runs keep their places.
         r.b.leap_shack_time(HOUR_MS);
-        r.b.at(after(run));
+        r.b.at(change + run);
         r.b.make_run();
-        r.b.at(after(13.0));
-        assert_eq!(reported_with(r), reported, "a run at {run} s");
+        r.b.at(change + AFTER_WAIT_MS);
+        assert_eq!(reported_with(r), reported, "a run at {run} ms");
     }
 }

@@ -486,16 +486,18 @@ fn callsign_is_asked_for_only_in_its_form() {
         let wanted = asked.then(|| callsign.to_string());
         let mut b = Bench::default();
         b.other_station(Some(callsign));
+        b.run();
+        let received_by = b.spots_wanted().received_by;
+        assert_eq!(received_by, wanted, "the other station {callsign}");
+    }
+    // The settings give the shack's callsign only empty or in a form that may be asked for.
+    for (callsign, asked) in [("K1ABC/P", true), ("VP2EDL1ABCDE", true), ("", false)] {
+        let wanted = asked.then(|| callsign.to_string());
+        let mut b = Bench::default();
         b.callsign(callsign);
         b.run();
-        let got = b.spots_wanted();
-        assert_eq!(got.received_by, wanted, "the other station {callsign}");
-        assert_eq!(got.heard, wanted, "the shack {callsign}");
+        assert_eq!(b.spots_wanted().heard, wanted, "the shack {callsign:?}");
     }
-    let mut b = Bench::default();
-    b.callsign("");
-    b.run();
-    assert_eq!(b.spots_wanted().heard, None, "no callsign");
 }
 
 // Proves: TC-039-020-E
@@ -593,6 +595,12 @@ fn payload_features_hold_at_their_edges() {
         (rp("-100"), with(&|s| s.snr_db = None)),
         (rp("100"), with(&|s| s.snr_db = None)),
         (rp("4.5"), with(&|s| s.snr_db = None)),
+        // A whole number is one however JSON writes it: with a point, with an exponent.
+        (
+            rp("12.0").replace("1795388470", "1795388460.0"),
+            with(&|s| (s.snr_db, s.sent_seconds) = (Some(12), 1_795_388_460)),
+        ),
+        (rp("1.2e1"), with(&|s| s.snr_db = Some(12))),
         (rp(r#""4""#), with(&|s| s.snr_db = None)),
         (changed(r#""rp":4"#, ""), with(&|s| s.snr_db = None)),
         (
