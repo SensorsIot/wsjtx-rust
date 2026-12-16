@@ -76,9 +76,9 @@ package WstxReceiveRequirements {
              sample of the next, a decoder run comes due with the sample that reaches its place,
              and the decoder runs whose places one sample reaches come due in the order of their
              places.
-             Each decoder run decodes the OperatingMode, the audio, the period start on the shack
-             time, which FT8DecoderRun it is in FT8 and none in FT4, and the a-priori knowledge of
-             CL-010-26 as it stands when the decoder run is made.
+             Each decoder run decodes with the OperatingMode, its audio, the period start on the
+             shack time, which FT8DecoderRun it is in FT8 and none in FT4, and the a-priori
+             knowledge of CL-010-26.
              The first sample of a new start, and the first sample receive takes after a change of
              the OperatingMode, begin a new period, the one their shack time gives, also when it
              has the start of the period they end. With each new start, and with each change of
@@ -103,9 +103,8 @@ package WstxReceiveRequirements {
              shack's callsign is another than that of its knowledge (CL-010-26). An absent dial
              frequency, the station's or the period's, is no other one. No other change of the
              station, of its QSO or of the settings changes it.
-             A dropped message takes no messageNumber and is not written. Its decoder run is not
-             withdrawn for it and goes on to its end; what the decoder holds (CL-007-03) and the
-             table of hashed callsigns (CL-024-01) keep what they have of the message.
+             Dropping a message does not withdraw its decoder run; what the decoder holds
+             (CL-007-03) and the table of hashed callsigns (CL-024-01) keep what they have of it.
              A decoded message's periodStartMs is the period start of its decoder run; its dt is
              its start against the nominal start of that period on the shack time
              (OperatingModeFigures), as the decoder reports it.
@@ -118,13 +117,13 @@ package WstxReceiveRequirements {
              The PeriodDecoded of a period: firstNumber and nextNumber span the decoded messages
              written of its decoder runs, and are both the next number when there is none and when
              the period is a transmit period (CL-061-04); complete is true when its last decoder
-             run was made, its end is not withdrawn and not refused, its audio has no gap of known
-             length, and the context of none of its decoder runs has changed; transmitPeriod is as
-             CL-061-04 says; decodedLate as CL-007-14 says. A PeriodDecoded of an earlier period
-             than the one last given is not given.
-             A withdrawn end, and a refused decoder run, end their decoder run as an end that is
-             not withdrawn does; receiving goes on. The decoded messages written before a
-             withdrawal or a restart of the decoder stay written. */
+             run was made, its end is not withdrawn, its audio has no gap of known length, and the
+             context of none of its decoder runs has changed; transmitPeriod is as CL-061-04 says;
+             decodedLate as CL-007-14 says. A PeriodDecoded of an earlier period than the one last
+             given is not given.
+             A withdrawn end ends its decoder run as an end that is not withdrawn does; receiving
+             goes on. The decoded messages written before a withdrawal or a restart of the decoder
+             stay written. */
         require 'CL-007-05' { in :>> receive = receive; }
         require 'CL-010-26' { in :>> receive = receive; }
         require 'CL-006-02' { in :>> receive = receive; }
@@ -193,7 +192,6 @@ package WstxReceiveRequirements {
                 ref :> receive.sliceAudioPort.audioBlock; }
         in earlierRun : EarlierRun default EarlierRun::earlierEnded {
             ref :> receive.decodingPort.periodDecoded; }
-        in contextGiven : Boolean default true { ref :> receive.qsoReceivePort.aPrioriContext; }
         in contextChange : ContextChange default ContextChange::noContextChange {
             ref :> receive.sliceAudioPort.actualDialFrequency; ref :> receive.activityInForce;
             ref :> receive.settingsPort.callsign; }
@@ -221,8 +219,7 @@ package WstxReceiveRequirements {
              which a decoder run was made.
              A decoder run is in work from when it is made to its end, also after receive has
              withdrawn it or restarted the decoder. A decoder run that is due while another is in
-             work is not made, and is not made later; a decoder run the decoder refuses as busy
-             counts as not made.
+             work is not made, and is not made later.
              While the first decoder run of a period is in work, receive ends it at its time limit
              when the shack time reaches the period start plus ft8FirstLimitMs; while its second
              is in work, at the period start plus ft8SecondLimitMs. The shack time at a moment is
@@ -231,19 +228,13 @@ package WstxReceiveRequirements {
              the decoder run in work has shown no progress for its stall time, also after a
              withdrawal, receive withdraws it and restarts the decoder. The stall time, counted on
              the PC's monotonic time, is firstStallMs until a decoder run has gone to its end (an
-             end not withdrawn and not refused) since the shack's start or since the last
-             restart, and then ft8StallMs in FT8 and ft4StallMs in FT4. A restart loses the later
-             messages of the decoder run in work and what the decoder keeps, the table of hashed
-             callsigns aside (CL-007-03, CL-024-01).
+             end not withdrawn) since the shack's start or since the last restart, and then
+             ft8StallMs in FT8 and ft4StallMs in FT4. What a restart loses, CL-007-03 says.
              No time is promised for a decoder run; the decoder runs of every period are made by
              these rules however long the decoder runs before took. */
         require 'CL-007-03' { in :>> receive = receive; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.2.2, 3.2.3, "
             + "3.2.4, 3.5.13"; }
-        @DiffersFromSource {
-            what = "WSJT-X's restart of its decoder process also loses the table of hashed "
-                + "callsigns; receive keeps it, one table for each station ('CL-024-01').";
-        }
         @DiffersFromSource {
             what = "WSJT-X's decoder reads the time limits of its first and second decoder runs "
                 + "on the PC clock; receive takes them on the shack time ('CL-043-01').";
@@ -399,12 +390,13 @@ package WstxReceiveRequirements {
         }
         enum def LevelRestart {
             enum noRestart; enum newAudioStart; enum audioLost; enum transmitPeriodEnded;
+            enum operatingModeChanged;
         }
         in audioLevel : Level default Level::midLevel {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.levelMark; }
         in levelRestart : LevelRestart default LevelRestart::noRestart {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.sliceAudioPort.audioReady;
-            ref :> receive.onAir; }
+            ref :> receive.onAir; ref :> receive.operatingMode; }
         objective { verify 'CL-006-09'; }
     }
 
@@ -590,66 +582,49 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         doc /* Receive's decoder MUST give, in each decoder run, one decoded message for each
              message WSJT-X's decoder decodes in the same decoder run, and end each decoder run
-             with exactly one end, with at most one decoder run in work at a time.
+             with exactly one end.
              A message is decoded, tested and valued as WSJT-X's decoder does it: a codeword gives
              a decoded message only when it passes the parity checks and the CRC, and WSJT-X's
              other tests and its unpacker accept it. A decoder run is decoded as WSJT-X's decoder
-             decodes with these parameters: the audio, the UTC of the period, the FT8DecoderRun and
-             the a-priori knowledge, with Decode depth as WSJT-X's ndepth; WSJT-X's standard FT8
-             decoder, not the multithreaded one; a-priori decoding as Enable AP says (CL-007-10);
-             nfa and nfb from AudioRange, and nfb AudioRange::houndHighHz for an FT8 decoder run
-             under the hound; new data (newdat), and nagain off. It decodes every sample given,
-             whatever the decoder run. An FT8 decoder run of an even period under the hound is
-             decoded for the SuperFox transmission instead (CL-007-16).
+             decodes with what the decoder run has (CL-007-01), the period start as WSJT-X's UTC,
+             and these parameters: WSJT-X's standard FT8 decoder, not the multithreaded one;
+             a-priori decoding as CL-007-10 says; nfa and nfb from AudioRange, and nfb
+             AudioRange::houndHighHz for an FT8 decoder run under the hound; new data (newdat),
+             and nagain off. An FT8 decoder run of an even period under the hound is decoded for
+             the SuperFox transmission instead (CL-007-16).
              The decoder holds from one decoder run to the next what WSJT-X's decoder holds: within
              a period, the messages of the FT8 decoder runs, their subtraction and the period's
              list of messages; from period to period, what a7 uses. A decoder run whose
              OperatingMode or period start differs from that of the last decoder run before it
-             that was not refused first drops what the decoder holds of that period: its audio,
-             its early messages and their subtraction, and the list of its messages; the a7 tables
-             and the table of hashed callsigns stay, and an FT4 decoder run leaves the FT8 a7
-             tables as they are. A withdrawn decoder run leaves what it has given: its messages
-             stay in the period's list and in the a7 table, a withdrawn first decoder run gives
-             the second its messages to subtract, and the table of hashed callsigns holds what it
-             learned. A refused decoder run is not taken and changes nothing the decoder holds.
+             first drops what the decoder holds of that period: its audio, its early messages and
+             their subtraction, and the list of its messages; the a7 tables stay, and an FT4
+             decoder run leaves them as they are. The messages of a withdrawn decoder run stay in
+             the period's list and in the a7 table, and those of a withdrawn first decoder run are
+             the second's to subtract. The table of hashed callsigns is none of what the decoder
+             drops (CL-024-01).
              A message whose text equals one in the period's list, given earlier in the same
              period and not dropped since, is not given again: after a decoder run of the other
              OperatingMode the final FT8 decoder run gives again a message its first gave. An a7 or
              a8 message is not compared with the list (FT8), and an FT4 message only with those of
              its own decoder run.
-             A decoder run goes on to its end also when it gives no message, whatever receive
-             makes of the messages it has given.
-             A decoder run that is not of its form (a sample that is not a finite number, more
-             samples than OperatingModeFigures allows for the OperatingMode, a period start that is
-             not a whole multiple of the period length, an FT8 decoder run without an
-             FT8DecoderRun or an FT4 decoder run with one) ends at once refused as invalid and is
-             not decoded. A decoder run made while another is in work ends at once refused as busy
-             and is not decoded; the one in work goes on. busy is judged before invalid.
              The messages of a decoder run come in the order in which WSJT-X's decoder writes
              them.
-             A time limit (CL-007-05) ends the FT8 decoder run in work as WSJT-X's time limit ends
-             it: the first after the candidate in work, the second before its next subtraction;
-             the decoder run then ends as usual. A withdrawal ends the decoder run in work at its
-             next halt point: in the first after the candidate in work, in the second before its
-             next subtraction, in the final and in FT4 after the candidate, the a7 entry or the a8
-             decoding in work. A final decoder run that decodes a SuperFox transmission
-             (CL-007-16) has no halt point before its end. A message decoded up to the halt point
-             is given and held, as WSJT-X gives and holds the message of the candidate in work
-             when its time limit comes; no message follows it, and the end is withdrawn. Up to its
-             halt point a decoder run gives the messages it gives without the time limit or the
-             withdrawal, also when another decoder run is made. A withdrawal or a time limit while
-             no decoder run is in work, and a time limit in the final decoder run or in FT4,
-             change nothing.
+             A time limit (CL-007-05) ends the first or second decoder run in work at its next halt
+             point, as WSJT-X's time limit ends it, with an end as usual; a withdrawal ends the
+             decoder run in work, whichever it is, at its next halt point with a withdrawn end.
+             The halt points are: in the first decoder run after the candidate in work; in the
+             second before its next subtraction; in the final and in FT4 after the candidate, the
+             a7 entry or the a8 decoding in work. A final decoder run that decodes a SuperFox
+             transmission (CL-007-16) has no halt point before its end. Up to its halt point a
+             decoder run gives and holds the messages it gives without the time limit or the
+             withdrawal, that of the candidate in work among them, and none after it. A withdrawal
+             while no decoder run is in work changes nothing.
              A restart of the decoder ends the decoder run in work at once, at a halt point or
              not, also after a withdrawal, as WSJT-X ends the open run when it restarts its
-             decoder process: the messages given before it stay given, none follows, and its end,
-             withdrawn, comes before the decoder takes anything else. The decoder then drops all it
-             holds of the period and the a7 tables, which only FT8 has, and takes the next decoder
-             run as a decoder that has just started; the table of hashed callsigns stays
-             (CL-024-01). A restart while no decoder run is in work changes nothing.
-             Each decoded message carries the text and the fields of CL-007-09. The a-priori
-             decoding of a decoder run is tried with that decoder run's knowledge, and each
-             message it decodes is given in that decoder run with its a-priori type.
+             decoder process: no message follows, and its end is withdrawn. The decoder then drops
+             all it holds of the period and the a7 tables, which only FT8 has, and takes the next
+             decoder run as a decoder that has just started.
+             Each decoded message carries the text and the fields of CL-007-09.
              The decoded messages of a decoder run are compared with the messages WSJT-X's decoder
              decodes by its rules in the same decoder run, each with the text it was transmitted
              with. */
@@ -677,8 +652,8 @@ package WstxReceiveRequirements {
         @CaseLevel { level = 1; }
         enum def ActivityClass { enum noActivity; enum exchangeActivity; enum hound; }
         enum def During {
-            enum nothingDuring; enum timeLimit; enum withdrawal; enum withdrawalThenRun;
-            enum decoderRestart; enum withdrawalThenRestart;
+            enum nothingDuring; enum timeLimit; enum withdrawal; enum decoderRestart;
+            enum withdrawalThenRestart;
         }
         enum def Moment {
             enum afterADecodedMessage;
@@ -687,8 +662,8 @@ package WstxReceiveRequirements {
                        during decoderRestart. */
             }
             enum afterEnd {
-                doc /* No decoder run is in work, and nothing changes; its runs: during timeLimit,
-                       and during withdrawal, and during decoderRestart. */
+                doc /* The slice audio is lost while no decoder run is in work: nothing changes;
+                       its run: during withdrawal. */
             }
         }
         enum def MetRun {
@@ -701,13 +676,10 @@ package WstxReceiveRequirements {
                        subtractions; its runs: during timeLimit, and during withdrawal. */
             }
             enum finalOrFT4 {
-                doc /* The final FT8 decoder run or the one of FT4: a time limit changes nothing, a
-                       withdrawal ends it at its next halt point; its runs: during timeLimit, and
-                       during withdrawal, and stationOperatingMode ft4 during timeLimit, and
-                       stationOperatingMode ft4 during withdrawal. */
+                doc /* The final FT8 decoder run or the one of FT4; its runs: stationOperatingMode
+                       ft8 during withdrawal, and stationOperatingMode ft4 during withdrawal. */
             }
         }
-        enum def SamplesGiven { enum upToPlace; enum allOfPeriod; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
         in activity : ActivityClass default ActivityClass::noActivity {
@@ -720,12 +692,17 @@ package WstxReceiveRequirements {
         in moment : Moment default Moment::afterADecodedMessage {
             ref :> receive.decodingPort.decodedMessage; }
         in decoderRun : MetRun default MetRun::wholePeriod { ref :> receive.operatingMode; }
-        in samplesGiven : SamplesGiven default SamplesGiven::upToPlace {
-            ref :> receive.sliceAudioPort.audioBlock; }
         in depth : DecodeDepth default DecodeDepth::deep {
             ref :> receive.settingsPort.decodeDepth; }
         assert constraint houndOnlyInFT8 {
             activity == ActivityClass::hound implies stationOperatingMode == OperatingMode::ft8 }
+        assert constraint limitInFirstOrSecond {
+            during == During::timeLimit implies stationOperatingMode == OperatingMode::ft8
+                and decoderRun != MetRun::finalOrFT4 }
+        assert constraint withdrawalAloneAfterEnd {
+            moment == Moment::afterEnd implies during == During::withdrawal }
+        assert constraint secondOnlyInFT8 {
+            decoderRun == MetRun::ft8Second implies stationOperatingMode == OperatingMode::ft8 }
         objective { verify 'CL-007-03'; }
     }
 
@@ -757,14 +734,17 @@ package WstxReceiveRequirements {
              wsjt-codec --stream, the same decoder, gives for the same files and values with
              ft8_ap_on false; that of an FT4 period is the same as with Enable AP on, what jt9
              prints. jt9 has no nftx for a file and no CQ-only setting, so the messages these rules
-             exclude there are taken out of the reference, and the decoder gives none of them: for
-             a signal away from the Rx and Tx offsets, those of the types 3 to 6 and of a8; for a
-             signal at the Tx offset, decoded with -f at the Tx offset, those of a8; with cqOnly
-             those of the types 2 to 6, where the decoder may give instead an a8 message of the
-             same text. After a restart that meets the final decoder run of the earlier period, the
-             reference is that of no earlier period: no a7 message. An FT4 decoder run between the
-             two periods, and a withdrawal that meets the decoder run of the earlier period after
-             its message, leave the reference that of the earlier period decoded. */
+             exclude there are taken out of the reference, and the decoder gives none of them: in
+             FT8, for a signal away from the Rx and Tx offsets, those of the types 3 to 6 and of
+             a8, and for a signal at the Tx offset, decoded with -f at the Tx offset, those of a8;
+             with cqOnly those of the types 2 to 6, where the FT8 decoder may give instead an a8
+             message of the same text. In FT4 the Tx offset counts for nothing: a signal more than
+             50 Hz from the Rx offset, one at the Tx offset too, gives no message of the types 3
+             to 6, and jt9 with -f the Rx offset prints none. After a restart that meets the final
+             decoder run of the earlier period, the reference is that of no earlier period: no a7
+             message. An FT4 decoder run between the two periods, and a withdrawal that meets the
+             decoder run of the earlier period after its message, leave the reference that of the
+             earlier period decoded. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.5.7, "
             + "3.5.10, 3.5.11, 3.6.5"; }
         @FollowsSource {
@@ -829,8 +809,10 @@ package WstxReceiveRequirements {
             enum awayFromOffsets;
             enum atRxOffset { doc /* An a8 message; its run: callsigns bothWithGrid. */ }
             enum atTxOffset {
-                doc /* The types 3 to 6 and no a8; its run: contextStep step3or4, callsigns
-                       bothWithGrid. */
+                doc /* Away from the Rx offset: in FT8 the types 3 to 6 and no a8, in FT4 none of
+                       the types 3 to 6; its runs: stationOperatingMode ft8, contextStep step3or4,
+                       callsigns bothWithGrid, and stationOperatingMode ft4, contextStep step3or4,
+                       callsigns bothWithGrid. */
             }
         }
         enum def Earlier {
@@ -963,8 +945,7 @@ package WstxReceiveRequirements {
              ('CL-009-10'), also one whose tone is out of range and whether transmit then sends it
              or not, the callsigns WSJT-X's packer adds for that text, and then those its unpacker
              adds when WSJT-X transmits it; a text that is refused is not packed and teaches
-             nothing; from each decoder run made and not refused, the shack's callsign of its
-             knowledge.
+             nothing; from each decoder run made, the shack's callsign of its knowledge.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known
