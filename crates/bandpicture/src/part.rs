@@ -3,14 +3,22 @@
 
 use std::sync::Arc;
 
+use crate::ipfix::Receiver;
+use crate::limits::kept_messages::{MAXIMUM_KEPT, MINIMUM_KEPT};
+use crate::limits::reception_report::{DECODING_SOFTWARE_NAME, NO_RIG_INFORMATION};
 use crate::message::DecodedMessage;
-use crate::neighbours::{NewSource, PeriodDecoded};
-use crate::port::{FeedCondition, OtherStationHearing, StationStatus};
-use crate::seams::{
-    NameResolutionSeam, PskSpotsSeam, QsoSeam, RandomSeam, RankingSeam, ReceiveSeam,
-    RxFrequencySeam, SettingsAttribute, SettingsSeam, ShackLogSeam, ShackTimeSeam,
-    StationAttribute, StationSeam,
+use crate::neighbours::{NewSource, OperatingMode, PeriodDecoded};
+use crate::port::{
+    DecodesCleared, FeedCondition, HearingCondition, OtherStationHearing, StationDecode,
+    StationStatus,
 };
+use crate::reports::ReceptionReports;
+use crate::seams::{
+    FeedInputs, FeedSpotsWanted, NameResolutionSeam, PskSpotsSeam, QsoSeam, RandomSeam,
+    RankingSeam, ReceiveSeam, RxFrequencySeam, SettingsAttribute, SettingsSeam, ShackLogSeam,
+    ShackTimeReading, ShackTimeSeam, StationAttribute, StationSeam,
+};
+use crate::spots::{may_be_asked_for, KeptSpots};
 
 /// The ports, the bound attributes and the PC's means of WstxBandPicture::BandPicture, filled by
 /// the entry point.
@@ -57,7 +65,26 @@ pub struct BandPictureSeams {
 ///
 /// The shack's end comes to it as the end of sliceLive, told before it is dropped.
 pub struct BandPicture {
-    _seams: BandPictureSeams,
+    seams: BandPictureSeams,
+    told: Told,
+    /// BandPicture::decodedMessages.
+    decoded_messages: Vec<DecodedMessage>,
+    spots: KeptSpots,
+    /// What the pskSpots connection was given last; none before the first `run`.
+    feed_inputs: Option<FeedInputs>,
+    reports: ReceptionReports,
+}
+
+/// The attributes whose changes BandPicture is told, with the values it was told last.
+struct Told {
+    callsign: String,
+    psk_spots_read: bool,
+    psk_spots_used: bool,
+    reception_reports_sent: bool,
+    slice_live: bool,
+    band: Option<String>,
+    other_callsign: Option<String>,
+    decoding: bool,
 }
 
 impl BandPicture {
@@ -66,98 +93,373 @@ impl BandPicture {
 
     /// WstxBandPicture::BandPicture at the shack's start. It reaches the network in later calls
     /// only.
-    pub fn new(seams: BandPictureSeams) -> Self {
-        let _ = seams;
-        todo!()
+    pub fn new(mut seams: BandPictureSeams) -> Self {
+        let now = seams.shack_time.read();
+        let told = Told {
+            callsign: seams.settings.callsign(),
+            psk_spots_read: seams.settings.psk_spots_read(),
+            psk_spots_used: seams.settings.psk_spots_used(),
+            reception_reports_sent: seams.settings.reception_reports_sent(),
+            slice_live: seams.station.slice_live(),
+            band: seams.station.band(),
+            other_callsign: seams.station.other_callsign(),
+            decoding: seams.station.decoding(),
+        };
+        let observation_domain = seams.random.random_u32();
+        let mut reports =
+            ReceptionReports::new(Arc::clone(&seams.name_resolution), observation_domain);
+        reports.dial.dial_frequency(
+            seams.station.dial_frequency_hz(),
+            seams.station.operating_mode(),
+            now,
+        );
+        if told.decoding {
+            reports.dial.decoder_run_made();
+        }
+        if told.reception_reports_sent {
+            reports.start_sending(now.monotonic);
+        }
+        BandPicture {
+            seams,
+            told,
+            decoded_messages: Vec::new(),
+            spots: KeptSpots::default(),
+            feed_inputs: None,
+            reports,
+        }
     }
 
     /// Does what the clocks and the network have brought since the last call.
     pub fn run(&mut self) {
-        todo!()
+        let now = self.advance();
+        let inputs = self.inputs_of_feed();
+        self.run_feed(inputs, now);
+        self.reports.deliver();
     }
 
     /// BandPicture::decodingPort.decodedMessage.
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
-        let _ = decoded_message;
-        todo!()
+        let now = self.advance();
+        let operating_mode = self.seams.station.operating_mode();
+        self.reports.decoded_message(
+            &decoded_message,
+            &self.told.callsign,
+            &self.seams.settings.grid_locator(),
+            operating_mode,
+            now,
+        );
+
+        self.seams.qso.decoded_message(decoded_message.clone());
+        self.seams.ranking.decoded_message(decoded_message.clone());
+        if decoded_message.for_rx_frequency {
+            self.seams
+                .rx_frequency
+                .decoded_message(decoded_message.clone());
+        }
+        self.seams.shack_log.station_decode(StationDecode {
+            station_letter: self.seams.station.station_letter(),
+            operating_mode,
+            decoded_message: decoded_message.clone(),
+        });
+
+        // The oldest leave many at once, so that not every message moves all that are kept.
+        if self.decoded_messages.len() == MAXIMUM_KEPT {
+            self.decoded_messages.drain(..MAXIMUM_KEPT - MINIMUM_KEPT);
+        }
+        self.decoded_messages.push(decoded_message);
     }
 
     /// BandPicture::decodingPort.periodDecoded.
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
-        let _ = period_decoded;
-        todo!()
+        self.seams.ranking.period_decoded(period_decoded);
     }
 
     /// BandPicture::decodingPort.newSource.
     pub fn new_source(&mut self, new_source: NewSource) {
-        let _ = new_source;
-        todo!()
+        self.decoded_messages.clear();
+        self.seams.ranking.new_source(new_source);
     }
 
     /// A change of BandPicture::decodingPort.receiveReady.
     pub fn receive_ready_changed(&mut self) {
-        todo!()
+        if !self.seams.receive.receive_ready() {
+            self.decoded_messages.clear();
+        }
     }
 
     /// A change of an attribute of BandPicture::settingsPort.
     pub fn settings_changed(&mut self, changed: SettingsAttribute) {
-        let _ = changed;
-        todo!()
+        let now = self.advance();
+        match changed {
+            SettingsAttribute::Callsign => {
+                let callsign = self.seams.settings.callsign();
+                if callsign != self.told.callsign {
+                    self.told.callsign = callsign;
+                    self.spots.forget_all();
+                }
+            }
+            SettingsAttribute::PskSpotsRead => {
+                self.told.psk_spots_read = self.seams.settings.psk_spots_read();
+                if !self.told.psk_spots_read {
+                    self.spots.forget_all();
+                }
+            }
+            SettingsAttribute::PskSpotsUsed => {
+                self.told.psk_spots_used = self.seams.settings.psk_spots_used();
+            }
+            SettingsAttribute::ReceptionReportsSent => {
+                let sent = self.seams.settings.reception_reports_sent();
+                if sent != self.told.reception_reports_sent {
+                    self.told.reception_reports_sent = sent;
+                    if sent {
+                        self.reports.start_sending(now.monotonic);
+                    } else {
+                        self.reports
+                            .end_sending(now, &|| receiver_now(&self.told, &self.seams));
+                    }
+                }
+            }
+        }
+        self.tell_feed(now);
     }
 
     /// A change of an attribute of BandPicture the station binds.
     pub fn station_changed(&mut self, changed: StationAttribute) {
-        let _ = changed;
-        todo!()
+        let now = self.advance();
+        match changed {
+            StationAttribute::SliceLive => {
+                self.told.slice_live = self.seams.station.slice_live();
+            }
+            StationAttribute::Band => {
+                let band = self.seams.station.band();
+                if band != self.told.band {
+                    self.told.band = band;
+                    self.reports
+                        .band_changed(now, &|| receiver_now(&self.told, &self.seams));
+                    self.seams.shack_log.decodes_cleared(DecodesCleared {
+                        station_letter: self.seams.station.station_letter(),
+                    });
+                }
+            }
+            StationAttribute::OtherCallsign => {
+                let other_callsign = self.seams.station.other_callsign();
+                if other_callsign != self.told.other_callsign {
+                    self.told.other_callsign = other_callsign;
+                    self.spots.forget_other_station();
+                }
+            }
+            StationAttribute::DialFrequency => self.reports.dial.dial_frequency(
+                self.seams.station.dial_frequency_hz(),
+                self.seams.station.operating_mode(),
+                now,
+            ),
+            StationAttribute::Decoding => {
+                let decoding = self.seams.station.decoding();
+                if decoding && !self.told.decoding {
+                    self.reports.dial.decoder_run_made();
+                }
+                self.told.decoding = decoding;
+            }
+        }
+        self.tell_feed(now);
     }
 
     /// BandPicture::decodedMessages.
     pub fn decoded_messages(&self) -> &[DecodedMessage] {
-        todo!()
+        &self.decoded_messages
     }
 
     /// BandPicture::bandPicturePort.receiveReady.
     pub fn receive_ready(&self) -> bool {
-        todo!()
+        self.seams.receive.receive_ready()
     }
 
     /// BandPicture::pskSpotsInUse.
     pub fn psk_spots_in_use(&self) -> bool {
-        todo!()
+        self.told.psk_spots_read && self.told.psk_spots_used
     }
 
     /// BandPicture::heardBy at the shack time of this read, in no order.
     pub fn heard_by(&self) -> Vec<String> {
-        todo!()
+        if !self.psk_spots_in_use() {
+            return Vec::new();
+        }
+        self.spots
+            .heard_by(&self.place(), self.now_seconds())
+            .cloned()
+            .collect()
     }
 
     /// BandPicture::heardByCount at the shack time of this read.
     pub fn heard_by_count(&self) -> usize {
-        todo!()
+        self.heard_by().len()
     }
 
     /// BandPicture::sendingPSKSpots at the shack time of this read, in no order.
     pub fn sending_psk_spots(&self) -> Vec<String> {
-        todo!()
+        let mut sending = self.heard_by();
+        if let Some(other_callsign) = &self.told.other_callsign {
+            if self.psk_spots_in_use()
+                && !sending.contains(other_callsign)
+                && self
+                    .spots
+                    .other_station_hears_others(&self.place(), self.now_seconds())
+            {
+                sending.push(other_callsign.clone());
+            }
+        }
+        sending
     }
 
     /// BandPicture::otherStationHearing at the shack time of this read.
     pub fn other_station_hearing(&self) -> Option<OtherStationHearing> {
-        todo!()
+        if !self.psk_spots_in_use() {
+            return None;
+        }
+        let callsign = self.told.other_callsign.clone()?;
+        let place = self.place();
+        let now_seconds = self.now_seconds();
+        let heard = self.spots.heard_at(&callsign, &place, now_seconds);
+        let condition = if heard.is_some() {
+            HearingCondition::Heard
+        } else if self.feed_condition() != FeedCondition::Connected
+            || self.told.band.is_none()
+            || !may_be_asked_for(&callsign)
+        {
+            HearingCondition::Unknown
+        } else if self.spots.other_station_hears_others(&place, now_seconds) {
+            HearingCondition::No
+        } else {
+            HearingCondition::NotReporting
+        };
+        Some(OtherStationHearing {
+            callsign,
+            condition,
+            spot_seconds: heard.map(|spot| spot.seconds),
+            snr_db: heard.and_then(|spot| spot.snr_db),
+        })
     }
 
     /// BandPicture::feedCondition.
     pub fn feed_condition(&self) -> FeedCondition {
-        todo!()
+        self.seams.psk_spots.feed_condition()
     }
 
     /// BandPicture::receptionReportLost.
     pub fn reception_report_lost(&self) -> bool {
-        todo!()
+        self.reports.lost()
     }
 
     /// BandPicture::stationReportsPort.stationStatus.
     pub fn station_status(&self) -> StationStatus {
-        todo!()
+        let station = &self.seams.station;
+        StationStatus {
+            station_letter: station.station_letter(),
+            dial_frequency_hz: station.dial_frequency_hz(),
+            operating_mode: station.operating_mode(),
+            other_callsign: station.other_callsign(),
+            other_grid: station.other_grid(),
+            report_sent: station.report_sent(),
+            auto_on: station.auto_on(),
+            on_air: station.on_air(),
+            decoding: station.decoding(),
+            rx_offset_hz: station.rx_offset_hz(),
+            tx_offset_hz: station.tx_offset_hz(),
+            callsign: self.seams.settings.callsign(),
+            grid_locator: self.seams.settings.grid_locator(),
+            activity_in_force: station.activity_in_force(),
+            message_to_send: station.message_to_send(),
+        }
+    }
+
+    /// Does what the clocks have brought, with the values told until now, and gives the clocks.
+    fn advance(&mut self) -> ShackTimeReading {
+        let now = self.seams.shack_time.read();
+        self.reports
+            .advance(now, &|| receiver_now(&self.told, &self.seams));
+        now
+    }
+
+    /// Gives the pskSpots connection a change of its inputs, from the first `run` on.
+    fn tell_feed(&mut self, now: ShackTimeReading) {
+        if self.feed_inputs.is_none() {
+            return;
+        }
+        let inputs = self.inputs_of_feed();
+        if self.feed_inputs.as_ref() != Some(&inputs) {
+            self.run_feed(inputs, now);
+        }
+    }
+
+    fn run_feed(&mut self, inputs: FeedInputs, now: ShackTimeReading) {
+        let spots = self.seams.psk_spots.run(&inputs, now.monotonic);
+        if inputs.slice_live && inputs.psk_spots_read {
+            for spot in spots {
+                self.spots.take(
+                    spot,
+                    &self.told.callsign,
+                    self.told.other_callsign.as_deref(),
+                    now.current_time.seconds(),
+                );
+            }
+        }
+        self.feed_inputs = Some(inputs);
+    }
+
+    fn inputs_of_feed(&self) -> FeedInputs {
+        let asked_for = |callsign: &String| may_be_asked_for(callsign);
+        FeedInputs {
+            slice_live: self.told.slice_live,
+            psk_spots_read: self.told.psk_spots_read,
+            psk_spots_broker: self.seams.settings.psk_spots_broker(),
+            callsign: self.told.callsign.clone(),
+            shack_id: self.seams.settings.shack_id(),
+            station_letter: self.seams.station.station_letter(),
+            spots_wanted: FeedSpotsWanted {
+                heard: self
+                    .told
+                    .psk_spots_read
+                    .then(|| self.told.callsign.clone())
+                    .filter(asked_for),
+                received_by: self
+                    .told
+                    .other_callsign
+                    .clone()
+                    .filter(|_| self.psk_spots_in_use())
+                    .filter(asked_for),
+            },
+        }
+    }
+
+    /// The station's band and OperatingMode, which a spot that counts has.
+    fn place(&self) -> (Option<String>, Option<OperatingMode>) {
+        (
+            self.told.band.clone(),
+            Some(self.seams.station.operating_mode()),
+        )
+    }
+
+    fn now_seconds(&self) -> i64 {
+        self.seams.shack_time.read().current_time.seconds()
     }
 }
+
+/// The receiver a send moment names now; none while the shack has no callsign or the station is
+/// not active.
+fn receiver_now(told: &Told, seams: &BandPictureSeams) -> Option<Receiver> {
+    if told.callsign.is_empty() || !told.slice_live {
+        return None;
+    }
+    Some(Receiver {
+        callsign: told.callsign.clone(),
+        grid: seams.settings.grid_locator(),
+        decoding_software: format!("{DECODING_SOFTWARE_NAME} {}", seams.program_version),
+        rig_information: seams
+            .settings
+            .radio_model()
+            .unwrap_or_else(|| NO_RIG_INFORMATION.to_owned()),
+    })
+}
+
+#[cfg(test)]
+mod tests;

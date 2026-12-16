@@ -1,8 +1,13 @@
 //! WstxCarriers::OperatingSystem as the band picture uses it: the fillers of NameResolutionSeam
 //! and RandomSeam.
 
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::io;
-use std::net::SocketAddr;
+use std::net::{SocketAddr, ToSocketAddrs};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::Arc;
+use std::thread;
 
 use crate::seams::{NameResolutionSeam, RandomSeam};
 
@@ -12,9 +17,25 @@ pub struct OperatingSystemNameResolution;
 
 impl NameResolutionSeam for OperatingSystemNameResolution {
     fn resolve(&self, host: &str, port: u16) -> io::Result<Vec<SocketAddr>> {
-        let _ = (host, port);
-        todo!()
+        Ok((host, port).to_socket_addrs()?.collect())
     }
+}
+
+/// Starts to resolve a name on a thread of its own. The answer comes over the Receiver, which
+/// is disconnected without one where the thread could not start.
+pub(crate) fn begin_to_resolve(
+    name_resolution: &Arc<dyn NameResolutionSeam>,
+    host: &str,
+    port: u16,
+) -> Receiver<io::Result<Vec<SocketAddr>>> {
+    let (answer, answered) = mpsc::channel();
+    let name_resolution = Arc::clone(name_resolution);
+    let host = host.to_owned();
+    let _ = thread::Builder::new().spawn(move || {
+        // Who asked may have given up meanwhile; the answer is then for nobody.
+        let _ = answer.send(name_resolution.resolve(&host, port));
+    });
+    answered
 }
 
 /// The filler of RandomSeam.
@@ -22,7 +43,8 @@ impl NameResolutionSeam for OperatingSystemNameResolution {
 pub struct OperatingSystemRandom;
 
 impl RandomSeam for OperatingSystemRandom {
+    /// The keyed hash of nothing, whose key std draws from the operating system's random source.
     fn random_u32(&mut self) -> u32 {
-        todo!()
+        RandomState::new().build_hasher().finish() as u32
     }
 }
