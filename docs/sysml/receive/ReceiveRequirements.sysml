@@ -1241,8 +1241,8 @@ package WstxReceiveRequirements {
              text, a /R or /P it carries included. No other family, and no hash or token, names an
              other station. With a message that so names the shack's callsign, letter case ignored,
              no station is decoded and none heard.
-             A station decoded or heard is new at a period end when that came after the period end
-             before it, if there is one, and after receive's latest source began (CL-007-01).
+             A station decoded is new at a period end when it was decoded after the period end
+             before, if there is one, and after receive's latest source began (CL-007-01).
              The DT on the PC clock of a station heard is the decoded message's dt in ms, rounded to
              the nearest whole ms with halves away from zero, less the clock correction receive
              used for the first sample of its period; it is not brought into a half period. Its SNR
@@ -1294,14 +1294,14 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         doc /* While the station is active, receive MUST estimate how far the shack time is off from
              the stations it hears, anew at each period end of CL-007-13, and, where the estimate is
-             evidence and a station heard is new at that period end (CL-007-13), ask the shack time
-             for the clock correction that puts it in step with them (clockCorrectionRequest,
-             AirClock).
+             evidence and a station was heard since the period end before, if there is one, ask the
+             shack time for the clock correction that puts it in step with them
+             (clockCorrectionRequest, AirClock).
              An observation is a station heard whose SNR is at least minSnrDb, whose DT on the PC
              clock plus the clock correction at the period end is at most maxDTMs either way, and
              since which at most windowSeconds have passed at the period end, whatever the PC clock
-             and the shack time do. No station heard before receive last told rhythmOff (CL-043-04)
-             is one.
+             and the shack time do. No station heard before receive last told rhythmOff
+             (CL-043-04), or before its latest source began (CL-007-01), is one.
              A station is its callsign, letter case ignored; its vote is the median of its
              observations' DTs on the PC clock in the window, for an even count the floor of the
              mean of the middle two. The estimate's median is the median of the votes, for an even
@@ -1333,10 +1333,9 @@ package WstxReceiveRequirements {
                 doc /* Stations enough for evidence are heard, and none since the period end before,
                        the clock correction unchanged throughout: no request at this one. */
             }
-            enum noneSinceSource {
-                doc /* Stations enough for evidence are heard in one period, and the slice audio is
-                       lost before its decoding is done; it comes back, and none is heard: no
-                       request at the first period end. */
+            enum beforeSource {
+                doc /* As beforeOff, but instead of rhythmOff the slice audio is lost and comes
+                       back. */
             }
         }
         enum def VoteSide { enum mixed; enum allLater; enum allEarlier; enum withinMargin; }
