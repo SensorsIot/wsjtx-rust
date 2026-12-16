@@ -5,7 +5,9 @@ use std::time::Instant;
 
 use crate::seams::{DecoderPaceSeam, DecoderStep, PassedTimeMs, PassedTimeSeam};
 
-/// The filler of PassedTimeSeam: the PC's monotonic clock, from the moment `new` is called.
+/// The filler of PassedTimeSeam: the PC's monotonic clock, from the moment `new` is called. The
+/// time the PC sleeps counts: on Windows Instant reads QueryPerformanceCounter, which includes
+/// standby and hibernation (Microsoft, "Acquiring high-resolution time stamps").
 #[derive(Debug, Clone, Copy)]
 pub struct OperatingSystemPassedTime {
     _origin: Instant,

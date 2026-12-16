@@ -127,12 +127,24 @@ pub struct FreeSlotGridOffset {
     pub decoded: bool,
 }
 
-/// WstxReceive::HashedCallsignTable.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+/// WstxReceive::HashedCallsignTable. It has no `==`, because the order of its entries means
+/// nothing.
+#[derive(Debug, Clone)]
 pub struct HashedCallsignTable {
-    /// learnedCallsigns, each once, the one learned last at the end: of two with the same hash
-    /// the later one is the one the hash stands for.
-    pub learned_callsigns: Vec<String>,
+    /// hashedCallsigns, at most one for each hash_bits and hash_value.
+    pub hashed_callsigns: Vec<HashedCallsign>,
+}
+
+/// WstxReceive::HashedCallsign: the callsign found by one hash. Its hash_bits and hash_value are
+/// those of a CallsignField with that hash.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HashedCallsign {
+    /// hashBits: 10, 12 or 22.
+    pub hash_bits: u32,
+    /// hashValue.
+    pub hash_value: u32,
+    /// callsign.
+    pub callsign: String,
 }
 
 /// WstxReceive::PackedText.

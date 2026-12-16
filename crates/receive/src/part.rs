@@ -39,8 +39,8 @@ pub struct ReceiveSeams {
 ///
 /// The entry point calls its operations one after the other, and none of them waits for the
 /// decoder, which works on a thread of its own. It calls `run` again and again, at most
-/// RUN_INTERVAL_MS apart, also while the station is not active; after a leap of a clock it calls
-/// `run` before any other operation.
+/// RUN_INTERVAL_MS apart, also while the station is not active. Any operation may come first
+/// after a longer time, as after a sleep of the PC, and after a move of the PC clock.
 ///
 /// Receive takes up what its decoder has given, messages and ends, in `run` and in `audio_block`
 /// only, before anything else the call brings. A decoder run is in work until its end is taken

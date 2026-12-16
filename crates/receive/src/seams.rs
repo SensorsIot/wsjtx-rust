@@ -134,7 +134,7 @@ pub trait WaterfallSeam {
 }
 
 /// The time that has passed, in ms from an origin of its own. It never goes back, and no change
-/// of the PC clock or of the shack time moves it.
+/// of the PC clock or of the shack time moves it. The time the PC sleeps counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PassedTimeMs(pub i64);
 
@@ -142,7 +142,7 @@ pub struct PassedTimeMs(pub i64);
 /// the moment a period takes the dial frequency ('CL-007-05', 'CL-006-09', 'CL-010-26',
 /// 'CL-043-02', 'CL-007-01'). OperatingSystemPassedTime fills it.
 pub trait PassedTimeSeam {
-    /// The passed time, read now.
+    /// The passed time, read now. After the PC has slept it has gone on by the time of the sleep.
     fn read(&self) -> PassedTimeMs;
 }
 
