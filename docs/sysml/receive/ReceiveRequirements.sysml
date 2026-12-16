@@ -119,8 +119,7 @@ package WstxReceiveRequirements {
              run was made, its end is not withdrawn, its audio has no gap of known length, and the
              context of none of its decoder runs has changed; transmitPeriod is as CL-061-04 says;
              decodedLate as CL-007-14 says. A PeriodDecoded is not given when one of a later
-             period that began after the latest step of the PC clock (pcClockStepped) was given
-             before it.
+             period of its source was given before it.
              A withdrawn end ends its decoder run as an end that is not withdrawn does; receiving
              goes on. The decoded messages written before a withdrawal or a restart of the decoder
              stay written. */
@@ -301,7 +300,8 @@ package WstxReceiveRequirements {
              A period is a transmit period when it contains a shack time that receive reads
              (CL-007-01) while onAir is true, and when the station's lastTransmissionStartMs lies in
              it; receive remembers the latest keptPeriods of them that began after the latest step
-             of the PC clock (pcClockStepped). A lastTransmissionStartMs receive had read before
+             of the PC clock (pcClockStepped), and the period in work at that step, when it is a
+             transmit period, until it ends. A lastTransmissionStartMs receive had read before
              that step counts for no period that begins after it. Before the first transmission
              the station is not on the air and has no lastTransmissionStartMs.
              A decoder run and a row are judged by onAir and lastTransmissionStartMs as they stand
@@ -502,7 +502,9 @@ package WstxReceiveRequirements {
              while in progress, once its complete PeriodDecoded is given, and never before it
              starts. A period the station transmitted in, or did not receive, leaves a gap that no
              older period fills. Only periods that start at or after the last change of the dial
-             frequency of the station's slice, and of receive's source, count.
+             frequency of the station's slice, and of receive's source, count; a change before the
+             latest step of the PC clock (pcClockStepped) lies before every period that begins
+             after that step.
              In a counted period an offset reads the mean level of the detailed spectrum row bins
              of its signal over the period's rows (those whose periodStartMs is that period's
              start), less the mean of that period's passband floor over the same bins. Its level
@@ -631,12 +633,12 @@ package WstxReceiveRequirements {
              The decoder holds from one decoder run to the next what WSJT-X's decoder holds: within
              a period, the messages of the FT8 decoder runs, their subtraction and the period's
              list of messages; from period to period, what a7 uses. A decoder run whose
-             OperatingMode or period start differs from that of the last decoder run before it
-             first drops what the decoder holds of that period: its audio, its early messages and
-             their subtraction, and the list of its messages; the a7 tables stay, and an FT4
-             decoder run leaves them as they are. The messages of a withdrawn decoder run stay in
-             the a7 table. The table of hashed callsigns is none of what the decoder drops
-             (CL-024-01).
+             source (CL-007-01), OperatingMode or period start differs from that of the last
+             decoder run before it first drops what the decoder holds of that period: its audio,
+             its early messages and their subtraction, and the list of its messages; the a7
+             tables stay, and an FT4 decoder run leaves them as they are. The messages of a
+             withdrawn decoder run stay in the a7 table. The table of hashed callsigns is none of
+             what the decoder drops (CL-024-01).
              A message whose text equals one in the period's list is not given again. An a7 or a8
              message is not compared with the list (FT8), and an FT4 message only with those of
              its own decoder run.
