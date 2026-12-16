@@ -29,7 +29,7 @@ hooks:
 <!-- source harness/general/core/roles/modeller.yaml sha256=11673854435bc828c8ddf6191f67a33bc16b307f621a4ed76155627cdee97c54 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=08827efac3ee53891758e48208a7cfe5dc4a6c34fabd360c07ff898fed701524 -->
 <!-- source harness/general/core/tools/roles.py sha256=799d7df1f66630e816fd2251aade5c4edb81a7e325d00caedf0d702a9a708345 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=2f45dca13aa4d0dd932ded0ebbff5ba8dcd6de7f332351a02cd9e740df7df179 -->
+<!-- source harness/general/core/docs/2-factory.md sha256=fd8d391313eb1554fab31543ba1b786632166a327b7ee8cf73713ee309df4c77 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/5-model.md sha256=4e95953571d719e4174ba5de3316a057c26ea71abfff97043af5c4f0fddcd2a7 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=96e02349cddd01e04543cd49de0bbc9fba6cb3f024f761f60e223c36cb4957bf -->
@@ -189,4 +189,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`
 - You write (`!`: not): `{worktree}/docs/sysml/**`, `{worktree}/tools/sysml/architecture-oracle.json`, `{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 
-<!-- harness-agent-v1 sha256=272f438ab0bf982c859f92032382f988195cb8e6a4ae83bdcc6a0a90263c3c6b -->
+<!-- harness-agent-v1 sha256=fca7b7611e82795d75c184d45ccae17da2781c0b7551ea2d3f53a359ba787d99 -->

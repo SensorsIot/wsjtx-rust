@@ -11,7 +11,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/tools/roles.py sha256=799d7df1f66630e816fd2251aade5c4edb81a7e325d00caedf0d702a9a708345 -->
 <!-- source harness/general/core/docs/1-principal.md sha256=94a4190bed14bb6a44a691f063981c9a3a32dcbd35d042752fa6b9851cad9346 -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
-<!-- source harness/general/core/docs/2-factory.md sha256=2f45dca13aa4d0dd932ded0ebbff5ba8dcd6de7f332351a02cd9e740df7df179 -->
+<!-- source harness/general/core/docs/2-factory.md sha256=fd8d391313eb1554fab31543ba1b786632166a327b7ee8cf73713ee309df4c77 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=96e02349cddd01e04543cd49de0bbc9fba6cb3f024f761f60e223c36cb4957bf -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
@@ -296,7 +296,7 @@ This project:
 - What each gate checks. ApproveBay: the issue is complete (1.3); definer: the DefinerOutput is complete in form, the SysmlModel passes its
   own checks, its Parts name every owner its ChangeScope touches; checker: the issue states the NextPosition, no question is open; coder: only the
   ChangeScope is touched, every file has exactly one owner and every module of an `@ImplementedIn` lies under the
-  paths of its part, compiler, linter and format pass, the TestSuites the ProductChangeRequest selects pass,
+  paths of its part, a connection's under an owner's, compiler, linter and format pass, the TestSuites the ProductChangeRequest selects pass,
   and every VerificationCase of the DefinerOutput passes, a test of a TestSuite with a reservation by its TestRun on
   the simulator; only a case whose open TestRun is the one on the RealDevice the ProductChangeRequest asks for waits
   for the TestBay; reviewer: a ReviewerOutput that counts; tester: every VerificationCase of the DefinerOutput passes, and
@@ -654,4 +654,4 @@ This project:
   expected. A change to the factory without its effect is proposed for removal.
 - A proposal is recorded as an issue on the harness, like every change to the factory.
 
-<!-- harness-forwarder-v1 sha256=4e5dadefeceefddf7d1f8755598973a0b86020dff2395c4d0c4ceefcec1c3a98 -->
+<!-- harness-forwarder-v1 sha256=3927ee94fb41fbc504f4f4e509c7160b4a351fc12391eeb8baaab12d62e3042d -->
