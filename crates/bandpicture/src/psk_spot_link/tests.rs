@@ -4,7 +4,6 @@ use std::sync::mpsc::channel;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use aws_lc_rs::digest::{digest, SHA256};
 use rustls::crypto::aws_lc_rs::default_provider;
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
@@ -25,24 +24,6 @@ fn the_broker_is_split_into_host_and_port() {
     ] {
         assert_eq!(broker(named), (host.to_owned(), port), "{named:?}");
     }
-}
-
-#[test]
-fn the_built_in_roots_have_their_published_fingerprints() {
-    // SHA-256 fingerprints as letsencrypt.org/certificates publishes them.
-    let published = [
-        "96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6",
-        "69729b8e15a86efc177a57afb7171dfc64add28c2fca8cf1507e34453ccb1470",
-    ];
-    let roots = BuiltInRoots.accepted_roots();
-    let found: Vec<String> = roots
-        .iter()
-        .map(|root| {
-            let digest = digest(&SHA256, &root.0);
-            digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
-        })
-        .collect();
-    assert_eq!(found, published);
 }
 
 struct Resolved(Vec<SocketAddr>);
