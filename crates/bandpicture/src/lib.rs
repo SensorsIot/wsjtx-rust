@@ -2,14 +2,20 @@
 
 #![forbid(unsafe_code)]
 
+mod broker_connection;
+mod dial;
+mod ipfix;
 mod limits;
 mod message;
+mod mqtt;
 mod neighbours;
 mod operating_system;
 mod part;
 mod port;
 mod psk_spot_link;
+mod reports;
 mod seams;
+mod spots;
 
 pub use limits::{
     feed_session, kept_messages, psk_spot_limits, reception_report, reception_report_limits,

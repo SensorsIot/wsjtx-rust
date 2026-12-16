@@ -106,6 +106,13 @@ pub enum StationAttribute {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CurrentTimeMs(pub i64);
 
+impl CurrentTimeMs {
+    /// The whole seconds, rounded down.
+    pub(crate) fn seconds(self) -> i64 {
+        self.0.div_euclid(1000)
+    }
+}
+
 /// BandPicture::monotonicMs: the monotonic time the shack time gives, in ms from an origin of
 /// its own. It never goes back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

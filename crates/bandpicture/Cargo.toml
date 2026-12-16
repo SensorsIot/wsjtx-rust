@@ -6,3 +6,15 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+# A TCP connection begun and given up without waiting, which std cannot do.
+mio = { version = "1", default-features = false, features = ["net", "os-poll"] }
+# TLS to the broker of PSK Reporter's spots.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# The JSON payload of a spot.
+serde_json = "1"
+
+[dev-dependencies]
+# The SHA-256 fingerprints of the built-in roots; rustls already brings it.
+aws-lc-rs = { version = "1", default-features = false }
+# The certificates of a broker on this PC.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
