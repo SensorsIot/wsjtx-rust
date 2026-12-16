@@ -604,13 +604,17 @@ package WstxReceiveRequirements {
                        inQSO true. */
             }
             enum completePeriod; enum qsoStartsOrEnds;
+            enum ownParityChanged {
+                doc /* The station's ownParity changes while qsoActive is true; its run: inQSO true.
+                       */
+            }
             enum sourceModeOrBand;
         }
         enum def BuildCounted { enum someCounted; enum noneCounted; enum gapLeft; }
         in trigger : BuildTrigger default BuildTrigger::periodStart {
             ref :> receive.receiveShackTimePort.currentTimeMs;
                 ref :> receive.decodingPort.periodDecoded;
-            ref :> receive.qsoReceivePort.aPrioriContext;
+            ref :> receive.qsoReceivePort.aPrioriContext; ref :> receive.ownParity;
                 ref :> receive.sliceAudioPort.actualDialFrequency; }
         in readiness : Boolean default true { ref :> receive.sliceAudioPort.audioReady; }
         in inQSO : Boolean default false { ref :> receive.qsoReceivePort.aPrioriContext.qsoActive; }
@@ -1025,7 +1029,9 @@ package WstxReceiveRequirements {
              what CL-024-01 says of a decoder run, it has no a-priori preparation, no a7 and no a8
              to teach the table of hashed callsigns, and its SuperFox messages teach it nothing;
              the FT8 messages WSJT-X's decoder first takes out of the audio
-             (sfox_remove_ft8_for_state) teach it as each message the unpacker accepts does.
+             (sfox_remove_ft8_for_state) teach it as each message the unpacker accepts does. The
+             first and second decoder runs of such a period have no a-priori preparation either
+             and teach it nothing.
              Each message WSJT-X's SuperFox unpacker gives for a decoded transmission is one
              decoded message, in the order of the unpacker: the CQ of the Fox, each message to a
              Hound (its callsign, the Fox's callsign and RR73 or a signal report) and the free

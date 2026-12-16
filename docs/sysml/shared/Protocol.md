@@ -726,7 +726,8 @@ Who saves which call:
     (`genft8_for_state`).
   - In a decoder run in which no decode happens because of its audio (3.2.1: an RMS below 0.5, or
     in FT4 no non-zero sample) it packs and unpacks nothing, so its a-priori preparation, a7 and
-    a8 save nothing.
+    a8 save nothing. Such a decoder run counts in FT4 neither as the first one nor as the one
+    before.
 
 WSJT-X also keeps a list of the ten most recently decoded calls; FT8 and FT4 messages do not
 depend on it.
