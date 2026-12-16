@@ -19,7 +19,8 @@ package WstxBandPictureRequirements {
              stationReportsPort). Everything goes out in the order receive gives it: a NewSource
              before the first decoded message of its source, a PeriodDecoded after the decoded
              messages of its period that it follows.
-             The band picture also gives the shack log its station's status (stationStatus via
+             The band picture also gives ranking receive's readiness (receiveReady via
+             bandPicturePort) and the shack log its station's status (stationStatus via
              stationReportsPort).
              At each change of the station's band it gives the shack log a DecodesCleared with its
              station's letter, also while the station is not active. Every change of the value of
