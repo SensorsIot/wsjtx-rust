@@ -15,8 +15,6 @@ pub const CHANNEL_RATE: f64 = 200.0;
 pub const CHANNEL_SAMPLES: usize = 3200;
 /// The samples of a symbol in a channel.
 pub const SYMBOL_SAMPLES: usize = 32;
-/// The samples of the audio for each sample of a channel (NDOWN).
-const AUDIO_SAMPLES_PER_SAMPLE: i64 = 60;
 /// The place of the nominal start of a signal.
 pub const NOMINAL_START: i64 = 100;
 
@@ -46,9 +44,10 @@ impl Place {
         (self.start - 1 - NOMINAL_START) as f64 / CHANNEL_RATE
     }
 
-    /// The first sample in the audio.
-    pub fn first_sample(&self) -> i64 {
-        (self.start - 1) * AUDIO_SAMPLES_PER_SAMPLE
+    /// The start after the period start, WSJT-X's xdt in its single precision.
+    pub fn start_s(&self) -> f32 {
+        const SAMPLE_S: f32 = 1.0 / CHANNEL_RATE as f32;
+        (self.start - 1) as f32 * SAMPLE_S
     }
 
     /// The symbols of the sync patterns whose strongest tone is the expected one.
