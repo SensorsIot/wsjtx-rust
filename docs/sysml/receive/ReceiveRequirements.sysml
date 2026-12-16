@@ -761,10 +761,10 @@ package WstxReceiveRequirements {
              a signal away from the Rx and Tx offsets, those of the types 3 to 6 and of a8; for a
              signal at the Tx offset, decoded with -f at the Tx offset, those of a8; with cqOnly
              those of the types 2 to 6, where the decoder may give instead an a8 message of the
-             same text. After a restart that meets the final decoder run of the earlier period, the reference is that
-             of no earlier period: no a7 message. An FT4 decoder run between the two periods, and a
-             withdrawal that meets the decoder run of the earlier period after its message, leave
-             the reference that of the earlier period decoded. */
+             same text. After a restart that meets the final decoder run of the earlier period, the
+             reference is that of no earlier period: no a7 message. An FT4 decoder run between the
+             two periods, and a withdrawal that meets the decoder run of the earlier period after
+             its message, leave the reference that of the earlier period decoded. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.5.7, "
             + "3.5.10, 3.5.11, 3.6.5"; }
         @FollowsSource {
@@ -962,8 +962,9 @@ package WstxReceiveRequirements {
              WSJT-X's unpacker adds to its tables from that message; from each text transmit packs
              ('CL-009-10'), also one whose tone is out of range and whether transmit then sends it
              or not, the callsigns WSJT-X's packer adds for that text, and then those its unpacker
-             adds when WSJT-X transmits it; a text that is refused is not packed and teaches nothing; from each decoder run made and not
-             refused, the shack's callsign of its knowledge.
+             adds when WSJT-X transmits it; a text that is refused is not packed and teaches
+             nothing; from each decoder run made and not refused, the shack's callsign of its
+             knowledge.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known
@@ -1055,8 +1056,8 @@ package WstxReceiveRequirements {
              off it is, for an FT8 recording, what wsjt-codec --stream gives for it with the same
              values and ft8_ap_on false, and for an FT4 recording the same as with it on
              (CL-007-10). The decoder's runs for them have the shack's callsign K1ABC, the other
-             station W9XYZ, his grid locator EN37, the step calling, the Rx and Tx offsets 1500 Hz, cqOnly false, Enable AP as that reference has
-             it, and the activity none. A message of the reference counts when its transmission lies
+             station W9XYZ, his grid locator EN37, the step calling, the Rx and Tx offsets 1500 Hz,
+             cqOnly false, Enable AP as that reference has it, and the activity none. A message of the reference counts when its transmission lies
              wholly inside the recording and its frequency is from AudioRange::lowHz to highHz
              less the OperatingMode's bandwidth (OperatingModeFigures); it matches when the
              decoder gives a decoded message of the same text within jt9MatchHz, its SNR within
@@ -1173,8 +1174,8 @@ package WstxReceiveRequirements {
              of the band (CL-043-04).
              A station is heard with each decoded message receive writes (CL-007-01) whose message
              names its other station: the from of a standard, Field Day or RTTY Roundup message,
-             and the full callsign of a nonstandard message with CQ, each only when its callsign field holds a callsign; the
-             callsign is that field's text, a /R or /P it carries included. No other family, and
+             and the full callsign of a nonstandard message with CQ, each only when its callsign
+             field holds a callsign; the callsign is that field's text, a /R or /P it carries included. No other family, and
              no hash or token, names an other station. Its DT on the PC clock is the decoded
              message's dt in ms, rounded to the nearest whole ms with halves away from zero, less
              the clock correction receive used for the first sample of its period; it is not
