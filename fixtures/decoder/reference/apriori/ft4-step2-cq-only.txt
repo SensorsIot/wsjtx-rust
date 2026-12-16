@@ -1,0 +1,8 @@
+120000 -16  0.0  450 +  CQ DL1ABC JO62
+120000 -18 -0.0  900 +  CQ G3ABC IO91
+120000 -20 -0.0 1455 +  HB9BLA K1ABC R-11                     a3
+120000 -19  0.0 1546 +  HB9BLA K1ABC 73                       a3
+120000 -18 -0.0 1899 +  HB9BLA I2XYZ JN45                     a2
+120000 -17 -0.0 2050 +  HB9BLA OE3ABC JN88
+120000 -19  0.0 2200 +  HB9BLA PA3XYZ JO22                    a2
+<DecodeFinished>   0   7        0
