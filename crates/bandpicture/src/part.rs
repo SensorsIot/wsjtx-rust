@@ -54,7 +54,8 @@ pub struct BandPictureSeams {
 ///
 /// The entry point calls its operations one after the other, and none of them waits for the
 /// network. It calls `run` again and again, at most RUN_INTERVAL_MS apart, also while the
-/// station is not active; after a leap of a clock it calls `run` before any other operation.
+/// station is not active. Any operation may come first after a longer time, as after a sleep of
+/// the PC, and after a move of the PC clock.
 ///
 /// It tells BandPicture each change of an attribute that SettingsAttribute, StationAttribute or
 /// `receive_ready_changed` names, once the seam gives the new value and before the next change or
