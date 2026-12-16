@@ -19,7 +19,7 @@ package WstxReceiveRequirements {
              It gives receiveReady to the band picture and the waterfall, and the reason
              (notReadyReason) to the waterfall. */
         require 'CL-007-05' { in :>> receive = receive; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-018-003'> 'Receive ready or not with its reason' {
@@ -47,7 +47,7 @@ package WstxReceiveRequirements {
         require 'CL-006-03' { in :>> receive = receive; }
         require 'CL-006-02' { in :>> receive = receive; }
         require 'CL-007-17' { in :>> receive = receive; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-007-01'> 'Periods decoded' {
@@ -154,7 +154,7 @@ package WstxReceiveRequirements {
                 + "decoded message is taken against the shack time, which is kept in step with "
                 + "the stations heard ('CL-043-01').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-012'> 'Periods, DecodedMessage timing and PeriodDecoded' {
@@ -286,7 +286,7 @@ package WstxReceiveRequirements {
                 + "for nothing before it takes a message or an end, and what its decoder has given "
                 + "it takes before each of these four, as 'CL-007-05' says";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-004'> 'The decoder runs of a period on the shack time' {
@@ -365,7 +365,7 @@ package WstxReceiveRequirements {
                 + "transmit period, since the station decodes only the periods it does not "
                 + "transmit in ('CL-003-11').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-061-005'> 'Receive in a transmit period' {
@@ -402,7 +402,7 @@ package WstxReceiveRequirements {
              warning; a period without a PeriodDecoded changes nothing of it. */
         require 'CL-007-01' { in :>> receive = receive; }
         require 'CL-007-05' { in :>> receive = receive; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-017'> 'A period decoded too late' {
@@ -439,7 +439,7 @@ package WstxReceiveRequirements {
              Receive marks each value (levelMark): low while it is below
              LevelMarks::lowBelowDb, high while it is above LevelMarks::highAboveDb, else absent,
              as WSJT-X's signal meter; the mark is absent while the value is. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-006-005'> 'Level of the slice audio' {
@@ -521,7 +521,7 @@ package WstxReceiveRequirements {
                 + "level as 'CL-006-03' says, and every row given is whole and begins on a "
                 + "multiple of its row length";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-001'> 'Spectrum rows of the slice audio' {
@@ -609,7 +609,7 @@ package WstxReceiveRequirements {
                 + "its spectrum averaged in power in lib/ft8/get_spectrum_baseline.f90 and "
                 + "lib/ft4/getcandidates4.f90";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-066-002'> 'The FreeSlots built' {
@@ -696,7 +696,7 @@ package WstxReceiveRequirements {
                 + "while m_transmitting, m_auto or m_tune, and lapcqonly";
         }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.2.1, 3.5.7"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-012'> 'The a-priori knowledge of a decoder run' {
@@ -747,7 +747,7 @@ package WstxReceiveRequirements {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp gives "
                 + "the stored RxFreq to RxFreqSpinBox, whose range limits it";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-006-007'> 'The Rx offset as the QSO and the waterfall ask for it' {
@@ -839,7 +839,7 @@ package WstxReceiveRequirements {
             what = "WSJT-X's restart of its decoder process also loses the table of hashed "
                 + "callsigns; receive holds it, one table for each station ('CL-024-01').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-001'> 'Decoding FT8 and FT4' {
@@ -962,7 +962,7 @@ package WstxReceiveRequirements {
                 + "other than 6 and 7) and lib/ft8/sync8.f90 (the search range enters the noise "
                 + "baseline and the threshold of the candidates)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-006'> 'A-priori decoding tried' {
@@ -1169,7 +1169,7 @@ package WstxReceiveRequirements {
              the same three in their knowledge. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.1, 1.5, "
             + "1.6.3, 1.6.5, 1.7, 1.10, 3.7"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-005'> 'Decoded messages and their fields' {
@@ -1226,7 +1226,7 @@ package WstxReceiveRequirements {
                 + "lib/ft8/ft8_a8d.f90, which call genft8_for_state (those saved by a7 and a8); "
                 + "lib/ft8/ft8b.f90, where unpack77_for_state saves before the tests after it";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-024-001'> 'What the table learns and shows' {
@@ -1349,7 +1349,7 @@ package WstxReceiveRequirements {
                 + "changes; ft4sim calls it once, at one rate";
         }
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-007'> 'Decode quality on whole periods' {
@@ -1376,7 +1376,7 @@ package WstxReceiveRequirements {
              wrong CRC under a valid code (Protocol.md part 2), the last two without noise at the
              amplitude signalAmplitude; its decoder runs are those of DecodeQuality. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-007-08'> 'The same decoded messages for the same decoder runs' {
@@ -1389,7 +1389,7 @@ package WstxReceiveRequirements {
              within dtToleranceS and each frequency within ft8RepeatToleranceHz or
              ft4RepeatToleranceHz. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-007-04'> 'Memory of decoding' {
@@ -1400,7 +1400,7 @@ package WstxReceiveRequirements {
              other, commits at most workerMemoryMaxMiB of private memory at its peak, and the
              station grows by at most processDeltaMaxMiB over idle while it decodes. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-003'> 'No false decoded message, the memory, the same ones again' {
@@ -1419,7 +1419,7 @@ package WstxReceiveRequirements {
              It is shown on DecodeQuality::ft8Recording and ft4Recording, the decoded messages
              compared as CL-007-08 says. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-057-002'> 'Decoded messages on one and on several processors' {
@@ -1441,7 +1441,7 @@ package WstxReceiveRequirements {
              message's signal in the slice audio, at the times the slice audio gives its samples,
              against the nominal start of its period on the shack time. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-004'> 'Message on the air to its DecodedMessage' {
@@ -1486,7 +1486,7 @@ package WstxReceiveRequirements {
         require 'CL-007-01' { in :>> receive = receive; }
         require 'CL-043-02' { in :>> receive = receive; }
         require 'CL-043-04' { in :>> receive = receive; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-014'> 'Stations and period ends for the shack time' {
@@ -1542,7 +1542,7 @@ package WstxReceiveRequirements {
              it, the stations heard in the period it ends among them.
              The request carries the estimate's median with the opposite sign, so that all stations
              that measure the same ask for the same clock correction. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-043-001'> 'The estimate from stations with known DT' {
@@ -1638,7 +1638,7 @@ package WstxReceiveRequirements {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
                 + "finds it where and as near as 'CL-043-04' states";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-043-006'> 'The timing told and the coarse request' {
@@ -1787,7 +1787,7 @@ package WstxReceiveRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: DecodeOutputPlan.cpp, decideRouting";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-018'> 'Each place of a message marked or not' {

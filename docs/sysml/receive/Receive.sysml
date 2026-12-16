@@ -16,6 +16,30 @@ package WstxReceive {
     private import WstxQSO::QSO::Activity;
 
     part def Receive {
+        @ImplementedIn {
+            module = "crates/receive/src/lib.rs; crates/receive/src/a_priori.rs; "
+                + "crates/receive/src/callsign_table.rs; crates/receive/src/code.rs; "
+                + "crates/receive/src/code_tables.rs; crates/receive/src/decoder.rs; "
+                + "crates/receive/src/decoder_run.rs; crates/receive/src/dial.rs; "
+                + "crates/receive/src/exchange_tables.rs; crates/receive/src/fft.rs; "
+                + "crates/receive/src/free_slots.rs; crates/receive/src/ft4.rs; "
+                + "crates/receive/src/ft4/channel.rs; crates/receive/src/ft4/search.rs; "
+                + "crates/receive/src/ft8.rs; crates/receive/src/ft8/channel.rs; "
+                + "crates/receive/src/ft8/likely_texts.rs; "
+                + "crates/receive/src/ft8/previous_period.rs; "
+                + "crates/receive/src/ft8/search.rs; crates/receive/src/ft8/sole_signal.rs; "
+                + "crates/receive/src/level.rs; crates/receive/src/limits.rs; "
+                + "crates/receive/src/math.rs; crates/receive/src/message.rs; "
+                + "crates/receive/src/neighbours.rs; crates/receive/src/operating_system.rs; "
+                + "crates/receive/src/pack.rs; crates/receive/src/part.rs; "
+                + "crates/receive/src/payload.rs; crates/receive/src/period.rs; "
+                + "crates/receive/src/port.rs; crates/receive/src/rhythm.rs; "
+                + "crates/receive/src/rows.rs; crates/receive/src/seams.rs; "
+                + "crates/receive/src/shack_clock.rs; crates/receive/src/soft_bits.rs; "
+                + "crates/receive/src/stations.rs; crates/receive/src/timing.rs; "
+                + "crates/receive/src/transmitted.rs; crates/receive/src/unpack.rs; "
+                + "crates/receive/src/waveform.rs";
+        }
         port sliceAudioPort : ~SliceAudioPort;
         port receiveShackTimePort : ~ReceiveShackTimePort;
         port settingsPort : ~SettingsPort;
