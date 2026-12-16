@@ -624,9 +624,9 @@ package WstxReceiveRequirements {
                        is false. */
             }
             enum decodedStation {
-                doc /* A decoded station at offsets whose level is at most
-                       FreeSlotLimits::highestFreeLevelDb: they are not free, and decoded is true.
-                       */
+                doc /* An offset that the signal of a decoded station overlaps only in part, so that
+                       its level is at most FreeSlotLimits::highestFreeLevelDb: it is not free, and
+                       decoded is true. */
             }
         }
         in trigger : BuildTrigger default BuildTrigger::periodStart {
@@ -1179,9 +1179,10 @@ package WstxReceiveRequirements {
              nothing; from each decoder run made, the shack's callsign of its knowledge and the
              callsigns Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation
              also while Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in
-             which they run. A decoder run whose audio allows no decode (Protocol.md 3.2.1)
-             teaches nothing at all, the shack's callsign included. An a7 entry or an a8 decoding
-             that a decoder run does not reach because of a withdrawal teaches nothing.
+             which they run. A decoder run whose audio allows no decode (Protocol.md 3.2.1), and
+             the first and second FT8 decoder runs at Decode depth fast, teach nothing at all, the
+             shack's callsign included. An a7 entry or an a8 decoding that a decoder run does not
+             reach because of a withdrawal teaches nothing.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known

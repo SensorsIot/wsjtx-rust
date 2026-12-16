@@ -704,8 +704,9 @@ Who saves which call:
   follows the unpacking.
 - **The own call**, when it has at least 3 characters, is saved by the unpacker
   (`unpack77_for_state`), at its first unpacking after the call changed; by rule 3 it goes only
-  into `calls22`. In a decoder run in which no decode happens because of its audio (3.2.1) nothing
-  is unpacked, so it is not saved either.
+  into `calls22`. In a decoder run in which no decode happens because of its audio (3.2.1), and in
+  the FT8 decoder runs of stages 41 and 47 at depth 1 (`lib/ft8_decode.f90`, 3.5.1), nothing is
+  unpacked, so it is not saved either.
 - **The decoder** packs and unpacks texts of its own, and packer and unpacker save as above:
   - When it prepares its a-priori decoding, also while AP is off, and only with a MyCall of at
     least 3 characters:
