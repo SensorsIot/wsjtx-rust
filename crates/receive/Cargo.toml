@@ -6,3 +6,10 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+
+[dev-dependencies]
+# The real neighbours (tests/shack/).
+wstx-bandpicture = { path = "../bandpicture" }
+wstx-ranking = { path = "../ranking" }
+wstx-settings = { path = "../settings" }
+wstx-shacktime = { path = "../shacktime" }

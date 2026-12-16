@@ -5,16 +5,26 @@
     @libtest cargo test --locked -p wstx-receive
   paths:
   - crates/receive/
+  - crates/bandpicture/
+  - crates/ranking/
+  - crates/settings/
+  - crates/shacktime/
   - docs/sysml/receive/Receive.sysml
   - docs/sysml/settings/Settings.sysml
   - fixtures/decoder/
+  - fixtures/transmit/
   - Cargo.toml
   - Cargo.lock
   select:
   - crates/receive/
+  - crates/bandpicture/
+  - crates/ranking/
+  - crates/settings/
+  - crates/shacktime/
   - docs/sysml/receive/Receive.sysml
   - docs/sysml/settings/Settings.sysml
   - fixtures/decoder/
+  - fixtures/transmit/
   - Cargo.toml
   - Cargo.lock
-  needs: "Rust (cargo) on the Windows PC. The tests of the part receive, its decoder among them, at CaseLevel 1 with TestFakes. No radio and no live service."
+  needs: "Rust (cargo) on the Windows PC with more than one logical processor; the recordings in migration-data/recordings and wsjtx/samples; the reference outputs in fixtures/decoder/reference. The tests of the part receive, its decoder among them, with TestFakes, and with the real bandpicture, ranking, settings and shacktime. UDP on the loopback address only. No radio and no live service."

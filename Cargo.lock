@@ -671,6 +671,12 @@ version = "0.1.0"
 [[package]]
 name = "wstx-receive"
 version = "0.1.0"
+dependencies = [
+ "wstx-bandpicture",
+ "wstx-ranking",
+ "wstx-settings",
+ "wstx-shacktime",
+]
 
 [[package]]
 name = "wstx-settings"

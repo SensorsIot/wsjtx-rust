@@ -423,8 +423,12 @@ impl Pace {
 // ---------------------------------------------------------------------------------------------
 // The Bench.
 
+/// What the entry point does after each call of Receive: it hands on what Receive has given.
+pub type AfterCall = Box<dyn FnMut(&Receive)>;
+
 pub struct Bench {
     pub receive: Receive,
+    after_call: AfterCall,
     pub world: Rc<RefCell<World>>,
     pub pace: Arc<Pace>,
     /// The PC clock time of the next sample of the slice audio.
@@ -455,12 +459,21 @@ impl Bench {
 
     /// The shack's start with this Rx offset in the StationRecord.
     pub fn stored(rx_offset_hz: Option<i64>, set: impl FnOnce(&mut World)) -> Bench {
+        Bench::filled(rx_offset_hz, set, |_, _| Box::new(|_| ()))
+    }
+
+    /// The shack's start with CodeSeams `fill` fills otherwise, such as with a real neighbour.
+    pub fn filled(
+        rx_offset_hz: Option<i64>,
+        set: impl FnOnce(&mut World),
+        fill: impl FnOnce(&mut ReceiveSeams, &Rc<RefCell<World>>) -> AfterCall,
+    ) -> Bench {
         let mut world = World::default();
         set(&mut world);
         let world = Rc::new(RefCell::new(world));
         let pace = Arc::new(Pace::default());
         let neighbours = Neighbours(world.clone());
-        let seams = ReceiveSeams {
+        let mut seams = ReceiveSeams {
             slice_audio: Box::new(neighbours.clone()),
             shack_time: Box::new(neighbours.clone()),
             settings: Box::new(neighbours.clone()),
@@ -471,9 +484,11 @@ impl Bench {
             passed_time: Box::new(neighbours),
             decoder_pace: pace.clone(),
         };
+        let after_call = fill(&mut seams, &world);
         let next_ms = world.borrow().pc_ms;
         let mut bench = Bench {
             receive: Receive::new(seams, rx_offset_hz),
+            after_call,
             world,
             pace,
             next_ms,
@@ -481,8 +496,19 @@ impl Bench {
             gap: 0,
             block: BLOCK,
         };
-        bench.receive.run();
+        bench.run();
         bench
+    }
+
+    /// Receive does what its decoder and the clocks have brought.
+    pub fn run(&mut self) {
+        self.receive.run();
+        self.called();
+    }
+
+    /// A call of Receive has returned.
+    fn called(&mut self) {
+        (self.after_call)(&self.receive);
     }
 
     /// A Bench whose slice audio starts at T0, the start of a period, at the first sample fed.
@@ -510,12 +536,16 @@ impl Bench {
     /// Time passes in steps of at most RUN_INTERVAL_MS. The slice audio of that time is taken
     /// only when the test gives it, late and with its own times.
     pub fn wait(&mut self, ms: i64) {
+        self.run_for(ms as f64);
+    }
+
+    fn run_for(&mut self, ms: f64) {
         let interval = Receive::RUN_INTERVAL_MS as f64;
-        let mut left = ms as f64;
+        let mut left = ms;
         while left > 0.0 {
             let step = left.min(interval);
             self.pass(step);
-            self.receive.run();
+            self.run();
             left -= step;
         }
     }
@@ -542,13 +572,13 @@ impl Bench {
     pub fn move_pc_clock(&mut self, ms: i64) {
         self.world.borrow_mut().pc_ms += ms as f64;
         self.next_ms += ms as f64;
-        self.receive.run();
+        self.run();
     }
 
     /// Another station's request changed the clock correction.
     pub fn set_clock_correction(&mut self, ms: i64) {
         self.world.borrow_mut().clock_correction_ms = ms;
-        self.receive.run();
+        self.run();
     }
 
     // --- The slice audio.
@@ -560,6 +590,7 @@ impl Bench {
         self.world.borrow_mut().audio_ready = true;
         self.receive
             .slice_audio_changed(SliceAudioAttribute::AudioReady);
+        self.called();
     }
 
     /// The first sample comes at this shack time.
@@ -572,6 +603,7 @@ impl Bench {
         self.world.borrow_mut().audio_ready = false;
         self.receive
             .slice_audio_changed(SliceAudioAttribute::AudioReady);
+        self.called();
     }
 
     /// The slice audio begins a new start without being lost.
@@ -600,16 +632,17 @@ impl Bench {
         self.next_ms += samples.len() as f64 * 1000.0 / RATE as f64;
         let taken = self.next_ms + LATENCY_MS;
         let ms = taken - self.world.borrow().pc_ms;
-        if ms > 0.0 {
-            self.pass(ms);
+        match ms > 0.0 {
+            true => self.run_for(ms),
+            false => self.run(),
         }
-        self.receive.run();
         self.receive.audio_block(AudioBlock {
             samples: samples.to_vec(),
             first_sample_time_ms,
             gap_samples: std::mem::take(&mut self.gap),
             new_start: std::mem::take(&mut self.new_start),
         });
+        self.called();
     }
 
     pub fn feed_silence(&mut self, samples: usize) {
@@ -623,7 +656,7 @@ impl Bench {
         let begun = Instant::now();
         loop {
             let held = self.pace.is_held();
-            self.receive.run();
+            self.run();
             if held || !self.receive.decoder_run_in_work() {
                 return;
             }
@@ -658,12 +691,14 @@ impl Bench {
     fn tell(&mut self, changed: StationAttribute, set: impl FnOnce(&mut World)) {
         self.set(set);
         self.receive.station_changed(changed);
+        self.called();
     }
 
     pub fn dial(&mut self, hz: Option<f64>) {
         self.set(|w| w.dial = hz);
         self.receive
             .slice_audio_changed(SliceAudioAttribute::ActualDialFrequency);
+        self.called();
     }
 
     pub fn mode(&mut self, mode: OperatingMode) {
@@ -696,6 +731,7 @@ impl Bench {
     pub fn context(&mut self, context: APrioriContext) {
         self.set(|w| w.context = context);
         self.receive.a_priori_context_changed();
+        self.called();
     }
 
     // --- What receive gave.

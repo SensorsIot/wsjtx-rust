@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 use wstx_receive::OperatingMode;
 use wstx_receive::{DecodedMessage, PayloadFields};
 
-use super::signal::{period_samples, Mix, Signal, NOISE, RATE};
+use super::period_ms;
+use super::signal::{period, period_samples, signal, Mix, Signal, NOISE, RATE};
 
 /// The audio of a band: noise, and signals in periods or at any sample.
 pub struct Band {
@@ -49,6 +50,44 @@ impl Band {
     pub fn audio(self) -> Vec<f32> {
         self.mix.audio()
     }
+}
+
+/// Three stations whose transmissions start this long after the period start.
+pub fn off(offset_ms: i64) -> Vec<Signal> {
+    let calls = ["CQ SM5ABC JO89", "CQ EA4XYZ IN80", "CQ OE3ABC JN88"];
+    let dt = offset_ms as f64 / 1000.0;
+    let signals = calls.iter().enumerate();
+    signals
+        .map(|(n, text)| signal(text, 900.0 + 600.0 * n as f64).dt(dt))
+        .collect()
+}
+
+pub fn wrong_crc(signals: Vec<Signal>) -> Vec<Signal> {
+    signals.into_iter().map(Signal::undecodable).collect()
+}
+
+/// The audio of these periods, each made on its own: what a period's end cuts does not go on into
+/// the next.
+pub fn each_cut(mode: OperatingMode, each: &[Vec<Signal>]) -> Vec<f32> {
+    let audio = each.iter().enumerate();
+    audio
+        .flat_map(|(n, signals)| period(mode, signals, 960 + n as u64))
+        .collect()
+}
+
+/// These signals, off by `offset_ms`, for n periods without a cut.
+pub fn going_on(mode: OperatingMode, n: usize, offset_ms: i64, signals: &[Signal]) -> Vec<f32> {
+    let mut band = Band::new(mode, n, 970);
+    for k in 0..=n as i64 {
+        for s in signals {
+            let at_start = Signal {
+                dt: 0.0,
+                ..s.clone()
+            };
+            band.starting_at_ms(k * period_ms(mode) + offset_ms, &at_start);
+        }
+    }
+    band.audio()
 }
 
 /// The callsign a message names as the station heard, if any (CL-007-13).

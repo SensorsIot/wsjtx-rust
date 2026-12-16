@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::band::Band;
+use common::band::{each_cut as periods, going_on, off, wrong_crc};
 use common::signal::*;
 use common::*;
 use wstx_receive::coarse_rule::{FOUND_WITHIN_MS, UNDECODED_PERIODS};
@@ -21,50 +21,13 @@ use wstx_receive::TimingEvidence::{self, NoEvidence, RhythmOff, StationDecoded};
 
 const N: usize = UNDECODED_PERIODS;
 
-/// Three stations whose transmissions start this long after the period start.
-fn off(offset_ms: i64) -> Vec<Signal> {
-    let calls = ["CQ SM5ABC JO89", "CQ EA4XYZ IN80", "CQ OE3ABC JN88"];
-    let dt = offset_ms as f64 / 1000.0;
-    let signals = calls.iter().enumerate();
-    signals
-        .map(|(n, text)| signal(text, 900.0 + 600.0 * n as f64).dt(dt))
-        .collect()
-}
-
-fn wrong_crc(signals: Vec<Signal>) -> Vec<Signal> {
-    signals.into_iter().map(Signal::undecodable).collect()
-}
-
 /// Four stations in step with the shack time, later than it by more than the side margin.
 fn in_step() -> Vec<Signal> {
     (0..4).map(|n| cq(n).dt(0.15)).collect()
 }
 
-/// The audio of these periods, each made on its own.
-fn periods(mode: OperatingMode, each: &[Vec<Signal>]) -> Vec<f32> {
-    let audio = each.iter().enumerate();
-    audio
-        .flat_map(|(n, signals)| period(mode, signals, 960 + n as u64))
-        .collect()
-}
-
 fn times(n: usize, signals: Vec<Signal>) -> Vec<Vec<Signal>> {
     vec![signals; n]
-}
-
-/// After the coarse request is taken: the stations off by `offset_ms` go on without a cut.
-fn going_on(mode: OperatingMode, n: usize, offset_ms: i64, signals: &[Signal]) -> Vec<f32> {
-    let mut band = Band::new(mode, n, 970);
-    for k in 0..=n as i64 {
-        for s in signals {
-            let at_start = Signal {
-                dt: 0.0,
-                ..s.clone()
-            };
-            band.starting_at_ms(k * period_ms(mode) + offset_ms, &at_start);
-        }
-    }
-    band.audio()
 }
 
 fn bench(mode: OperatingMode) -> Bench {
@@ -265,12 +228,9 @@ fn station_decoded_is_told_at_once_and_at_its_period_end() {
     assert_eq!(b.requests(), []);
 }
 
-// Factor: bandBefore=transmitAfterDecoded
-// Proves: TC-043-006-N
-#[test]
-fn transmit_period_after_a_station_decoded_tells_nothing_at_its_end() {
-    let audio = periods(Ft8, &[vec![cq(0)], vec![]]);
-    let mut b = bench(Ft8);
+/// The next period has a station, and becomes a transmit period once it is decoded.
+fn feed_transmit_period_with_a_station(b: &mut Bench) {
+    let audio = periods(Ft8, &[vec![cq(0)]]);
     b.pace.hold(hold(First, MessageGiven));
     b.feed(&audio[..samples_of_ms(12_000)]);
     b.assert_held();
@@ -279,8 +239,36 @@ fn transmit_period_after_a_station_decoded_tells_nothing_at_its_end() {
     b.feed(&audio[samples_of_ms(12_000)..samples_of_ms(13_000)]);
     b.on_air(false);
     b.feed(&audio[samples_of_ms(13_000)..]);
+}
+
+// Factor: bandBefore=transmitAfterDecoded
+// Proves: TC-043-006-N
+#[test]
+fn transmit_period_after_a_station_decoded_tells_nothing_at_its_end() {
+    let mut b = bench(Ft8);
+    feed_transmit_period_with_a_station(&mut b);
+    b.feed(&periods(Ft8, &[vec![]]));
     assert_eq!(b.timings(), [StationDecoded, NoEvidence]);
     assert_eq!(b.requests(), []);
+}
+
+// Factor: bandBefore=undecodedSignals, with a transmit period in which a station is decoded among
+// them; from the requirement
+// Proves: TC-043-006-E
+#[test]
+fn transmit_period_among_undecoded_periods_does_not_break_their_series() {
+    let mut b = bench(Ft8);
+    b.feed(&periods(Ft8, &times(N - 1, off(7000))));
+    feed_transmit_period_with_a_station(&mut b);
+    assert_eq!(b.requests(), []);
+    b.feed(&periods(Ft8, &[off(7000)]));
+    let mut told = vec![RhythmOff; N - 1];
+    told.extend([StationDecoded, RhythmOff]);
+    assert_eq!(b.timings(), told);
+    let [request] = b.requests()[..] else {
+        panic!("{:?}", b.requests());
+    };
+    assert_coarse(request, 7000, Ft8);
 }
 
 // Factor: bandBefore=freeTextAfterOff
