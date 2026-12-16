@@ -3,9 +3,10 @@
 120000   0  0.0 2700 ~  W9XYZ SM5ABC JO89
 <DecodeFinished>   0   3        0
 120030 -20 -0.0  450 ~  CQ DL1ABC JO62
-120030 -20  0.0 1900 ~  <...> I2XYZ JN45
+120030 -22  0.0 1900 ~  <PJ4/K1ABC> I2XYZ JN45              ? a2
 120030 -22 -0.0  750 ~  CQ F5XYZ JN18                       ? a1
-120030 -21  0.0 2050 ~  <...> OE3ABC JN88
+120030 -22 -0.0 1438 ~  <PJ4/K1ABC> K1ABC R-11                a2
+120030 -22  0.0 2050 ~  <PJ4/K1ABC> OE3ABC JN88               a2
 120030 -22  0.0  300 ~  W9XYZ DL2ABC RR73                     a7
 120030 -23 -0.0 2700 ~  W9XYZ SM5ABC R-12                     a7
-<DecodeFinished>   0   6        0
+<DecodeFinished>   0   7        0

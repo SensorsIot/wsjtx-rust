@@ -1,0 +1,321 @@
+000000 -15 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000015 -15 -0.4 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000030 -15 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000045 -15  0.0  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000100 -15  0.0 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000115 -15  0.0 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000130 -15  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000145 -15  0.5 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000200 -16  0.5 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000215 -15 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000230 -14 -0.4 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000245 -15 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000300 -15  0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000315 -15  0.0 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000330 -15  0.0 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000345 -16  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000400 -15  0.5 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000415 -16  0.5 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000430 -15 -0.4  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000445 -15 -0.4 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000500 -15 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000515 -16  0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000530 -15 -0.0 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000545 -15  0.0 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000600 -15  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000615 -15  0.5 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000630 -15  0.5 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000645 -15 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000700 -15 -0.4 1001 ~  CQ K1ABC FN42
+000700 -24 -0.1 2613 ~  YT9TYH <...> R CL38
+<DecodeFinished>   0   2        0
+000715 -15 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000730 -15 -0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000745 -15  0.0 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000800 -15 -0.0 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000815 -15  0.5  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000830 -15  0.5 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000845 -15  0.5 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000900 -15 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000915 -15 -0.4 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000930 -15 -0.4 3401 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+000945 -15 -0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001000 -18 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001015 -18 -0.4 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001030 -18 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001045 -18  0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001100 -18 -0.0 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001115 -18  0.0 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001130 -18  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001145 -18  0.5 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001200 -17  0.5 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001215 -18 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001230 -17 -0.4 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001245 -18 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001300 -18 -0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001315 -18 -0.0 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001330 -18  0.0 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001345 -18  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001400 -17  0.5 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001415 -18  0.5 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001430 -18 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001445 -18 -0.4 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001500 -18 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001515 -18 -0.0  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001530 -18  0.0 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001545 -18  0.0 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001600 -18  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001615 -18  0.5 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001630 -18  0.5 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001645 -18 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001700 -19 -0.4 1000 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001715 -18 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001730 -18 -0.0  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001745 -18  0.0 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001800 -18  0.0 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001815 -18  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001830 -18  0.5 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001845 -17  0.5 3401 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001900 -18 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001915 -17 -0.4 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001930 -17 -0.4 3400 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+001945 -18 -0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+002000 -10  0.0  700 ~  CQ K1ABC FN42
+002000 -10  0.0  714 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002015 -10  0.0  950 ~  CQ K1ABC FN42
+002015 -10  0.0  964 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002030 -10  0.0 1200 ~  CQ K1ABC FN42
+002030  -9 -0.0 1214 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002045  -9  0.0  700 ~  CQ K1ABC FN42
+002045  -9  0.0  714 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002100 -10 -0.0  950 ~  CQ K1ABC FN42
+002100 -10  0.0  964 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002115  -9  0.0 1200 ~  CQ K1ABC FN42
+002115 -10  0.0 1214 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002130 -10 -0.0  700 ~  CQ K1ABC FN42
+002130 -10  0.0  714 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002145  -9  0.0  950 ~  CQ K1ABC FN42
+002145  -9  0.0  964 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002200  -9  0.0 1200 ~  CQ K1ABC FN42
+002200 -10  0.0 1214 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002215 -10  0.0  700 ~  CQ K1ABC FN42
+002215 -10  0.0  714 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002230  -9  0.0  950 ~  CQ K1ABC FN42
+002230 -10 -0.0  964 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002245 -10  0.0 1200 ~  CQ K1ABC FN42
+002245 -10 -0.0 1214 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002300 -10 -0.0  700 ~  CQ K1ABC FN42
+002300  -9  0.0  714 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002315  -9 -0.0  950 ~  CQ K1ABC FN42
+002315 -10  0.0  964 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002330 -10  0.0 1200 ~  CQ K1ABC FN42
+002330 -10  0.0 1214 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002345 -10  0.0  700 ~  CQ K1ABC FN42
+002345 -10  0.0  714 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002400  -9  0.0  950 ~  CQ K1ABC FN42
+002400  -9  0.0  964 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002415 -10 -0.0 1200 ~  CQ K1ABC FN42
+002415 -10  0.0 1214 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002430 -10  0.0  700 ~  CQ K1ABC FN42
+002430 -10  0.0  714 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002445 -10  0.0  950 ~  CQ K1ABC FN42
+002445 -10  0.0  964 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002500  -9  0.0  700 ~  CQ K1ABC FN42
+002500 -16 -0.0  707 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002515 -10 -0.0  957 ~  W1AW K1ABC RR73
+002515 -16 -0.0  950 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002530 -10  0.0 1200 ~  CQ K1ABC FN42
+002530 -17  0.0 1207 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002545 -10  0.0  707 ~  W1AW K1ABC RR73
+002545 -16  0.0  700 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002600 -10  0.0  950 ~  CQ K1ABC FN42
+002600 -18 -0.0  957 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002615 -10 -0.0 1207 ~  W1AW K1ABC RR73
+002615 -17 -0.0 1201 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002630 -10  0.0  700 ~  CQ K1ABC FN42
+002630 -16  0.0  707 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002645 -10  0.0  957 ~  W1AW K1ABC RR73
+002645 -17  0.0  950 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002700 -10  0.0 1200 ~  CQ K1ABC FN42
+002700 -16  0.0 1207 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002715 -10 -0.0  707 ~  W1AW K1ABC RR73
+002715 -17 -0.0  700 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002730 -10  0.0  950 ~  CQ K1ABC FN42
+002730 -16 -0.0  957 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002745 -10  0.0 1207 ~  W1AW K1ABC RR73
+002745 -17  0.0 1200 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002800 -10  0.0  700 ~  CQ K1ABC FN42
+002800 -16  0.0  707 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002815 -10  0.0  957 ~  W1AW K1ABC RR73
+002815 -17  0.0  950 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002830 -10  0.0 1200 ~  CQ K1ABC FN42
+002830 -17 -0.0 1207 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002845  -9  0.0  707 ~  W1AW K1ABC RR73
+002845 -17 -0.0  700 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002900 -10  0.0  950 ~  CQ K1ABC FN42
+002900 -17 -0.0  957 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002915  -9  0.0 1207 ~  W1AW K1ABC RR73
+002915 -17  0.0 1201 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+002930 -10  0.0  700 ~  CQ K1ABC FN42
+002930 -18  0.0  707 ~  W1AW K1ABC RR73
+<DecodeFinished>   0   2        0
+002945 -10 -0.0  957 ~  W1AW K1ABC RR73
+002945 -16 -0.0  950 ~  CQ K1ABC FN42
+<DecodeFinished>   0   2        0
+003000  31 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003015  32 -0.4  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003030  39 -0.4 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003045  30  0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003100  30  0.0  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003115  39  0.0 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003130  32  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003145  32  0.5  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003200  38  0.5 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003215  31 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003230  32 -0.4  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003245  39 -0.4 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003300  30  0.0  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003315  30  0.0  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003330  39  0.0 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003345  32  0.5  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003400  32  0.5  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003415  38  0.5 1001 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003430  31 -0.4  250 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0
+003445  32 -0.4  251 ~  CQ K1ABC FN42
+<DecodeFinished>   0   1        0

@@ -1,1 +1,3 @@
 <DecodeFinished>   0   0        0
+120015   0  0.0  900 ~  W9XYZ <PJ4/K1ABC> -11
+<DecodeFinished>   0   1        0
