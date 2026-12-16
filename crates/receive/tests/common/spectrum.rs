@@ -237,13 +237,18 @@ pub fn offset_levels(mode: OperatingMode, rows: &[Vec<u8>]) -> Vec<f64> {
 }
 
 /// The judgement of the grid by CL-065-01, from the rows of each counted period and the
-/// frequencies of the stations decoded in them. A level nearer than `unsure` to a rounding edge is
-/// told, so that a test can keep away from it.
+/// frequencies of the stations decoded in them.
 pub struct Judged {
     pub offsets: Vec<FreeSlotGridOffset>,
+    /// The level of the offset is too near a rounding edge for a test to say its whole dB.
     pub unsure: Vec<bool>,
     pub slots: Vec<(i64, i64)>,
+    /// An offset is too near the edge of the highest free level for a test to say the slots.
+    pub undecided: bool,
 }
+
+/// What single precision leaves of a level in dB.
+const EDGE: f64 = 0.005;
 
 pub fn judge(mode: OperatingMode, periods: &[Vec<Vec<u8>>], stations: &[f64]) -> Judged {
     let (grid, width) = grid(mode);
@@ -264,8 +269,13 @@ pub fn judge(mode: OperatingMode, periods: &[Vec<Vec<u8>>], stations: &[f64]) ->
         })
         .collect();
     let unsure = (0..grid.len())
-        .map(|n| highest(n).is_some_and(|l| ((l + 0.5) - (l + 0.5).round()).abs() < 0.005))
+        .map(|n| highest(n).is_some_and(|l| ((l + 0.5) - (l + 0.5).round()).abs() < EDGE))
         .collect();
+    let limit = f64::from(limits::HIGHEST_FREE_LEVEL_DB) + 0.5;
+    let undecided = offsets
+        .iter()
+        .enumerate()
+        .any(|(n, o)| !o.decoded && highest(n).is_some_and(|l| (l - limit).abs() < EDGE));
     let mut slots: Vec<(i64, i64)> = Vec::new();
     for o in &offsets {
         let free = !o.decoded
@@ -284,5 +294,6 @@ pub fn judge(mode: OperatingMode, periods: &[Vec<Vec<u8>>], stations: &[f64]) ->
         offsets,
         unsure,
         slots,
+        undecided,
     }
 }
