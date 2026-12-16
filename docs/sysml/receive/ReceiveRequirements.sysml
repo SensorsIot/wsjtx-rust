@@ -62,11 +62,10 @@ package WstxReceiveRequirements {
              A period begins with the first sample whose shack time lies in a later period of the
              OperatingMode than the period in work, and ends where the next begins.
              The place of a sample is its distance from the period start in samples: the first
-             sample of a period that begins at a boundary is at place 0; the first sample of a new
-             start of the slice audio, and the first after a change of the OperatingMode, is at
-             its shack time less the period start, in samples rounded down; each later sample is at
-             the place of that first sample plus the samples counted between them, so that the
-             samples of a gap of known length keep their places.
+             sample of a period, whatever began it, is at its shack time less the period start, in
+             samples rounded down; each later sample is at the place of that first sample plus the
+             samples counted between them, so that the samples of a gap of known length keep their
+             places.
              The audio of a decoder run is the period's samples from place 0 up to, and not
              including, the decoder run's place, each at its place; a place without a sample is 0.
              With the same times of the slice audio and the same clock correction, the periods and
@@ -82,8 +81,9 @@ package WstxReceiveRequirements {
              The first sample of a new start, and the first sample receive takes after a change of
              the OperatingMode, begin a new period, the one their shack time gives, also when it
              has the start of the period they end. With each new start, and with each change of
-             the OperatingMode while it has a source, receive begins a new source (NewSource). A
-             gap of known length keeps the source.
+             the OperatingMode while it has a source, receive begins a new source (NewSource). The
+             moment it halts being ready ends its source, and it has none until the next new
+             start. A gap of known length keeps the source.
              Receive numbers the decoded messages it writes: messageNumber is 0 for the first of
              a source and one more for each after it, without a gap.
              A new start and a change of the OperatingMode while receive is ready, and the moment
@@ -98,11 +98,11 @@ package WstxReceiveRequirements {
              receive has none, and a message of a decoder run whose context has changed.
              The context of a decoder run has changed, and stays changed for it, once at one of
              its messages or at its end the station's dial frequency
-             (sliceAudioPort.actualDialFrequency) is another than the period's dial frequency
-             ('CL-039-28') of the moment the decoder run was made, or activityInForce or the
-             shack's callsign is another than that of its knowledge (CL-010-26). An absent dial
-             frequency, the station's or the period's, is no other one. No other change of the
-             station, of its QSO or of the settings changes it.
+             (sliceAudioPort.actualDialFrequency) is another than the period's dial frequency of
+             the moment the decoder run was made, which receive finds for itself by the rule of
+             'CL-039-28', or activityInForce or the shack's callsign is another than that of its
+             knowledge (CL-010-26). An absent dial frequency, the station's or the period's, is no
+             other one. No other change of the station, of its QSO or of the settings changes it.
              Dropping a message does not withdraw its decoder run; what the decoder holds
              (CL-007-03) and the table of hashed callsigns (CL-024-01) keep what they have of it.
              A decoded message's periodStartMs is the period start of its decoder run; its dt is
@@ -119,8 +119,9 @@ package WstxReceiveRequirements {
              the period is a transmit period (CL-061-04); complete is true when its last decoder
              run was made, its end is not withdrawn, its audio has no gap of known length, and the
              context of none of its decoder runs has changed; transmitPeriod is as CL-061-04 says;
-             decodedLate as CL-007-14 says. A PeriodDecoded of an earlier period than the one last
-             given is not given.
+             decodedLate as CL-007-14 says. A PeriodDecoded is not given when one of a later
+             period that began after the latest step of the PC clock (pcClockStepped) was given
+             before it.
              A withdrawn end ends its decoder run as an end that is not withdrawn does; receiving
              goes on. The decoded messages written before a withdrawal or a restart of the decoder
              stay written. */
@@ -157,7 +158,15 @@ package WstxReceiveRequirements {
             enum laterStartAfterFirstRun;
         }
         enum def AudioGap { enum noGap; enum gapInPeriod; enum gapAcrossPeriodStart; }
-        enum def TimeMove { enum noMove; enum movedForward; enum movedBack; }
+        enum def TimeMove {
+            enum noMove; enum movedForward; enum movedBack;
+            enum pcClockSetBack {
+                doc /* The PC clock is set back by more than a period (pcClockStepped), and the
+                       slice audio begins a new start: its periods are decoded, also one with the
+                       start of a period decoded before the step, and each has its PeriodDecoded.
+                       */
+            }
+        }
         enum def EarlierRun { enum earlierEnded; enum earlierInWorkAtLastRun; }
         enum def ContextChange {
             enum noContextChange;
@@ -189,7 +198,8 @@ package WstxReceiveRequirements {
             ref :> receive.sliceAudioPort.audioReady; }
         in timeMove : TimeMove default TimeMove::noMove {
             ref :> receive.receiveShackTimePort.clockCorrection;
-                ref :> receive.sliceAudioPort.audioBlock; }
+            ref :> receive.receiveShackTimePort.pcClockStepped;
+            ref :> receive.sliceAudioPort.audioBlock; }
         in earlierRun : EarlierRun default EarlierRun::earlierEnded {
             ref :> receive.decodingPort.periodDecoded; }
         in contextChange : ContextChange default ContextChange::noContextChange {
@@ -216,7 +226,8 @@ package WstxReceiveRequirements {
              a decoder run comes due when its place is reached. A decoder run whose place is not
              reached before a later period begins does not come due. No decoder run comes due in a
              period of a new start whose start equals that of a period of an earlier start in
-             which a decoder run was made.
+             which a decoder run was made, unless that earlier period began before the latest step
+             of the PC clock (pcClockStepped).
              A decoder run is in work from when it is made to its end, also after receive has
              withdrawn it or restarted the decoder. A decoder run that is due while another is in
              work is not made, and is not made later.
@@ -348,7 +359,11 @@ package WstxReceiveRequirements {
         @CaseLevel { level = 1; }
         enum def LateCause {
             enum inTime; enum lastRunNotMade; enum runWithdrawn; enum doneAfterStartWindow;
-            enum afterTransmitPeriod;
+            enum afterTransmitPeriod {
+                doc /* The period becomes a transmit period while its first decoder run is in work,
+                       and that decoder run ends after the start window of the next period has
+                       closed: its PeriodDecoded has transmitPeriod true and decodedLate false. */
+            }
         }
         in cause : LateCause default LateCause::inTime {
             ref :> receive.decodingPort.periodDecoded; ref :> receive.onAir;
@@ -430,9 +445,11 @@ package WstxReceiveRequirements {
                 + "widgets/plotter.cpp while Flatten is on";
         }
         @LeftOpen {
-            what = "how many samples after a row its levels are formed from, and so how many "
-                + "whole rows before a break are not given; every row given is whole and begins "
-                + "on a multiple of its row length";
+            what = "the window of the transform, how the transforms of one row combine, and how "
+                + "many samples after a row its levels are formed from, and so how many whole rows "
+                + "before a break are not given; the limits: a steady sine gives its level as "
+                + "'CL-006-03' says, and every row given is whole and begins on a multiple of its "
+                + "row length";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -465,8 +482,8 @@ package WstxReceiveRequirements {
              of the judged parity that are due: a period is due once it has ended, or earlier,
              while in progress, once its complete PeriodDecoded is given, and never before it
              starts. A period the station transmitted in, or did not receive, leaves a gap that no
-             older period fills. Only periods after the last change of the dial frequency of the
-             station's slice, and of receive's source, count.
+             older period fills. Only periods that start at or after the last change of the dial
+             frequency of the station's slice, and of receive's source, count.
              In a counted period an offset reads the mean level of the detailed spectrum row bins
              of its signal over the period's rows (those whose periodStartMs is that period's
              start), less the mean of that period's passband floor over the same bins. Its level
@@ -670,7 +687,8 @@ package WstxReceiveRequirements {
             }
             enum ft8Second {
                 doc /* It gives no message: what comes during it falls between two of its
-                       subtractions; its runs: during timeLimit, and during withdrawal. */
+                       subtractions. Its time limit ends it there, so that the final one is made at
+                       its place; its runs: during timeLimit, and during withdrawal. */
             }
             enum finalOrFT4 {
                 doc /* The final FT8 decoder run or the one of FT4; its runs: stationOperatingMode
@@ -970,7 +988,8 @@ package WstxReceiveRequirements {
             enum anyStation;
             enum qsoOtherStation {
                 doc /* The hash is that of the other station of the decoder run's knowledge, and is
-                       shown by the rule after the lookup; its run: learnedFrom notLearned. */
+                       shown by the rule after the lookup; its run: learnedFrom notLearned,
+                       hashWidth h10. */
             }
         }
         in learnedFrom : LearnedFrom default LearnedFrom::fromDecodedMessage {
@@ -1204,8 +1223,9 @@ package WstxReceiveRequirements {
              whose estimate is evidence (AirClock).
              The time of a station heard and of a period end is the PC clock when receive takes
              it. An observation is a station heard whose callsign is not the shack's callsign
-             (letter case ignored), whose SNR is at least minSnrDb, whose DT on the PC clock is at
-             most maxDTMs either way, and which is at most windowSeconds older than the period end.
+             (letter case ignored), whose SNR is at least minSnrDb, whose DT on the PC clock plus
+             the clock correction at the period end is at most maxDTMs either way, and which is at
+             most windowSeconds older than the period end.
              A station is its callsign, letter case ignored; its vote is the median of its
              observations' DTs in the window, for an even count the floor of the mean of the
              middle two, plus the clock correction at the period end. The estimate's median is the
@@ -1215,8 +1235,8 @@ package WstxReceiveRequirements {
              sameSidePct percent of all votes. A period end without a vote leaves no estimate.
              The estimate at a period end is made from the observations of the windowSeconds before
              it, the stations heard in the period it ends among them.
-             A step of the PC clock (pcClockStepped) discards the observations and the estimate; a
-             station heard after it, when it is an observation, is then the first one.
+             A step of the PC clock (pcClockStepped) discards every station heard before it, and
+             the estimate.
              The request carries the period length of the station's OperatingMode. */
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1259,23 +1279,26 @@ package WstxReceiveRequirements {
              starting at a DT from the first to the last of DecodeQuality::levelDTS against one
              period start, the stations' period start. It finds none in audio without
              transmissions; in any other audio it may find one or none.
+             The rhythm's period start on the PC clock is the one found in the period's audio less
+             the clock correction receive used for the period's first sample (CL-007-13). The
+             rhythm's distance at a period end is that start plus the clock correction at the
+             period end, less the shack time's period start, the nearer way round: at most half a
+             period either way, so that the time of day stays the PC clock's within half a period.
              A period is unheard when the rhythm's period start was found in its audio and no
              station was heard after the period end before it, or after the shack's start for
              the first.
              A coarse request is due at a period end when all of these are true: no estimate of
              CL-043-02 has been evidence since the shack's start, the present one among them;
              the last unheardPeriods period ends, the present one among them, end unheard periods
-             of one period length; the rhythm's period starts of those periods lie within
-             agreeWithinMs of one another, whole periods apart not counted; and the rhythm's period
-             start of the present period lies more than the shack time's txBoundMs from the shack
-             time's period start. Where those periods' rhythms do not agree, nothing happens.
-             The coarse request (clockCorrectionRequest with coarseChange) carries the distance
-             from the shack time's period start to the rhythm's period start of the present period,
-             the
-             nearer way round: at most half a period either way, so that the time of day stays
-             the PC clock's within half a period.
+             of one period length; the rhythm's period starts of those periods on the PC clock lie
+             within agreeWithinMs of one another, whole periods apart not counted; and the rhythm's
+             distance at the present period end is more than the shack time's txBoundMs either way.
+             Where those periods' rhythms do not agree, nothing happens.
+             The coarse request (clockCorrectionRequest with coarseChange) carries that distance.
              Only period ends after a coarse request count for the next one, which follows by the
-             same rule while no estimate has been evidence. The PC clock is never set. */
+             same rule while no estimate has been evidence. Period ends of periods that began
+             before the latest step of the PC clock (pcClockStepped) do not count. The PC clock is
+             never set. */
         require 'CL-043-02' { in :>> receive = receive; }
         @LeftOpen {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
@@ -1290,12 +1313,22 @@ package WstxReceiveRequirements {
         enum def BandBefore {
             enum unheardSignals; enum noTransmissions; enum decodedBefore; enum withinBound;
             enum fewerPeriods; enum notAgreeing; enum periodLengthChanged;
+            enum correctedByOtherStation {
+                doc /* As unheardSignals, but another station's request moves the clock correction
+                       to the rhythm before the last of those period ends: no request. */
+            }
+            enum pcClockStepped {
+                doc /* As unheardSignals, but the PC clock steps by less than agreeWithinMs between
+                       two of those periods: no request. */
+            }
         }
         enum def AfterCoarse { enum nothingAfter; enum evidenceWithin; enum evidenceBeyond;
             enum stillUnheard; }
         in bandBefore : BandBefore default BandBefore::unheardSignals {
             ref :> receive.sliceAudioPort.audioBlock;
-                ref :> receive.receiveShackTimePort.txBoundMs; }
+            ref :> receive.receiveShackTimePort.txBoundMs;
+            ref :> receive.receiveShackTimePort.clockCorrection;
+            ref :> receive.receiveShackTimePort.pcClockStepped; }
         in afterCoarse : AfterCoarse default AfterCoarse::nothingAfter {
             ref :> receive.sliceAudioPort.audioBlock;
                 ref :> receive.receiveShackTimePort.clockCorrection; }
