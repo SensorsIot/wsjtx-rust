@@ -2710,7 +2710,7 @@ by bits 32 of 32; the signs of `llra` are the 174 bits of the codeword, 0 errors
 ### 3.7 Comparing a decoder with WSJT-X
 
 Source: `lib/jt9.f90` lines 45–133, 403–612; `lib/jt9_params_init.f90`;
-`lib/streaming_apply.f90`; `streaming_emit_decode`; 3.1.4.
+`lib/streaming_apply.f90`; `lib/streaming_emit.f90` `streaming_emit_decode`; 3.1.4.
 
 A decoder cannot be checked against fixed vectors bit for bit, because many choices (candidate
 order, thresholds, subtraction) change which weak signals it finds. It is checked by decoding

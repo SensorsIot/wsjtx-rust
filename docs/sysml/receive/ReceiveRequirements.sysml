@@ -1338,10 +1338,10 @@ package WstxReceiveRequirements {
              reference counts when its transmission lies wholly inside the recording and its
              frequency is from AudioRange::lowHz to highHz less the OperatingMode's bandwidth
              (OperatingModeFigures); it matches when the decoder gives a decoded message of the
-             same text within jt9MatchHz, its SNR within jt9SnrToleranceDb of the reference's. The
-             program that gives the reference of a recording is run once for that file alone. The
-             decoder decodes each recording from the shack's start, so no a7 table carries over
-             from one recording to the next; its decoder runs take as period start 00:00:00 UTC on
+             same text within jt9MatchHz, its SNR within jt9SnrToleranceDb of the reference's.
+             Each period of this corpus and of NoTransmissionCorpus is decoded from the shack's
+             start, and jt9 or wsjt-codec --stream is run once for its file alone, so that no a7
+             table carries over. A recording's decoder runs take as period start 00:00:00 UTC on
              2000-01-01. */
         @FollowsSource {
             reference = "WSJT-X v3.3.0-beta5: of what ft4sim runs only lib/ft4/gen_ft4wave.f90 "
