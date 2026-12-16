@@ -264,8 +264,9 @@ package WstxReceiveRequirements {
              withdrawal, receive withdraws it and restarts the decoder. The stall time counts the
              time that has passed, which no change of the PC clock or of the shack time moves. It
              is firstStallMs until a decoder run has gone to its end (an end not withdrawn) since
-             the shack's start or since the last restart, and then ft8StallMs in FT8 and
-             ft4StallMs in FT4. What a restart loses, CL-007-03 says.
+             the shack's start or since the last restart, and then ft8StallMs for an FT8 decoder
+             run and ft4StallMs for an FT4 one, also after the OperatingMode has changed. What a
+             restart loses, CL-007-03 says.
              No time is promised for a decoder run; the decoder runs of every period are made by
              these rules however long the decoder runs before took. */
         require 'CL-007-03' { in :>> receive = receive; }
@@ -278,8 +279,9 @@ package WstxReceiveRequirements {
         @LeftOpen {
             what = "how soon after its decoder gave it receive takes a message or an end, and "
                 + "which goes first where a time limit, a stall time, a period start on the shack "
-                + "time and a block of the slice audio fall together; the limit: what its decoder "
-                + "has given, receive takes before each of them, as 'CL-007-05' says";
+                + "time and a block of the slice audio fall together; the limits: receive waits "
+                + "for nothing before it takes a message or an end, and what its decoder has given "
+                + "it takes before each of these four, as 'CL-007-05' says";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -804,8 +806,9 @@ package WstxReceiveRequirements {
              second before its next subtraction; in the final and in FT4 after the candidate, the
              a7 entry or the a8 decoding in work. Up to its halt point a decoder run gives and
              holds the messages it gives without the time limit or the withdrawal, that of the
-             candidate in work among them, and none after it. A withdrawal while no decoder run is
-             in work changes nothing.
+             candidate in work among them, and none after it. A withdrawn decoder run that meets no
+             further halt point ends with the end its decoder gives, as usual and not withdrawn. A
+             withdrawal while no decoder run is in work changes nothing.
              A restart of the decoder ends the decoder run in work at once, at a halt point or
              not, also after a withdrawal, as WSJT-X ends the open run when it restarts its
              decoder process: no message follows, and its end is withdrawn. The decoder then drops
@@ -1181,8 +1184,9 @@ package WstxReceiveRequirements {
              One table exists for each station, until the shack ends, across bands and
              OperatingModes. Receive owns it and gives it transmit (hashedCallsignTable), whose
              packer checks against it; transmit gives receive each text it packs (packedText).
-             For each hash the table gives the callsign learned last with it. The shack's callsign
-             is entered by its 22-bit hash only: for a decoder run that of its knowledge, for a
+             For each hash the table gives the callsign learned last with it. Where the shack's
+             callsign is learned, it is entered by its 22-bit hash only; the callsign so kept out
+             of the 10-bit and 12-bit entries is for a decoder run that of its knowledge, for a
              packed text the settings' callsign when the text comes. Of the 22-bit entries the
              table keeps as many as WSJT-X does, as Protocol.md 1.6.3 says.
              It learns as WSJT-X's tables learn, from three things, each at once, from a message
@@ -1192,14 +1196,16 @@ package WstxReceiveRequirements {
              the unpacker adds to its tables from that message; from each text transmit packs
              ('CL-009-10'), also one whose tone is out of range and whether transmit then sends it
              or not, the callsigns WSJT-X's packer adds for that text, and then those its unpacker
-             adds when WSJT-X transmits it; a text that is refused is not packed and teaches
-             nothing; from each decoder run made, the shack's callsign of its knowledge and the
-             callsigns Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation
-             also while Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in
-             which they run. A decoder run whose audio allows no decode (Protocol.md 3.2.1), and
-             the first and second FT8 decoder runs at Decode depth fast, teach nothing at all, the
-             shack's callsign included. An a7 entry or an a8 decoding that a decoder run does not
-             reach because of a withdrawal teaches nothing.
+             adds when WSJT-X transmits it, so only callsigns the text itself names; a text that is
+             refused is not packed and teaches nothing; from each decoder run made, the callsigns
+             Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation also while
+             Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in which they
+             run, the shack's callsign among them where a text the decoder packs names it; and the
+             shack's callsign of its knowledge by itself only after it has changed, the first one
+             counted as a change. A decoder run whose audio allows no decode (Protocol.md 3.2.1),
+             and the first and second FT8 decoder runs at Decode depth fast, teach nothing at all,
+             the shack's callsign included. An a7 entry or an a8 decoding that a decoder run does
+             not reach because of a withdrawal teaches nothing.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known
@@ -1768,8 +1774,8 @@ package WstxReceiveRequirements {
              shack's callsign when it has at least two words and its first callsign is the shack's
              callsign (settingsPort.callsign); a compound callsign of the shack counts there only
              as written in full. The offset of a message is its frequency, the Rx offset is
-             rxOffset when the message is given, each rounded to the nearest whole Hz, a half away
-             from zero; 10 Hz apart is within.
+             rxOffset when the message comes (CL-007-05), each rounded to the nearest whole Hz, a
+             half away from zero; 10 Hz apart is within.
              A message carries the shack's callsign followed by the other station's
              (aPrioriContext.otherCallsign, absent with no QSO) when its text, the brackets of a
              hashed callsign left out, contains anywhere the base of the shack's callsign

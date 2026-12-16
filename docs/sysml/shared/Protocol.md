@@ -706,8 +706,10 @@ Who saves which call:
   (`unpack77_for_state`), at its first unpacking after the call changed, before it unpacks; by
   rule 3 it goes only into `calls22`. In a decoder run the unpacker compares the call that
   `lib/ft8/ft8b.f90` and `lib/ft4_decode.f90` set. The SuperFox decoder (`lib/superfox`) sets
-  none, so its unpacking saves no own call of its decoder run. In a decoder run in which no decode
-  happens because of its audio (3.2.1), and in the FT8 decoder runs of stages 41 and 47 at depth 1
+  none, so its unpacking saves no own call of its decoder run. `genft8` (`lib/ft8/genft8.f90`) and
+  `genft4` set none either: a text packed to transmit saves the own call only where the packer or
+  the unpacker saves it as a call of that text. In a decoder run in which no decode happens because
+  of its audio (3.2.1), and in the FT8 decoder runs of stages 41 and 47 at depth 1
   (`lib/ft8_decode.f90`, 3.5.1), nothing is unpacked, so it is not saved either.
 - **The decoder** packs and unpacks texts of its own, and packer and unpacker save as above:
   - When it prepares its a-priori decoding, also while AP is off, and only with a MyCall of at
