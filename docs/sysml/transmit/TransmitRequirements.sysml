@@ -31,10 +31,10 @@ package WstxTransmitRequirements {
              period have passed. From the moment it closes no transmission of that period starts.
              While the shack time is unsynchronized (txBeginPort.timeCondition) no transmission
              starts: one due is refused with shackTimeNotSynchronized (CL-009-03).
-             Once transmit has asked for the transmitter, a change of the clock correction
-             (txBeginPort.clockCorrection) moves neither the period nor the planned audio start:
-             they stay on the PC clock as they were planned, and the new clock correction counts
-             from the next transmission.
+             Once transmit has asked for the transmitter, the period of that transmission, its
+             window, its planned audio start and its release bound (CL-009-03) stay as planned:
+             the wait for each counts the time that has passed, whatever the PC clock and the shack
+             time do. The next transmission is planned on the shack time as it then is.
              The start is best effort: no time is promised under load; when transmit notices the
              period start or the audio delay late, the rules above apply to the moment it notices
              it. */
@@ -151,8 +151,9 @@ package WstxTransmitRequirements {
              The release deadline is the start of the audio plus the length of the samples still
              to play plus releaseLimits::releaseMarginMs, and not later than the release bound of
              operatingMode after the period start (releaseLimits::releaseBoundFT8Ms,
-             releaseLimits::releaseBoundFT4Ms). A transmission whose audio has ended by the
-             release deadline completes, however late transmit takes the AudioEnded. One whose
+             releaseLimits::releaseBoundFT4Ms). The wait for it counts the time that has passed,
+             whatever the PC clock and the shack time do. A transmission whose audio has ended by
+             the release deadline completes, however late transmit takes the AudioEnded. One whose
              AudioEnded has not come by then is ended there: transmit halts the audio (HaltAudio)
              and gives the transmitter back.
              A TransmitterRefused that comes while transmit is asking or sending takes the
@@ -167,7 +168,8 @@ package WstxTransmitRequirements {
              and one of the waterfall that 'CL-119-09' refuses, and keeps txOffset for one
              outside; it gives txOffset to all three and to receive.
              Transmit reads the shack time as it stands at the moment it takes an event; every
-             refusal and every start is made from the time read that way. */
+             refusal and every start is made from the time read that way, but for what CL-009-02
+             keeps as planned once the transmitter is asked for. */
         require 'CL-009-02' { in :>> transmit = transmit; }
         require 'CL-009-10' { in :>> transmit = transmit; }
         require 'CL-009-01' { in :>> transmit = transmit; }
@@ -224,6 +226,18 @@ package WstxTransmitRequirements {
         enum def MessageAt {
             enum presentBeforePeriod; enum presentAfterAudioDelay; enum presentAfterAudioEnd;
         }
+        enum def PCClockSetBack {
+            enum notSetBack;
+            enum whileAsking {
+                doc /* The PC clock is set back by an hour after transmit has asked for the
+                       transmitter: the audio starts when the time planned has passed. */
+            }
+            enum whileSending {
+                doc /* The PC clock is set back by an hour while the audio plays, and no AudioEnded
+                       comes: transmit halts the audio and gives the transmitter back when the time
+                       to the release deadline has passed; its run: audioEnd notEndedByDeadline. */
+            }
+        }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> transmit.operatingMode; }
         in messageChangeAt : MessageChangeAt default MessageChangeAt::messageKept {
@@ -244,6 +258,8 @@ package WstxTransmitRequirements {
             ref :> transmit.transmissionAudioPort.audioEnded; }
         in messageAt : MessageAt default MessageAt::presentBeforePeriod {
             ref :> transmit.messageToSendPort.messageToSend;
+            ref :> transmit.txBeginPort.currentTimeMs; }
+        in pcClockSetBack : PCClockSetBack default PCClockSetBack::notSetBack {
             ref :> transmit.txBeginPort.currentTimeMs; }
         objective { verify 'CL-111-01'; verify 'CL-009-03'; verify 'CL-009-16'; }
     }
@@ -296,8 +312,9 @@ package WstxTransmitRequirements {
              fault, the end of a level finding); at a halt (CL-009-16); and at its limit. At each
              end transmit halts the tone (HaltAudio) and gives the transmitter back, the life is
              idle and tuneOn is false.
-             A tone switches off by itself at its limit, tuneTone::limitSeconds after it started
-             (AudioStarted). No setting changes the limit.
+             A tone switches off by itself at its limit, when tuneTone::limitSeconds have passed
+             since it started (AudioStarted), whatever the PC clock and the shack time do. No
+             setting changes the limit.
              tuneRemainingSeconds is what is left of the running tone before its limit, rounded
              up; it is 0 without one, also during the check.
              While a tune is under way a transmission due is refused with busy (CL-009-03), and a
@@ -314,6 +331,13 @@ package WstxTransmitRequirements {
         enum def ToneOffset { enum offsetAbsent; enum offsetWithin; }
         enum def TwinAtTune { enum twinReady; enum underSwrFault; enum underRadioFault; }
         enum def RunningAtTune { enum nothingRuns; enum autoRuns; enum qsoRuns; }
+        enum def PCClockDuringTone {
+            enum notMoved;
+            enum setBack {
+                doc /* The PC clock is set back by an hour while the tone plays: the tone ends when
+                       limitSeconds have passed; its run: toneEnd toneLimit. */
+            }
+        }
         in allowedAtTune : Boolean default false { ref :> transmit.transmitAllowed; }
         in runningAtTune : RunningAtTune default RunningAtTune::nothingRuns {
             ref :> transmit.autoOn; ref :> transmit.qsoActive; ref :> transmit.refusal; }
@@ -330,8 +354,12 @@ package WstxTransmitRequirements {
             ref :> transmit.tunePort.setTune; }
         in qsoAsksTxOffset : Boolean default false {
             ref :> transmit.messageToSendPort.setTxOffset; }
+        in pcClockDuringTone : PCClockDuringTone default PCClockDuringTone::notMoved {
+            ref :> transmit.txBeginPort.currentTimeMs; }
         assert constraint noLimitInCheck {
             endAt != EndAt::duringCheck or toneEnd != ToneEnd::toneLimit }
+        assert constraint setBackNeedsATone {
+            pcClockDuringTone == PCClockDuringTone::setBack implies endAt == EndAt::duringTone }
         objective { verify 'CL-111-06'; }
     }
 

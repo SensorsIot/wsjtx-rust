@@ -62,8 +62,8 @@ package WstxReceiveRequirements {
              A period begins with the first sample whose shack time lies in a later period of the
              OperatingMode than the period in work, and ends where the next begins.
              The shack time is set back when a sample's shack time lies more than one period length
-             before the start of the latest period in work, also at a new start. A smaller move
-             back leaves the period in work as it is.
+             of the OperatingMode then in force before the start of the latest period in work, also
+             at a new start. A smaller move back leaves the period in work as it is.
              The place of a sample is its distance from the period start in samples: the first
              sample of a period, whatever began it, is at its shack time less the period start, in
              samples rounded down; each later sample is at the place of that first sample plus the
@@ -170,9 +170,10 @@ package WstxReceiveRequirements {
             }
             enum pcClockSetBack {
                 doc /* The PC clock is set back so far that the shack time is set back, and the
-                       slice audio runs on: a new source begins, its periods are decoded, also one
-                       with the start of a period decoded before, and each has its PeriodDecoded.
-                       */
+                       slice audio runs on, or begins a new start at that moment: one NewSource
+                       comes, not two, the periods after it are decoded, also one with the start of
+                       a period decoded before, and each has its PeriodDecoded; its runs:
+                       audioStart startBeforePeriod, and audioStart laterStartAfterFirstRun. */
             }
         }
         enum def EarlierRun {
@@ -513,8 +514,8 @@ package WstxReceiveRequirements {
              starts. A period the station transmitted in, or did not receive, leaves a gap that no
              older period fills. Only periods that start at or after the last change of the dial
              frequency of the station's slice, and of receive's source, count; a change before the
-             latest set back of the shack time (CL-007-01) lies before every period that begins with
-             that set back or after it.
+             latest set back of the shack time (CL-007-01) lies before every period that starts
+             after that set back, and the part of a period that begins with it does not count.
              In a counted period an offset reads the mean level of the detailed spectrum row bins
              of its signal over the period's rows (those whose periodStartMs is that period's
              start), less the mean of that period's passband floor over the same bins. Its level
@@ -1226,10 +1227,11 @@ package WstxReceiveRequirements {
              names its other station: the from of a standard, Field Day or RTTY Roundup message,
              and the full callsign of a nonstandard message with CQ, each only when its callsign
              field holds a callsign; the callsign is that field's text, a /R or /P it carries
-             included. No other family, and no hash or token, names an other station. Its DT on the
-             PC clock is the decoded message's dt in ms, rounded to the nearest whole ms with
-             halves away from zero, less the clock correction receive used for the first sample of
-             its period; it is not brought into a half period. Its SNR is the decoded message's.
+             included. No other family, and no hash or token, names an other station, and the
+             shack's callsign, letter case ignored, is none. The station's DT on the PC clock is
+             the decoded message's dt in ms, rounded to the nearest whole ms with halves away from
+             zero, less the clock correction receive used for the first sample of its period; it is
+             not brought into a half period. Its SNR is the decoded message's.
              A period end counts when the decoding of a period that is not a transmit period is
              done (CL-007-01), also when its PeriodDecoded is not given, with its period length
              (OperatingModeFigures::ft8PeriodMs or ft4PeriodMs) and its audio: its samples from
@@ -1248,14 +1250,19 @@ package WstxReceiveRequirements {
     verification <'TC-007-014'> 'Stations and period ends for the shack time' {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
-        enum def NamedStation { enum standardFrom; enum nonstandardCQ; enum notNamed; }
+        enum def NamedStation {
+            enum standardFrom; enum nonstandardCQ; enum notNamed;
+            enum shackCallsign {
+                doc /* A standard message from the shack's callsign: no station is heard. */
+            }
+        }
         enum def CorrectionValue { enum zeroCorrection; enum ahead700; enum changedInPeriod; }
         enum def PeriodEndKind { enum decodingDone; enum periodDecodedNotGiven;
             enum decodingNeverDone; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
         in namedStation : NamedStation default NamedStation::standardFrom {
-            ref :> receive.decodingPort.decodedMessage; }
+            ref :> receive.decodingPort.decodedMessage; ref :> receive.settingsPort.callsign; }
         in correction : CorrectionValue default CorrectionValue::zeroCorrection {
             ref :> receive.receiveShackTimePort.clockCorrection; }
         in inTransmitPeriod : Boolean default false { ref :> receive.onAir; }
@@ -1271,12 +1278,11 @@ package WstxReceiveRequirements {
              evidence and a station was heard since the period end before, or since the shack's
              start for the first, ask the shack time for the clock correction that puts it in step
              with them (clockCorrectionRequest, AirClock).
-             An observation is a station heard whose callsign is not the shack's callsign (letter
-             case ignored), whose SNR is at least minSnrDb, whose DT on the PC clock plus the clock
-             correction at the period end is at most maxDTMs either way, and since which at most
-             windowSeconds have passed at the period end, whatever the PC clock and the shack time
-             do. No station heard before receive last told that the timing is off (CL-043-04) is
-             one.
+             An observation is a station heard whose SNR is at least minSnrDb, whose DT on the PC
+             clock plus the clock correction at the period end is at most maxDTMs either way, and
+             since which at most windowSeconds have passed at the period end, whatever the PC clock
+             and the shack time do. No station heard before receive last told that the timing is
+             off (CL-043-04) is one.
              A station is its callsign, letter case ignored; its vote is the median of its
              observations' DTs on the PC clock in the window, for an even count the floor of the
              mean of the middle two. The estimate's median is the median of the votes, for an even
@@ -1301,11 +1307,12 @@ package WstxReceiveRequirements {
             enum observations; enum withOneNoObservation;
             enum beforeOff {
                 doc /* Stations enough for evidence are heard, receive tells that the timing is off,
-                       and then fewer than minStations are heard: no request. */
+                       and then fewer than minStations are heard, the clock correction unchanged
+                       throughout: no request at the period end after them. */
             }
             enum noneSincePeriodEnd {
-                doc /* Stations enough for evidence are heard, and none since the period end before:
-                       no request at this one. */
+                doc /* Stations enough for evidence are heard, and none since the period end before,
+                       the clock correction unchanged throughout: no request at this one. */
             }
         }
         enum def VoteSide { enum mixed; enum allLater; enum allEarlier; enum withinMargin; }
@@ -1313,8 +1320,9 @@ package WstxReceiveRequirements {
         in stationCount : StationCount default StationCount::atLeastMinStations {
             ref :> receive.sliceAudioPort.audioBlock; }
         in heardKind : HeardKind default HeardKind::observations {
-            ref :> receive.sliceAudioPort.audioBlock; ref :> receive.settingsPort.callsign;
-            ref :> receive.receiveShackTimePort.bandTiming; }
+            ref :> receive.sliceAudioPort.audioBlock;
+            ref :> receive.receiveShackTimePort.bandTiming;
+            ref :> receive.receiveShackTimePort.clockCorrection; }
         in side : VoteSide default VoteSide::allLater { ref :> receive.sliceAudioPort.audioBlock; }
         in perStation : PerStation default PerStation::severalObservations {
             ref :> receive.sliceAudioPort.audioBlock; }
@@ -1369,6 +1377,11 @@ package WstxReceiveRequirements {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
                 + "finds it where and as near as 'CL-043-04' states";
         }
+        @NotStated {
+            what = "whether the timing fits when a station was heard in a period whose rhythm's "
+                + "distance is beyond the bound; meanwhile the station heard decides: the timing "
+                + "fits, and the period is not unheard";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1386,24 +1399,27 @@ package WstxReceiveRequirements {
             }
             enum noTransmissions { doc /* Nothing is told, and no request. */ }
             enum withinBound {
-                doc /* As unheardSignals, but the rhythm's distance is at most the bound less
-                       foundWithinMs: fits at each of those period ends, and no request. */
+                doc /* As unheardSignals, but the PC clock is off by 1.5 s in FT8 and by 0 in FT4,
+                       and the transmissions are free text, which names no station: fits at each
+                       of those period ends, and no request; its runs: stationOperatingMode ft8,
+                       and stationOperatingMode ft4. */
             }
             enum nearBound {
-                doc /* As unheardSignals, but the rhythm's distance is more than the bound less
-                       foundWithinMs and at most the bound: fits at each of those period ends, and
-                       a coarse request at the last. */
+                doc /* As unheardSignals, but the PC clock is off by just more than the bound, and
+                       the transmissions are free text: a coarse request at the last of those
+                       period ends, whatever is told. */
             }
             enum betweenBounds {
-                doc /* As unheardSignals, but the rhythm's distance is more than ft4BoundMs and at
-                       most ft8BoundMs less foundWithinMs: in FT8 fits and no request, in FT4 off
-                       and a coarse request; its runs: stationOperatingMode ft8, and
+                doc /* As unheardSignals, but the PC clock is off by 2 s, beyond the bound of FT4
+                       and within that of FT8, and the transmissions are free text: off at each of
+                       those period ends, and a coarse request at the last; its run:
                        stationOperatingMode ft4. */
             }
             enum heardThenClockMoved {
                 doc /* Stations are heard, and their estimate is evidence; then the PC clock is
-                       moved so far that the rhythm's distance is beyond the bound: off at the
-                       first unheard period end, a coarse request at the last. */
+                       moved ahead by 3.2 s: off at the first unheard period end, a coarse request
+                       at the last. Its clock correction is the one in force less 3.2 s, to within
+                       foundWithinMs: a negative one. */
             }
             enum fewerPeriods { doc /* Off at each period end, and no request. */ }
             enum notAgreeing { doc /* Off at each period end, and no request. */ }
@@ -1425,8 +1441,8 @@ package WstxReceiveRequirements {
                        unheardSignals, and bandBefore heardThenClockMoved. */
             }
             enum rhythmWithin {
-                doc /* No station is heard, and the rhythm's distance is at most the bound less
-                       foundWithinMs: fits at the first period end; its runs: bandBefore
+                doc /* The shack time takes the request, and the transmissions are free text, so
+                       that no station is heard: fits at the first period end; its runs: bandBefore
                        unheardSignals, and bandBefore heardThenClockMoved. */
             }
             enum stillUnheard {

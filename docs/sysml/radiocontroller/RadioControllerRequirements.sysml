@@ -1822,9 +1822,10 @@ package WstxRadioControllerRequirements {
              loss met before the packet (a packet the slice twin could not take within queueMs, a
              buffer dropped (CL-008-14)), a packet without an arrival time, a packet whose first
              frame lies before the one expected, a packet marked as a discontinuity whose arrival
-             time is more than glitchToleranceMs from the time expected. The last two cannot both
-             apply: the mark counts only at the place expected. Every other two neighbouring
-             checks can both apply, and the first decides. A move of the PC clock is no loss
+             time is more than glitchToleranceMs from the time expected, the arrival time of the
+             packet before plus that packet's length. The last two cannot both apply: the mark
+             counts only at the place expected. Every other two neighbouring checks can both
+             apply, and the first decides. A move of the PC clock by itself is no loss
              (CL-007-11).
              A packet marked as a discontinuity that goes on from the one before in place and
              within glitchToleranceMs in time stays in the stream without a mark. */

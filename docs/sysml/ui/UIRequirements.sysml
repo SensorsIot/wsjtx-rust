@@ -607,7 +607,7 @@ package WstxUIRequirements {
                  error; 'Tx refused · <refusal in words>'. */
         }
         enum shackTimeOff {
-            doc /* timeCondition other than synchronized; error; 'Shack time <condition in words>
+            doc /* timeCondition unsynchronized; error; 'Shack time <condition in words>
                  · Tx blocked'. */
         }
         enum otherRadioFound {

@@ -354,7 +354,8 @@ Transmitter:
 ShackTime:
   group: thing
   is: "The twin of the PC clock and the one time the shack's stations work by: the PC clock's
-    time of day plus a clock correction found from the stations heard."
+    time of day plus a clock correction found from the stations heard or from the rhythm of the
+    band."
   for: "All stations cut, decode and send their periods on the time the band keeps, also when
     the PC clock is off, without ever setting the PC clock."
   limits: "One for the shack: every reader gets the same time at once and keeps no time of its
