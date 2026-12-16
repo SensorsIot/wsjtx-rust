@@ -1315,7 +1315,7 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         doc /* While the station is active, receive MUST estimate how far the shack time is off from
              the stations it hears, anew at each period end of CL-007-13, and, where the estimate is
-             evidence and a station was heard since the period end before, if there is one, ask the
+             evidence and the own decoder runs of the period that ends heard a station, ask the
              shack time for the clock correction that puts it in step with them
              (clockCorrectionRequest, AirClock).
              An observation is a station heard whose SNR is at least minSnrDb, whose DT on the PC
@@ -1350,9 +1350,11 @@ package WstxReceiveRequirements {
                        fewer than minStations are heard, the clock correction unchanged throughout:
                        no request at the period end after them. */
             }
-            enum noneSincePeriodEnd {
-                doc /* Stations enough for evidence are heard, and none since the period end before,
-                       the clock correction unchanged throughout: no request at this one. */
+            enum noneInPeriod {
+                doc /* Stations enough for evidence are heard only in periods that then become
+                       transmit periods (CL-061-04), and none in the period after them: no request
+                       at its period end. One of them is heard again in the next period: a request
+                       at that period's end. */
             }
             enum beforeSource {
                 doc /* As beforeOff, but instead of rhythmOff the slice audio is lost and comes
@@ -1365,7 +1367,7 @@ package WstxReceiveRequirements {
             ref :> receive.sliceAudioPort.audioBlock; }
         in heardKind : HeardKind default HeardKind::observations {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.sliceAudioPort.audioReady;
-            ref :> receive.receiveShackTimePort.bandTiming;
+            ref :> receive.onAir; ref :> receive.receiveShackTimePort.bandTiming;
             ref :> receive.receiveShackTimePort.clockCorrection; }
         in side : VoteSide default VoteSide::allLater { ref :> receive.sliceAudioPort.audioBlock; }
         in perStation : PerStation default PerStation::severalObservations {
