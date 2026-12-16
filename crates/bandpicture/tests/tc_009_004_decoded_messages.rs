@@ -232,9 +232,8 @@ fn at_most_maximum_and_at_least_the_latest_minimum_messages_are_kept() {
     }
 }
 
-// The station's status goes out at stationReportsPort (the binds of BandPicture::stationStatus). No
-// VerificationCase of this part verifies it, so the test has no TestTag; the messages of the
-// Status to the external log are the shack log's (CL-040-07).
+// Factor: operatingMode=ft4
+// Proves: TC-009-004-P
 #[test]
 fn station_status_gives_each_value_of_the_station_and_the_settings_in_its_own_place() {
     let mut setup = Setup::default();
