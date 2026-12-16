@@ -934,8 +934,8 @@ package WstxReceiveRequirements {
              in FT8 without the hound also with Enable AP off, and where at the steps 1 to 5 the
              audio has a signal more than 50 and at most 75 Hz from the Rx offset or at most 50 Hz
              from the Tx offset. It is given the same files in the same order, each with the UTC of
-             its period, the whole knowledge, the same search range and a window of 50 Hz
-             (Protocol.md 3.7), and each FT8 file with its samples from place
+             its period, the whole knowledge, the same search range, a window of 50 Hz (Protocol.md
+             3.7) and SuperFox off (CL-007-03), and each FT8 file with its samples from place
              DecoderRunSchedule::ft8FinalSamples on set to 0, as jt9 sets them for its final decoder
              run.
              aPriori is N where jt9 marks aN. wsjt-codec --stream does not show the type: against it
@@ -1330,15 +1330,14 @@ package WstxReceiveRequirements {
              -8 or -5, -d 3, the search range of CL-007-10 and no other option: the callsigns K1ABC
              and W9XYZ, the grid EN37, the step 0, nfqso 1500 Hz, no CQ-only and the activity none.
              With Enable AP off it is, for an FT8 recording, what wsjt-codec --stream gives for it
-             with the same values and a window of 50 Hz, its last samples set to 0 as CL-007-10
-             says, and for an FT4 recording the same as with it on (CL-007-10). The decoder's runs
-             for them have the same values, Enable AP as the reference has it, and the Tx offset
-             1500 Hz. jt9's missing nftx and its window of 75 Hz (CL-007-10) change no message here:
-             the step 0 tries none of the types 3 to 6. A message of the
-             reference counts when its transmission lies wholly inside the recording and its
-             frequency is from AudioRange::lowHz to highHz less the OperatingMode's bandwidth
-             (OperatingModeFigures); it matches when the decoder gives a decoded message of the
-             same text within jt9MatchHz, its SNR within jt9SnrToleranceDb of the reference's.
+             with the same values, Enable AP off and a window of 50 Hz, its last samples set to 0 as
+             CL-007-10 says, and for an FT4 recording the same as with it on (CL-007-10). The
+             decoder's runs for them have the same values, Enable AP as the reference has it, and
+             the Tx offset 1500 Hz. A message of the reference counts when its transmission lies
+             wholly inside the recording and its frequency is from AudioRange::lowHz to highHz less
+             the OperatingMode's bandwidth (OperatingModeFigures); it matches when the decoder gives
+             a decoded message of the same text within jt9MatchHz, its SNR within jt9SnrToleranceDb
+             of the reference's.
              Each period of this corpus and of NoTransmissionCorpus is decoded from the shack's
              start, and jt9 or wsjt-codec --stream is run once for its file alone, so that no a7
              table carries over. A recording's decoder runs take as period start 00:00:00 UTC on
@@ -1365,13 +1364,13 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         doc /* Receive's decoder MUST give no decoded message that is not a transmission of its
              audio, beyond the messages WSJT-X's jt9 prints for the same audio
-             (NoTransmissionCorpus).
-             A period of the levels, the pairs and the accuracy of DecodeQuality gives no decoded
-             message other than its signals, and a period of NoTransmissionCorpus none, unless jt9
-             at Decode depth deep, with the same callsigns (none) and the search range of CL-007-10,
-             prints a message of the same text for it. NoTransmissionCorpus is noisePeriods periods
-             of each OperatingMode of noise made as CL-007-06 makes it, a quarter each at the
-             standard deviations noiseStdDevs of full scale; and one period each of silence, of a
+             (DecodeQuality, NoTransmissionCorpus).
+             Unless jt9 at Decode depth deep, with the same callsigns (none) and the search range of
+             CL-007-10, prints a message of the same text for it, a period of the levels, the pairs
+             and the accuracy of DecodeQuality gives no decoded message other than its signals, and
+             one of NoTransmissionCorpus none. NoTransmissionCorpus is noisePeriods periods of each
+             OperatingMode of noise made as CL-007-06 makes it, a quarter each at the standard
+             deviations noiseStdDevs of full scale; and one period each of silence, of a
              transmission of the other OperatingMode, and of a transmission whose 91 bits carry a
              wrong CRC under a valid code (Protocol.md part 2), the last two without noise at the
              amplitude signalAmplitude; its decoder runs are those of DecodeQuality. */

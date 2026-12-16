@@ -2719,15 +2719,16 @@ the same audio as WSJT-X's program `jt9` and comparing the decodes.
 **Calling `jt9` on a WAV file** (12000 Hz, 16-bit, mono): `jt9 -8 file.wav` for FT8,
 `jt9 -5 file.wav` for FT4. Options: `-d` depth (default 1), `-L` and `-H` lowest and highest
 frequency (default 200 and 4000 Hz), `-f` receive frequency (default 1500 Hz), `-c`, `-x`, `-g`
-MyCall, DxCall, DxGrid (defaults `K1ABC`, `W9XYZ`, `EN37`; the value `b` makes a call blank),
+MyCall, DxCall, DxGrid (defaults `K1ABC`, `W9XYZ`, `EN37`; the value `b` makes a call blank; a `/`
+ends the value, so a call with `/` stands in apostrophes inside the argument: `-c "'PJ4/K1ABC'"`),
 `-Q` `nQSOProgress` (default 0), `-X` `nexp_decode` (default 0), of which the decoders take
 the lowest three bits as `ncontest` (`lib/jt9.f90` lines 131, 256–258; `lib/decoder.f90` line
 98), so `-X n` with n from 0 to 7 gives the activity n of 3.5.7; napwid is 75 Hz
-(`lib/jt9_params_init.f90` line 123). `nftx` is set to the `-f` frequency only on the streaming
-path (line 190, `init_streaming_extra_fields`), which is that of the program
-`wsjt-codec --stream`; `jt9` refuses it (`lib/jt9_stream_stub.f90`). On a WAV file `jt9` does
-not set `nftx` (`lib/jt9.f90` lines 504–510 call `init_default_params` only). The UTC is taken
-from the file name. For FT8, `jt9` runs the three stages 41, 47 and 50 of 3.5.1 one after the
+(`lib/jt9_params_init.f90` line 123). `nftx` is set only on the streaming path, that of the
+program `wsjt-codec --stream`: to the `rxfreq` frequency, unless `tx_audio_offset_hz` gives it
+(`lib/streaming_apply.f90`); `jt9` refuses that path (`lib/jt9_stream_stub.f90`). On a WAV file
+`jt9` does not set `nftx` (`lib/jt9.f90` lines 504–510 call `init_default_params` only). The UTC
+is taken from the file name. For FT8, `jt9` runs the three stages 41, 47 and 50 of 3.5.1 one after the
 other on the file (without the time limits); for FT4 it decodes the first 72576 samples. It
 prints each decode in the format of 3.1.4 and has AP on for FT8 (FT4 uses AP at depth 2 and 3).
 With several files in one run, the a7 table carries over from file to file.
