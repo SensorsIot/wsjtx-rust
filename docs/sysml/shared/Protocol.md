@@ -716,12 +716,17 @@ Who saves which call:
       a DxCall. Where the packer takes none of the types 1 to 5 for that text, as with a
       nonstandard callsign (1.5.1, 1.5.2), nothing is saved.
   - In a7 (`ft8_a7d` in `lib/ft8/ft8_a7.f90`), only when a7 runs (3.5.10): for each entry it
-    tries, each of its 206 messages in order, whether or not it then accepts one; for a `CQ` entry
-    those with `QU1RK` among them.
+    tries, each of its 206 messages in order, whether or not it then accepts one. Of a `CQ` entry
+    only message 5 can save: the packer refuses a call beginning with Q in types 1 and 2
+    (`pack77_type12_standard_call`, 1.3.1), so the texts with `QU1RK` pack as free text or not at
+    all, and the forms with `<CQ>` or `CQ <call_2>` are none of the packer's (1.5.1, 1.5.2, 1.6.4).
   - In a8 (`ft8_a8d` in `lib/ft8/ft8_a8d.f90`), only when a8 runs (3.5.11): each message of its
     list in order, whether or not it then accepts one. A blank message saves nothing.
   - a7 and a8 pack with the truncating fallback (1.8.4) and unpack what gave a type
     (`genft8_for_state`).
+  - In a decoder run in which no decode happens because of its audio (3.2.1: an RMS below 0.5, or
+    in FT4 no non-zero sample) it packs and unpacks nothing, so its a-priori preparation, a7 and
+    a8 save nothing.
 
 WSJT-X also keeps a list of the ten most recently decoded calls; FT8 and FT4 messages do not
 depend on it.

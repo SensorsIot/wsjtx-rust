@@ -195,7 +195,8 @@ package WstxStationRequirements {
              the station's letter (stationRecords). At each change of one of these values,
              whoever asked for it, the station sends its record as an UpdateEntry of the
              collection stationRecords with its letter as key (via settingsPort); an update of a
-             letter without a record creates it.
+             letter without a record creates it. A value brought into its range at the start
+             ('CL-006-10') is no change of it: the record is sent at the next change.
              At the shack's start the station takes up the record of its letter: its
              OperatingMode; its selection where the settings hold the strategy by its exact name
              or the contest, the contest with the contestSelectedAt the record keeps, so that its

@@ -541,9 +541,14 @@ package WstxReceiveRequirements {
              PeriodDecoded is given, and never before it starts. A period the station transmitted
              in, or did not receive, leaves a gap that no older period fills.
              Only periods that start at or after the last change of the dial frequency of the
-             station's slice, and of receive's source, count; a change before the latest set back
-             of the shack time (CL-007-01) lies before every period that starts after that set
-             back, and the part of a period that begins with it does not count.
+             station's slice, and at or after the start of receive's source, count. For this a
+             source starts at the shack time of its first sample, not when the sample's block is
+             taken. A change of the dial frequency is what 'CL-039-28' calls one: a value other
+             than the last one, and the first value since the shack's start, but no absence by
+             itself; before that first value no period counts.
+             A change before the latest set back of the shack time (CL-007-01) lies before every
+             period that starts after that set back, and the part of a period that begins with it
+             does not count.
              A period of which no detailed spectrum row is given does not count.
              In a period each bin of the detailed spectrum rows reads, in dB, the mean of its power
              over the period's rows (those whose periodStartMs is that period's start): 10 times
@@ -566,15 +571,16 @@ package WstxReceiveRequirements {
              The free slots are the union of their signals: overlapping ones join, touching ones
              stay apart, so each is at least one width long, and they ascend without overlap.
              A build happens at each period start, when the shack time at a moment, as CL-007-05
-             reads it, reaches it, whether or not a sample of that period has come; when the
-             decoded messages of a counted period are written, and when the complete PeriodDecoded
-             of the period in progress of the judged parity is given; at once when qsoActive
-             changes, as a QSO or a CQ starts, completes or ends; at once when receive's source,
-             its OperatingMode or the dial frequency of the station's slice changes. Which period
-             is in progress and which has ended, a build takes from the same shack time of its
-             moment. It reads the detailed spectrum rows given by then: one of the ended period
-             that is not finished at the period start is read from the next build on. While receive
-             is not ready no freeSlotStatus is given.
+             reads it, reaches it, whether or not a sample of that period has come; with each
+             decoded message of a counted period, when it is written, and when the complete
+             PeriodDecoded of the period in progress of the judged parity is given; at once when
+             qsoActive changes, as a QSO or a CQ starts, completes or ends, and when ownParity
+             changes while qsoActive is true; at once when receive's source, its OperatingMode or
+             the dial frequency of the station's slice changes. Which period is in progress and
+             which has ended, a build takes from the same shack time of its moment. It reads the
+             detailed spectrum rows given by then: one of the ended period that is not finished at
+             the period start is read from the next build on. While receive is not ready no
+             freeSlotStatus is given.
              The rows of a transmit period (transmitPeriod true) are not kept, and a new source
              starts empty. */
         require 'CL-007-01' { in :>> receive = receive; }
@@ -591,8 +597,13 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         enum def BuildTrigger {
-            enum periodStart; enum decodedMessagesWritten; enum completePeriod;
-                enum qsoStartsOrEnds;
+            enum periodStart;
+            enum decodedMessagesWritten {
+                doc /* A decoded message of a counted period that has ended is written: in a QSO
+                       that period has the judged parity while the next one is in progress; its run:
+                       inQSO true. */
+            }
+            enum completePeriod; enum qsoStartsOrEnds;
             enum sourceModeOrBand;
         }
         enum def BuildCounted { enum someCounted; enum noneCounted; enum gapLeft; }
@@ -1010,7 +1021,11 @@ package WstxReceiveRequirements {
              decoder does then (sfrx_decode): it looks for it at the Rx offset, as WSJT-X's at its
              nfqso, within F Tol of the shack's settings (superFoxTolerance) as it stands when the
              decoder run is made; a SuperFox signal farther away gives no message. A final decoder
-             run that decodes a SuperFox transmission has no halt point before its end.
+             run that decodes a SuperFox transmission has no halt point before its end. In place of
+             what CL-024-01 says of a decoder run, it has no a-priori preparation, no a7 and no a8
+             to teach the table of hashed callsigns, and its SuperFox messages teach it nothing;
+             the FT8 messages WSJT-X's decoder first takes out of the audio
+             (sfox_remove_ft8_for_state) teach it as each message the unpacker accepts does.
              Each message WSJT-X's SuperFox unpacker gives for a decoded transmission is one
              decoded message, in the order of the unpacker: the CQ of the Fox, each message to a
              Hound (its callsign, the Fox's callsign and RR73 or a signal report) and the free
@@ -1134,7 +1149,8 @@ package WstxReceiveRequirements {
              nothing; from each decoder run made, the shack's callsign of its knowledge and the
              callsigns Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation
              also while Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in
-             which they run. An a7 entry or an a8 decoding that a decoder run does not reach
+             which they run, and none of these in a decoder run whose audio allows no decode
+             (Protocol.md 3.2.1). An a7 entry or an a8 decoding that a decoder run does not reach
              because of a withdrawal teaches nothing.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
@@ -1163,13 +1179,14 @@ package WstxReceiveRequirements {
             enum fromOtherStation {
                 doc /* The callsign of the QSO's other station, known from nothing else, is learned
                        by an FT8 decoder run made at Decode depth normal or deep with Enable AP
-                       off; after the QSO has ended, a message with its hash shows it. */
+                       off; after the QSO has ended, a message with its hash shows it. The audio
+                       has noise in every period. */
             }
             enum fromA7 {
                 doc /* In FT8 with Enable AP on, W9XYZ K1ABC -11 is decoded in one period, W9XYZ
                        known from nothing else, and K1ABC sends nothing in the next period of the
                        same parity; after the final decoder run of that period a message with the
-                       hash of W9XYZ shows <W9XYZ>. */
+                       hash of W9XYZ shows <W9XYZ>. The audio has noise in every period. */
             }
             enum fromRejectedMessage {
                 doc /* In FT8 with no activity in force, the transmission K1ABC/R W9XYZ EN37 gives
