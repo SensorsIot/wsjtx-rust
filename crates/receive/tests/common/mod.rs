@@ -13,6 +13,7 @@
 // Each test file compiles this module for itself and uses a part of it.
 #![allow(dead_code)]
 
+pub mod apriori;
 pub mod model;
 pub mod reference;
 pub mod signal;

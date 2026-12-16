@@ -113,6 +113,15 @@ pub fn jt9(name: &str) -> Vec<Expected> {
     parse_jt9(&output(&references().join(name)))
 }
 
+/// Of a run over several files what jt9 gave for the one of this time.
+pub fn jt9_at(name: &str, time: &str) -> Vec<Expected> {
+    let output = output(&references().join(name));
+    let lines = output
+        .lines()
+        .filter(|l| l.starts_with(time) || l.starts_with('<'));
+    parse_jt9(&lines.collect::<Vec<_>>().join("\n"))
+}
+
 pub fn codec(name: &str) -> Vec<Expected> {
     parse_codec(&output(&references().join(name)))
 }
