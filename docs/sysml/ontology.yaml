@@ -371,8 +371,10 @@ PCClock:
   is: "The PC's clock: its time of day and its monotonic time."
   for: "The shack time starts from the best time there is, without a network."
   limits: "Kept right outside the shack: the shack never sets it and asks no time server. Only the
-    shack time reads it; every other part takes the PC's time from the shack time. A step of it
-    is noticed against the monotonic time and taken up by the shack time."
+    shack time reads it, and every other part takes the PC's time from the shack time, with one
+    exception: wherever the shack checks a certificate, TLS checks whether it is in date against
+    the PC clock's time of day. A step of the PC clock is noticed against the monotonic time and
+    taken up by the shack time."
   not: [ShackTime]
   source: "ours"
 
