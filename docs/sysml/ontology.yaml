@@ -1195,8 +1195,8 @@ txOffset:
 
 FreeSlot:
   group: value
-  is: "A stretch of a station's slice audio where no station was heard in the last periods of
-    the parity the station receives in."
+  is: "A stretch of a station's slice audio where no station was decoded in the last periods of
+    the parity the station receives in, and where the level is near the passband floor."
   for: "Auto and the busy move put the Tx offset where it disturbs no one, by the one judgement
     the waterfall shows too."
   limits: "Receive finds them, with or without a QSO; every reader takes receive's judgement and

@@ -522,10 +522,10 @@ package WstxReceiveRequirements {
              as each build finds them, with or without a QSO, and give them again from the first
              build after it was not ready (freeSlotStatus).
              The free slots are the offsets of the grid (FreeSlotLimits::stepHz) within the
-             FreeSlotRange of the OperatingMode, from its low offset, whose level is 0 or less and
-             whose signal overlaps no decoded station of a counted period, one decoded as CL-007-13
-             says, so none by a message whose from is the shack's callsign; no clearance and no
-             fallback apply to them.
+             FreeSlotRange of the OperatingMode, from its low offset, whose level is at most
+             FreeSlotLimits::highestFreeLevelDb and whose signal overlaps no decoded station of a
+             counted period, one decoded as CL-007-13 says, so none by a message whose from is the
+             shack's callsign; no clearance and no fallback apply to them.
              Every offset f stands for the signal [f, f + width) of the OperatingMode
              (FreeSlotLimits::ft8SignalHz, ft4SignalHz). The signal of a decoded station is
              [d, d + width), d the frequency of its decoded message as the DecodedMessage gives
@@ -545,14 +545,18 @@ package WstxReceiveRequirements {
              source starts at the shack time of its first sample, not when the sample's block is
              taken. A change of the dial frequency is what 'CL-039-28' calls one: a value other
              than the last one, and the first value since the shack's start, but no absence by
-             itself; before that first value no period counts.
+             itself; before that first value no period counts. Such a change stands at the shack
+             time of the moment receive takes it, as CL-007-05 reads it, and no later correction
+             of the shack time moves it.
              A change before the latest set back of the shack time (CL-007-01) lies before every
              period that starts after that set back, and the part of a period that begins with it
              does not count.
-             A period of which no detailed spectrum row is given does not count.
-             In a period each bin of the detailed spectrum rows reads, in dB, the mean of its power
-             over the period's rows (those whose periodStartMs is that period's start): 10 times
-             log10 of the mean of 10^(L/10) over its levels L there, taken before Flatten
+             The rows of a period are the detailed spectrum rows whose periodStartMs is that
+             period's start and whose transmitPeriod is false; a row with transmitPeriod true is
+             never read, also when its periodStartMs is that of a received period. A period
+             without a row does not count.
+             In a period each bin of its rows reads, in dB, the mean of its power over them: 10
+             times log10 of the mean of 10^(L/10) over its levels L there, taken before Flatten
              (CL-006-03), whether the setting flatten is on or off.
              The period's passband floor is fitted to what the bins read, in dB, as WSJT-X's
              decoder fits its baseline: the bins whose centre is at least 300 and below 2700 Hz are
@@ -564,10 +568,10 @@ package WstxReceiveRequirements {
              read, those whose centre lies in [f, f + width), less the mean of the period's
              passband floor over the same bins. Its level is the highest of these over the counted
              periods, then rounded to the nearest whole dB with halves away from zero; a level
-             below the floor is negative. Without a counted period an offset has no level. Each
-             build also gives every offset of the grid within the FreeSlotRange of the
-             OperatingMode with its level and whether its signal overlaps a decoded station of a
-             counted period (FreeSlotGridOffset), so that every reader reads the one judgement.
+             below the floor is negative. Without a counted period an offset has no level and is
+             not free. Each build also gives every offset of the grid within the FreeSlotRange of
+             the OperatingMode with its level and whether its signal overlaps a decoded station of
+             a counted period (FreeSlotGridOffset), so that every reader reads the one judgement.
              The free slots are the union of their signals: overlapping ones join, touching ones
              stay apart, so each is at least one width long, and they ascend without overlap.
              A build happens at each period start, when the shack time at a moment, as CL-007-05
@@ -579,10 +583,9 @@ package WstxReceiveRequirements {
              the dial frequency of the station's slice changes. Which period is in progress and
              which has ended, a build takes from the same shack time of its moment. It reads the
              detailed spectrum rows given by then: one of the ended period that is not finished at
-             the period start is read from the next build on. While receive is not ready no
-             freeSlotStatus is given.
-             The rows of a transmit period (transmitPeriod true) are not kept, and a new source
-             starts empty. */
+             the period start is read from the first build after it is given. While receive is not
+             ready no freeSlotStatus is given.
+             A new source starts empty. */
         require 'CL-007-01' { in :>> receive = receive; }
         require 'CL-006-03' { in :>> receive = receive; }
         @FollowsSource {
@@ -601,7 +604,7 @@ package WstxReceiveRequirements {
             enum decodedMessagesWritten {
                 doc /* A decoded message of a counted period that has ended is written: in a QSO
                        that period has the judged parity while the next one is in progress; its run:
-                       inQSO true. */
+                       inQSO true, with atOffsets decodedStation. */
             }
             enum completePeriod; enum qsoStartsOrEnds;
             enum ownParityChanged {
@@ -611,6 +614,21 @@ package WstxReceiveRequirements {
             enum sourceModeOrBand;
         }
         enum def BuildCounted { enum someCounted; enum noneCounted; enum gapLeft; }
+        enum def AtOffsets {
+            enum quiet {
+                doc /* Noise only at the offsets judged: with a counted period they are free. */
+            }
+            enum signalNotDecoded {
+                doc /* A signal that is not decoded, its level above
+                       FreeSlotLimits::highestFreeLevelDb: its offsets are not free, and decoded
+                       is false. */
+            }
+            enum decodedStation {
+                doc /* A decoded station at offsets whose level is at most
+                       FreeSlotLimits::highestFreeLevelDb: they are not free, and decoded is true.
+                       */
+            }
+        }
         in trigger : BuildTrigger default BuildTrigger::periodStart {
             ref :> receive.receiveShackTimePort.currentTimeMs;
                 ref :> receive.decodingPort.periodDecoded;
@@ -620,8 +638,13 @@ package WstxReceiveRequirements {
         in inQSO : Boolean default false { ref :> receive.qsoReceivePort.aPrioriContext.qsoActive; }
         in countedPeriods : BuildCounted default BuildCounted::someCounted {
             ref :> receive.decodingPort.periodDecoded; ref :> receive.onAir; }
+        in atOffsets : AtOffsets default AtOffsets::quiet {
+            ref :> receive.sliceAudioPort.audioBlock;
+            ref :> receive.decodingPort.decodedMessage; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> receive.operatingMode; }
+        assert constraint signalNeedsACountedPeriod {
+            countedPeriods == BuildCounted::noneCounted implies atOffsets == AtOffsets::quiet }
         assert constraint changeLeavesNoneCounted {
             trigger == BuildTrigger::sourceModeOrBand
                 implies countedPeriods == BuildCounted::noneCounted }
@@ -1031,7 +1054,8 @@ package WstxReceiveRequirements {
              the FT8 messages WSJT-X's decoder first takes out of the audio
              (sfox_remove_ft8_for_state) teach it as each message the unpacker accepts does. The
              first and second decoder runs of such a period have no a-priori preparation either
-             and teach it nothing.
+             and teach it nothing. None of the three teaches it the shack's callsign of its
+             knowledge.
              Each message WSJT-X's SuperFox unpacker gives for a decoded transmission is one
              decoded message, in the order of the unpacker: the CQ of the Fox, each message to a
              Hound (its callsign, the Fox's callsign and RR73 or a signal report) and the free
@@ -1155,9 +1179,9 @@ package WstxReceiveRequirements {
              nothing; from each decoder run made, the shack's callsign of its knowledge and the
              callsigns Protocol.md 1.6.3 names for the decoder: those of its a-priori preparation
              also while Enable AP is off, those of a7 and a8 only in a final FT8 decoder run in
-             which they run, and none of these in a decoder run whose audio allows no decode
-             (Protocol.md 3.2.1). An a7 entry or an a8 decoding that a decoder run does not reach
-             because of a withdrawal teaches nothing.
+             which they run. A decoder run whose audio allows no decode (Protocol.md 3.2.1)
+             teaches nothing at all, the shack's callsign included. An a7 entry or an a8 decoding
+             that a decoder run does not reach because of a withdrawal teaches nothing.
              A hash is looked up and shown as WSJT-X's unpacker does it for a received message,
              with its rules for the shack's callsign and the other station's callsign of the
              decoder run's knowledge, which come after the lookup. A hash whose callsign is known
@@ -1189,10 +1213,11 @@ package WstxReceiveRequirements {
                        has noise in every period. */
             }
             enum fromA7 {
-                doc /* In FT8 with Enable AP on, W9XYZ K1ABC -11 is decoded in one period, W9XYZ
-                       known from nothing else, and K1ABC sends nothing in the next period of the
-                       same parity; after the final decoder run of that period a message with the
-                       hash of W9XYZ shows <W9XYZ>. The audio has noise in every period. */
+                doc /* In FT8 with Enable AP on and no activity in force, W9XYZ K1ABC -11 is decoded
+                       in one period, W9XYZ known from nothing else, and K1ABC sends nothing in the
+                       next period of the same parity; after the final decoder run of that period a
+                       message with the hash of W9XYZ shows <W9XYZ>. The audio has noise in every
+                       period. */
             }
             enum fromRejectedMessage {
                 doc /* In FT8 with no activity in force, the transmission K1ABC/R W9XYZ EN37 gives

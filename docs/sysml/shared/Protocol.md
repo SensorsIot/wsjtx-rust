@@ -702,8 +702,10 @@ Who saves which call:
   the weak and badly synchronized of 3.1.3) and one whose text was given before in the period. What
   a decoder rejects before the unpacking saves nothing. In FT4 (`lib/ft4_decode.f90`) no test
   follows the unpacking.
-- **The own call** is saved when it changes and has at least 3 characters; by rule 3 it goes only
-  into `calls22`.
+- **The own call**, when it has at least 3 characters, is saved by the unpacker
+  (`unpack77_for_state`), at its first unpacking after the call changed; by rule 3 it goes only
+  into `calls22`. In a decoder run in which no decode happens because of its audio (3.2.1) nothing
+  is unpacked, so it is not saved either.
 - **The decoder** packs and unpacks texts of its own, and packer and unpacker save as above:
   - When it prepares its a-priori decoding, also while AP is off, and only with a MyCall of at
     least 3 characters:

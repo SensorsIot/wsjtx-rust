@@ -256,7 +256,12 @@ package WstxReceive {
     }
 
     attribute def FreeSlotLimits {
-        doc /* The grid and the counted periods of the free slots. */
+        doc /* The grid and the counted periods of the free slots, and the highest level of a free
+               offset. */
+        attribute highestFreeLevelDb : Integer = 1 {
+            doc /* The level is rounded ('CL-065-01'): a free offset lies less than 1.5 dB above the
+                   passband floor. */
+        }
         attribute periodsPerParity : Integer = 4;
         attribute stepHz : Integer = 10;
         attribute ft8SignalHz : Integer = 50;
