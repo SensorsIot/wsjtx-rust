@@ -236,7 +236,8 @@ package WstxBandPictureRequirements {
              With any other chain the attempt ends and the broker gets no CONNECT.
              It waits at most stepWaitSeconds for each address to take the connection, for each
              answer of the TLS handshake and for the CONNACK; an answer of the handshake has come
-             once the broker has sent all that the program answers next or that ends the handshake.
+             as soon as, after something came from the broker, the program has something of the
+             handshake to send or the handshake has ended.
              Every wait, every silence and the time a connection lasted are taken on the monotonic
              time (monotonicMs).
              An attempt begins when the broker's name starts to be resolved, and runs until the
@@ -268,7 +269,7 @@ package WstxBandPictureRequirements {
              callsign changes, the session held ends with DISCONNECT at once and an attempt that
              runs is given up; the next attempt sends its CONNECT with the callsign the shack has
              then. After a DISCONNECT, and when an attempt is given up, the connection to the
-             broker is closed where one is open and nothing more is read from it.
+             broker is closed where one is open and nothing more is taken from it.
              An attempt ends by itself when the broker's name does not resolve; when no address
              takes the connection, each within stepWaitSeconds; when the TLS handshake fails or an
              answer of it does not come within stepWaitSeconds; when the certificate chain is not
@@ -293,10 +294,10 @@ package WstxBandPictureRequirements {
             module = "crates/bandpicture/src/psk_spot_link.rs"
                 + "; crates/bandpicture/src/broker_connection.rs; crates/bandpicture/src/mqtt.rs"
                 + "; crates/bandpicture/src/operating_system.rs; crates/bandpicture/src/port.rs"
-                + "; crates/bandpicture/src/limits.rs";
+                + "; crates/bandpicture/src/limits.rs; crates/bandpicture/src/seams.rs";
         }
         @FollowsSource {
-            reference = "MQTT 3.1.1 (OASIS), sections 3.1.3.1 and 3.1.4; PSK Reporter MQTT feed "
+            reference = "MQTT 3.1.1 (OASIS); PSK Reporter MQTT feed "
                 + "(mqtt.pskreporter.info), its topics pskr/filter/v2 and its page, by which a / "
                 + "in a callsign is written as . in the topic; ISRG Root X1 and X2";
         }
@@ -471,8 +472,8 @@ package WstxBandPictureRequirements {
              The last dial frequency of the station is the one it has or, while it has none, the
              last one it had. A change of the dial frequency is a value other than that one, and
              the first value since the shack's start; an absence by itself is no change. A decoder
-             run is made when stationStatus.decoding becomes true, and at the shack's start where it
-             is true then; a decoded message belongs to the decoder run made last ('CL-007-05').
+             run is made when stationStatus.decoding becomes true; a decoded message belongs to the
+             decoder run made last ('CL-007-05').
              The period's dial frequency takes the last dial frequency of the station
              ReceptionReportLimits::dialTakenFt8Ms or dialTakenFt4Ms after each change of the dial
              frequency, by the station's OperatingMode at that change, on the monotonic time; a
@@ -511,32 +512,32 @@ package WstxBandPictureRequirements {
              templateSendMoments send moments after the start of the sending, and the first
              templateSendMoments after each templateSeconds since that start, carry PSK
              Reporter's templates, in their first ReceptionReport only. sendSeconds and
-             templateSeconds run on the monotonic time (monotonicMs). Where several send moments of
-             sendSeconds pass before the band picture can send, as while the PC sleeps, only the
-             last of them comes; the others are no send moments.
+             templateSeconds run on the monotonic time (monotonicMs). Where send moments of
+             sendSeconds pass while the band picture does not run, as while the PC sleeps, the last
+             of them comes when it runs again, and the others are no send moments.
              While the shack has no callsign, and while the station is not active (sliceLive),
              there is no send moment, neither at a change of the band nor at the switch off; the
              SenderRecords that wait stay until the next one, or until the sending ends, which
              drops them.
              The header of a ReceptionReport gives as the export time the shack time in whole
              seconds, rounded down; as the observation domain a number the band picture draws at
-             random at the shack's start and keeps for the run; and as the sequence number the
-             count of the SenderRecords of every ReceptionReport of this band picture before it
+             random at the shack's start and keeps until the shack ends; and as the sequence number
+             the count of the SenderRecords of every ReceptionReport of this band picture before it
              since the shack's start, also of one the PC did not take, but not of one lost because
              the collector's name did not resolve.
-             A ReceptionReport goes to the first of the collector's addresses to which the PC takes
-             its datagram; the band picture sends every one of the run from the same port of the PC,
-             one for IPv4 and one for IPv6. It cannot be sent when the name of the collector does
-             not resolve or the PC takes the datagram to none of its addresses. It is lost with its
+             A ReceptionReport cannot be sent when the name of the collector does not resolve or the
+             PC takes its datagram to none of the collector's addresses. It is lost with its
              SenderRecords; receptionReportLost is true from then until one is sent again or the
-             sending ends, and Rx Frequency shows it; the next send moment comes at its time. */
-        @CoderChoice { what = "a decoder run that runs at the shack's start counts as made then"; }
+             sending ends, and Rx Frequency shows it. A lost ReceptionReport changes no send
+             moment. */
         @CoderChoice {
             what = "the order where a change of the dial frequency or a decoder run falls on the "
                 + "moment the period's dial frequency is taken";
         }
-        @CoderChoice { what = "of several send moments passed at once only the last comes"; }
-        @CoderChoice { what = "the collector's address and the PC's port of a ReceptionReport"; }
+        @CoderChoice {
+            what = "of the send moments that pass while the band picture does not run only the "
+                + "last comes";
+        }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/PSKReporter.cpp "
                 + "(setLocalStation, addRemoteStation, sendReport, send_report, flushing, the spot "

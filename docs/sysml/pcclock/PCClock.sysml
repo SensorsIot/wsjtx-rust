@@ -25,8 +25,8 @@ package WstxPCClock {
     }
 
     connection def PCTimeLink :> OperatingSystem {
-        doc /* The PC clock's time of day and its monotonic time, given to the shack time only,
-               carried by the OperatingSystem. */
+        doc /* The PC clock's time of day and its monotonic time, given to the shack time, carried
+               by the OperatingSystem. */
         end pcClock : PCTimePort :>> farSide;
         end reader : ~PCTimePort :>> shackSide;
     }
