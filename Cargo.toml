@@ -5,3 +5,7 @@ resolver = "2"
 [workspace.package]
 edition = "2021"
 rust-version = "1.75"
+
+# The decoder keeps the pace of the periods in an unoptimized build too.
+[profile.dev.package.wstx-receive]
+opt-level = 3

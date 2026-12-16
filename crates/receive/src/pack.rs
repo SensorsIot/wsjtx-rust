@@ -391,6 +391,11 @@ fn standard_message_call(word: &str) -> Option<StandardCall> {
     })
 }
 
+/// Whether a word can stand between CQ and a callsign.
+pub fn is_cq_modifier(word: &str) -> bool {
+    cq_modifier(word).is_some()
+}
+
 fn cq_modifier(word: &str) -> Option<u32> {
     if word.len() == 3 && word.bytes().all(|c| c.is_ascii_digit()) {
         return Some(CQ_DIGITS + word.parse::<u32>().ok()?);

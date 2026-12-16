@@ -2,11 +2,15 @@
 
 #![forbid(unsafe_code)]
 
+mod a_priori;
 mod callsign_table;
 mod code;
 mod code_tables;
+mod decoder_run;
 mod exchange_tables;
 mod fft;
+mod ft4;
+mod ft8;
 mod limits;
 mod math;
 mod message;
@@ -17,7 +21,9 @@ mod part;
 mod payload;
 mod port;
 mod seams;
+mod soft_bits;
 mod unpack;
+mod waveform;
 
 pub use limits::{
     audio_range, coarse_rule, cq_only_rule, decoder_run_schedule, decoder_window, estimate_limits,
