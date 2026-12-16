@@ -1,0 +1,19 @@
+{"v":1,"t":"ready","modes":["FT8","FT4","JT9","JT65","JT4","FST4","FST4W","Q65","MSK144","JTTY"],"protocol":1}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":2,"dt":0.77,"freq":1954,"message":"JH1AJT RK6AH R+07"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":9,"dt":1.23,"freq":810,"message":"UA9LL SQ8OHR -10"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-7,"dt":0.89,"freq":1722,"message":"CQ SM7HZK JO76"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":26,"dt":1.32,"freq":2728,"message":"CQ DX IK0YVV JN62"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-1,"dt":0.90,"freq":2030,"message":"JL1TZQ R3BV R-18"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-5,"dt":0.90,"freq":1670,"message":"CQ PB5DX JO22"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":22,"dt":-0.49,"freq":973,"message":"JA2GQT SP7XIF JO91"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-3,"dt":1.40,"freq":1405,"message":"RK6AUV SV1GN -18"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-16,"dt":0.85,"freq":1244,"message":"JH1AJT W4FGA EM83"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-13,"dt":1.02,"freq":1485,"message":"SP8NFO PA3EPP +04"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-14,"dt":1.12,"freq":518,"message":"CQ PC2J JO22"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":3,"dt":0.83,"freq":1034,"message":"CQ EA3UV JN01"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-23,"dt":0.34,"freq":1114,"message":"CQ JR5MJS PM74"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-8,"dt":0.87,"freq":840,"message":"CQ OR18RSX"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-19,"dt":0.97,"freq":1695,"message":"JA2GQT F8NHF -10"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-14,"dt":0.90,"freq":2110,"message":"<...> DF1XG JO53"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-18,"dt":0.93,"freq":2038,"message":"<...> OT4B R-14"}
+{"v":1,"t":"decode_finished","period_end":"000000"}

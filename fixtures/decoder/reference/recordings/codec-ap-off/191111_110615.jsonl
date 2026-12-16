@@ -1,0 +1,22 @@
+{"v":1,"t":"ready","modes":["FT8","FT4","JT9","JT65","JT4","FST4","FST4W","Q65","MSK144","JTTY"],"protocol":1}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":14,"dt":1.46,"freq":2191,"message":"CQ IZ1ANK JN33"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":8,"dt":0.76,"freq":2576,"message":"VK4BLE OH1EDK -20"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":12,"dt":0.96,"freq":2656,"message":"CQ JA OH1LWZ KP11"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":4,"dt":0.95,"freq":431,"message":"VK4BLE OH8JK R-17"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-2,"dt":1.82,"freq":700,"message":"RV6K RU3XL -13"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":8,"dt":0.91,"freq":1284,"message":"CQ F4FSY JN25"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-1,"dt":0.94,"freq":1349,"message":"JR5MJS OH8NW 73"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-4,"dt":0.87,"freq":2447,"message":"CQ DL1UDO JO31"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-3,"dt":1.25,"freq":810,"message":"SQ8OHR UA9LL MO27"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-6,"dt":1.00,"freq":1404,"message":"SV1GN RK6AUV LN05"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-9,"dt":0.92,"freq":539,"message":"RK6AH JH1AJT -05"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-8,"dt":0.87,"freq":1056,"message":"PA3EPP SP8NFO KN09"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":4,"dt":0.88,"freq":2281,"message":"NT6Q OH8GDU -17"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-17,"dt":0.89,"freq":1617,"message":"PB5DX EI3CTB IO63"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-14,"dt":1.00,"freq":298,"message":"<...> ON7EE JO10"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-11,"dt":0.85,"freq":1047,"message":"CQ UB3AQS KO85"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-18,"dt":0.81,"freq":593,"message":"CQ DG0OFT JO50"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-5,"dt":0.95,"freq":2111,"message":"OT4B <...> -19"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-15,"dt":1.38,"freq":2727,"message":"SP7XIF JA2GQT -15"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-8,"dt":0.94,"freq":2093,"message":"WB2QJ ES3AT KO18"}
+{"v":1,"t":"decode_finished","period_end":"000000"}

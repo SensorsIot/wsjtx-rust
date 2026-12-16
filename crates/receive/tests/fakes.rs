@@ -1,0 +1,265 @@
+//! The own tests of what the tests of the part Receive share: the signal maker, the reference of
+//! the spectrum rows and the free slots, the readers of the reference outputs and of the model,
+//! and the TestFake of the decoder's pace.
+
+mod common;
+
+use std::sync::Arc;
+use std::thread;
+use std::time::Duration;
+
+use common::reference::{parse_codec, parse_jt9, Expected};
+use common::signal::*;
+use common::spectrum::{self, Rows};
+use common::{hold, model, Pace, T0};
+use wstx_receive::OperatingMode::{Ft4, Ft8};
+use wstx_receive::{DecoderPaceSeam, DecoderPoint, DecoderStep, FT8DecoderRun};
+
+// ---------------------------------------------------------------------------------------------
+// The signal maker.
+
+#[test]
+fn packer_gives_the_bits_of_ft8code() {
+    let mut packed = 0;
+    for v in vectors("ft8code-vectors.json") {
+        let own_type = ["1.", "2.", "4.", "0.0"].contains(&v["type"].as_str());
+        let as_sent = v["message"] == v["decoded"];
+        if !own_type || !as_sent {
+            continue;
+        }
+        let bits = pack(&v["message"]).unwrap_or_else(|| panic!("{}", v["message"]));
+        assert_eq!(bits.to_vec(), digits(&v["bits77"]), "{}", v["message"]);
+        packed += 1;
+    }
+    assert!(packed > 50, "{packed} vectors packed");
+}
+
+#[test]
+fn checksum_parity_and_tones_are_those_of_ft8code() {
+    let mut compared = 0;
+    for v in vectors("ft8code-vectors.json") {
+        // A text ft8code does not pack.
+        if v["type"] == "*." {
+            continue;
+        }
+        let bits: [u8; 77] = digits(&v["bits77"]).try_into().unwrap();
+        let word = codeword(&bits, false);
+        let message = &v["message"];
+        assert_eq!(word[77..91], digits(&v["crc14"]), "{message}");
+        assert_eq!(word[91..], digits(&v["parity83"]), "{message}");
+        assert_eq!(tones(Ft8, &bits, false), digits(&v["tones79"]), "{message}");
+        compared += 1;
+    }
+    assert!(compared > 80, "{compared} vectors compared");
+}
+
+#[test]
+fn scrambled_tones_are_those_of_ft4sim() {
+    let mut compared = 0;
+    for v in vectors("ft4/ft4sim-vectors.json") {
+        let Some(expected) = v.get("tones103").filter(|t| t.len() == 103) else {
+            continue;
+        };
+        let bits: [u8; 77] = digits(&v["bits77"]).try_into().unwrap();
+        assert_eq!(
+            tones(Ft4, &bits, false),
+            digits(expected),
+            "{}",
+            v["message"]
+        );
+        compared += 1;
+    }
+    assert!(compared > 80, "{compared} vectors compared");
+}
+
+/// The greatest difference, in steps, between the maker's samples and those of a file the
+/// baseline's program made without noise.
+fn difference(file: &str, mode: wstx_receive::OperatingMode) -> i32 {
+    let expected = read_wav(&repository_file("fixtures/transmit").join(file));
+    let signal = signal("CQ K1ABC FN42", 1500.0).amplitude(1.0);
+    let mut mix = Mix::silence(expected.len());
+    mix.add(mode, 0, &signal);
+    let peak = mix.0.iter().fold(0f64, |m, x| m.max(x.abs()));
+    let differences = mix
+        .0
+        .iter()
+        .zip(&expected)
+        .map(|(x, e)| ((x * 32_766.9 / peak).round() as i32 - i32::from(*e)).abs());
+    differences.max().unwrap()
+}
+
+#[test]
+fn ft8_samples_are_those_of_ft8sim() {
+    let steps = difference("ft8sim-cq-k1abc-fn42-1500.wav", Ft8);
+    assert!(steps <= 4, "{steps} steps apart");
+}
+
+#[test]
+fn ft4_samples_are_those_of_ft4sim() {
+    let steps = difference("ft4/ft4sim-cq-k1abc-fn42-1500.wav", Ft4);
+    assert!(steps <= 1, "{steps} steps apart");
+}
+
+#[test]
+fn wrong_crc_stands_under_a_valid_code() {
+    let bits = bits77("CQ K1ABC FN42");
+    let (right, wrong) = (codeword(&bits, false), codeword(&bits, true));
+    assert_eq!(right[..77], wrong[..77]);
+    assert_ne!(right[77..91], wrong[77..91]);
+    assert_ne!(right[91..], wrong[91..]);
+}
+
+#[test]
+fn signal_has_its_level_over_the_noise() {
+    let mean = |x: &[f64]| x.iter().map(|x| x * x).sum::<f64>() / x.len() as f64;
+    let noise = mean(&Mix::noise(period_samples(Ft8), NOISE, 1).0);
+    let mut mix = Mix::silence(period_samples(Ft8));
+    mix.add(Ft8, 0, &signal("CQ K1ABC FN42", 1500.0).snr(-10.0));
+    // Within the transmission's even part.
+    let power = mean(&mix.0[10_000..150_000]);
+    let snr = 10.0 * (power / (noise * 2500.0 / 6000.0)).log10();
+    assert!((snr + 10.0).abs() < 0.1, "{snr} dB");
+}
+
+#[test]
+fn wav_file_gives_the_samples_back() {
+    let audio = noise(1000, 3);
+    let path = std::env::temp_dir().join(format!("wstx-receive-{}.wav", std::process::id()));
+    write_wav(&path, &audio);
+    let read = wav_audio(&path);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(read, audio);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The reference of the spectrum rows and the free slots.
+
+#[test]
+fn sine_of_full_scale_on_a_bin_reads_120() {
+    let bin = 512;
+    let hz = bin as f64 * RATE as f64 / spectrum::TRANSFORM as f64;
+    let mut mix = Mix::silence(spectrum::TRANSFORM);
+    mix.add_sine(hz, 0.999);
+    let levels = Rows::new().levels(&mix.audio(), 0);
+    assert_eq!(levels[bin], 120);
+    assert_eq!(levels[bin + 10], 0);
+}
+
+#[test]
+fn noise_alone_is_judged_free() {
+    for mode in [Ft8, Ft4] {
+        let samples = period_samples(mode);
+        let rows = Rows::new();
+        let periods: Vec<Vec<Vec<u8>>> = (0..4)
+            .map(|seed| {
+                let audio = noise(samples, 100 + seed);
+                (0..=samples - spectrum::TRANSFORM)
+                    .step_by(spectrum::ROW)
+                    .map(|first| rows.levels(&audio, first))
+                    .collect()
+            })
+            .collect();
+        let judged = spectrum::judge(mode, &periods, &[]);
+        let highest = judged.offsets.iter().filter_map(|o| o.level_db).max();
+        assert!(highest <= Some(2), "{highest:?}");
+        let free = judged.offsets.iter().filter(|o| o.level_db <= Some(1));
+        assert!(free.count() * 100 >= judged.offsets.len() * 95);
+        let with_station = spectrum::judge(mode, &periods, &[1000.0]);
+        let decoded = with_station.offsets.iter().filter(|o| o.decoded).count();
+        let width = spectrum::grid(mode).1;
+        // The offsets whose signal overlaps [1000, 1000 + width).
+        assert_eq!(decoded as i64, 2 * width / 10 - 1);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The readers.
+
+#[test]
+fn reader_of_jt9_gives_text_values_and_marks() {
+    let output = "\
+133430  15  0.3 2571 ~  W1FC F5BZB -08                          \n\
+000002 -10 -0.2  296 +  N1TRK N4FKH 569 VA                      \n\
+000000 -18  0.1 1591 ~  CQ F4GWY JN25                       ? a1\n\
+<DecodeFinished>   0  21        0\n";
+    let message = |text: &str, snr_db, dt_s, hz| Expected {
+        text: text.into(),
+        snr_db,
+        dt_s,
+        hz,
+        a_priori: None,
+        low_confidence: false,
+    };
+    assert_eq!(
+        parse_jt9(output),
+        [
+            message("W1FC F5BZB -08", 15, 0.3, 2571.0),
+            message("N1TRK N4FKH 569 VA", -10, -0.2, 296.0),
+            Expected {
+                a_priori: Some(1),
+                low_confidence: true,
+                ..message("CQ F4GWY JN25", -18, 0.1, 1591.0)
+            },
+        ]
+    );
+}
+
+#[test]
+fn reader_of_wsjt_codec_gives_its_decodes() {
+    let output = "\
+{\"v\":1,\"t\":\"ready\",\"modes\":[\"FT8\"],\"protocol\":1}\n\
+{\"v\":1,\"t\":\"decode\",\"mode\":\"FT8\",\"time\":\"000000\",\"snr\":-5,\"dt\":0.55,\
+\"freq\":691,\"message\":\"YO6OGJ F4IAG R-09\"}\n\
+{\"v\":1,\"t\":\"decode_finished\",\"period_end\":\"000000\"}\n";
+    assert_eq!(
+        parse_codec(output),
+        [Expected {
+            text: "YO6OGJ F4IAG R-09".into(),
+            snr_db: -5,
+            dt_s: 0.55,
+            hz: 691.0,
+            a_priori: None,
+            low_confidence: false,
+        }]
+    );
+}
+
+#[test]
+fn reader_of_the_model_gives_its_values() {
+    assert!(model::quality("strongDecodedPct") > 0.0);
+    assert_eq!(model::numbers("DecodeQuality", "levelDTS").len(), 3);
+    assert!(model::text("DecodeQuality", "ft8Recording").ends_with(".wav"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The pace.
+
+#[test]
+fn pace_holds_the_decoder_at_the_step_named_until_released() {
+    let pace = Arc::new(Pace::default());
+    pace.hold(hold(FT8DecoderRun::Final, DecoderPoint::HaltPoint).after(1));
+    let step = |run, point| DecoderStep {
+        period_start_ms: T0,
+        ft8_decoder_run: Some(run),
+        point,
+    };
+    let decoder = thread::spawn({
+        let pace = pace.clone();
+        move || {
+            pace.reached(step(FT8DecoderRun::First, DecoderPoint::HaltPoint));
+            pace.reached(step(FT8DecoderRun::Final, DecoderPoint::Begun));
+            pace.reached(step(FT8DecoderRun::Final, DecoderPoint::HaltPoint));
+            pace.reached(step(FT8DecoderRun::Final, DecoderPoint::HaltPoint));
+            pace.reached(step(FT8DecoderRun::Final, DecoderPoint::BeforeEnd));
+        }
+    });
+    while !pace.is_held() {
+        thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(pace.steps().len(), 4);
+    assert!(!decoder.is_finished());
+    pace.release();
+    decoder.join().unwrap();
+    assert_eq!(pace.steps().len(), 5);
+    assert_eq!(pace.runs(), [(T0, Some(FT8DecoderRun::Final))]);
+}

@@ -1,0 +1,19 @@
+{"v":1,"t":"ready","modes":["FT8","FT4","JT9","JT65","JT4","FST4","FST4W","Q65","MSK144","JTTY"],"protocol":1}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":14,"dt":0.70,"freq":906,"message":"PA3EPP SP8NFO R+01"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":2,"dt":1.47,"freq":2191,"message":"PC2J IZ1ANK +01"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":5,"dt":0.95,"freq":2657,"message":"CQ JA OH1LWZ KP11"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":5,"dt":0.66,"freq":2576,"message":"VK4BLE OH1EDK -20"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-5,"dt":0.88,"freq":2281,"message":"CQ OH8GDU KP24"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":0,"dt":0.94,"freq":430,"message":"VK4BLE OH8JK R-17"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-11,"dt":0.88,"freq":2447,"message":"CQ DL1UDO JO31"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-14,"dt":1.82,"freq":699,"message":"CQ RU3XL KO84"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":3,"dt":0.91,"freq":1283,"message":"CQ F4FSY JN25"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-11,"dt":0.95,"freq":2111,"message":"CQ OR18TRA"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-13,"dt":1.04,"freq":1405,"message":"SV1GN RK6AUV R-03"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-15,"dt":0.86,"freq":1049,"message":"CQ UB3AQS KO85"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-19,"dt":0.67,"freq":1114,"message":"<...> DA0FONTANE"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-18,"dt":1.39,"freq":2726,"message":"SP7XIF JA2GQT -13"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-24,"dt":0.83,"freq":594,"message":"CQ DG0OFT JO50"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-22,"dt":0.93,"freq":2092,"message":"WB2QJ ES3AT KO18"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-25,"dt":0.90,"freq":1617,"message":"PB5DX EI3CTB IO63"}
+{"v":1,"t":"decode_finished","period_end":"000000"}

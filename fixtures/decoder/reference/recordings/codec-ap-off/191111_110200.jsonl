@@ -1,0 +1,7 @@
+{"v":1,"t":"ready","modes":["FT8","FT4","JT9","JT65","JT4","FST4","FST4W","Q65","MSK144","JTTY"],"protocol":1}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-8,"dt":0.93,"freq":1292,"message":"CQ R7IW LN35"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-10,"dt":0.88,"freq":2097,"message":"CQ DX R6WA LN32"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-6,"dt":0.73,"freq":683,"message":"CQ TA6CQ KN70"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-13,"dt":0.99,"freq":990,"message":"OH3NIV ZS6S RR73"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-15,"dt":0.61,"freq":1030,"message":"CQ LZ1JZ KN22"}
+{"v":1,"t":"decode_finished","period_end":"000000"}

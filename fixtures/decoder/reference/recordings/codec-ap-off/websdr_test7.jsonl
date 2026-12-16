@@ -1,0 +1,32 @@
+{"v":1,"t":"ready","modes":["FT8","FT4","JT9","JT65","JT4","FST4","FST4W","Q65","MSK144","JTTY"],"protocol":1}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":9,"dt":0.19,"freq":1494,"message":"CQ F5RRS JN36"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":12,"dt":0.18,"freq":1172,"message":"R2ZBK UA3IBD -15"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":15,"dt":0.19,"freq":1397,"message":"SV8EUB OM7AZA JN98"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":7,"dt":0.21,"freq":1884,"message":"CU2DX SP9DLY JO90"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-1,"dt":0.31,"freq":2479,"message":"DO8OL S56ECR JN65"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":7,"dt":0.19,"freq":2392,"message":"DL6WAB DJ0AH +00"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":23,"dt":0.23,"freq":1801,"message":"OZ1KNX OZ5D -03"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":5,"dt":0.26,"freq":2183,"message":"EA8PP DL5OBC JO52"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":1,"dt":0.25,"freq":787,"message":"SB7W DL6CHF JO52"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":4,"dt":0.19,"freq":1624,"message":"CQ RA3QUE KO91"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":11,"dt":0.19,"freq":2746,"message":"SP2EWQ DL8TG R+07"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":8,"dt":0.20,"freq":457,"message":"<...> SO5WD +04"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-10,"dt":0.50,"freq":350,"message":"DM1YS GW1YQM IO82"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":9,"dt":0.67,"freq":1562,"message":"CU2DX DO1KHW JO30"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":5,"dt":-0.07,"freq":692,"message":"UT9LB RZ3OA KO91"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":19,"dt":0.16,"freq":570,"message":"RA6FSD SP2EWQ -07"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":5,"dt":0.24,"freq":2133,"message":"CQ ON4FG JO20"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":4,"dt":0.44,"freq":1054,"message":"CQ DD2XJ JO53"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-4,"dt":0.52,"freq":1108,"message":"OM7ZM UN7IT LO80"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":6,"dt":0.19,"freq":1765,"message":"CQ DL8FBD JO40"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":1,"dt":0.60,"freq":1480,"message":"CQ DO6AZ JO50"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":1,"dt":0.18,"freq":1387,"message":"OM7JG RA1CP RR73"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-3,"dt":0.45,"freq":756,"message":"OE3UKW R7IW LN35"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-4,"dt":0.28,"freq":1351,"message":"CU2DX RA1WZ KO47"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":1,"dt":0.21,"freq":2244,"message":"SQ7MRR ON7AN JO20"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-4,"dt":-0.01,"freq":457,"message":"<...> PA0PIW"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":0,"dt":0.03,"freq":527,"message":"CU2DX SP6DXH -19"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-2,"dt":0.19,"freq":968,"message":"LZ2KV PE0TS 73"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-6,"dt":0.04,"freq":1503,"message":"CQ DO1RPK JO32"}
+{"v":1,"t":"decode","mode":"FT8","time":"000000","snr":-10,"dt":0.14,"freq":2323,"message":"DK7LE DO5HOK JO42"}
+{"v":1,"t":"decode_finished","period_end":"000000"}
