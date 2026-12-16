@@ -493,8 +493,7 @@ impl Signals {
     }
 
     fn wave(&self, heard: &Heard) -> Vec<Complex> {
-        let lowest = heard.frequency_hz / SAMPLE_RATE as f64;
-        self.keying.waveform(&heard.tones, lowest)
+        self.keying.waveform(&heard.tones, heard.frequency_hz)
     }
 
     fn take_out(&self, audio: &mut [f32], heard: &Heard) {

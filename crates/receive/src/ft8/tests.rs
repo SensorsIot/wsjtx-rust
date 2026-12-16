@@ -68,7 +68,7 @@ fn period(signals: &[Sent<'_>], seed: u64) -> Vec<i16> {
         let amplitude = (2.0 * in_band * crate::math::power_ratio(snr_db)).sqrt();
         let start = ((0.5 + dt_s) * SAMPLE_RATE as f64) as usize;
         for (place, value) in keying
-            .waveform(&tones, frequency_hz / SAMPLE_RATE as f64)
+            .waveform(&tones, frequency_hz)
             .into_iter()
             .enumerate()
         {

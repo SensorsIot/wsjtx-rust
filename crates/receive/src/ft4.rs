@@ -25,7 +25,7 @@ const SYMBOL_SAMPLES: usize = 576;
 const TONE_SPACING_HZ: f64 = SAMPLE_RATE as f64 / SYMBOL_SAMPLES as f64;
 
 /// The bits that turn the message bits before they are coded (Protocol.md 2.10).
-const SCRAMBLING: Payload =
+pub const SCRAMBLING: Payload =
     Payload(0b01001010010111101000100110110100101100001000101001111001010101011011111000101);
 
 /// The FT4 decoder and what it holds from one decoder run to the next.
@@ -232,10 +232,9 @@ impl Ft4Decoder {
     fn take_out(&self, audio: &mut [f32], signal: &Signal, scrambled: Payload) {
         let first_symbol = start_s(signal.start) * SAMPLE_RATE as f64;
         let start = (first_symbol + 1.0 - SYMBOL_SAMPLES as f64) as i64 - 1;
-        let lowest = signal.frequency_hz / SAMPLE_RATE as f64;
         let tones = ft4_tones(&encode(scrambled));
-        self.subtractor
-            .subtract(audio, start, &self.keying.waveform(&tones, lowest));
+        let wave = self.keying.waveform(&tones, signal.frequency_hz);
+        self.subtractor.subtract(audio, start, &wave);
     }
 }
 

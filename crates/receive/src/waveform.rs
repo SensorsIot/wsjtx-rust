@@ -1,7 +1,10 @@
 //! The signal of a message (Protocol.md 2.5 to 2.7) and its subtraction from the audio (3.5.9 and
 //! 3.6.7).
 
+use std::f32::consts::{LN_2, PI, TAU};
+
 use crate::code::{Codeword, CODE_BITS};
+use crate::decoder_run::SAMPLE_RATE;
 use crate::fft::Complex;
 use crate::math::{cos_turns, erf, sin_cos_turns};
 
@@ -65,88 +68,116 @@ fn value_of(bits: &[bool]) -> usize {
 }
 
 /// Makes the waveforms of one keying: the Gaussian pulse at a number of samples for each symbol.
+///
+/// It reckons in single precision and in the order of gen_ft8wave.f90 and gen_ft4wave.f90: how
+/// their phase is rounded shows in what a subtraction leaves, and that decides whether a weak
+/// message beside it is decoded ('CL-007-03').
 pub struct Keying {
     samples_per_symbol: usize,
-    /// The pulse over three symbols, in turns for each sample and tone spacing.
-    pulse: Vec<f64>,
+    /// The pulse over three symbols, as a share of the tone spacing.
+    pulse: Vec<f32>,
     ramp: usize,
     /// Whether the ramps are symbols of their own.
     ramp_symbols: bool,
+    /// The steps of a turn to which the phase is cut off; none where it is taken as it is.
+    phase_steps: Option<f32>,
 }
 
 impl Keying {
     /// FT8's keying.
     pub fn ft8(samples_per_symbol: usize) -> Self {
-        Self::new(samples_per_symbol, 2.0, samples_per_symbol / 8, false)
+        // WSJT-X takes the sine and the cosine from a table of so many entries.
+        const TABLE_ENTRIES: f32 = 65_536.0;
+        Self {
+            samples_per_symbol,
+            pulse: pulse(samples_per_symbol, 2.0),
+            ramp: samples_per_symbol / 8,
+            ramp_symbols: false,
+            phase_steps: Some(TABLE_ENTRIES),
+        }
     }
 
     /// FT4's keying.
     pub fn ft4(samples_per_symbol: usize) -> Self {
-        Self::new(samples_per_symbol, 1.0, samples_per_symbol, true)
-    }
-
-    fn new(
-        samples_per_symbol: usize,
-        time_bandwidth: f64,
-        ramp: usize,
-        ramp_symbols: bool,
-    ) -> Self {
-        // pi times the square root of 2 over the natural logarithm of 2.
-        const KAPPA: f64 = 5.336_446_256_636_997;
-        let length = samples_per_symbol as f64;
-        let scale = KAPPA * time_bandwidth;
-        let pulse = (0..3 * samples_per_symbol)
-            .map(|m| {
-                let at = (m as f64 + 1.0 - 1.5 * length) / length;
-                (erf(scale * (at + 0.5)) - erf(scale * (at - 0.5))) / 2.0 / length
-            })
-            .collect();
         Self {
             samples_per_symbol,
-            pulse,
-            ramp,
-            ramp_symbols,
+            pulse: pulse(samples_per_symbol, 1.0),
+            ramp: samples_per_symbol,
+            ramp_symbols: true,
+            phase_steps: None,
         }
     }
 
-    /// The complex waveform of the tones, its lowest tone at a frequency in turns for each
-    /// sample.
-    pub fn waveform(&self, tones: &[usize], lowest: f64) -> Vec<Complex> {
+    /// The complex waveform of the tones, its lowest tone at a frequency, where a second has
+    /// SAMPLE_RATE samples.
+    pub fn waveform(&self, tones: &[usize], lowest_hz: f64) -> Vec<Complex> {
         let length = self.samples_per_symbol;
-        let first = if self.ramp_symbols { 0 } else { tones[0] };
-        let last = if self.ramp_symbols {
-            0
-        } else {
-            tones[tones.len() - 1]
-        };
-        // The symbols sent with a neighbour at each end.
-        let ends = if self.ramp_symbols { 2 } else { 1 };
-        let mut sent = vec![first as f64; ends];
-        sent.extend(tones.iter().map(|&tone| tone as f64));
-        sent.extend(std::iter::repeat(last as f64).take(ends));
-
-        let samples = (sent.len() - 2) * length;
-        let mut wave = Vec::with_capacity(samples);
-        let mut turns = 0.0;
-        for neighbours in sent.windows(3) {
-            for place in 0..length {
-                wave.push(Complex::from_turns(turns));
-                let keyed = neighbours[0] * self.pulse[2 * length + place]
-                    + neighbours[1] * self.pulse[length + place]
-                    + neighbours[2] * self.pulse[place];
-                turns += keyed + lowest;
-                turns -= turns.floor();
+        let spacing = TAU / length as f32;
+        // The phase steps of the tones, of the symbol before them and of the one after them.
+        let mut steps = vec![0f32; (tones.len() + 2) * length];
+        for (symbol, &tone) in tones.iter().enumerate() {
+            for (step, pulse) in steps[symbol * length..].iter_mut().zip(&self.pulse) {
+                *step += spacing * pulse * tone as f32;
             }
         }
+        if !self.ramp_symbols {
+            // The first and the last tone have a neighbour like themselves.
+            let (first, last) = (tones[0] as f32, tones[tones.len() - 1] as f32);
+            for (step, pulse) in steps.iter_mut().zip(&self.pulse[length..]) {
+                *step += spacing * first * pulse;
+            }
+            let after = tones.len() * length;
+            for (step, pulse) in steps[after..].iter_mut().zip(&self.pulse) {
+                *step += spacing * last * pulse;
+            }
+            steps.truncate(after + length);
+            steps.drain(..length);
+        }
+
+        let lowest = TAU * lowest_hz as f32 * (1.0 / SAMPLE_RATE as f32);
+        let mut phase = 0f32;
+        let mut wave: Vec<Complex> = steps
+            .into_iter()
+            .map(|step| {
+                let point = self.point(phase);
+                phase = (phase + (step + lowest)) % TAU;
+                point
+            })
+            .collect();
+        let late = wave.len() - self.ramp;
         for place in 0..self.ramp {
-            let cosine = cos_turns(place as f64 / (2 * self.ramp) as f64);
-            let (up, down) = ((1.0 - cosine) / 2.0, (1.0 + cosine) / 2.0);
-            wave[place] = wave[place].scaled(up as f32);
-            let late = samples - self.ramp + place;
-            wave[late] = wave[late].scaled(down as f32);
+            let cosine = circle(TAU * place as f32 / (2 * self.ramp) as f32).re;
+            wave[place] = wave[place].scaled((1.0 - cosine) / 2.0);
+            wave[late + place] = wave[late + place].scaled((1.0 + cosine) / 2.0);
         }
         wave
     }
+
+    /// The point of the unit circle that WSJT-X takes for a phase.
+    fn point(&self, phase: f32) -> Complex {
+        circle(match self.phase_steps {
+            Some(steps) => (phase * steps / TAU).trunc() * TAU / steps,
+            None => phase,
+        })
+    }
+}
+
+/// The Gaussian pulse over three symbols (gfsk_pulse.f90).
+fn pulse(samples_per_symbol: usize, time_bandwidth: f32) -> Vec<f32> {
+    let length = samples_per_symbol as f32;
+    let scale = PI * (2.0 / LN_2).sqrt() * time_bandwidth;
+    let erf = |x: f32| erf(f64::from(x)) as f32;
+    (1..=3 * samples_per_symbol)
+        .map(|i| {
+            let at = (i as f32 - 1.5 * length) / length;
+            0.5 * (erf(scale * (at + 0.5)) - erf(scale * (at - 0.5)))
+        })
+        .collect()
+}
+
+/// The point of the unit circle at an angle.
+fn circle(angle: f32) -> Complex {
+    Complex::from_turns(f64::from(angle) / std::f64::consts::TAU)
 }
 
 /// Finds a decoded signal's amplitude and phase along its waveform and takes it out of the

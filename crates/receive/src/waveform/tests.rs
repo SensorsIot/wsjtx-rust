@@ -1,36 +1,39 @@
 use super::*;
 use crate::callsign_table::CallsignTable;
 use crate::code::encode;
+use crate::ft4::SCRAMBLING;
 use crate::pack::pack;
+use crate::payload::Payload;
 
 fn codeword() -> Codeword {
     let packed = pack("CQ K1ABC FN42", &CallsignTable::default()).expect("a text");
     encode(packed.payload)
 }
 
-/// The samples of a wav file of WSJT-X's simulators, full scale 1.
-fn samples_of(wav: &[u8]) -> Vec<f32> {
+/// The samples of a wav file of WSJT-X's simulators.
+fn samples_of(wav: &[u8]) -> Vec<i16> {
     const HEADER: usize = 44;
     wav[HEADER..]
         .chunks_exact(2)
-        .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32_767.0)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
         .collect()
 }
 
-/// The largest part of a recording that the waveform does not explain, whatever its phase.
-fn unexplained(recording: &[f32], start: usize, wave: &[Complex]) -> f32 {
-    let heard = &recording[start..start + wave.len()];
-    let sum = heard
-        .iter()
-        .zip(wave)
-        .fold(Complex::ZERO, |sum, (&s, w)| sum + w.conj().scaled(s));
-    let turn = sum.scaled(1.0 / sum.abs());
-    let peak = recording.iter().fold(0f32, |peak, s| peak.max(s.abs()));
-    heard
-        .iter()
-        .zip(wave)
-        .map(|(&s, &w)| (s / peak - (w * turn).re).abs())
-        .fold(0.0, f32::max)
+/// The samples the simulators write of a part of a waveform, its peak at full scale.
+fn written(part: impl Iterator<Item = f32>) -> Vec<i16> {
+    let part: Vec<f32> = part.collect();
+    let peak = part.iter().fold(0f32, |peak, s| peak.max(s.abs()));
+    let scale = 32_766.9 / peak;
+    part.iter().map(|s| (scale * s).round() as i16).collect()
+}
+
+/// The samples that differ, and the largest difference.
+fn differences(found: &[i16], expected: &[i16]) -> (usize, i32) {
+    let pairs = found.iter().zip(expected);
+    let differences = pairs.map(|(&a, &b)| (i32::from(a) - i32::from(b)).abs());
+    differences
+        .filter(|&d| d > 0)
+        .fold((0, 0), |(number, most), d| (number + 1, most.max(d)))
 }
 
 #[test]
@@ -48,16 +51,31 @@ fn the_tones_are_those_of_ft8code() {
 #[test]
 fn the_ft8_waveform_is_the_one_of_ft8sim() {
     let wav = include_bytes!("../../../../fixtures/transmit/ft8sim-cq-k1abc-fn42-1500.wav");
-    let wave = Keying::ft8(1920).waveform(&ft8_tones(&codeword()), 1500.0 / 12_000.0);
+    let wave = Keying::ft8(1920).waveform(&ft8_tones(&codeword()), 1500.0);
     assert_eq!(wave.len(), 151_680);
-    let unexplained = unexplained(&samples_of(wav), 6000, &wave);
-    // The simulator adds its phase up in single precision.
-    assert!(unexplained < 2e-3, "{unexplained}");
+    let found = written(wave.iter().map(|value| value.im));
+    // The C library's error function rounds some values of the pulse the other way, which moves
+    // a few samples by one entry of the table: 4 at full scale.
+    let (number, most) = differences(&found, &samples_of(wav)[6000..]);
+    assert!(number < wave.len() / 50 && most <= 4, "{number}, {most}");
+}
+
+#[test]
+fn the_ft4_waveform_is_the_one_of_ft4sim() {
+    let wav = include_bytes!("../../../../fixtures/transmit/ft4/ft4sim-cq-k1abc-fn42-1500.wav");
+    let packed = pack("CQ K1ABC FN42", &CallsignTable::default()).expect("a text");
+    let scrambled = Payload(packed.payload.0 ^ SCRAMBLING.0);
+    let wave = Keying::ft4(576).waveform(&ft4_tones(&encode(scrambled)), 1500.0);
+    assert_eq!(wave.len(), 105 * 576);
+    let found = written(wave.iter().map(|value| value.re));
+    // As in FT8, but without a table.
+    let (number, most) = differences(&found, &samples_of(wav)[6000 - 576..]);
+    assert!(number < wave.len() / 20 && most <= 1, "{number}, {most}");
 }
 
 #[test]
 fn a_signal_is_taken_out_of_the_audio() {
-    let wave = Keying::ft8(1920).waveform(&ft8_tones(&codeword()), 1500.0 / 12_000.0);
+    let wave = Keying::ft8(1920).waveform(&ft8_tones(&codeword()), 1500.0);
     let start = -500;
     let mut audio = vec![0f32; 180_000];
     for (place, value) in wave.iter().enumerate() {
