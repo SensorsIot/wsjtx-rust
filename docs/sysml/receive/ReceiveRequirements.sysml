@@ -790,13 +790,13 @@ package WstxReceiveRequirements {
              sets them for its final decoder run. For a file jt9 has no nftx, no CQ-only setting
              and, in FT8, a window of 75 Hz, so the messages these rules exclude there are taken
              out of the reference, and the decoder gives none of them but one it decodes without
-             the knowledge: in FT8, the hound aside, those of the types 3 to 6 for a signal more than
-             50 Hz from both the Rx and the Tx offset; those of a8 for a signal at the Tx offset,
-             decoded with -f at the Tx offset; with cqOnly those of the types 2 to 6, where the FT8
-             decoder may give instead an a8 message of the same text. In FT4 jt9 has the window of
-             50 Hz from the Rx offset, so nothing is taken out for the Tx offset. After a restart
-             that meets the final decoder run of the earlier period, the reference is that of no
-             earlier period: no a7 message. An FT4 decoder run between the two periods, and a
+             the knowledge: in FT8, the hound aside, those of the types 3 to 6 for a signal more
+             than 50 Hz from both the Rx and the Tx offset; those of a8 for a signal at the Tx
+             offset, decoded with -f at the Tx offset; with cqOnly those of the types 2 to 6, where
+             the FT8 decoder may give instead an a8 message of the same text. In FT4 jt9 has the
+             window of 50 Hz from the Rx offset, so nothing is taken out for the Tx offset. After a
+             restart that meets the final decoder run of the earlier period, the reference is that
+             of no earlier period: no a7 message. An FT4 decoder run between the two periods, and a
              withdrawal that meets the decoder run of the earlier period after its message, leave
              the reference that of the earlier period decoded. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.5.7, "
@@ -1126,14 +1126,15 @@ package WstxReceiveRequirements {
              for an FT4 recording the same as with it on (CL-007-10). The decoder's runs for them
              have the same values, Enable AP as the reference has it, and the Tx offset 1500 Hz.
              jt9's missing nftx and its window of 75 Hz (CL-007-10) take no message out here: the
-             step 0 tries none of the types 3 to 6. A message of the reference counts when its transmission lies wholly inside the
-             recording and its frequency is from AudioRange::lowHz to highHz less the
-             OperatingMode's bandwidth (OperatingModeFigures); it matches when the decoder gives a
-             decoded message of the same text within jt9MatchHz, its SNR within jt9SnrToleranceDb
-             of the reference's. The program that gives the reference of a recording is run once
-             for that file alone. The decoder decodes each recording from the shack's start, so no
-             a7 table carries over from one recording to the next; its decoder runs take as period
-             start 00:00:00 UTC on 2000-01-01. */
+             step 0 tries none of the types 3 to 6. A message of the reference counts when its
+             transmission lies wholly inside the recording and its frequency is from
+             AudioRange::lowHz to highHz less the OperatingMode's bandwidth (OperatingModeFigures);
+             it matches when the decoder gives a decoded message of the same text within
+             jt9MatchHz, its SNR within jt9SnrToleranceDb of the reference's. The program that
+             gives the reference of a recording is run once for that file alone. The decoder
+             decodes each recording from the shack's start, so no a7 table carries over from one
+             recording to the next; its decoder runs take as period start 00:00:00 UTC on
+             2000-01-01. */
         @FollowsSource {
             reference = "WSJT-X v3.3.0-beta5: of what ft4sim runs only lib/ft4/gen_ft4wave.f90 "
                 + "differs from the behaviour baseline, which makes its pulse anew when the rate "
