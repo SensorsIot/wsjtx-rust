@@ -19,7 +19,7 @@ package WstxReceiveRequirements {
              It gives receiveReady to the band picture and the waterfall, and the reason
              (notReadyReason) to the waterfall. */
         require 'CL-007-05' { in :>> receive = receive; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-018-003'> 'Receive ready or not with its reason' {
@@ -47,7 +47,7 @@ package WstxReceiveRequirements {
         require 'CL-006-03' { in :>> receive = receive; }
         require 'CL-006-02' { in :>> receive = receive; }
         require 'CL-007-17' { in :>> receive = receive; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-007-01'> 'Periods decoded' {
@@ -95,8 +95,8 @@ package WstxReceiveRequirements {
              the period in work. After it no period of that source gets a decoder run, and the
              decoding of each that was not done before, also of the one before the period in work,
              is never done.
-             Each decoded message is a message a station on the band transmitted in its period,
-             heard in the slice audio.
+             Each decoded message, but for a false one WSJT-X's decoder gives too (CL-007-03), is a
+             message a station on the band transmitted in its period, heard in the slice audio.
              A decoder run belongs to the source that is current when it is made. Receive drops a
              message of a decoder run that does not belong to the current source, also while
              receive has none, and a message of a decoder run whose context has changed.
@@ -154,7 +154,7 @@ package WstxReceiveRequirements {
                 + "decoded message is taken against the shack time, which is kept in step with "
                 + "the stations heard ('CL-043-01').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-012'> 'Periods, DecodedMessage timing and PeriodDecoded' {
@@ -286,7 +286,7 @@ package WstxReceiveRequirements {
                 + "for nothing before it takes a message or an end, and what its decoder has given "
                 + "it takes before each of these four, as 'CL-007-05' says";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-004'> 'The decoder runs of a period on the shack time' {
@@ -331,9 +331,12 @@ package WstxReceiveRequirements {
              period and not the one before, and a Tune across a period start marks both, each by a
              block taken in it.
              Receive remembers the latest keptPeriods of them that began with or after the latest
-             set back of the shack time (CL-007-01). A lastTransmissionStartMs receive had read
-             before that set back counts for none of these. Before the first transmission the
-             station is not on the air and has no lastTransmissionStartMs.
+             set back of the shack time (CL-007-01). Neither a block taken before the one that
+             brings that set back, nor a lastTransmissionStartMs receive first reads before that
+             block or with it, also when it reads the same value again later, counts for any of
+             these; the block that brings the set back marks its period as any other block does.
+             Before the first transmission the station is not on the air and has no
+             lastTransmissionStartMs.
              A decoder run and a row are judged by onAir and lastTransmissionStartMs as they stand
              before the decoder run is due or the row is finished; what was given before stays as
              it is.
@@ -365,7 +368,7 @@ package WstxReceiveRequirements {
                 + "transmit period, since the station decodes only the periods it does not "
                 + "transmit in ('CL-003-11').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-061-005'> 'Receive in a transmit period' {
@@ -402,7 +405,7 @@ package WstxReceiveRequirements {
              warning; a period without a PeriodDecoded changes nothing of it. */
         require 'CL-007-01' { in :>> receive = receive; }
         require 'CL-007-05' { in :>> receive = receive; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-017'> 'A period decoded too late' {
@@ -439,7 +442,7 @@ package WstxReceiveRequirements {
              Receive marks each value (levelMark): low while it is below
              LevelMarks::lowBelowDb, high while it is above LevelMarks::highAboveDb, else absent,
              as WSJT-X's signal meter; the mark is absent while the value is. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-006-005'> 'Level of the slice audio' {
@@ -521,7 +524,7 @@ package WstxReceiveRequirements {
                 + "level as 'CL-006-03' says, and every row given is whole and begins on a "
                 + "multiple of its row length";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-001'> 'Spectrum rows of the slice audio' {
@@ -609,7 +612,7 @@ package WstxReceiveRequirements {
                 + "its spectrum averaged in power in lib/ft8/get_spectrum_baseline.f90 and "
                 + "lib/ft4/getcandidates4.f90";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-066-002'> 'The FreeSlots built' {
@@ -696,7 +699,7 @@ package WstxReceiveRequirements {
                 + "while m_transmitting, m_auto or m_tune, and lapcqonly";
         }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 3.2.1, 3.5.7"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-012'> 'The a-priori knowledge of a decoder run' {
@@ -747,7 +750,7 @@ package WstxReceiveRequirements {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow_settings.cpp gives "
                 + "the stored RxFreq to RxFreqSpinBox, whose range limits it";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-006-007'> 'The Rx offset as the QSO and the waterfall ask for it' {
@@ -803,15 +806,18 @@ package WstxReceiveRequirements {
              The messages of a decoder run come in the order in which WSJT-X's decoder writes
              them.
              A time limit (CL-007-05) ends the first or second decoder run in work at its next halt
-             point, as WSJT-X's time limit ends it, with an end as usual; a withdrawal ends the
-             decoder run in work, whichever it is, at its next halt point with a withdrawn end.
+             point, with an end as usual; a withdrawal ends the decoder run in work, whichever it
+             is, at its next halt point with a withdrawn end.
+             When a time limit and a withdrawal have both come by the same halt point, the end is
+             withdrawn, whichever of them came first.
              The halt points are: in the first decoder run after the candidate in work; in the
-             second before its next subtraction; in the final and in FT4 after the candidate, the
-             a7 entry or the a8 decoding in work. Up to its halt point a decoder run gives and
-             holds the messages it gives without the time limit or the withdrawal, that of the
-             candidate in work among them, and none after it. A withdrawn decoder run that meets no
-             further halt point ends with the end its decoder gives, as usual and not withdrawn. A
-             withdrawal while no decoder run is in work changes nothing.
+             second between two of its subtractions, so none before the first one; in the final and
+             in FT4 after the candidate, the a7 entry or the a8 decoding in work. Up to its halt
+             point a decoder run gives and holds the messages it gives without the time limit or
+             the withdrawal, that of the candidate in work among them, and none after it. A
+             withdrawn decoder run that meets no further halt point ends with the end its decoder
+             gives, as usual and not withdrawn. A withdrawal while no decoder run is in work
+             changes nothing.
              A restart of the decoder ends the decoder run in work at once, at a halt point or
              not, also after a withdrawal, as WSJT-X ends the open run when it restarts its
              decoder process: no message follows, and its end is withdrawn. The decoder then drops
@@ -839,7 +845,13 @@ package WstxReceiveRequirements {
             what = "WSJT-X's restart of its decoder process also loses the table of hashed "
                 + "callsigns; receive holds it, one table for each station ('CL-024-01').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @DiffersFromSource {
+            what = "WSJT-X looks at the time limit of its second decoder run after each message of "
+                + "the first one, also one it does not subtract there (DT at least 0.396 s), so it "
+                + "can end that decoder run without a subtraction; receive halts it only between "
+                + "two subtractions ('CL-007-03').";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-001'> 'Decoding FT8 and FT4' {
@@ -962,7 +974,7 @@ package WstxReceiveRequirements {
                 + "other than 6 and 7) and lib/ft8/sync8.f90 (the search range enters the noise "
                 + "baseline and the threshold of the candidates)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-006'> 'A-priori decoding tried' {
@@ -997,8 +1009,9 @@ package WstxReceiveRequirements {
             enum onlyCQ {
                 doc /* The audio has a CQ, which type 1 finds at every step, and a message of type 2
                        and one of the types 3 to 6, which are not tried; its runs: contextStep
-                       step0, and contextStep step3or4, callsigns bothWithGrid, signalAt atRxOffset.
-                       */
+                       step0, and contextStep step3or4, callsigns bothWithGrid, signalAt atRxOffset,
+                       and stationOperatingMode ft4, contextStep step1or2, callsigns bothWithGrid,
+                       signalAt atRxOffset. */
             }
         }
         enum def APSetting {
@@ -1022,7 +1035,7 @@ package WstxReceiveRequirements {
                 doc /* More than 50 Hz from both offsets, and at most 75 Hz from the Rx offset,
                        where jt9 still tries the types 3 to 6 in FT8. */
             }
-            enum atRxOffset { doc /* An a8 message; its run: callsigns bothWithGrid. */ }
+            enum atRxOffset { doc /* In FT8 an a8 message; its run: callsigns bothWithGrid. */ }
             enum atTxOffset {
                 doc /* More than 50 Hz from the Rx offset: in FT8 the types 3 to 6 and no a8, in
                        FT4 none of the types 3 to 6; its runs: stationOperatingMode ft8,
@@ -1168,7 +1181,7 @@ package WstxReceiveRequirements {
              the same three in their knowledge. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.1, 1.5, "
             + "1.6.3, 1.6.5, 1.7, 1.10, 3.7"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-005'> 'Decoded messages and their fields' {
@@ -1225,7 +1238,7 @@ package WstxReceiveRequirements {
                 + "lib/ft8/ft8_a8d.f90, which call genft8_for_state (those saved by a7 and a8); "
                 + "lib/ft8/ft8b.f90, where unpack77_for_state saves before the tests after it";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-024-001'> 'What the table learns and shows' {
@@ -1348,7 +1361,7 @@ package WstxReceiveRequirements {
                 + "changes; ft4sim calls it once, at one rate";
         }
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-007'> 'Decode quality on whole periods' {
@@ -1362,20 +1375,20 @@ package WstxReceiveRequirements {
 
     requirement <'CL-007-07'> 'No false decoded messages' {
         subject receive : WstxReceive::Receive;
-        doc /* Receive's decoder MUST give no decoded message that is not a transmission of its
-             audio, beyond the messages WSJT-X's jt9 prints for the same audio
-             (DecodeQuality, NoTransmissionCorpus).
-             Unless jt9 at Decode depth deep, with the same callsigns (none) and the search range of
-             CL-007-10, prints a message of the same text for it, a period of the levels, the pairs
-             and the accuracy of DecodeQuality gives no decoded message other than its signals, and
-             one of NoTransmissionCorpus none. NoTransmissionCorpus is noisePeriods periods of each
-             OperatingMode of noise made as CL-007-06 makes it, a quarter each at the standard
-             deviations noiseStdDevs of full scale; and one period each of silence, of a
-             transmission of the other OperatingMode, and of a transmission whose 91 bits carry a
-             wrong CRC under a valid code (Protocol.md part 2), the last two without noise at the
-             amplitude signalAmplitude; its decoder runs are those of DecodeQuality. */
+        doc /* Beyond the messages WSJT-X's jt9 prints for the same audio, receive's decoder MUST
+             give, in each period of the levels, the pairs and the accuracy of DecodeQuality, no
+             decoded message other than its signals, and in each period of NoTransmissionCorpus
+             none.
+             jt9 runs at Decode depth deep, with the same callsigns (none) and the search range of
+             CL-007-10; a decoded message is one of those it prints when the text is the same.
+             NoTransmissionCorpus is noisePeriods periods of each OperatingMode of noise made as
+             CL-007-06 makes it, a quarter each at the standard deviations noiseStdDevs of full
+             scale; and one period each of silence, of a transmission of the other OperatingMode,
+             and of a transmission whose 91 bits carry a wrong CRC under a valid code (Protocol.md
+             part 2), the last two without noise at the amplitude signalAmplitude; its decoder runs
+             are those of DecodeQuality. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-007-08'> 'The same decoded messages for the same decoder runs' {
@@ -1388,7 +1401,7 @@ package WstxReceiveRequirements {
              within dtToleranceS and each frequency within ft8RepeatToleranceHz or
              ft4RepeatToleranceHz. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-007-04'> 'Memory of decoding' {
@@ -1399,7 +1412,7 @@ package WstxReceiveRequirements {
              other, commits at most workerMemoryMaxMiB of private memory at its peak, and the
              station grows by at most processDeltaMaxMiB over idle while it decodes. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-004-003'> 'No false decoded message, the memory, the same ones again' {
@@ -1418,7 +1431,7 @@ package WstxReceiveRequirements {
              It is shown on DecodeQuality::ft8Recording and ft4Recording, the decoded messages
              compared as CL-007-08 says. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-057-002'> 'Decoded messages on one and on several processors' {
@@ -1440,7 +1453,7 @@ package WstxReceiveRequirements {
              message's signal in the slice audio, at the times the slice audio gives its samples,
              against the nominal start of its period on the shack time. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-004'> 'Message on the air to its DecodedMessage' {
@@ -1485,7 +1498,7 @@ package WstxReceiveRequirements {
         require 'CL-007-01' { in :>> receive = receive; }
         require 'CL-043-02' { in :>> receive = receive; }
         require 'CL-043-04' { in :>> receive = receive; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-014'> 'Stations and period ends for the shack time' {
@@ -1527,8 +1540,9 @@ package WstxReceiveRequirements {
              a station heard whose SNR is at least minSnrDb, whose DT on the PC clock plus the
              clock correction at the period end is at most maxDTMs either way, and since which at
              most windowSeconds have passed at the period end, exactly windowSeconds included,
-             whatever the PC clock and the shack time do. No station heard before receive last told
-             rhythmOff (CL-043-04), or before its latest source began (CL-007-01), is one.
+             whatever the PC clock and the shack time do. No station heard before the latest period
+             end that ended an off period (CL-043-04), whatever receive told there, or before its
+             latest source began (CL-007-01), is one.
              A station is its callsign, letter case ignored; its vote is the median of its
              observations' DTs on the PC clock in the window, for an even count the floor of the
              mean of the middle two. The estimate's median is the median of the votes, for an even
@@ -1541,7 +1555,7 @@ package WstxReceiveRequirements {
              it, the stations heard in the period it ends among them.
              The request carries the estimate's median with the opposite sign, so that all stations
              that measure the same ask for the same clock correction. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-043-001'> 'The estimate from stations with known DT' {
@@ -1555,9 +1569,10 @@ package WstxReceiveRequirements {
                        request. */
             }
             enum beforeOff {
-                doc /* Stations enough for evidence are heard, receive tells rhythmOff, and then
-                       fewer than minStations are heard, the clock correction unchanged throughout:
-                       no request at the period end after them. */
+                doc /* Stations enough for evidence are heard, then one off period (CL-043-04) ends,
+                       with noEvidence told and no rhythmOff, and then fewer than minStations are
+                       heard, the clock correction unchanged throughout: no request at the period
+                       end after them. */
             }
             enum noneInPeriod {
                 doc /* Stations enough for evidence are heard only in periods that then become
@@ -1566,7 +1581,7 @@ package WstxReceiveRequirements {
                        at that period's end. */
             }
             enum beforeSource {
-                doc /* As beforeOff, but instead of rhythmOff the slice audio is lost and comes
+                doc /* As beforeOff, but instead of the off period the slice audio is lost and comes
                        back. */
             }
         }
@@ -1613,31 +1628,33 @@ package WstxReceiveRequirements {
              distance at a period end is that start plus the clock correction at the period end,
              less the shack time's period start, the nearer way round: at most half a period
              either way, and at exactly half a period either sign is right.
-             A period is undecoded when the rhythm's period start was found in its audio and its
-             own decoder runs decoded no station (CL-007-13).
-             The bound is that of the OperatingMode (DecoderWindow). Receive tells stationDecoded at
-             once with each station decoded, and at the period end of each period whose own decoder
-             runs decoded one, also where the rhythm's distance is beyond the bound. It tells
-             rhythmOff at each period end that ends an undecoded period and at which the rhythm's
-             distance is beyond the bound either way. It tells noEvidence at every other period
-             end, and when its source ends (CL-007-01). The end of a transmit period tells nothing.
-             At a period end it tells this before it asks for a clock correction, here or by
-             CL-043-02.
-             A coarse request is due at a period end when all of these are true: the last
-             undecodedPeriods period ends, the present one among them, end undecoded periods of one
-             period length; the rhythm's period starts of those periods on the PC clock lie within
-             agreeWithinMs of one another, whole periods apart not counted; and the rhythm's
-             distance at the present period end is beyond the bound less foundWithinMs, also where
-             it is within the bound.
-             The coarse request (clockCorrectionRequest) carries the clock correction at the period
-             end less that distance.
-             No period end counts that came before receive's latest coarse request or with it. */
+             The bound is that of the OperatingMode (DecoderWindow). A period is undecoded when the
+             rhythm's period start was found in its audio and its own decoder runs decoded no
+             station (CL-007-13); an undecoded period is off when the rhythm's distance at its
+             period end is beyond the bound either way.
+             A series stands at a period end when the last undecodedPeriods period ends, the present
+             one among them, end undecoded periods of one period length, and the rhythm's period
+             starts of those periods on the PC clock lie within agreeWithinMs of one another, whole
+             periods apart not counted. A transmit period, a new source, another band or a change of
+             the clock correction does not by itself break a series.
+             Receive tells stationDecoded at once with each station decoded, and at the period end
+             of each period whose own decoder runs decoded one, also where the rhythm's distance is
+             beyond the bound. It tells rhythmOff at each period end at which a series stands whose
+             periods are all off, whatever coarse request receive has made. It tells noEvidence at
+             every other period end, and when its source ends (CL-007-01). The end of a transmit
+             period tells nothing. At a period end it tells this before it asks for a clock
+             correction, here or by CL-043-02.
+             A coarse request is due at a period end at which a series stands and the rhythm's
+             distance there is beyond the bound less foundWithinMs, also where it is within the
+             bound, when none of the series' period ends came before receive's latest coarse request
+             or with it. The coarse request (clockCorrectionRequest) carries the clock correction at
+             the period end less that distance. */
         require 'CL-043-02' { in :>> receive = receive; }
         @LeftOpen {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
                 + "finds it where and as near as 'CL-043-04' states";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-043-006'> 'The timing told and the coarse request' {
@@ -1647,10 +1664,10 @@ package WstxReceiveRequirements {
             enum undecodedSignals {
                 doc /* The PC clock is off by about half a period and stations transmit in both
                        parities: in each of the undecodedPeriods every transmission is cut, and the
-                       longest part has at least ft8MinPartMs or ft4MinPartMs. rhythmOff at each of
-                       those period ends, and a coarse request at the last; its clock correction is
-                       compared with whole periods not counted, since either sign is right there.
-                       */
+                       longest part has at least ft8MinPartMs or ft4MinPartMs. noEvidence at each of
+                       those period ends but the last, and at the last rhythmOff and then a coarse
+                       request; its clock correction is compared with whole periods not counted,
+                       since either sign is right there. */
             }
             enum noTransmissions { doc /* noEvidence at each period end, and no request. */ }
             enum withinBound {
@@ -1662,30 +1679,58 @@ package WstxReceiveRequirements {
             }
             enum nearBound {
                 doc /* As undecodedSignals, but the PC clock is off by just more than the bound, and
-                       the transmissions are those of withinBound: a coarse request at the last of
-                       those period ends, whether rhythmOff or noEvidence is told. */
+                       the transmissions are those of withinBound: noEvidence at each of those
+                       period ends but the last, and a coarse request at the last, whether rhythmOff
+                       or noEvidence is told there. */
             }
             enum betweenBounds {
-                doc /* As undecodedSignals, but the PC clock is off by 2 s, beyond the bound of FT4
-                       and within that of FT8, and the transmissions are those of withinBound:
-                       rhythmOff at each of those period ends, and a coarse request at the last; its
-                       run: stationOperatingMode ft4. */
+                doc /* As undecodedSignals, but the PC clock is off so that the transmissions come
+                       2 s earlier than the shack time, beyond the bound of FT4 and within that of
+                       FT8, and they are those of withinBound: rhythmOff at the last of those period
+                       ends only, and then a coarse request. Its clock correction is the one in
+                       force plus 2 s, to within foundWithinMs; its run: stationOperatingMode ft4.
+                       */
             }
             enum heardThenClockMoved {
                 doc /* Stations are heard, and their estimate is evidence; then the PC clock is
-                       moved ahead by 3.2 s: rhythmOff at the first undecoded period end, a coarse
-                       request at the last. Its clock correction is the one in force less 3.2 s, to
-                       within foundWithinMs: a negative one. */
+                       moved ahead by 3.2 s: no rhythmOff before the last of the undecodedPeriods
+                       undecoded period ends, and there rhythmOff and then a coarse request. Its
+                       clock correction is the one in force less 3.2 s, to within foundWithinMs: a
+                       negative one. */
             }
-            enum fewerPeriods { doc /* rhythmOff at each period end, and no request. */ }
-            enum notAgreeing { doc /* rhythmOff at each period end, and no request. */ }
+            enum fewerPeriods {
+                doc /* As undecodedSignals, but one period fewer: noEvidence at each period end,
+                       never rhythmOff, and no request. */
+            }
+            enum notAgreeing {
+                doc /* As undecodedSignals, each period off, but their rhythms further than
+                       agreeWithinMs apart: noEvidence at each period end, never rhythmOff, and no
+                       request. */
+            }
             enum periodLengthChanged {
-                doc /* rhythmOff at each period end, noEvidence at the change of the OperatingMode,
+                doc /* As undecodedSignals, but the PC clock is off by 4 s throughout, and after
+                       half of the undecodedPeriods the OperatingMode changes from FT8 to FT4 and
+                       the stations transmit in the new one. So every period is undecoded and off,
+                       by 4 s in FT8 and by 3.5 s the other way in FT4, and the rhythms agree on the
+                       PC clock, whole FT4 periods apart not counted: only the period length
+                       differs. noEvidence at each period end and at the change, never rhythmOff,
                        and no request. */
             }
+            enum decodedBetween {
+                doc /* As undecodedSignals, but with one more period before the last of them, in
+                       which a station is decoded: stationDecoded for that one, noEvidence at the
+                       period end of each of the others, never rhythmOff, and no request. */
+            }
+            enum silentEverySecond {
+                doc /* As undecodedSignals, but in every second period only, until undecodedPeriods
+                       periods had those transmissions; the audio of each period between holds no
+                       part of a transmission: noEvidence at each period end, never rhythmOff, and
+                       no request. */
+            }
             enum silentAfterOff {
-                doc /* As undecodedSignals for one period, then no transmissions: rhythmOff once,
-                       then noEvidence at each period end, and no request. */
+                doc /* As undecodedSignals, then no transmissions: rhythmOff once, with the one
+                       coarse request, then noEvidence at each period end, and no further request.
+                       */
             }
             enum silentAfterDecoded {
                 doc /* One station is decoded in a period, then no transmissions: stationDecoded at
@@ -1698,9 +1743,9 @@ package WstxReceiveRequirements {
                        that period's end, noEvidence at the next period end, and no request. */
             }
             enum freeTextAfterOff {
-                doc /* As undecodedSignals for one period, then a station in step with the shack
-                       time transmits free text: rhythmOff once, then stationDecoded at once with
-                       its message and at the period end, and no request. */
+                doc /* As undecodedSignals, then a station in step with the shack time transmits
+                       free text: rhythmOff once, with the one coarse request, then stationDecoded
+                       at once with its message and at the period end, and no further request. */
             }
             enum decodedAmongOff {
                 doc /* In each of undecodedPeriods periods one station is decoded, and other,
@@ -1709,8 +1754,16 @@ package WstxReceiveRequirements {
             }
             enum correctedByOtherStation {
                 doc /* As undecodedSignals, but another station's request moves the clock correction
-                       to the rhythm before the last of those period ends: noEvidence there, and no
-                       request. */
+                       to the rhythm before the last of those period ends: noEvidence at each of
+                       them, the last one included, and no request. */
+            }
+            enum movedOffByOtherStation {
+                doc /* As withinBound, but after half of the undecodedPeriods another station's
+                       request moves the clock correction by +2 s, more than agreeWithinMs, so that
+                       the transmissions, 1.5 s later than the shack time before, are 3.5 s later
+                       from then on: noEvidence at each of those period ends, never rhythmOff, and a
+                       coarse request at the last. Its clock correction is the one in force less
+                       3.5 s, to within foundWithinMs; its run: stationOperatingMode ft8. */
             }
         }
         enum def AfterCoarse {
@@ -1725,9 +1778,10 @@ package WstxReceiveRequirements {
                        undecodedSignals, and bandBefore heardThenClockMoved. */
             }
             enum stillUndecoded {
-                doc /* The rhythm is beyond the bound again: rhythmOff at each of the next
-                       undecodedPeriods period ends, and the next coarse request at the last of
-                       them. */
+                doc /* The shack time does not take the request, and the transmissions go on as
+                       before: rhythmOff at each of the next undecodedPeriods period ends, and the
+                       next coarse request at the last of them; its run: bandBefore
+                       undecodedSignals. */
             }
         }
         enum def SourceEnd {
@@ -1786,7 +1840,7 @@ package WstxReceiveRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: DecodeOutputPlan.cpp, decideRouting";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-018'> 'Each place of a message marked or not' {

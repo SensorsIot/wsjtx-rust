@@ -499,10 +499,10 @@ package WstxBandPicture {
     }
 
     attribute def CallsignField {
-        doc /* One callsign field of a message: a callsign, a token or a hashed callsign. A hash has
-               its hashBits and hashValue. A callsign number with no callsign assigned (Protocol.md
-               1.3.2, 532444 to 2063591) is isHash with no hashBits, no hashValue and no text, since
-               it carries no hash. */
+        doc /* One callsign field of a message: a callsign, a token, a hashed callsign, or a
+               callsign number with no callsign assigned (Protocol.md 1.3.2, 532444 to 2063591). A
+               hashed callsign has its hashBits and hashValue. A number with no callsign assigned
+               is isHash with no hashBits, no hashValue and no text, since it carries no hash. */
         attribute callsignKind : CallsignFieldKind;
         attribute text : String[0..1];
         attribute hashBits : Integer[0..1];

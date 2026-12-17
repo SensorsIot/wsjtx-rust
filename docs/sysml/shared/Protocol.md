@@ -303,7 +303,8 @@ f71 = `01100011111011011100111011100010101001001010111000000111111101010000000`.
 
 #### 1.4.3 c58: a nonstandard call (type 4)
 
-Source: `packjt77_grammar.f90` (`pack77_type4_n58_from_call_text`, `pack77_type4_call_text_from_n58`).
+Source: `packjt77_grammar.f90` (`pack77_type4_n58_from_call_text`,
+`pack77_type4_call_text_from_n58`).
 
 **Protocol.** The call has 1 to 11 characters of A38. Put it right-aligned in 11 positions with
 blanks on the left; c58 is the base-38 number of the A38 values, first character most
@@ -770,7 +771,8 @@ Source: `packjt77.f90` (`unpack77_core` and the routines it calls); `packjt77_sc
 field outside its range.
 
 The unpacker returns a text and a flag. When the flag says "rejected", the bits give no message.
-`genft8` and `genft4` then report `*** bad message ***`; a decoder drops the candidate (part 3).
+`genft8` and `genft4` then report `*** bad message ***`; a decoder drops the candidate (part 3),
+except in a7 and a8, where the message stays in the list tried (3.5.10, 3.5.11).
 
 | Type | Rejected when |
 |---|---|
@@ -1211,9 +1213,10 @@ the sample rate and the amplitude are free.
 WSJT-X samples `x(t)` at the sample rate `fs` with `N = fs·T` samples per symbol:
 
 - The transmitter uses `fs` = 48000 Hz: `N` = 7680 (FT8) and 2304 (FT4). `ft8sim` and
-  `ft4sim` use 12000 Hz: `N` = 1920 and 576. `N` and `N/8` are whole numbers at both rates,
-  so no rounding happens. Other rates do not occur: the audio output is opened at 48000 Hz,
-  16 bits, and fails if the device does not take that format.
+  `ft4sim` use 12000 Hz: `N` = 1920 and 576. a8 makes the FT8 waveform at 200 Hz: `N` = 32
+  (3.5.11). `N` and `N/8` are whole numbers at all these rates, so no rounding happens. The audio
+  sent has no other rate: the audio output is opened at 48000 Hz, 16 bits, and fails if the device
+  does not take that format.
 - Sample `n` (`n` = 0 to `M-1`, `M` = 79·`N` or 105·`N`) is `x[n] = A(n/fs) · sin φ_n` with
   `φ_0 = 0` and `φ_(n+1) = φ_n + 2π·f((n+1)/fs)/fs`: the step from sample `n` to sample `n+1`
   uses the frequency at the time of sample `n+1`.
@@ -1236,9 +1239,12 @@ Here `j` counts the FT8 symbols 1 to 79 and the FT4 tone symbols 1 to 103 (witho
 moves the transmit dial frequency by XIT = (Tx frequency rounded down to a multiple of 500 Hz)
 − 1500 Hz and lowers `f0` by the same amount, so tone 0 stays at the same radio frequency.
 
-#### Numerics that only reproduce WSJT-X's own samples
+#### Numerics of WSJT-X's own samples
 
-None of this is needed for a signal that other stations decode.
+A signal that other stations decode needs none of this. The decoder needs two of these points,
+because its subtraction (3.5.9, 3.6.7) and a8 (3.5.11) make the waveform with them: the single
+precision in its order and, in FT8, the table of 65536 entries with the truncated index. How the
+phase is rounded decides which weak signals are decoded beside a strong one.
 
 - The transmitter sends `qRound(32767 · x[n])` as signed 16-bit samples; its level control then
   scales the audio. `x[n]` is single precision and the product is double, so a half occurs
@@ -1256,10 +1262,12 @@ None of this is needed for a signal that other stations decode.
   for the FT8 dummy symbols, step += `(peak·b)·p[m]`; then step += `(2π·f0)·dt`; then the
   phase is kept as `φ = mod(φ + step, 2π)` after each sample; the ramp factor is
   `(1 ∓ cos((2π·i)/(2·L)))/2`.
-- The transmitter and `ft4sim` compute sine and cosine directly. `ft8sim` takes them from a
-  table of 65536 entries: entry `i` (`i` = 0 to 65535) is `(cos, sin)` of `(i·2π)/65536`, and
-  the index of phase `φ` is `(φ·65536)/2π`, truncated toward zero. The code does not guard an
-  index of 65536; it did not occur in the example.
+- The transmitter computes sine and cosine directly, and so does the complex waveform of
+  `gen_ft4wave.f90`, which `ft4sim` and the FT4 subtraction use. The complex waveform of
+  `gen_ft8wave.f90`, which `ft8sim`, the FT8 subtraction and a8 use, takes them from a table of
+  65536 entries: entry `i` (`i` = 0 to 65535) is `(cos, sin)` of `(i·2π)/65536`, and the index of
+  phase `φ` is `(φ·65536)/2π`, truncated toward zero. The code does not guard an index of 65536;
+  it did not occur in the example.
 - `ft8sim` writes the imaginary part of its complex wave (`sin`); `ft4sim` writes the real
   part (`cos`).
 
@@ -1315,7 +1323,8 @@ WSJT-X's own choices (another program may differ and still be decoded):
   section 2.7 (frequency at the end of each step, pulses cut at ±1.5 symbols).
 - The FT8 dummy symbols at both ends.
 - Initial phase 0; `sin` in the transmitter and `ft8sim`, `cos` in `ft4sim`.
-- Single precision, the phase table of `ft8sim`, the amplitude 32767 and its rounding.
+- Single precision, the phase table of FT8's complex waveform, the amplitude 32767 and its
+  rounding.
 - The FT4 audio start at 0.3 s; the late-start rule.
 
 ### 2.10 Worked example: "CQ K1ABC FN42"
@@ -1730,8 +1739,9 @@ decoder process is starting.
 - the decoder writes a decode line, its start line, or any line that is not a framed record;
 - the progress counter in shared memory changes. The window reads it once per second. The
   decoder advances it at its first report call of a request; after that it looks at every 32nd
-  call and advances the counter when at least 1 s has passed since the last advance. The FT8 and FT4 decoders of this
-  part report only at the end of a call (the FT8 decoder disables the reports of a8).
+  call and advances the counter when at least 1 s has passed since the last advance. The FT8 and
+  FT4 decoders of this part report only at the end of a call (the FT8 decoder disables the reports
+  of a8).
 
 So during an FT8 or FT4 call the progress is the decode lines: a call that runs longer than the
 deadline without writing a decode is restarted by the once-per-second check.
@@ -2040,7 +2050,10 @@ Output: up to 1000 candidates (frequency of tone 0, DT, sync value) and the base
    1000 entries. The DT of a candidate is relative to the nominal start.
 8. **Near-duplicates.** For each pair of entries (later i, earlier j): if their frequencies
    differ by less than 4 Hz and their DTs by less than 0.04 s, set the sync of the weaker to 0;
-   when equal, the earlier one is set to 0.
+   when equal, the earlier one is set to 0. The DTs of step 7, their difference and the limit
+   0.04 s are single precision, so for some lags the rounding makes two entries one step of 0.04 s
+   apart count as nearer than 0.04 s. Worked out exactly, the list has another order and other
+   candidates.
 9. **Order.** First every entry within 10 Hz of `nfqso` with sync ≥ `syncmin`, in list order;
    then the other entries with sync ≥ `syncmin` in order of decreasing sync, until 1000
    candidates.
@@ -2279,10 +2292,15 @@ dt is the start in the period (reported DT + 0.5 s), f0 the frequency.
 
 1. Reference cref: the complex form of the transmitted waveform of part 2 for these 79 tones at
    f0 (BT = 2.0, with the ramps of the first and last symbol, amplitude 1), 151680 samples
-   (79·1920), frame positions p = 0..151679. WSJT-X computes its phase through a table of 65536
-   values.
-2. First sample s0 = int(dt·12000 + 1 + idt) − 1, with idt = 0 unless refined (int truncates
-   toward zero).
+   (79·1920), frame positions p = 0..151679. The phase is added up in single precision and cut off
+   to an entry of the table, as 2.7 says; the subtraction needs these numerics.
+2. First sample s0 = int(dt·12000 + 1 + idt) − 1, with idt = 0 unless refined. dt, the product
+   and the sums are single precision, added in that order; int then truncates toward zero. For
+   many starts this is one sample before the exact one: dt = 0.525 s gives s0 = 6299, not 6300.
+   dt itself is, in the subtraction right after the decode, (ibest − 1) times the single-precision
+   1/200; in the subtractions of the early decodes at stages 47 and 50 (3.5.1) it is that value
+   less 0.5 and plus 0.5 again. The test on 0.396 s at stage 47 takes that value less 0.5, in
+   single precision too.
 3. camp(p) = dd(s0 + p)·conj(cref(p)), and 0 where s0 + p is outside 0..179999.
 4. Low-pass: with the window w(j) = cos²(π·j/4000), j = −2000..2000, normalized to sum 1, the
    filtered value is cfilt(p) = Σ_j w(j)·camp(p + 1 − j). The kernel sits one sample early:
@@ -2349,9 +2367,13 @@ Steps for one entry:
       only when call_2 is standard; otherwise it stays as built in step 2. Messages 7..206 add
       " ±NN" (i odd) or " R±NN" (i even), NN = −50 + (i−7)/2 (integer division), written with
       sign and 2 digits (`-50`, `+05`).
-3. For each message: its codeword (part 2); for each set a, b, c, d the distance = sum of |llr|
-   over the bits where the hard decision differs from the codeword. dm = the smallest of the
-   four.
+3. For each message: its codeword (part 2), the text packed with the truncating fallback (1.8.4);
+   for each set a, b, c, d the distance = sum of |llr| over the bits where the hard decision
+   differs from the codeword. dm = the smallest of the four.
+   A message that cannot be packed even so, or whose 77 bits the unpacker rejects, stays among the
+   206 with the all-zero codeword: its distance counts in dmin and dmin2. It is no message: when it
+   is the best, the entry gives no decode. (WSJT-X would report `*** bad message ***` there if
+   step 5 accepted it; two such messages have the same dm, so step 5 rejects them.)
 4. Best = the message with the smallest dm (dmin); dmin2 = the second smallest.
 5. Accept when dmin ≤ 100 and dmin2/(dmin + 10⁻⁶) ≥ 1.3; reject a `CQ` message with a standard
    call_2 and blank grid4, and a `QU1RK` message.
@@ -2378,10 +2400,13 @@ and no a7 decode of this stage contains DxCall.
    messages whose report lies outside −30..+30 are blank. A standard DxCall ending in `/R` or
    `/P` extends the list to 207 ("CQ DxCall"), and with a standard MyCall to 411: 208..211
    "<MyCall> DxCall" with nothing, RRR, RR73, 73; 212..411 "MyCall <DxCall>" with the reports of
-   7..206, blank outside −30..+30. **Blank messages are tried like the others**: they are packed
-   and correlated, and if a blank message has the best peak there is no a8 decode.
+   7..206, blank outside −30..+30. **A blank message, one that cannot be packed, even with
+   the truncating fallback (1.8.4), and one whose 77 bits the unpacker rejects are tried too**,
+   each with 79 times tone 0, a plain carrier. When such a message has the best peak there is no
+   a8 decode.
 3. For each message: complex waveform at 200 Hz, 32 samples per symbol, BT = 2, tone 0 at
-   0 Hz, 2528 samples (points 0..2527). For lag = −200..200 step 4, then lagpk−8..lagpk+8 step 1:
+   0 Hz, 2528 samples (points 0..2527), in single precision and with the table, as 2.7 says.
+   For lag = −200..200 step 4, then lagpk−8..lagpk+8 step 1:
    for each point i, take the down-converted sample j = i + lag + 100 when 0 ≤ j ≤ 2527 (else 0),
    multiply by the conjugate waveform point, FFT of 3200 points, power times 10⁻⁶, smooth with
    weights ¼, ½, ¼ (the end bins unchanged). Keep the largest bin over all lags: its frequency
@@ -2686,13 +2711,15 @@ The code gives the constant 14.8 without a derivation.
 
 Source: `lib/ft4/subtractft4.f90`; `lib/ft4/gen_ft4wave.f90`.
 
-dt = ibest/666.67 s, f0 the frequency.
+dt = ibest/666.67 s, with the literal 666.67 and not 12000/18; f0 the frequency.
 
 1. Reference cref: the complex form of the transmitted waveform of part 2 for the 103 tones at
    f0, with the ramp-up and ramp-down symbols, 105·576 = 60480 samples, frame positions
-   p = 0..60479.
+   p = 0..60479. The phase is added up in single precision, as 2.7 says; the subtraction needs
+   this.
 2. First sample s0 = int(dt·12000 + 1 − 576) − 1 (the ramp-up symbol starts one symbol before
-   the first Costas array).
+   the first Costas array). dt, the product and the sums are single precision, added in that
+   order; int then truncates toward zero.
 3. camp(p) = dd(s0 + p)·conj(cref(p)), and 0 where s0 + p is outside 0..72575.
 4. Low-pass with w(j) = cos²(π·j/1400), j = −700..700, normalized to sum 1:
    cfilt(p) = Σ_j w(j)·camp(p + 1 − j), centred on camp(p + 1) like FT8's (circular
@@ -2728,8 +2755,8 @@ the lowest three bits as `ncontest` (`lib/jt9.f90` lines 131, 256–258; `lib/de
 program `wsjt-codec --stream`: to the `rxfreq` frequency, unless `tx_audio_offset_hz` gives it
 (`lib/streaming_apply.f90`); `jt9` refuses that path (`lib/jt9_stream_stub.f90`). On a WAV file
 `jt9` does not set `nftx` (`lib/jt9.f90` lines 504–510 call `init_default_params` only). The UTC
-is taken from the file name. For FT8, `jt9` runs the three stages 41, 47 and 50 of 3.5.1 one after the
-other on the file (without the time limits); for FT4 it decodes the first 72576 samples. It
+is taken from the file name. For FT8, `jt9` runs the three stages 41, 47 and 50 of 3.5.1 one after
+the other on the file (without the time limits); for FT4 it decodes the first 72576 samples. It
 prints each decode in the format of 3.1.4 and has AP on for FT8 (FT4 uses AP at depth 2 and 3).
 With several files in one run, the a7 table carries over from file to file.
 
