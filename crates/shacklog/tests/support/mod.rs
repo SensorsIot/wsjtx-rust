@@ -786,6 +786,17 @@ pub struct Bench {
     pub udp: Udp,
     pub tqsl: Tqsl,
     pub upload: UploadFile,
+    /// The PC's own fillers in place of TestFakes, for the tests on a simulator.
+    pub pc: PcSeams,
+}
+
+/// Which seams the PC fills at the next start.
+#[derive(Debug, Clone, Default)]
+pub struct PcSeams {
+    /// OperatingSystemUdp in place of the UDP TestFake.
+    pub udp: bool,
+    /// OperatingSystemTqsl, and an UploadFolder on this folder, in place of their TestFakes.
+    pub tqsl_upload_folder: Option<PathBuf>,
 }
 
 impl Default for Bench {
@@ -845,6 +856,7 @@ impl Bench {
                 parts: Vec::new(),
                 removed: Vec::new(),
             }))),
+            pc: PcSeams::default(),
         }
     }
 
@@ -878,9 +890,18 @@ impl Bench {
                 control: self.store.clone(),
                 inner: LogFolder::new(folder),
             }),
-            udp: Box::new(self.udp.clone()),
-            tqsl: Box::new(self.tqsl.clone()),
-            upload_file: Box::new(self.upload.clone()),
+            udp: match self.pc.udp {
+                true => Box::new(OperatingSystemUdp::new()),
+                false => Box::new(self.udp.clone()),
+            },
+            tqsl: match &self.pc.tqsl_upload_folder {
+                Some(_) => Box::new(OperatingSystemTqsl::new()),
+                None => Box::new(self.tqsl.clone()),
+            },
+            upload_file: match &self.pc.tqsl_upload_folder {
+                Some(folder) => Box::new(UploadFolder::new(folder.clone())),
+                None => Box::new(self.upload.clone()),
+            },
             random: Box::new(Numbers(7)),
             program_version: PROGRAM_VERSION.into(),
         };
@@ -921,6 +942,17 @@ impl Bench {
             self.clock.0.set(self.clock.0.get() + now);
             left -= now;
             self.run();
+        }
+    }
+
+    /// Lets `ms` pass at the pace of the PC's clock, for a neighbour outside the test's process.
+    pub fn wait_real(&mut self, ms: i64) {
+        let step = ShackLog::RUN_INTERVAL_MS as i64;
+        let mut left = ms;
+        while left > 0 {
+            std::thread::sleep(std::time::Duration::from_millis(step as u64));
+            self.wait(step.min(left));
+            left -= step;
         }
     }
 
