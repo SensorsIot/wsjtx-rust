@@ -1684,10 +1684,12 @@ package WstxReceiveRequirements {
                        or noEvidence is told there. */
             }
             enum betweenBounds {
-                doc /* As undecodedSignals, but the PC clock is off by 2 s, beyond the bound of FT4
-                       and within that of FT8, and the transmissions are those of withinBound:
-                       rhythmOff at the last of those period ends only, and then a coarse request;
-                       its run: stationOperatingMode ft4. */
+                doc /* As undecodedSignals, but the PC clock is off so that the transmissions come
+                       2 s earlier than the shack time, beyond the bound of FT4 and within that of
+                       FT8, and they are those of withinBound: rhythmOff at the last of those period
+                       ends only, and then a coarse request. Its clock correction is the one in
+                       force plus 2 s, to within foundWithinMs; its run: stationOperatingMode ft4.
+                       */
             }
             enum heardThenClockMoved {
                 doc /* Stations are heard, and their estimate is evidence; then the PC clock is
@@ -1757,10 +1759,11 @@ package WstxReceiveRequirements {
             }
             enum movedOffByOtherStation {
                 doc /* As withinBound, but after half of the undecodedPeriods another station's
-                       request moves the clock correction by more than agreeWithinMs, so that the
-                       rhythm is beyond the bound from then on: noEvidence at each of those period
-                       ends, never rhythmOff, and a coarse request at the last; its run:
-                       stationOperatingMode ft8. */
+                       request moves the clock correction by +2 s, more than agreeWithinMs, so that
+                       the transmissions, 1.5 s later than the shack time before, are 3.5 s later
+                       from then on: noEvidence at each of those period ends, never rhythmOff, and a
+                       coarse request at the last. Its clock correction is the one in force less
+                       3.5 s, to within foundWithinMs; its run: stationOperatingMode ft8. */
             }
         }
         enum def AfterCoarse {
