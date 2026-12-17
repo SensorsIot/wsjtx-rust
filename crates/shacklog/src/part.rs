@@ -162,7 +162,8 @@ impl ShackLog {
     }
 
     /// ShackLog::shackInService turns false: Close goes out, every link closes in this call, and
-    /// no link opens after it ('CL-040-01').
+    /// no link opens after it ('CL-040-01'). An ExportLog not yet answered gets LogFailed in this
+    /// call, without waiting for the store ('CL-010-23').
     pub fn shack_in_service_turns_false(&mut self) {
         todo!()
     }
