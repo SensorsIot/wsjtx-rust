@@ -437,8 +437,8 @@ package WstxShackRequirements {
 
     requirement <'CL-003-08'> 'Every flow of the UI carried' {
         subject link : WstxShack::OperatorLink;
-        doc /* While the shack runs, the operator link MUST carry every flow between the ShackUI
-             and each StationUI and the BrowserPages: push every change of an owner to each
+        doc /* Until the shack has ended, the operator link MUST carry every flow between the
+             ShackUI and each StationUI and the BrowserPages: push every change of an owner to each
              BrowserPage over its socket as it happens ('CL-003-02'), take the operator's acts as
              requests, and refuse a request not of its form. The BrowserPage polls nothing; its
              requests are only the operator's acts.
@@ -496,8 +496,8 @@ package WstxShackRequirements {
 
     requirement <'CL-003-09'> 'Answers coded for the thin link' {
         subject link : WstxShack::OperatorLink;
-        doc /* While the shack runs, the operator link MUST code the files of the BrowserPage with
-             gzip where the BrowserPage accepts it, to keep them small on a slow link.
+        doc /* Until the shack has ended, the operator link MUST code the files of the BrowserPage
+             with gzip where the BrowserPage accepts it, to keep them small on a slow link.
              A successful GET of a file of the BrowserPage goes with gzip when the request's
              Accept-Encoding selects it, else without a coding. gzip is selected when
              Accept-Encoding gives it, by name or by *, a weight above 0 and at least that of
@@ -521,9 +521,9 @@ package WstxShackRequirements {
 
     requirement <'CL-003-16'> 'The BrowserPage served' {
         subject link : WstxShack::OperatorLink;
-        doc /* While the shack runs, the operator link MUST serve the BrowserPage, its files and
-             its manifest, so that a browser loads it from the shack's address and installs it as
-             an app, with nothing else to install.
+        doc /* Until the shack has ended, the operator link MUST serve the BrowserPage, its files
+             and its manifest, so that a browser loads it from the shack's address and installs it
+             as an app, with nothing else to install.
              The GET of / gives the BrowserPage, the GET of each script's and style's name that
              file; each is checked as CL-003-08 checks. They are built into the program and hold
              no value of a station. The BrowserPage carries its build as data-build of its body
@@ -546,9 +546,9 @@ package WstxShackRequirements {
 
     requirement <'CL-003-12'> 'Every refusal and failure names its cause and the next step' {
         subject link : WstxShack::OperatorLink;
-        doc /* While the shack runs, the operator link MUST give with every refusal its message:
-             one fixed text per code, and per reason where the code has one, that names the cause
-             and the operator's next step; the BrowserPage shows it. */
+        doc /* Until the shack has ended, the operator link MUST give with every refusal its
+             message: one fixed text per code, and per reason where the code has one, that names
+             the cause and the operator's next step; the BrowserPage shows it. */
         @NotStated {
             what = "the fixed text of each code and reason, to stand with the literal that "
                 + "names it in the part that owns it; meanwhile every code is given without a "
@@ -559,10 +559,10 @@ package WstxShackRequirements {
 
     requirement <'CL-003-02'> 'One socket for each BrowserPage' {
         subject link : WstxShack::OperatorLink;
-        doc /* While the shack runs, the operator link MUST hold one socket for each BrowserPage
-             that opens one, push on it every change of an owner and the rows as they happen
-             (SocketProtocol), and close a socket that is silent or does not take its output,
-             without delaying another.
+        doc /* Until the shack has ended, the operator link MUST hold one socket for each
+             BrowserPage that opens one, push on it every change of an owner and the rows as they
+             happen (SocketProtocol), and close a socket that is silent or does not take its
+             output, without delaying another.
              An opening is checked in this order, each answered without a body, and the first
              decides: the Origin (403), the subprotocol wstx.v1 (400), one socket beyond
              socketsMax (503). A text message is checked in this order, the first that fails
@@ -594,7 +594,7 @@ package WstxShackRequirements {
 
     requirement <'CL-003-05'> 'The link byte log' {
         subject link : WstxShack::OperatorLink;
-        doc /* While the shack runs, the operator link MUST write to the link byte log
+        doc /* Until the shack has ended, the operator link MUST write to the link byte log
              (LinkTrafficLog) one line for each message it pushes, as the message goes out: its
              time on the shack time, its BrowserPage and its bytes; written to fileName in the
              program's directory; at rotateBytes the file moves to link-traffic.1.log in the place
@@ -783,7 +783,7 @@ package WstxShackRequirements {
 
     requirement <'CL-003-17'> 'ShackAgent requests carried to the agent link' {
         subject link : WstxShack::OperatorLink;
-        doc /* While the shack runs, the operator link MUST hand every request at the MCP
+        doc /* Until the shack has ended, the operator link MUST hand every request at the MCP
              endpoint to the agent link, and its answer back, unchanged.
              Every request whose path is exactly MCPEndpoint::path, from a browser or a program,
              goes to the agent link as it came, with the shack's origin ('CL-003-07'); the agent
@@ -807,8 +807,8 @@ package WstxShackRequirements {
 
     requirement <'CL-012-01'> 'The MCP endpoint' {
         subject link : WstxShack::AgentLink;
-        doc /* While the shack runs, the agent link MUST answer each request the operator link
-             hands it ('CL-003-17') by the Model Context Protocol in the versions of
+        doc /* Until the shack has ended, the agent link MUST answer each request the operator
+             link hands it ('CL-003-17') by the Model Context Protocol in the versions of
              ProtocolVersions, with one answer: it puts the request through the checks below and
              hands a tools/list or a tools/call to its tools ('CL-012-02').
              It asks an agent for no authorization: the agent reaches the endpoint with the
