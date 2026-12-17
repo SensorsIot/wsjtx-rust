@@ -108,10 +108,12 @@ package WstxShackRequirements {
              have kept all that was handed to them, the operator has closed each record given up,
              and the shack log's upload to LoTW has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
-             (startRefusal otherShack). The shack log takes its file at the start; a file that is
-             not as the shack log wrote it ends the start (shackLogUnusable, 'CL-010-23'). An
-             operator link that cannot listen ends the start (listenerRefused, 'CL-003-07'). A
-             start so ended starts no station and keys nothing. Once the shack runs, a shack log
+             (startRefusal otherShack). The start waits until the shack log has read its file
+             (logReady of the shack log); a read that fails after its tries or finds the file not
+             as the shack log keeps it (fileUsable false) ends the start (shackLogUnusable,
+             'CL-010-23'). An operator link that cannot listen ends the start (listenerRefused,
+             'CL-003-07'). Another shack and a refused listener end the start at once, without
+             waiting for the read. A start so ended starts no station and keys nothing. Once the shack runs, a shack log
              file that becomes unusable ends nothing.
              The stations are as many as the radio offers slices (slicesOffered,
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
@@ -186,7 +188,8 @@ package WstxShackRequirements {
         enum def CloseAnswer { enum confirmed; enum refused; enum pcEnds; }
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
         in shackStart : ShackStart default ShackStart::alone {
-            ref :> shack.startRefusal; ref :> shack.shackLog.fileUsable; }
+            ref :> shack.startRefusal; ref :> shack.shackLog.fileUsable;
+            ref :> shack.shackLog.logReady; }
         in stationsAsked : StationsAsked default StationsAsked::none {
             ref :> shack.shackLifePort.pauseStations; ref :> shack.shackLifePort.startStations;
             ref :> shack.radioController.noRadio; ref :> shack.stationsRunning; }

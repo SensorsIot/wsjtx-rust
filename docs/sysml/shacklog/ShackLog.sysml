@@ -26,16 +26,20 @@ package WstxShackLog {
         port stationReportsPort : ~StationReportsPort;
         port shackTimePort : ~ShackTimePort;
         port lotwUploadPort : LoTWUploadPort;
-        attribute logReady : Boolean {
-            doc /* The shack log is read and can be used. The shack log owns it. */
+        attribute logReady : Boolean default false {
+            doc /* The read at the shack's start has given the records: false from the shack's
+                   start until then, true for the rest of the run ('CL-010-23'). The shack log
+                   owns it; the shack waits for it at its start. */
         }
         attribute records : ShackLogRecord[0..*] ordered {
             doc /* The records of the shack log, in its order. The shack log owns them. */
         }
-        attribute fileUsable : Boolean {
-            doc /* The shack log's file is as the shack log wrote it, so it can use it. The shack
-                   log owns it; the shack reads it at its start. */
+        attribute fileUsable : Boolean default true {
+            doc /* True from the shack's start until the read at the start fails after its tries
+                   or finds the file not as the shack log keeps it; then false for the rest of the
+                   run ('CL-010-23'). The shack log owns it; the shack reads it at its start. */
         }
+        assert constraint readEndsOnce { not (logReady and not fileUsable) }
         attribute saving : Boolean {
             doc /* A completed QSO handed to the shack log is not yet written or given up. The shack
                    log owns it; the shack waits for it at its end, and each station's controls and
@@ -455,7 +459,12 @@ package WstxShackLog {
         enum logNotReady;
     }
 
-    item def ExportLog {
+    item def LogFileRequest {
+        doc /* A request of the shack log's file, which its store serves: an ExportLog or a
+               LogImport. */
+    }
+
+    item def ExportLog :> LogFileRequest {
         doc /* Give every record of the shack log as an ADIF file ('CL-010-23'). */
     }
 
@@ -469,7 +478,7 @@ package WstxShackLog {
         doc /* The bytes of a file, any values, with no text encoding. */
     }
 
-    item def LogImport {
+    item def LogImport :> LogFileRequest {
         doc /* Take the QSOs of another log program's ADIF file into the shack log
                ('CL-010-18'). */
         attribute file : FileBytes;
@@ -512,8 +521,9 @@ package WstxShackLog {
     }
 
     item def LogFailed {
-        doc /* An ExportLog or a LogImport the shack log could not carry out because its store
-               refused after its tries; it changed nothing. */
+        doc /* The answer to the ExportLog or the LogImport it names, which the shack log could
+               not carry out because its store refused after its tries; it changed nothing. */
+        ref item request : LogFileRequest;
     }
 
     enum def ADIFaultKind {

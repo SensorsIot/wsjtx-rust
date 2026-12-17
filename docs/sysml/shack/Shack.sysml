@@ -361,7 +361,7 @@ package WstxShack {
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {
             doc /* The shack time gives the shack log the shack time, by which it dates an export
-                   and bounds its tries. */
+                   and the records an upload to LoTW marks sent. */
         }
 
         exhibit state life {
@@ -373,9 +373,11 @@ package WstxShack {
             }
             entry; then startup;
             state startup {
-                doc /* The shack takes the shack log's file and finds whether another shack runs on
-                       the PC; startRefusal names what ends the start. The shack and its stations
-                       take up the state they kept ('CL-045-04'). */
+                doc /* The shack waits until the shack log has read its file (shackLog.logReady,
+                       or shackLog.fileUsable false) and finds whether another shack runs on the
+                       PC; startRefusal names what ends the start, and a refusal another check
+                       finds ends it at once, without waiting for the read. The shack and its
+                       stations take up the state they kept ('CL-045-04'). */
             }
             state stationsStarted {
                 doc /* The stations run: the radio controller finds the radio and keeps the shack's
@@ -405,13 +407,19 @@ package WstxShack {
             state ended;
 
             transition started first startup
-                if size(startRefusal) == 0 and not settings.stationsPausedAtEnd
+                accept when size(startRefusal) == 0 and shackLog.logReady
+                    and not settings.stationsPausedAtEnd
                 then stationsStarted;
             transition startedPaused first startup
-                if size(startRefusal) == 0 and settings.stationsPausedAtEnd
+                accept when size(startRefusal) == 0 and shackLog.logReady
+                    and settings.stationsPausedAtEnd
                 then stationsPaused;
             transition startRefused first startup
-                if size(startRefusal) == 1
+                accept when size(startRefusal) == 1
+                then ended;
+            transition shackLogRefused first startup
+                accept when size(startRefusal) == 0 and not shackLog.fileUsable
+                do action { assign startRefusal := ShackStartRefusal::shackLogUnusable; }
                 then ended;
             transition haltAsked first stationsStarted
                 accept EmergencyHaltRequest via haltRequestPort
@@ -565,7 +573,8 @@ package WstxShack {
             doc /* Another shack runs on the PC. */
         }
         enum shackLogUnusable {
-            doc /* The shack log's file is not as the shack log wrote it. */
+            doc /* The shack log's read at the start failed after its tries, or found its file
+                   not as the shack log keeps it (fileUsable false, 'CL-010-23'). */
         }
         enum listenerRefused {
             doc /* The operator link cannot listen ('CL-003-07'). */

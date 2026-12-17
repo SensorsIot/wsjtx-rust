@@ -420,8 +420,8 @@ StationRecord:
 
 settingsDirectory:
   group: value
-  is: "The directory of the settings' files, named by a small file in the program's directory;
-    without it the program's directory."
+  is: "The directory of the settings' files and of the shack log's records, named by a small file
+    in the program's directory; without it the program's directory."
   for: "The operator keeps his settings where he wants and can switch between setups."
   limits: "A change takes effect at the next start of the program. Settings found there are taken
     then; where it holds none, the change itself writes the settings there. In a run whose named
