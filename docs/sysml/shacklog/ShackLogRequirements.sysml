@@ -317,8 +317,8 @@ package WstxShackLogRequirements {
              refuses after the tries (LogFailed, 'CL-010-23'). The first two can both apply; the
              store is used only for a file without a fault, so the last two cannot.
              Such another log import waits while the shack log is saving ('CL-010-04'); then it
-             is judged by this order and carried out against the records kept. A CompletedQSO taken while its
-             change is made is queued and kept after it. */
+             is judged by this order and carried out against the records kept. A CompletedQSO
+             taken while its change is made is queued and kept after it. */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @LeftOpen {
             what = "the longest field name the shack log takes, at least the longest it writes "
