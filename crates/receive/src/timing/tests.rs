@@ -61,7 +61,7 @@ fn what_is_no_observation_gives_no_vote() {
     };
     assert_eq!(
         off.period_end(rhythm_off),
-        (TimingEvidence::RhythmOff, None)
+        (TimingEvidence::NoEvidence, None)
     );
     assert_eq!(estimate_of(off, 0, 0), None);
 }
@@ -77,7 +77,12 @@ fn a_coarse_correction_comes_with_the_fourth_agreeing_period_end() {
             rhythm_ms: Some(start_ms - 7000 + 15_000 * (number % 2) + 100 * number),
             ..end(0)
         });
-        assert_eq!(evidence, TimingEvidence::RhythmOff);
+        let expected = if number < 3 {
+            TimingEvidence::NoEvidence
+        } else {
+            TimingEvidence::RhythmOff
+        };
+        assert_eq!(evidence, expected);
         let due = number % 4 == 3;
         assert_eq!(
             request,
@@ -88,10 +93,7 @@ fn a_coarse_correction_comes_with_the_fourth_agreeing_period_end() {
 
 #[test]
 fn no_coarse_correction_without_agreement_or_within_the_bound() {
-    for (rhythms, evidence) in [
-        ([7000, 7000, 7000, 8001], TimingEvidence::RhythmOff),
-        ([2000, 2000, 2000, 2000], TimingEvidence::NoEvidence),
-    ] {
+    for rhythms in [[7000, 7000, 7000, 8001], [2000, 2000, 2000, 2000]] {
         let mut timing = Timing::default();
         for rhythm_ms in rhythms {
             let told = timing.period_end(PeriodEnd {
@@ -99,7 +101,7 @@ fn no_coarse_correction_without_agreement_or_within_the_bound() {
                 rhythm_ms: Some(rhythm_ms),
                 ..end(0)
             });
-            assert_eq!(told, (evidence, None));
+            assert_eq!(told, (TimingEvidence::NoEvidence, None));
         }
     }
     let mut near_bound = Timing::default();

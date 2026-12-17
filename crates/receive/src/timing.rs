@@ -18,8 +18,10 @@ mod tests;
 #[derive(Debug, Default)]
 pub struct Timing {
     heard: Vec<Heard>,
-    /// The last period ends since the last coarse request, the latest at the end.
+    /// The last period ends, the latest at the end.
     ends: Vec<Ended>,
+    /// The period ends since the latest coarse request, or since the start where there is none.
+    ends_since_coarse: usize,
 }
 
 #[derive(Debug)]
@@ -36,6 +38,8 @@ struct Ended {
     period_ms: i64,
     /// The rhythm's period start on the PC clock, of an undecoded period.
     undecoded_rhythm_ms: Option<i64>,
+    /// The period was undecoded, and its rhythm beyond the bound at this period end.
+    off: bool,
 }
 
 /// A period end.
@@ -90,26 +94,33 @@ impl Timing {
             OperatingMode::Ft8 => FT8_BOUND_MS,
             OperatingMode::Ft4 => FT4_BOUND_MS,
         };
-        let evidence = if end.decoded {
-            TimingEvidence::StationDecoded
-        } else if distance_ms.is_some_and(|distance| distance.abs() > bound_ms) {
+        let off = distance_ms.is_some_and(|distance| distance.abs() > bound_ms);
+        if off {
             self.heard.clear();
-            TimingEvidence::RhythmOff
-        } else {
-            TimingEvidence::NoEvidence
-        };
+        }
         if self.ends.len() == UNDECODED_PERIODS {
             self.ends.remove(0);
         }
         self.ends.push(Ended {
             period_ms: period_ms(end.mode),
             undecoded_rhythm_ms: undecoded,
+            off,
         });
+        self.ends_since_coarse = self.ends_since_coarse.saturating_add(1);
+        let series = self.series_stands();
+        let evidence = if end.decoded {
+            TimingEvidence::StationDecoded
+        } else if series && self.ends.iter().all(|end| end.off) {
+            TimingEvidence::RhythmOff
+        } else {
+            TimingEvidence::NoEvidence
+        };
         let coarse = distance_ms
-            .filter(|distance| distance.abs() > bound_ms - FOUND_WITHIN_MS && self.ends_agree())
+            .filter(|distance| distance.abs() > bound_ms - FOUND_WITHIN_MS)
+            .filter(|_| series && self.ends_since_coarse >= UNDECODED_PERIODS)
             .map(|distance| ClockCorrectionMs(end.correction.0 - distance));
         if coarse.is_some() {
-            self.ends.clear();
+            self.ends_since_coarse = 0;
             return (evidence, coarse);
         }
         let estimate = self.estimate(end.correction).filter(|_| end.heard);
@@ -117,7 +128,7 @@ impl Timing {
     }
 
     /// The last period ends ended undecoded periods of one length whose rhythm agrees.
-    fn ends_agree(&self) -> bool {
+    fn series_stands(&self) -> bool {
         let Some(last) = self.ends.last() else {
             return false;
         };
