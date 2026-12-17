@@ -1635,18 +1635,19 @@ package WstxReceiveRequirements {
              A series stands at a period end when the last undecodedPeriods period ends, the present
              one among them, end undecoded periods of one period length, and the rhythm's period
              starts of those periods on the PC clock lie within agreeWithinMs of one another, whole
-             periods apart not counted.
+             periods apart not counted. Nothing else breaks a series: no transmit period, no new
+             source, no other band and no change of the clock correction.
              Receive tells stationDecoded at once with each station decoded, and at the period end
              of each period whose own decoder runs decoded one, also where the rhythm's distance is
-             beyond the bound. It tells rhythmOff at each period end that ends an off period and at
-             which a series stands, whether or not the series' other periods are off, and whatever
-             coarse request receive has made. It tells noEvidence at every other period end, and
-             when its source ends (CL-007-01). The end of a transmit period tells nothing. At a
-             period end it tells this before it asks for a clock correction, here or by CL-043-02.
+             beyond the bound. It tells rhythmOff at each period end at which a series stands whose
+             periods are all off, whatever coarse request receive has made. It tells noEvidence at
+             every other period end, and when its source ends (CL-007-01). The end of a transmit
+             period tells nothing. At a period end it tells this before it asks for a clock
+             correction, here or by CL-043-02.
              A coarse request is due at a period end at which a series stands and the rhythm's
-             distance is beyond the bound less foundWithinMs, also where it is within the bound,
-             when none of the series' period ends came before receive's latest coarse request or
-             with it. The coarse request (clockCorrectionRequest) carries the clock correction at
+             distance there is beyond the bound less foundWithinMs, also where it is within the
+             bound, when none of the series' period ends came before receive's latest coarse request
+             or with it. The coarse request (clockCorrectionRequest) carries the clock correction at
              the period end less that distance. */
         require 'CL-043-02' { in :>> receive = receive; }
         @LeftOpen {
@@ -1696,14 +1697,23 @@ package WstxReceiveRequirements {
                        negative one. */
             }
             enum fewerPeriods {
-                doc /* noEvidence at each period end, never rhythmOff, and no request. */
+                doc /* As undecodedSignals, but one period fewer: noEvidence at each period end,
+                       never rhythmOff, and no request. */
             }
             enum notAgreeing {
-                doc /* noEvidence at each period end, never rhythmOff, and no request. */
+                doc /* As undecodedSignals, each period off, but their rhythms further than
+                       agreeWithinMs apart: noEvidence at each period end, never rhythmOff, and no
+                       request. */
             }
             enum periodLengthChanged {
-                doc /* noEvidence at each period end and at the change of the OperatingMode, never
+                doc /* As undecodedSignals, but the OperatingMode changes after half of the
+                       undecodedPeriods: noEvidence at each period end and at the change, never
                        rhythmOff, and no request. */
+            }
+            enum decodedBetween {
+                doc /* As undecodedSignals, but with one more period before the last of them, in
+                       which a station is decoded: stationDecoded for that one, noEvidence at the
+                       period end of each of the others, never rhythmOff, and no request. */
             }
             enum silentEverySecond {
                 doc /* As undecodedSignals, but in every second period only, until undecodedPeriods
@@ -1741,6 +1751,12 @@ package WstxReceiveRequirements {
                        to the rhythm before the last of those period ends: noEvidence at each of
                        them, the last one included, and no request. */
             }
+            enum movedOffByOtherStation {
+                doc /* As withinBound, but another station's request moves the clock correction
+                       before the last of those period ends, so that the rhythm is beyond the bound
+                       there: noEvidence at each of them, never rhythmOff, and a coarse request at
+                       the last; its run: stationOperatingMode ft8. */
+            }
         }
         enum def AfterCoarse {
             enum nothingAfter;
@@ -1756,7 +1772,8 @@ package WstxReceiveRequirements {
             enum stillUndecoded {
                 doc /* The shack time does not take the request, and the transmissions go on as
                        before: rhythmOff at each of the next undecodedPeriods period ends, and the
-                       next coarse request at the last of them. */
+                       next coarse request at the last of them; its run: bandBefore
+                       undecodedSignals. */
             }
         }
         enum def SourceEnd {

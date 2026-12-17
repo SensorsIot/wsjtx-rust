@@ -1489,8 +1489,8 @@ clockCorrection:
 
 ShackTimeCondition:
   group: value
-  is: "Whether the rhythm of the band, the same in several periods in a row, was found off the
-    shack time: synchronized, or unsynchronized from then until a station is decoded."
+  is: "Whether the rhythm of the band was found the same and off the shack time in several periods
+    in a row: synchronized, or unsynchronized from then until a station is decoded."
   for: "No station transmits off the band's time, and the operator sees why."
   limits: "The state of the shack time's life, which owns it; it follows what the receives tell of
     their bands, and the ShackUI shows it. A station decoded on one band counts over a rhythm
