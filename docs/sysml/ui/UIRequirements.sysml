@@ -624,18 +624,15 @@ package WstxUIRequirements {
         enum logBlocked {
             doc /* logAgainPort::blockedQSO present; at every station; error; one entry: 'Shack
                  log blocked · <call> <timeOn> waits · free its store', of blockedQSO. In the
-                 ShackUI, while no station is active (radioControllerPort::attachedLetters empty):
-                 logFilePort::blockedQSO present; 'Shack log blocked · <stationLetter> <call>
-                 <timeOn> waits · free its store'. */
+                 ShackUI: logFilePort::blockedQSO present; 'Shack log blocked · <stationLetter>
+                 <call> <timeOn> waits · free its store'. */
         }
         enum logGivenUp {
             doc /* Each record of logAgainPort::givenUpQSOs of the controls' station
                  (stationLetter); error; one entry each, the oldest first: 'Not logged · <call>
-                 <qsoDate> <timeOn> · the shack log could not keep it'. In the ShackUI: each record
-                 of logFilePort::givenUpQSOs whose station (stationLetter) is not active
-                 (radioControllerPort::attachedLetters); 'Not logged · <stationLetter> <call>
-                 <qsoDate> <timeOn> · the shack log could not keep it', with a close that gives the
-                 shack log CloseNotLogged. */
+                 <qsoDate> <timeOn> · the shack log could not keep it'. In the ShackUI: records of
+                 logFilePort::givenUpQSOs; one entry each, the oldest first: 'Not logged ·
+                 <stationLetter> <call> <qsoDate> <timeOn> · the shack log could not keep it'. */
         }
         enum audioNotReady {
             doc /* bandChoicePort::audioCondition other than audioRunning; error; 'No slice audio ·
@@ -963,8 +960,8 @@ package WstxUIRequirements {
              problems below the bar (CL-010-31), and below them a tab for each active station,
              tab A always, and place each station's StationUI as a tab or, detached, as its own
              window, where the settings keep it.
-             A station is active while a slice with its letter is attached to it
-             (radioControllerPort::attachedLetters). The tabs stand in the order of the letters, A
+             A station is active as 'CL-005-09' says, while its letter stands in
+             radioControllerPort::attachedLetters. The tabs stand in the order of the letters, A
              first; tab A stands also while station A is not active. A tab chosen shows its
              StationUI below the bar, with the label of CL-010-16, and gives the settings a
              SaveShack of stationUIShown with its letter, a view change without a revision
@@ -1063,8 +1060,7 @@ package WstxUIRequirements {
                        goes once givenUpQSOs does not hold it. */
             }
             enum logBlocked {
-                doc /* its run: active noStation. blockedQSO present: the entry shows. None shows
-                       while station A's slice is attached. */
+                doc /* its run: active noStation. blockedQSO present: the entry shows. */
             }
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
@@ -1077,7 +1073,7 @@ package WstxUIRequirements {
             }
             enum closing {
                 doc /* The shack closes: the bar shows 'Closing' and neither Start stations, Pause
-                       stations nor the closing; a question shown before goes. */
+                       stations nor the closing. */
             }
             enum closingGivenUp {
                 doc /* its run: active noStation. The shack closes while givenUpQSOs holds a
@@ -1103,14 +1099,12 @@ package WstxUIRequirements {
             ref :> shackUI.radioControllerPort.radioDiffers;
             ref :> shackUI.logFilePort.lotwUploadFailure;
             ref :> shackUI.logFilePort.givenUpQSOs; ref :> shackUI.logFilePort.closeNotLogged;
-            ref :> shackUI.logFilePort.blockedQSO;
-            ref :> shackUI.radioControllerPort.attachedLetters; }
+            ref :> shackUI.logFilePort.blockedQSO; }
         in active : ActiveStations default ActiveStations::stationA {
             ref :> shackUI.radioControllerPort.attachedLetters; }
         in barLine : BarLine default BarLine::'none' {
             ref :> shackUI.shackLifePort.shackClosing; ref :> shackUI.logFilePort.saving;
-            ref :> shackUI.logFilePort.givenUpQSOs;
-            ref :> shackUI.radioControllerPort.attachedLetters; }
+            ref :> shackUI.logFilePort.givenUpQSOs; }
         in swr : SwrShown default SwrShown::normal {
             ref :> shackUI.transmitterStatusPort.meters;
             ref :> shackUI.transmitterStatusPort.warnings; }

@@ -316,9 +316,9 @@ package WstxShackLogRequirements {
              the file, with fileFault and the fault (ImportRefused); failed when its store
              refuses after the tries (LogFailed, 'CL-010-23'). The first two can both apply; the
              store is used only for a file without a fault, so the last two cannot.
-             Such another log import waits while the shack log is saving ('CL-010-04'); then it
-             is judged by this order and carried out against the records kept. A CompletedQSO
-             taken while its change is made is queued and kept after it. */
+             A log import that comes before ShackEnds waits while the shack log is saving
+             ('CL-010-04'); then it is judged by this order and carried out against the records
+             kept. A CompletedQSO taken while its change is made is queued and kept after it. */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @LeftOpen {
             what = "the longest field name the shack log takes, at least the longest it writes "
@@ -401,10 +401,10 @@ package WstxShackLogRequirements {
              lotwUploadDone is false from the shack's start and true once the change that follows
              the upload is kept or its tries are spent, at once where there is no upload; the
              shack ends only then ('CL-005-09').
-             The ShackUI shows lotwUploadFailure while the shack log gives it (logFilePort,
-             'CL-010-31'): from the end of a failed upload, and from each start until an upload
-             is taken. TQSL and the callsign certificate of the
-             station location are the operator's, installed on the shack's PC. The confirmations
+             lotwUploadFailure stands from the end of a failed upload, and from each start until
+             an upload is taken; the ShackUI shows it (logFilePort, 'CL-010-31'). TQSL and the
+             callsign certificate of the station location are the operator's, installed on the
+             shack's PC. The confirmations
              of LoTW come back by a log import of LoTW's ADIF file ('CL-010-18'). */
         @DiffersFromSource {
             what = "WSJT-X does not upload to LoTW: the operator runs TQSL himself; the shack log "

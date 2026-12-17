@@ -84,14 +84,14 @@ package WstxShack {
             doc /* The shack's own requests to its settings: only its SaveShack of
                    stationsPausedAtEnd ('CL-005-07'). */
         }
-        attribute stationsRunning : Boolean {
+        attribute stationsRunning : Boolean default false {
             doc /* The stations run: the shack's life is in stationsStarted. The shack owns it; the
                    radio controller and the ShackUI read it. */
         }
         bind shackLifePort.stationsRunning = stationsRunning;
-        attribute shackClosing : Boolean {
-            doc /* The operator has confirmed the closing and the shack has not yet ended: the
-                   shack's life is in ending. The shack owns it; the ShackUI reads it. */
+        attribute shackClosing : Boolean default false {
+            doc /* The operator has confirmed the closing: the shack's life is in ending or ended.
+                   The shack owns it; the ShackUI reads it. */
         }
         bind shackLifePort.shackClosing = shackClosing;
         bind radioController.stationsRunning = stationsRunning;
@@ -365,6 +365,7 @@ package WstxShack {
         }
 
         exhibit state life {
+            doc /* A PortSignal in a state that has no transition for it changes nothing. */
             @DiffersFromSource {
                 what = "WSJT-X closes at once when its window is closed "
                     + "(MainWindow::closeEvent); the shack asks the operator to confirm first, "
@@ -391,8 +392,7 @@ package WstxShack {
                 doc /* The operator has confirmed the closing: the shack waits for the radio link
                        closed, at most shackEndLimits::closeWaitMs, for the shack log and the
                        settings to keep all that was handed to them, for the operator to close each
-                       record given up, and for the shack log's upload to LoTW to end. A
-                       StartStations, PauseStations or ShackCloseRequest here changes nothing. */
+                       record given up, and for the shack log's upload to LoTW to end. */
                 entry action {
                     assign shackClosing := true;
                     send new ShutDownStation() to stations;
@@ -401,7 +401,6 @@ package WstxShack {
                     send new ShackEnds() to shackLog;
                     send new ShackEnds() to settings;
                 }
-                exit assign shackClosing := false;
             }
             state ended;
 
@@ -1339,6 +1338,7 @@ package WstxShack {
         }
 
         exhibit state life {
+            doc /* A PortSignal in a state that has no transition for it changes nothing. */
             entry; then startup;
             state startup;
             state receive {

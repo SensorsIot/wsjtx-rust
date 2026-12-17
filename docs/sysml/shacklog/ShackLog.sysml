@@ -491,10 +491,11 @@ package WstxShackLog {
     }
 
     item def ImportRefused {
-        doc /* A LogImport refused whole, after ShackEnds, while Auto is on at a station or for a
-               fault of its file; it changed nothing. */
+        doc /* A LogImport refused whole; it changed nothing. */
         ref item logImport : LogImport;
-        attribute reason : ImportRefusalReason;
+        attribute reason : ImportRefusalReason {
+            doc /* The first reason that applies, in the order of 'CL-010-18'. */
+        }
         attribute fault : ADIFault[0..1] {
             doc /* The fault of its file; absent for any other reason. */
         }

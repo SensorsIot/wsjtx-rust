@@ -144,13 +144,14 @@ package WstxShackRequirements {
              or a Tune (life of OwnStation).
              The operator closes the program in the ShackUI, while the stations run and while
              they are paused; the shack asks him there to confirm (ShackCloseQuestion). On no
-             nothing changes. On yes the shack ends: it gives every station ShutDownStation, so
+             nothing changes. On yes the shack closes: it gives every station ShutDownStation, so
              that every transmission and Tune ends at once and every QSO in progress ends, not
              logged; it orders the radio controller to halt the transmitter (HaltTransmitter) and
              to end (ShackEnds), and the radio controller releases the transmitter before it
-             closes the radio link. The shack gives whether it closes (shackClosing), from the
-             confirmed closing until it ends. Start stations, Pause stations and a closing asked
-             while the shack closes change nothing (life).
+             closes the radio link. The shack gives that it closes (shackClosing) from the
+             confirmed closing on. While the shack closes, Start stations, Pause stations, the
+             closing and an answer to its question change nothing, and an emergency halt, asked
+             or caused, halts nothing more: the transmitter is halted already (life).
              The shack waits for the radio link closed (linkClosed), at most
              shackEndLimits::closeWaitMs from its order, and not at all while it is missing; and
              it waits, each with no bound of its own, until the shack log has written or given up
@@ -162,9 +163,7 @@ package WstxShackRequirements {
              'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
              confirmed closing, asks no question and waits the same; a PC that ends the program
-             anyway ends it as a crash does.
-             An emergency halt while the shack ends halts nothing more: the transmitter is halted
-             already. */
+             anyway ends it as a crash does. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: MainWindow::closeEvent takes the rig "
                 + "offline and writes the settings before the program ends";
@@ -429,7 +428,7 @@ package WstxShackRequirements {
         }
         enum def LinkAtClosing {
             enum running;
-            enum requestWhileClosing { doc /* A request taken while the shack ends. */ }
+            enum requestWhileClosing { doc /* A request taken while the shack closes. */ }
             enum ended { doc /* Every connection ended once the shack has ended. */ }
         }
         in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
