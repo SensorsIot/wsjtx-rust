@@ -568,10 +568,10 @@ package WstxShackLogRequirements {
     requirement <'CL-040-01'> 'The links to the external logs' {
         subject link : WstxShackLog::ExternalLogLink;
         doc /* While the shack runs (shackRuns, 'CL-005-09'), the externalLogMessages connection
-             MUST keep a link to every enabled UDPTarget of the settings, send each the messages of the WSJT-X UDP protocol it selects of Heartbeat,
-             Status, Decode, Clear, QSO Logged, Logged ADIF and Close, for each station as one
-             instance of that protocol, and take nothing from an external log but the header
-             schema.
+             MUST keep a link to every enabled UDPTarget of the settings, send each the messages
+             of the WSJT-X UDP protocol it selects of Heartbeat, Status, Decode, Clear, QSO
+             Logged, Logged ADIF and Close, for each station as one instance of that protocol, and
+             take nothing from an external log but the header schema.
              The links open when shackRuns turns true. While it is false, before and after, no
              link is open and nothing is sent, so a start that ends refused sends nothing.
              ShackEnds changes nothing on the links: Heartbeat, Status, Decode, Clear, QSO Logged
