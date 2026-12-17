@@ -331,9 +331,11 @@ package WstxReceiveRequirements {
              period and not the one before, and a Tune across a period start marks both, each by a
              block taken in it.
              Receive remembers the latest keptPeriods of them that began with or after the latest
-             set back of the shack time (CL-007-01). A lastTransmissionStartMs receive had read
-             before that set back counts for none of these. Before the first transmission the
-             station is not on the air and has no lastTransmissionStartMs.
+             set back of the shack time (CL-007-01). Neither a block taken before the one that
+             brings that set back, nor a lastTransmissionStartMs receive reads before that block or
+             with it, counts for any of these; the block that brings the set back marks its period
+             as any other block does. Before the first transmission the station is not on the air
+             and has no lastTransmissionStartMs.
              A decoder run and a row are judged by onAir and lastTransmissionStartMs as they stand
              before the decoder run is due or the row is finished; what was given before stays as
              it is.
@@ -805,13 +807,16 @@ package WstxReceiveRequirements {
              A time limit (CL-007-05) ends the first or second decoder run in work at its next halt
              point, as WSJT-X's time limit ends it, with an end as usual; a withdrawal ends the
              decoder run in work, whichever it is, at its next halt point with a withdrawn end.
+             When a time limit and a withdrawal have both come by the same halt point, the end is
+             withdrawn, whichever of them came first.
              The halt points are: in the first decoder run after the candidate in work; in the
-             second before its next subtraction; in the final and in FT4 after the candidate, the
-             a7 entry or the a8 decoding in work. Up to its halt point a decoder run gives and
-             holds the messages it gives without the time limit or the withdrawal, that of the
-             candidate in work among them, and none after it. A withdrawn decoder run that meets no
-             further halt point ends with the end its decoder gives, as usual and not withdrawn. A
-             withdrawal while no decoder run is in work changes nothing.
+             second between two of its subtractions, so none before the first one; in the final and
+             in FT4 after the candidate, the a7 entry or the a8 decoding in work. Up to its halt
+             point a decoder run gives and holds the messages it gives without the time limit or
+             the withdrawal, that of the candidate in work among them, and none after it. A
+             withdrawn decoder run that meets no further halt point ends with the end its decoder
+             gives, as usual and not withdrawn. A withdrawal while no decoder run is in work
+             changes nothing.
              A restart of the decoder ends the decoder run in work at once, at a halt point or
              not, also after a withdrawal, as WSJT-X ends the open run when it restarts its
              decoder process: no message follows, and its end is withdrawn. The decoder then drops
@@ -1023,7 +1028,7 @@ package WstxReceiveRequirements {
                 doc /* More than 50 Hz from both offsets, and at most 75 Hz from the Rx offset,
                        where jt9 still tries the types 3 to 6 in FT8. */
             }
-            enum atRxOffset { doc /* An a8 message; its run: callsigns bothWithGrid. */ }
+            enum atRxOffset { doc /* In FT8 an a8 message; its run: callsigns bothWithGrid. */ }
             enum atTxOffset {
                 doc /* More than 50 Hz from the Rx offset: in FT8 the types 3 to 6 and no a8, in
                        FT4 none of the types 3 to 6; its runs: stationOperatingMode ft8,
@@ -1363,18 +1368,17 @@ package WstxReceiveRequirements {
 
     requirement <'CL-007-07'> 'No false decoded messages' {
         subject receive : WstxReceive::Receive;
-        doc /* Receive's decoder MUST give no decoded message that is not a transmission of its
-             audio, beyond the messages WSJT-X's jt9 prints for the same audio
-             (DecodeQuality, NoTransmissionCorpus).
-             Unless jt9 at Decode depth deep, with the same callsigns (none) and the search range of
-             CL-007-10, prints a message of the same text for it, a period of the levels, the pairs
-             and the accuracy of DecodeQuality gives no decoded message other than its signals, and
-             one of NoTransmissionCorpus none. NoTransmissionCorpus is noisePeriods periods of each
-             OperatingMode of noise made as CL-007-06 makes it, a quarter each at the standard
-             deviations noiseStdDevs of full scale; and one period each of silence, of a
-             transmission of the other OperatingMode, and of a transmission whose 91 bits carry a
-             wrong CRC under a valid code (Protocol.md part 2), the last two without noise at the
-             amplitude signalAmplitude; its decoder runs are those of DecodeQuality. */
+        doc /* Receive's decoder MUST give, in each period of the levels, the pairs and the accuracy
+             of DecodeQuality, no decoded message other than its signals, and in each period of
+             NoTransmissionCorpus none, beyond the messages WSJT-X's jt9 prints for the same audio.
+             jt9 runs at Decode depth deep, with the same callsigns (none) and the search range of
+             CL-007-10; a decoded message is one of those it prints when the text is the same.
+             NoTransmissionCorpus is noisePeriods periods of each OperatingMode of noise made as
+             CL-007-06 makes it, a quarter each at the standard deviations noiseStdDevs of full
+             scale; and one period each of silence, of a transmission of the other OperatingMode,
+             and of a transmission whose 91 bits carry a wrong CRC under a valid code (Protocol.md
+             part 2), the last two without noise at the amplitude signalAmplitude; its decoder runs
+             are those of DecodeQuality. */
         @DesignGoal;
         @BuildStatus { build = BuildProgress::built; }
     }
