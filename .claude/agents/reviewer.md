@@ -31,7 +31,7 @@ hooks:
 <!-- source harness/general/core/tools/roles.py sha256=799d7df1f66630e816fd2251aade5c4edb81a7e325d00caedf0d702a9a708345 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=fd8d391313eb1554fab31543ba1b786632166a327b7ee8cf73713ee309df4c77 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=96e02349cddd01e04543cd49de0bbc9fba6cb3f024f761f60e223c36cb4957bf -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=9a7805592841d4d9ae54f0ab37ce34dd87b1beb525edc2187f4954ef282e0dae -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/project/config.yaml sha256=a2d9f0c866ad0c4e263586782399dff506916447f26253cd74146c945cc59a3c -->
 <!-- harness-role-policy {"commands": ["(python3?|py)(\\.exe)? harness/general/core/tools/mutation_check\\.py( .*)?", "gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "python tools/sysml\\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "gh issue list( .*)?", "gh search issues( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/gate\\.py --(plan|suite)( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/(fail_before_change|counts|proofs|bindings|verdict|reachability|text_proof|content_pin)\\.py( .*)?", "(python3?|py)(\\.exe)? -m unittest( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/record\\.py show( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py --help", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --issue {issue} --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --folder \\S+ --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/(model_view|rule_map|model_runs)\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/owners\\.py( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", ".git/migration-data/recordings/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "{resources}/**"]} -->
@@ -112,12 +112,14 @@ the proofs of the FailBeforeChange of tests; `python harness/general/core/tools/
   it to each one that takes it up, failure and recovery included, until nothing more follows or
   the case repeats. Both sides agree, each promise can be kept and verified, and rules on the
   same input give one observable outcome, a refusal included; a missing or conflicting outcome
-  is named. A problem or a finding is repaired at its cause, in every place it acts; the output
-  names the search and its result. What the work may not change becomes a proposal, and a
-  cause a program can find a proposed check.
+  is named. A problem or a finding is repaired at its cause, in every place it acts and wherever
+  the same fault stands; the output names the search and its result. What the work may not
+  change becomes a proposal, and a cause a program can find a proposed check.
 - **The simpler design first:** of designs that keep the same promises, the one with fewer
   rules, states and situations comes first. Trying an operation and handling its failure beats
   checking first, unless safety, security or an irreversible effect needs the check.
+- **Related decisions are collected** before their implementation is asked for, and it is asked
+  for once, for all of them. The principal is still asked one question at a time (1.5).
 - **The harness is the memory.** Every relevant rule lives in the harness. An agent's own
   memory only points to it.
 - **A one-time remedy** (a cleanup, a repair, a migration) is written as a proposal, never as
@@ -188,4 +190,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `.git/migration-data/recordings/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=965d2e450e8e2125b271d785071f1c892ac3825def71d49b6c7df017364024e6 -->
+<!-- harness-agent-v1 sha256=a7240460fe1fe26cdf6163e597bc7a5ccc8a1192aa01d0636f414c8cfd57ac55 -->
