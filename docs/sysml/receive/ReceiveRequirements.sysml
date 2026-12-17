@@ -95,8 +95,8 @@ package WstxReceiveRequirements {
              the period in work. After it no period of that source gets a decoder run, and the
              decoding of each that was not done before, also of the one before the period in work,
              is never done.
-             Each decoded message, but for a false one as CL-007-07 allows it, is a message a
-             station on the band transmitted in its period, heard in the slice audio.
+             Each decoded message, but for a false one WSJT-X's decoder gives too (CL-007-03), is a
+             message a station on the band transmitted in its period, heard in the slice audio.
              A decoder run belongs to the source that is current when it is made. Receive drops a
              message of a decoder run that does not belong to the current source, also while
              receive has none, and a message of a decoder run whose context has changed.
@@ -332,10 +332,11 @@ package WstxReceiveRequirements {
              block taken in it.
              Receive remembers the latest keptPeriods of them that began with or after the latest
              set back of the shack time (CL-007-01). Neither a block taken before the one that
-             brings that set back, nor a lastTransmissionStartMs receive reads before that block or
-             with it, counts for any of these; the block that brings the set back marks its period
-             as any other block does. Before the first transmission the station is not on the air
-             and has no lastTransmissionStartMs.
+             brings that set back, nor a lastTransmissionStartMs receive first reads before that
+             block or with it, also when it reads the same value again later, counts for any of
+             these; the block that brings the set back marks its period as any other block does.
+             Before the first transmission the station is not on the air and has no
+             lastTransmissionStartMs.
              A decoder run and a row are judged by onAir and lastTransmissionStartMs as they stand
              before the decoder run is due or the row is finished; what was given before stays as
              it is.
@@ -843,6 +844,12 @@ package WstxReceiveRequirements {
         @DiffersFromSource {
             what = "WSJT-X's restart of its decoder process also loses the table of hashed "
                 + "callsigns; receive holds it, one table for each station ('CL-024-01').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X looks at the time limit of its second decoder run after each message of "
+                + "the first one, also one it does not subtract there (DT at least 0.396 s), so it "
+                + "can end that decoder run without a subtraction; receive halts it only between "
+                + "two subtractions ('CL-007-03').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -1368,9 +1375,10 @@ package WstxReceiveRequirements {
 
     requirement <'CL-007-07'> 'No false decoded messages' {
         subject receive : WstxReceive::Receive;
-        doc /* Receive's decoder MUST give, in each period of the levels, the pairs and the accuracy
-             of DecodeQuality, no decoded message other than its signals, and in each period of
-             NoTransmissionCorpus none, beyond the messages WSJT-X's jt9 prints for the same audio.
+        doc /* Beyond the messages WSJT-X's jt9 prints for the same audio, receive's decoder MUST
+             give, in each period of the levels, the pairs and the accuracy of DecodeQuality, no
+             decoded message other than its signals, and in each period of NoTransmissionCorpus
+             none.
              jt9 runs at Decode depth deep, with the same callsigns (none) and the search range of
              CL-007-10; a decoded message is one of those it prints when the text is the same.
              NoTransmissionCorpus is noisePeriods periods of each OperatingMode of noise made as

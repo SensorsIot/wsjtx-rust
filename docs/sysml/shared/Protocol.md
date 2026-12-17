@@ -2400,9 +2400,10 @@ and no a7 decode of this stage contains DxCall.
    messages whose report lies outside −30..+30 are blank. A standard DxCall ending in `/R` or
    `/P` extends the list to 207 ("CQ DxCall"), and with a standard MyCall to 411: 208..211
    "<MyCall> DxCall" with nothing, RRR, RR73, 73; 212..411 "MyCall <DxCall>" with the reports of
-   7..206, blank outside −30..+30. **A blank message, one that cannot be packed, and one whose
-   77 bits the unpacker rejects are tried too**, each with 79 times tone 0, a plain carrier. When
-   such a message has the best peak there is no a8 decode.
+   7..206, blank outside −30..+30. **A blank message, one that cannot be packed, even with
+   the truncating fallback (1.8.4), and one whose 77 bits the unpacker rejects are tried too**,
+   each with 79 times tone 0, a plain carrier. When such a message has the best peak there is no
+   a8 decode.
 3. For each message: complex waveform at 200 Hz, 32 samples per symbol, BT = 2, tone 0 at
    0 Hz, 2528 samples (points 0..2527), in single precision and with the table, as 2.7 says.
    For lag = −200..200 step 4, then lagpk−8..lagpk+8 step 1:
@@ -2710,7 +2711,7 @@ The code gives the constant 14.8 without a derivation.
 
 Source: `lib/ft4/subtractft4.f90`; `lib/ft4/gen_ft4wave.f90`.
 
-dt = ibest/666.67 s, f0 the frequency.
+dt = ibest/666.67 s, with the literal 666.67 and not 12000/18; f0 the frequency.
 
 1. Reference cref: the complex form of the transmitted waveform of part 2 for the 103 tones at
    f0, with the ramp-up and ramp-down symbols, 105·576 = 60480 samples, frame positions
