@@ -95,8 +95,8 @@ package WstxReceiveRequirements {
              the period in work. After it no period of that source gets a decoder run, and the
              decoding of each that was not done before, also of the one before the period in work,
              is never done.
-             Each decoded message is a message a station on the band transmitted in its period,
-             heard in the slice audio.
+             Each decoded message, but for a false one as CL-007-07 allows it, is a message a
+             station on the band transmitted in its period, heard in the slice audio.
              A decoder run belongs to the source that is current when it is made. Receive drops a
              message of a decoder run that does not belong to the current source, also while
              receive has none, and a message of a decoder run whose context has changed.

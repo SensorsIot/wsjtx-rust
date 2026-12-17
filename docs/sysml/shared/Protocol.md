@@ -771,7 +771,8 @@ Source: `packjt77.f90` (`unpack77_core` and the routines it calls); `packjt77_sc
 field outside its range.
 
 The unpacker returns a text and a flag. When the flag says "rejected", the bits give no message.
-`genft8` and `genft4` then report `*** bad message ***`; a decoder drops the candidate (part 3).
+`genft8` and `genft4` then report `*** bad message ***`; a decoder drops the candidate (part 3),
+except in a7 and a8, where the message stays in the list tried (3.5.10, 3.5.11).
 
 | Type | Rejected when |
 |---|---|
@@ -1212,9 +1213,10 @@ the sample rate and the amplitude are free.
 WSJT-X samples `x(t)` at the sample rate `fs` with `N = fs·T` samples per symbol:
 
 - The transmitter uses `fs` = 48000 Hz: `N` = 7680 (FT8) and 2304 (FT4). `ft8sim` and
-  `ft4sim` use 12000 Hz: `N` = 1920 and 576. `N` and `N/8` are whole numbers at both rates,
-  so no rounding happens. Other rates do not occur: the audio output is opened at 48000 Hz,
-  16 bits, and fails if the device does not take that format.
+  `ft4sim` use 12000 Hz: `N` = 1920 and 576. a8 makes the FT8 waveform at 200 Hz: `N` = 32
+  (3.5.11). `N` and `N/8` are whole numbers at all these rates, so no rounding happens. The audio
+  sent has no other rate: the audio output is opened at 48000 Hz, 16 bits, and fails if the device
+  does not take that format.
 - Sample `n` (`n` = 0 to `M-1`, `M` = 79·`N` or 105·`N`) is `x[n] = A(n/fs) · sin φ_n` with
   `φ_0 = 0` and `φ_(n+1) = φ_n + 2π·f((n+1)/fs)/fs`: the step from sample `n` to sample `n+1`
   uses the frequency at the time of sample `n+1`.
@@ -2398,8 +2400,9 @@ and no a7 decode of this stage contains DxCall.
    messages whose report lies outside −30..+30 are blank. A standard DxCall ending in `/R` or
    `/P` extends the list to 207 ("CQ DxCall"), and with a standard MyCall to 411: 208..211
    "<MyCall> DxCall" with nothing, RRR, RR73, 73; 212..411 "MyCall <DxCall>" with the reports of
-   7..206, blank outside −30..+30. **A blank message, and one that cannot be packed, is tried
-   too**, with 79 times tone 0, a plain carrier. When it has the best peak there is no a8 decode.
+   7..206, blank outside −30..+30. **A blank message, one that cannot be packed, and one whose
+   77 bits the unpacker rejects are tried too**, each with 79 times tone 0, a plain carrier. When
+   such a message has the best peak there is no a8 decode.
 3. For each message: complex waveform at 200 Hz, 32 samples per symbol, BT = 2, tone 0 at
    0 Hz, 2528 samples (points 0..2527), in single precision and with the table, as 2.7 says.
    For lag = −200..200 step 4, then lagpk−8..lagpk+8 step 1:
@@ -2714,7 +2717,8 @@ dt = ibest/666.67 s, f0 the frequency.
    p = 0..60479. The phase is added up in single precision, as 2.7 says; the subtraction needs
    this.
 2. First sample s0 = int(dt·12000 + 1 − 576) − 1 (the ramp-up symbol starts one symbol before
-   the first Costas array).
+   the first Costas array). dt, the product and the sums are single precision, added in that
+   order; int then truncates toward zero.
 3. camp(p) = dd(s0 + p)·conj(cref(p)), and 0 where s0 + p is outside 0..72575.
 4. Low-pass with w(j) = cos²(π·j/1400), j = −700..700, normalized to sum 1:
    cfilt(p) = Σ_j w(j)·camp(p + 1 − j), centred on camp(p + 1) like FT8's (circular
