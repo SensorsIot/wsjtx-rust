@@ -109,9 +109,9 @@ package WstxShackLogRequirements {
              settingsDirectory does not write it into the new directory. In a run whose
              runDirectory is missing the shack log counts as never kept and reads, writes,
              creates, renames and removes nothing there for the whole run, also once the
-             directory is there again, and an ExportLog and a LogImport that reach the store fail
-             at once (LogFailed). A runDirectory that is not missing and cannot be read refuses
-             the read.
+             directory is there again; in such a run every ExportLog, and a LogImport that
+             reaches its store ('CL-010-18'), fails at once (LogFailed). A runDirectory that is
+             not missing and cannot be read refuses the read.
              The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -139,7 +139,9 @@ package WstxShackLogRequirements {
              are written also without a value, of length 0; every other field only with a value. One
              blank stands between two fields, and a record's line ends with a blank, "<eor>" and a
              line feed. The shack log keeps its records in this form. An export whose read its store
-             refuses after the tries fails (LogFailed). */
+             refuses after the tries fails (LogFailed). An ExportLog not answered when
+             shackInService turns false ('CL-005-09') fails then (LogFailed), without waiting for
+             its store. */
         @FollowsSource {
             reference = "ADIF 3.1.8, the ADI file format; WSJT-X at the behaviour baseline: the "
                 + "record as AdifQso::to_adif (logbook/AdifQso.cpp) writes it";
@@ -161,7 +163,13 @@ package WstxShackLogRequirements {
             enum directoryMissing { doc /* The runDirectory is missing. */ }
         }
         enum def Interruption { enum noInterruption; enum runEnded; enum powerLost; }
-        enum def StoreRefuses { enum never; enum withinTries; enum outlastsTries; }
+        enum def StoreRefuses {
+            enum never; enum withinTries; enum outlastsTries;
+            enum untilShackEnded {
+                doc /* The store refuses an ExportLog's read, and shackInService turns false within
+                       the tries; its run: logUse exported. */
+            }
+        }
         in logUse : LogUse default LogUse::readByRanking {
             ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
             ref :> shackLog.completedQSOPort.completedQSO;
@@ -171,7 +179,9 @@ package WstxShackLogRequirements {
             ref :> shackLog.settingsPort.runDirectory; }
         in interruption : Interruption default Interruption::noInterruption {
             ref :> shackLog.records; }
-        in storeRefuses : StoreRefuses default StoreRefuses::never { ref :> shackLog.records; }
+        in storeRefuses : StoreRefuses default StoreRefuses::never {
+            ref :> shackLog.records; ref :> shackLog.shackInService;
+            ref :> shackLog.logFilePort.exportLog; }
         in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
         objective { verify 'CL-010-23'; }
     }
@@ -336,9 +346,9 @@ package WstxShackLogRequirements {
              (ImportRefused), whatever else applies. Any other ends without its result in this
              order, and the order counts: refused while Auto is on at a station of the shack
              (autoOnAtStations, 'CL-119-09'), with autoOn (ImportRefused); refused for a fault of
-             the file, with fileFault and the fault (ImportRefused); failed when its store
-             refuses after the tries (LogFailed, 'CL-010-23'). The first two can both apply; the
-             store is used only for a file without a fault, so the last two cannot.
+             the file, with fileFault and the fault (ImportRefused); failed when it reaches its
+             store and fails there (LogFailed, 'CL-010-23'). The first two can both apply; a
+             LogImport reaches its store only as a file without a fault, so the last two cannot.
              A log import that comes before ShackEnds waits while the shack log is saving
              ('CL-010-04'); then it is judged by this order and carried out against the records
              kept. A CompletedQSO taken while its change is made is queued and kept after it. */
@@ -422,8 +432,8 @@ package WstxShackLogRequirements {
              A run that ends otherwise, by a crash or a loss of power, also during an upload,
              marks nothing, and its records not yet sent go with the next end of the shack.
              lotwUploadDone is false from the shack's start and true once the change that follows
-             the upload is kept or its tries are spent, at once where there is no upload; the
-             shack ends only then ('CL-005-09').
+             the upload is kept or its tries are spent, or, where there is no upload, when the
+             upload would begin; the shack ends only then ('CL-005-09').
              lotwUploadFailure stands from the end of a failed upload, and from each start until
              an upload is taken; the ShackUI shows it (logFilePort, 'CL-010-31'). TQSL and the
              callsign certificate of the station location are the operator's, installed on the

@@ -526,7 +526,7 @@ package WstxShackLog {
 
     item def LogFailed {
         doc /* The answer to the ExportLog or the LogImport it names, which the shack log could
-               not carry out because its store refused after its tries; it changed nothing. */
+               not carry out ('CL-010-23'); it changed nothing. */
         ref item request : LogFileRequest;
     }
 
