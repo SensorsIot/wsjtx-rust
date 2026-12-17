@@ -1,0 +1,170 @@
+//! The tests of the tools of the tests: the reader of the WSJT-X UDP protocol, the dates, the
+//! expected texts and the TestFakes. They need no shack log and carry no TestTag.
+
+mod support;
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use support::adif::*;
+use support::wire::{self, Message};
+use support::*;
+use wstx_shacklog::*;
+
+/// A Close of the Id "WSTX-Rust - A" at schema 2, written byte by byte from the format.
+const CLOSE_A: [u8; 29] = [
+    0xad, 0xbc, 0xcb, 0xda, // magic
+    0, 0, 0, 2, // schema
+    0, 0, 0, 6, // Close
+    0, 0, 0, 13, // the length of the Id
+    b'W', b'S', b'T', b'X', b'-', b'R', b'u', b's', b't', b' ', b'-', b' ', b'A',
+];
+
+#[test]
+fn reader_reads_a_close_written_by_hand() {
+    let d = wire::read(&CLOSE_A).unwrap();
+    assert_eq!(
+        (d.schema, d.id.as_str(), d.message),
+        (2, "WSTX-Rust - A", Message::Close)
+    );
+}
+
+#[test]
+fn reader_refuses_a_wrong_magic_a_cut_datagram_and_bytes_left_over() {
+    let mut wrong = CLOSE_A;
+    wrong[0] = 0;
+    assert!(wire::read(&wrong).is_err());
+    assert!(wire::read(&CLOSE_A[..20]).is_err());
+    let mut longer = CLOSE_A.to_vec();
+    longer.push(0);
+    assert!(wire::read(&longer).is_err());
+}
+
+#[test]
+fn heartbeat_written_for_the_shack_log_is_read_back() {
+    let bytes = wire::heartbeat_bytes(3, "JTAlert", 3);
+    let d = wire::read(&bytes).unwrap();
+    assert_eq!((d.schema, d.id.as_str()), (3, "JTAlert"));
+    assert_eq!(
+        d.message,
+        Message::Heartbeat {
+            maximum_schema: 3,
+            version: "2.7.0".into(),
+            revision: String::new(),
+        }
+    );
+}
+
+#[test]
+fn dates_agree_with_known_days() {
+    assert_eq!(days_from_civil(1970, 1, 1), 0);
+    assert_eq!(days_from_civil(2000, 3, 1), 11_017);
+    assert_eq!(utc_ms(2026, 12, 14, 12, 0, 0), T0);
+    assert_eq!(civil_from_days(days_from_civil(2024, 2, 29)), (2024, 2, 29));
+    assert_eq!(
+        adif_date_time(T0 + 61_500),
+        ("20261214".into(), "120101".into())
+    );
+    assert_eq!(selected_at(T0), "2026-12-14T12:00:00Z");
+    // 2000-01-01 is Julian day 2451545.
+    assert_eq!(julian_day(utc_ms(2000, 1, 1, 0, 0, 0)), 2_451_545);
+}
+
+#[test]
+fn record_line_writes_the_fields_without_a_value_only_where_the_rule_names_them() {
+    let mut r = record_of(&qso(0));
+    r.gridsquare = None;
+    r.tx_pwr = None;
+    let line = record_line(&r);
+    assert!(line.starts_with("<call:6>DL1ABC <gridsquare:0> <mode:3>FT8 <rst_sent:3>-10 "));
+    assert!(!line.contains("tx_pwr"));
+    assert!(line.contains(" <lotw_qsl_sent:1>N "));
+    assert!(line.ends_with(&format!("<app_wstxrust_contact_id:36>{} <eor>\n", uuid(0))));
+    assert_eq!(field("comment", "éé"), "<comment:2>éé");
+}
+
+#[test]
+fn cabrillo_line_pads_and_writes_long_values_whole() {
+    let line = cabrillo_line(
+        "14074", "20261214", "120000", "HB9BLA", "1 JN47", "DL1ABC", "2",
+    );
+    assert_eq!(
+        line,
+        "QSO: 14074 DG 2026-12-14 1200 HB9BLA       1 JN47        DL1ABC       2            \n"
+    );
+    let long = cabrillo_line("", "20261214", "120000", "HB9BLA/P/QRP1", "x", "y", "z");
+    assert!(long.starts_with("QSO:       DG 2026-12-14 1200 HB9BLA/P/QRP1 x "));
+}
+
+#[test]
+fn udp_fake_records_opening_sending_arriving_and_closing() {
+    let mut udp = Udp::default();
+    let opening = LinkOpening {
+        address: "127.0.0.1".into(),
+        port: 52_001,
+        multicast: MulticastOptions {
+            ttl: 1,
+            interface: None,
+            loopback: true,
+        },
+    };
+    let mut link = udp.open(&opening).unwrap();
+    link.send(&CLOSE_A).unwrap();
+    udp.arrive(0, vec![1, 2]);
+    assert_eq!(link.received(), vec![vec![1, 2]]);
+    assert!(link.received().is_empty());
+    drop(link);
+    assert_eq!(
+        udp.events(),
+        vec![
+            UdpEvent::Opened(0, opening.clone()),
+            UdpEvent::Sent(0, CLOSE_A.to_vec()),
+            UdpEvent::Closed(0),
+        ]
+    );
+    udp.0.borrow_mut().refuse_open.push("127.0.0.1".into());
+    assert!(udp.open(&opening).is_err());
+}
+
+#[test]
+fn tqsl_fake_ends_after_its_time_or_when_ended() {
+    let passed = Passed(Rc::new(Cell::new(0)));
+    let mut tqsl = Bench::unstarted().tqsl;
+    tqsl.passed = passed.clone();
+    tqsl.state.borrow_mut().end = TqslEnd::Exit {
+        after_ms: 1000,
+        code: 8,
+    };
+    let command = TqslCommand {
+        program: TqslProgram::SearchPath,
+        arguments: Vec::new(),
+    };
+    let mut process = tqsl.start(&command).unwrap();
+    assert_eq!(process.exit_code(), None);
+    passed.0.set(1000);
+    assert_eq!(process.exit_code(), Some(8));
+
+    tqsl.state.borrow_mut().end = TqslEnd::NoEnd;
+    let mut process = tqsl.start(&command).unwrap();
+    passed.0.set(1_000_000);
+    assert_eq!(process.exit_code(), None);
+    process.end();
+    assert!(process.exit_code().is_some());
+    assert_eq!(tqsl.state.borrow().ended, 1);
+
+    tqsl.state.borrow_mut().end = TqslEnd::NotFound;
+    assert!(tqsl.start(&command).is_err());
+}
+
+#[test]
+fn upload_fake_keeps_the_text_and_a_part_that_stands() {
+    let mut upload = Bench::unstarted().upload;
+    let path = upload.write("text").unwrap();
+    assert_eq!(upload.texts(), ["text"]);
+    upload.0.borrow_mut().write = UploadWrite::NotWritten { part: true };
+    let part = upload.write("more").unwrap_err().path.unwrap();
+    assert_eq!(upload.standing(), [path.clone(), part.clone()]);
+    upload.remove(&part).unwrap();
+    upload.remove(&path).unwrap();
+    assert!(upload.standing().is_empty());
+}

@@ -1,0 +1,587 @@
+//! TC-011-005 'The shack log kept whole, read and exported' ('CL-010-23').
+//!
+//! Base run: logUse readByRanking, keptAtStart present, interruption noInterruption,
+//! storeRefuses never, gridKnown true: two records kept in one run are, after a restart, read
+//! whole and in their order, and the shack log is ready.
+
+mod support;
+
+use std::fs;
+
+use support::adif::*;
+use support::folder::{files_in, TestFolder};
+use support::*;
+use wstx_ranking::shack_log::ShackLogRecord;
+use wstx_settings::RunDirectory;
+use wstx_shacklog::*;
+
+const RETRY_MS: i64 = log_limits::RETRY_SECONDS * 1000;
+const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
+
+fn told(b: &Bench, value: ShackLogValue) -> bool {
+    b.readers.0.borrow().contains(&value)
+}
+
+/// A bench whose shack log has kept these QSOs of station A and has then been dropped.
+fn kept_and_stopped(qsos: &[CompletedQSO]) -> Bench {
+    let mut b = Bench::started();
+    for q in qsos {
+        b.complete("A", q.clone());
+    }
+    b.until(|log| !log.saving());
+    assert_eq!(b.records().len(), qsos.len(), "kept before the test");
+    b.stop();
+    b
+}
+
+/// How a start ends: Some(records) when ready, None when the file is not usable.
+fn start_outcome(b: &mut Bench) -> Option<Vec<ShackLogRecord>> {
+    b.start();
+    let log = b.log();
+    assert!(
+        log.log_ready() != !log.file_usable(),
+        "the read ends with logReady or with fileUsable false, not both"
+    );
+    let outcome = log.log_ready().then(|| log.records().to_vec());
+    b.stop();
+    outcome
+}
+
+fn missing_directory(b: &Bench) -> String {
+    let missing = b.folder.join("gone").to_string_lossy().into_owned();
+    b.settings.0.borrow_mut().run_directory = RunDirectory {
+        path: Some(missing.clone()),
+        missing: true,
+    };
+    missing
+}
+
+fn log_failed(request: LogFileRequest) -> UiItem {
+    UiItem::Failed(LogFailed { request })
+}
+
+// Proves: TC-011-005-P
+#[test]
+fn records_kept_in_one_run_are_read_whole_and_in_order_in_the_next() {
+    let (first, second) = (qso(1), qso(2));
+    let mut b = kept_and_stopped(&[first.clone(), second.clone()]);
+    b.readers.0.borrow_mut().clear();
+    b.start();
+
+    assert!(b.log().log_ready());
+    assert!(b.log().file_usable());
+    assert!(told(&b, ShackLogValue::LogReady));
+    assert_eq!(b.records(), [record_of(&first), record_of(&second)]);
+}
+
+// Factor: logUse=exported
+// Proves: TC-011-005-P
+#[test]
+fn export_gives_the_records_as_the_text_of_an_adif_file() {
+    let (first, second) = (qso(1), qso(2));
+    let mut b = kept_and_stopped(&[first.clone(), second.clone()]);
+    b.start();
+    let at = b.clock.0.get();
+
+    let text = b.export_text();
+    assert_eq!(
+        text,
+        export_text(&created(at), &[record_of(&first), record_of(&second)])
+    );
+}
+
+// Factor: logUse=recordAdded
+// Proves: TC-011-005-P
+#[test]
+fn record_added_stands_at_the_end_and_the_kept_ones_keep_their_place() {
+    let (first, second, third) = (qso(1), qso(2), qso(3));
+    let mut b = kept_and_stopped(&[first.clone(), second.clone()]);
+    b.start();
+    b.complete("B", third.clone());
+    b.until(|log| !log.saving());
+    b.restart();
+
+    assert_eq!(
+        b.records(),
+        [record_of(&first), record_of(&second), record_of(&third)]
+    );
+}
+
+// Factor: logUse=logImport
+// Proves: TC-011-005-P
+#[test]
+fn log_import_adds_its_records_and_confirmations_and_both_are_kept() {
+    let kept = qso(1);
+    let mut b = kept_and_stopped(std::slice::from_ref(&kept));
+    b.start();
+    let mut confirmed = record_of(&kept);
+    confirmed.lotw_qsl_rcvd = Some("Y".into());
+    confirmed.lotw_qslrdate = Some("20261215".into());
+    let new = record_of(&qso(7));
+    let answer = b.import(&file_of_records(&[confirmed.clone(), new.clone()]));
+    assert!(
+        matches!(answer.as_slice(), [UiItem::Result(_)]),
+        "{answer:?}"
+    );
+    b.restart();
+
+    assert_eq!(b.records(), [confirmed, new]);
+}
+
+// Factor: keptAtStart=neverKept
+// Proves: TC-011-005-P
+#[test]
+fn shack_log_never_kept_in_its_directory_is_ready_and_empty() {
+    let mut b = Bench::unstarted();
+    b.readers.0.borrow_mut().clear();
+    b.start();
+    assert!(b.log().log_ready());
+    assert!(b.log().file_usable());
+    assert!(b.records().is_empty());
+}
+
+// Factor: keptAtStart=keptThenMissing
+// Proves: TC-011-005-P
+#[test]
+fn shack_log_kept_and_not_found_cannot_be_used_and_what_stands_is_left() {
+    let mut b = kept_and_stopped(&[qso(1), qso(2)]);
+    let kept = b.folder.files();
+    let as_kept = vec![record_of(&qso(1)), record_of(&qso(2))];
+    assert!(
+        !kept.is_empty(),
+        "the shack log keeps its records in its directory"
+    );
+    assert!(
+        kept.len() <= 10,
+        "inconclusive: {} files to take away",
+        kept.len()
+    );
+
+    let mut unusable = 0;
+    // Each non-empty proper part of what is kept goes missing; what tells kept and never kept
+    // apart stays in at least one of them.
+    for mask in 1..(1u32 << kept.len()) - 1 {
+        for (i, (name, content)) in kept.iter().enumerate() {
+            let path = b.folder.join(name);
+            if mask & (1 << i) != 0 {
+                let _ = fs::remove_file(&path);
+            } else {
+                fs::write(&path, content).expect("a file of the test");
+            }
+        }
+        let before = b.folder.files();
+        match start_outcome(&mut b) {
+            None => {
+                unusable += 1;
+                assert_eq!(b.folder.files(), before, "what is kept is left as it is");
+            }
+            Some(records) => assert_eq!(records, as_kept, "taking away {mask:b}"),
+        }
+    }
+    assert!(
+        kept.len() == 1 || unusable > 0,
+        "a shack log kept and not found cannot be used"
+    );
+    if kept.len() == 1 {
+        // The only file goes: the directory holds nothing of the shack log, as never kept.
+        fs::remove_file(b.folder.join(&kept[0].0)).expect("a file of the test");
+        assert_eq!(start_outcome(&mut b), Some(Vec::new()));
+    }
+}
+
+// Factor: keptAtStart=notAsKept
+// Proves: TC-011-005-P
+#[test]
+fn shack_log_not_as_kept_cannot_be_used_and_what_stands_is_left() {
+    let mut b = kept_and_stopped(&[qso(1), qso(2)]);
+    let kept = b.folder.files();
+    let as_kept = vec![record_of(&qso(1)), record_of(&qso(2))];
+    assert!(
+        !kept.is_empty(),
+        "the shack log keeps its records in its directory"
+    );
+
+    let mut unusable = 0;
+    // Each file's content twice: the file of the records then holds every
+    // 'app_wstxrust_contact_id' twice.
+    for (name, content) in &kept {
+        for (other, other_content) in &kept {
+            fs::write(b.folder.join(other), other_content).expect("a file of the test");
+        }
+        fs::write(b.folder.join(name), [content.as_slice(), content].concat())
+            .expect("a file of the test");
+        let before = b.folder.files();
+        match start_outcome(&mut b) {
+            None => {
+                unusable += 1;
+                assert_eq!(b.folder.files(), before, "what is kept is left as it is");
+            }
+            Some(records) => assert_eq!(records, as_kept, "{name} twice"),
+        }
+    }
+    assert!(
+        unusable > 0,
+        "an 'app_wstxrust_contact_id' twice is not as it is kept"
+    );
+}
+
+// Factor: keptAtStart=directoryMissing
+// Proves: TC-011-005-P
+#[test]
+fn run_whose_directory_is_missing_counts_as_never_kept_and_touches_no_store() {
+    let mut b = kept_and_stopped(&[qso(1)]);
+    let missing = missing_directory(&b);
+    b.store.0.borrow_mut().calls.clear();
+    b.start_only();
+    assert!(b.log().log_ready(), "ready when new returns");
+    assert!(b.log().file_usable());
+    assert!(b.records().is_empty(), "counts as never kept");
+
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::ExportLog(ExportLog))],
+        "fails at once"
+    );
+    let good = file_of_records(&[record_of(&qso(5))]);
+    b.log().log_import(LogImport { file: good.clone() });
+    b.until_answer();
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::LogImport(LogImport {
+            file: good
+        }))]
+    );
+
+    // The directory is there again: the run still keeps nothing there.
+    fs::create_dir_all(&missing).expect("a folder of the test");
+    b.complete("A", qso(2));
+    b.wait(RUN_MS);
+    b.log().export_log(ExportLog);
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::ExportLog(ExportLog))]
+    );
+    assert_eq!(
+        b.store.calls(),
+        [],
+        "reads, writes, creates, renames and removes nothing"
+    );
+    assert!(files_in(std::path::Path::new(&missing)).is_empty());
+}
+
+// Factor: keptAtStart=directoryMissing
+// Proves: TC-011-005-E
+#[test]
+fn log_import_in_a_run_without_directory_is_judged_before_it_reaches_its_store() {
+    let mut b = Bench::unstarted();
+    missing_directory(&b);
+    b.start_only();
+
+    let faulty = b"<call:6>DL1ABC <qso_date:8>20261214 <eor>".to_vec();
+    let answer = b.import(&faulty);
+    assert!(
+        matches!(
+            answer.as_slice(),
+            [UiItem::Refused(ImportRefused {
+                reason: ImportRefusalReason::FileFault(_),
+                ..
+            })]
+        ),
+        "a faulty file is refused for its fault: {answer:?}"
+    );
+
+    b.shack.0.borrow_mut().auto_on = vec![true];
+    let good = file_of_records(&[record_of(&qso(5))]);
+    let answer = b.import(&good);
+    assert_eq!(
+        answer,
+        [UiItem::Refused(ImportRefused {
+            log_import: LogImport { file: good },
+            reason: ImportRefusalReason::AutoOn,
+        })]
+    );
+    assert_eq!(b.store.calls(), []);
+}
+
+/// The run ends during each change of the store in turn while a record is added after
+/// `before`; after the restart the shack log is ready with the records as before the change or
+/// as the change leaves them, and a QSOKept given promises the record.
+fn ended_during_each_change(before: &[CompletedQSO], ending: Ending) {
+    let added = qso(9);
+    let as_before: Vec<ShackLogRecord> = before.iter().map(record_of).collect();
+    let mut as_after = as_before.clone();
+    as_after.push(record_of(&added));
+    let mut ended = 0;
+    for k in 0.. {
+        let mut b = if before.is_empty() {
+            Bench::started()
+        } else {
+            let mut b = kept_and_stopped(before);
+            b.start();
+            b
+        };
+        b.store.end_at_change(k, ending);
+        let crashed = b.ending_during(|b| {
+            b.complete("A", added.clone());
+            b.until(|log| !log.saving());
+        });
+        if !crashed {
+            break;
+        }
+        ended += 1;
+        let counted_done = !b.kept().is_empty();
+        b.start();
+        assert!(
+            b.log().log_ready(),
+            "{ending:?} in change {k}: the log can be used"
+        );
+        let records = b.records();
+        assert!(
+            records == as_before || records == as_after,
+            "{ending:?} in change {k}: {records:?}"
+        );
+        if counted_done {
+            assert_eq!(records, as_after, "durable before it is counted done");
+        }
+        // What is kept goes on whole.
+        b.complete("A", qso(10));
+        b.until(|log| !log.saving());
+        b.restart();
+        let mut expected = records.clone();
+        expected.push(record_of(&qso(10)));
+        assert_eq!(b.records(), expected, "{ending:?} in change {k}, kept on");
+    }
+    assert!(ended > 0, "the record is added by a change of the store");
+}
+
+// Factor: interruption=runEnded
+// Proves: TC-011-005-P
+#[test]
+fn run_ending_during_a_record_added_leaves_the_records_before_or_after_it() {
+    ended_during_each_change(&[qso(1), qso(2)], Ending::RunEnded);
+}
+
+// Factor: interruption=powerLost
+// Proves: TC-011-005-P
+#[test]
+fn power_lost_during_a_record_added_leaves_the_records_before_or_after_it() {
+    ended_during_each_change(&[qso(1), qso(2)], Ending::PowerLost);
+}
+
+// Factor: interruption=powerLost
+// Proves: TC-011-005-E
+#[test]
+fn interruption_during_the_first_record_ever_kept_leaves_none_or_it() {
+    ended_during_each_change(&[], Ending::PowerLost);
+    ended_during_each_change(&[], Ending::RunEnded);
+}
+
+// Factor: storeRefuses=withinTries
+// Proves: TC-011-005-P
+#[test]
+fn read_refused_for_less_than_the_tries_ends_ready_with_the_records() {
+    let q = qso(1);
+    let mut b = kept_and_stopped(std::slice::from_ref(&q));
+    b.store.refuse_reads(true);
+    b.start_only();
+    let from = b.passed.0.get();
+    while b.passed.0.get() - from < RETRY_MS / 2 {
+        let log = b.log();
+        assert!(
+            !log.log_ready() && log.file_usable(),
+            "neither while it is tried"
+        );
+        b.wait(RUN_MS);
+    }
+    assert!(b.store.refusals() > 0);
+    b.store.refuse_reads(false);
+    b.until(|log| log.log_ready() || !log.file_usable());
+
+    assert!(b.log().log_ready());
+    assert_eq!(b.records(), [record_of(&q)]);
+}
+
+// Factor: storeRefuses=outlastsTries
+// Proves: TC-011-005-P
+#[test]
+fn read_refused_beyond_the_tries_makes_the_file_not_usable() {
+    let mut b = kept_and_stopped(&[qso(1)]);
+    let kept = b.folder.files();
+    b.store.refuse_reads(true);
+    b.readers.0.borrow_mut().clear();
+    b.start_only();
+    let from = b.passed.0.get();
+    b.until(|log| log.log_ready() || !log.file_usable());
+    let took = b.passed.0.get() - from;
+
+    assert!(!b.log().file_usable());
+    assert!(!b.log().log_ready());
+    assert!(told(&b, ShackLogValue::FileUsable));
+    assert!(
+        took <= RETRY_MS + 2 * RUN_MS,
+        "tried for at most retrySeconds: {took} ms"
+    );
+    assert_eq!(b.folder.files(), kept, "what is kept is left as it is");
+}
+
+// Factor: storeRefuses=outlastsTries
+// Proves: TC-011-005-E
+#[test]
+fn later_read_refused_beyond_the_tries_fails_only_its_export() {
+    let q = qso(1);
+    let mut b = kept_and_stopped(std::slice::from_ref(&q));
+    b.start();
+    b.store.refuse_reads(true);
+    let from = b.passed.0.get();
+    let answer = b.export();
+    let took = b.passed.0.get() - from;
+
+    assert_eq!(answer, [log_failed(LogFileRequest::ExportLog(ExportLog))]);
+    assert!(
+        took <= RETRY_MS + 2 * RUN_MS,
+        "tried for at most retrySeconds: {took} ms"
+    );
+    assert!(
+        b.log().log_ready() && b.log().file_usable(),
+        "the log stays usable"
+    );
+    b.store.refuse_reads(false);
+    let at = b.clock.0.get();
+    assert_eq!(b.export_text(), export_text(&created(at), &[record_of(&q)]));
+}
+
+// Factor: storeRefuses=withinTries
+// Proves: TC-011-005-E
+#[test]
+fn export_whose_read_is_refused_within_the_tries_gives_the_records() {
+    let q = qso(1);
+    let mut b = kept_and_stopped(std::slice::from_ref(&q));
+    b.start();
+    b.store.refuse_reads(true);
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    b.wait(RETRY_MS / 2);
+    assert!(b.ui.take().is_empty(), "no answer while it is tried");
+    b.store.refuse_reads(false);
+    let at = b.clock.0.get();
+    b.until_answer();
+    let answer = b.ui.take();
+    let expected = export_text(&created(at), &[record_of(&q)]);
+    match answer.as_slice() {
+        [UiItem::Adif(file)] => {
+            // The answer may come in a later run, with the shack time a run later.
+            let later = export_text(&created(b.clock.0.get()), &[record_of(&q)]);
+            assert!(file.text == expected || file.text == later, "{}", file.text);
+        }
+        other => panic!("one ADIFFile: {other:?}"),
+    }
+}
+
+// Factor: storeRefuses=untilShackEnded, logUse=exported
+// Proves: TC-011-005-P
+#[test]
+fn export_not_answered_when_the_shack_goes_out_of_service_fails_then() {
+    let mut b = kept_and_stopped(&[qso(1)]);
+    b.start();
+    b.log().shack_in_service_turns_true();
+    b.store.refuse_reads(true);
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    b.wait(RETRY_MS / 3);
+    assert!(b.ui.take().is_empty(), "no answer while it is tried");
+
+    b.log().shack_in_service_turns_false();
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::ExportLog(ExportLog))],
+        "in that call, without waiting for its store"
+    );
+    b.store.refuse_reads(false);
+    b.wait(RETRY_MS + 2 * RUN_MS);
+    assert!(b.ui.take().is_empty(), "no ADIFFile after");
+}
+
+// Factor: gridKnown=false
+// Proves: TC-011-005-P
+#[test]
+fn record_without_grid_is_kept_and_exported_with_an_empty_gridsquare() {
+    let q = CompletedQSO {
+        gridsquare: None,
+        ..qso(1)
+    };
+    let mut b = kept_and_stopped(std::slice::from_ref(&q));
+    b.start();
+    assert_eq!(b.records(), [record_of(&q)]);
+    let at = b.clock.0.get();
+    let text = b.export_text();
+    assert!(text.contains("<gridsquare:0>"), "{text}");
+    assert_eq!(text, export_text(&created(at), &[record_of(&q)]));
+}
+
+// Proves: TC-011-005-E
+#[test]
+fn export_of_an_empty_shack_log_is_the_header_alone() {
+    let mut b = Bench::started();
+    let at = b.clock.0.get();
+    assert_eq!(b.export_text(), export_text(&created(at), &[]));
+}
+
+// Proves: TC-011-005-E
+#[test]
+fn export_writes_every_field_of_a_full_record_in_the_order_of_the_record() {
+    let q = CompletedQSO {
+        submode: Some("FT4".into()),
+        mode: "MFSK".into(),
+        prop_mode: Some("ES".into()),
+        class: Some("2A".into()),
+        arrl_sect: Some("EMA".into()),
+        state: Some("MA".into()),
+        ..contest_qso(1, "ARRL-DIGI", "12", "34")
+    };
+    let mut b = kept_and_stopped(std::slice::from_ref(&q));
+    b.start();
+    let at = b.clock.0.get();
+    assert_eq!(b.export_text(), export_text(&created(at), &[record_of(&q)]));
+}
+
+// Proves: TC-011-005-N
+#[test]
+fn log_folder_creates_no_folder_and_a_call_on_a_missing_folder_is_refused() {
+    let base = TestFolder::new();
+    let missing = base.join("not-there");
+    let mut store = LogFolder::new(missing.clone());
+
+    assert!(
+        store.read("records").is_err(),
+        "a read is refused, not empty"
+    );
+    assert!(store.write("records", b"x").is_err());
+    assert!(store.append("records", b"x").is_err());
+    assert!(!missing.exists(), "it creates no folder");
+}
+
+// Proves: TC-011-005-E
+#[test]
+fn log_folder_keeps_what_it_is_given_file_by_file() {
+    let base = TestFolder::new();
+    let mut store = LogFolder::new(base.path().to_path_buf());
+
+    assert_eq!(store.read("a").expect("readable"), None, "no such file");
+    store.write("a", b"one").expect("written");
+    store.append("a", b" two").expect("appended");
+    store.append("b", b"new").expect("created by an append");
+    assert_eq!(
+        store.read("a").expect("readable"),
+        Some(b"one two".to_vec())
+    );
+    store.replace("b", "a").expect("replaced");
+    assert_eq!(store.read("a").expect("readable"), Some(b"new".to_vec()));
+    assert_eq!(store.read("b").expect("readable"), None, "from is gone");
+    store.remove("a").expect("removed");
+    store
+        .remove("a")
+        .expect("a file that is not there is no error");
+    assert!(base.files().is_empty());
+}
