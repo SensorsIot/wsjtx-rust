@@ -40,9 +40,9 @@ package WstxShackLog {
                    run ('CL-010-23'). The shack log owns it; the shack reads it at its start. */
         }
         assert constraint neverReadyAndUnusable { not (logReady and not fileUsable) }
-        attribute shackRuns : Boolean {
-            doc /* Whether the shack runs ('CL-005-09'). The shack owns it and binds the shack log
-                   to it. */
+        attribute shackInService : Boolean {
+            doc /* Whether the shack is in service ('CL-005-09'). The shack owns it and binds the
+                   shack log to it. */
         }
         attribute saving : Boolean {
             doc /* A completed QSO handed to the shack log is not yet written or given up. The shack

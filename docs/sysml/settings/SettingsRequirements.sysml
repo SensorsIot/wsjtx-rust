@@ -240,8 +240,7 @@ package WstxSettingsRequirements {
             }
         }
         in changedAfter : ChangedAfter default ChangedAfter::none {
-            ref :> settings.settingsPort.saveShack; ref :> settings.unusableSaved;
-            ref :> settings.settingsPort.runDirectory; }
+            ref :> settings.settingsPort.saveShack; ref :> settings.unusableSaved; }
         in commentRetained : Boolean default false {
             ref :> settings.retainQSOComment; ref :> settings.qsoComment; }
         enum def DirectoryNamed {
@@ -254,8 +253,7 @@ package WstxSettingsRequirements {
             }
         }
         in directoryNamed : DirectoryNamed default DirectoryNamed::noneNamed {
-            ref :> settings.settingsDirectory; ref :> settings.unusableSaved;
-            ref :> settings.settingsPort.runDirectory; }
+            ref :> settings.settingsDirectory; ref :> settings.unusableSaved; }
         in stationRecordKept : Boolean default false { ref :> settings.stationRecords; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory

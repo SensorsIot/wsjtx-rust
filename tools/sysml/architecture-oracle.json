@@ -16,7 +16,7 @@
       ["shackLog.autoOnAtStations", "stations.autoOn"],
       ["shackLog.contestSelectedAt", "stations.contestSelectedAt"],
       ["shackLog.selectedContests", "stations.selectedContest"],
-      ["shackLog.shackRuns", "shackRuns"],
+      ["shackLog.shackInService", "shackInService"],
       ["stations.contests", "settings.contests"],
       ["stations.operatingStrategies", "settings.operatingStrategies"]
     ],

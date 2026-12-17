@@ -191,8 +191,7 @@ package WstxSettings {
                    rule. */
         }
         attribute runDirectory : RunDirectory {
-            doc /* Taken at the shack's start ('CL-005-01'), the same for the whole run. The
-                   settings own it; the shack log reads it. */
+            doc /* ('CL-005-01'). The settings own it; the shack log reads it. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
@@ -557,9 +556,7 @@ package WstxSettings {
     }
 
     attribute def RunDirectory {
-        doc /* The settingsDirectory the settings took at the shack's start, in which the
-               settings and the shack log keep for the whole run, and whether it is missing
-               ('CL-005-01'). */
+        doc /* ('CL-005-01') */
         attribute path : String[0..1] {
             doc /* Absent: the program's directory. */
         }

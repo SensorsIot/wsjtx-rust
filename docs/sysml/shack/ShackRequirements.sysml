@@ -109,16 +109,13 @@ package WstxShackRequirements {
              and the shack log's upload to LoTW has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
              (startRefusal otherShack). The start waits until the shack log has read its file
-             (logReady of the shack log); the settings take what they kept first ('CL-005-01'),
-             and the shack log's read waits for their runDirectory ('CL-010-23'). A read that
-             fails after its tries or finds the file not as the shack log keeps it (fileUsable
-             false) ends the start (shackLogUnusable, 'CL-010-23'). An operator link that cannot
-             listen ends the start (listenerRefused, 'CL-003-07'). Another shack and a refused
-             listener end the start at once, without waiting for the read. A start so ended
-             starts no station and keys nothing. The shack gives whether it runs (shackRuns):
-             from the end of a start without a refusal until it has ended; a start that ends
-             refused never runs. Once the shack runs, a shack log file that becomes unusable ends
-             nothing.
+             (logReady of the shack log). A read that fails after its tries or finds the file not
+             as the shack log keeps it (fileUsable false) ends the start (shackLogUnusable,
+             'CL-010-23'). An operator link that cannot listen ends the start (listenerRefused,
+             'CL-003-07'). Another shack and a refused listener end the start at once, without
+             waiting for the read. A start so ended starts no station and keys nothing. The shack
+             gives whether it is in service (shackInService). Once the shack is in service, a
+             shack log file that becomes unusable ends nothing.
              The stations are as many as the radio offers slices (slicesOffered,
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
              at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and
@@ -194,7 +191,7 @@ package WstxShackRequirements {
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
         in shackStart : ShackStart default ShackStart::alone {
             ref :> shack.startRefusal; ref :> shack.shackLog.fileUsable;
-            ref :> shack.shackLog.logReady; ref :> shack.shackRuns; }
+            ref :> shack.shackLog.logReady; }
         in stationsAsked : StationsAsked default StationsAsked::none {
             ref :> shack.shackLifePort.pauseStations; ref :> shack.shackLifePort.startStations;
             ref :> shack.radioController.noRadio; ref :> shack.stationsRunning; }
@@ -204,7 +201,7 @@ package WstxShackRequirements {
         in slicesOffered : Integer default 2 {
             ref :> shack.radioController.slicesOffered; }
         in closeAnswer : CloseAnswer default CloseAnswer::confirmed {
-            ref :> shack.shackLifePort.shackCloseAnswer; ref :> shack.shackRuns; }
+            ref :> shack.shackLifePort.shackCloseAnswer; }
         in closedWhilePaused : Boolean default false {
             ref :> shack.shackLifePort.shackCloseRequest; ref :> shack.stationsRunning; }
         in linkAtEnd : LinkAtEnd default LinkAtEnd::closesInTime {

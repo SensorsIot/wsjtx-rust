@@ -65,6 +65,19 @@ Shack:
   source: "ours: WSJT-X runs one station per program instance, each with its own settings and
     log"
 
+shackInService:
+  group: value
+  is: "Whether the shack is in service: from the end of its start without a refusal until it has
+    ended."
+  for: "A part that acts only for a shack that started without a refusal begins and ends with it,
+    and a start that ends refused gives it nothing to do."
+  limits: "A start that ends refused never puts the shack in service. The shack's run is longer:
+    it holds the start too."
+  not: [life]
+  replaces: ["the shack runs (in the narrow sense, from the end of a start without a refusal; the
+    words keep their wide sense, the whole run)"]
+  source: "ours"
+
 OwnStation:
   group: thing
   is: "One station of the shack, named by its letter: what works the slice of that letter,
@@ -427,6 +440,7 @@ settingsDirectory:
     then; where it holds none, the change itself writes the settings there. In a run whose
     runDirectory is missing a change of the directory itself is still kept, and naming that same
     directory again writes no settings there."
+  not: [runDirectory]
   source: "ours: WSJT-X keeps its settings in the user's application data"
 
 runDirectory:

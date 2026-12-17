@@ -94,13 +94,10 @@ package WstxShack {
                    ending on. The shack owns it; the ShackUI reads it. */
         }
         bind shackLifePort.shackClosing = shackClosing;
-        attribute shackRuns : Boolean default false {
-            doc /* The shack runs: its start ended without a refusal, and it has not ended; true
-                   from the move out of startup into stationsStarted or stationsPaused until the
-                   move into ended ('CL-005-09'). The shack owns it and binds the shack log to
-                   it. */
+        attribute shackInService : Boolean default false {
+            doc /* The shack owns it; the shack log is bound to it ('CL-005-09'). */
         }
-        bind shackLog.shackRuns = shackRuns;
+        bind shackLog.shackInService = shackInService;
         bind radioController.stationsRunning = stationsRunning;
         bind settings.stationsRunning = stationsRunning;
         bind settings.autoOnAtStations = stations.autoOn;
@@ -415,12 +412,12 @@ package WstxShack {
             transition started first startup
                 accept when size(startRefusal) == 0 and shackLog.logReady
                     and not settings.stationsPausedAtEnd
-                do action { assign shackRuns := true; }
+                do action { assign shackInService := true; }
                 then stationsStarted;
             transition startedPaused first startup
                 accept when size(startRefusal) == 0 and shackLog.logReady
                     and settings.stationsPausedAtEnd
-                do action { assign shackRuns := true; }
+                do action { assign shackInService := true; }
                 then stationsPaused;
             transition startRefused first startup
                 accept when size(startRefusal) == 1
@@ -504,7 +501,7 @@ package WstxShack {
                 accept when (radioController.linkClosed or closeWaitOver)
                     and not shackLog.saving and not settings.saving and shackLog.lotwUploadDone
                     and size(shackLog.givenUpQSOs) == 0
-                do action { assign shackRuns := false; }
+                do action { assign shackInService := false; }
                 then ended;
         }
     }
