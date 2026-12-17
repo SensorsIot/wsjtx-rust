@@ -1613,8 +1613,9 @@ package WstxReceiveRequirements {
              period start: the moment at which the period of the transmissions in that audio
              starts, their start less the nominal start of the OperatingMode
              (OperatingModeFigures). It finds it, within foundWithinMs of the stations' period
-             start, whole periods apart not counted, in every period's audio, also one that begins
-             late in the period, that meets all of these:
+             start, whole periods apart not counted, in at least 99 of 100 periods whose audio, also
+             one that begins late in the period, meets all of these, the noise and the messages
+             being random; in the others it may find another one or none:
              - it has no gap between the first and the last sample receive took of it, and its noise
                is made as CL-007-06 makes it;
              - it holds a part of at least ft8MinPartMs or ft4MinPartMs of at least one
@@ -1661,7 +1662,7 @@ package WstxReceiveRequirements {
         require 'CL-043-02' { in :>> receive = receive; }
         @LeftOpen {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
-                + "finds it where and as near as 'CL-043-04' states";
+                + "finds it where, as near and as surely as 'CL-043-04' states";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
