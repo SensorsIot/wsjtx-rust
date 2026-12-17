@@ -1626,7 +1626,8 @@ package WstxReceiveRequirements {
                the strongest one of which it holds it;
              - all transmissions in it are of that OperatingMode;
              - each of them, also one with a shorter part, is at or above the strong level of
-               DecodeQuality (ft8StrongSnrDb, ft4StrongSnrDb), and at most 40 dB above it;
+               DecodeQuality (ft8StrongSnrDb, ft4StrongSnrDb), and at most 40 dB above it, also
+               where the audio is cut off at full scale;
              - each starts at a DT from the first to the last of DecodeQuality::levelDTS against
                that one period start, whole periods apart not counted;
              - each has its lowest tone from AudioRange::lowHz to AudioRange::highHz, both
@@ -1638,7 +1639,8 @@ package WstxReceiveRequirements {
              counts here like any other. It finds none in silence, and none in noise alone, made as
              the list says. One exception holds for audio that meets the list and for noise alone:
              the noise or the messages of a single period can still make it find another one or
-             none, and in noise alone one; how often is not promised. In any other audio, a carrier
+             none, and in noise alone one; how often is not promised. A failure that stays with
+             other noise and other messages is no such exception. In any other audio, a carrier
              among it, it may find one or none.
              The rhythm's period start on the PC clock is the one found in the period's audio less
              the clock correction receive used for the period's first sample. The rhythm's
