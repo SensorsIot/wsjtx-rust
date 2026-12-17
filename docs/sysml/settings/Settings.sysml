@@ -1,6 +1,7 @@
 package WstxSettings {
     doc /* The shack's settings and what they give the stations. */
     private import ScalarValues::*;
+    private import SequenceFunctions::size;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
     private import WstxQSO::QSO::Activity;
@@ -188,6 +189,10 @@ package WstxSettings {
                    directory ('CL-005-01'). Absent, or an absolute path of a directory as the PC's
                    operating system takes it; an empty text and a relative path are outside its
                    rule. */
+        }
+        attribute runDirectory : RunDirectory {
+            doc /* Taken at the shack's start ('CL-005-01'), the same for the whole run. The
+                   settings own it; the shack log reads it. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
@@ -498,6 +503,7 @@ package WstxSettings {
         bind settingsPort.stationUIShown = stationUIShown;
         bind settingsPort.stationsPausedAtEnd = stationsPausedAtEnd;
         bind settingsPort.settingsDirectory = settingsDirectory;
+        bind settingsPort.runDirectory = runDirectory;
         bind settingsPort.displaySettings = displaySettings;
         bind settingsPort.pskSpotsRead = pskSpotsRead;
         bind settingsPort.pskSpotsUsed = pskSpotsUsed;
@@ -548,6 +554,17 @@ package WstxSettings {
         bind settingsPort.lotwStationLocation = lotwStationLocation;
         bind settingsPort.webBind = webBind;
         bind settingsPort.webOrigin = webOrigin;
+    }
+
+    attribute def RunDirectory {
+        doc /* The settingsDirectory the settings took at the shack's start, in which the
+               settings and the shack log keep for the whole run, and whether it is missing
+               ('CL-005-01'). */
+        attribute path : String[0..1] {
+            doc /* Absent: the program's directory. */
+        }
+        attribute missing : Boolean;
+        assert constraint missingNamed { not missing or size(path) == 1 }
     }
 
     port def SettingsPort {
@@ -602,6 +619,7 @@ package WstxSettings {
         out attribute stationUIShown : String[0..1];
         out attribute stationsPausedAtEnd : Boolean;
         out attribute settingsDirectory : String[0..1];
+        out attribute runDirectory : RunDirectory;
         out attribute displaySettings : DisplaySettings;
         out attribute pskSpotsRead : Boolean;
         out attribute pskSpotsUsed : Boolean;

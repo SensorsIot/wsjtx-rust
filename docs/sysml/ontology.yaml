@@ -429,6 +429,18 @@ settingsDirectory:
     directory itself, and naming that same directory again writes no settings there."
   source: "ours: WSJT-X keeps its settings in the user's application data"
 
+runDirectory:
+  group: value
+  is: "The settingsDirectory the settings took at the shack's start, in which the settings and the
+    shack log keep for the whole run, and whether it is missing."
+  for: "Every part keeps in one directory for the whole run, whatever the operator changes
+    meanwhile."
+  limits: "No change moves it during the run. It is missing when the small file named it at the
+    start and it did not exist or could not be read then. Nothing is kept in a missing directory
+    for the whole run, also once it is there again."
+  not: [settingsDirectory]
+  source: "ours"
+
 ShackLog:
   group: thing
   is: "The shack's own log of every QSO of every station."

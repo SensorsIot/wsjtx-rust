@@ -39,7 +39,11 @@ package WstxShackLog {
                    or finds the file not as the shack log keeps it; then false for the rest of the
                    run ('CL-010-23'). The shack log owns it; the shack reads it at its start. */
         }
-        assert constraint readEndsOnce { not (logReady and not fileUsable) }
+        assert constraint neverReadyAndUnusable { not (logReady and not fileUsable) }
+        attribute shackRuns : Boolean {
+            doc /* Whether the shack runs ('CL-005-09'). The shack owns it and binds the shack log
+                   to it. */
+        }
         attribute saving : Boolean {
             doc /* A completed QSO handed to the shack log is not yet written or given up. The shack
                    log owns it; the shack waits for it at its end, and each station's controls and
@@ -460,7 +464,7 @@ package WstxShackLog {
         enum logNotReady;
     }
 
-    item def LogFileRequest {
+    abstract item def LogFileRequest {
         doc /* A request of the shack log's file, which its store serves: an ExportLog or a
                LogImport. */
     }

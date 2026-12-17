@@ -109,12 +109,16 @@ package WstxShackRequirements {
              and the shack log's upload to LoTW has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
              (startRefusal otherShack). The start waits until the shack log has read its file
-             (logReady of the shack log); a read that fails after its tries or finds the file not
-             as the shack log keeps it (fileUsable false) ends the start (shackLogUnusable,
-             'CL-010-23'). An operator link that cannot listen ends the start (listenerRefused,
-             'CL-003-07'). Another shack and a refused listener end the start at once, without
-             waiting for the read. A start so ended starts no station and keys nothing. Once the
-             shack runs, a shack log file that becomes unusable ends nothing.
+             (logReady of the shack log); the settings take what they kept first ('CL-005-01'),
+             and the shack log's read waits for their runDirectory ('CL-010-23'). A read that
+             fails after its tries or finds the file not as the shack log keeps it (fileUsable
+             false) ends the start (shackLogUnusable, 'CL-010-23'). An operator link that cannot
+             listen ends the start (listenerRefused, 'CL-003-07'). Another shack and a refused
+             listener end the start at once, without waiting for the read. A start so ended
+             starts no station and keys nothing. The shack gives whether it runs (shackRuns):
+             from the end of a start without a refusal until it has ended; a start that ends
+             refused never runs. Once the shack runs, a shack log file that becomes unusable ends
+             nothing.
              The stations are as many as the radio offers slices (slicesOffered,
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
              at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and
@@ -155,14 +159,13 @@ package WstxShackRequirements {
              closing and an answer to its question change nothing, and an emergency halt, asked
              or caused, halts nothing more: the transmitter is halted already (life).
              The shack waits for the radio link closed (linkClosed), at most
-             shackEndLimits::closeWaitMs from its order, of the time that has passed, which no
-             change of the PC clock or of the shack time moves, and not at all while it is
-             missing; and
-             it waits, each with no bound of its own, until the shack log has written or given up
-             every completed QSO handed to it ('CL-010-04'), the settings have kept every change
-             asked of them, the operator has closed each record given up (givenUpQSOs of the
-             shack log, 'CL-010-04'), which he may do also while the shack log still saves, and
-             the shack log's upload to LoTW has ended (lotwUploadDone), which 'CL-010-33' bounds.
+             shackEndLimits::closeWaitMs from its order, of the time that has passed, and not at
+             all while it is missing; and it waits, each with no bound of its own, until the
+             shack log has written or given up every completed QSO handed to it ('CL-010-04'),
+             the settings have kept every change asked of them, the operator has closed each
+             record given up (givenUpQSOs of the shack log, 'CL-010-04'), which he may do also
+             while the shack log still saves, and the shack log's upload to LoTW has ended
+             (lotwUploadDone), which 'CL-010-33' bounds.
              Meanwhile the ShackUI shows the closing, the saving and the records given up as
              'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
@@ -191,7 +194,7 @@ package WstxShackRequirements {
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
         in shackStart : ShackStart default ShackStart::alone {
             ref :> shack.startRefusal; ref :> shack.shackLog.fileUsable;
-            ref :> shack.shackLog.logReady; }
+            ref :> shack.shackLog.logReady; ref :> shack.shackRuns; }
         in stationsAsked : StationsAsked default StationsAsked::none {
             ref :> shack.shackLifePort.pauseStations; ref :> shack.shackLifePort.startStations;
             ref :> shack.radioController.noRadio; ref :> shack.stationsRunning; }
@@ -201,7 +204,7 @@ package WstxShackRequirements {
         in slicesOffered : Integer default 2 {
             ref :> shack.radioController.slicesOffered; }
         in closeAnswer : CloseAnswer default CloseAnswer::confirmed {
-            ref :> shack.shackLifePort.shackCloseAnswer; }
+            ref :> shack.shackLifePort.shackCloseAnswer; ref :> shack.shackRuns; }
         in closedWhilePaused : Boolean default false {
             ref :> shack.shackLifePort.shackCloseRequest; ref :> shack.stationsRunning; }
         in linkAtEnd : LinkAtEnd default LinkAtEnd::closesInTime {

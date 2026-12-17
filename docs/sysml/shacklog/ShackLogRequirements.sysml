@@ -102,18 +102,17 @@ package WstxShackLogRequirements {
              as it is. The read at the start ends with logReady true or with fileUsable false,
              and neither holds while it is tried. A file with an 'app_wstxrust_contact_id' twice
              is not as it keeps it.
-             The shack log keeps its records, and what it keeps with them, in the
-             settingsDirectory the settings use in the run, the one they take at the shack's
-             start ('CL-005-01'); a change of settingsDirectory takes effect at the next start, as
-             for the settings. Kept and never kept are judged in that directory: a shack log never
-             kept there is empty; one kept there and not found there cannot be used. What tells
-             the two apart is the shack log's own and stands in that directory; the settings do
-             not carry it, and a change of settingsDirectory does not write it into the new
-             directory. In a run whose settingsDirectory is missing ('CL-005-01') the
-             shack log finds nothing kept and counts as never kept; it creates no directory and
-             no file there, so its store refuses each keeping, and each is given up after its
-             tries ('CL-010-04'). A settingsDirectory that is not missing and cannot be read
-             refuses the read.
+             The shack log keeps its records, and what it keeps with them, in the settings'
+             runDirectory ('CL-005-01'); its read at the start begins once the settings have
+             given it. Kept and never kept are judged there: a shack log never kept there is
+             empty; one kept there and not found there cannot be used. What tells the two apart
+             is the shack log's own and stands in that directory; a change of settingsDirectory
+             does not write it into the new directory. In a run whose runDirectory is missing the
+             shack log counts as never kept and reads, writes, creates, renames and removes
+             nothing there for the whole run, also once the directory is there again: each
+             record taken is given up at once ('CL-010-04'), and an ExportLog and a LogImport
+             that reach the store fail at once (LogFailed). A runDirectory that is not missing
+             and cannot be read refuses the read.
              The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -124,9 +123,9 @@ package WstxShackLogRequirements {
              as the change leaves it, and the change is durable before the shack log counts it
              done.
              A read or a change its store refuses is tried again for at most
-             LogLimits::retrySeconds of the time that has passed, which no change of the PC clock
-             or of the shack time moves; a read at the start that still fails makes fileUsable
-             false, a later one fails only the use it serves ('CL-010-04').
+             LogLimits::retrySeconds of the time that has passed; a read at the start that still
+             fails makes fileUsable false, a later one fails only the use it serves
+             ('CL-010-04').
              Ranking reads the records and logReady over workedBefore; the controls read logReady
              over logAgainPort.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
@@ -160,6 +159,7 @@ package WstxShackLogRequirements {
         enum def LogUse { enum readByRanking; enum exported; enum recordAdded; enum logImport; }
         enum def KeptAtStart {
             enum present; enum neverKept; enum keptThenMissing; enum notAsKept;
+            enum directoryMissing { doc /* The runDirectory is missing. */ }
         }
         enum def Interruption { enum noInterruption; enum runEnded; enum powerLost; }
         enum def StoreRefuses { enum never; enum withinTries; enum outlastsTries; }
@@ -168,7 +168,8 @@ package WstxShackLogRequirements {
             ref :> shackLog.completedQSOPort.completedQSO;
             ref :> shackLog.logFilePort.logImport; }
         in keptAtStart : KeptAtStart default KeptAtStart::present {
-            ref :> shackLog.records; ref :> shackLog.fileUsable; }
+            ref :> shackLog.records; ref :> shackLog.fileUsable;
+            ref :> shackLog.settingsPort.runDirectory; }
         in interruption : Interruption default Interruption::noInterruption {
             ref :> shackLog.records; }
         in storeRefuses : StoreRefuses default StoreRefuses::never { ref :> shackLog.records; }
@@ -207,7 +208,8 @@ package WstxShackLogRequirements {
              again for at most LogLimits::retrySeconds. The tries of the queued records run
              together: they begin with a keeping that fails while none runs, and a keeping that
              succeeds ends them. The records still queued when the tries are spent are given up
-             together. A record given up is not in the shack log.
+             together. In a run whose runDirectory is missing no keeping is tried: each record
+             taken is given up at once ('CL-010-23'). A record given up is not in the shack log.
              Each record kept of a CompletedQSO gives one QSOKept when it is kept, also one kept
              after a delay; the QSOKepts go out in the order the records are kept.
              blockedQSO is the oldest record whose keeping is delayed and that is not yet kept or
@@ -256,13 +258,17 @@ package WstxShackLogRequirements {
             enum closedInShackUI {
                 doc /* As givenUpThenClosed, the close coming over logFilePort. */
             }
+            enum givenUpAtOnce {
+                doc /* The runDirectory is missing. */
+            }
         }
         in identity : QSOIdentity default QSOIdentity::newToLog {
             ref :> shackLog.completedQSOPort.completedQSO; ref :> shackLog.records; }
         in waiting : Waiting default Waiting::noWait {
             ref :> shackLog.records; ref :> shackLog.completedQSOPort.completedQSO;
             ref :> shackLog.logAgainPort.closeNotLogged;
-            ref :> shackLog.logFilePort.closeNotLogged; }
+            ref :> shackLog.logFilePort.closeNotLogged;
+            ref :> shackLog.settingsPort.runDirectory; }
         objective { verify 'CL-010-04'; }
     }
 
@@ -405,8 +411,7 @@ package WstxShackLogRequirements {
              be written, fileNotWritten, and TQSL is not run; TQSL not started, tqslNotFound;
              another exit code, a missing callsign certificate among them, tqslFailed with the
              code; TQSL not ended within LogLimits::lotwUploadMaxSeconds from its start, of the
-             time that has passed, which no change of the PC clock or of the shack time moves,
-             timeLimit, and the shack log ends TQSL's process. A failed upload marks
+             time that has passed, timeLimit, and the shack log ends TQSL's process. A failed upload marks
              nothing: its records stay not yet sent and go with the next end of the shack;
              lotwUploadFailure names the cause and the records not yet sent.
              The change that follows TQSL's end or the file not written, the marking with
@@ -562,12 +567,14 @@ package WstxShackLogRequirements {
 
     requirement <'CL-040-01'> 'The links to the external logs' {
         subject link : WstxShackLog::ExternalLogLink;
-        doc /* Until the shack has ended (ended of its life, 'CL-005-09'), its closing among it,
-             the externalLogMessages connection MUST keep a link to every enabled UDPTarget of the
+        doc /* While the shack runs (shackRuns, 'CL-005-09'), its closing among it, the
+             externalLogMessages connection MUST keep a link to every enabled UDPTarget of the
              settings, send each the messages of the WSJT-X UDP protocol it selects of Heartbeat,
              Status, Decode, Clear, QSO Logged, Logged ADIF and Close, for each station as one
              instance of that protocol, and take nothing from an external log but the header
              schema.
+             The links open when shackRuns turns true. While it is false, before and after, no
+             link is open and nothing is sent, so a start that ends refused sends nothing.
              ShackEnds changes nothing on the links: Heartbeat, Status, Decode, Clear, QSO Logged
              and Logged ADIF go out after it as at any other time, those of a record kept after a
              delay during the closing among them ('CL-112-05').
@@ -582,9 +589,9 @@ package WstxShackLogRequirements {
              selection before.
              To a multicast address it sends with multicastTtl as the TTL or hop limit, through
              multicastInterface, with multicast loopback on; without one the system chooses.
-             When a link opens and every pulseSeconds after, of the time that has passed, which no
-             change of the PC clock or of the shack time moves, it gets a Heartbeat for each
-             station, naming schemaMax, the product's version and an empty revision.
+             When a link opens and every pulseSeconds after, of the time that has passed, it gets
+             a Heartbeat for each station, naming schemaMax, the product's version and an empty
+             revision.
              The header schema starts at firstSchema and is raised to that of each datagram
              that arrives on the link and can be read, from any address and with any Id, when it
              is higher; it is never lowered. Of a datagram that arrives nothing else is taken and
@@ -593,8 +600,8 @@ package WstxShackLogRequirements {
              until the settings change it or the shack starts again; a datagram that cannot be
              sent shows sendFailed until the next is sent, and is not sent again. The shack log
              gives the controls each UDPTarget's condition (udpConditions).
-             When the shack has ended each open link that selects Close gets it once for each
-             station, without waiting for the network; Close is the last datagram of each link,
+             When shackRuns turns false, each open link that selects Close gets it once for each
+             station, without waiting for the network. Close is the last datagram of each link,
              and nothing is sent after it. */
         @DiffersFromSource {
             what = "WSJT-X sends to one UDP server and acts on Reply, Free Text and its other "
@@ -649,11 +656,8 @@ package WstxShackLogRequirements {
         enum def LinkTrigger {
             enum pulse; enum messagesOnly; enum settingsChanged; enum settingsDropClose;
             enum removed;
-            enum shackEnded {
-                doc /* The shack has ended: each open link that selects Close gets Close for each
-                       station, after every other datagram; a ShackEnds before it changes nothing
-                       on the links. */
-            }
+            enum shackEnded { doc /* shackRuns turns false. */ }
+            enum startRefused { doc /* shackRuns stays false. */ }
         }
         enum def ExternalLogDatagram {
             enum noDatagram; enum higherSchema; enum higherSchemaElsewhere;
@@ -663,7 +667,8 @@ package WstxShackLogRequirements {
         in selection : Selection default Selection::allMessages {
             ref :> shackLog.settingsPort.udpTargets; }
         in trigger : LinkTrigger default LinkTrigger::pulse {
-            ref :> shackLog.settingsPort.udpTargets; ref :> link.protocolValues; }
+            ref :> shackLog.settingsPort.udpTargets; ref :> link.protocolValues;
+            ref :> shackLog.shackRuns; }
         in datagram : ExternalLogDatagram default ExternalLogDatagram::noDatagram {
             ref :> link.externalLog.headerSchema; }
         assert constraint datagramNeedsLink {
@@ -673,7 +678,7 @@ package WstxShackLogRequirements {
 
     requirement <'CL-040-07'> 'The Status of each station' {
         subject link : WstxShackLog::ExternalLogLink;
-        doc /* Until the shack has ended ('CL-040-01'), the externalLogMessages connection MUST
+        doc /* While the shack runs ('CL-040-01'), the externalLogMessages connection MUST
              give each open UDPTarget that selects Status the Status of each station
              (stationStatus via stationReportsPort), when its link opens and whenever a value of
              that station's Status changes, and at no other time.
@@ -753,8 +758,7 @@ package WstxShackLogRequirements {
              Message its content; Low confidence its lowConfidence; Off air false.
              A decoded message a station gives before ProtocolValues::decodeHoldShare of the
              period of its OperatingMode (OperatingModeFigures) has passed since that station's
-             last DecodesCleared is not sent; the hold counts the time that has passed, which no
-             change of the PC clock or of the shack time moves. */
+             last DecodesCleared is not sent; the hold counts the time that has passed. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/NetworkMessage.hpp (Decode), "
                 + "Network/MessageClient.cpp decode, widgets/mainwindow.cpp postDecode and "

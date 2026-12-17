@@ -94,6 +94,13 @@ package WstxShack {
                    ending on. The shack owns it; the ShackUI reads it. */
         }
         bind shackLifePort.shackClosing = shackClosing;
+        attribute shackRuns : Boolean default false {
+            doc /* The shack runs: its start ended without a refusal, and it has not ended; true
+                   from the move out of startup into stationsStarted or stationsPaused until the
+                   move into ended ('CL-005-09'). The shack owns it and binds the shack log to
+                   it. */
+        }
+        bind shackLog.shackRuns = shackRuns;
         bind radioController.stationsRunning = stationsRunning;
         bind settings.stationsRunning = stationsRunning;
         bind settings.autoOnAtStations = stations.autoOn;
@@ -108,8 +115,7 @@ package WstxShack {
         attribute behaviorBaseline : BehaviorBaseline;
         attribute closeWaitOver : Boolean {
             doc /* shackEndLimits::closeWaitMs have passed since the shack gave the radio controller
-                   ShackEnds, of the time that has passed, which no change of the PC clock or of
-                   the shack time moves. The shack owns it. */
+                   ShackEnds, of the time that has passed. The shack owns it. */
         }
         attribute contestInForce : Boolean {
             doc /* A station of the shack has a selected contest. The shack owns it; the settings
@@ -274,8 +280,9 @@ package WstxShack {
                    from which ranking finds what is WorkedBefore. */
         }
         connection shackLogSettings connect [1] settings.settingsPort to [1] shackLog.settingsPort {
-            doc /* The settings give the shack log the shack's callsign, the Cabrillo header, the
-                   UDPTargets, the TQSL path and the LoTW station location. */
+            doc /* The settings give the shack log the run's directory (runDirectory), the shack's
+                   callsign, the Cabrillo header, the UDPTargets, the TQSL path and the LoTW station
+                   location. */
         }
         connection logFiles connect [1] shackUI.logFilePort to [1] shackLog.logFilePort {
             doc /* The operator's Export Cabrillo in the ShackUI asks the shack log for the
@@ -374,11 +381,9 @@ package WstxShack {
             }
             entry; then startup;
             state startup {
-                doc /* The shack waits until the shack log has read its file (shackLog.logReady,
-                       or shackLog.fileUsable false) and finds whether another shack runs on the
-                       PC; startRefusal names what ends the start, and a refusal another check
-                       finds ends it at once, without waiting for the read. The shack and its
-                       stations take up the state they kept ('CL-045-04'). */
+                doc /* The shack waits for the shack log's read at its start and finds whether
+                       another shack runs on the PC ('CL-005-09'). The shack and its stations take
+                       up the state they kept ('CL-045-04'). */
             }
             state stationsStarted {
                 doc /* The stations run: the radio controller finds the radio and keeps the shack's
@@ -410,10 +415,12 @@ package WstxShack {
             transition started first startup
                 accept when size(startRefusal) == 0 and shackLog.logReady
                     and not settings.stationsPausedAtEnd
+                do action { assign shackRuns := true; }
                 then stationsStarted;
             transition startedPaused first startup
                 accept when size(startRefusal) == 0 and shackLog.logReady
                     and settings.stationsPausedAtEnd
+                do action { assign shackRuns := true; }
                 then stationsPaused;
             transition startRefused first startup
                 accept when size(startRefusal) == 1
@@ -497,6 +504,7 @@ package WstxShack {
                 accept when (radioController.linkClosed or closeWaitOver)
                     and not shackLog.saving and not settings.saving and shackLog.lotwUploadDone
                     and size(shackLog.givenUpQSOs) == 0
+                do action { assign shackRuns := false; }
                 then ended;
         }
     }
@@ -565,7 +573,7 @@ package WstxShack {
 
     attribute def ShackEndLimits {
         doc /* How long the shack waits at its end for the radio link closed, of the time that
-               has passed, which no change of the PC clock or of the shack time moves. */
+               has passed. */
         attribute closeWaitMs : Integer = 2000;
     }
 

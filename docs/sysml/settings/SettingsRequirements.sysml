@@ -124,7 +124,9 @@ package WstxSettingsRequirements {
              cannot be used. SettingsFiles gives the form of the files, when the small file cannot
              be used, and the name of a part kept aside.
              A missing directory is one the small file names at the start, be it the program's
-             directory by its path, and that does not exist or cannot be read then.
+             directory by its path, and that does not exist or cannot be read then. The settings
+             give the directory they took and whether it is missing (runDirectory), the same for
+             the whole run.
              Settings that the settingsDirectory does not hold count as never kept, and with a
              missing directory all settings do. Without one each part counts by itself, also in a
              program's directory that cannot be read: one whose file cannot be read for any other
@@ -192,7 +194,7 @@ package WstxSettingsRequirements {
                 + "and restored only while SaveComments is on";
         }
         @CoderChoice { what = "several separators in a row in a directory's path read as one"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-003'> 'One run of the shack for its settings' {
@@ -238,7 +240,8 @@ package WstxSettingsRequirements {
             }
         }
         in changedAfter : ChangedAfter default ChangedAfter::none {
-            ref :> settings.settingsPort.saveShack; ref :> settings.unusableSaved; }
+            ref :> settings.settingsPort.saveShack; ref :> settings.unusableSaved;
+            ref :> settings.settingsPort.runDirectory; }
         in commentRetained : Boolean default false {
             ref :> settings.retainQSOComment; ref :> settings.qsoComment; }
         enum def DirectoryNamed {
@@ -251,7 +254,8 @@ package WstxSettingsRequirements {
             }
         }
         in directoryNamed : DirectoryNamed default DirectoryNamed::noneNamed {
-            ref :> settings.settingsDirectory; ref :> settings.unusableSaved; }
+            ref :> settings.settingsDirectory; ref :> settings.unusableSaved;
+            ref :> settings.settingsPort.runDirectory; }
         in stationRecordKept : Boolean default false { ref :> settings.stationRecords; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory

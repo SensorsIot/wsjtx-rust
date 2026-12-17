@@ -16,6 +16,7 @@
       ["shackLog.autoOnAtStations", "stations.autoOn"],
       ["shackLog.contestSelectedAt", "stations.contestSelectedAt"],
       ["shackLog.selectedContests", "stations.selectedContest"],
+      ["shackLog.shackRuns", "shackRuns"],
       ["stations.contests", "settings.contests"],
       ["stations.operatingStrategies", "settings.operatingStrategies"]
     ],
@@ -115,6 +116,7 @@
       ["settingsPort.retainQSOComment", "retainQSOComment"],
       ["settingsPort.retainTxPower", "retainTxPower"],
       ["settingsPort.revision", "revision"],
+      ["settingsPort.runDirectory", "runDirectory"],
       ["settingsPort.settingsDirectory", "settingsDirectory"],
       ["settingsPort.shackContinent", "shackContinent"],
       ["settingsPort.shackId", "shackId"],
