@@ -1037,10 +1037,10 @@ package WstxUIRequirements {
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh and
              lotwUploadFailed, while the stations do not run also logBlocked and notLogged, and
-             the operator link's entries. A click on lotwUploadFailed opens
-             Settings at files, on any other of the shack's own but shackTimeOff, logBlocked and
-             notLogged at radio. The close of a notLogged entry is the one input an entry takes; it gives the
-             shack log CloseNotLogged (logFilePort). */
+             the operator link's entries. A click on lotwUploadFailed opens Settings at files, on
+             any other of the shack's own but shackTimeOff, logBlocked and notLogged at radio.
+             The close of a notLogged entry is the one input an entry takes; it gives the shack
+             log CloseNotLogged (logFilePort). */
         @BuildStatus { build = BuildProgress::planned; }
     }
 

@@ -153,10 +153,10 @@ package WstxShackRequirements {
              and it waits, with no bound of its own, until the shack log has written or given up
              every completed QSO handed to it ('CL-010-04') and the settings have kept every
              change asked of them. Meanwhile the ShackUI shows that the shack log is still
-             saving ('CL-010-31'). Then it waits, with no bound of its own, until the operator has closed each
-             record given up (givenUpQSOs of the shack log, 'CL-010-04'), and until the shack
-             log's upload to LoTW has ended (lotwUploadDone), which 'CL-010-33' bounds. Then the
-             shack ends.
+             saving ('CL-010-31'). Then it waits, with no bound of its own, until the operator
+             has closed each record given up (givenUpQSOs of the shack log, 'CL-010-04'), and
+             until the shack log's upload to LoTW has ended (lotwUploadDone), which 'CL-010-33'
+             bounds. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
              confirmed closing, asks no question and waits the same; a PC that ends the program
              anyway ends it as a crash does.
