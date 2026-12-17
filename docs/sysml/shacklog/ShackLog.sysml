@@ -305,8 +305,8 @@ package WstxShackLog {
         doc /* Written from the shack log's side: Log again and the operator's close of a record
                given up come in; the answer to Log again, each record kept, whether the shack log
                is ready, whether it is still saving, the record that blocks its store, the records
-               given up and the troubles of the UDPTargets go out. The controls use the
-               conjugate. */
+               given up and the troubles of the UDPTargets go out. Each answer names, by its ref
+               item, the request it answers. The controls use the conjugate. */
         in item logAgain : LogAgain;
         out item logAgainAnswer : LogAgainAnswer;
         out item qsoKept : QSOKept;
@@ -419,7 +419,8 @@ package WstxShackLog {
                and a log import, come in; the file, the result, a refusal or a failure goes out,
                and why the last upload to LoTW failed; whether the shack log is still saving, the
                record that blocks its store and the records given up go out, and the operator's
-               close of one given up comes in. The ShackUI uses the conjugate. */
+               close of one given up comes in. Each answer names, by its ref item, the request it
+               answers. The ShackUI uses the conjugate. */
         out attribute lotwUploadFailure : LoTWUploadFailure[0..1];
         out attribute saving : Boolean;
         out attribute blockedQSO : LogQSO[0..1];

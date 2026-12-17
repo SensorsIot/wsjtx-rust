@@ -108,7 +108,8 @@ package WstxShack {
         attribute behaviorBaseline : BehaviorBaseline;
         attribute closeWaitOver : Boolean {
             doc /* shackEndLimits::closeWaitMs have passed since the shack gave the radio controller
-                   ShackEnds. The shack owns it. */
+                   ShackEnds, of the time that has passed, which no change of the PC clock or of
+                   the shack time moves. The shack owns it. */
         }
         attribute contestInForce : Boolean {
             doc /* A station of the shack has a selected contest. The shack owns it; the settings
@@ -563,7 +564,8 @@ package WstxShack {
     }
 
     attribute def ShackEndLimits {
-        doc /* How long the shack waits at its end for the radio link closed. */
+        doc /* How long the shack waits at its end for the radio link closed, of the time that
+               has passed, which no change of the PC clock or of the shack time moves. */
         attribute closeWaitMs : Integer = 2000;
     }
 

@@ -100,13 +100,16 @@ package WstxShackLogRequirements {
              (logReady). When they cannot be read after its tries, or are not as it keeps them,
              fileUsable is false and the shack's start ends ('CL-005-09'); what is kept is left
              as it is. The read at the start ends with logReady true or with fileUsable false,
-             and neither holds while it is tried. A shack log never kept is empty; one it has
-             kept and does not find cannot be used. A file with an 'app_wstxrust_contact_id'
-             twice is not as it keeps it.
+             and neither holds while it is tried. A file with an 'app_wstxrust_contact_id' twice
+             is not as it keeps it.
              The shack log keeps its records, and what it keeps with them, in the
              settingsDirectory the settings use in the run, the one they take at the shack's
              start ('CL-005-01'); a change of settingsDirectory takes effect at the next start, as
-             for the settings. In a run whose settingsDirectory is missing ('CL-005-01') the
+             for the settings. Kept and never kept are judged in that directory: a shack log never
+             kept there is empty; one kept there and not found there cannot be used. What tells
+             the two apart is the shack log's own and stands in that directory; the settings do
+             not carry it, and a change of settingsDirectory does not write it into the new
+             directory. In a run whose settingsDirectory is missing ('CL-005-01') the
              shack log finds nothing kept and counts as never kept; it creates no directory and
              no file there, so its store refuses each keeping, and each is given up after its
              tries ('CL-010-04'). A settingsDirectory that is not missing and cannot be read

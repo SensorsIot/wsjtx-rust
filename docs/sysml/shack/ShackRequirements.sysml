@@ -155,7 +155,9 @@ package WstxShackRequirements {
              closing and an answer to its question change nothing, and an emergency halt, asked
              or caused, halts nothing more: the transmitter is halted already (life).
              The shack waits for the radio link closed (linkClosed), at most
-             shackEndLimits::closeWaitMs from its order, and not at all while it is missing; and
+             shackEndLimits::closeWaitMs from its order, of the time that has passed, which no
+             change of the PC clock or of the shack time moves, and not at all while it is
+             missing; and
              it waits, each with no bound of its own, until the shack log has written or given up
              every completed QSO handed to it ('CL-010-04'), the settings have kept every change
              asked of them, the operator has closed each record given up (givenUpQSOs of the
