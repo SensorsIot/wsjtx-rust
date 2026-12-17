@@ -113,8 +113,8 @@ package WstxShackRequirements {
              as the shack log keeps it (fileUsable false) ends the start (shackLogUnusable,
              'CL-010-23'). An operator link that cannot listen ends the start (listenerRefused,
              'CL-003-07'). Another shack and a refused listener end the start at once, without
-             waiting for the read. A start so ended starts no station and keys nothing. Once the shack runs, a shack log
-             file that becomes unusable ends nothing.
+             waiting for the read. A start so ended starts no station and keys nothing. Once the
+             shack runs, a shack log file that becomes unusable ends nothing.
              The stations are as many as the radio offers slices (slicesOffered,
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
              at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and

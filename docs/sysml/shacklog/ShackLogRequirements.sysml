@@ -672,8 +672,8 @@ package WstxShackLogRequirements {
         subject link : WstxShackLog::ExternalLogLink;
         doc /* Until the shack has ended ('CL-040-01'), the externalLogMessages connection MUST
              give each open UDPTarget that selects Status the Status of each station
-             (stationStatus via stationReportsPort), when its link opens and whenever a value of that station's
-             Status changes, and at no other time.
+             (stationStatus via stationReportsPort), when its link opens and whenever a value of
+             that station's Status changes, and at no other time.
              Status carries: Id and Configuration Name the station's Id ('CL-040-01'); Dial
              Frequency (Hz) its dialFrequency, 0 without one; Mode and Tx Mode "FT8" or "FT4"
              by its OperatingMode; DX call the QSO's other station (otherCallsign) or the
