@@ -90,8 +90,8 @@ package WstxShackLog {
         }
         attribute lotwUploadDone : Boolean {
             doc /* The upload to LoTW at the shack's end and the change that follows it have ended,
-                   or there is no upload ('CL-010-33'); false until then. The shack log owns it;
-                   the shack waits for it at its end. */
+                   or, where there is no upload, the upload would have begun ('CL-010-33'); false
+                   until then. The shack log owns it; the shack waits for it at its end. */
         }
         attribute lotwUploadFailure : LoTWUploadFailure[0..1] {
             doc /* Why the last upload to LoTW failed; absent while none failed since the last one
