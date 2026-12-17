@@ -1719,7 +1719,8 @@ closing:
     released."
   limits: "The shack owns it: it asks him to confirm, in the ShackUI; on
     no nothing changes. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
-    station down and halts the transmitter at once; when the shack ends then, 'CL-005-09' says."
+    station down and halts the transmitter at once; when the shack ends then, the shack's life
+    says."
   not: [EmergencyHalt, HaltQSO]
   source: "WSJT-X (closing its main window); ours asks to confirm"
 

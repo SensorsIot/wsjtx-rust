@@ -1063,8 +1063,8 @@ package WstxUIRequirements {
                        goes once givenUpQSOs does not hold it. */
             }
             enum logBlocked {
-                doc /* its run: active noStation. blockedQSO present: the entry shows; with
-                       station A active none shows. */
+                doc /* its run: active noStation. blockedQSO present: the entry shows; no entry
+                       shows while station A is active. */
             }
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
