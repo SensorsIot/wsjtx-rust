@@ -199,7 +199,7 @@ package WstxShackLogRequirements {
              givenUpQSOs does not name changes nothing. saving is true while a record is queued, a
              delayed one among them, and false when none waits. Every station's controls get the
              QSOKepts, blockedQSO, givenUpQSOs and saving (logAgainPort), and the ShackUI gets
-             givenUpQSOs (logFilePort).
+             saving, blockedQSO and givenUpQSOs (logFilePort).
              The shack's end waits until saving is false, every record kept or given up after its
              tries ('CL-005-09'); an emergency halt halts the transmitter at once all the same. */
         @LeftOpen {

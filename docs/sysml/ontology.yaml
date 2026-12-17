@@ -1721,7 +1721,8 @@ closing:
     no nothing changes. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; the shack ends when the radio controller has
     closed the radio link, within its bound, the shack log and the settings have kept all they
-    were given, and the shack log's upload to LoTW has ended, within its bound."
+    were given, the operator has closed each QSO the shack log gave up, and the shack log's
+    upload to LoTW has ended, within its bound."
   not: [EmergencyHalt, HaltQSO]
   source: "WSJT-X (closing its main window); ours asks to confirm"
 

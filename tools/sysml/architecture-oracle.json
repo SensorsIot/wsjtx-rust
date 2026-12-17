@@ -141,8 +141,10 @@
       ["logAgainPort.logReady", "logReady"],
       ["logAgainPort.saving", "saving"],
       ["logAgainPort.udpConditions", "udpConditions"],
+      ["logFilePort.blockedQSO", "blockedQSO"],
       ["logFilePort.givenUpQSOs", "givenUpQSOs"],
       ["logFilePort.lotwUploadFailure", "lotwUploadFailure"],
+      ["logFilePort.saving", "saving"],
       ["workedBeforePort.logReady", "logReady"],
       ["workedBeforePort.records", "records"]
     ],

@@ -38,13 +38,13 @@ package WstxShackLog {
         }
         attribute saving : Boolean {
             doc /* A completed QSO handed to the shack log is not yet written or given up. The shack
-                   log owns it; the shack waits for it at its end, and each station's controls
-                   show it. */
+                   log owns it; the shack waits for it at its end, and each station's controls and
+                   the ShackUI show it. */
         }
         attribute blockedQSO : LogQSO[0..1] {
             doc /* The record whose delayed keeping blocks the shack log's store ('CL-010-04');
-                   absent while none does. The shack log owns it; every station's controls show
-                   it. */
+                   absent while none does. The shack log owns it; every station's controls and the
+                   ShackUI show it. */
         }
         attribute givenUpQSOs : LogQSO[0..*] ordered {
             doc /* The records given up in this run that the operator has not closed
@@ -94,6 +94,8 @@ package WstxShackLog {
         attribute logLimits : LogLimits;
         bind logFilePort.lotwUploadFailure = lotwUploadFailure;
         bind logFilePort.givenUpQSOs = givenUpQSOs;
+        bind logFilePort.saving = saving;
+        bind logFilePort.blockedQSO = blockedQSO;
         bind workedBeforePort.logReady = logReady;
         bind workedBeforePort.records = records;
         bind completedQSOPort.nextContestSerial = nextContestSerial;
@@ -411,9 +413,12 @@ package WstxShackLog {
     port def LogFilePort {
         doc /* Written from the shack log's side: a request for a Cabrillo file or an ADIF file,
                and a log import, come in; the file, the result, a refusal or a failure goes out,
-               and why the last upload to LoTW failed; the records given up go out, and the
-               operator's close of one comes in. The ShackUI uses the conjugate. */
+               and why the last upload to LoTW failed; whether the shack log is still saving, the
+               record that blocks its store and the records given up go out, and the operator's
+               close of one given up comes in. The ShackUI uses the conjugate. */
         out attribute lotwUploadFailure : LoTWUploadFailure[0..1];
+        out attribute saving : Boolean;
+        out attribute blockedQSO : LogQSO[0..1];
         out attribute givenUpQSOs : LogQSO[0..*] ordered;
         in item closeNotLogged : CloseNotLogged;
         in item exportCabrillo : ExportCabrillo;

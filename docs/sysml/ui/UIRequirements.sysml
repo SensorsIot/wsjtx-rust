@@ -623,7 +623,10 @@ package WstxUIRequirements {
         }
         enum logBlocked {
             doc /* logAgainPort::blockedQSO present; at every station; error; one entry: 'Shack
-                 log blocked · <call> <timeOn> waits · free its store', of blockedQSO. */
+                 log blocked · <call> <timeOn> waits · free its store', of blockedQSO. In the
+                 ShackUI, while shackLifePort::stationsRunning is false: logFilePort::blockedQSO
+                 present; 'Shack log blocked · <stationLetter> <call> <timeOn> waits · free its
+                 store'. */
         }
         enum logGivenUp {
             doc /* Each record of logAgainPort::givenUpQSOs of the controls' station
@@ -1019,7 +1022,8 @@ package WstxUIRequirements {
              Start stations, shown while the stations do not run (shackLifePort::stationsRunning),
              gives the shack StartStations; Pause stations, shown while they run, gives
              PauseStations; neither asks first. While the stations do not run the bar shows
-             'Stations paused'.
+             'Stations paused', and while the shack log is saving then (logFilePort::saving)
+             'saving the log…' beside it.
              The slice count, shown only while the radio offers more than one slice
              (radioControllerPort::slicesOffered), offers 1 to slicesOffered and shows the setting
              sliceCount; a choice gives the settings a SaveShack of sliceCount.
@@ -1031,10 +1035,11 @@ package WstxUIRequirements {
              the SWR with one decimal (swrTimesTen), in the colour CL-010-16 maps to it, the ALC
              and the output power.
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
-             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh, notLogged and
-             lotwUploadFailed, and the operator link's entries. A click on lotwUploadFailed opens
-             Settings at files, on any other of the shack's own but shackTimeOff and notLogged at
-             radio. The close of a notLogged entry is the one input an entry takes; it gives the
+             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh and
+             lotwUploadFailed, while the stations do not run also logBlocked and notLogged, and
+             the operator link's entries. A click on lotwUploadFailed opens
+             Settings at files, on any other of the shack's own but shackTimeOff, logBlocked and
+             notLogged at radio. The close of a notLogged entry is the one input an entry takes; it gives the
              shack log CloseNotLogged (logFilePort). */
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1047,6 +1052,7 @@ package WstxUIRequirements {
         enum def ProblemShown {
             enum 'none'; enum radioNotReady; enum shackTimeOff; enum otherRadioFound;
             enum alcHigh; enum poLow; enum swrHigh; enum lotwUploadFailed; enum notLogged;
+            enum logBlocked; enum savingLine;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
         in stations : StationsAct default StationsAct::'none' {
@@ -1067,6 +1073,7 @@ package WstxUIRequirements {
             ref :> shackUI.radioControllerPort.radioDiffers;
             ref :> shackUI.logFilePort.lotwUploadFailure;
             ref :> shackUI.logFilePort.givenUpQSOs; ref :> shackUI.logFilePort.closeNotLogged;
+            ref :> shackUI.logFilePort.blockedQSO; ref :> shackUI.logFilePort.saving;
             ref :> shackUI.shackLifePort.stationsRunning; }
         in swr : SwrShown default SwrShown::normal {
             ref :> shackUI.transmitterStatusPort.meters;

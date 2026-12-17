@@ -276,9 +276,9 @@ package WstxShack {
                    Cabrillo file of a contest since its latest selection, his ADIF export for an
                    ADIF file of every record, and his log import gives it another log program's
                    ADIF file; the shack log gives the file, the result, its refusal or its failure,
-                   why its last upload to LoTW failed, and the records given up (givenUpQSOs),
-                   whose Not logged line the operator closes there (CloseNotLogged). It flows
-                   both ways. */
+                   why its last upload to LoTW failed, whether it is still saving, the record that
+                   blocks its store (blockedQSO) and the records given up (givenUpQSOs), whose Not
+                   logged line the operator closes there (CloseNotLogged). It flows both ways. */
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
@@ -534,8 +534,8 @@ package WstxShack {
     item def ShutDownStation {
         doc /* The shack's order to every station to shut down when the operator has confirmed the
                closing: its transmission and its Tune end at once and its QSO in progress is halted
-               and not logged; each stays in shutdown, its controls showing the end, until the
-               shack ends. */
+               and not logged; each stays in shutdown until the shack ends, and the ShackUI shows
+               the end ('CL-010-31'). */
     }
 
     item def ShackEnds {

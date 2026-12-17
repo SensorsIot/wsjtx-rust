@@ -152,8 +152,8 @@ package WstxShackRequirements {
              most shackEndLimits::closeWaitMs from its order, and not at all while it is missing;
              and it waits, with no bound of its own, until the shack log has written or given up
              every completed QSO handed to it ('CL-010-04') and the settings have kept every
-             change asked of them. Meanwhile each StationUI shows that the shack log is still
-             saving. Then it waits, with no bound of its own, until the operator has closed each
+             change asked of them. Meanwhile the ShackUI shows that the shack log is still
+             saving ('CL-010-31'). Then it waits, with no bound of its own, until the operator has closed each
              record given up (givenUpQSOs of the shack log, 'CL-010-04'), and until the shack
              log's upload to LoTW has ended (lotwUploadDone), which 'CL-010-33' bounds. Then the
              shack ends.
