@@ -194,9 +194,9 @@ package WstxShackLogRequirements {
              up is not in the shack log.
              A LogAttempt names its record by its 'app_wstxrust_contact_id', call, 'qso_date' and
              'time_on', with its outcome; the LogAttempts go out in the order of the outcomes.
-             Each record taken gives exactly one LogAttempt kept when it is kept at its first try;
-             a record whose keeping is delayed gives one LogAttempt delayed when it is delayed,
-             and later exactly one kept or one givenUp. Those given up together give their
+             A record kept at its first try gives exactly one LogAttempt, kept; a record whose
+             keeping is delayed gives a LogAttempt delayed each time its keeping is delayed, and
+             at its end exactly one kept or one givenUp. Those given up together give their
              LogAttempts givenUp one each, the oldest first. saving is true while a record is
              queued, a delayed one among them, and false when none waits. The controls show the
              LogAttempts and saving (logAgainPort).
@@ -362,7 +362,7 @@ package WstxShackLogRequirements {
              tries of LogLimits::retrySeconds. A change its store refuses after the tries leaves
              what is kept as it was: the records stay not yet sent, and the lotwUploadFailure kept
              stays the one before; the shack log's own lotwUploadFailure holds the new value for
-             the rest of the run.
+             the rest of the run: absent after an upload TQSL takes, otherwise its cause.
              A run that ends otherwise, by a crash or a loss of power, also during an upload,
              marks nothing, and its records not yet sent go with the next end of the shack.
              lotwUploadDone is false from the shack's start and true once the change that follows
@@ -440,9 +440,22 @@ package WstxShackLogRequirements {
         subject shackLog : WstxShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def SerialActivity { enum withoutExchange; enum withExchange; }
+        enum def SelectionMoment {
+            enum noContestSelected;
+            enum selectedAtStart {
+                doc /* A contest selected at the shack's start whose window holds records with an
+                       stx. */
+            }
+            enum firstSelection {
+                doc /* A contest selected at a station while no station has one. */
+            }
+            enum joinedSelection {
+                doc /* A station selects a contest another station has selected. */
+            }
+        }
         in serialActivity : SerialActivity default SerialActivity::withoutExchange {
             ref :> shackLog.completedQSOPort.completedQSO; }
-        in contestSelected : Boolean default false {
+        in selectionMoment : SelectionMoment default SelectionMoment::noContestSelected {
             ref :> shackLog.selectedContests; ref :> shackLog.contestSelections; }
         objective { verify 'CL-085-03'; }
     }
