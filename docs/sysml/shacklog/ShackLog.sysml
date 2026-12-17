@@ -41,10 +41,6 @@ package WstxShackLog {
                    log owns it; the shack waits for it at its end, and each station's controls
                    show it. */
         }
-        attribute lastAttempt : LogAttempt[0..1] {
-            doc /* What last became of a completed QSO handed to the shack log; absent before the
-                   first ('CL-010-04'). The shack log owns it; each station's controls show it. */
-        }
         attribute nextContestSerial : Integer {
             doc /* The contest serial the shack transmits next ('CL-085-03'). The shack log owns
                    it; each station's QSO reads it. */
@@ -76,8 +72,8 @@ package WstxShackLog {
                    station's controls show it. */
         }
         attribute lotwUploadDone : Boolean {
-            doc /* The upload to LoTW at the shack's end has ended: taken, failed, or none for want
-                   of a station location ('CL-010-33'); false until then. The shack log owns it;
+            doc /* The upload to LoTW at the shack's end and the change that follows it have ended,
+                   or there is no upload ('CL-010-33'); false until then. The shack log owns it;
                    the shack waits for it at its end. */
         }
         attribute lotwUploadFailure : LoTWUploadFailure[0..1] {
@@ -92,7 +88,6 @@ package WstxShackLog {
         bind completedQSOPort.nextContestSerial = nextContestSerial;
         bind logAgainPort.logReady = logReady;
         bind logAgainPort.saving = saving;
-        bind logAgainPort.lastAttempt = lastAttempt;
         bind logAgainPort.udpConditions = udpConditions;
     }
 
@@ -188,7 +183,7 @@ package WstxShackLog {
                    log import. */
         }
         attribute lotwUploadMaxSeconds : Integer = 45 {
-            doc /* How long the shack log waits at the shack's end for TQSL's upload to LoTW. */
+            doc /* How long TQSL's process of an upload to LoTW may run from its start. */
         }
     }
 
@@ -205,15 +200,17 @@ package WstxShackLog {
     }
 
     enum def LoTWUploadCause {
-        doc /* tqslNotFound: TQSL could not be started. tqslFailed: TQSL ended with an exit code
-               other than 0, 8 and 9, also for a missing callsign certificate. timeLimit: TQSL had
-               not ended within LogLimits::lotwUploadMaxSeconds. */
+        doc /* fileNotWritten: the ADIF file for TQSL could not be written. tqslNotFound: TQSL
+               could not be started. tqslFailed: TQSL ended with an exit code other than 0, 8 and
+               9, also for a missing callsign certificate. timeLimit: TQSL had not ended within
+               LogLimits::lotwUploadMaxSeconds. */
+        enum fileNotWritten;
         enum tqslNotFound;
         enum tqslFailed;
         enum timeLimit;
     }
 
-    attribute def LogAttempt {
+    item def LogAttempt {
         doc /* What became of one completed QSO: kept, delayed or given up. */
         attribute contactId : String {
             doc /* Its 'app_wstxrust_contact_id'. */
@@ -230,7 +227,7 @@ package WstxShackLog {
 
     enum def LogOutcome {
         doc /* kept: in the shack log. delayed: a keeping failed and is tried again. givenUp: the
-               tries are spent; the QSO is not in the shack log and is not passed on. */
+               tries are spent; the QSO is not in the shack log. */
         enum kept;
         enum delayed;
         enum givenUp;
@@ -281,14 +278,16 @@ package WstxShackLog {
 
     port def LogAgainPort {
         doc /* Written from the shack log's side: Log again comes in, its answer goes out, and
-               whether the shack log is ready, whether it is still saving, what last became of a
+               whether the shack log is ready, whether it is still saving, what became of each
                completed QSO and the troubles of the UDPTargets go out. The controls use the
                conjugate. */
         in item logAgain : LogAgain;
         out item logAgainAnswer : LogAgainAnswer;
+        out item logAttempt : LogAttempt {
+            doc /* One for each outcome, in the order of the outcomes ('CL-010-04'). */
+        }
         out attribute logReady : Boolean;
         out attribute saving : Boolean;
-        out attribute lastAttempt : LogAttempt[0..1];
         out attribute udpConditions : UDPTargetCondition[0..*];
     }
 

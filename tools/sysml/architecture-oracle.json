@@ -136,7 +136,6 @@
     ],
     "ShackEnvironment.shack.shackLog": [
       ["completedQSOPort.nextContestSerial", "nextContestSerial"],
-      ["logAgainPort.lastAttempt", "lastAttempt"],
       ["logAgainPort.logReady", "logReady"],
       ["logAgainPort.saving", "saving"],
       ["logAgainPort.udpConditions", "udpConditions"],
@@ -478,7 +477,7 @@
     "WstxShackLog::DXCallPort": {"items": {"dxCallGiven": ["out", "WstxShackLog::DXCallGiven"]}},
     "WstxShackLog::ExternalLogPort": {"items": {"completedQSO": ["out", "WstxQSO::CompletedQSO"], "decodesCleared": ["out", "WstxBandPicture::DecodesCleared"], "dxCallGiven": ["out", "WstxShackLog::DXCallGiven"], "stationDecode": ["out", "WstxBandPicture::StationDecode"]}},
     "WstxShackLog::LoTWUploadPort": {"items": {"lotwUploadFile": ["out", "WstxShackLog::LoTWUploadFile"]}},
-    "WstxShackLog::LogAgainPort": {"items": {"logAgain": ["in", "WstxShackLog::LogAgain"], "logAgainAnswer": ["out", "WstxShackLog::LogAgainAnswer"]}},
+    "WstxShackLog::LogAgainPort": {"items": {"logAgain": ["in", "WstxShackLog::LogAgain"], "logAgainAnswer": ["out", "WstxShackLog::LogAgainAnswer"], "logAttempt": ["out", "WstxShackLog::LogAttempt"]}},
     "WstxShackLog::LogFilePort": {"items": {"adifFile": ["out", "WstxShackLog::ADIFFile"], "cabrilloFile": ["out", "WstxShackLog::CabrilloFile"], "cabrilloRefused": ["out", "WstxShackLog::CabrilloRefused"], "exportCabrillo": ["in", "WstxShackLog::ExportCabrillo"], "exportLog": ["in", "WstxShackLog::ExportLog"], "importRefused": ["out", "WstxShackLog::ImportRefused"], "importResult": ["out", "WstxShackLog::ImportResult"], "logFailed": ["out", "WstxShackLog::LogFailed"], "logImport": ["in", "WstxShackLog::LogImport"]}},
     "WstxShackLog::WorkedBeforePort": {"items": {}},
     "WstxShackTime::ReceiveShackTimePort": {"items": {"bandTiming": ["in", "WstxShackTime::BandTiming"], "clockCorrectionRequest": ["in", "WstxShackTime::ClockCorrectionRequest"]}},

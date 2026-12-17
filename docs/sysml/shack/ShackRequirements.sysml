@@ -154,8 +154,7 @@ package WstxShackRequirements {
              every completed QSO handed to it ('CL-010-04') and the settings have kept every
              change asked of them. Meanwhile each StationUI shows that the shack log is still
              saving. Then it waits until the shack log's upload to LoTW has ended
-             (lotwUploadDone), which the shack log bounds by LogLimits::lotwUploadMaxSeconds
-             ('CL-010-33'). Then the shack ends.
+             (lotwUploadDone), which 'CL-010-33' bounds. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
              confirmed closing and asks no question.
              An emergency halt while the shack ends halts nothing more: the transmitter is halted

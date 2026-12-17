@@ -622,11 +622,11 @@ package WstxUIRequirements {
             doc /* logAgainPort::logReady false; error; 'Shack log not ready'. */
         }
         enum logBlocked {
-            doc /* lastAttempt delayed; error; one entry for all: 'Shack log blocked · <call>
-                 <timeOn> waits · free its store'. */
+            doc /* From a LogAttempt delayed until the next LogAttempt kept or givenUp; error; one
+                 entry for all: 'Shack log blocked · <call> <timeOn> waits · free its store'. */
         }
         enum logGivenUp {
-            doc /* lastAttempt givenUp, until a later one is kept; error; 'Not logged · <call>
+            doc /* From a LogAttempt givenUp until a later one is kept; error; 'Not logged · <call>
                  <qsoDate> <timeOn> · the shack log could not keep it'. */
         }
         enum audioNotReady {
@@ -723,7 +723,7 @@ package WstxUIRequirements {
              QSO logged.
              While the manual selector holds a start (waitingStart): 'After this QSO: CQ' for a
              CQ, else 'After this QSO: call <callsign>'.
-             For each lastAttempt kept: '✓ Logged <call>' for messageLines::loggedSeconds; for one
+             For each LogAttempt kept: '✓ Logged <call>' for messageLines::loggedSeconds; for one
              given up, 'Not logged <call>', which stays until the operator closes it. While the
              shack log is saving: 'saving the log…'.
              The result line (CL-010-16) stands here. */
@@ -743,7 +743,7 @@ package WstxUIRequirements {
         in waiting : StartWaiting default StartWaiting::'none' {
             ref :> stationControls.manualCQPort.waitingStart; }
         in log : LogShown default LogShown::'none' {
-            ref :> stationControls.logAgainPort.lastAttempt;
+            ref :> stationControls.logAgainPort.logAttempt;
             ref :> stationControls.logAgainPort.saving; }
         objective { verify 'CL-050-05'; }
     }

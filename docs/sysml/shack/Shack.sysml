@@ -283,7 +283,7 @@ package WstxShack {
             doc /* The shack time gives the settings the shack time, by which they date the
                    MostWantedList they take. */
         }
-        connection logRecords connect [0..1] stations.qso.completedQSOPort
+        connection logRecords connect [0..6] stations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
             doc /* A station's QSO hands the shack log its CompletedQSO at its completion, with its
                    station's letter, and so is logged; the shack log gives every QSO the contest
@@ -293,9 +293,8 @@ package WstxShack {
             to [1] shackLog.logAgainPort {
             doc /* The operator's Log again in a station's controls asks the shack log to send its
                    last QSO to the external log again, and the shack log answers; the shack log
-                   gives the controls whether it is ready, whether it is still saving, what last
-                   became of a completed QSO and the troubles of the UDPTargets. It flows both
-                   ways. */
+                   gives the controls whether it is ready, whether it is still saving, what became
+                   of each completed QSO and the troubles of the UDPTargets. It flows both ways. */
         }
         connection dxCall connect [1..6] stations.ui.bandActivity.dxCallPort
             to [1] shackLog.dxCallPort {
