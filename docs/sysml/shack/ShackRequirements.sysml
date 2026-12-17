@@ -380,8 +380,9 @@ package WstxShackRequirements {
     requirement <'CL-003-07'> 'The listener' {
         subject link : WstxShack::OperatorLink;
         doc /* From the shack's start, the operator link MUST listen on webBind, with TLS where
-             the environment names both its files, under the shack's origin, take a request only
-             while the shack runs, and end every connection at the shack's end.
+             the environment names both its files, under the shack's origin, take a request until
+             the shack has ended (ended of its life), its closing among it, and end every
+             connection then.
              TLS is used only when WSTX_TLS_CERT and WSTX_TLS_KEY both name files; an empty
              variable names a file that cannot be read; a relative path counts from the
              program's directory. A listener beyond loopback (127.0.0.0/8, ::1) needs TLS and
@@ -402,8 +403,8 @@ package WstxShackRequirements {
              1.2. Listening, it writes to the standard output 'WSTX address ' with its scheme,
              :// and its address and port, then 'WSTX listening ' with the origin. Every answer
              carries AnswerHeaders.
-             At the shack's end every request that waits or is not answered, every socket and
-             every connection ends without an answer and without a close message. */
+             When the shack has ended every request that waits or is not answered, every socket
+             and every connection ends without an answer and without a close message. */
         @FollowsSource {
             reference = "RFC 9110; RFC 9112; RFC 9113; RFC 7301; RFC 8446; RFC 5246; RFC 7468; "
                 + "RFC 5280; RFC 5958, RFC 8017, RFC 5915";
@@ -425,7 +426,12 @@ package WstxShackRequirements {
         }
         in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
         in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
-        in shackEnds : Boolean default false { ref :> link.ui; }
+        enum def ShackEnd {
+            enum running;
+            enum requestWhileClosing { doc /* A request taken while the shack ends. */ }
+            enum ended { doc /* Every connection ended once the shack has ended. */ }
+        }
+        in shackEnds : ShackEnd default ShackEnd::running { ref :> link.ui; }
         objective { verify 'CL-003-07'; }
     }
 
