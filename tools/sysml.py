@@ -2006,7 +2006,6 @@ def identities(base: str, head) -> tuple[int, list[str]]:
 
 # The file of the wire names (TR-16): its `WireNames` names the control interfaces.
 STATION_LINK = "web/StationLink.sysml"
-LINE_LIMIT = 100
 
 
 def part_folder(key: str):
@@ -2370,16 +2369,14 @@ TEXT_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"'
 
 
 def writing_faults(model: Model) -> list[tuple]:
-    """TR-18: no line over 100 characters; no comment, neither `//` nor a plain `/* */`; no
-    issue pointer and no word that tells a history; a name holds no underscore (a quoted name
-    may), and a definition is in UpperCamelCase; a joined value meets where one literal ends
-    in a space or `;`, or where the next begins with one, never inside a word or a path."""
+    """TR-18: no comment, neither `//` nor a plain `/* */`; no issue pointer and no word that
+    tells a history; a name holds no underscore (a quoted name may), and a definition is in
+    UpperCamelCase; a joined value meets where one literal ends in a space or `;`, or where the
+    next begins with one, never inside a word or a path. The length of a line is no rule."""
     faults = []
     for key, source in model.sources.items():
         for number, line in enumerate(source.split("\n"), 1):
             line = line.rstrip("\r")
-            if len(line) > LINE_LIMIT:
-                faults.append(("TR-18", key, number, f"line of {len(line)} characters"))
             if history := HISTORY.search(line):
                 faults.append(("TR-18", key, number, "history in a text: " + history[0]))
         for token in TEXT_TOKEN.finditer(source):

@@ -1,4 +1,4 @@
-"""TR-18: the writing rules: lines of at most 100 characters, no comment, no history in a text,
+"""TR-18: the writing rules: no comment, no history in a text,
 names without underscore, definitions in UpperCamelCase, joined values split between words.
 
 Isolated fixtures in a temporary folder; every fault line is written by hand from the fixture
@@ -24,8 +24,8 @@ ACCEPTED = """package WstxClockPart {
         attribute sentence : String = "The clock follows" + " the stations heard.";
     }
     attribute def ClockSetting { attribute offsetMs : Integer; }
-    doc /* A line of exactly one hundred characters follows this one, and it is accepted. */
-    doc /* """ + "x" * 86 + """ */
+    doc /* A long line follows this one, and it is accepted: the length of a line is no rule. */
+    doc /* """ + "x" * 136 + """ */
 }
 """
 
@@ -40,8 +40,8 @@ class WritingRulesTest(unittest.TestCase):
 
     def test_accepted(self):
         """TV-151 (TR-18): a doc, a named comment, a date, a quoted name with an underscore, values
-        joined between words or at `; ` and a line of 100 characters are accepted."""
-        self.assertEqual(max(len(line) for line in ACCEPTED.splitlines()), 100)
+        joined between words or at `; ` and a line of 150 characters are accepted."""
+        self.assertEqual(max(len(line) for line in ACCEPTED.splitlines()), 150)
         self.assertEqual(self.faults(ACCEPTED), [])
 
     def test_negatives(self):
@@ -57,7 +57,6 @@ class WritingRulesTest(unittest.TestCase):
              f"definition not in UpperCamelCase: clockSetting: {KEY}:9"),
             ('"The clock follows" + " the', '"The clock fol" + "lows the',
              f"joined value split inside a word: {KEY}:7"),
-            ("xxxxxxxx */", "xxxxxxxxx */", f"line of 101 characters: {KEY}:11"),
         )
         for old, new, line in cases:
             with self.subTest(line):

@@ -193,7 +193,7 @@ A command that cannot run exits 2 with `SysML check failed: <message>`.
   form planned or partial): a known difference of the code from the model.
   Constant arithmetic takes `_` separators, Rust type suffixes and `as` casts,
   `Duration::from_secs` and `from_millis`, and other constants of the same module.
-- **TR-18 Writing rules.** No line over 100 characters (`line of <n> characters`); no `//`
+- **TR-18 Writing rules.** No `//`
   comment and no plain `/* */` (`comment //`, `comment /*`): a `doc` and a named `comment
   <word> /* */`, which holds a term of the product, are no comment; no text holds an issue
   pointer or a word that tells a history (`formerly`, `replaces`, `replaced by`, `no
@@ -556,7 +556,7 @@ run them are those of `harness/project/suites/`.
 | TV-146 | TR-16 | `test_values.py` ValuesTest.test_element_its_code_does_not_hold_is_not_compared | a constant, literal, wire name or variable its code does not hold is not compared and gives no fault. |
 | TV-149 | TR-16 | `test_values.py` ValuesTest.test_name_twice_is_a_note | a value with two candidates, or whose only module `F` stands where another value of that name has its code, gives a note line and no fault. |
 | TV-150 | TR-16 | `test_values.py` ValuesTest.test_constant_outside_its_code_is_not_compared | an unequal `D::F` or `d::F` outside its code, `D::F` on a type `D` its code does not declare and `F` in a `mod` named after no owner are not compared and give no fault. |
-| TV-151 | TR-18 | `test_writing_rules.py` WritingRulesTest.test_accepted | a doc, a named comment, a date, a quoted name with an underscore, values joined between words or at `; ` and a line of 100 characters are accepted. |
+| TV-151 | TR-18 | `test_writing_rules.py` WritingRulesTest.test_accepted | a doc, a named comment, a date, a quoted name with an underscore, values joined between words or at `; ` and a line of 150 characters are accepted. |
 | TV-152 | TR-18 | `test_writing_rules.py` WritingRulesTest.test_negatives | each way to break the writing rules is refused with its one fault line. |
 | TV-155 | TR-18 | `test_writing_rules.py` WritingRulesTest.test_real_model_writing | the real model `docs/sysml` meets the writing rules. |
 | TV-163 | TR-22 | `test_comments.py` CommentRuleTest.test_this_repository | `traces` on this repository passes and every exception entry is used. |
