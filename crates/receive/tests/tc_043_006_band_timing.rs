@@ -15,7 +15,8 @@ use common::signal::*;
 use common::*;
 use wstx_receive::coarse_rule::{AGREE_WITHIN_MS, FOUND_WITHIN_MS, UNDECODED_PERIODS};
 use wstx_receive::decoder_window::FT8_BOUND_MS;
-use wstx_receive::DecoderPoint::MessageGiven;
+use wstx_receive::AudioBlock;
+use wstx_receive::DecoderPoint::{Begun, EndGiven, MessageGiven};
 use wstx_receive::FT8DecoderRun::First;
 use wstx_receive::OperatingMode::{self, Ft4, Ft8};
 use wstx_receive::TimingEvidence::{self, NoEvidence, RhythmOff, StationDecoded};
@@ -471,6 +472,54 @@ fn rhythm_still_off_after_the_coarse_request_gives_the_next_after_as_many_period
         timings(&events[..at]).len()
     };
     assert_eq!((ends_before(0), ends_before(1)), (N, 2 * N));
+}
+
+// Factor: bandBefore=undecodedSignals, with the last of the series' period ends and the next one in
+// one call, the clock correction changing between them; from the requirement
+// Proves: TC-043-006-E
+#[test]
+fn second_period_end_in_one_call_is_judged_by_the_clock_correction_then_in_force() {
+    const OFF_MS: i64 = 3200;
+    const { assert!(OFF_MS > FT8_BOUND_MS + FOUND_WITHIN_MS) };
+    const BLOCK_AT_MS: i64 = 85_000;
+    // The last period heard holds 10.3 s of each transmission, enough to find its rhythm.
+    let heard = N * period_samples(Ft8) + samples_of_ms(14_000);
+    let block_at = samples_of_ms(BLOCK_AT_MS);
+    let audio = periods(Ft8, &times(N + 2, off(OFF_MS)));
+    let mut b = Bench::at_t0(|w| w.takes_requests = true);
+
+    // The first decoder run goes on, so that the first period does not end.
+    b.pace.hold(hold_any(Begun));
+    b.feed(&audio[..heard]);
+    b.assert_held();
+    assert_eq!(b.timings(), [NoEvidence; N - 1]);
+    assert_eq!(b.requests(), []);
+    b.take();
+
+    // It gives its end, which Receive takes only with the block.
+    b.pace.hold(hold(First, EndGiven));
+    b.pace.release();
+    b.pace.wait_until_held();
+    b.pace.release();
+    let taken = T0 + BLOCK_AT_MS + ms_of_samples(BLOCK as i64) + LATENCY_MS as i64;
+    b.sleep(taken - b.shack_time_ms());
+    b.receive.audio_block(AudioBlock {
+        samples: audio[block_at..block_at + BLOCK].to_vec(),
+        first_sample_time_ms: (T0 + BLOCK_AT_MS) as f64,
+        gap_samples: (block_at - heard) as u64,
+        new_start: false,
+    });
+
+    let request = one_request(&b);
+    assert!((request + OFF_MS).abs() <= FOUND_WITHIN_MS, "{request}");
+    let mut told = b.events();
+    told.retain(|e| matches!(e, Event::Timing(_) | Event::Request(_)));
+    let expected = [
+        Event::Timing(RhythmOff),
+        Event::Request(request),
+        Event::Timing(NoEvidence),
+    ];
+    assert_eq!(told, expected);
 }
 
 // Factor: sourceEnd=audioLostAtEnd, afterCoarse=nothingAfter
