@@ -9,8 +9,8 @@ use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
     CabrilloHeader, Continent, DecodeDepth, DisplaySettings, RadioChoice, RenamedStrategy,
-    SavedPart, StationLetter, StationRecord, StationUIPlace, Theme, UDPTarget, WantedEntry,
-    WaterfallRows, WorkingFrequency,
+    RunDirectory, SavedPart, StationLetter, StationRecord, StationUIPlace, Theme, UDPTarget,
+    WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WstxShack::Shack to settingsPort, with the station at its other end where
@@ -123,6 +123,8 @@ pub struct SettingsValues {
     pub stations_paused_at_end: bool,
     /// settingsDirectory.
     pub settings_directory: Option<String>,
+    /// runDirectory ('CL-005-01'); no request changes it.
+    pub run_directory: RunDirectory,
     /// displaySettings.
     pub display_settings: DisplaySettings,
     /// pskSpotsRead.

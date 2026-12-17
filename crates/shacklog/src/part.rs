@@ -10,8 +10,8 @@ use crate::port::{
     LogQSO, UDPTargetCondition,
 };
 use crate::seams::{
-    ControlsSeam, RandomSeam, ReadersSeam, SettingsSeam, ShackSeam, ShackTimeSeam, ShackUISeam,
-    StationReportsSeam, StoreSeam, TqslSeam, UdpSeam, UploadFileSeam,
+    ControlsSeam, PassedTimeSeam, RandomSeam, ReadersSeam, SettingsSeam, ShackSeam, ShackTimeSeam,
+    ShackUISeam, StationReportsSeam, StoreSeam, TqslSeam, UdpSeam, UploadFileSeam,
 };
 
 /// The ports, the bound attributes and the PC's means of WstxShackLog::ShackLog, filled by the
@@ -25,6 +25,8 @@ pub struct ShackLogSeams {
     pub station_reports: Box<dyn StationReportsSeam>,
     /// ShackLog::shackTimePort.
     pub shack_time: Box<dyn ShackTimeSeam>,
+    /// The passed time; in the product an OperatingSystemPassedTime.
+    pub passed_time: Box<dyn PassedTimeSeam>,
     /// ShackLog::logAgainPort, its out items.
     pub controls: Box<dyn ControlsSeam>,
     /// ShackLog::logFilePort, its out items.
@@ -56,8 +58,10 @@ pub struct ShackLogSeams {
 /// that waits (a log import while the shack log saves, a read or a change its store refuses) is
 /// answered in the `run` or the call that ends the wait.
 ///
-/// The shack's end comes to it as `shack_ends`. The entry point drops it once the shack has ended
-/// (WstxShack::Shack, life, shackEnded); a crash or a loss of power may end it at any moment.
+/// ShackLog::shackInService is false from `new`; its turns come as
+/// `shack_in_service_turns_true` and `shack_in_service_turns_false`, each at most once and in
+/// this order. The entry point drops it once the shack has ended (WstxShack::Shack, life,
+/// shackEnded); the drop sends nothing. A crash or a loss of power may end it at any moment.
 pub struct ShackLog {
     _inside: (),
 }
@@ -68,7 +72,9 @@ impl ShackLog {
 
     /// WstxShackLog::ShackLog at the shack's start. It reads its kept records from the store in
     /// this call and, while the store refuses, in later calls; logReady, or fileUsable false,
-    /// tells that the read has ended ('CL-010-23'). fileUsable is true until then.
+    /// tells that the read has ended ('CL-010-23'). fileUsable is true until then. Where
+    /// SettingsSeam::run_directory is missing it calls the store not at all and is ready when
+    /// this call returns. It opens no link.
     pub fn new(seams: ShackLogSeams) -> Self {
         let _ = seams;
         todo!()
@@ -132,7 +138,8 @@ impl ShackLog {
     }
 
     /// A change of SettingsPort::udpTargets; the entry point tells it once SettingsSeam gives the
-    /// new list and before the next change or item.
+    /// new list and before the next change or item. While shackInService is false it opens no
+    /// link.
     pub fn udp_targets_changed(&mut self) {
         todo!()
     }
@@ -143,8 +150,20 @@ impl ShackLog {
         todo!()
     }
 
-    /// WstxShack::ShackEnds, which the shack gives once, at the confirmed closing.
+    /// WstxShack::ShackEnds, which the shack gives once, at the confirmed closing. It changes
+    /// nothing on the links.
     pub fn shack_ends(&mut self) {
+        todo!()
+    }
+
+    /// ShackLog::shackInService turns true: the links open ('CL-040-01').
+    pub fn shack_in_service_turns_true(&mut self) {
+        todo!()
+    }
+
+    /// ShackLog::shackInService turns false: Close goes out, every link closes in this call, and
+    /// no link opens after it ('CL-040-01').
+    pub fn shack_in_service_turns_false(&mut self) {
         todo!()
     }
 

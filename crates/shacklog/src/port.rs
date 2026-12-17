@@ -188,9 +188,21 @@ pub enum ImportRefusalReason {
     FileFault(ADIFault),
 }
 
-/// WstxShackLog::LogFailed. It names no request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LogFailed;
+/// WstxShackLog::LogFileRequest: the ExportLog or the LogImport a LogFailed answers.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum LogFileRequest {
+    /// An ExportLog.
+    ExportLog(ExportLog),
+    /// A LogImport.
+    LogImport(LogImport),
+}
+
+/// WstxShackLog::LogFailed.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct LogFailed {
+    /// request: the request answered.
+    pub request: LogFileRequest,
+}
 
 /// WstxShackLog::ADIFault.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

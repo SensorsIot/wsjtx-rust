@@ -2,13 +2,13 @@
 
 /// WstxShackLog::LogLimits.
 pub mod log_limits {
-    /// retrySeconds, of the shack time.
+    /// retrySeconds, of the time that has passed.
     pub const RETRY_SECONDS: i64 = 30;
     /// fieldCharactersMax, in characters.
     pub const FIELD_CHARACTERS_MAX: usize = 1024;
     /// consolidationSeconds.
     pub const CONSOLIDATION_SECONDS: i64 = 120;
-    /// lotwUploadMaxSeconds, of the shack time.
+    /// lotwUploadMaxSeconds, of the time that has passed.
     pub const LOTW_UPLOAD_MAX_SECONDS: i64 = 45;
 }
 
@@ -18,12 +18,12 @@ pub mod protocol_values {
     pub const FIRST_SCHEMA: u32 = 2;
     /// schemaMax.
     pub const SCHEMA_MAX: u32 = 3;
-    /// pulseSeconds.
+    /// pulseSeconds, of the time that has passed.
     pub const PULSE_SECONDS: i64 = 15;
     /// instanceName.
     pub const INSTANCE_NAME: &str = "WSTX-Rust";
     /// udpTargetsMax.
     pub const UDP_TARGETS_MAX: usize = 16;
-    /// decodeHoldShare, a share of a period.
+    /// decodeHoldShare, a share of a period, of the time that has passed.
     pub const DECODE_HOLD_SHARE: f64 = 0.6;
 }

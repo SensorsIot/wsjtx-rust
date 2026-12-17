@@ -310,6 +310,15 @@ pub enum SavedPart {
     SettingsDirectory,
 }
 
+/// WstxSettings::RunDirectory ('CL-005-01').
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RunDirectory {
+    /// path; absent: the program's directory.
+    pub path: Option<String>,
+    /// missing.
+    pub missing: bool,
+}
+
 /// WstxSettings::RenamedStrategy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RenamedStrategy {

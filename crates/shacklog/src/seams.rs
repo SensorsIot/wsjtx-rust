@@ -11,7 +11,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use wstx_bandpicture::StationStatus;
-use wstx_settings::{CabrilloHeader, Contest, UDPTarget};
+use wstx_settings::{CabrilloHeader, Contest, RunDirectory, UDPTarget};
 use wstx_shacktime::CurrentTimeMs;
 
 use crate::port::{
@@ -33,11 +33,15 @@ pub trait SettingsSeam {
     fn tqsl_path(&self) -> Option<String>;
     /// SettingsPort::lotwStationLocation.
     fn lotw_station_location(&self) -> Option<String>;
+    /// SettingsPort::runDirectory, the same for the whole run.
+    fn run_directory(&self) -> RunDirectory;
 }
 
 /// The attributes of ShackLog the shack binds to its stations (WstxShack::Shack, the binds of
 /// shackLog). The shack log reads them when it needs them; of their changes it is told only
-/// those of the contests' selection (ShackLog::contest_selection_changed).
+/// those of the contests' selection (ShackLog::contest_selection_changed). ShackLog::shackInService
+/// is no value here: its two turns come as ShackLog::shack_in_service_turns_true and
+/// ShackLog::shack_in_service_turns_false.
 pub trait ShackSeam {
     /// ShackLog::selectedContests: the contests selected at the stations, in the order of the
     /// stations.
@@ -56,11 +60,24 @@ pub trait StationReportsSeam {
     fn station_statuses(&self) -> Vec<StationStatus>;
 }
 
-/// ShackLog::shackTimePort (~WstxShackTime::ShackTimePort), connection shackLogShackTime. Every
-/// time, wait and bound of the shack log is taken from it.
+/// ShackLog::shackTimePort (~WstxShackTime::ShackTimePort), connection shackLogShackTime. It
+/// dates a record's 'created_timestamp' and 'lotw_qslsdate' and nothing else.
 pub trait ShackTimeSeam {
     /// ShackTimePort::currentTimeMs, read now.
     fn current_time(&self) -> CurrentTimeMs;
+}
+
+/// The time that has passed, in ms from an origin of its own. It never goes back, and no change
+/// of the PC clock or of the shack time moves it. The time the PC sleeps counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PassedTimeMs(pub i64);
+
+/// The passed time of the heartbeat's pulse, the decode hold, the tries of the store and TQSL's
+/// time limit ('CL-040-01', 'CL-040-04', 'CL-010-23', 'CL-010-33'). OperatingSystemPassedTime
+/// fills it.
+pub trait PassedTimeSeam {
+    /// The passed time, read now. After the PC has slept it has gone on by the time of the sleep.
+    fn read(&self) -> PassedTimeMs;
 }
 
 /// ShackLog::logAgainPort (LogAgainPort), its out items, connection logAgain. The entry point
@@ -98,7 +115,8 @@ pub trait ReadersSeam {
 }
 
 /// The folder in which the shack log keeps its records from one run to the next ('CL-010-23'),
-/// file by file; the shack log names the files. The product fills it with a LogFolder.
+/// file by file; the shack log names the files. The product fills it with a LogFolder. In a run
+/// whose runDirectory is missing the shack log calls none of it.
 ///
 /// An error is a refusal of the store. A run of the shack may end, by a crash or a loss of power,
 /// during any call: what each call promises for that case is said at the call.
@@ -131,7 +149,7 @@ pub trait UdpSeam {
 }
 
 /// One open link of the externalLogMessages connection. Dropping it closes it, without waiting
-/// for the network.
+/// for the network, and sends nothing.
 pub trait UdpLink {
     /// Sends one datagram to the link's UDPTarget, without waiting for the network. An error:
     /// it could not be sent (sendFailed).

@@ -14,7 +14,7 @@ use crate::port::SettingsValues;
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::storage::{KeptPart, KeptPartKind, KeptRead, KeptShackSettings};
 use crate::strategy::{builtin_operating_strategies, strategy_limits, OperatingStrategy};
-use crate::values::{CabrilloHeader, RenamedStrategy, SavedPart, WantedEntry};
+use crate::values::{CabrilloHeader, RenamedStrategy, RunDirectory, SavedPart, WantedEntry};
 
 /// What the settings hold: the values of the port and what they are made of.
 #[derive(Debug, Clone)]
@@ -76,6 +76,11 @@ impl Store {
             station_ui_shown: None,
             stations_paused_at_end: ShackSettings::STATIONS_PAUSED_AT_END,
             settings_directory: None,
+            // ShackSettings::new sets the run's.
+            run_directory: RunDirectory {
+                path: None,
+                missing: false,
+            },
             display_settings: defaults::display_settings(),
             psk_spots_read: ShackSettings::PSK_SPOTS_READ,
             psk_spots_used: ShackSettings::PSK_SPOTS_USED,

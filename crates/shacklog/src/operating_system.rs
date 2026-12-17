@@ -1,5 +1,5 @@
 //! The product's fillers of the CodeSeams that reach the PC: the folder of the kept records, UDP,
-//! TQSL's process, the upload file, the shack time and the random source.
+//! TQSL's process, the upload file, the passed time, the shack time and the random source.
 
 use std::cell::RefCell;
 use std::io;
@@ -10,18 +10,19 @@ use wstx_settings::OperatingSystemRandom;
 use wstx_shacktime::{CurrentTimeMs, ShackTime};
 
 use crate::seams::{
-    FileNotWritten, LinkOpening, RandomSeam, ShackTimeSeam, StoreSeam, TqslCommand, TqslProcess,
-    TqslSeam, UdpLink, UdpSeam, UploadFileSeam,
+    FileNotWritten, LinkOpening, PassedTimeMs, PassedTimeSeam, RandomSeam, ShackTimeSeam,
+    StoreSeam, TqslCommand, TqslProcess, TqslSeam, UdpLink, UdpSeam, UploadFileSeam,
 };
 
-/// StoreSeam on a folder of the PC.
+/// StoreSeam on a folder of the PC. It creates no folder: a call on a folder that is not there
+/// is refused.
 pub struct LogFolder {
     _inside: (),
 }
 
 impl LogFolder {
-    /// The folder `folder`, which the entry point names; it is created at the first write where
-    /// it is not there.
+    /// The folder `folder`: the path of SettingsPort::runDirectory, or the program's directory
+    /// where it has none, as the entry point takes it at the shack's start.
     pub fn new(folder: PathBuf) -> Self {
         let _ = folder;
         todo!()
@@ -126,6 +127,27 @@ impl UploadFileSeam for UploadFolder {
 
     fn remove(&mut self, path: &Path) -> io::Result<()> {
         let _ = path;
+        todo!()
+    }
+}
+
+/// The filler of PassedTimeSeam: the PC's monotonic clock, from the moment `new` is called. The
+/// time the PC sleeps counts.
+#[derive(Debug, Clone, Copy)]
+pub struct OperatingSystemPassedTime {
+    _inside: (),
+}
+
+impl OperatingSystemPassedTime {
+    /// The passed time, 0 at this moment.
+    #[allow(clippy::new_without_default)] // It reads a clock, which a default does not tell.
+    pub fn new() -> Self {
+        todo!()
+    }
+}
+
+impl PassedTimeSeam for OperatingSystemPassedTime {
+    fn read(&self) -> PassedTimeMs {
         todo!()
     }
 }

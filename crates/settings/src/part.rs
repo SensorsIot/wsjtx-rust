@@ -29,7 +29,7 @@ use crate::storage::{
     KeepOutcome, KeepStep, KeepingId, KeptPart, KeptPartKind, KeptRead, NamedDirectory,
 };
 use crate::store::{self, Store};
-use crate::values::{DecodeDepth, SavedPart};
+use crate::values::{DecodeDepth, RunDirectory, SavedPart};
 
 /// The ports, the bound attributes and the PC's means of WstxSettings::ShackSettings, filled
 /// by the entry point.
@@ -204,6 +204,7 @@ impl ShackSettings {
         };
         let mut store = started.store;
         store.values.settings_directory = directory.clone();
+        store.values.run_directory = run_directory(directory.as_deref(), missing);
         if unusable {
             let unusable = &mut store.values.unusable_saved;
             unusable.push(SavedPart::SettingsDirectory);
@@ -695,6 +696,13 @@ impl ShackSettings {
             self.keep_audio_names();
         }
     }
+}
+
+/// The runDirectory of a run that took `directory`, `missing` where it could not be read
+/// ('CL-005-01').
+fn run_directory(directory: Option<&str>, missing: bool) -> RunDirectory {
+    let _ = (directory, missing);
+    todo!()
 }
 
 /// A SaveShack that names settingsDirectory and no other value.
