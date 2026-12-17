@@ -51,6 +51,7 @@ fn run_with_missing(missing: Missing) -> (Directories, Bench) {
     let mut there = theirs.next_start().values();
     assert_eq!(audio_labels(there.clone()), ["Mic A · not present"]);
     there.settings_directory = Some(text_of(&named));
+    let there = as_started(there);
     let files = settings_files(&named);
 
     let mut bench = start(&program);
@@ -154,7 +155,7 @@ fn after_change(before: &SettingsValues, directory: Option<String>) -> SettingsV
 fn at_next_start(now: &SettingsValues) -> SettingsValues {
     let mut v = now.clone();
     v.unusable_saved = vec![];
-    v
+    as_started(v)
 }
 
 type Ask = (&'static str, fn(&mut Bench, &Directories) -> SettingsAnswer);
@@ -199,6 +200,10 @@ fn named_directory_that_is_missing_counts_as_never_kept_and_is_named_until_it_is
         expected.shack_id = v.shack_id.clone();
         expected.settings_directory = Some(text_of(&directories.named));
         expected.unusable_saved = vec![SavedPart::SettingsDirectory];
+        expected.run_directory = RunDirectory {
+            path: Some(text_of(&directories.named)),
+            missing: true,
+        };
         assert_eq!(v, expected, "{missing:?}: not the program's directory");
 
         // A run without a change leaves what the directory holds.
@@ -428,6 +433,7 @@ fn missing_directory_named_again_in_any_spelling_changes_the_small_file_alone() 
         // The next start has the good settings, with their revision.
         let mut expected = directories.there.clone();
         expected.settings_directory = spellings.last().cloned();
+        let expected = as_started(expected);
         assert_eq!(bench.next_start().values(), expected, "{missing:?}");
     }
 }
@@ -574,6 +580,7 @@ fn another_directory_with_settings_stays_as_it_is_and_the_next_start_takes_those
         // With the revision as it is kept there.
         let mut kept = theirs.values();
         kept.settings_directory = Some(text_of(&other));
+        let kept = as_started(kept);
         assert_eq!(bench.next_start().values(), kept, "{missing:?}");
         if !back {
             directories.back();

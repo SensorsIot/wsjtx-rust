@@ -36,6 +36,16 @@ pub fn text_of(path: &Path) -> String {
     path.to_str().expect("a path in Unicode").to_string()
 }
 
+/// These values as a start gives them that took their settingsDirectory and could read it: its
+/// runDirectory is that directory, not missing ('CL-005-01').
+pub fn as_started(mut v: SettingsValues) -> SettingsValues {
+    v.run_directory = RunDirectory {
+        path: v.settings_directory.clone(),
+        missing: false,
+    };
+    v
+}
+
 pub fn to_directory(path: &Path) -> SettingChange {
     SettingChange::SettingsDirectory(Some(text_of(path)))
 }
