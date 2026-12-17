@@ -17,7 +17,7 @@ use wstx_receive::estimate_limits::{MIN_SNR_DB, MIN_STATIONS, WINDOW_SECONDS};
 use wstx_receive::DecoderPoint::{BeforeEnd, MessageGiven};
 use wstx_receive::FT8DecoderRun::{Final, First};
 use wstx_receive::OperatingMode::Ft8;
-use wstx_receive::TimingEvidence::RhythmOff;
+use wstx_receive::TimingEvidence::{NoEvidence, StationDecoded};
 
 const P: i64 = 15_000;
 const PERIOD: usize = 15 * RATE;
@@ -143,7 +143,7 @@ fn station_too_weak_to_observe_is_no_vote() {
 // Factor: heardKind=beforeOff
 // Proves: TC-043-001-N
 #[test]
-fn stations_heard_before_rhythm_off_are_no_observations() {
+fn stations_heard_before_an_off_period_are_no_observations() {
     let mut band = Band::new(Ft8, 3, 981);
     band.all_at(0, &later());
     // Transmissions half a period off, in periods 0 to 2: period 1 is undecoded.
@@ -156,7 +156,11 @@ fn stations_heard_before_rhythm_off_are_no_observations() {
     band.all_at(2, &later()[..MIN_STATIONS - 1]);
     let mut b = Bench::at_t0(|_| ());
     b.feed(&band.audio());
-    assert!(b.timings().contains(&RhythmOff), "{:?}", b.timings());
+    // With each station and at its period's end; period 1 alone is off, which makes no series.
+    let mut told = vec![StationDecoded; MIN_STATIONS + 1];
+    told.push(NoEvidence);
+    told.extend([StationDecoded; MIN_STATIONS]);
+    assert_eq!(b.timings(), told);
     assert_eq!(b.requests().len(), 1, "at the end of period 0 alone");
 }
 

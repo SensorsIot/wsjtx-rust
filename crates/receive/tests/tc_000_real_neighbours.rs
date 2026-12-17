@@ -103,12 +103,14 @@ fn shack_time_off_is_shown_until_a_station_is_decoded_again() {
     const OFF_MS: i64 = 7000;
     let mut s = Shack::start(false);
     let audio = each_cut(Ft8, &vec![off(OFF_MS); UNDECODED_PERIODS]);
-    for (n, period) in audio.chunks(period_samples(Ft8)).enumerate() {
-        assert_eq!(s.time_condition().1, 0, "{n} periods");
+    let (before, last) = audio.split_at((UNDECODED_PERIODS - 1) * period_samples(Ft8));
+    for (n, period) in before.chunks(period_samples(Ft8)).enumerate() {
         s.b.feed(period);
-        assert_eq!(s.time_condition().0, Unsynchronized, "{n} periods");
+        assert_eq!(s.time_condition(), (Synchronized, 0), "after period {n}");
     }
-    let (_, correction) = s.time_condition();
+    s.b.feed(last);
+    let (condition, correction) = s.time_condition();
+    assert_eq!(condition, Unsynchronized);
     let left = (correction + OFF_MS).rem_euclid(15_000);
     assert!(
         left <= FOUND_WITHIN_MS || left >= 15_000 - FOUND_WITHIN_MS,
