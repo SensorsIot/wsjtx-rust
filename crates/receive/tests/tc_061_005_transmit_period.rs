@@ -186,6 +186,40 @@ fn block_on_the_air_that_sets_the_shack_time_back_marks_the_period_it_begins() {
     assert_eq!(decoded(&b), [T0]);
 }
 
+// Factor: txMark=pcClockSetBackAfter, the station goes on the air after the move of the PC clock and
+// leaves it before the first block with the new times; from the requirement
+// Proves: TC-061-005-E
+#[test]
+fn blocks_with_the_old_times_taken_on_the_air_do_not_mark_the_period_after_the_set_back() {
+    const MOVED_MS: i64 = -30_000;
+    let mut b = Bench::at_t0(|_| ());
+    b.feed_silence(2 * PERIOD + samples_of_ms(1000));
+    let made_before = b.pace.runs().len();
+    b.take();
+
+    b.move_pc_clock(MOVED_MS);
+    // This start lies in the period that is to come, and receive reads it before the set back.
+    b.transmit();
+    for _ in 0..3 {
+        b.give_with_times_of(&[0.0; BLOCK], MOVED_MS);
+    }
+    b.on_air(false);
+    assert_eq!(b.sources(), 0, "the shack time is not set back yet");
+    b.feed_silence(BLOCK);
+    assert_eq!(b.sources(), 1, "the shack time is set back");
+    b.feed_silence(samples_of_ms(P - 1000));
+
+    let all = [First, Second, Final].map(|run| (T0, Some(run)));
+    assert_eq!(b.pace.runs()[made_before..], all);
+    assert_eq!(b.periods(), [received(T0, 0, 0)]);
+    let rows = b.detailed_rows().into_iter();
+    let marks: Vec<bool> = rows
+        .filter(|r| r.period_start_ms == T0)
+        .map(|r| r.transmit_period)
+        .collect();
+    assert!(!marks.is_empty() && !marks.contains(&true), "{marks:?}");
+}
+
 // Factor: txMark=onAirWholePeriod, a transmission between two blocks; from the requirement
 // Proves: TC-061-005-E
 #[test]

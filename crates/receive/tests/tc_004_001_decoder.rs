@@ -335,14 +335,48 @@ fn withdrawn_run_past_its_last_halt_point_ends_as_usual() {
         b.assert_held();
         b.lose_audio();
         b.release();
-        b.start_audio_at(T0 + 2 * P);
-        b.pace.hold(hold(First, Begun));
-        b.feed(&period(Ft8, &[], 93)[..samples_of_ms(11_900)]);
+        assert_next_run_stalls_after(&mut b, stall_ms, &format!("{point:?}"));
+    }
+}
+
+/// The first decoder run of a new start at T0 + 2 P, held as it begins, is restarted when this
+/// much time has passed, and not 1 ms before.
+#[track_caller]
+fn assert_next_run_stalls_after(b: &mut Bench, stall_ms: i64, case: &str) {
+    b.start_audio_at(T0 + 2 * P);
+    b.pace.hold(hold(First, Begun));
+    b.feed(&period(Ft8, &[], 93)[..samples_of_ms(11_900)]);
+    b.assert_held();
+    b.wait(stall_ms - 1);
+    assert!(b.receive.decoder_run_in_work(), "{case}");
+    b.wait(1);
+    assert!(!b.receive.decoder_run_in_work(), "{case}");
+}
+
+// Factor: during=timeLimit, a withdrawal comes by the same halt point, after the time limit and
+// before it; from the requirement
+// Proves: TC-004-001-E
+#[test]
+fn run_with_a_time_limit_and_a_withdrawal_by_one_halt_point_ends_withdrawn() {
+    for limit_first in [true, false] {
+        let mut b = Bench::at_t0(|_| ());
+        b.pace.hold(hold(First, MessageGiven));
+        b.feed(&period(Ft8, &cqs(3), 95)[..place(First)]);
         b.assert_held();
-        b.wait(stall_ms - 1);
-        assert!(b.receive.decoder_run_in_work(), "{point:?}");
-        b.wait(1);
-        assert!(!b.receive.decoder_run_in_work(), "{point:?}");
+        if !limit_first {
+            b.lose_audio();
+        }
+        b.wait_until(T0 + schedule::FT8_FIRST_LIMIT_MS);
+        if limit_first {
+            b.lose_audio();
+        }
+        assert!(b.receive.decoder_run_in_work(), "no halt point yet");
+        b.release();
+        assert!(!b.receive.decoder_run_in_work());
+        assert_eq!(reached(&b, Some(First), MessageGiven), 1);
+        // Only an end as usual shortens the stall time of the next decoder run.
+        let case = format!("the time limit first: {limit_first}");
+        assert_next_run_stalls_after(&mut b, schedule::FIRST_STALL_MS, &case);
     }
 }
 

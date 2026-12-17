@@ -638,7 +638,13 @@ impl Bench {
 
     /// Gives one block, and does not wait for the decoder.
     pub fn give(&mut self, samples: &[f32]) {
-        let first_sample_time_ms = self.next_ms();
+        self.give_with_times_of(samples, 0);
+    }
+
+    /// As `give`, the block still with the times of a PC clock that has since been moved by this
+    /// much.
+    pub fn give_with_times_of(&mut self, samples: &[f32], moved_ms: i64) {
+        let first_sample_time_ms = self.next_ms() - moved_ms as f64;
         self.since_start += samples.len() as u64;
         let taken = self.next_ms() + LATENCY_MS;
         let ms = taken - self.world.borrow().pc_ms;
