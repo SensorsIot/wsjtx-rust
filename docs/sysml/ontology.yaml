@@ -71,8 +71,8 @@ shackInService:
     ended."
   for: "A part that acts only for a shack that started without a refusal begins and ends with it,
     and a start that ends refused gives it nothing to do."
-  limits: "A start that ends refused never puts the shack in service. The shack's run is longer:
-    it holds the start too."
+  limits: "The shack stays in service while its stations are paused and through its closing. The
+    shack's run is longer: it holds the start too."
   not: [life]
   replaces: ["the shack runs (in the narrow sense, from the end of a start without a refusal; the
     words keep their wide sense, the whole run)"]

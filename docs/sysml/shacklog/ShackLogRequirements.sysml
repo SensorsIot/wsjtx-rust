@@ -109,9 +109,9 @@ package WstxShackLogRequirements {
              settingsDirectory does not write it into the new directory. In a run whose
              runDirectory is missing the shack log counts as never kept and reads, writes,
              creates, renames and removes nothing there for the whole run, also once the
-             directory is there again; what becomes of a record taken then stands in
-             'CL-010-04', and an ExportLog and a LogImport that reach the store fail at once
-             (LogFailed). A runDirectory that is not missing and cannot be read refuses the read.
+             directory is there again, and an ExportLog and a LogImport that reach the store fail
+             at once (LogFailed). A runDirectory that is not missing and cannot be read refuses
+             the read.
              The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -572,10 +572,10 @@ package WstxShackLogRequirements {
              Status, Decode, Clear, QSO Logged, Logged ADIF and Close, for each station as one
              instance of that protocol, and take nothing from an external log but the header
              schema.
-             The links open when shackInService turns true. When it turns false, each open link
-             that selects Close gets it once for each station, without waiting for the network,
-             and then every link closes. Before the first and after the second no link is open
-             and nothing is sent, so a start that ends refused sends nothing.
+             The links open when shackInService turns true, and no link opens while it is false,
+             so a start that ends refused sends nothing. When it turns false, every open link
+             closes without waiting for the network; one that selects Close first gets it once
+             for each station, as its last datagram.
              ShackEnds changes nothing on the links: Heartbeat, Status, Decode, Clear, QSO Logged
              and Logged ADIF go out after it as at any other time, those of a record kept after a
              delay during the closing among them ('CL-112-05').

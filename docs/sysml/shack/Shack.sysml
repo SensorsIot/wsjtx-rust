@@ -106,7 +106,7 @@ package WstxShack {
         bind settings.hamlibRigs = radioController.hamlibRigs;
         bind settings.radioPlace = radioController.radioPlace;
         attribute startRefusal : ShackStartRefusal[0..1] {
-            doc /* Why the shack's start ended; absent while the shack runs. The shack owns it. */
+            doc /* Why the shack's start ended. The shack owns it. */
         }
         attribute shackEndLimits : ShackEndLimits;
         attribute behaviorBaseline : BehaviorBaseline;

@@ -191,7 +191,7 @@ package WstxSettings {
                    rule. */
         }
         attribute runDirectory : RunDirectory {
-            doc /* ('CL-005-01'). The settings own it; the shack log reads it. */
+            doc /* The settings own it ('CL-005-01'); the shack log reads it. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
