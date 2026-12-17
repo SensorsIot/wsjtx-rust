@@ -806,8 +806,8 @@ package WstxReceiveRequirements {
              The messages of a decoder run come in the order in which WSJT-X's decoder writes
              them.
              A time limit (CL-007-05) ends the first or second decoder run in work at its next halt
-             point, as WSJT-X's time limit ends it, with an end as usual; a withdrawal ends the
-             decoder run in work, whichever it is, at its next halt point with a withdrawn end.
+             point, with an end as usual; a withdrawal ends the decoder run in work, whichever it
+             is, at its next halt point with a withdrawn end.
              When a time limit and a withdrawal have both come by the same halt point, the end is
              withdrawn, whichever of them came first.
              The halt points are: in the first decoder run after the candidate in work; in the
@@ -1635,8 +1635,8 @@ package WstxReceiveRequirements {
              A series stands at a period end when the last undecodedPeriods period ends, the present
              one among them, end undecoded periods of one period length, and the rhythm's period
              starts of those periods on the PC clock lie within agreeWithinMs of one another, whole
-             periods apart not counted. Nothing else breaks a series: no transmit period, no new
-             source, no other band and no change of the clock correction.
+             periods apart not counted. A transmit period, a new source, another band or a change of
+             the clock correction does not by itself break a series.
              Receive tells stationDecoded at once with each station decoded, and at the period end
              of each period whose own decoder runs decoded one, also where the rhythm's distance is
              beyond the bound. It tells rhythmOff at each period end at which a series stands whose
@@ -1706,9 +1706,13 @@ package WstxReceiveRequirements {
                        request. */
             }
             enum periodLengthChanged {
-                doc /* As undecodedSignals, but the OperatingMode changes after half of the
-                       undecodedPeriods: noEvidence at each period end and at the change, never
-                       rhythmOff, and no request. */
+                doc /* As undecodedSignals, but the PC clock is off by 4 s throughout, and after half
+                       of the undecodedPeriods the OperatingMode changes from FT8 to FT4 and the
+                       stations transmit in the new one. So every period is undecoded and off, by
+                       4 s in FT8 and by 3.5 s the other way in FT4, and the rhythms agree on the PC
+                       clock, whole FT4 periods apart not counted: only the period length differs.
+                       noEvidence at each period end and at the change, never rhythmOff, and no
+                       request. */
             }
             enum decodedBetween {
                 doc /* As undecodedSignals, but with one more period before the last of them, in
@@ -1752,10 +1756,11 @@ package WstxReceiveRequirements {
                        them, the last one included, and no request. */
             }
             enum movedOffByOtherStation {
-                doc /* As withinBound, but another station's request moves the clock correction
-                       before the last of those period ends, so that the rhythm is beyond the bound
-                       there: noEvidence at each of them, never rhythmOff, and a coarse request at
-                       the last; its run: stationOperatingMode ft8. */
+                doc /* As withinBound, but after half of the undecodedPeriods another station's
+                       request moves the clock correction by more than agreeWithinMs, so that the
+                       rhythm is beyond the bound from then on: noEvidence at each of those period
+                       ends, never rhythmOff, and a coarse request at the last; its run:
+                       stationOperatingMode ft8. */
             }
         }
         enum def AfterCoarse {

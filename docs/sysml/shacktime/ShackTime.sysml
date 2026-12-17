@@ -125,8 +125,8 @@ package WstxShackTime {
             doc /* A station is decoded ('CL-007-13'): the shack time is right for the band. */
         }
         enum rhythmOff {
-            doc /* No station is decoded, and in several periods in a row the rhythm of the band is
-                   the same and each time off the shack time by more than the decoder takes
+            doc /* No station is decoded, and at several period ends in a row the rhythm of the band
+                   is the same and each time off the shack time by more than the decoder takes
                    ('CL-043-04'). */
         }
         enum noEvidence { doc /* Neither of the two. */ }
