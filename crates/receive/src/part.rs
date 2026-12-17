@@ -897,13 +897,15 @@ impl Receive {
             rhythm::period_start_ms(period.audio(), mode)
                 .map(|found| period.start_ms + found - period.correction.0)
         };
+        // Read here: an earlier period end of the same call may have changed it by its request.
+        let correction = self.seams.shack_time.read().clock_correction;
         let (evidence, request) = self.timing.period_end(PeriodEnd {
             mode,
             start_ms: period.start_ms,
             decoded: period.decoded_station,
             heard: period.heard_station,
             rhythm_ms,
-            correction: now.shack.clock_correction,
+            correction,
             now: now.passed,
         });
         self.seams.shack_time.band_timing(BandTiming { evidence });
