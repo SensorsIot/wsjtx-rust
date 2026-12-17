@@ -1063,7 +1063,7 @@ package WstxUIRequirements {
                        goes once givenUpQSOs does not hold it. */
             }
             enum logBlocked {
-                doc /* its run: active noStation. blockedQSO present: the entry shows; none shows
+                doc /* its run: active noStation. blockedQSO present: the entry shows. None shows
                        while station A's slice is attached. */
             }
         }
@@ -1073,7 +1073,7 @@ package WstxUIRequirements {
             enum 'none';
             enum savingLog {
                 doc /* its run: active noStation. The shack log saves: 'saving the log…' on the
-                       bar; it goes when saving is false. */
+                       bar. It goes once the shack log has saved. */
             }
             enum closing {
                 doc /* The shack closes: the bar shows 'Closing' and neither Start stations, Pause
