@@ -11,6 +11,7 @@
       ["settings.selectedStrategies", "stations.selectedStrategy"],
       ["settings.slicesOffered", "radioController.slicesOffered"],
       ["settings.stationsRunning", "stationsRunning"],
+      ["shackLifePort.shackClosing", "shackClosing"],
       ["shackLifePort.stationsRunning", "stationsRunning"],
       ["shackLog.autoOnAtStations", "stations.autoOn"],
       ["shackLog.contestSelectedAt", "stations.contestSelectedAt"],

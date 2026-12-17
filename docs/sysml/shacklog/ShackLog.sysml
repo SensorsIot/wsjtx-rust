@@ -491,16 +491,23 @@ package WstxShackLog {
     }
 
     item def ImportRefused {
-        doc /* A LogImport refused whole, while Auto is on at a station ('CL-119-09') or for a
+        doc /* A LogImport refused whole, after ShackEnds, while Auto is on at a station or for a
                fault of its file; it changed nothing. */
         ref item logImport : LogImport;
-        attribute autoOn : Boolean {
-            doc /* Refused while Auto is on at a station: what runs. */
-        }
+        attribute reason : ImportRefusalReason;
         attribute fault : ADIFault[0..1] {
-            doc /* The fault of its file; absent for a refusal while Auto is on. */
+            doc /* The fault of its file; absent for any other reason. */
         }
-        assert constraint oneCause { autoOn == (size(fault) == 0) }
+        assert constraint oneCause {
+            (reason == ImportRefusalReason::fileFault) == (size(fault) == 1)
+        }
+    }
+
+    enum def ImportRefusalReason {
+        doc /* Why a LogImport was refused ('CL-010-18'). */
+        enum shackClosing { doc /* It came after ShackEnds. */ }
+        enum autoOn { doc /* Auto is on at a station ('CL-119-09'). */ }
+        enum fileFault { doc /* Its file has a fault. */ }
     }
 
     item def LogFailed {

@@ -148,15 +148,18 @@ package WstxShackRequirements {
              that every transmission and Tune ends at once and every QSO in progress ends, not
              logged; it orders the radio controller to halt the transmitter (HaltTransmitter) and
              to end (ShackEnds), and the radio controller releases the transmitter before it
-             closes the radio link. The shack waits for the radio link closed (linkClosed), at
-             most shackEndLimits::closeWaitMs from its order, and not at all while it is missing;
-             and it waits, with no bound of its own, until the shack log has written or given up
-             every completed QSO handed to it ('CL-010-04') and the settings have kept every
-             change asked of them. Meanwhile the ShackUI shows that the shack log is still
-             saving ('CL-010-31'). Then it waits, with no bound of its own, until the operator
-             has closed each record given up (givenUpQSOs of the shack log, 'CL-010-04'), and
-             until the shack log's upload to LoTW has ended (lotwUploadDone), which 'CL-010-33'
-             bounds. Then the shack ends.
+             closes the radio link. The shack gives whether it closes (shackClosing), from the
+             confirmed closing until it ends. Start stations, Pause stations and a closing asked
+             while the shack closes change nothing (life).
+             The shack waits for the radio link closed (linkClosed), at most
+             shackEndLimits::closeWaitMs from its order, and not at all while it is missing; and
+             it waits, each with no bound of its own, until the shack log has written or given up
+             every completed QSO handed to it ('CL-010-04'), the settings have kept every change
+             asked of them, the operator has closed each record given up (givenUpQSOs of the
+             shack log, 'CL-010-04'), which he may do also while the shack log still saves, and
+             the shack log's upload to LoTW has ended (lotwUploadDone), which 'CL-010-33' bounds.
+             Meanwhile the ShackUI shows the closing, the saving and the records given up as
+             'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
              confirmed closing, asks no question and waits the same; a PC that ends the program
              anyway ends it as a crash does.
@@ -424,14 +427,14 @@ package WstxShackRequirements {
             enum noRefusal; enum oneTlsFile; enum remoteWithoutTls; enum otherScheme;
             enum unreadableTls; enum portInUse;
         }
-        in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
-        in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
-        enum def ShackEnd {
+        enum def LinkAtClosing {
             enum running;
             enum requestWhileClosing { doc /* A request taken while the shack ends. */ }
             enum ended { doc /* Every connection ended once the shack has ended. */ }
         }
-        in shackEnds : ShackEnd default ShackEnd::running { ref :> link.ui; }
+        in setup : ListenSetup default ListenSetup::remote { ref :> link.ui; ref :> link; }
+        in refusal : ListenRefusal default ListenRefusal::noRefusal { ref :> link; }
+        in atClosing : LinkAtClosing default LinkAtClosing::running { ref :> link; }
         objective { verify 'CL-003-07'; }
     }
 

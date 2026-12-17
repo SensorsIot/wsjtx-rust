@@ -214,7 +214,7 @@ package WstxShackLogRequirements {
         @CaseLevel { level = 1; }
         enum def QSOIdentity {
             enum newToLog; enum inShackLog;
-            enum queued {
+            enum delayed {
                 doc /* A record whose keeping is delayed (the store refuses) has the same
                        'app_wstxrust_contact_id'. */
             }
@@ -310,11 +310,12 @@ package WstxShackLogRequirements {
              The records added and those whose confirmation changed are kept in one change
              ('CL-010-23').
              A log import ends without its result in this order, and the order counts: refused
-             while Auto is on at a station of the shack (autoOnAtStations, 'CL-119-09'), with
-             autoOn (ImportRefused); refused for a fault of the file, with the fault
+             when it comes after ShackEnds, with shackClosing (ImportRefused); refused while Auto
+             is on at a station of the shack (autoOnAtStations, 'CL-119-09'), with autoOn
+             (ImportRefused); refused for a fault of the file, with fileFault and the fault
              (ImportRefused); failed when its store refuses after the tries (LogFailed,
-             'CL-010-23'). The first two can both apply; the store is used only for a file
-             without a fault, so the last two cannot.
+             'CL-010-23'). Two of the first three can apply together, and the first decides; the
+             store is used only for a file without a fault, so the last two cannot.
              A log import waits while the shack log is saving ('CL-010-04'); then it is judged by
              this order and carried out against the records kept. A CompletedQSO taken while its
              change is made is queued and kept after it. */
@@ -370,7 +371,8 @@ package WstxShackLogRequirements {
              A record is not yet sent while its 'lotw_qsl_sent' is other than Y in either case.
              The upload begins at ShackEnds once saving is false ('CL-010-04') and no log import
              waits or is being carried out ('CL-010-18'): a log import that waited has ended,
-             with its result, refused or failed. It takes the settings' lotwStationLocation and
+             with its result, refused or failed; one that comes after ShackEnds is refused
+             ('CL-010-18') and is not waited for. It takes the settings' lotwStationLocation and
              tqslPath (settingsPort) as they are then. With no
              lotwStationLocation, or no record not yet sent, there is no upload, and
              lotwUploadFailure stays as it is. Otherwise the shack log writes the records not yet
@@ -399,8 +401,9 @@ package WstxShackLogRequirements {
              lotwUploadDone is false from the shack's start and true once the change that follows
              the upload is kept or its tries are spent, at once where there is no upload; the
              shack ends only then ('CL-005-09').
-             From the next start of the shack the ShackUI shows lotwUploadFailure (logFilePort,
-             'CL-010-31') until an upload is taken. TQSL and the callsign certificate of the
+             The ShackUI shows lotwUploadFailure while the shack log gives it (logFilePort,
+             'CL-010-31'): from the end of a failed upload, and from each start until an upload
+             is taken. TQSL and the callsign certificate of the
              station location are the operator's, installed on the shack's PC. The confirmations
              of LoTW come back by a log import of LoTW's ADIF file ('CL-010-18'). */
         @DiffersFromSource {
@@ -430,14 +433,6 @@ package WstxShackLogRequirements {
                 doc /* A log import waits at ShackEnds while a record is delayed; it is carried
                        out; the upload begins after it and holds the records it added that are not
                        yet sent. */
-            }
-            enum refused {
-                doc /* Such a log import ends refused for a fault of its file; the upload begins
-                       after it, with the records as they were. */
-            }
-            enum failed {
-                doc /* Such a log import ends LogFailed, its store refusing after the tries; the
-                       upload begins after it, with the records as they were. */
             }
         }
         in uploadEnd : UploadEnd default UploadEnd::exitCode0 {

@@ -89,6 +89,11 @@ package WstxShack {
                    radio controller and the ShackUI read it. */
         }
         bind shackLifePort.stationsRunning = stationsRunning;
+        attribute shackClosing : Boolean {
+            doc /* The operator has confirmed the closing and the shack has not yet ended: the
+                   shack's life is in ending. The shack owns it; the ShackUI reads it. */
+        }
+        bind shackLifePort.shackClosing = shackClosing;
         bind radioController.stationsRunning = stationsRunning;
         bind settings.stationsRunning = stationsRunning;
         bind settings.autoOnAtStations = stations.autoOn;
@@ -386,14 +391,17 @@ package WstxShack {
                 doc /* The operator has confirmed the closing: the shack waits for the radio link
                        closed, at most shackEndLimits::closeWaitMs, for the shack log and the
                        settings to keep all that was handed to them, for the operator to close each
-                       record given up, and for the shack log's upload to LoTW to end. */
+                       record given up, and for the shack log's upload to LoTW to end. A
+                       StartStations, PauseStations or ShackCloseRequest here changes nothing. */
                 entry action {
+                    assign shackClosing := true;
                     send new ShutDownStation() to stations;
                     send new HaltTransmitter() via radioHaltPort;
                     send new ShackEnds() to radioController;
                     send new ShackEnds() to shackLog;
                     send new ShackEnds() to settings;
                 }
+                exit assign shackClosing := false;
             }
             state ended;
 
@@ -487,8 +495,8 @@ package WstxShack {
 
     port def ShackLifePort {
         doc /* Written from the ShackUI's side: Start stations, Pause stations, the request to close
-               and the answer go out; whether the stations run and the question come in. The shack
-               uses the conjugate. */
+               and the answer go out; whether the stations run, whether the shack closes and the
+               question come in. The shack uses the conjugate. */
         out item startStations : StartStations {
             doc /* The operator's request to start the stations. */
         }
@@ -496,6 +504,7 @@ package WstxShack {
             doc /* The operator's request to pause the stations. */
         }
         in attribute stationsRunning : Boolean;
+        in attribute shackClosing : Boolean;
         out item shackCloseRequest : ShackCloseRequest {
             doc /* The operator's request to close the program. */
         }
@@ -535,7 +544,7 @@ package WstxShack {
         doc /* The shack's order to every station to shut down when the operator has confirmed the
                closing: its transmission and its Tune end at once and its QSO in progress is halted
                and not logged; each stays in shutdown until the shack ends, and the ShackUI shows
-               the end ('CL-010-31'). */
+               the closing ('CL-010-31'). */
     }
 
     item def ShackEnds {

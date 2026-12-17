@@ -842,8 +842,8 @@ log import:
   for: "A foreign log, LoTW's confirmations among them, comes into the shack log without a QSO
     twice."
   limits: "It adds the QSOs not yet present and the confirmations the present ones lack, changes
-    nothing else, and refuses a faulty file whole and any import while Auto is on at a station.
-    No log is merged in another way."
+    nothing else, and refuses a faulty file whole, any import while Auto is on at a station, and
+    any that comes after the closing is confirmed. No log is merged in another way."
   not: [Log again]
   source: "ours: WSJT-X has no import into its log"
 
@@ -1719,10 +1719,7 @@ closing:
     released."
   limits: "The shack owns it: it asks him to confirm, in the ShackUI; on
     no nothing changes. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
-    station down and halts the transmitter at once; the shack ends when the radio controller has
-    closed the radio link, within its bound, the shack log and the settings have kept all they
-    were given, the operator has closed each QSO the shack log gave up, and the shack log's
-    upload to LoTW has ended, within its bound."
+    station down and halts the transmitter at once; when the shack ends then, 'CL-005-09' says."
   not: [EmergencyHalt, HaltQSO]
   source: "WSJT-X (closing its main window); ours asks to confirm"
 
