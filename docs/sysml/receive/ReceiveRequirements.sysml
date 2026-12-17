@@ -1613,15 +1613,20 @@ package WstxReceiveRequirements {
              period start: the moment at which the period of the transmissions in that audio
              starts, their start less the nominal start of the OperatingMode
              (OperatingModeFigures). It finds it, within foundWithinMs of the stations' period
-             start, whole periods apart not counted, in every period's audio that contains, in
-             noise made as CL-007-06 makes it, at least one transmission of that OperatingMode of
-             which a part of at least ft8MinPartMs or ft4MinPartMs lies in that audio, its
-             beginning or its end cut off or not, and in which every transmission, also one with a
-             shorter part, is at or above the strong level of DecodeQuality (ft8StrongSnrDb,
-             ft4StrongSnrDb) and starts at a DT from the first to the last of
+             start, whole periods apart not counted, in every period's audio whose noise is made as
+             CL-007-06 makes it and whose transmissions are as follows. Every one of them, also one
+             with a shorter part, is at or above the strong level of DecodeQuality
+             (ft8StrongSnrDb, ft4StrongSnrDb) and starts at a DT from the first to the last of
              DecodeQuality::levelDTS against that one period start, whole periods apart not
-             counted. One that cannot be decoded, its CRC wrong under a valid code (CL-007-07), is
-             a transmission here like any other. It finds none in audio without transmissions; in
+             counted. At least one of them, of that OperatingMode, meets all of these:
+             - a part of it of at least ft8MinPartMs or ft4MinPartMs, which holds its beginning or
+               its end or both, lies in that audio without a gap;
+             - its lowest tone is from AudioRange::lowHz to AudioRange::highHz, both included, also
+               while activityInForce is hound;
+             - no other transmission in that audio overlaps it both in time and in frequency; one
+               that comes before or after it on its frequency does not.
+             One that cannot be decoded, its CRC wrong under a valid code (CL-007-07), is a
+             transmission here like any other. It finds none in audio without transmissions; in
              any other audio it may find one or none.
              The rhythm's period start on the PC clock is the one found in the period's audio less
              the clock correction receive used for the period's first sample. The rhythm's
@@ -1799,6 +1804,7 @@ package WstxReceiveRequirements {
         }
         in bandBefore : BandBefore default BandBefore::undecodedSignals {
             ref :> receive.sliceAudioPort.audioBlock; ref :> receive.onAir;
+            ref :> receive.operatingMode;
             ref :> receive.receiveShackTimePort.clockCorrection;
             ref :> receive.receiveShackTimePort.bandTiming;
             ref :> receive.receiveShackTimePort.clockCorrectionRequest; }
