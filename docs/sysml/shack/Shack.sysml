@@ -292,9 +292,12 @@ package WstxShack {
         connection logAgain connect [1..6] stations.ui.controls.logAgainPort
             to [1] shackLog.logAgainPort {
             doc /* The operator's Log again in a station's controls asks the shack log to send its
-                   last QSO to the external log again, and the shack log answers; the shack log
-                   gives the controls whether it is ready, whether it is still saving, what became
-                   of each completed QSO and the troubles of the UDPTargets. It flows both ways. */
+                   last QSO to the external log again, and the shack log answers; his close of a
+                   record given up reaches the shack log. The shack log gives every station's
+                   controls whether it is ready, whether it is still saving, each record kept
+                   (QSOKept), the record that blocks its store (blockedQSO), the records given up
+                   (givenUpQSOs), each record with its station's letter, and the troubles of the
+                   UDPTargets. It flows both ways. */
         }
         connection dxCall connect [1..6] stations.ui.bandActivity.dxCallPort
             to [1] shackLog.dxCallPort {

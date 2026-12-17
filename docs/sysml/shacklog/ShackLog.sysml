@@ -41,6 +41,16 @@ package WstxShackLog {
                    log owns it; the shack waits for it at its end, and each station's controls
                    show it. */
         }
+        attribute blockedQSO : LogQSO[0..1] {
+            doc /* The record whose delayed keeping blocks the shack log's store ('CL-010-04');
+                   absent while none does. The shack log owns it; every station's controls show
+                   it. */
+        }
+        attribute givenUpQSOs : LogQSO[0..*] ordered {
+            doc /* The records given up in this run that the operator has not closed
+                   ('CL-010-04'). The shack log owns them; the controls of each record's station
+                   show it. */
+        }
         attribute nextContestSerial : Integer {
             doc /* The contest serial the shack transmits next ('CL-085-03'). The shack log owns
                    it; each station's QSO reads it. */
@@ -88,6 +98,8 @@ package WstxShackLog {
         bind completedQSOPort.nextContestSerial = nextContestSerial;
         bind logAgainPort.logReady = logReady;
         bind logAgainPort.saving = saving;
+        bind logAgainPort.blockedQSO = blockedQSO;
+        bind logAgainPort.givenUpQSOs = givenUpQSOs;
         bind logAgainPort.udpConditions = udpConditions;
     }
 
@@ -210,10 +222,13 @@ package WstxShackLog {
         enum timeLimit;
     }
 
-    item def LogAttempt {
-        doc /* What became of one completed QSO: kept, delayed or given up. */
+    attribute def LogQSO {
+        doc /* A record of a CompletedQSO, as the controls name it. */
         attribute contactId : String {
             doc /* Its 'app_wstxrust_contact_id'. */
+        }
+        attribute stationLetter : String {
+            doc /* The letter of the station whose QSO handed it. */
         }
         attribute call : String;
         attribute qsoDate : String {
@@ -222,15 +237,18 @@ package WstxShackLog {
         attribute timeOn : String {
             doc /* Its 'time_on'. */
         }
-        attribute outcome : LogOutcome;
     }
 
-    enum def LogOutcome {
-        doc /* kept: in the shack log. delayed: a keeping failed and is tried again. givenUp: the
-               tries are spent; the QSO is not in the shack log. */
-        enum kept;
-        enum delayed;
-        enum givenUp;
+    item def QSOKept {
+        doc /* One record of a CompletedQSO kept in the shack log. */
+        attribute qso : LogQSO;
+    }
+
+    item def CloseNotLogged {
+        doc /* The operator closes the note of a record given up. */
+        attribute contactId : String {
+            doc /* Its 'app_wstxrust_contact_id'. */
+        }
     }
 
     attribute def ContestSelection {
@@ -277,17 +295,20 @@ package WstxShackLog {
     }
 
     port def LogAgainPort {
-        doc /* Written from the shack log's side: Log again comes in, its answer goes out, and
-               whether the shack log is ready, whether it is still saving, what became of each
-               completed QSO and the troubles of the UDPTargets go out. The controls use the
-               conjugate. */
+        doc /* Written from the shack log's side: Log again and the operator's close of a record
+               given up come in; the answer to Log again, each record kept, whether the shack log
+               is ready, whether it is still saving, the record that blocks its store, the records
+               given up and the troubles of the UDPTargets go out. Every station's controls get
+               every QSOKept and both blockedQSO and givenUpQSOs, each record naming its
+               station's letter. The controls use the conjugate. */
         in item logAgain : LogAgain;
         out item logAgainAnswer : LogAgainAnswer;
-        out item logAttempt : LogAttempt {
-            doc /* One for each outcome, in the order of the outcomes ('CL-010-04'). */
-        }
+        out item qsoKept : QSOKept;
+        in item closeNotLogged : CloseNotLogged;
         out attribute logReady : Boolean;
         out attribute saving : Boolean;
+        out attribute blockedQSO : LogQSO[0..1];
+        out attribute givenUpQSOs : LogQSO[0..*] ordered;
         out attribute udpConditions : UDPTargetCondition[0..*];
     }
 

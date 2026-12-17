@@ -622,11 +622,13 @@ package WstxUIRequirements {
             doc /* logAgainPort::logReady false; error; 'Shack log not ready'. */
         }
         enum logBlocked {
-            doc /* From a LogAttempt delayed until the next LogAttempt kept or givenUp; error; one
-                 entry for all: 'Shack log blocked · <call> <timeOn> waits · free its store'. */
+            doc /* logAgainPort::blockedQSO present; at every station, since the store is the
+                 shack's; error; one entry: 'Shack log blocked · <call> <timeOn> waits · free its
+                 store', of blockedQSO. */
         }
         enum logGivenUp {
-            doc /* From a LogAttempt givenUp until a later one is kept; error; 'Not logged · <call>
+            doc /* Each record of logAgainPort::givenUpQSOs of the controls' station
+                 (stationLetter); error; one entry each, the oldest first: 'Not logged · <call>
                  <qsoDate> <timeOn> · the shack log could not keep it'. */
         }
         enum audioNotReady {
@@ -723,9 +725,10 @@ package WstxUIRequirements {
              QSO logged.
              While the manual selector holds a start (waitingStart): 'After this QSO: CQ' for a
              CQ, else 'After this QSO: call <callsign>'.
-             For each LogAttempt kept: '✓ Logged <call>' for messageLines::loggedSeconds; for one
-             given up, 'Not logged <call>', which stays until the operator closes it. While the
-             shack log is saving: 'saving the log…'.
+             For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
+             messageLines::loggedSeconds; for each record of its station in givenUpQSOs: 'Not
+             logged <call>', which stays until the operator closes it, and the close gives the
+             shack log CloseNotLogged. While the shack log is saving: 'saving the log…'.
              The result line (CL-010-16) stands here. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
@@ -739,11 +742,18 @@ package WstxUIRequirements {
         subject stationControls : WstxUI::Controls;
         @CaseLevel { level = 3; }
         enum def StartWaiting { enum 'none'; enum cq; enum call; }
-        enum def LogShown { enum 'none'; enum saved; enum givenUp; enum givenUpTwo; enum saving; }
+        enum def LogShown {
+            enum 'none'; enum kept; enum givenUp; enum givenUpTwo; enum saving;
+            enum closed {
+                doc /* The operator closes a Not logged line, and the controls give
+                       CloseNotLogged. */
+            }
+        }
         in waiting : StartWaiting default StartWaiting::'none' {
             ref :> stationControls.manualCQPort.waitingStart; }
         in log : LogShown default LogShown::'none' {
-            ref :> stationControls.logAgainPort.logAttempt;
+            ref :> stationControls.logAgainPort.qsoKept;
+            ref :> stationControls.logAgainPort.givenUpQSOs;
             ref :> stationControls.logAgainPort.saving; }
         objective { verify 'CL-050-05'; }
     }
