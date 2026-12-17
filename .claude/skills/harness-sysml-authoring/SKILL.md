@@ -19,7 +19,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=0c9382c1944adbb11a9daa62d326bd53753ee67e64160024a2eb77f7b27a6c55 -->
+<!-- canonical-source-sha256=e771710c351637d444f5fc091c0c33227d23bc7b7a0f11424e182e7698f0b71f -->
 <!-- source harness/project/docs/Skills.md#sysml-authoring sha256=02722f284ad27e826f9ac1b6d5ac34e79f68680ea35b877603af4a3b53d76293 -->
 
 ## This project
@@ -46,4 +46,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
-<!-- harness-forwarder-v1 sha256=8d784155de1db7ae9c9573110df893611af3cc32a2c47c2799702b847def461b -->
+<!-- harness-forwarder-v1 sha256=2fc58863829c689c597b9253efb7e03006aec7d38c88a686c39b545db9b0d404 -->

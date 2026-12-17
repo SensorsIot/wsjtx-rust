@@ -9,15 +9,15 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/roles/coordinator.yaml sha256=bb4ea2241af5c5cf9e3d988272deaa7b88179bd12f3c3aff467db4995ecceccc -->
 <!-- source harness/general/core/roles/sets.yaml sha256=08827efac3ee53891758e48208a7cfe5dc4a6c34fabd360c07ff898fed701524 -->
 <!-- source harness/general/core/tools/roles.py sha256=799d7df1f66630e816fd2251aade5c4edb81a7e325d00caedf0d702a9a708345 -->
-<!-- source harness/general/core/docs/1-principal.md sha256=94a4190bed14bb6a44a691f063981c9a3a32dcbd35d042752fa6b9851cad9346 -->
+<!-- source harness/general/core/docs/1-principal.md sha256=addc8ed9a8ec5b470b8054727055475899aa04e45a2833f05e450d1bcc53511f -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=fd8d391313eb1554fab31543ba1b786632166a327b7ee8cf73713ee309df4c77 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=96e02349cddd01e04543cd49de0bbc9fba6cb3f024f761f60e223c36cb4957bf -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=9a7805592841d4d9ae54f0ab37ce34dd87b1beb525edc2187f4954ef282e0dae -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=7e4dbd559c7cd0bc4c873d9b369dea30fdb15dbc69606efdd2bf6a21c4650838 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=ea64bf9dbf3619e1ba896aa0473e1d014d0b7d9564731922ebc4a3565ba858b5 -->
-<!-- source harness/project/config.yaml sha256=e0314467b9da3d7219387a50955b5c0a97f9a6a644d91cdb938819f4bfeae169 -->
+<!-- source harness/project/config.yaml sha256=32de8b5e87e0fa76639dbe75bc9d541d9a8a256138697bfbdad7c802411f77dc -->
 
 # coordinator
 
@@ -85,9 +85,9 @@ The project names him and how he is reached.
 - A question is asked once. A later status says only that a question is open.
 - While he is still thinking a subject through, it is discussed in plain chat. A question
   dialog is used only for a settled choice between clear options.
-- What a discussion with him decides is built when the discussion has ended, all of it
-  together, not answer by answer. The one other case is a talk of the skill `model-start`, where
-  each answer is written at once (The loop there).
+- What a discussion with him decides is built when the discussion has ended, with the decisions
+  related to it (4.5), not answer by answer. The one other case is a talk of the skill
+  `model-start`, where each answer is written at once (The loop there).
 - A ProductQuestion is put on its issue.
 - A contradiction with a SafetyLimit is always put to the principal.
 - **The AlarmChannel.** The coordinator escalates to the principal through the AlarmChannel the
@@ -500,6 +500,9 @@ This project:
 - **An experiment the principal steers** step by step the coordinator runs himself. He records each setting it
   may change with the value found, and at the end, after an abort too, sets it back and reads
   it back.
+- **An experiment keeps what its answer rests on** (its scripts' outputs and tables) in `results/` of its
+  folder; when its run ends, that folder is copied into the resources folder of its issue, where the roles
+  that judge the answer read it.
 - **It leaves nothing behind.** The copy goes when the work ends; the branch of a talk of the skill
   model-start, and those of a first version, go when the ProductChangeRequest that takes them in ends.
 
@@ -537,12 +540,14 @@ This project:
   it to each one that takes it up, failure and recovery included, until nothing more follows or
   the case repeats. Both sides agree, each promise can be kept and verified, and rules on the
   same input give one observable outcome, a refusal included; a missing or conflicting outcome
-  is named. A problem or a finding is repaired at its cause, in every place it acts; the output
-  names the search and its result. What the work may not change becomes a proposal, and a
-  cause a program can find a proposed check.
+  is named. A problem or a finding is repaired at its cause, in every place it acts and wherever
+  the same fault stands; the output names the search and its result. What the work may not
+  change becomes a proposal, and a cause a program can find a proposed check.
 - **The simpler design first:** of designs that keep the same promises, the one with fewer
   rules, states and situations comes first. Trying an operation and handling its failure beats
   checking first, unless safety, security or an irreversible effect needs the check.
+- **Related decisions are collected** before their implementation is asked for, and it is asked
+  for once, for all of them. The principal is still asked one question at a time (1.5).
 - **The harness is the memory.** Every relevant rule lives in the harness. An agent's own
   memory only points to it.
 - **A one-time remedy** (a cleanup, a repair, a migration) is written as a proposal, never as
@@ -654,4 +659,4 @@ This project:
   expected. A change to the factory without its effect is proposed for removal.
 - A proposal is recorded as an issue on the harness, like every change to the factory.
 
-<!-- harness-forwarder-v1 sha256=833b819c0e1d5c884063cd081c14240c7adfde98fa318ba26d957bafd7a8fc8e -->
+<!-- harness-forwarder-v1 sha256=0d6185eb68c92ee5ebca32aed14cd0883c32e9cc40e4076356b187f76fae0de2 -->

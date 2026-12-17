@@ -18,7 +18,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=86e041ab7c1c9bae920912a78cef205bc9b7cef6fa84a5ee26ed2cc8095e9c4b -->
+<!-- canonical-source-sha256=023da8c505550b5e8d6520d057a766ec8d7c2389575e9c3c10a7d87b44158484 -->
 <!-- source harness/project/docs/Skills.md#coding sha256=553987abc6210b49b6892328d303f46ea6e33fc3e576410a166d043846098e5c -->
 
 ## This project
@@ -39,4 +39,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   performance counter and its frequency (`QueryPerformanceCounter`,
   `QueryPerformanceFrequency`) for the PC's monotonic time (`PCTimePort::monotonicMs`).
 
-<!-- harness-forwarder-v1 sha256=7927d7a7578974231828d2208d46867b5339cd8b9d2f53e5da0b9fb89da505b2 -->
+<!-- harness-forwarder-v1 sha256=cb3463de31a018df85be880aba53dd3b429bef9c31f490224c5c2bdd369e8d65 -->
