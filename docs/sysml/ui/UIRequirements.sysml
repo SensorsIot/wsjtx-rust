@@ -1080,9 +1080,9 @@ package WstxUIRequirements {
                        stations nor the closing; a question shown before goes. */
             }
             enum closingGivenUp {
-                doc /* its run: active noStation, problem logGivenUp. The shack closes while a
-                       record is given up: 'Closing · close each Not logged line' until
-                       givenUpQSOs is empty. */
+                doc /* its run: active noStation. The shack closes while givenUpQSOs holds a
+                       record: 'Closing · close each Not logged line' until givenUpQSOs is
+                       empty. */
             }
         }
         in stations : StationsAct default StationsAct::'none' {

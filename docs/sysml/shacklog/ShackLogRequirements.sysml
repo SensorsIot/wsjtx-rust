@@ -309,15 +309,15 @@ package WstxShackLogRequirements {
              it has none ('CL-010-33').
              The records added and those whose confirmation changed are kept in one change
              ('CL-010-23').
-             A log import ends without its result in this order, and the order counts: refused
-             when it comes after ShackEnds, with shackClosing (ImportRefused); refused while Auto
-             is on at a station of the shack (autoOnAtStations, 'CL-119-09'), with autoOn
-             (ImportRefused); refused for a fault of the file, with fileFault and the fault
-             (ImportRefused); failed when its store refuses after the tries (LogFailed,
-             'CL-010-23'). Two of the first three can apply together, and the first decides; the
+             A log import that comes after ShackEnds is refused at once, with shackClosing
+             (ImportRefused), whatever else applies. Any other ends without its result in this
+             order, and the order counts: refused while Auto is on at a station of the shack
+             (autoOnAtStations, 'CL-119-09'), with autoOn (ImportRefused); refused for a fault of
+             the file, with fileFault and the fault (ImportRefused); failed when its store
+             refuses after the tries (LogFailed, 'CL-010-23'). The first two can both apply; the
              store is used only for a file without a fault, so the last two cannot.
-             A log import waits while the shack log is saving ('CL-010-04'); then it is judged by
-             this order and carried out against the records kept. A CompletedQSO taken while its
+             Such another log import waits while the shack log is saving ('CL-010-04'); then it
+             is judged by this order and carried out against the records kept. A CompletedQSO taken while its
              change is made is queued and kept after it. */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @LeftOpen {
