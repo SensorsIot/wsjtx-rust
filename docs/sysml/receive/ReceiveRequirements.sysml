@@ -1654,7 +1654,7 @@ package WstxReceiveRequirements {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
                 + "finds it where and as near as 'CL-043-04' states";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-043-006'> 'The timing told and the coarse request' {
@@ -1714,7 +1714,7 @@ package WstxReceiveRequirements {
                        by 4 s in FT8 and by 3.5 s the other way in FT4, and the rhythms agree on the
                        PC clock, whole FT4 periods apart not counted: only the period length
                        differs. noEvidence at each period end and at the change, never rhythmOff,
-                       and no request. */
+                       and no request; its run: stationOperatingMode ft8. */
             }
             enum decodedBetween {
                 doc /* As undecodedSignals, but with one more period before the last of them, in
