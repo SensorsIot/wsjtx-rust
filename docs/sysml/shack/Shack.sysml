@@ -276,7 +276,9 @@ package WstxShack {
                    Cabrillo file of a contest since its latest selection, his ADIF export for an
                    ADIF file of every record, and his log import gives it another log program's
                    ADIF file; the shack log gives the file, the result, its refusal or its failure,
-                   and why its last upload to LoTW failed. It flows both ways. */
+                   why its last upload to LoTW failed, and the records given up (givenUpQSOs),
+                   whose Not logged line the operator closes there (CloseNotLogged). It flows
+                   both ways. */
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
@@ -293,11 +295,10 @@ package WstxShack {
             to [1] shackLog.logAgainPort {
             doc /* The operator's Log again in a station's controls asks the shack log to send its
                    last QSO to the external log again, and the shack log answers; his close of a
-                   record given up reaches the shack log. The shack log gives every station's
-                   controls whether it is ready, whether it is still saving, each record kept
-                   (QSOKept), the record that blocks its store (blockedQSO), the records given up
-                   (givenUpQSOs), each record with its station's letter, and the troubles of the
-                   UDPTargets. It flows both ways. */
+                   record given up reaches the shack log. The shack log gives the controls whether
+                   it is ready, whether it is still saving, each record kept (QSOKept), the
+                   record that blocks its store (blockedQSO), the records given up (givenUpQSOs)
+                   and the troubles of the UDPTargets. It flows both ways. */
         }
         connection dxCall connect [1..6] stations.ui.bandActivity.dxCallPort
             to [1] shackLog.dxCallPort {
@@ -384,8 +385,8 @@ package WstxShack {
             state ending {
                 doc /* The operator has confirmed the closing: the shack waits for the radio link
                        closed, at most shackEndLimits::closeWaitMs, for the shack log and the
-                       settings to keep all that was handed to them, and for the shack log's upload
-                       to LoTW to end. */
+                       settings to keep all that was handed to them, for the operator to close each
+                       record given up, and for the shack log's upload to LoTW to end. */
                 entry action {
                     send new ShutDownStation() to stations;
                     send new HaltTransmitter() via radioHaltPort;
@@ -479,6 +480,7 @@ package WstxShack {
             transition shackEnded first ending
                 accept when (radioController.linkClosed or closeWaitOver)
                     and not shackLog.saving and not settings.saving and shackLog.lotwUploadDone
+                    and size(shackLog.givenUpQSOs) == 0
                 then ended;
         }
     }

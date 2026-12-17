@@ -622,14 +622,19 @@ package WstxUIRequirements {
             doc /* logAgainPort::logReady false; error; 'Shack log not ready'. */
         }
         enum logBlocked {
-            doc /* logAgainPort::blockedQSO present; at every station, since the store is the
-                 shack's; error; one entry: 'Shack log blocked · <call> <timeOn> waits · free its
-                 store', of blockedQSO. */
+            doc /* logAgainPort::blockedQSO present; at every station; error; one entry: 'Shack
+                 log blocked · <call> <timeOn> waits · free its store', of blockedQSO. */
         }
         enum logGivenUp {
             doc /* Each record of logAgainPort::givenUpQSOs of the controls' station
                  (stationLetter); error; one entry each, the oldest first: 'Not logged · <call>
                  <qsoDate> <timeOn> · the shack log could not keep it'. */
+        }
+        enum notLogged {
+            doc /* In the ShackUI, while shackLifePort::stationsRunning is false: each record of
+                 logFilePort::givenUpQSOs, of every station; error; one entry each, the oldest
+                 first: 'Not logged · <stationLetter> <call> <qsoDate> <timeOn> · the shack log
+                 could not keep it', with a close that gives the shack log CloseNotLogged. */
         }
         enum audioNotReady {
             doc /* bandChoicePort::audioCondition other than audioRunning; error; 'No slice audio ·
@@ -727,8 +732,8 @@ package WstxUIRequirements {
              CQ, else 'After this QSO: call <callsign>'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds; for each record of its station in givenUpQSOs: 'Not
-             logged <call>', which stays until the operator closes it, and the close gives the
-             shack log CloseNotLogged. While the shack log is saving: 'saving the log…'.
+             logged <call>' while givenUpQSOs holds it; the operator's close gives the shack log
+             CloseNotLogged. While the shack log is saving: 'saving the log…'.
              The result line (CL-010-16) stands here. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
@@ -743,10 +748,17 @@ package WstxUIRequirements {
         @CaseLevel { level = 3; }
         enum def StartWaiting { enum 'none'; enum cq; enum call; }
         enum def LogShown {
-            enum 'none'; enum kept; enum givenUp; enum givenUpTwo; enum saving;
+            enum 'none'; enum kept; enum givenUp;
+            enum givenUpTwo {
+                doc /* Two records of this station: two lines, in the order of givenUpQSOs. */
+            }
+            enum saving;
             enum closed {
                 doc /* The operator closes a Not logged line, and the controls give
-                       CloseNotLogged. */
+                       CloseNotLogged; the line goes when givenUpQSOs no longer holds it. */
+            }
+            enum otherStation {
+                doc /* A QSOKept and a given-up record of another station show no line. */
             }
         }
         in waiting : StartWaiting default StartWaiting::'none' {
@@ -754,7 +766,8 @@ package WstxUIRequirements {
         in log : LogShown default LogShown::'none' {
             ref :> stationControls.logAgainPort.qsoKept;
             ref :> stationControls.logAgainPort.givenUpQSOs;
-            ref :> stationControls.logAgainPort.saving; }
+            ref :> stationControls.logAgainPort.saving;
+            ref :> stationControls.logAgainPort.closeNotLogged; }
         objective { verify 'CL-050-05'; }
     }
 
@@ -1018,9 +1031,11 @@ package WstxUIRequirements {
              the SWR with one decimal (swrTimesTen), in the colour CL-010-16 maps to it, the ALC
              and the output power.
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
-             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh and
+             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh, notLogged and
              lotwUploadFailed, and the operator link's entries. A click on lotwUploadFailed opens
-             Settings at files, on any other of the shack's own but shackTimeOff at radio. */
+             Settings at files, on any other of the shack's own but shackTimeOff and notLogged at
+             radio. The close of a notLogged entry is the one input an entry takes; it gives the
+             shack log CloseNotLogged (logFilePort). */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1031,7 +1046,7 @@ package WstxUIRequirements {
         enum def Closing { enum 'none'; enum confirmed; enum notConfirmed; }
         enum def ProblemShown {
             enum 'none'; enum radioNotReady; enum shackTimeOff; enum otherRadioFound;
-            enum alcHigh; enum poLow; enum swrHigh; enum lotwUploadFailed;
+            enum alcHigh; enum poLow; enum swrHigh; enum lotwUploadFailed; enum notLogged;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
         in stations : StationsAct default StationsAct::'none' {
@@ -1050,7 +1065,9 @@ package WstxUIRequirements {
             ref :> shackUI.transmitterStatusPort.warnings;
             ref :> shackUI.timeConditionPort.timeCondition;
             ref :> shackUI.radioControllerPort.radioDiffers;
-            ref :> shackUI.logFilePort.lotwUploadFailure; }
+            ref :> shackUI.logFilePort.lotwUploadFailure;
+            ref :> shackUI.logFilePort.givenUpQSOs; ref :> shackUI.logFilePort.closeNotLogged;
+            ref :> shackUI.shackLifePort.stationsRunning; }
         in swr : SwrShown default SwrShown::normal {
             ref :> shackUI.transmitterStatusPort.meters;
             ref :> shackUI.transmitterStatusPort.warnings; }

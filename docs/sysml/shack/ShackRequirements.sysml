@@ -105,8 +105,8 @@ package WstxShackRequirements {
              ShackUI; and when the operator confirms the closing it MUST shut every station down,
              halt the transmitter, and end only after the radio controller has closed the radio
              link, or shackEndLimits::closeWaitMs has passed, the shack log and the settings
-             have kept all that was handed to them, and the shack log's upload to LoTW has ended
-             (life).
+             have kept all that was handed to them, the operator has closed each record given up,
+             and the shack log's upload to LoTW has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
              (startRefusal otherShack). The shack log takes its file at the start; a file that is
              not as the shack log wrote it ends the start (shackLogUnusable, 'CL-010-23'). An
@@ -153,10 +153,13 @@ package WstxShackRequirements {
              and it waits, with no bound of its own, until the shack log has written or given up
              every completed QSO handed to it ('CL-010-04') and the settings have kept every
              change asked of them. Meanwhile each StationUI shows that the shack log is still
-             saving. Then it waits until the shack log's upload to LoTW has ended
-             (lotwUploadDone), which 'CL-010-33' bounds. Then the shack ends.
+             saving. Then it waits, with no bound of its own, until the operator has closed each
+             record given up (givenUpQSOs of the shack log, 'CL-010-04'), and until the shack
+             log's upload to LoTW has ended (lotwUploadDone), which 'CL-010-33' bounds. Then the
+             shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
-             confirmed closing and asks no question.
+             confirmed closing, asks no question and waits the same; a PC that ends the program
+             anyway ends it as a crash does.
              An emergency halt while the shack ends halts nothing more: the transmitter is halted
              already. */
         @FollowsSource {
@@ -199,6 +202,7 @@ package WstxShackRequirements {
         in shackLogSaving : Boolean default false { ref :> shack.shackLog.saving; }
         in lotwUploading : Boolean default false { ref :> shack.shackLog.lotwUploadDone; }
         in settingsSaving : Boolean default false { ref :> shack.settings.saving; }
+        in givenUpAtEnd : Boolean default false { ref :> shack.shackLog.givenUpQSOs; }
         objective { verify 'CL-005-09'; }
     }
 

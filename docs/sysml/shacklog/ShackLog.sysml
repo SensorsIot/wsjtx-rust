@@ -49,7 +49,7 @@ package WstxShackLog {
         attribute givenUpQSOs : LogQSO[0..*] ordered {
             doc /* The records given up in this run that the operator has not closed
                    ('CL-010-04'). The shack log owns them; the controls of each record's station
-                   show it. */
+                   and the ShackUI show them, and the shack waits at its end until there is none. */
         }
         attribute nextContestSerial : Integer {
             doc /* The contest serial the shack transmits next ('CL-085-03'). The shack log owns
@@ -93,6 +93,7 @@ package WstxShackLog {
         }
         attribute logLimits : LogLimits;
         bind logFilePort.lotwUploadFailure = lotwUploadFailure;
+        bind logFilePort.givenUpQSOs = givenUpQSOs;
         bind workedBeforePort.logReady = logReady;
         bind workedBeforePort.records = records;
         bind completedQSOPort.nextContestSerial = nextContestSerial;
@@ -245,7 +246,7 @@ package WstxShackLog {
     }
 
     item def CloseNotLogged {
-        doc /* The operator closes the note of a record given up. */
+        doc /* The operator closes the Not logged line of a record given up. */
         attribute contactId : String {
             doc /* Its 'app_wstxrust_contact_id'. */
         }
@@ -298,9 +299,8 @@ package WstxShackLog {
         doc /* Written from the shack log's side: Log again and the operator's close of a record
                given up come in; the answer to Log again, each record kept, whether the shack log
                is ready, whether it is still saving, the record that blocks its store, the records
-               given up and the troubles of the UDPTargets go out. Every station's controls get
-               every QSOKept and both blockedQSO and givenUpQSOs, each record naming its
-               station's letter. The controls use the conjugate. */
+               given up and the troubles of the UDPTargets go out. The controls use the
+               conjugate. */
         in item logAgain : LogAgain;
         out item logAgainAnswer : LogAgainAnswer;
         out item qsoKept : QSOKept;
@@ -411,8 +411,11 @@ package WstxShackLog {
     port def LogFilePort {
         doc /* Written from the shack log's side: a request for a Cabrillo file or an ADIF file,
                and a log import, come in; the file, the result, a refusal or a failure goes out,
-               and why the last upload to LoTW failed. The ShackUI uses the conjugate. */
+               and why the last upload to LoTW failed; the records given up go out, and the
+               operator's close of one comes in. The ShackUI uses the conjugate. */
         out attribute lotwUploadFailure : LoTWUploadFailure[0..1];
+        out attribute givenUpQSOs : LogQSO[0..*] ordered;
+        in item closeNotLogged : CloseNotLogged;
         in item exportCabrillo : ExportCabrillo;
         out item cabrilloFile : CabrilloFile;
         out item cabrilloRefused : CabrilloRefused;

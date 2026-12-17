@@ -141,6 +141,7 @@
       ["logAgainPort.logReady", "logReady"],
       ["logAgainPort.saving", "saving"],
       ["logAgainPort.udpConditions", "udpConditions"],
+      ["logFilePort.givenUpQSOs", "givenUpQSOs"],
       ["logFilePort.lotwUploadFailure", "lotwUploadFailure"],
       ["workedBeforePort.logReady", "logReady"],
       ["workedBeforePort.records", "records"]
@@ -480,7 +481,7 @@
     "WstxShackLog::ExternalLogPort": {"items": {"completedQSO": ["out", "WstxQSO::CompletedQSO"], "decodesCleared": ["out", "WstxBandPicture::DecodesCleared"], "dxCallGiven": ["out", "WstxShackLog::DXCallGiven"], "stationDecode": ["out", "WstxBandPicture::StationDecode"]}},
     "WstxShackLog::LoTWUploadPort": {"items": {"lotwUploadFile": ["out", "WstxShackLog::LoTWUploadFile"]}},
     "WstxShackLog::LogAgainPort": {"items": {"closeNotLogged": ["in", "WstxShackLog::CloseNotLogged"], "logAgain": ["in", "WstxShackLog::LogAgain"], "logAgainAnswer": ["out", "WstxShackLog::LogAgainAnswer"], "qsoKept": ["out", "WstxShackLog::QSOKept"]}},
-    "WstxShackLog::LogFilePort": {"items": {"adifFile": ["out", "WstxShackLog::ADIFFile"], "cabrilloFile": ["out", "WstxShackLog::CabrilloFile"], "cabrilloRefused": ["out", "WstxShackLog::CabrilloRefused"], "exportCabrillo": ["in", "WstxShackLog::ExportCabrillo"], "exportLog": ["in", "WstxShackLog::ExportLog"], "importRefused": ["out", "WstxShackLog::ImportRefused"], "importResult": ["out", "WstxShackLog::ImportResult"], "logFailed": ["out", "WstxShackLog::LogFailed"], "logImport": ["in", "WstxShackLog::LogImport"]}},
+    "WstxShackLog::LogFilePort": {"items": {"adifFile": ["out", "WstxShackLog::ADIFFile"], "cabrilloFile": ["out", "WstxShackLog::CabrilloFile"], "cabrilloRefused": ["out", "WstxShackLog::CabrilloRefused"], "closeNotLogged": ["in", "WstxShackLog::CloseNotLogged"], "exportCabrillo": ["in", "WstxShackLog::ExportCabrillo"], "exportLog": ["in", "WstxShackLog::ExportLog"], "importRefused": ["out", "WstxShackLog::ImportRefused"], "importResult": ["out", "WstxShackLog::ImportResult"], "logFailed": ["out", "WstxShackLog::LogFailed"], "logImport": ["in", "WstxShackLog::LogImport"]}},
     "WstxShackLog::WorkedBeforePort": {"items": {}},
     "WstxShackTime::ReceiveShackTimePort": {"items": {"bandTiming": ["in", "WstxShackTime::BandTiming"], "clockCorrectionRequest": ["in", "WstxShackTime::ClockCorrectionRequest"]}},
     "WstxShackTime::ShackTimePort": {"items": {}},
