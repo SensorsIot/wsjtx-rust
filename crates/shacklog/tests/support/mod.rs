@@ -1027,6 +1027,55 @@ impl Bench {
         self.ui.take()
     }
 
+    /// The shack comes into service with these UDPTargets; what went out until then is
+    /// forgotten.
+    pub fn in_service(&mut self, targets: Vec<UDPTarget>) {
+        self.settings.0.borrow_mut().udp_targets = targets;
+        self.log().shack_in_service_turns_true();
+        self.run();
+    }
+
+    /// The stations of the shack, one Status each, with Auto off.
+    pub fn stations(&mut self, letters: &[&str]) {
+        *self.reports.0.borrow_mut() = letters.iter().map(|l| status(l)).collect();
+        self.shack.0.borrow_mut().auto_on = vec![false; letters.len()];
+    }
+
+    /// A change of a station's Status, told as the entry point tells it.
+    pub fn change_status(&mut self, letter: &str, change: impl FnOnce(&mut bp::StationStatus)) {
+        {
+            let mut reports = self.reports.0.borrow_mut();
+            let s = reports
+                .iter_mut()
+                .find(|s| s.station_letter == letter)
+                .expect("a station of the shack");
+            change(s);
+        }
+        self.log().station_status_changed();
+    }
+
+    /// A station's band picture gives a decoded message.
+    pub fn decode(&mut self, letter: &str, mode: bp::OperatingMode, message: bp::DecodedMessage) {
+        bp::ShackLogSeam::station_decode(
+            self.log(),
+            bp::StationDecode {
+                station_letter: letter.into(),
+                operating_mode: mode,
+                decoded_message: message,
+            },
+        );
+    }
+
+    /// A station's band picture gives DecodesCleared.
+    pub fn cleared(&mut self, letter: &str) {
+        bp::ShackLogSeam::decodes_cleared(
+            self.log(),
+            bp::DecodesCleared {
+                station_letter: letter.into(),
+            },
+        );
+    }
+
     /// The UDPTargets change, as the settings give them.
     pub fn targets(&mut self, targets: Vec<UDPTarget>) {
         self.settings.0.borrow_mut().udp_targets = targets;
@@ -1041,6 +1090,23 @@ impl Bench {
             binds.contest_selected_at = contests.iter().map(|(_, at)| selected_at(*at)).collect();
         }
         self.log().contest_selection_changed();
+    }
+}
+
+/// A decoded message of a period that starts at `period_start_ms`.
+pub fn decoded(content: &str, period_start_ms: i64) -> bp::DecodedMessage {
+    bp::DecodedMessage {
+        content: content.into(),
+        frequency_hz: 1234.0,
+        period_start_ms,
+        snr_db: -7,
+        dt_s: 0.3,
+        a_priori: None,
+        low_confidence: false,
+        family: None,
+        fields: None,
+        message_number: 0,
+        for_rx_frequency: false,
     }
 }
 
