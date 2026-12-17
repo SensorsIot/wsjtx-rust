@@ -755,7 +755,7 @@ package WstxUIRequirements {
             enum saving;
             enum closed {
                 doc /* The operator closes a Not logged line, and the controls give
-                       CloseNotLogged; the line goes when givenUpQSOs no longer holds it. */
+                       CloseNotLogged; the line goes once givenUpQSOs does not hold it. */
             }
             enum otherStation {
                 doc /* A QSOKept and a given-up record of another station show no line. */
