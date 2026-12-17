@@ -11,6 +11,7 @@
 
 pub mod adif;
 pub mod folder;
+pub mod real;
 pub mod wire;
 
 use std::cell::{Cell, RefCell};
@@ -790,13 +791,35 @@ pub struct Bench {
     pub pc: PcSeams,
 }
 
-/// Which seams the PC fills at the next start.
-#[derive(Debug, Clone, Default)]
+/// Which seams the PC or a real neighbour fills at the next start.
+#[derive(Clone, Default)]
 pub struct PcSeams {
     /// OperatingSystemUdp in place of the UDP TestFake.
     pub udp: bool,
     /// OperatingSystemTqsl, and an UploadFolder on this folder, in place of their TestFakes.
     pub tqsl_upload_folder: Option<PathBuf>,
+    /// The real settings in place of their TestFake.
+    pub settings: Option<Rc<real::RealSettings>>,
+    /// The real ShackTime in place of the TestFake of the shack time.
+    pub shack_time: Option<Rc<RefCell<wstx_shacktime::ShackTime>>>,
+}
+
+impl Bench {
+    /// The bench with the real settings and the real ShackTime, whose PC clock is the bench's
+    /// shack time; the operator's values given, udpTargets empty.
+    pub fn with_real_neighbours(values: Vec<wstx_settings::SettingChange>) -> Bench {
+        let mut b = Bench::unstarted();
+        let shack_time = real::shack_time(b.clock.0.clone());
+        let settings = real::RealSettings::start(shack_time.clone(), b.folder.path(), values);
+        b.pc.settings = Some(settings);
+        b.pc.shack_time = Some(shack_time);
+        b
+    }
+
+    /// The real settings of the bench.
+    pub fn real_settings(&self) -> Rc<real::RealSettings> {
+        self.pc.settings.clone().expect("the real settings")
+    }
 }
 
 impl Default for Bench {
@@ -878,10 +901,16 @@ impl Bench {
         assert!(self.log.is_none(), "one shack log at a time");
         let folder = PathBuf::from(self.folder.path());
         let seams = ShackLogSeams {
-            settings: Box::new(self.settings.clone()),
+            settings: match &self.pc.settings {
+                Some(real) => Box::new(real::RealSettingsPort(real.clone())),
+                None => Box::new(self.settings.clone()),
+            },
             shack: Box::new(self.shack.clone()),
             station_reports: Box::new(self.reports.clone()),
-            shack_time: Box::new(self.clock.clone()),
+            shack_time: match &self.pc.shack_time {
+                Some(real) => Box::new(real.clone()),
+                None => Box::new(self.clock.clone()),
+            },
             passed_time: Box::new(self.passed.clone()),
             controls: Box::new(self.controls.clone()),
             shack_ui: Box::new(self.ui.clone()),
