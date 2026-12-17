@@ -148,7 +148,7 @@ package WstxShackLogRequirements {
         @DiffersFromSource {
             what = "WSJT-X keeps wsjtx_log.adi beside its settings in its writable data "
                 + "directory (Configuration.cpp writeable_data_dir_); the shack log keeps its "
-                + "records beside the settings in the settingsDirectory ('CL-005-01').";
+                + "records beside the settings in the runDirectory ('CL-005-01').";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -567,9 +567,8 @@ package WstxShackLogRequirements {
 
     requirement <'CL-040-01'> 'The links to the external logs' {
         subject link : WstxShackLog::ExternalLogLink;
-        doc /* While the shack runs (shackRuns, 'CL-005-09'), its closing among it, the
-             externalLogMessages connection MUST keep a link to every enabled UDPTarget of the
-             settings, send each the messages of the WSJT-X UDP protocol it selects of Heartbeat,
+        doc /* While the shack runs (shackRuns, 'CL-005-09'), the externalLogMessages connection
+             MUST keep a link to every enabled UDPTarget of the settings, send each the messages of the WSJT-X UDP protocol it selects of Heartbeat,
              Status, Decode, Clear, QSO Logged, Logged ADIF and Close, for each station as one
              instance of that protocol, and take nothing from an external log but the header
              schema.
