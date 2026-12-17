@@ -2,69 +2,98 @@
 //! TQSL's process, the upload file, the passed time, the shack time and the random source.
 
 use std::cell::RefCell;
-use std::io;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::time::Instant;
 
+use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use wstx_settings::OperatingSystemRandom;
 use wstx_shacktime::{CurrentTimeMs, ShackTime};
 
 use crate::seams::{
-    FileNotWritten, LinkOpening, PassedTimeMs, PassedTimeSeam, RandomSeam, ShackTimeSeam,
-    StoreSeam, TqslCommand, TqslProcess, TqslSeam, UdpLink, UdpSeam, UploadFileSeam,
+    FileNotWritten, LinkOpening, MulticastInterface, PassedTimeMs, PassedTimeSeam, RandomSeam,
+    ShackTimeSeam, StoreSeam, TqslCommand, TqslProcess, TqslProgram, TqslSeam, UdpLink, UdpSeam,
+    UploadFileSeam,
 };
 
 /// StoreSeam on a folder of the PC. It creates no folder: a call on a folder that is not there
 /// is refused.
 pub struct LogFolder {
-    _inside: (),
+    folder: PathBuf,
 }
 
 impl LogFolder {
     /// The folder `folder`: the path of SettingsPort::runDirectory, or the program's directory
     /// where it has none, as the entry point takes it at the shack's start.
     pub fn new(folder: PathBuf) -> Self {
-        let _ = folder;
-        todo!()
+        Self { folder }
+    }
+
+    /// The path of the file `name`, once the folder is there.
+    fn file(&self, name: &str) -> io::Result<PathBuf> {
+        if self.folder.is_dir() {
+            Ok(self.folder.join(name))
+        } else {
+            Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "the folder of the shack log is not there",
+            ))
+        }
     }
 }
 
 impl StoreSeam for LogFolder {
     fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        let _ = name;
-        todo!()
+        match fs::read(self.file(name)?) {
+            Ok(content) => Ok(Some(content)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     fn write(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        let _ = (name, content);
-        todo!()
+        let mut file = File::create(self.file(name)?)?;
+        file.write_all(content)?;
+        file.sync_all()
     }
 
     fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        let _ = (name, content);
-        todo!()
+        let mut file = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(self.file(name)?)?;
+        file.write_all(content)?;
+        file.sync_all()
     }
 
     fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
-        let _ = (from, to);
-        todo!()
+        let to = self.file(to)?;
+        fs::rename(self.file(from)?, &to)?;
+        // The rename is made durable with the file it names.
+        OpenOptions::new().write(true).open(&to)?.sync_all()
     }
 
     fn remove(&mut self, name: &str) -> io::Result<()> {
-        let _ = name;
-        todo!()
+        match fs::remove_file(self.file(name)?) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
     }
 }
 
 /// UdpSeam on the PC's UDP sockets.
 pub struct OperatingSystemUdp {
-    _inside: (),
+    _private: (),
 }
 
 impl OperatingSystemUdp {
     /// The PC's UDP.
     pub fn new() -> Self {
-        todo!()
+        Self { _private: () }
     }
 }
 
@@ -76,20 +105,88 @@ impl Default for OperatingSystemUdp {
 
 impl UdpSeam for OperatingSystemUdp {
     fn open(&mut self, opening: &LinkOpening) -> io::Result<Box<dyn UdpLink>> {
-        let _ = opening;
-        todo!()
+        // A host name is resolved here, by the PC's resolver.
+        let target = (opening.address.as_str(), opening.port)
+            .to_socket_addrs()?
+            .next()
+            .ok_or_else(|| {
+                io::Error::new(io::ErrorKind::NotFound, "the address resolves to none")
+            })?;
+        let socket = Socket::new(
+            Domain::for_address(target),
+            Type::DGRAM,
+            Some(Protocol::UDP),
+        )?;
+        let options = &opening.multicast;
+        let local = match target.ip() {
+            IpAddr::V4(ip) => {
+                if ip.is_multicast() {
+                    socket.set_multicast_ttl_v4(options.ttl)?;
+                    socket.set_multicast_loop_v4(options.loopback)?;
+                    if let Some(MulticastInterface::V4Address(interface)) = options.interface {
+                        socket.set_multicast_if_v4(&interface)?;
+                    }
+                }
+                SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))
+            }
+            IpAddr::V6(ip) => {
+                if ip.is_multicast() {
+                    socket.set_multicast_hops_v6(options.ttl)?;
+                    socket.set_multicast_loop_v6(options.loopback)?;
+                    if let Some(MulticastInterface::V6Index(index)) = options.interface {
+                        socket.set_multicast_if_v6(index)?;
+                    }
+                }
+                SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0))
+            }
+        };
+        socket.bind(&SockAddr::from(local))?;
+        socket.set_nonblocking(true)?;
+        Ok(Box::new(OperatingSystemLink {
+            socket: socket.into(),
+            target,
+        }))
+    }
+}
+
+/// One link of OperatingSystemUdp: its socket and its UDPTarget.
+struct OperatingSystemLink {
+    socket: UdpSocket,
+    target: SocketAddr,
+}
+
+/// The largest datagram UDP carries.
+const DATAGRAM_MAX: usize = 65_536;
+
+impl UdpLink for OperatingSystemLink {
+    fn send(&mut self, datagram: &[u8]) -> io::Result<()> {
+        self.socket.send_to(datagram, self.target).map(|_| ())
+    }
+
+    fn received(&mut self) -> Vec<Vec<u8>> {
+        let mut datagrams = Vec::new();
+        let mut buffer = vec![0u8; DATAGRAM_MAX];
+        loop {
+            match self.socket.recv_from(&mut buffer) {
+                Ok((length, _)) => datagrams.push(buffer[..length].to_vec()),
+                // Windows tells an unreachable port of an earlier send here.
+                Err(error) if error.kind() == io::ErrorKind::ConnectionReset => {}
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => return datagrams,
+            }
+        }
     }
 }
 
 /// TqslSeam on the PC's processes.
 pub struct OperatingSystemTqsl {
-    _inside: (),
+    _private: (),
 }
 
 impl OperatingSystemTqsl {
     /// The PC's processes.
     pub fn new() -> Self {
-        todo!()
+        Self { _private: () }
     }
 }
 
@@ -101,33 +198,100 @@ impl Default for OperatingSystemTqsl {
 
 impl TqslSeam for OperatingSystemTqsl {
     fn start(&mut self, command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
-        let _ = command;
-        todo!()
+        let program = match &command.program {
+            TqslProgram::Path(path) => path.as_os_str(),
+            TqslProgram::SearchPath => "tqsl".as_ref(),
+        };
+        let child = Command::new(program)
+            .args(&command.arguments)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()?;
+        Ok(Box::new(OperatingSystemTqslProcess {
+            child,
+            exit_code: None,
+        }))
+    }
+}
+
+/// TQSL's process of one upload.
+struct OperatingSystemTqslProcess {
+    child: Child,
+    exit_code: Option<i32>,
+}
+
+impl TqslProcess for OperatingSystemTqslProcess {
+    fn exit_code(&mut self) -> Option<i32> {
+        if self.exit_code.is_none() {
+            if let Ok(Some(status)) = self.child.try_wait() {
+                // A process ended by a signal has no code; it counts as a failure.
+                self.exit_code = Some(status.code().unwrap_or(-1));
+            }
+        }
+        self.exit_code
+    }
+
+    fn end(&mut self) {
+        if self.exit_code().is_none() {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+impl Drop for OperatingSystemTqslProcess {
+    fn drop(&mut self) {
+        self.end();
     }
 }
 
 /// UploadFileSeam on a folder of the PC.
 pub struct UploadFolder {
-    _inside: (),
+    folder: PathBuf,
+    /// The files written so far, which tells each new file its name.
+    written: u32,
 }
 
 impl UploadFolder {
     /// The folder `folder`, which the entry point names, in which each upload file stands.
     pub fn new(folder: PathBuf) -> Self {
-        let _ = folder;
-        todo!()
+        Self { folder, written: 0 }
     }
 }
 
 impl UploadFileSeam for UploadFolder {
     fn write(&mut self, text: &str) -> Result<PathBuf, FileNotWritten> {
-        let _ = text;
-        todo!()
+        let (path, mut file) = loop {
+            self.written = self.written.wrapping_add(1);
+            let path = self.folder.join(format!(
+                "wstx-lotw-upload-{}-{}.adi",
+                std::process::id(),
+                self.written
+            ));
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(file) => break (path, file),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(FileNotWritten { path: None, error }),
+            }
+        };
+        match file
+            .write_all(text.as_bytes())
+            .and_then(|()| file.sync_all())
+        {
+            Ok(()) => Ok(path),
+            Err(error) => Err(FileNotWritten {
+                path: Some(path),
+                error,
+            }),
+        }
     }
 
     fn remove(&mut self, path: &Path) -> io::Result<()> {
-        let _ = path;
-        todo!()
+        match fs::remove_file(path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -135,32 +299,34 @@ impl UploadFileSeam for UploadFolder {
 /// time the PC sleeps counts.
 #[derive(Debug, Clone, Copy)]
 pub struct OperatingSystemPassedTime {
-    _inside: (),
+    origin: Instant,
 }
 
 impl OperatingSystemPassedTime {
     /// The passed time, 0 at this moment.
     #[allow(clippy::new_without_default)] // It reads a clock, which a default does not tell.
     pub fn new() -> Self {
-        todo!()
+        Self {
+            origin: Instant::now(),
+        }
     }
 }
 
 impl PassedTimeSeam for OperatingSystemPassedTime {
     fn read(&self) -> PassedTimeMs {
-        todo!()
+        PassedTimeMs(i64::try_from(self.origin.elapsed().as_millis()).unwrap_or(i64::MAX))
     }
 }
 
 /// The shack's one ShackTime, which the entry point shares among its readers.
 impl ShackTimeSeam for Rc<RefCell<ShackTime>> {
     fn current_time(&self) -> CurrentTimeMs {
-        todo!()
+        self.borrow().read_shack_time()
     }
 }
 
 impl RandomSeam for OperatingSystemRandom {
     fn random_u32(&mut self) -> u32 {
-        todo!()
+        wstx_settings::RandomSeam::random_u32(self)
     }
 }

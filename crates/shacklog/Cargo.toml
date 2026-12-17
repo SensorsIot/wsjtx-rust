@@ -13,6 +13,9 @@ wstx-bandpicture = { path = "../bandpicture" }
 wstx-ranking = { path = "../ranking" }
 wstx-settings = { path = "../settings" }
 wstx-shacktime = { path = "../shacktime" }
+# The externalLogMessages connection sets the multicast interface and the IPv6 hop limit of a
+# link ('CL-040-01'), which std does not set.
+socket2 = "0.6"
 
 [dev-dependencies]
 # The real neighbours of the real-neighbour tests.
