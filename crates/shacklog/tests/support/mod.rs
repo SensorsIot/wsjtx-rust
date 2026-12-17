@@ -272,6 +272,8 @@ pub struct StoreState {
     pub refuse_changes: bool,
     /// The next this many changes are refused.
     pub refuse_next_changes: usize,
+    /// Every change is refused while this passed time is before this moment.
+    pub refuse_changes_until: Option<(Rc<Cell<i64>>, i64)>,
     /// The run ends during the change with this number from now (0: the next one).
     pub end_at_change: Option<(usize, Ending)>,
     /// The number of refusals given.
@@ -299,6 +301,10 @@ impl StoreControl {
     pub fn refuse_next_changes(&self, n: usize) {
         self.0.borrow_mut().refuse_next_changes = n;
     }
+    /// Every change is refused until `ms` of passed time have passed from now.
+    pub fn refuse_changes_for(&self, passed: &Passed, ms: i64) {
+        self.0.borrow_mut().refuse_changes_until = Some((passed.0.clone(), passed.0.get() + ms));
+    }
     pub fn refusals(&self) -> usize {
         self.0.borrow().refusals
     }
@@ -321,7 +327,11 @@ impl Store {
     /// Whether this change is refused; counts the refusal.
     fn refuses_change(&self) -> bool {
         let mut s = self.control.0.borrow_mut();
-        let refuse = s.refuse_changes || s.refuse_next_changes > 0;
+        let until = match &s.refuse_changes_until {
+            Some((passed, until)) => passed.get() < *until,
+            None => false,
+        };
+        let refuse = s.refuse_changes || s.refuse_next_changes > 0 || until;
         if s.refuse_next_changes > 0 {
             s.refuse_next_changes -= 1;
         }
