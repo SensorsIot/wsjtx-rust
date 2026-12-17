@@ -90,8 +90,8 @@ package WstxShack {
         }
         bind shackLifePort.stationsRunning = stationsRunning;
         attribute shackClosing : Boolean default false {
-            doc /* The operator has confirmed the closing: the shack's life is in ending or ended.
-                   The shack owns it; the ShackUI reads it. */
+            doc /* The operator has confirmed the closing: false before, true from the entry into
+                   ending on. The shack owns it; the ShackUI reads it. */
         }
         bind shackLifePort.shackClosing = shackClosing;
         bind radioController.stationsRunning = stationsRunning;
@@ -1338,7 +1338,6 @@ package WstxShack {
         }
 
         exhibit state life {
-            doc /* A PortSignal in a state that has no transition for it changes nothing. */
             entry; then startup;
             state startup;
             state receive {
@@ -1355,7 +1354,10 @@ package WstxShack {
                 }
                 exit assign transmitAllowed := false;
             }
-            state shutdown;
+            state shutdown {
+                doc /* The station has no way out of shutdown: it stays here until the shack ends
+                       ('CL-005-09'). */
+            }
 
             transition startupDone first startup
                 accept when OwnStation::receive.sliceAudioPort.sliceLive

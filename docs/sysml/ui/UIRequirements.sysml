@@ -624,15 +624,16 @@ package WstxUIRequirements {
         enum logBlocked {
             doc /* logAgainPort::blockedQSO present; at every station; error; one entry: 'Shack
                  log blocked · <call> <timeOn> waits · free its store', of blockedQSO. In the
-                 ShackUI: logFilePort::blockedQSO present; 'Shack log blocked · <stationLetter>
-                 <call> <timeOn> waits · free its store'. */
+                 ShackUI ('CL-010-31'): logFilePort::blockedQSO present; 'Shack log blocked ·
+                 <stationLetter> <call> <timeOn> waits · free its store'. */
         }
         enum logGivenUp {
             doc /* Each record of logAgainPort::givenUpQSOs of the controls' station
                  (stationLetter); error; one entry each, the oldest first: 'Not logged · <call>
-                 <qsoDate> <timeOn> · the shack log could not keep it'. In the ShackUI: records of
-                 logFilePort::givenUpQSOs; one entry each, the oldest first: 'Not logged ·
-                 <stationLetter> <call> <qsoDate> <timeOn> · the shack log could not keep it'. */
+                 <qsoDate> <timeOn> · the shack log could not keep it'. In the ShackUI
+                 ('CL-010-31'): records of logFilePort::givenUpQSOs; one entry each, the oldest
+                 first: 'Not logged · <stationLetter> <call> <qsoDate> <timeOn> · the shack log
+                 could not keep it'. */
         }
         enum audioNotReady {
             doc /* bandChoicePort::audioCondition other than audioRunning; error; 'No slice audio ·
@@ -960,8 +961,8 @@ package WstxUIRequirements {
              problems below the bar (CL-010-31), and below them a tab for each active station,
              tab A always, and place each station's StationUI as a tab or, detached, as its own
              window, where the settings keep it.
-             A station is active as 'CL-005-09' says, while its letter stands in
-             radioControllerPort::attachedLetters. The tabs stand in the order of the letters, A
+             A station is active while its letter stands in radioControllerPort::attachedLetters
+             ('CL-005-09'). The tabs stand in the order of the letters, A
              first; tab A stands also while station A is not active. A tab chosen shows its
              StationUI below the bar, with the label of CL-010-16, and gives the settings a
              SaveShack of stationUIShown with its letter, a view change without a revision
