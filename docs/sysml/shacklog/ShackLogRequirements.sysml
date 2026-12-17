@@ -411,9 +411,9 @@ package WstxShackLogRequirements {
              be written, fileNotWritten, and TQSL is not run; TQSL not started, tqslNotFound;
              another exit code, a missing callsign certificate among them, tqslFailed with the
              code; TQSL not ended within LogLimits::lotwUploadMaxSeconds from its start, of the
-             time that has passed, timeLimit, and the shack log ends TQSL's process. A failed upload marks
-             nothing: its records stay not yet sent and go with the next end of the shack;
-             lotwUploadFailure names the cause and the records not yet sent.
+             time that has passed, timeLimit, and the shack log ends TQSL's process. A failed
+             upload marks nothing: its records stay not yet sent and go with the next end of the
+             shack; lotwUploadFailure names the cause and the records not yet sent.
              The change that follows TQSL's end or the file not written, the marking with
              lotwUploadFailure gone or lotwUploadFailure set, is a change of 'CL-010-23' with its
              tries of LogLimits::retrySeconds. A change its store refuses after the tries leaves
