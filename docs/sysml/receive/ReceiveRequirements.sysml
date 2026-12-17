@@ -1706,13 +1706,13 @@ package WstxReceiveRequirements {
                        request. */
             }
             enum periodLengthChanged {
-                doc /* As undecodedSignals, but the PC clock is off by 4 s throughout, and after half
-                       of the undecodedPeriods the OperatingMode changes from FT8 to FT4 and the
-                       stations transmit in the new one. So every period is undecoded and off, by
-                       4 s in FT8 and by 3.5 s the other way in FT4, and the rhythms agree on the PC
-                       clock, whole FT4 periods apart not counted: only the period length differs.
-                       noEvidence at each period end and at the change, never rhythmOff, and no
-                       request. */
+                doc /* As undecodedSignals, but the PC clock is off by 4 s throughout, and after
+                       half of the undecodedPeriods the OperatingMode changes from FT8 to FT4 and
+                       the stations transmit in the new one. So every period is undecoded and off,
+                       by 4 s in FT8 and by 3.5 s the other way in FT4, and the rhythms agree on the
+                       PC clock, whole FT4 periods apart not counted: only the period length
+                       differs. noEvidence at each period end and at the change, never rhythmOff,
+                       and no request. */
             }
             enum decodedBetween {
                 doc /* As undecodedSignals, but with one more period before the last of them, in
