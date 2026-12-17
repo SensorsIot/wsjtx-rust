@@ -1613,20 +1613,20 @@ package WstxReceiveRequirements {
              period start: the moment at which the period of the transmissions in that audio
              starts, their start less the nominal start of the OperatingMode
              (OperatingModeFigures). It finds it, within foundWithinMs of the stations' period
-             start, whole periods apart not counted, in at least 99 of 100 periods, the noise and
-             the messages being random, for every arrangement of the transmissions with which the
-             audio meets all of these:
+             start, whole periods apart not counted, for every arrangement of the transmissions with
+             which the audio meets all of these:
              - it has no gap between the first and the last sample receive took of it, and its noise
-               is made as CL-007-06 makes it, at a standard deviation from the first to the last of
-               NoTransmissionCorpus::noiseStdDevs;
+               is made as CL-007-06 makes it, of any seed, at a standard deviation from the first to
+               the last of NoTransmissionCorpus::noiseStdDevs;
              - it holds the part asked of at least one transmission: at least ft8MinPartMs or
-               ft4MinPartMs, but where the audio begins after the period start or ends before the
-               place of the period's last decoder run, at least 10 s in FT8 and 4 s in FT4;
+               ft4MinPartMs, but where receive did not take the sample at place 0 of the period, or
+               the audio ends before the place of the period's last decoder run, at least 10 s in
+               FT8 and 4 s in FT4;
              - no transmission of which it holds less than the part asked is more than 10 dB above
                the strongest one of which it holds it;
              - all transmissions in it are of that OperatingMode;
              - each of them, also one with a shorter part, is at or above the strong level of
-               DecodeQuality (ft8StrongSnrDb, ft4StrongSnrDb);
+               DecodeQuality (ft8StrongSnrDb, ft4StrongSnrDb), and at most 40 dB above it;
              - each starts at a DT from the first to the last of DecodeQuality::levelDTS against
                that one period start, whole periods apart not counted;
              - each has its lowest tone from AudioRange::lowHz to AudioRange::highHz, both
@@ -1634,10 +1634,12 @@ package WstxReceiveRequirements {
              - each has its beginning or its end in that audio;
              - no two of them overlap both in time and in frequency, each ft8BandwidthHz or
                ft4BandwidthHz (OperatingModeFigures) wide from its lowest tone up.
-             In the other periods it may find another one or none. A transmission that cannot be
-             decoded, its CRC wrong under a valid code (CL-007-07), counts here like any other. It
-             finds none in silence, and none in at least 99 of 100 periods of noise alone, made as
-             above; in any other audio, a carrier among it, it may find one or none.
+             A transmission that cannot be decoded, its CRC wrong under a valid code (CL-007-07),
+             counts here like any other. It finds none in silence, and none in noise alone, made as
+             the list says. One exception holds for audio that meets the list and for noise alone:
+             the noise or the messages of a single period can still make it find another one or
+             none, and in noise alone one; how often is not promised. In any other audio, a carrier
+             among it, it may find one or none.
              The rhythm's period start on the PC clock is the one found in the period's audio less
              the clock correction receive used for the period's first sample. The rhythm's
              distance at a period end is that start plus the clock correction at the period end,
@@ -1667,7 +1669,7 @@ package WstxReceiveRequirements {
         require 'CL-043-02' { in :>> receive = receive; }
         @LeftOpen {
             what = "how receive finds the rhythm's period start in a period's audio; the limit: it "
-                + "finds it where, as near and as surely as 'CL-043-04' states";
+                + "finds it where and as near as 'CL-043-04' states";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -1773,12 +1775,13 @@ package WstxReceiveRequirements {
                        them, the last one included, and no request. */
             }
             enum movedOffByOtherStation {
-                doc /* As withinBound, but after half of the undecodedPeriods another station's
-                       request moves the clock correction by +2 s, more than agreeWithinMs, so that
-                       the transmissions, 1.5 s later than the shack time before, are 3.5 s later
-                       from then on: noEvidence at each of those period ends, never rhythmOff, and a
-                       coarse request at the last. Its clock correction is the one in force less
-                       3.5 s, to within foundWithinMs; its run: stationOperatingMode ft8. */
+                doc /* As withinBound, every transmission at DT 0 against a period start 1.5 s later
+                       than the shack time's, but after half of the undecodedPeriods another
+                       station's request moves the clock correction by +2 s, more than
+                       agreeWithinMs, so that this period start is 3.5 s later from then on:
+                       noEvidence at each of those period ends, never rhythmOff, and a coarse
+                       request at the last. Its clock correction is the one in force less 3.5 s, to
+                       within foundWithinMs; its run: stationOperatingMode ft8. */
             }
         }
         enum def AfterCoarse {
