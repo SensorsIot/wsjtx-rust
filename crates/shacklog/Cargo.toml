@@ -1,0 +1,38 @@
+[package]
+name = "wstx-shacklog"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The neighbours whose types cross the shack log's ports: StationDecode, DecodesCleared,
+# StationStatus and ShackLogSeam; ShackLogRecord; UDPTarget, CabrilloHeader and Contest; the
+# shack time.
+wstx-bandpicture = { path = "../bandpicture" }
+wstx-ranking = { path = "../ranking" }
+wstx-settings = { path = "../settings" }
+wstx-shacktime = { path = "../shacktime" }
+
+[dev-dependencies]
+# The real neighbours of the real-neighbour tests.
+wstx-receive = { path = "../receive" }
+
+# The ExternalLog simulator reads the destination, the arrival interface and the TTL or hop limit
+# of each datagram (WSARecvMsg), which std does not give.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_Networking_WinSock",
+    "Win32_System_IO",
+] }
+
+# The TQSL simulator: a tool of the tests, which the tests find by CARGO_BIN_EXE_tqsl-simulator.
+# It uses std only and nothing of the product.
+[[bin]]
+name = "tqsl-simulator"
+path = "simulators/tqsl_simulator.rs"
+test = false
+bench = false
+doc = false

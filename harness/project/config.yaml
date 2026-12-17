@@ -26,7 +26,7 @@ parts:
   transmit: [docs/sysml/transmit/]
   radiocontroller: [docs/sysml/radiocontroller/]
   shacksettings: [docs/sysml/settings/, crates/settings/]
-  shacklog: [docs/sysml/shacklog/]
+  shacklog: [docs/sysml/shacklog/, crates/shacklog/]
   qso: [docs/sysml/qso/]
   ranking: [docs/sysml/ranking/, crates/ranking/]
   auto: [docs/sysml/auto/]

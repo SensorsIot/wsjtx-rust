@@ -1,0 +1,24 @@
+- suite: shacklog
+  run: cargo test --locked -p wstx-shacklog
+  filter: >-
+    python harness/project/tools/filter_run.py shacklog {filter}
+    @libtest cargo test --locked -p wstx-shacklog
+  paths:
+  - crates/shacklog/
+  - crates/bandpicture/
+  - crates/ranking/
+  - crates/receive/
+  - crates/settings/
+  - crates/shacktime/
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/shacklog/
+  - crates/bandpicture/
+  - crates/ranking/
+  - crates/receive/
+  - crates/settings/
+  - crates/shacktime/
+  - Cargo.toml
+  - Cargo.lock
+  needs: "Rust (cargo) on the Windows PC. The tests of the part shacklog: its VerificationCases at CaseLevel 1 with TestFakes, its store a folder in a temporary folder, the real-neighbour tests with the real ranking, bandpicture, settings, shacktime and receive, and the tests of its inside. The tests of TC-012-001, TC-011-030, TC-000-011 and TC-000-013 carry #[ignore] and run in the suite shacklog-simulator. No UDP datagram, no TQSL, no radio and no live service."

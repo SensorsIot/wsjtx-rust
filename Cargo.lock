@@ -683,6 +683,18 @@ name = "wstx-settings"
 version = "0.1.0"
 
 [[package]]
+name = "wstx-shacklog"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.61.2",
+ "wstx-bandpicture",
+ "wstx-ranking",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacktime",
+]
+
+[[package]]
 name = "wstx-shacktime"
 version = "0.1.0"
 
