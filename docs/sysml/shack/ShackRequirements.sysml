@@ -100,22 +100,21 @@ package WstxShackRequirements {
         subject shack : WstxShack::Shack;
         doc /* When the program starts, the shack MUST start its parts and its stations, as many
              as the radio offers slices, at most six, each named by its letter, A to F, unless
-             another shack runs on the PC, the shack log cannot use its file or the operator link
+             another shack runs on the PC, the shack log cannot read its file or the operator link
              cannot listen; it MUST start and pause the stations as the operator asks in the
              ShackUI; and when the operator confirms the closing it MUST shut every station down,
              halt the transmitter, and end only after the radio controller has closed the radio
-             link, or shackEndLimits::closeWaitMs has passed, the shack log and the settings
-             have kept all that was handed to them, the operator has closed each record given up,
-             and the shack log's upload to LoTW has ended (life).
+             link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the shack
+             log has carried out all that was handed to them, and the shack log's upload to LoTW
+             has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
              (startRefusal otherShack). The start waits until the shack log has read its file
-             (logReady of the shack log). A read that fails after its tries or finds the file not
-             as the shack log keeps it (fileUsable false) ends the start (shackLogUnusable,
-             'CL-010-23'). An operator link that cannot listen ends the start (listenerRefused,
-             'CL-003-07'). Another shack and a refused listener end the start at once, without
-             waiting for the read. A start so ended starts no station and keys nothing. The shack
-             gives whether it is in service (shackInService). Once the shack is in service, a
-             shack log file that becomes unusable ends nothing.
+             (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
+             (shackLogUnusable); noLogFile does not. An operator link that cannot listen ends the
+             start (listenerRefused, 'CL-003-07'). Another shack and a refused listener end the
+             start at once, without waiting for the read. A start so ended starts no station and
+             keys nothing. The shack gives whether it is in service (shackInService). A write error
+             of the shack log ends nothing.
              The stations are as many as the radio offers slices (slicesOffered,
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
              at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and
@@ -158,13 +157,10 @@ package WstxShackRequirements {
              The shack waits for the radio link closed (linkClosed), at most
              shackEndLimits::closeWaitMs from its order, of the time that has passed, and not at
              all while it is missing; and it waits, each with no bound of its own, until the
-             shack log has written or given up every completed QSO handed to it ('CL-010-04'),
-             the settings have kept every change asked of them, the operator has closed each
-             record given up (givenUpQSOs of the shack log, 'CL-010-04'), which he may do also
-             while the shack log still saves, and the shack log's upload to LoTW has ended
-             (lotwUploadDone), which 'CL-010-33' bounds.
-             Meanwhile the ShackUI shows the closing, the saving and the records given up as
-             'CL-010-31' says. Then the shack ends.
+             settings have kept every change asked of them and the shack log's upload to LoTW has
+             ended (lotwUploadDone), which begins only after all that was handed to the shack log
+             has been carried out ('CL-010-33').
+             Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
              confirmed closing, asks no question and waits the same; a PC that ends the program
              anyway ends it as a crash does. */
@@ -190,8 +186,7 @@ package WstxShackRequirements {
         enum def CloseAnswer { enum confirmed; enum refused; enum pcEnds; }
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
         in shackStart : ShackStart default ShackStart::alone {
-            ref :> shack.startRefusal; ref :> shack.shackLog.fileUsable;
-            ref :> shack.shackLog.logReady; }
+            ref :> shack.startRefusal; ref :> shack.shackLog.logFileRead; }
         in stationsAsked : StationsAsked default StationsAsked::none {
             ref :> shack.shackLifePort.pauseStations; ref :> shack.shackLifePort.startStations;
             ref :> shack.radioController.noRadio; ref :> shack.stationsRunning; }
@@ -206,10 +201,8 @@ package WstxShackRequirements {
             ref :> shack.shackLifePort.shackCloseRequest; ref :> shack.stationsRunning; }
         in linkAtEnd : LinkAtEnd default LinkAtEnd::closesInTime {
             ref :> shack.radioController.linkClosed; ref :> shack.shackEndLimits; }
-        in shackLogSaving : Boolean default false { ref :> shack.shackLog.saving; }
         in lotwUploading : Boolean default false { ref :> shack.shackLog.lotwUploadDone; }
         in settingsSaving : Boolean default false { ref :> shack.settings.saving; }
-        in givenUpAtEnd : Boolean default false { ref :> shack.shackLog.givenUpQSOs; }
         objective { verify 'CL-005-09'; }
     }
 
