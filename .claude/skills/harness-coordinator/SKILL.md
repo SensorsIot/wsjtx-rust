@@ -13,7 +13,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=40a2756030c4686451d3102d4fc9a95b57bea6a70eb47575dcb2bec87ba76012 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=4fc528c7cf0aa15148ec3d41a8a4aec00d867ee5c711db6d1fe9c10d1e8a0db6 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=6be0b258b7afcd79a4600bcd4a08ec1b665809344aab17fadd9d5322e4e4bc45 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=5b9fd8787a689e945814e95b020fe350d5498cbe19617e9adb29ce1d42d7dcf7 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=08ddede58560ffebe7b3774066dcfdd0e080c53fa2cc243f5c32e2a598942a68 -->
@@ -376,10 +376,14 @@ identify unread material and show both sources for disagreements.
   for detectable causes.
 - **Group related work.** Ask the principal one question at a time. Collect related decisions
   before requesting their implementation together.
-  Order all runs the evidence already calls for together. Fix each cause everywhere in scope
-  and check the related repairs together. Report the search, results and findings from every
-  check in one output. Start another round only for new evidence. Name the newly available
-  result or the fault introduced by the repair. Required checks and route limits still apply.
+  Order all runs the evidence already calls for together. Fix each cause everywhere in scope.
+  For each repair, take every operation affected by the changed condition. Where the outcome
+  depends on earlier events, trace the operation before and after the change, including failure
+  and restart where they can alter the result. Name the expected outcome and the existing or
+  missing test for each distinct result. Group equivalent situations. Check the related repairs
+  together. Report the search, results and findings from every check in one output. Start
+  another round only for new evidence. Name the newly available result or the fault introduced
+  by the repair. Required checks and route limits still apply.
 - **The simpler design first.** Among designs keeping every promise prefer fewer rules,
   states and situations. Try and handle failure unless safety, security or irreversible
   effects require a precheck.
@@ -474,4 +478,4 @@ escalates. Forward proposals concerning himself unchanged to the principal. The 
 never implements them. At the checkpoint compare FactoryMeasurements and propose removal
 if the expected effect is absent.
 
-<!-- harness-forwarder-v1 sha256=9bdff8396c97c330b78138411582e2db5b40c4fb4ccfcd129707e4a409957202 -->
+<!-- harness-forwarder-v1 sha256=f547bf87ff427412b998662d91f28cb674e7e18bb6895938f648ee143db700c8 -->

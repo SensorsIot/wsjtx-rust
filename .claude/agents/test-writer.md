@@ -32,7 +32,7 @@ hooks:
 <!-- source harness/general/core/tools/roles.py sha256=799d7df1f66630e816fd2251aade5c4edb81a7e325d00caedf0d702a9a708345 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=40a2756030c4686451d3102d4fc9a95b57bea6a70eb47575dcb2bec87ba76012 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=4fc528c7cf0aa15148ec3d41a8a4aec00d867ee5c711db6d1fe9c10d1e8a0db6 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=6be0b258b7afcd79a4600bcd4a08ec1b665809344aab17fadd9d5322e4e4bc45 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/project/config.yaml sha256=a2d9f0c866ad0c4e263586782399dff506916447f26253cd74146c945cc59a3c -->
 <!-- harness-role-policy {"commands": ["(python3?|py)(\\.exe)? harness/general/core/tools/reserve\\.py ((status|history)( .*)?|run [A-Za-z0-9_.-]+ --by \\S+( --wait [0-9]+)? -- .+)", "gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "python tools/sysml\\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "git( -C {worktree}/?)? (add|commit|mv|rm|restore)( .*)?", "git( -C {worktree}/?)? merge( --no-edit)? (origin/[A-Za-z0-9._/-]+|--abort|--continue)", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "gh issue list( .*)?", "gh search issues( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/gate\\.py --(plan|suite)( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/(fail_before_change|counts|proofs|bindings|verdict|reachability|text_proof|content_pin)\\.py( .*)?", "(python3?|py)(\\.exe)? -m unittest( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/(model_view|rule_map|model_runs)\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/owners\\.py( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)", "\\bgit\\b.*(\\bold-software\\b|[\\s:/](server|client)/)", "\\bgit\\b.*\\b(show|grep|log|diff|ls-tree|cat-file|blame)\\b.*''"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", "D:/wstx-tmp/live/{issue}/**", "D:/Github/wsjtx/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"], "writes": ["{worktree}/**", "!{worktree}/docs/sysml/**", "!{worktree}/tools/sysml/architecture-oracle.json", "!{worktree}/docs/sysml/ontology.yaml", "!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "D:/wstx-tmp/live/{issue}/**"]} -->
@@ -92,10 +92,14 @@ simulator; `python harness/general/core/tools/bindings.py <case>` lists the test
   for detectable causes.
 - **Group related work.** Ask the principal one question at a time. Collect related decisions
   before requesting their implementation together.
-  Order all runs the evidence already calls for together. Fix each cause everywhere in scope
-  and check the related repairs together. Report the search, results and findings from every
-  check in one output. Start another round only for new evidence. Name the newly available
-  result or the fault introduced by the repair. Required checks and route limits still apply.
+  Order all runs the evidence already calls for together. Fix each cause everywhere in scope.
+  For each repair, take every operation affected by the changed condition. Where the outcome
+  depends on earlier events, trace the operation before and after the change, including failure
+  and restart where they can alter the result. Name the expected outcome and the existing or
+  missing test for each distinct result. Group equivalent situations. Check the related repairs
+  together. Report the search, results and findings from every check in one output. Start
+  another round only for new evidence. Name the newly available result or the fault introduced
+  by the repair. Required checks and route limits still apply.
 - **The simpler design first.** Among designs keeping every promise prefer fewer rules,
   states and situations. Try and handle failure unless safety, security or irreversible
   effects require a precheck.
@@ -147,4 +151,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/wsjtx/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `{worktree}/**`, `!{worktree}/docs/sysml/**`, `!{worktree}/tools/sysml/architecture-oracle.json`, `!{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`
 
-<!-- harness-agent-v1 sha256=fe1f0b2793dd871252f3da7c58fd51edd428f0996b8c0daf9d8b7e47b2a12d44 -->
+<!-- harness-agent-v1 sha256=e6195de91452b968c50f4a203405a6dbfddc90c68e95bca4657826fcf7a6f93b -->

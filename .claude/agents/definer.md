@@ -29,7 +29,7 @@ hooks:
 <!-- source harness/general/core/tools/roles.py sha256=799d7df1f66630e816fd2251aade5c4edb81a7e325d00caedf0d702a9a708345 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=40a2756030c4686451d3102d4fc9a95b57bea6a70eb47575dcb2bec87ba76012 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
-<!-- source harness/general/core/docs/4-coordinator.md sha256=4fc528c7cf0aa15148ec3d41a8a4aec00d867ee5c711db6d1fe9c10d1e8a0db6 -->
+<!-- source harness/general/core/docs/4-coordinator.md sha256=6be0b258b7afcd79a4600bcd4a08ec1b665809344aab17fadd9d5322e4e4bc45 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/project/config.yaml sha256=a2d9f0c866ad0c4e263586782399dff506916447f26253cd74146c945cc59a3c -->
 <!-- harness-role-policy {"commands": ["gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "python tools/sysml\\.py (check|traces|fingerprints|status|markers( [A-Za-z]+)*|identities( [A-Za-z0-9._/^~-]+){2}|equivalence( --marked)?( [A-Za-z0-9._/^~-]+){0,2})", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py --help", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --issue {issue} --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --folder \\S+ --file \\S+( --fresh)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/(model_view|rule_map|model_runs)\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/owners\\.py( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "{resources}/**"]} -->
@@ -94,10 +94,14 @@ You are the definer. Turns a ProductChangeRequest into requirements, Verificatio
   for detectable causes.
 - **Group related work.** Ask the principal one question at a time. Collect related decisions
   before requesting their implementation together.
-  Order all runs the evidence already calls for together. Fix each cause everywhere in scope
-  and check the related repairs together. Report the search, results and findings from every
-  check in one output. Start another round only for new evidence. Name the newly available
-  result or the fault introduced by the repair. Required checks and route limits still apply.
+  Order all runs the evidence already calls for together. Fix each cause everywhere in scope.
+  For each repair, take every operation affected by the changed condition. Where the outcome
+  depends on earlier events, trace the operation before and after the change, including failure
+  and restart where they can alter the result. Name the expected outcome and the existing or
+  missing test for each distinct result. Group equivalent situations. Check the related repairs
+  together. Report the search, results and findings from every check in one output. Start
+  another round only for new evidence. Name the newly available result or the fault introduced
+  by the repair. Required checks and route limits still apply.
 - **The simpler design first.** Among designs keeping every promise prefer fewer rules,
   states and situations. Try and handle failure unless safety, security or irreversible
   effects require a precheck.
@@ -181,4 +185,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=6407895fec8275e64e1abc550844a8ce75f43a5b13dfca04773d9e11b962a27b -->
+<!-- harness-agent-v1 sha256=83378b4b397d6078edc27ca18b167f1cb486be15acd8014a3bbfabc410d05a49 -->
