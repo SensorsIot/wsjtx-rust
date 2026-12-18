@@ -896,6 +896,25 @@ fn file_that_cannot_be_read_as_adif_is_refused_whole() {
     );
 }
 
+// Proves: TC-011-002-E
+#[test]
+fn last_record_without_eor_that_also_lacks_a_required_field_is_malformed() {
+    let g = record_text(&good());
+    let lacking = record_text(&without(good(), "mode"));
+    let last = lacking.trim_end_matches("<eor>");
+    assert!(
+        !last.contains("<mode:") && !last.contains("<eor>"),
+        "the last record lacks mode and <eor>"
+    );
+    let mut bytes = text_file(&[&g]);
+    bytes.extend_from_slice(last.as_bytes());
+    assert_eq!(
+        fault(&bytes),
+        fault_in(2, ADIFaultKind::Malformed, None),
+        "malformed, not missingRequiredField"
+    );
+}
+
 /// A file of these records' texts after a header, with `between` standing in place of the line
 /// break after `<eoh>` and after each `<eor>`.
 fn file_with_between(records: &[&str], between: &[&str]) -> Vec<u8> {

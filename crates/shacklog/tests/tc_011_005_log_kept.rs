@@ -598,6 +598,63 @@ fn export_not_answered_when_the_shack_goes_out_of_service_fails_then() {
     assert!(b.ui.take().is_empty(), "no ADIFFile after");
 }
 
+// Factor: storeRefuses=withinTries, logUse=exported
+// Proves: TC-011-005-E
+#[test]
+fn export_during_the_read_at_the_start_waits_until_the_read_ends_ready() {
+    let q = qso(1);
+    let mut b = kept_and_stopped(std::slice::from_ref(&q));
+    b.store.refuse_reads(true);
+    b.start_only();
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    b.wait(RETRY_MS / 2);
+    assert!(
+        !b.log().log_ready() && b.log().file_usable(),
+        "the read at the start is still tried"
+    );
+    assert!(b.ui.take().is_empty(), "no answer while the read is tried");
+
+    b.store.refuse_reads(false);
+    let at = b.clock.0.get();
+    b.until_answer();
+    assert!(b.log().log_ready(), "answered once the read has ended");
+    match b.ui.take().as_slice() {
+        [UiItem::Adif(file)] => {
+            let expected = export_text(&created(at), &[record_of(&q)]);
+            let later = export_text(&created(b.clock.0.get()), &[record_of(&q)]);
+            assert!(file.text == expected || file.text == later, "{}", file.text);
+        }
+        other => panic!("one ADIFFile: {other:?}"),
+    }
+}
+
+// Factor: storeRefuses=outlastsTries, logUse=exported
+// Proves: TC-011-005-E
+#[test]
+fn export_during_a_read_at_the_start_that_fails_fails_when_the_read_ends() {
+    let mut b = kept_and_stopped(&[qso(1)]);
+    b.store.refuse_reads(true);
+    b.start_only();
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    b.until_tries_spent(|b| {
+        let ended = !b.log().file_usable();
+        if !ended {
+            assert!(
+                b.ui.0.borrow().is_empty(),
+                "no answer while the read is tried"
+            );
+        }
+        ended
+    });
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::ExportLog(ExportLog))],
+        "it fails at once once the read has made fileUsable false"
+    );
+}
+
 /// What is kept: each file the runDirectory holds, with its content.
 type Kept = Vec<(String, Vec<u8>)>;
 
@@ -617,6 +674,79 @@ fn put_back(b: &Bench, kept: &Kept) {
     for (name, content) in kept {
         fs::write(b.folder.join(name), content).expect("a file of the test");
     }
+}
+
+/// The files of what is kept that hold this 'app_wstxrust_contact_id': the records, which the
+/// shack log keeps in the form of an export ('CL-010-23').
+fn holding_id(kept: &Kept, id: &str) -> Kept {
+    kept.iter()
+        .filter(|(_, content)| String::from_utf8_lossy(content).contains(id))
+        .cloned()
+        .collect()
+}
+
+/// The file of the records is lost: every file of the runDirectory that holds this record.
+#[track_caller]
+fn remove_files_holding(b: &Bench, id: &str) {
+    let records = holding_id(&b.folder.files(), id);
+    assert!(!records.is_empty(), "the record stands in what is kept");
+    for (name, _) in &records {
+        fs::remove_file(b.folder.join(name)).expect("a file of the test");
+    }
+}
+
+/// The contest of `holding_no_record`, its QSOs logged with its id ('CL-085-02').
+const TEST_CONTEST: &str = "WSTX-TEST";
+
+/// At the next start no station has a contest selected, so that only what the shack log kept
+/// tells the contests' selections ('CL-010-21').
+fn no_selection_at_the_next_start(b: &Bench) {
+    let mut binds = b.shack.0.borrow_mut();
+    binds.selected_contests.clear();
+    binds.contest_selected_at.clear();
+}
+
+/// The answer to an ExportCabrillo of a contest: the text of its file, or the refusal.
+#[track_caller]
+fn cabrillo(b: &mut Bench, contest_id: &str) -> Result<String, CabrilloRefusalReason> {
+    b.ui.take();
+    b.log().export_cabrillo(ExportCabrillo {
+        contest_id: contest_id.into(),
+    });
+    b.until_answer();
+    match b.ui.take().as_slice() {
+        [UiItem::Cabrillo(file)] => Ok(file.text.clone()),
+        [UiItem::CabrilloRefused(refused)] => Err(refused.refusal_reason),
+        other => panic!("one answer to ExportCabrillo: {other:?}"),
+    }
+}
+
+/// The QSO line of a contest QSO of `contest_qso` on 20m ('CL-010-21': freq 14.075500 MHz in
+/// whole kHz, cut off).
+fn contest_line(q: &CompletedQSO) -> String {
+    assert_eq!(
+        q.freq.as_deref(),
+        Some("14.075500"),
+        "a QSO of the tests on 20m"
+    );
+    cabrillo_line(
+        "14075",
+        &q.qso_date,
+        &q.time_on,
+        SHACK_CALL,
+        q.stx_string.as_deref().unwrap_or(""),
+        &q.call,
+        q.srx_string.as_deref().unwrap_or(""),
+    )
+}
+
+/// The store's changes since its call `from`.
+fn changes_since(b: &Bench, from: usize) -> Vec<StoreCall> {
+    b.store
+        .calls_from(from)
+        .into_iter()
+        .filter(StoreCall::is_change)
+        .collect()
 }
 
 /// While the shack log holds a record and what is kept is gone, nothing is written in the
@@ -643,7 +773,7 @@ fn holding_a_record() -> Bench {
 /// A started shack log that holds no record and has kept a contest's selection.
 fn holding_no_record() -> Bench {
     let mut b = Bench::started();
-    b.select(vec![(contest("WSTX-TEST", None), T0)]);
+    b.select(vec![(contest(TEST_CONTEST, None), T0)]);
     b.wait(2 * RUN_MS);
     assert!(b.records().is_empty());
     b
@@ -770,20 +900,90 @@ fn export_while_what_is_kept_is_gone_and_no_record_is_held_gives_the_file_withou
 // Factor: storeRefuses=fileGoneEmpty, logUse=recordAdded
 // Proves: TC-011-005-P
 #[test]
-fn record_added_while_what_is_kept_is_gone_and_no_record_is_held_is_kept_alone() {
+fn record_added_while_what_is_kept_is_gone_and_no_record_is_held_is_kept_alone_with_the_selections()
+{
     let mut b = holding_no_record();
     remove_what_is_kept(&b);
-    let added = qso(2);
+    let added = contest_qso(2, TEST_CONTEST, "1", "2");
     b.complete("A", added.clone());
     b.until(|log| !log.saving());
     assert_eq!(b.kept(), [log_qso("A", &added)], "one QSOKept");
     assert!(b.log().given_up_qsos().is_empty());
+    no_selection_at_the_next_start(&b);
     b.restart();
     assert_eq!(
         b.records(),
         [record_of(&added)],
         "what is kept holds exactly it"
     );
+    assert_eq!(
+        cabrillo(&mut b, TEST_CONTEST),
+        Ok(cabrillo_text(&full_header(), &[contest_line(&added)])),
+        "its change wrote contestSelections there again"
+    );
+}
+
+// Factor: storeRefuses=fileGoneEmpty, logUse=recordAdded
+// Proves: TC-011-005-E
+#[test]
+fn records_written_again_after_what_is_kept_was_gone_then_lost_before_the_next_start_cannot_be_used(
+) {
+    let mut b = holding_no_record();
+    remove_what_is_kept(&b);
+    let added = qso(2);
+    b.complete("A", added.clone());
+    b.until(|log| !log.saving());
+    assert_eq!(b.kept(), [log_qso("A", &added)], "kept");
+    b.stop();
+
+    remove_files_holding(&b, &added.app_wstxrust_contact_id);
+    let before = b.folder.files();
+    assert_eq!(
+        start_outcome(&mut b),
+        None,
+        "kept there and not found there: fileUsable false"
+    );
+    assert_eq!(b.folder.files(), before, "what is kept is left as it is");
+}
+
+// Factor: storeRefuses=fileGone, logUse=recordAdded
+// Proves: TC-011-005-E
+#[test]
+fn records_put_back_alone_while_a_record_is_held_then_lost_before_the_next_start_cannot_be_used() {
+    let mut b = holding_a_record();
+    let (kept, _) = remove_what_is_kept(&b);
+    let added = qso(2);
+    b.complete("A", added.clone());
+    b.run();
+    assert_eq!(
+        b.log().blocked_qso(),
+        Some(&log_qso("A", &added)),
+        "the loss is met: blockedQSO names it"
+    );
+
+    // Within the tries, only the file of the records comes back, as from a backup.
+    let records_file = holding_id(&kept, &qso(1).app_wstxrust_contact_id);
+    assert!(
+        !records_file.is_empty(),
+        "the records stand in what is kept"
+    );
+    put_back(&b, &records_file);
+    b.until(|log| !log.saving());
+    assert!(
+        b.kept().contains(&log_qso("A", &added)),
+        "kept once the file is back"
+    );
+    assert!(b.log().given_up_qsos().is_empty());
+    b.stop();
+
+    remove_files_holding(&b, &added.app_wstxrust_contact_id);
+    let before = b.folder.files();
+    assert_eq!(
+        start_outcome(&mut b),
+        None,
+        "kept there and not found there: fileUsable false"
+    );
+    assert_eq!(b.folder.files(), before, "what is kept is left as it is");
 }
 
 // Factor: storeRefuses=fileGoneEmpty, logUse=logImport
@@ -803,6 +1003,146 @@ fn log_import_while_what_is_kept_is_gone_and_no_record_is_held_is_taken_and_kept
         b.records(),
         imported,
         "what is kept holds exactly its records"
+    );
+}
+
+// Factor: storeRefuses=fileGoneEmpty
+// Proves: TC-011-005-P
+#[test]
+fn selection_changed_while_what_is_kept_is_gone_and_no_record_is_held_is_kept_with_the_selections_held(
+) {
+    let mut b = holding_no_record();
+    remove_what_is_kept(&b);
+    let other = "WSTX-OTHER";
+    b.select(vec![(contest(other, None), T0 + MINUTE_MS)]);
+    b.wait(RETRY_MS);
+    no_selection_at_the_next_start(&b);
+    b.restart();
+
+    assert!(b.records().is_empty(), "kept without a record");
+    let no_qso = cabrillo_text(&full_header(), &[]);
+    assert_eq!(
+        cabrillo(&mut b, other),
+        Ok(no_qso.clone()),
+        "the change kept"
+    );
+    assert_eq!(
+        cabrillo(&mut b, TEST_CONTEST),
+        Ok(no_qso),
+        "contestSelections as it holds them"
+    );
+}
+
+// Factor: storeRefuses=withinTries
+// Proves: TC-011-005-P
+#[test]
+fn selection_changed_while_a_record_waits_and_the_store_refuses_within_the_tries_is_kept() {
+    let mut b = Bench::started();
+    b.store.refuse_changes_for(&b.passed, RETRY_MS / 2);
+    let q = contest_qso(2, TEST_CONTEST, "1", "2");
+    b.complete("A", q.clone());
+    b.run();
+    assert_eq!(
+        b.log().blocked_qso(),
+        Some(&log_qso("A", &q)),
+        "the record waits"
+    );
+    b.select(vec![(contest(TEST_CONTEST, None), T0)]);
+    b.until(|log| !log.saving());
+    assert_eq!(b.kept(), [log_qso("A", &q)]);
+    b.wait(RETRY_MS);
+    no_selection_at_the_next_start(&b);
+    b.restart();
+
+    assert_eq!(b.records(), [record_of(&q)]);
+    assert_eq!(
+        cabrillo(&mut b, TEST_CONTEST),
+        Ok(cabrillo_text(&full_header(), &[contest_line(&q)])),
+        "the selection is kept"
+    );
+}
+
+// Factor: storeRefuses=outlastsTries
+// Proves: TC-011-005-E
+#[test]
+fn selection_whose_change_is_refused_beyond_the_tries_is_given_up_and_kept_by_the_next_change() {
+    let mut b = Bench::started();
+    b.store.refuse_changes(true);
+    b.store.forget_refusals();
+    b.select(vec![(contest(TEST_CONTEST, None), T0)]);
+    b.wait(RETRY_MS + 3 * RUN_MS);
+    let (first, last) = {
+        let s = b.store.0.borrow();
+        let at = &s.refused_at;
+        (at.first().copied(), at.last().copied())
+    };
+    let first = first.expect("inconclusive: the selection's change was not tried");
+    let last = last.expect("a refusal");
+    assert!(
+        last - first <= RETRY_MS + RUN_MS,
+        "tried until retrySeconds, not after: the last try {} ms after the first",
+        last - first
+    );
+
+    // Given up: the store no longer refuses, and nothing is tried until the next change.
+    b.store.refuse_changes(false);
+    let from = b.store.calls().len();
+    b.wait(RETRY_MS);
+    assert_eq!(
+        changes_since(&b, from),
+        [],
+        "a change given up is not tried"
+    );
+
+    let q = contest_qso(2, TEST_CONTEST, "1", "2");
+    b.complete("A", q.clone());
+    b.until(|log| !log.saving());
+    assert_eq!(b.kept(), [log_qso("A", &q)]);
+    no_selection_at_the_next_start(&b);
+    b.restart();
+    assert_eq!(
+        cabrillo(&mut b, TEST_CONTEST),
+        Ok(cabrillo_text(&full_header(), &[contest_line(&q)])),
+        "the next change that succeeds keeps it"
+    );
+}
+
+// Factor: storeRefuses=fileGone
+// Proves: TC-011-005-E
+#[test]
+fn selection_changed_while_the_records_kept_are_gone_and_a_record_is_held_is_kept_by_the_next_change(
+) {
+    let mut b = holding_a_record();
+    let (kept, from) = remove_what_is_kept(&b);
+    b.select(vec![(contest(TEST_CONTEST, None), T0)]);
+    b.wait(RETRY_MS + 3 * RUN_MS);
+    assert!(
+        b.store.first_call_from(from).is_some(),
+        "inconclusive: the selection's change did not meet the loss"
+    );
+    nothing_written_since(&b, from);
+
+    // Back after the tries: the change is given up, and nothing is tried until the next change.
+    put_back(&b, &kept);
+    let back = b.store.calls().len();
+    b.wait(RETRY_MS);
+    assert_eq!(
+        changes_since(&b, back),
+        [],
+        "a change given up is not tried"
+    );
+
+    let q = contest_qso(2, TEST_CONTEST, "1", "2");
+    b.complete("A", q.clone());
+    b.until(|log| !log.saving());
+    assert!(b.kept().contains(&log_qso("A", &q)));
+    no_selection_at_the_next_start(&b);
+    b.restart();
+    assert_eq!(b.records(), [record_of(&qso(1)), record_of(&q)]);
+    assert_eq!(
+        cabrillo(&mut b, TEST_CONTEST),
+        Ok(cabrillo_text(&full_header(), &[contest_line(&q)])),
+        "the next change that succeeds keeps it"
     );
 }
 
