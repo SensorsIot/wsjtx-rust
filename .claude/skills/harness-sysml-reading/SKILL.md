@@ -14,7 +14,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
-<!-- source harness/project/docs/Skills.md#sysml-reading sha256=2c951c19a88ce8d2431fa78184776684bb49cfcd14708dd1d0c1d4c9b7fcd430 -->
+<!-- source harness/project/docs/Skills.md#sysml-reading sha256=e9d43b444a2d66076dc43ed61a5aa3e6a8918ff5dbe7fa4034f5a3403d2fc96b -->
 
 ## This project
 
@@ -32,8 +32,8 @@ If the source is missing, stop and report it; do not substitute another checkout
   `WstxNeeds::BehaviorBaseline`.
 - `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
   SysmlModel binds to the code by `@ImplementedIn`.
-- The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
-  `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
-  implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
+- The checks of the SysmlModel are the model tool's `check` and the cheap contract check `traces`
+  (`python harness/general/core/skills/sysml-authoring/scripts/sysml.py`), run in the workspace they
+  judge; the JDK and the pilot implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
-<!-- harness-forwarder-v1 sha256=f92bd1df57215272d6d824f5b88e72e924172fac8b79122dfd168dddcca9f2d0 -->
+<!-- harness-forwarder-v1 sha256=c8e6f124fd43cc7240cc157defa628c929a1bebd7d7df55247a0a59e0395d8da -->

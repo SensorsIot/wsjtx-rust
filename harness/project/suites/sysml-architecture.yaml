@@ -1,25 +1,17 @@
 # The validator tests of the architecture: every test_a*.py.
-# tools/sysml/tests/test_a_ selects the new files named test_a_*.py.
 - suite: sysml-architecture
-  run: "python -m unittest discover -s tools/sysml/tests -p \"test_a*.py\" -q"
+  run: "python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p \"test_a*.py\" -q"
   filter: >-
     python harness/project/tools/filter_run.py sysml-architecture {filter}
-    @unittest python -m unittest discover -s tools/sysml/tests -p "test_a*.py" -q
+    @unittest python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p "test_a*.py" -q
   paths:
-  - tools/sysml.py
-  - tools/sysml/Validate.java
-  - tools/sysml/toolchain.json
-  - tools/sysml/tests/test_architecture_integrity.py
-  - tools/sysml/tests/test_architecture_oracle.py
-  - tools/sysml/tests/test_a_
+  - harness/general
   # Fingerprint only, never select: a model or source edit changes its evidence, not its
   # selection.
   - docs/sysml/
   select:
-  - tools/sysml.py
-  - tools/sysml/Validate.java
-  - tools/sysml/toolchain.json
-  - tools/sysml/tests/test_architecture_integrity.py
-  - tools/sysml/tests/test_architecture_oracle.py
-  - tools/sysml/tests/test_a_
+  - harness/general/core/skills/sysml-authoring/scripts/sysml.py
+  - harness/general/core/skills/sysml-authoring/scripts/sysml/
+  - harness/general/core/tools/proofs.py
+  - harness/general/core/tools/project.py
   needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; TR-09 (TV-003 to TV-017, TV-256): `oracle` and the architecture comparison on fixture trees, one full Pilot validation per model state in a bounded pool. Selected by the tool that judges the model, the validator Validate.java, its library pin toolchain.json and its own test files (which hold the fixtures), not by a model edit or the oracle file: the working model is judged by sysml-documentation (check). Model and source edits change its fingerprint only. No radio or live service."

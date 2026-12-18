@@ -15,7 +15,7 @@ for this project only stands here. `empty` means the project adds nothing to tha
   (README, "License and attribution").
 - A value of the SysmlModel stands in the code as a constant named after its feature
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
-  `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
+  the model tool compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 
 ## conformance-review
@@ -166,9 +166,9 @@ empty
   `WstxNeeds::BehaviorBaseline`.
 - `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
   SysmlModel binds to the code by `@ImplementedIn`.
-- The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
-  `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
-  implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
+- The checks of the SysmlModel are the model tool's `check` and the cheap contract check `traces`
+  (`python harness/general/core/skills/sysml-authoring/scripts/sysml.py`), run in the workspace they
+  judge; the JDK and the pilot implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
 ## test-writing
 

@@ -14,7 +14,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=3c31cbbd5b37fe074418e427c8048811c92c3507fc94b7b1104593072dfa3972 -->
-<!-- source harness/project/docs/Skills.md#coding sha256=383e61046d26ef9a6de6e5d7f38fcdd32cfe77afb178c21f58dfebcbdb870986 -->
+<!-- source harness/project/docs/Skills.md#coding sha256=5c0ab32d92b345b5147130962d906fda6e359f7bbc4095d2709799fbc65ed5b6 -->
 
 ## This project
 
@@ -28,7 +28,7 @@ If the source is missing, stop and report it; do not substitute another checkout
   (README, "License and attribution").
 - A value of the SysmlModel stands in the code as a constant named after its feature
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
-  `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
+  the model tool compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=558f0cfff25047fedbd8a6e52c3c20b3e84396c3457087cc501e4ee1da166f9c -->
+<!-- harness-forwarder-v1 sha256=5eee42f06bc949bc59b3ceac32edece398357099444fd3b65414050ee6319120 -->

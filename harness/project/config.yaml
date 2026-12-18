@@ -16,7 +16,7 @@ machines:
   HB9BLA: {hostname: DESKTOP-HB9BLA}
 reservations: [simulator, IC-7300, live-service]
 # The identity of each simulator, for the reuse of a TestRun on it.
-simulators: {simulator: {identity: python tools/test/simulator_identity.py}}
+simulators: {simulator: {identity: python harness/project/tools/simulator_identity.py}}
 # How each simulator a suite needs is reached and what counts as its answer, checked before the
 # suite's tests (harness/project/tools/simulator_ready.py).
 simulator_answers:
@@ -58,14 +58,38 @@ model:
   needs: [docs/sysml/needs/]
   ontology: docs/sysml/ontology.yaml
   drawing: true
-  check: python tools/sysml.py check {rev}
+  check: python harness/general/core/skills/sysml-authoring/scripts/sysml.py check {rev}
   bindings: python harness/general/core/skills/sysml-authoring/scripts/model_links.py --inventory
+  protected: 2
+  # What the model tool sysml.py reads (the template config.yaml of the harness describes each key).
+  folder: docs/sysml
+  oracle: tools/sysml/architecture-oracle.json
+  retired: docs/WSTX Rust FSD.md
+  marks: WstxMarks
+  variables: WSTX_
+  spellings: {treat73AsCQ: treat_73_as_cq, onePlusPer3000Km: one_plus_per_3000_km, onePlusPer500KmUp: one_plus_per_500_km_up}
+  code: {rust: server/src, javascript: client}
+  sources: [client, server, tests]
+  citations: [server, client, tests, fixtures, harness/project, docs/harness, .harness, README.md]
+  history:
+    paths: [server, client, tests, fixtures, README.md, Cargo.toml, rust-toolchain.toml]
+    outside: [server/third-party]
+  strings: [tests, server/tests, fixtures]
+  exceptions: harness/project/comment-exceptions.json
+  hooks: harness/project/product-knows-no-test.txt
+  # The model's older revisions are in the notes form; `equivalence` against them reads these.
+  notes:
+    packages: [WstxModelNotes, WstxModelBindings, WstxCaseLevel]
+    requirements: needs/Requirements.sysml
+    wire: [web/StationLink.sysml, supervisor/StationCommands.sysml, mcp/McpEndpoint.sysml, mcp/McpTools.sysml,
+           mcp/McpAgents.sysml, profile/ProfileDocument.sysml]
+    names: WireNames
 ChangeClasses:
   ToolChanges: {paths: [tools/sysml.py, tools/sysml/]}
   proof:
-    inventory: python tools/sysml.py tests {rev}
-    traces: python tools/sysml.py traces {rev}
-    equivalence: python tools/sysml.py equivalence {base} {head}
+    inventory: python harness/general/core/skills/sysml-authoring/scripts/sysml.py tests {rev}
+    traces: python harness/general/core/skills/sysml-authoring/scripts/sysml.py traces {rev}
+    equivalence: python harness/general/core/skills/sysml-authoring/scripts/sysml.py equivalence {base} {head}
 gate:
   parallel: 3
   timing_alone: false
@@ -85,37 +109,37 @@ factory:
 roles:
   definer: &model
     commands:
-    - 'python tools/sysml\.py (check|traces|fingerprints|status|markers( [A-Za-z]+)*|identities( [A-Za-z0-9._/^~-]+){2}|equivalence( --marked)?( [A-Za-z0-9._/^~-]+){0,2})'
+    - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|markers( [A-Za-z]+)*|identities( [A-Za-z0-9._/^~-]+){2}|equivalence( --marked)?( [A-Za-z0-9._/^~-]+){0,2})'
     # D:/Github/wsjtx-rust-old: the old software at the tag old-software, a source like WSJT-X
     reads: ["D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"]
   checker: *model
   modeller:
     commands:
-    - 'python (\S*/worktrees/issue-[0-9]+/)?tools/sysml\.py( .*)?'
+    - 'python (\S*/worktrees/issue-[0-9]+/)?harness/general/core/skills/sysml-authoring/scripts/sysml\.py( .*)?'
   # The coder and the TestWriter build each part anew and read no old software. The hook refuses the
   # straightforward access only: its folder, a git command that names its tag or its folders server/
   # and client/, and a git read command with a quoted argument (quoted text is not searched).
   # History search and raw commit ids stay open.
   coder:
     commands:
-    - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
+    - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     deny: &old_software ['\bgit\b.*(\bold-software\b|[\s:/](server|client)/)',
                          "\\bgit\\b.*\\b(show|grep|log|diff|ls-tree|cat-file|blame)\\b.*''"]
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**"]
   reviewer:
     commands:
-    - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
+    - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     reads: [".git/migration-data/recordings/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"]
   test-writer:
     commands:
-    - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
+    - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     writes: ["D:/wstx-tmp/live/{issue}/**"]
     deny: *old_software
     reads: ["D:/wstx-tmp/live/{issue}/**", "D:/Github/wsjtx/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"]
     tools: ["mcp__ft8-band-simulator__*"]
   tester:
     commands:
-    - 'python tools/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
+    - 'python harness/general/core/skills/sysml-authoring/scripts/sysml\.py (check|traces|fingerprints|status|oracle|paths|tests)( .*)?'
     writes: ["D:/wstx-tmp/live/{issue}/**"]
     reads: ["D:/wstx-tmp/live/{issue}/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**", "D:/Github/FT-8-Simulator/skills/**", "D:/Github/FT-8-Simulator/docs/**"]
     tools: ["mcp__ft8-band-simulator__*"]

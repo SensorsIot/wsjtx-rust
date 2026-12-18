@@ -28,7 +28,8 @@ HELPER_ARG = "harness/project/tools/filter_run.py"
 PLACEHOLDER = "PLACEHOLDERWORD"
 MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
-WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "harness-tests"}
+WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "sysml-checkout-tests",
+             "harness-tests"}
 WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "product-ontology", "model-drawing",
                 "installed-copies"}
 REASON = "# No filter form:"
@@ -36,7 +37,7 @@ REASON = "# No filter form:"
 
 def left_out(step):
     """True for a step of a run that selects no tests and that a form leaves out."""
-    return step == ["python", "tools/sysml.py", "check"] or "--verify-manifest" in step
+    return step == ["python", "harness/general/core/skills/sysml-authoring/scripts/sysml.py", "check"] or "--verify-manifest" in step
 
 
 def entry_blocks(text):
@@ -184,7 +185,7 @@ class Registry(unittest.TestCase):
 
     def test_a_step_of_the_run_that_selects_no_tests_is_left_out_only_where_listed(self):
         row = copy.deepcopy(self.row(self.rows, "sysml-tools"))
-        row["run"] = "python tools/sysml.py traces && " + row["run"]
+        row["run"] = "python harness/general/core/skills/sysml-authoring/scripts/sysml.py traces && " + row["run"]
         self.assertNotEqual(step_findings(row), [])
 
 LIB_RS = """

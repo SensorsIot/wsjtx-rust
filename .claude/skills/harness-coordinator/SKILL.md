@@ -10,16 +10,16 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/roles/sets.yaml sha256=50ebb60141f85383a5ea2f8381b8a97acad24832de29919224d35630e2aab6f1 -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
 <!-- source harness/general/core/ontology.yaml sha256=18b4271fa89e7013b5d402f0d4b60bf05d6efb4c1142a83a46ff219f8e97edb8 -->
-<!-- source harness/project/docs/Skills.md sha256=e758aa72ebd55a208345754fc2a32575ae8ee6373b1ad64d02c750bf084d624c -->
+<!-- source harness/project/docs/Skills.md sha256=2b83d55b87b9cae85df2be10a2ca7cc3845613bbdf6823ee1180be5d4d4786ce -->
 <!-- source harness/general/core/docs/1-principal.md sha256=d41d9db91cb018fe41e5a27f16d30733aa1e60a823ad5a1b41395e6082e9cfa6 -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=468cfd07a16e876f45af211d877944feb2d91d1354b9d362ebf3f75f057573f9 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
-<!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
+<!-- source harness/project/docs/4-coordinator.project.md sha256=280672ffe3e32a4c0ba24ce97803c9591baa8362f4791d75d939ceae502286c8 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=5b9fd8787a689e945814e95b020fe350d5498cbe19617e9adb29ce1d42d7dcf7 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=08ddede58560ffebe7b3774066dcfdd0e080c53fa2cc243f5c32e2a598942a68 -->
-<!-- source harness/project/config.yaml sha256=228f1c2e27cd0ad959bba66c356af58f93f8fd790e6fccf887bd57ae5bd6c6e0 -->
+<!-- source harness/project/config.yaml sha256=c41243ab27b872e994f8852c0cc4bd41cb43330c831ac2a5212ed155f68d9c2c -->
 
 # coordinator
 
@@ -399,7 +399,7 @@ This project:
   ProjectSettings are `harness/project/`. Everything under `harness/` and in `harness_paths` is the harness,
   everything else is product. A HarnessChangeRequest has its issue in `SensorsIot/harness`.
 - **4.3** The harness paths are the list `harness_paths` of `harness/project/config.yaml`.
-  `tools/sysml.py` and `tools/sysml/` are product paths. The list declares no product path; the gate cannot see
+  The list declares no product path; the gate cannot see
   that, so the HarnessExaminer of a change to the list does. The entry of a new TestSuite for new product coverage
   belongs to the ProductChangeRequest.
 - **4.4** The experiment folder is `D:/wstx-tmp/experiments/<issue>/`, never committed. Its
@@ -920,4 +920,4 @@ factor  (modelling)
   is: One thing that a VerificationCase changes from run to run. It has a set of values, and one of them is the base value - the most common one in use.
   for: The runs of a VerificationCase follow from its factors and are not listed - one run with every base value, and one run for each other value of each factor.
 
-<!-- harness-forwarder-v1 sha256=e395f2bbffce66a8f861ede1e00a72e177e0f6ed9552310c89e72ac7827625b5 -->
+<!-- harness-forwarder-v1 sha256=7e4c4b403aff48f52a603f91b5454bbf518f4770bd1109bda84d709e8630d1ab -->
