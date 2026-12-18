@@ -58,8 +58,8 @@ pub(crate) struct Inputs {
     pub selection: Option<Selection>,
     pub ignore: Vec<String>,
     pub wanted: Vec<WantedEntry>,
-    /// The shack log's records; none while it is not ready.
-    pub records: Option<Vec<ShackLogRecord>>,
+    /// The shack log's records.
+    pub records: Vec<ShackLogRecord>,
     pub heard_by: Vec<String>,
     pub psk_spots_in_use: bool,
     pub cq_words: Vec<String>,
@@ -154,7 +154,8 @@ pub(crate) struct Evaluation<'a> {
     /// The worked set of the window of the selected strategy.
     window_set: Option<WorkedSet>,
     /// The worked set of every record of the shack log.
-    all_set: Option<WorkedSet>,
+    all_set: WorkedSet,
+    /// The count of the selected contest; absent without one.
     count: Option<Count>,
 }
 
@@ -167,32 +168,27 @@ impl<'a> Evaluation<'a> {
             .as_deref()
             .map(|b| b.trim().to_ascii_lowercase())
             .filter(|b| !b.is_empty());
-        let (window_set, all_set, count) = match &inputs.records {
-            None => (None, None, None),
-            Some(records) => {
-                let all = WorkedSet::new(records, &country, None, period_start_ms);
-                let window = match &inputs.selection {
-                    Some(Selection::Strategy(s)) => s
-                        .ranking_keys
-                        .worked_since
-                        .as_ref()
-                        .map(|w| WorkedSet::new(records, &country, Some(w), period_start_ms)),
-                    _ => None,
-                };
-                let count = match &inputs.selection {
-                    Some(Selection::Contest {
-                        contest,
-                        selected_at,
-                    }) => Some(Count::new(
-                        records,
-                        contest,
-                        selected_at.as_deref(),
-                        &inputs.my_grid,
-                    )),
-                    _ => None,
-                };
-                (window, Some(all), count)
-            }
+        let records = &inputs.records;
+        let all_set = WorkedSet::new(records, &country, None, period_start_ms);
+        let window_set = match &inputs.selection {
+            Some(Selection::Strategy(s)) => s
+                .ranking_keys
+                .worked_since
+                .as_ref()
+                .map(|w| WorkedSet::new(records, &country, Some(w), period_start_ms)),
+            _ => None,
+        };
+        let count = match &inputs.selection {
+            Some(Selection::Contest {
+                contest,
+                selected_at,
+            }) => Some(Count::new(
+                records,
+                contest,
+                selected_at.as_deref(),
+                &inputs.my_grid,
+            )),
+            _ => None,
         };
         Self {
             inputs,
@@ -247,10 +243,7 @@ impl<'a> Evaluation<'a> {
         Evaluated {
             entries,
             off_band: self.off_band(),
-            tally: match &self.inputs.selection {
-                Some(Selection::Contest { .. }) => self.count.as_ref().map(|c| c.tally),
-                _ => None,
-            },
+            tally: self.count.as_ref().map(|c| c.tally),
         }
     }
 
@@ -294,15 +287,16 @@ impl<'a> Evaluation<'a> {
             call,
             entity: self.country.entity_of(call),
         });
-        let outcome = match (&station, &self.inputs.selection) {
-            (None, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
-            (Some(_), None) => Outcome::default(),
-            (Some(st), Some(Selection::Strategy(s))) => {
+        let outcome = match (&station, &self.inputs.selection, &self.count) {
+            (None, _, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
+            (Some(st), Some(Selection::Strategy(s)), _) => {
                 self.strategy(&s.ranking_keys, view, st, message, messages)
             }
-            (Some(st), Some(Selection::Contest { contest, .. })) => {
-                self.contest(contest, view, st, messages)
+            (Some(st), Some(Selection::Contest { contest, .. }), Some(count)) => {
+                self.contest(contest, count, view, st, messages)
             }
+            // No selection; a contest always has its count.
+            (Some(_), _, _) => Outcome::default(),
         };
         let entity = station.as_ref().and_then(|s| s.entity.as_ref());
         let distance = self.distance_km(view, entity);
@@ -401,10 +395,7 @@ impl<'a> Evaluation<'a> {
                 why.to_string()
             }
         };
-        let Some(all_set) = &self.all_set else {
-            return Outcome::unranked(WhyText::LOG_UNREADABLE);
-        };
-        let set = self.window_set.as_ref().unwrap_or(all_set);
+        let set = self.window_set.as_ref().unwrap_or(&self.all_set);
         if self.band.is_some()
             && set.result(call, self.band.as_deref(), self.inputs.mode)
                 == WorkedBeforeResult::WorkedThisBandAndOperatingMode
@@ -436,7 +427,7 @@ impl<'a> Evaluation<'a> {
             .worked_before_thing
             .iter()
             .copied()
-            .filter(|t| self.not_worked_before(Some(set), *t, view, st, scope, basis))
+            .filter(|t| self.not_worked_before(set, *t, view, st, scope, basis))
             .collect();
         if !keys.worked_before_thing.is_empty() && new_things.is_empty() {
             return Outcome::unranked(prefixed(WhyText::NOT_NEW));
@@ -467,6 +458,7 @@ impl<'a> Evaluation<'a> {
     fn contest(
         &self,
         contest: &Contest,
+        count: &Count,
         view: &View,
         st: &Station<'_>,
         messages: &[DecodedMessage],
@@ -492,22 +484,15 @@ impl<'a> Evaluation<'a> {
         if !has_band(&contest.bands, band) {
             return Outcome::unranked(WhyText::BAND_NOT_IN_CONTEST);
         }
+        let result = self.contest_result(count, view, call);
         if let Some(why) = self.wanted_why(view, call) {
-            let result = self
-                .count
-                .as_ref()
-                .map(|c| self.contest_result(c, view, call));
             // Of the contest's rankingKeys only their bands take a wanted rank.
             if self.off_bands(keys) {
                 return Outcome::unranked(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
-                    .with_contest(result);
+                    .with_contest(Some(result));
             }
-            return Outcome::ranked(Group::Wanted, why).with_contest(result);
+            return Outcome::ranked(Group::Wanted, why).with_contest(Some(result));
         }
-        let Some(count) = &self.count else {
-            return Outcome::unranked(WhyText::LOG_UNREADABLE);
-        };
-        let result = self.contest_result(count, view, call);
         if result.duplicate_qso {
             return Outcome::unranked(WhyText::DUPLICATE_QSO_TEXT).with_contest(Some(result));
         }
@@ -644,11 +629,9 @@ impl<'a> Evaluation<'a> {
         }
         let wanted = self.inputs.wanted.iter().filter(|entry| {
             entry_matches(&entry.pattern, call)
-                && self.inputs.records.as_ref().map_or(true, |records| {
-                    !records.iter().any(|r| {
-                        r.call.trim().eq_ignore_ascii_case(call)
-                            && record_start_ms(r).is_some_and(|s| s >= entry.added_utc_ms)
-                    })
+                && !self.inputs.records.iter().any(|r| {
+                    r.call.trim().eq_ignore_ascii_case(call)
+                        && record_start_ms(r).is_some_and(|s| s >= entry.added_utc_ms)
                 })
         });
         let entry = named_entry(wanted.map(|e| e.pattern.as_str()), call)?;
@@ -670,16 +653,13 @@ impl<'a> Evaluation<'a> {
     /// Whether not WorkedBefore is true for a WorkedBeforeThing of a station ('CL-042-01').
     fn not_worked_before(
         &self,
-        set: Option<&WorkedSet>,
+        set: &WorkedSet,
         thing: WorkedBeforeThing,
         view: &View,
         st: &Station<'_>,
         scope: WorkedBeforeScope,
         basis: WorkedBeforeBasis,
     ) -> bool {
-        let Some(set) = set else {
-            return false;
-        };
         let entity = st.entity.as_ref();
         let key = match thing {
             WorkedBeforeThing::Dxcc => entity.map(|e| Key::Dxcc(e.name.clone())),
@@ -762,12 +742,7 @@ impl<'a> Evaluation<'a> {
             })
             .max_by_key(|(number, _)| *number)
             .map(|(_, s)| s);
-        sent.or_else(|| {
-            self.all_set
-                .as_ref()
-                .and_then(|set| set.state(st.call))
-                .map(str::to_string)
-        })
+        sent.or_else(|| self.all_set.state(st.call).map(str::to_string))
     }
 
     /// The Most Wanted rank of a DXCCEntity ('CL-039-10').
@@ -805,7 +780,7 @@ impl<'a> Evaluation<'a> {
         let basis = keys
             .worked_before_basis
             .unwrap_or(WorkedBeforeBasis::NotWorked);
-        let set = self.window_set.as_ref().or(self.all_set.as_ref());
+        let set = self.window_set.as_ref().unwrap_or(&self.all_set);
         let not_new =
             |thing, scope| i64::from(!self.not_worked_before(set, thing, view, st, scope, basis));
         use QSOValueCriterion as C;
@@ -890,7 +865,8 @@ impl<'a> Evaluation<'a> {
                 miles: miles.then(|| whole_miles(km)),
             });
         }
-        if let (Some(st), Some(set)) = (station, self.all_set.as_ref()) {
+        if let Some(st) = station {
+            let set = &self.all_set;
             use NotWorkedBeforeFlag as F;
             use WorkedBeforeThing as T;
             let pairs = [
@@ -927,24 +903,11 @@ impl<'a> Evaluation<'a> {
             ];
             let basis = WorkedBeforeBasis::NotWorked;
             for (thing, ever, band) in pairs {
-                if self.not_worked_before(
-                    Some(set),
-                    thing,
-                    view,
-                    st,
-                    WorkedBeforeScope::Ever,
-                    basis,
-                ) {
+                if self.not_worked_before(set, thing, view, st, WorkedBeforeScope::Ever, basis) {
                     rm.flags.push(ever);
                 }
-                if self.not_worked_before(
-                    Some(set),
-                    thing,
-                    view,
-                    st,
-                    WorkedBeforeScope::ThisBand,
-                    basis,
-                ) {
+                if self.not_worked_before(set, thing, view, st, WorkedBeforeScope::ThisBand, basis)
+                {
                     rm.flags.push(band);
                 }
             }

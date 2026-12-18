@@ -206,8 +206,6 @@ impl WhyText {
     pub const CALLS_OWN_CALLSIGN_TEXT: &str = "calls my call";
     /// notAnswered.
     pub const NOT_ANSWERED: &str = "not answered";
-    /// logUnreadable.
-    pub const LOG_UNREADABLE: &str = "log unreadable";
     /// duplicateQSOText.
     pub const DUPLICATE_QSO_TEXT: &str = "dupe";
     /// newMultiplierText.

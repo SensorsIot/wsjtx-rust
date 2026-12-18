@@ -84,8 +84,6 @@ pub enum BandPictureAttribute {
 
 /// Ranking::workedBeforePort (~WstxShackLog::WorkedBeforePort).
 pub trait WorkedBeforeSeam {
-    /// WorkedBeforePort::logReady.
-    fn log_ready(&self) -> bool;
     /// WorkedBeforePort::records.
     fn records(&self) -> Vec<ShackLogRecord>;
 }
@@ -93,8 +91,6 @@ pub trait WorkedBeforeSeam {
 /// The attributes of Ranking::workedBeforePort that WorkedBeforeSeam reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkedBeforeAttribute {
-    /// WorkedBeforePort::logReady.
-    LogReady,
     /// WorkedBeforePort::records.
     Records,
 }

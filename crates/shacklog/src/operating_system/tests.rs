@@ -11,6 +11,10 @@ impl Folder {
         fs::create_dir_all(&path).expect("the temporary folder takes a folder");
         Self(path)
     }
+
+    fn files(&self) -> usize {
+        fs::read_dir(&self.0).unwrap().count()
+    }
 }
 
 impl Drop for Folder {
@@ -20,42 +24,81 @@ impl Drop for Folder {
 }
 
 #[test]
-fn replace_puts_the_new_file_in_the_place_of_the_one_before() {
-    let folder = Folder::new("replace");
+fn the_log_file_is_created_once_and_replaced_also_where_it_has_gone() {
+    let folder = Folder::new("write");
     let mut store = LogFolder::new(folder.0.clone());
-    store.write("log", b"before").unwrap();
-    store.write("log.new", b"after").unwrap();
-    store.replace("log.new", "log").unwrap();
-    assert_eq!(store.read("log").unwrap().as_deref(), Some(&b"after"[..]));
-    assert_eq!(store.read("log.new").unwrap(), None);
-    // Also where the file `to` is not there yet.
-    store.write("other.new", b"first").unwrap();
-    store.replace("other.new", "other").unwrap();
-    assert_eq!(store.read("other").unwrap().as_deref(), Some(&b"first"[..]));
+    assert_eq!(store.read().unwrap(), None);
+    store.create(b"one").unwrap();
+    assert!(matches!(store.create(b"two"), Err(StoreError::Failed(_))));
+    assert_eq!(store.read().unwrap().as_deref(), Some(&b"one"[..]));
+    store.replace(b"three").unwrap();
+    assert_eq!(store.read().unwrap().as_deref(), Some(&b"three"[..]));
+    fs::remove_file(store.log_file()).unwrap();
+    store.replace(b"four").unwrap();
+    assert_eq!(store.read().unwrap().as_deref(), Some(&b"four"[..]));
+    assert_eq!(folder.files(), 1);
 }
 
 #[test]
-fn append_extends_and_remove_takes_out() {
-    let folder = Folder::new("append");
-    let mut store = LogFolder::new(folder.0.clone());
-    store.write("log", b"one").unwrap();
-    store.append("log", b" two").unwrap();
-    assert_eq!(store.read("log").unwrap().as_deref(), Some(&b"one two"[..]));
-    store.remove("log").unwrap();
-    assert_eq!(store.read("log").unwrap(), None);
-    store.remove("log").unwrap();
+fn a_folder_that_does_not_exist_has_no_log_file_and_takes_none() {
+    let folder = Folder::new("gone");
+    let mut store = LogFolder::new(folder.0.join("not-there"));
+    assert_eq!(store.read().unwrap(), None);
+    assert!(matches!(store.create(b"one"), Err(StoreError::Failed(_))));
+    assert!(matches!(store.replace(b"one"), Err(StoreError::Failed(_))));
+    assert_eq!(folder.files(), 0);
 }
 
 #[test]
-fn append_to_a_file_that_is_not_there_is_not_found_and_creates_nothing() {
-    let folder = Folder::new("append-none");
+fn a_log_file_that_cannot_be_read_or_replaced_is_an_error() {
+    let folder = Folder::new("unreadable");
     let mut store = LogFolder::new(folder.0.clone());
-    let error = store.append("log", b"one").unwrap_err();
-    assert_eq!(error.kind(), io::ErrorKind::NotFound);
-    assert_eq!(store.read("log").unwrap(), None);
-    assert!(!folder.0.join("log").exists());
+    fs::create_dir(store.log_file()).unwrap();
+    assert!(matches!(store.read(), Err(StoreError::Failed(_))));
+    assert!(matches!(store.replace(b"one"), Err(StoreError::Failed(_))));
+    assert_eq!(folder.files(), 1);
 }
 
+#[cfg(windows)]
+#[test]
+fn a_log_file_another_has_open_is_locked_until_it_is_closed() {
+    use std::os::windows::fs::OpenOptionsExt;
+    /// FILE_SHARE_READ and FILE_SHARE_WRITE of CreateFileW: it is read, and not replaced.
+    const SHARE_READ_WRITE: u32 = 3;
+    let folder = Folder::new("locked");
+    let mut store = LogFolder::new(folder.0.clone());
+    store.create(b"one").unwrap();
+    for share_mode in [0, SHARE_READ_WRITE] {
+        let other = OpenOptions::new()
+            .read(true)
+            .share_mode(share_mode)
+            .open(store.log_file())
+            .unwrap();
+        if share_mode == 0 {
+            assert!(matches!(store.read(), Err(StoreError::Locked)));
+        } else {
+            assert_eq!(store.read().unwrap().as_deref(), Some(&b"one"[..]));
+        }
+        assert!(matches!(store.replace(b"two"), Err(StoreError::Locked)));
+        assert!(matches!(store.create(b"two"), Err(StoreError::Failed(_))));
+        assert_eq!(folder.files(), 1);
+        drop(other);
+        assert_eq!(store.read().unwrap().as_deref(), Some(&b"one"[..]));
+    }
+    store.replace(b"two").unwrap();
+}
+
+#[cfg(windows)]
+#[test]
+fn only_the_systems_answer_that_it_does_not_exist_is_no_log_file() {
+    // File, path not found; drive not ready, network path and share name not found.
+    for (code, expected) in [(2, true), (3, true), (21, false), (53, false), (67, false)] {
+        let error = io::Error::from_raw_os_error(code);
+        assert_eq!(does_not_exist(&error), expected, "{code}");
+    }
+    let lock_violation = io::Error::from_raw_os_error(33);
+    assert!(matches!(store_error(lock_violation), StoreError::Locked));
+}
 #[test]
 fn an_ip_address_opens_its_link_in_the_call() {
     let mut udp = OperatingSystemUdp::new();
@@ -99,24 +142,4 @@ fn a_host_name_opens_its_link_once_it_resolves() {
 fn a_host_name_that_does_not_resolve_cannot_be_opened() {
     let mut udp = OperatingSystemUdp::new();
     assert!(end_of(udp.open(&opening_to("wstx-no-such-host.invalid"))).is_err());
-}
-
-#[test]
-fn a_folder_that_is_not_there_refuses_every_call() {
-    let folder = Folder::new("gone");
-    let mut store = LogFolder::new(folder.0.join("not-there"));
-    assert!(store.read("log").is_err());
-    assert!(store.write("log", b"x").is_err());
-    assert!(store.append("log", b"x").is_err());
-    assert!(store.replace("log.new", "log").is_err());
-    assert!(store.remove("log").is_err());
-}
-
-#[test]
-fn replace_of_a_file_that_is_not_there_is_refused() {
-    let folder = Folder::new("replace-none");
-    let mut store = LogFolder::new(folder.0.clone());
-    store.write("log", b"before").unwrap();
-    assert!(store.replace("log.new", "log").is_err());
-    assert_eq!(store.read("log").unwrap().as_deref(), Some(&b"before"[..]));
 }

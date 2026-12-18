@@ -223,7 +223,7 @@ package WstxRankingRequirements {
                 + "replies by itself to no station that calls it, which "
                 + "callingStationsFirst off follows";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
@@ -372,7 +372,7 @@ package WstxRankingRequirements {
              DXCCEntity; in thisBand and bandOperatingMode while the station's band is unknown; for
              gridKey when the message has no grid locator, and when the set says that a record with
              the station has no grid locator. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-042-001'> 'Each key WorkedBefore or not, by scope and basis' {
@@ -564,7 +564,7 @@ package WstxRankingRequirements {
                 + "Frequency show them: another station of the shack can log a QSO into the "
                 + "one shack log during a period ('CL-010-23').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
@@ -694,7 +694,7 @@ package WstxRankingRequirements {
             reference = "The rules of the CQ WPX contest: the prefix, as the station applies "
                 + "them";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-003'> 'What has been worked and confirmed, per window' {
@@ -845,7 +845,7 @@ package WstxRankingRequirements {
              first in the order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-124-001'> 'A wanted station ranked first while it can be called' {
@@ -895,7 +895,7 @@ package WstxRankingRequirements {
              halts being wanted by CL-124-02. */
         @CoderChoice { what = "the occasions on which ranking gives WantedWorked"; }
         require 'CL-010-13' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-124-002'> 'A worked exact entry reported, a pattern kept' {
@@ -1095,7 +1095,7 @@ package WstxRankingRequirements {
                 + "('CL-010-23'), and each contest counts its duplicate QSOs by its own "
                 + "DuplicateQSORule, the rule of 'CL-063-09'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-063-005'> 'The tally of the selected contest' {
@@ -1186,7 +1186,7 @@ package WstxRankingRequirements {
                 + "the station ranks every station that can be called, a new Multiplier before "
                 + "none and then by the points, the rule of 'CL-063-04'.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-063-006'> 'The RankedMessages and their order under a contest' {

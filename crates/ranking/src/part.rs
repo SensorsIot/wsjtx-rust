@@ -172,15 +172,14 @@ impl Ranking {
         }
     }
 
-    /// A change of an attribute of Ranking::workedBeforePort.
+    /// A change of an attribute of Ranking::workedBeforePort. The records the shack log reads at
+    /// the shack's start are no change: the caller reports none for that read, also when it ends
+    /// after `new` ('CL-124-03').
     pub fn worked_before_changed(&mut self, changed: WorkedBeforeAttribute) {
         match changed {
-            WorkedBeforeAttribute::LogReady => self.sets_changed(),
             WorkedBeforeAttribute::Records => {
-                if self.seams.worked_before.log_ready() {
-                    self.sets_changed();
-                    self.report_wanted_worked();
-                }
+                self.sets_changed();
+                self.report_wanted_worked();
             }
         }
     }
@@ -297,7 +296,7 @@ impl Ranking {
             selection: self.selection(),
             ignore: self.ignore_list.clone(),
             wanted: settings.wanted_list(),
-            records: worked_before.log_ready().then(|| worked_before.records()),
+            records: worked_before.records(),
             heard_by: band_picture.heard_by(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
             cq_words: settings.cq_words(),
@@ -562,9 +561,6 @@ impl Ranking {
     /// WantedWorked for each exact entry of the wanted list worked since it was added
     /// ('CL-124-03').
     fn report_wanted_worked(&mut self) {
-        if !self.seams.worked_before.log_ready() {
-            return;
-        }
         let records = self.seams.worked_before.records();
         let worked: Vec<String> = self
             .seams
