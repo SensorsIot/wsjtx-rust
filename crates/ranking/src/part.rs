@@ -296,7 +296,7 @@ impl Ranking {
             selection: self.selection(),
             ignore: self.ignore_list.clone(),
             wanted: settings.wanted_list(),
-            records: Some(worked_before.records()),
+            records: worked_before.records(),
             heard_by: band_picture.heard_by(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
             cq_words: settings.cq_words(),
