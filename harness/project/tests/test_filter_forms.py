@@ -2,9 +2,9 @@
 `gate.py --suite NAME --filter WORDS`) and harness/project/tools/filter_run.py, which they run.
 
 The registry checks read the suite files of harness/project/suites/ and run nothing. The run checks build fixture tests
-for each runner family in a temporary folder (a Cargo crate, a node --test file and a
-unittest module) and run filter_run.py on them with the real runners: cargo, node and
-Python. No station, radio or network.
+for each runner family in a temporary folder (a Cargo crate, a Cargo workspace whose packages
+have test targets, a node --test file and a unittest module) and run filter_run.py on them with
+the real runners: cargo, node and Python. No station, radio or network.
 """
 import copy
 import os
@@ -28,15 +28,17 @@ HELPER_ARG = "harness/project/tools/filter_run.py"
 PLACEHOLDER = "PLACEHOLDERWORD"
 MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
-WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "harness-tests", "ranking", "settings", "shacktime", "bandpicture",
-             "settings-live", "bandpicture-simulator", "receive", "shacklog", "shacklog-simulator"}
-WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "product-ontology", "model-drawing"}
+WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "sysml-checkout-tests",
+             "harness-tests", "ranking", "settings", "shacktime", "bandpicture", "settings-live", "bandpicture-simulator",
+             "receive", "shacklog", "shacklog-simulator"}
+WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "product-ontology", "model-drawing",
+                "installed-copies"}
 REASON = "# No filter form:"
 
 
 def left_out(step):
     """True for a step of a run that selects no tests and that a form leaves out."""
-    return step == ["python", "tools/sysml.py", "check"] or "--verify-manifest" in step
+    return step == ["python", "harness/general/core/skills/sysml-authoring/scripts/sysml.py", "check"] or "--verify-manifest" in step
 
 
 def entry_blocks(text):
@@ -184,7 +186,7 @@ class Registry(unittest.TestCase):
 
     def test_a_step_of_the_run_that_selects_no_tests_is_left_out_only_where_listed(self):
         row = copy.deepcopy(self.row(self.rows, "sysml-tools"))
-        row["run"] = "python tools/sysml.py traces && " + row["run"]
+        row["run"] = "python harness/general/core/skills/sysml-authoring/scripts/sysml.py traces && " + row["run"]
         self.assertNotEqual(step_findings(row), [])
 
 LIB_RS = """
@@ -208,6 +210,19 @@ mod other {
     fn alpha_elsewhere() {}
 }
 """
+
+# The workspace of the test targets: its root package has a unit test and two test targets, its
+# member one test target.
+TARGETS_LIB_RS = """
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn lib_alpha() {}
+}
+"""
+FIRST_TARGET = "#[test]\nfn one_first() {}\n#[test]\nfn two_first() {}\n"
+SECOND_TARGET = "#[test]\nfn one_second() {}\n#[test]\nfn two_second() {}\n"
+OTHER_TARGET = "#[test]\nfn one_other() {}\n"
 
 NODE_TEST = """
 const test = require('node:test');
@@ -268,6 +283,18 @@ class Runs(unittest.TestCase):
         os.makedirs(cls.py)
         with open(os.path.join(cls.py, "test_fixture.py"), "w", encoding="utf-8") as f:
             f.write(textwrap.dedent(UNITTEST))
+        cls.targets = os.path.join(cls.dir, "targets", "Cargo.toml")
+        for path, text in (
+                ("Cargo.toml", '[package]\nname = "targets_fixture"\nversion = "0.1.0"\nedition = "2021"\n\n'
+                               '[workspace]\nmembers = ["other"]\n'),
+                ("src/lib.rs", TARGETS_LIB_RS), ("tests/first_target.rs", FIRST_TARGET),
+                ("tests/second_target.rs", SECOND_TARGET),
+                ("other/Cargo.toml", '[package]\nname = "other_fixture"\nversion = "0.1.0"\nedition = "2021"\n'),
+                ("other/src/lib.rs", ""), ("other/tests/other_target.rs", OTHER_TARGET)):
+            path = os.path.join(cls.dir, "targets", path)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
         cls.env = {**os.environ, "CARGO_TARGET_DIR": os.path.join(cls.dir, "target")}
         cls.libtest = ["@libtest", "cargo", "test", "--manifest-path", os.path.join(crate, "Cargo.toml"), "--lib"]
         cls.node = ["@node", "node", "--test", "--test-concurrency=1", os.path.join(cls.dir, "fixture.test.cjs")]
@@ -275,6 +302,8 @@ class Runs(unittest.TestCase):
                         "-p", "test_fixture.py", "-v"]
         # The fixture crate compiles once here, not inside the timed assertions.
         subprocess.run(["cargo", "test", "--manifest-path", os.path.join(crate, "Cargo.toml"), "--lib", "--no-run"],
+                       env=cls.env, capture_output=True, check=True)
+        subprocess.run(["cargo", "test", "--manifest-path", cls.targets, "--workspace", "--no-run"],
                        env=cls.env, capture_output=True, check=True)
 
     @classmethod
@@ -379,6 +408,85 @@ class Runs(unittest.TestCase):
         rc, _, err = self.run_helper(["alpha"], self.libtest[:3] + ["--mystery", "x"])
         self.assertEqual(rc, 2)
         self.assertIn("unknown cargo option --mystery", err)
+
+    def target_step(self, *more):
+        return ["@libtest", "cargo", "test", "--manifest-path", self.targets, *more]
+
+    def test_a_word_that_names_a_test_target_runs_the_tests_of_that_target_only(self):
+        rc, out, err = self.run_helper(["first_target"], self.target_step("-p", "targets_fixture"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_first ... ok", out)
+        self.assertIn("test two_first ... ok", out)
+        self.assertNotIn("one_second", out)
+        self.assertNotIn("lib_alpha", out)
+        self.assertIn("filter_run: fixture: 2 test(s) ran for --filter first_target", out)
+
+    def test_a_skip_of_the_step_holds_in_a_selected_target(self):
+        rc, out, err = self.run_helper(["first_target"], self.target_step("--", "--skip", "two_first"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_first ... ok", out)
+        self.assertNotIn("two_first", out)
+
+    def test_a_name_filter_of_the_step_holds_in_a_selected_target(self):
+        rc, out, err = self.run_helper(["first_target"], self.target_step("one"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_first ... ok", out)
+        self.assertNotIn("two_first", out)
+
+    def test_a_step_that_names_its_own_test_targets_reaches_only_those(self):
+        step = self.target_step("--test", "second_target")
+        rc, out, err = self.run_helper(["second_target"], step)
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_second ... ok", out)
+        rc, out, err = self.run_helper(["first_target"], step)
+        self.assertEqual(rc, 1, out + err)
+        self.assertNotIn("one_first", out)
+        self.assertIn("filter_run: fixture: no test selected by --filter first_target", err)
+
+    def test_a_step_restricted_to_the_library_reaches_no_test_target(self):
+        rc, out, err = self.run_helper(["first_target"], self.target_step("--tests"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_first ... ok", out)
+        self.assertNotIn("lib_alpha", out)
+        rc, out, err = self.run_helper(["first_target"], self.target_step("--lib"))
+        self.assertEqual(rc, 1, out + err)
+        self.assertNotIn("one_first", out)
+        self.assertIn("no test selected by --filter first_target", err)
+
+    def test_a_test_target_of_a_package_the_step_does_not_test_is_not_reached(self):
+        rc, out, err = self.run_helper(["other_target"], self.target_step("-p", "other_fixture"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_other ... ok", out)
+        for step in (self.target_step("-p", "targets_fixture"), self.target_step()):
+            with self.subTest(step=step[5:]):
+                rc, out, err = self.run_helper(["other_target"], step)
+                self.assertEqual(rc, 1, out + err)
+                self.assertNotIn("one_other", out)
+                self.assertIn("no test selected by --filter other_target", err)
+
+    def test_an_excluded_package_of_the_workspace_is_not_reached(self):
+        rc, out, err = self.run_helper(["other_target"], self.target_step("--workspace"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_other ... ok", out)
+        rc, out, err = self.run_helper(["other_target"], self.target_step("--workspace", "--exclude", "other_fixture"))
+        self.assertEqual(rc, 1, out + err)
+        self.assertNotIn("one_other", out)
+        self.assertIn("no test selected by --filter other_target", err)
+
+    def test_a_package_pattern_reaches_the_packages_it_matches(self):
+        rc, out, err = self.run_helper(["other_target"], self.target_step("-p", "other_*"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_other ... ok", out)
+        rc, out, err = self.run_helper(["other_target"], self.target_step("-p", "targets_*"))
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("no test selected by --filter other_target", err)
+
+    def test_a_target_word_and_a_path_word_each_run_their_tests(self):
+        rc, out, err = self.run_helper(["first_target", "lib_alpha"], self.target_step())
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_first ... ok", out)
+        self.assertIn("test tests::lib_alpha ... ok", out)
+        self.assertNotIn("one_second", out)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 - suite: bandpicture-simulator
   reservations: simulator
-  run: cargo test --locked -p wstx-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
+  run: python harness/project/tools/simulator_ready.py pskreporter && cargo test --locked -p wstx-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
   filter: >-
-    python harness/project/tools/filter_run.py bandpicture-simulator {filter}
+    python harness/project/tools/simulator_ready.py pskreporter && python harness/project/tools/filter_run.py bandpicture-simulator {filter}
     @libtest cargo test --locked -p wstx-bandpicture --test pskr_simulator --test fakes -- --ignored --show-output --test-threads=1
   paths:
   - crates/bandpicture/
@@ -12,4 +12,4 @@
   - crates/bandpicture/src/
   - crates/bandpicture/tests/pskr_simulator.rs
   - crates/bandpicture/tests/common/
-  needs: "Rust (cargo) on the Windows PC and the PSK Reporter simulator (the band simulator's MCP), which the tester starts and works during the run as crates/bandpicture/tests/pskr_simulator.rs says. TC-039-052-P at CaseLevel 3. No radio and no live service."
+  needs: "Rust (cargo) on the Windows PC and the PSK Reporter simulator (the band simulator's MCP), which the tester starts and works during the run as crates/bandpicture/tests/pskr_simulator.rs says; a run whose simulator does not answer is INCONCLUSIVE. TC-039-052-P at CaseLevel 3. No radio and no live service."

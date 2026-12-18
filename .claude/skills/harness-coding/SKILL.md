@@ -1,16 +1,11 @@
 ---
 name: harness-coding
-description: The coder's way from a ready ProductChangeRequest to a candidate that
-  can be handed back - reading the issue and the SysmlModel, sorting what they leave
-  open (your own choice, a question for the modeller, the definer, the principal or
-  the coordinator), giving the TestWriter an entry point and the CodeSeams his TestFakes
-  fill, building with the least code, looping until the checks pass without touching
-  a test, and the CoderOutput. Use it whenever a ProductChangeRequest is built or
-  repaired, such as "build this issue", "implement CL-...", "the test fails, fix the
-  code", "the review sent it back", deciding whether something the SysmlModel does
-  not say is yours to decide, deciding what to do with a test you think is wrong,
-  and writing the CoderOutput of a ProductChangeRequest. Use it even when the request
-  only says "make it work".
+description: The coder's way from a ready ProductChangeRequest to a candidate and
+  its CoderOutput. Use it whenever a ProductChangeRequest is built or repaired, such
+  as "build this issue", "implement CL-...", "the test fails, fix the code", "the
+  review sent it back", "make it work"; when you decide whether something the SysmlModel
+  does not say is yours to decide or what to do with a test you think is wrong; when
+  you give the TestWriter an entry point and CodeSeams; and when you write the CoderOutput.
 ---
 
 Read [the canonical coding skill](../../../harness/general/core/skills/coding/SKILL.md) in full BEFORE following this skill.
@@ -18,8 +13,8 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=023da8c505550b5e8d6520d057a766ec8d7c2389575e9c3c10a7d87b44158484 -->
-<!-- source harness/project/docs/Skills.md#coding sha256=553987abc6210b49b6892328d303f46ea6e33fc3e576410a166d043846098e5c -->
+<!-- canonical-source-sha256=3c31cbbd5b37fe074418e427c8048811c92c3507fc94b7b1104593072dfa3972 -->
+<!-- source harness/project/docs/Skills.md#coding sha256=ab1f05c0d9f70cb4391bbe662767882955d70fcbe95ccbce05a6de32edaac8e5 -->
 
 ## This project
 
@@ -33,10 +28,10 @@ If the source is missing, stop and report it; do not substitute another checkout
   (README, "License and attribution").
 - A value of the SysmlModel stands in the code as a constant named after its feature
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
-  `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
+  the model tool compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 - The crates that need `unsafe`: `wstx-shacktime` (`crates/shacktime/`), only to read Windows'
   performance counter and its frequency (`QueryPerformanceCounter`,
   `QueryPerformanceFrequency`) for the PC's monotonic time (`PCTimePort::monotonicMs`).
 
-<!-- harness-forwarder-v1 sha256=cb3463de31a018df85be880aba53dd3b429bef9c31f490224c5c2bdd369e8d65 -->
+<!-- harness-forwarder-v1 sha256=ef1aa0adda828b32ee1da2bb9daf5616e5bcd62e4864e15ef1f07f5842b85aa9 -->

@@ -1,11 +1,10 @@
 ---
 name: harness-defining
-description: 'The definer''s skill. Turn a ProductChangeRequest into a DefinerOutput
-  that can be built without a question - the requirements, the VerificationCases and
-  the ChangeScope - and have the modeller write it into the SysmlModel. Use it whenever
-  a ProductChangeRequest is defined or a DefinerOutput is answered or changed, such
-  as "define #123", "what exactly must this do", "which requirements and cases does
-  this need", "what is the scope", answering the findings of the checker, a coder''s
+description: 'The definer''s skill. Turn a ProductChangeRequest into requirements,
+  VerificationCases and a ChangeScope that can be built without a question. Use it
+  whenever a ProductChangeRequest is defined or a DefinerOutput is answered or changed,
+  such as "define #123", "what exactly must this do", "which requirements and cases
+  does this need", "what is the scope", answering the findings of the checker, a coder''s
   change that came back because a requirement or a VerificationCase is wrong, deciding
   whether a question is the principal''s, and cutting a ProductChangeRequest that
   is too large.'
@@ -16,7 +15,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=a4038c5bda3f935f621d750f4bbdcdb7b046e7f77e742f8511982e6723786a41 -->
+<!-- canonical-source-sha256=13ee70c18516c135b6b6a9caa394a440ad773e98016c44de427fd4ba211a8ef1 -->
 <!-- source harness/project/docs/Skills.md#defining sha256=d7ddfb1732fdd6695dbec0bbc6af0ee5a9d34173da0ec8df806eb84bad0f7cbe -->
 
 ## This project
@@ -32,4 +31,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A browser control that writes to the radio or keys it states what it does before its scripts have
   loaded over the 32 kbit/s link, and after they fail to load.
 
-<!-- harness-forwarder-v1 sha256=b00e5df06312e46a719b0187de301ab9558187bef0d4ac41c4b8ba3991eb3cb7 -->
+<!-- harness-forwarder-v1 sha256=0a1ef01575da6543bfac0133906eee957fdadb7beb2f1681be600f60a0083a0e -->

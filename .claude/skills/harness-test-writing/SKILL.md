@@ -1,16 +1,11 @@
 ---
 name: harness-test-writing
-description: Derive and write tests from the SysmlModel - the PositiveTests, EdgeTests
-  and NegativeTests of a VerificationCase, each with the TestTag of its VerificationCase
-  and its kind - and the tests of the inside of a part. Use it whenever tests are
-  written, changed or judged, such as the TestWriter writing the tests of a VerificationCase
-  ("write the tests of TC-..."), "which tests does this case need", deriving tests
-  from a StateDefinition, from the rules of a requirement or from its values and limits,
-  finding the edges of a promise and the ways to break it, giving tests their TestTags,
-  the coder writing the tests of his own code, adding the RealDevice details of a
-  test at the TestBay, deciding whether a test is wrong or one is missing, and checking
-  that the tests of a VerificationCase are complete. Use it even when the request
-  only says "add a test for this".
+description: Derive and write tests from the SysmlModel - those of a VerificationCase
+  and those of the inside of a part. Use it whenever tests are written, changed or
+  judged, such as "write the tests of TC-...", "which tests does this case need",
+  "add a test for this", the coder's tests of the inside of a part, the RealDevice
+  details of a test at the TestBay, and deciding whether a test is wrong or one is
+  missing.
 ---
 
 Read [the canonical test-writing skill](../../../harness/general/core/skills/test-writing/SKILL.md) in full BEFORE following this skill.
@@ -18,7 +13,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=17617e120c9832bf8ba49879628cff929388521a0d8074c8ef1c7955d33cd03d -->
+<!-- canonical-source-sha256=f373989406bd779ce7ea5290d4690dafeabf1ba89d68c5f6507eda61c8f4a057 -->
 <!-- source harness/project/docs/Skills.md#test-writing sha256=b7fbcb757993a7c4783d0de76630773faeb20818dc7b57e6939071a7f4cda0ad -->
 
 ## This project
@@ -35,4 +30,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A test uses the code's constant of a value of the SysmlModel and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=cc3a775522050c8eb952a9a6ccdee8828a29c0f501d9dbf8b20672654518fa44 -->
+<!-- harness-forwarder-v1 sha256=00db87e957ce5b9b12cf1d83f7a6595d3d83ffb00b96b18064de283cc4f2d00e -->

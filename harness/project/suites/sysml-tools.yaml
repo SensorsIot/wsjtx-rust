@@ -1,13 +1,14 @@
 - suite: sysml-tools
-  run: "python -m unittest discover -s tools/sysml/tests -p \"test_[!adre]*.py\" -q"
+  run: "python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p \"test_[!adre]*.py\" -q"
   filter: >-
     python harness/project/tools/filter_run.py sysml-tools {filter}
-    @unittest python -m unittest discover -s tools/sysml/tests -p "test_[!adre]*.py" -q
+    @unittest python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p "test_[!adre]*.py" -q
   paths:
   - docs/sysml/
-  - tools/sysml.py
-  - tools/sysml/
+  - harness/general
   select:
-  - tools/sysml.py
-  - tools/sysml/
-  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the tool's tests test_[!adre]*.py, every test file not run by another sysml suite: the rules on isolated models, some also on the real model. Selected only when the tool changes. No radio or live service."
+  - harness/general/core/skills/sysml-authoring/scripts/sysml.py
+  - harness/general/core/skills/sysml-authoring/scripts/sysml/
+  - harness/general/core/tools/proofs.py
+  - harness/general/core/tools/project.py
+  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the tool's tests test_[!adre]*.py, every test file not run by another sysml suite: the rules on isolated models. Selected by the tool and by what it reads of the harness. No radio or live service."
