@@ -14,7 +14,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=85c32a49ea286ca20d8e3bd6241e035c63ec88bb59c2e098c0430298152d1819 -->
+<!-- canonical-source-sha256=4a2019b9623acd648c614721a717f7b55aad8d69431f0f560a058f26a80579e0 -->
 <!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=060d2a79b744df27101f723566bee7cd942617162746196744db0d9ac9bc5556 -->
 
 ## This project
@@ -65,4 +65,4 @@ The simulators of this project:
   `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
   ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
-<!-- harness-forwarder-v1 sha256=a2b466d56cc7ae73fdeae7dac6531de173482373fe2e17740e373912738b4e24 -->
+<!-- harness-forwarder-v1 sha256=e6e1869f920d5739782606b42680f64d581748b5a7f3c5b4f47c6614c4adc7fc -->
