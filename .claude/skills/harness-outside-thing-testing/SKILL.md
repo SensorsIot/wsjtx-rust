@@ -15,7 +15,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=4a2019b9623acd648c614721a717f7b55aad8d69431f0f560a058f26a80579e0 -->
-<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=060d2a79b744df27101f723566bee7cd942617162746196744db0d9ac9bc5556 -->
+<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=d4d652fd19dd8c5fc7dd2383e3bd6a8c1e6a9ae43b6703aad2af43290164e002 -->
 
 ## This project
 
@@ -38,6 +38,10 @@ The simulators of this project:
 - The band simulator's manual is `D:/Github/FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
   no role changes the simulator projects. A run on a simulator never touches the principal's
   logbook.
+- A TestSuite whose tests need a simulator they do not start themselves begins, in `run:` and in its
+  filter form alike, with `python harness/project/tools/simulator_ready.py NAME &&`; `NAME` stands
+  in `simulator_answers:` of `harness/project/config.yaml`. A simulator that does not answer makes
+  the run INCONCLUSIVE, not a FAIL.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> -- <command>`).
@@ -65,4 +69,4 @@ The simulators of this project:
   `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
   ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
-<!-- harness-forwarder-v1 sha256=e6e1869f920d5739782606b42680f64d581748b5a7f3c5b4f47c6614c4adc7fc -->
+<!-- harness-forwarder-v1 sha256=eebd3253b8a99d00f4fc37445ab8ba447eae1989c2bc9d0dab7a62286684ad61 -->

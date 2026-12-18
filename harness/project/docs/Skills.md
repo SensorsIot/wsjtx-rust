@@ -92,6 +92,10 @@ The simulators of this project:
 - The band simulator's manual is `D:/Github/FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
   no role changes the simulator projects. A run on a simulator never touches the principal's
   logbook.
+- A TestSuite whose tests need a simulator they do not start themselves begins, in `run:` and in its
+  filter form alike, with `python harness/project/tools/simulator_ready.py NAME &&`; `NAME` stands
+  in `simulator_answers:` of `harness/project/config.yaml`. A simulator that does not answer makes
+  the run INCONCLUSIVE, not a FAIL.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> -- <command>`).
