@@ -2,11 +2,20 @@
 
 #![forbid(unsafe_code)]
 
+mod adif_read;
+mod cabrillo;
+mod dates;
+mod external_log;
+mod figures;
+mod import;
+mod kept;
 mod limits;
 mod neighbours;
 mod operating_system;
 mod part;
 mod port;
+mod protocol;
+mod record;
 mod seams;
 
 pub use limits::{log_limits, protocol_values};

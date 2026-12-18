@@ -701,8 +701,10 @@ impl ShackSettings {
 /// The runDirectory of a run that took `directory`, `missing` where it could not be read
 /// ('CL-005-01').
 fn run_directory(directory: Option<&str>, missing: bool) -> RunDirectory {
-    let _ = (directory, missing);
-    todo!()
+    RunDirectory {
+        path: directory.map(str::to_owned),
+        missing,
+    }
 }
 
 /// A SaveShack that names settingsDirectory and no other value.
