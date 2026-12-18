@@ -143,10 +143,10 @@ package WstxShackLogRequirements {
              are written also without a value, of length 0; every other field only with a value. One
              blank stands between two fields, and a record's line ends with a blank, "<eor>" and a
              line feed. The shack log keeps its records in this form. An export whose read its store
-             refuses after the tries fails (LogFailed). A kept file that is not found at an
-             export, after the start, fails it at once (LogFailed) while the shack log holds a
-             record, and gives the file without a record while it holds none; it is not tried
-             again and leaves fileUsable as it is. An ExportLog not answered when
+             refuses after the tries fails (LogFailed). After the start, a kept file that is not
+             found refuses each read and each change of its store while the shack log holds a
+             record; while it holds none, it counts as kept without a record. An ExportLog not
+             answered when
              shackInService turns false ('CL-005-09') fails then (LogFailed), without waiting for
              its store. */
         @FollowsSource {
@@ -178,7 +178,8 @@ package WstxShackLogRequirements {
             }
             enum fileGone {
                 doc /* The kept file is removed after the start; its runs: logUse exported, with
-                       records, and logUse exported, with none. */
+                       records, and logUse exported, with none, and logUse recordAdded, with
+                       records. */
             }
         }
         in logUse : LogUse default LogUse::readByRanking {
@@ -605,6 +606,9 @@ package WstxShackLogRequirements {
              so a start that ends refused sends nothing. When it turns false, every open link
              closes without waiting for the network; one that selects Close first gets it once
              for each station, as its last datagram.
+             A link to a host name opens once the name resolves, and the shack log does not wait
+             for it; until then the link is not open and its UDPTarget shows no condition, and a
+             name that does not resolve is a link that cannot be opened.
              ShackEnds changes nothing on the links: Heartbeat, Status, Decode, Clear, QSO Logged
              and Logged ADIF go out after it as at any other time, those of a record kept after a
              delay during the closing among them ('CL-112-05').
@@ -688,6 +692,11 @@ package WstxShackLogRequirements {
             enum removed;
             enum shackEnded { doc /* shackInService turns false. */ }
             enum neverInService { doc /* shackInService stays false. */ }
+            enum openedLate {
+                doc /* The address is a host name whose link opens after shackInService has
+                       turned true and a Status was due: that Status is not sent later, and the
+                       Heartbeat and the Status go out when the link opens. */
+            }
         }
         enum def ExternalLogDatagram {
             enum noDatagram; enum higherSchema; enum higherSchemaElsewhere;
@@ -721,8 +730,8 @@ package WstxShackLogRequirements {
              callsign the operator clicked last in the station's Band Activity (dxCallGiven of its
              letter), whichever changed last, empty before either; DX grid the QSO's otherGrid
              while DX call is the QSO's other station, else empty; Report the signal report of
-             reportSent when it is one, as its sign and at least two digits (+05, -12, +00), else
-             empty; Tx Enabled autoOn; Transmitting onAir;
+             reportSent when it is one, as a whole number in decimal, with a minus sign when it is
+             negative and no plus sign and no leading zero (-12, -5, 0, 5), else empty; Tx Enabled autoOn; Transmitting onAir;
              Decoding decoding; Rx DF and Tx DF rxOffset and txOffset in Hz; DE call and DE grid
              callsign and gridLocator; Tx Watchdog false; Sub-mode empty; Fast mode false;
              Special Operation Mode by activityInForce: none 0, naVHF 1, euVHF 2, fieldDay 3,
@@ -736,8 +745,8 @@ package WstxShackLogRequirements {
         }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp statusUpdate, "
-                + "Network/NetworkMessage.hpp (Status), and the report as asprintf with the "
-                + "format %+2.2d forms it";
+                + "Network/NetworkMessage.hpp (Status), the report as QString::number of the "
+                + "report's spin box";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }

@@ -324,8 +324,9 @@ package WstxShackLog {
     }
 
     attribute def UDPTargetCondition {
-        doc /* A UDPTarget whose link has a trouble, by its address, and the trouble. */
+        doc /* A UDPTarget whose link has a trouble, by its address and port, and the trouble. */
         attribute address : String;
+        attribute 'port' : Integer;
         attribute condition : UDPCondition;
     }
 
@@ -547,8 +548,8 @@ package WstxShackLog {
         attribute code : ADIFaultKind;
         attribute recordIndex : Integer[0..1] {
             doc /* The place at which it was found: 0 for the header, the records counted from 1
-                   in the order of the file; a fault after the <eor> of a record at the number the
-                   next record would have, also after the last, a missing <eor> at the record it
+                   in the order of the file; a fault after the <eoh> or after the <eor> of a
+                   record at the number the next record would have, also after the last, a missing <eor> at the record it
                    ends; absent for bytes that are not UTF-8. */
         }
         attribute field : String[0..1] {
