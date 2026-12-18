@@ -236,7 +236,7 @@ fn reader_gives_the_hand_made_report_and_refuses_anything_else() {
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
     let front = tls_front_of("127.0.0.1:1883".parse().expect("an address"));
-    let mut client = Client::open(front, BROKER_HOST).expect("accepted");
+    let mut client = Client::open(front.address, BROKER_HOST).expect("accepted");
     client.send(&connect("wstx-front-test"));
     assert_eq!(client.next(), Some((0x20, vec![0, 0])));
     client.send(&subscribe("pskr/filter/v2/+/+/HB9BLA/+/#"));

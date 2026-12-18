@@ -9,9 +9,10 @@
 use std::collections::BTreeSet;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use rcgen::{
@@ -326,6 +327,66 @@ pub fn next_packet(buffer: &mut Vec<u8>) -> Option<(u8, Vec<u8>)> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The threads of a listener.
+
+/// Set when the owner of the threads is dropped; every loop of a thread ends on it.
+type Stop = Arc<AtomicBool>;
+
+fn stopped(stop: &AtomicBool) -> bool {
+    stop.load(Ordering::Relaxed)
+}
+
+/// A listener's thread, which serves each connection on a thread of its own. Dropped, it stops
+/// and joins them all, so that none is inside TLS when the test returns.
+struct Running {
+    stop: Stop,
+    acceptor: Option<JoinHandle<()>>,
+}
+
+impl Running {
+    /// `each` makes, for an opened connection, what its thread does.
+    fn start<F, G>(listener: TcpListener, stop: Stop, mut each: F) -> Self
+    where
+        F: FnMut(TcpStream) -> G + Send + 'static,
+        G: FnOnce() + Send + 'static,
+    {
+        listener.set_nonblocking(true).expect("no blocking");
+        let stopping = stop.clone();
+        let acceptor = thread::spawn(move || {
+            let mut served = Vec::new();
+            while !stopped(&stopping) {
+                match listener.accept() {
+                    Ok((stream, _)) => {
+                        stream.set_nonblocking(false).expect("blocking");
+                        served.push(thread::spawn(each(stream)));
+                    }
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => pause(),
+                    Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                    Err(e) => panic!("a connection: {e}"),
+                }
+            }
+            for thread in served {
+                // A thread that panicked has said so already.
+                let _ = thread.join();
+            }
+        });
+        Running {
+            stop,
+            acceptor: Some(acceptor),
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(acceptor) = self.acceptor.take() {
+            let _ = acceptor.join();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // The broker.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -392,6 +453,7 @@ type Shared = Arc<Mutex<State>>;
 pub struct Broker {
     pub address: SocketAddr,
     state: Shared,
+    _threads: Running,
 }
 
 impl Default for Broker {
@@ -409,31 +471,34 @@ impl Broker {
             connections: Vec::new(),
         }));
         let shared = state.clone();
-        // The threads end with the test's process.
-        thread::spawn(move || {
-            for stream in listener.incoming() {
-                let stream = stream.expect("a connection");
-                let (orders, taken) = channel();
-                let (id, script) = {
-                    let mut state = shared.lock().unwrap();
-                    state.connections.push(Connection {
-                        events: vec![Event::Opened],
-                        orders,
-                        client_id: None,
-                        subscribed: BTreeSet::new(),
-                    });
-                    (state.connections.len() - 1, state.script.clone())
-                };
-                let served = Served {
-                    id,
-                    script,
-                    shared: shared.clone(),
-                    orders: taken,
-                };
-                thread::spawn(move || served.serve(stream));
-            }
+        let stop = Stop::default();
+        let stopping = stop.clone();
+        let threads = Running::start(listener, stop, move |stream| {
+            let (orders, taken) = channel();
+            let (id, script) = {
+                let mut state = shared.lock().unwrap();
+                state.connections.push(Connection {
+                    events: vec![Event::Opened],
+                    orders,
+                    client_id: None,
+                    subscribed: BTreeSet::new(),
+                });
+                (state.connections.len() - 1, state.script.clone())
+            };
+            let served = Served {
+                id,
+                script,
+                shared: shared.clone(),
+                orders: taken,
+                stop: stopping.clone(),
+            };
+            move || served.serve(stream)
         });
-        Broker { address, state }
+        Broker {
+            address,
+            state,
+            _threads: threads,
+        }
     }
 
     pub fn script(&self, script: Script) {
@@ -508,6 +573,7 @@ struct Served {
     script: Script,
     shared: Shared,
     orders: Receiver<Order>,
+    stop: Stop,
 }
 
 /// A read of a connection that does not block.
@@ -531,13 +597,20 @@ fn pause() {
     thread::sleep(Duration::from_millis(1));
 }
 
-/// The TLS handshake at the server's side; None when it fails.
-fn secure(stream: TcpStream, chain: Chain) -> Option<StreamOwned<ServerConnection, TcpStream>> {
+/// The TLS handshake at the server's side; None when it fails or the owner stops.
+fn secure(
+    stream: TcpStream,
+    chain: Chain,
+    stop: &AtomicBool,
+) -> Option<StreamOwned<ServerConnection, TcpStream>> {
     stream.set_nodelay(true).expect("no delay");
     stream.set_nonblocking(true).expect("no blocking");
     let connection = ServerConnection::new(config(chain)).expect("a TLS server");
     let mut tls = StreamOwned::new(connection, stream);
     while tls.conn.is_handshaking() {
+        if stopped(stop) {
+            return None;
+        }
         match tls.conn.complete_io(&mut tls.sock) {
             Ok(_) => {}
             Err(e) if e.kind() == ErrorKind::WouldBlock => pause(),
@@ -545,21 +618,15 @@ fn secure(stream: TcpStream, chain: Chain) -> Option<StreamOwned<ServerConnectio
         }
     }
     // What the handshake left to send goes out.
-    while tls.conn.wants_write() {
-        match tls.conn.write_tls(&mut tls.sock) {
-            Ok(_) => {}
-            Err(e) if e.kind() == ErrorKind::WouldBlock => pause(),
-            Err(_) => return None,
-        }
-    }
-    Some(tls)
+    flush_tls(&mut tls, stop).then_some(tls)
 }
 
-fn write_all(tls: &mut StreamOwned<ServerConnection, TcpStream>, bytes: &[u8]) -> bool {
-    if tls.conn.writer().write_all(bytes).is_err() {
-        return false;
-    }
+/// Sends what TLS holds; false when the connection fails or the owner stops.
+fn flush_tls(tls: &mut StreamOwned<ServerConnection, TcpStream>, stop: &AtomicBool) -> bool {
     while tls.conn.wants_write() {
+        if stopped(stop) {
+            return false;
+        }
         match tls.conn.write_tls(&mut tls.sock) {
             Ok(_) => {}
             Err(e) if e.kind() == ErrorKind::WouldBlock => pause(),
@@ -567,6 +634,17 @@ fn write_all(tls: &mut StreamOwned<ServerConnection, TcpStream>, bytes: &[u8]) -
         }
     }
     true
+}
+
+fn write_all(
+    tls: &mut StreamOwned<ServerConnection, TcpStream>,
+    bytes: &[u8],
+    stop: &AtomicBool,
+) -> bool {
+    if tls.conn.writer().write_all(bytes).is_err() {
+        return false;
+    }
+    flush_tls(tls, stop)
 }
 
 impl Served {
@@ -578,7 +656,7 @@ impl Served {
 
     fn serve(self, stream: TcpStream) {
         match self.script.tls {
-            Tls::Serve(chain) => match secure(stream, chain) {
+            Tls::Serve(chain) => match secure(stream, chain, &self.stop) {
                 Some(tls) => {
                     self.log(Event::HandshakeDone);
                     self.session(tls);
@@ -586,24 +664,40 @@ impl Served {
                 None => self.log(Event::HandshakeFailed),
             },
             Tls::Silent => self.silent(stream),
-            Tls::Garbage => {
-                let mut stream = stream;
-                let mut buffer = [0u8; 1024];
-                let _ = stream.read(&mut buffer);
-                let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
-                let _ = stream.flush();
-                // Held open until the other side closes it: the bytes fail the handshake.
-                while matches!(stream.read(&mut buffer), Ok(n) if n > 0) {}
-            }
+            Tls::Garbage => self.garbage(stream),
         }
         self.log(Event::Closed);
+    }
+
+    fn garbage(&self, mut stream: TcpStream) {
+        stream.set_nonblocking(true).expect("no blocking");
+        let mut buffer = [0u8; 1024];
+        loop {
+            match read_some(&mut stream, &mut buffer) {
+                Read1::Bytes(_) => break,
+                Read1::NothingYet if !stopped(&self.stop) => pause(),
+                Read1::NothingYet | Read1::Ended => return,
+            }
+        }
+        stream.set_nonblocking(false).expect("blocking");
+        let _ = stream.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n");
+        let _ = stream.flush();
+        stream.set_nonblocking(true).expect("no blocking");
+        // Held open until the other side closes it: the bytes fail the handshake.
+        while !stopped(&self.stop) {
+            match read_some(&mut stream, &mut buffer) {
+                Read1::Bytes(_) => {}
+                Read1::NothingYet => pause(),
+                Read1::Ended => return,
+            }
+        }
     }
 
     fn silent(&self, mut stream: TcpStream) {
         stream.set_nonblocking(true).expect("no blocking");
         let mut buffer = [0u8; 4096];
         let mut seen = false;
-        loop {
+        while !stopped(&self.stop) {
             match read_some(&mut stream, &mut buffer) {
                 Read1::Bytes(_) if !seen => {
                     seen = true;
@@ -619,10 +713,10 @@ impl Served {
     fn session(&self, mut tls: StreamOwned<ServerConnection, TcpStream>) {
         let mut buffer = [0u8; 4096];
         let mut unread = Vec::new();
-        loop {
+        while !stopped(&self.stop) {
             while let Ok(order) = self.orders.try_recv() {
                 let on = match order {
-                    Order::Send(bytes) => write_all(&mut tls, &bytes),
+                    Order::Send(bytes) => write_all(&mut tls, &bytes, &self.stop),
                     Order::Close => false,
                 };
                 if !on {
@@ -644,7 +738,7 @@ impl Served {
                 // The answer goes out before the packet is logged: who sees the packet knows
                 // its answer is sent.
                 let on = match &answer {
-                    Some(bytes) => write_all(&mut tls, bytes),
+                    Some(bytes) => write_all(&mut tls, bytes, &self.stop),
                     None => !matches!(
                         (&packet, &self.script.conn_ack),
                         (Packet::Connect(_), ConnAck::Close)
@@ -662,13 +756,7 @@ impl Served {
     /// The broker closes the connection.
     fn end(&self, mut tls: StreamOwned<ServerConnection, TcpStream>) {
         tls.conn.send_close_notify();
-        while tls.conn.wants_write() {
-            match tls.conn.write_tls(&mut tls.sock) {
-                Ok(_) => {}
-                Err(e) if e.kind() == ErrorKind::WouldBlock => pause(),
-                Err(_) => break,
-            }
-        }
+        flush_tls(&mut tls, &self.stop);
     }
 
     /// What the broker does with a packet, and its answer.
@@ -717,22 +805,31 @@ impl Served {
 // ---------------------------------------------------------------------------------------------
 // The TLS front of the PSK Reporter simulator.
 
-/// Takes TLS connections with Chain::Good and carries their bytes, unchanged, to and from the
-/// simulator's plain MQTT port.
-pub fn tls_front_of(simulator: SocketAddr) -> SocketAddr {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-    let address = listener.local_addr().expect("its address");
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let stream = stream.expect("a connection");
-            thread::spawn(move || carry(stream, simulator));
-        }
-    });
-    address
+/// The TLS front; dropped, it stops and joins its threads.
+pub struct Front {
+    pub address: SocketAddr,
+    _threads: Running,
 }
 
-fn carry(stream: TcpStream, simulator: SocketAddr) {
-    let Some(mut tls) = secure(stream, Chain::Good) else {
+/// Takes TLS connections with Chain::Good and carries their bytes, unchanged, to and from the
+/// simulator's plain MQTT port.
+pub fn tls_front_of(simulator: SocketAddr) -> Front {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address");
+    let stop = Stop::default();
+    let stopping = stop.clone();
+    let threads = Running::start(listener, stop, move |stream| {
+        let stop = stopping.clone();
+        move || carry(stream, simulator, &stop)
+    });
+    Front {
+        address,
+        _threads: threads,
+    }
+}
+
+fn carry(stream: TcpStream, simulator: SocketAddr, stop: &AtomicBool) {
+    let Some(mut tls) = secure(stream, Chain::Good, stop) else {
         return;
     };
     let Ok(mut plain) = TcpStream::connect(simulator) else {
@@ -740,7 +837,7 @@ fn carry(stream: TcpStream, simulator: SocketAddr) {
     };
     plain.set_nonblocking(true).expect("no blocking");
     let mut buffer = [0u8; 4096];
-    loop {
+    while !stopped(stop) {
         let mut idle = true;
         match read_some(&mut tls, &mut buffer) {
             Read1::Bytes(n) => {
@@ -757,7 +854,7 @@ fn carry(stream: TcpStream, simulator: SocketAddr) {
         match read_some(&mut plain, &mut buffer) {
             Read1::Bytes(n) => {
                 idle = false;
-                if !write_all(&mut tls, &buffer[..n]) {
+                if !write_all(&mut tls, &buffer[..n], stop) {
                     return;
                 }
             }

@@ -52,7 +52,7 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         ..Setup::default()
     };
     let mut b = Bench::filled(setup, |seams, names| {
-        names.set(BROKER_HOST, Resolved::To(vec![front]));
+        names.set(BROKER_HOST, Resolved::To(vec![front.address]));
         seams.psk_spots = Box::new(PSKSpotLink::new(names.clone(), Box::new(TestRoots)));
     });
     until_live(&mut b, "the session", |b| {
