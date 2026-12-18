@@ -102,11 +102,11 @@ package WstxShackLogRequirements {
              and neither holds while it is tried. A file with an 'app_wstxrust_contact_id' twice
              is not as it keeps it.
              The shack log keeps its records, and what it keeps with them, in the settings'
-             runDirectory ('CL-005-01'). At the start, kept and never kept are judged there: a
-             shack log never kept there is empty; one kept there and not found there cannot be
-             used. What tells
-             the two apart is the shack log's own and stands in that directory; a change of
-             settingsDirectory does not write it into the new directory. In a run whose
+             runDirectory ('CL-005-01'). At the start, kept and never kept are judged there. A
+             shack log is kept there while its own mark stands in that directory: with the mark
+             and without its records it cannot be used; without either it counts as never kept
+             there and is empty, also when the operator removed the mark. A change of
+             settingsDirectory does not write the mark into the new directory. In a run whose
              runDirectory is missing the shack log counts as never kept and reads, writes,
              creates, renames and removes nothing there for the whole run, also once the
              directory is there again; in such a run every ExportLog, and a LogImport that
@@ -177,13 +177,17 @@ package WstxShackLogRequirements {
             what = "what is kept with the records, written again after they are found gone "
                 + "while none is held";
         }
+        @CoderChoice { what = "when a removed mark is written again"; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
         subject shackLog : WstxShackLog::ShackLog;
         @CaseLevel { level = 1; }
-        enum def LogUse { enum readByRanking; enum exported; enum recordAdded; enum logImport; }
+        enum def LogUse {
+            enum readByRanking; enum exported; enum recordAdded; enum logImport;
+            enum selectionChanged;
+        }
         enum def KeptAtStart {
             enum present {
                 doc /* The shack log is kept in the runDirectory as it keeps it. */
@@ -193,7 +197,13 @@ package WstxShackLogRequirements {
         }
         enum def Interruption { enum noInterruption; enum runEnded; enum powerLost; }
         enum def StoreRefuses {
-            enum never; enum withinTries; enum outlastsTries;
+            enum never;
+            enum withinTries {
+                doc /* Its runs: logUse readByRanking, and logUse selectionChanged. */
+            }
+            enum outlastsTries {
+                doc /* Its runs: logUse readByRanking, and logUse selectionChanged. */
+            }
             enum untilShackEnded {
                 doc /* The store refuses an ExportLog's read, and shackInService turns false within
                        the tries; its run: logUse exported. */
@@ -201,18 +211,19 @@ package WstxShackLogRequirements {
             enum fileGone {
                 doc /* The records kept are removed from the runDirectory after the start while
                        the shack log holds a record; its runs: logUse exported, and logUse
-                       recordAdded, and logUse logImport. */
+                       recordAdded, and logUse logImport, and logUse selectionChanged. */
             }
             enum fileGoneEmpty {
                 doc /* The records kept are removed from the runDirectory after the start while
                        the shack log holds no record; its runs: logUse exported, and logUse
-                       recordAdded, and logUse logImport. */
+                       recordAdded, and logUse logImport, and logUse selectionChanged. */
             }
         }
         in logUse : LogUse default LogUse::readByRanking {
             ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
             ref :> shackLog.completedQSOPort.completedQSO;
-            ref :> shackLog.logFilePort.logImport; }
+            ref :> shackLog.logFilePort.logImport; ref :> shackLog.selectedContests;
+            ref :> shackLog.contestSelectedAt; ref :> shackLog.contestSelections; }
         in keptAtStart : KeptAtStart default KeptAtStart::present {
             ref :> shackLog.records; ref :> shackLog.fileUsable;
             ref :> shackLog.settingsPort.runDirectory; }
