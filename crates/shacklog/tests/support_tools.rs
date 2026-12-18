@@ -108,7 +108,7 @@ fn udp_fake_records_opening_sending_arriving_and_closing() {
             loopback: true,
         },
     };
-    let mut link = udp.open(&opening).unwrap();
+    let mut link = udp.open(&opening).ended().unwrap().unwrap();
     link.send(&CLOSE_A).unwrap();
     udp.arrive(0, vec![1, 2]);
     assert_eq!(link.received(), vec![vec![1, 2]]);
@@ -122,8 +122,42 @@ fn udp_fake_records_opening_sending_arriving_and_closing() {
             UdpEvent::Closed(0),
         ]
     );
-    udp.0.borrow_mut().refuse_open.push("127.0.0.1".into());
-    assert!(udp.open(&opening).is_err());
+    let at = endpoint("127.0.0.1", 52_001);
+    udp.0.borrow_mut().refuse_open.push(at.clone());
+    assert!(udp.open(&opening).ended().unwrap().is_err());
+    let other_port = LinkOpening {
+        port: 52_002,
+        ..opening.clone()
+    };
+    assert!(
+        udp.open(&other_port).ended().unwrap().is_ok(),
+        "refused by address and port"
+    );
+}
+
+#[test]
+fn udp_fake_ends_a_pending_opening_once_it_resolves() {
+    let udp = Udp::default();
+    let opening = LinkOpening {
+        address: "logger.invalid".into(),
+        port: 52_001,
+        multicast: MulticastOptions {
+            ttl: 1,
+            interface: None,
+            loopback: true,
+        },
+    };
+    let at = endpoint("logger.invalid", 52_001);
+    udp.0.borrow_mut().pending.push(at.clone());
+    let mut opening = udp.clone().open(&opening);
+    assert!(opening.ended().is_none());
+    assert!(opening.ended().is_none());
+    assert!(udp.events().is_empty(), "no link while it is pending");
+    assert_eq!(udp.begun().len(), 1);
+    udp.resolve(&at);
+    let link = opening.ended().unwrap().expect("its link");
+    assert_eq!(udp.open_links(), [0]);
+    drop(link);
 }
 
 #[test]

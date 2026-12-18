@@ -326,7 +326,7 @@ fn record_taken_in_a_run_whose_file_is_not_usable_keeps_nothing_and_leaves_what_
 fn run_whose_directory_is_missing_counts_as_never_kept_and_touches_no_store() {
     let mut b = kept_and_stopped(&[qso(1)]);
     let missing = missing_directory(&b);
-    b.store.0.borrow_mut().calls.clear();
+    b.store.forget_calls();
     b.start_only();
     assert!(b.log().log_ready(), "ready when new returns");
     assert!(b.log().file_usable());
@@ -598,6 +598,214 @@ fn export_not_answered_when_the_shack_goes_out_of_service_fails_then() {
     assert!(b.ui.take().is_empty(), "no ADIFFile after");
 }
 
+/// What is kept: each file the runDirectory holds, with its content.
+type Kept = Vec<(String, Vec<u8>)>;
+
+/// Every file of what is kept is removed from the runDirectory after the start; gives them and
+/// the number of the store's next call.
+#[track_caller]
+fn remove_what_is_kept(b: &Bench) -> (Kept, usize) {
+    let kept = b.folder.files();
+    assert!(!kept.is_empty(), "inconclusive: nothing is kept to remove");
+    for (name, _) in &kept {
+        fs::remove_file(b.folder.join(name)).expect("a file of the test");
+    }
+    (kept, b.store.calls().len())
+}
+
+fn put_back(b: &Bench, kept: &Kept) {
+    for (name, content) in kept {
+        fs::write(b.folder.join(name), content).expect("a file of the test");
+    }
+}
+
+/// While the shack log holds a record and what is kept is gone, nothing is written in the
+/// runDirectory from the store's call `from` on: no write, nothing replaced, nothing created.
+#[track_caller]
+fn nothing_written_since(b: &Bench, from: usize) {
+    let written: Vec<StoreCall> = b
+        .store
+        .calls_from(from)
+        .into_iter()
+        .filter(|c| matches!(c, StoreCall::Write(_) | StoreCall::Replace(..)))
+        .collect();
+    assert_eq!(written, [], "nothing is written there");
+    assert_eq!(b.folder.files(), [], "nothing is created there");
+}
+
+/// A shack log that holds the record of qso(1), started on it.
+fn holding_a_record() -> Bench {
+    let mut b = kept_and_stopped(&[qso(1)]);
+    b.start();
+    b
+}
+
+/// A started shack log that holds no record and has kept a contest's selection.
+fn holding_no_record() -> Bench {
+    let mut b = Bench::started();
+    b.select(vec![(contest("WSTX-TEST", None), T0)]);
+    b.wait(2 * RUN_MS);
+    assert!(b.records().is_empty());
+    b
+}
+
+// Factor: storeRefuses=fileGone, logUse=exported
+// Proves: TC-011-005-P
+#[test]
+fn export_while_the_records_kept_are_gone_fails_after_the_tries_and_is_given_when_they_are_back() {
+    let mut b = holding_a_record();
+    let (kept, from) = remove_what_is_kept(&b);
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    b.run();
+    b.until_tries_spent_from(
+        |b| b.store.first_call_from(from),
+        |b| !b.ui.0.borrow().is_empty(),
+    );
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::ExportLog(ExportLog))]
+    );
+    assert!(b.log().file_usable(), "fileUsable stays");
+    assert_eq!(b.records(), [record_of(&qso(1))]);
+    nothing_written_since(&b, from);
+
+    // Back within the tries: the export is given.
+    b.log().export_log(ExportLog);
+    b.wait(RETRY_MS / 2);
+    assert!(b.ui.take().is_empty(), "no answer while it is tried");
+    put_back(&b, &kept);
+    let at = b.clock.0.get();
+    b.until_answer();
+    match b.ui.take().as_slice() {
+        [UiItem::Adif(file)] => {
+            let expected = export_text(&created(at), &[record_of(&qso(1))]);
+            let later = export_text(&created(b.clock.0.get()), &[record_of(&qso(1))]);
+            assert!(file.text == expected || file.text == later, "{}", file.text);
+        }
+        other => panic!("one ADIFFile: {other:?}"),
+    }
+}
+
+// Factor: storeRefuses=fileGone, logUse=recordAdded
+// Proves: TC-011-005-P
+#[test]
+fn record_added_while_the_records_kept_are_gone_waits_then_is_given_up_and_nothing_is_written() {
+    let mut b = holding_a_record();
+    let (_, from) = remove_what_is_kept(&b);
+    let added = qso(2);
+    b.complete("A", added.clone());
+    b.run();
+    assert_eq!(
+        b.log().blocked_qso(),
+        Some(&log_qso("A", &added)),
+        "blockedQSO names it"
+    );
+    b.until_tries_spent_from(
+        |b| b.store.first_call_from(from),
+        |b| !b.log().given_up_qsos().is_empty(),
+    );
+    assert_eq!(b.log().given_up_qsos(), [log_qso("A", &added)]);
+    assert_eq!(b.log().blocked_qso(), None);
+    assert!(!b.kept().contains(&log_qso("A", &added)), "no QSOKept");
+    assert_eq!(
+        b.records(),
+        [record_of(&qso(1))],
+        "a record given up is not in it"
+    );
+    assert!(b.log().file_usable(), "fileUsable stays");
+    nothing_written_since(&b, from);
+}
+
+// Factor: storeRefuses=fileGone, logUse=logImport
+// Proves: TC-011-005-P
+#[test]
+fn log_import_while_the_records_kept_are_gone_fails_after_the_tries_and_is_taken_when_they_are_back(
+) {
+    let mut b = holding_a_record();
+    let (kept, from) = remove_what_is_kept(&b);
+    let good = file_of_records(&[record_of(&qso(5))]);
+    b.ui.take();
+    b.log().log_import(LogImport { file: good.clone() });
+    b.run();
+    b.until_tries_spent_from(
+        |b| b.store.first_call_from(from),
+        |b| !b.ui.0.borrow().is_empty(),
+    );
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::LogImport(LogImport {
+            file: good.clone()
+        }))]
+    );
+    assert!(b.log().file_usable(), "fileUsable stays");
+    assert_eq!(b.records(), [record_of(&qso(1))]);
+    nothing_written_since(&b, from);
+
+    // Back within the tries: the import is taken.
+    b.log().log_import(LogImport { file: good });
+    b.wait(RETRY_MS / 2);
+    assert!(b.ui.take().is_empty(), "no answer while it is tried");
+    put_back(&b, &kept);
+    b.until_answer();
+    let answer = b.ui.take();
+    assert!(
+        matches!(answer.as_slice(), [UiItem::Result(_)]),
+        "{answer:?}"
+    );
+    b.restart();
+    assert_eq!(b.records(), [record_of(&qso(1)), record_of(&qso(5))]);
+}
+
+// Factor: storeRefuses=fileGoneEmpty, logUse=exported
+// Proves: TC-011-005-P
+#[test]
+fn export_while_what_is_kept_is_gone_and_no_record_is_held_gives_the_file_without_a_record() {
+    let mut b = holding_no_record();
+    remove_what_is_kept(&b);
+    let at = b.clock.0.get();
+    assert_eq!(b.export_text(), export_text(&created(at), &[]));
+}
+
+// Factor: storeRefuses=fileGoneEmpty, logUse=recordAdded
+// Proves: TC-011-005-P
+#[test]
+fn record_added_while_what_is_kept_is_gone_and_no_record_is_held_is_kept_alone() {
+    let mut b = holding_no_record();
+    remove_what_is_kept(&b);
+    let added = qso(2);
+    b.complete("A", added.clone());
+    b.until(|log| !log.saving());
+    assert_eq!(b.kept(), [log_qso("A", &added)], "one QSOKept");
+    assert!(b.log().given_up_qsos().is_empty());
+    b.restart();
+    assert_eq!(
+        b.records(),
+        [record_of(&added)],
+        "what is kept holds exactly it"
+    );
+}
+
+// Factor: storeRefuses=fileGoneEmpty, logUse=logImport
+// Proves: TC-011-005-P
+#[test]
+fn log_import_while_what_is_kept_is_gone_and_no_record_is_held_is_taken_and_kept_alone() {
+    let mut b = holding_no_record();
+    remove_what_is_kept(&b);
+    let imported = [record_of(&qso(5)), record_of(&qso(6))];
+    let answer = b.import(&file_of_records(&imported));
+    assert!(
+        matches!(answer.as_slice(), [UiItem::Result(_)]),
+        "{answer:?}"
+    );
+    b.restart();
+    assert_eq!(
+        b.records(),
+        imported,
+        "what is kept holds exactly its records"
+    );
+}
+
 // Factor: gridKnown=false
 // Proves: TC-011-005-P
 #[test]
@@ -666,11 +874,20 @@ fn log_folder_keeps_what_it_is_given_file_by_file() {
     assert_eq!(store.read("a").expect("readable"), None, "no such file");
     store.write("a", b"one").expect("written");
     store.append("a", b" two").expect("appended");
-    store.append("b", b"new").expect("created by an append");
+    let not_there = store
+        .append("b", b"new")
+        .expect_err("an append to a file that is not there");
+    assert_eq!(not_there.kind(), std::io::ErrorKind::NotFound);
+    assert_eq!(
+        store.read("b").expect("readable"),
+        None,
+        "an append creates nothing"
+    );
     assert_eq!(
         store.read("a").expect("readable"),
         Some(b"one two".to_vec())
     );
+    store.write("b", b"new").expect("created by a write");
     store.replace("b", "a").expect("replaced");
     assert_eq!(store.read("a").expect("readable"), Some(b"new".to_vec()));
     assert_eq!(store.read("b").expect("readable"), None, "from is gone");

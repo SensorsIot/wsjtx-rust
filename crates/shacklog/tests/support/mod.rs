@@ -267,6 +267,8 @@ pub enum Ending {
 pub struct StoreState {
     /// Every call, in order.
     pub calls: Vec<StoreCall>,
+    /// The passed time of each call, in the order of `calls`.
+    pub called_at: Vec<i64>,
     /// Every read is refused while true.
     pub refuse_reads: bool,
     /// Every change is refused while true.
@@ -290,6 +292,20 @@ pub struct StoreControl(pub Rc<RefCell<StoreState>>);
 impl StoreControl {
     pub fn calls(&self) -> Vec<StoreCall> {
         self.0.borrow().calls.clone()
+    }
+    /// The calls from the call with this number on.
+    pub fn calls_from(&self, n: usize) -> Vec<StoreCall> {
+        self.0.borrow().calls[n..].to_vec()
+    }
+    /// The passed time of the first call from the call with this number on.
+    pub fn first_call_from(&self, n: usize) -> Option<i64> {
+        self.0.borrow().called_at.get(n).copied()
+    }
+    /// Forgets the calls recorded until now.
+    pub fn forget_calls(&self) {
+        let mut s = self.0.borrow_mut();
+        s.calls.clear();
+        s.called_at.clear();
     }
     pub fn refuse_all(&self, refuse: bool) {
         let mut s = self.0.borrow_mut();
@@ -373,7 +389,10 @@ impl Store {
     }
 
     fn record(&self, call: StoreCall) {
-        self.control.0.borrow_mut().calls.push(call);
+        let mut s = self.control.0.borrow_mut();
+        s.calls.push(call);
+        let at = s.clock.get();
+        s.called_at.push(at);
     }
 }
 
@@ -472,21 +491,39 @@ pub enum UdpEvent {
     Closed(usize),
 }
 
+/// A UDPTarget as the UDP TestFake tells them apart: its address and its port.
+pub type Endpoint = (String, i64);
+
+/// The endpoint of a UDPTarget.
+pub fn endpoint(address: &str, port: i64) -> Endpoint {
+    (address.to_string(), port)
+}
+
+fn endpoint_of(opening: &LinkOpening) -> Endpoint {
+    (opening.address.clone(), i64::from(opening.port))
+}
+
 #[derive(Debug, Default)]
 pub struct UdpState {
     pub events: Vec<UdpEvent>,
-    /// The addresses whose link cannot be opened.
-    pub refuse_open: Vec<String>,
-    /// The addresses to which a datagram cannot be sent.
-    pub fail_send: Vec<String>,
-    /// The address of each link, by its number.
-    pub addresses: Vec<String>,
+    /// Each opening begun, in order, whether it has ended or not.
+    pub begun: Vec<LinkOpening>,
+    /// The endpoints whose opening has not ended while they stand here, as a host name whose
+    /// lookup has not answered.
+    pub pending: Vec<Endpoint>,
+    /// The endpoints whose link cannot be opened.
+    pub refuse_open: Vec<Endpoint>,
+    /// The endpoints to which a datagram cannot be sent.
+    pub fail_send: Vec<Endpoint>,
+    /// The endpoint of each link, by its number.
+    pub links: Vec<Endpoint>,
     /// What arrives on each link next, by its number.
     pub incoming: HashMap<usize, Vec<Vec<u8>>>,
 }
 
-/// The TestFake of the PC's UDP: it records each link, datagram and closing, and gives a link
-/// the datagrams a test puts there. It sends nothing on any network.
+/// The TestFake of the PC's UDP: it records each opening, link, datagram and closing, ends an
+/// opening at once or when the test lets it, and gives a link the datagrams a test puts there.
+/// It sends nothing on any network.
 #[derive(Clone, Default)]
 pub struct Udp(pub Rc<RefCell<UdpState>>);
 
@@ -495,26 +532,51 @@ struct Link {
     udp: Udp,
 }
 
+/// One opening of the UDP TestFake: it has ended unless its endpoint is pending.
+struct Opening {
+    opening: LinkOpening,
+    udp: Udp,
+    ended: bool,
+}
+
 impl UdpSeam for Udp {
-    fn open(&mut self, opening: &LinkOpening) -> io::Result<Box<dyn UdpLink>> {
-        let mut s = self.0.borrow_mut();
-        if s.refuse_open.contains(&opening.address) {
-            return Err(io::Error::other("the link cannot be opened"));
-        }
-        let number = s.addresses.len();
-        s.addresses.push(opening.address.clone());
-        s.events.push(UdpEvent::Opened(number, opening.clone()));
-        Ok(Box::new(Link {
-            number,
+    fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
+        self.0.borrow_mut().begun.push(opening.clone());
+        Box::new(Opening {
+            opening: opening.clone(),
             udp: self.clone(),
-        }))
+            ended: false,
+        })
+    }
+}
+
+impl UdpOpening for Opening {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
+        assert!(!self.ended, "an opening is asked no more after its end");
+        let key = endpoint_of(&self.opening);
+        let mut s = self.udp.0.borrow_mut();
+        if s.pending.contains(&key) {
+            return None;
+        }
+        self.ended = true;
+        if s.refuse_open.contains(&key) {
+            return Some(Err(io::Error::other("the link cannot be opened")));
+        }
+        let number = s.links.len();
+        s.links.push(key);
+        s.events
+            .push(UdpEvent::Opened(number, self.opening.clone()));
+        Some(Ok(Box::new(Link {
+            number,
+            udp: self.udp.clone(),
+        })))
     }
 }
 
 impl UdpLink for Link {
     fn send(&mut self, datagram: &[u8]) -> io::Result<()> {
         let mut s = self.udp.0.borrow_mut();
-        if s.fail_send.contains(&s.addresses[self.number]) {
+        if s.fail_send.contains(&s.links[self.number]) {
             return Err(io::Error::other("it cannot be sent"));
         }
         s.events
@@ -602,6 +664,16 @@ impl Udp {
     pub fn arrive(&self, link: usize, bytes: Vec<u8>) {
         let mut s = self.0.borrow_mut();
         s.incoming.entry(link).or_default().push(bytes);
+    }
+
+    /// Ends the openings to this endpoint at the next time they are asked.
+    pub fn resolve(&self, at: &Endpoint) {
+        self.0.borrow_mut().pending.retain(|p| p != at);
+    }
+
+    /// The openings begun.
+    pub fn begun(&self) -> Vec<LinkOpening> {
+        self.0.borrow().begun.clone()
     }
 }
 
@@ -931,7 +1003,7 @@ impl Bench {
                 .expect("a file of the test");
             b.start();
             if !b.log().file_usable() {
-                b.store.0.borrow_mut().calls.clear();
+                b.store.forget_calls();
                 return b;
             }
             b.stop();
@@ -1123,13 +1195,22 @@ impl Bench {
     /// that `run`.
     #[track_caller]
     pub fn until_tries_spent(&mut self, given_up: impl Fn(&mut Bench) -> bool) -> i64 {
+        self.until_tries_spent_from(|b| b.store.first_refusal(), given_up)
+    }
+
+    /// As `until_tries_spent`, with the first refusal at the passed time `first_refusal` gives
+    /// once it has happened: for a refusal the shack log draws from what the store answers, as
+    /// records kept that are not found ('CL-010-23').
+    #[track_caller]
+    pub fn until_tries_spent_from(
+        &mut self,
+        first_refusal: impl Fn(&Bench) -> Option<i64>,
+        given_up: impl Fn(&mut Bench) -> bool,
+    ) -> i64 {
         let retry = log_limits::RETRY_SECONDS * 1000;
         let from = self.passed.0.get();
         loop {
-            let since = self
-                .store
-                .first_refusal()
-                .map(|at| self.passed.0.get() - at);
+            let since = first_refusal(self).map(|at| self.passed.0.get() - at);
             let done = given_up(self);
             match since {
                 Some(since) if since >= retry => {

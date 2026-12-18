@@ -81,7 +81,7 @@ fn counts(answer: &[UiItem]) -> (usize, usize, usize) {
 fn fault(bytes: &[u8]) -> ADIFault {
     let mut b = bench_with(&[qso(1)]);
     let before = b.records();
-    b.store.0.borrow_mut().calls.clear();
+    b.store.forget_calls();
     let answer = b.import(bytes);
     assert_eq!(b.records(), before, "nothing of it is kept");
     assert!(
@@ -417,7 +417,7 @@ fn auto_coming_on_while_the_import_waits_refuses_it() {
 fn log_import_while_auto_is_on_at_a_station_is_refused() {
     let mut b = bench_with(&[qso(1)]);
     b.shack.0.borrow_mut().auto_on = vec![false, true];
-    b.store.0.borrow_mut().calls.clear();
+    b.store.forget_calls();
     let f = file(&[fields(&qso(5))]);
     let answer = b.import(&f);
 

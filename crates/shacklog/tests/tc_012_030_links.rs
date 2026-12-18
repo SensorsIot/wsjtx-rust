@@ -47,7 +47,9 @@ fn two_stations() -> Bench {
 #[test]
 fn link_gets_a_heartbeat_for_each_station_at_its_opening_and_every_pulse() {
     let mut b = two_stations();
-    b.in_service(vec![selecting(&ALL_MESSAGES)]);
+    b.settings.0.borrow_mut().udp_targets = vec![selecting(&ALL_MESSAGES)];
+    // An IP address: the link opens, and its Heartbeat goes out, in this call.
+    b.log().shack_in_service_turns_true();
 
     let openings = b.udp.openings();
     assert_eq!(openings.len(), 1);
@@ -77,6 +79,59 @@ fn link_gets_a_heartbeat_for_each_station_at_its_opening_and_every_pulse() {
     assert_eq!(heartbeats(&b, 0).len(), 4, "a pulse later");
     b.wait(PULSE_MS);
     assert_eq!(heartbeats(&b, 0).len(), 6);
+}
+
+// Factor: trigger=openedLate
+// Proves: TC-012-030-P
+#[test]
+fn link_to_a_host_name_opening_late_gets_heartbeat_and_status_then_not_the_status_due_before() {
+    let mut b = two_stations();
+    let host = "logger.invalid";
+    let at = endpoint(host, TARGET_PORT);
+    b.udp.0.borrow_mut().pending.push(at.clone());
+    b.in_service(vec![target(host, &ALL_MESSAGES)]);
+    assert_eq!(b.udp.begun().len(), 1, "its opening has begun");
+    assert!(
+        b.udp.openings().is_empty(),
+        "not open until the name resolves"
+    );
+    assert!(
+        b.log().udp_conditions().is_empty(),
+        "no condition until then"
+    );
+
+    // A Status falls due while the link is not open.
+    b.change_status("A", |s| s.rx_offset_hz = 900.0);
+    b.wait(RUN_MS);
+    assert!(b.udp.datagrams().is_empty());
+
+    b.udp.resolve(&at);
+    b.run();
+    assert_eq!(b.udp.open_links(), [0], "it opens");
+    let statuses = |b: &Bench| -> Vec<wire::Datagram> {
+        b.udp
+            .on_link(0)
+            .into_iter()
+            .filter(|d| d.kind() == "Status")
+            .collect()
+    };
+    assert_eq!(heartbeats(&b, 0).len(), 2, "a Heartbeat for each station");
+    let sent = statuses(&b);
+    assert_eq!(sent.len(), 2, "the Status of each station, once: {sent:?}");
+    let of_a = sent
+        .iter()
+        .find(|d| d.id == station_id("A"))
+        .expect("the Status of A");
+    match &of_a.message {
+        Message::Status(s) => assert_eq!(s.rx_df, 900, "the Status now"),
+        other => panic!("{other:?}"),
+    }
+    b.wait(RUN_MS);
+    assert_eq!(
+        statuses(&b).len(),
+        2,
+        "the Status due before is not sent later"
+    );
 }
 
 // Factor: enabled=false
@@ -137,13 +192,13 @@ fn target_whose_selection_alone_changes_keeps_its_link() {
 }
 
 /// A change of one of address, port, multicastTtl and multicastInterface gives Close for each
-/// station by the selection before, then a new link with the values after, and its Heartbeat.
+/// station by the selection before, then a new link with the values after, and its Heartbeat,
+/// all in the call that changes the list: the addresses are IP addresses.
 fn changed_target_is_closed_and_opened_anew(before: UDPTarget, after: UDPTarget) {
     let mut b = two_stations();
     b.in_service(vec![before]);
     b.udp.clear();
     b.targets(vec![after.clone()]);
-    b.run();
 
     let events = b.udp.events();
     let closed_at = events
@@ -337,28 +392,39 @@ fn schema_above_schema_max_cannot_be_read_and_changes_nothing() {
 #[test]
 fn target_whose_link_cannot_be_opened_shows_socket_unavailable_until_changed() {
     let mut b = two_stations();
-    b.udp.0.borrow_mut().refuse_open.push(ADDRESS.into());
-    b.in_service(vec![selecting(&ALL_MESSAGES)]);
+    let refused_port = TARGET_PORT + 1;
+    b.udp
+        .0
+        .borrow_mut()
+        .refuse_open
+        .push(endpoint(ADDRESS, refused_port));
+    let mut refused = selecting(&ALL_MESSAGES);
+    refused.port = refused_port;
+    // Two UDPTargets on one address; only the one on the other port cannot be opened.
+    b.in_service(vec![selecting(&ALL_MESSAGES), refused.clone()]);
     let unavailable = [UDPTargetCondition {
         address: ADDRESS.into(),
+        port: refused_port,
         condition: UDPCondition::SocketUnavailable,
     }];
     assert_eq!(b.log().udp_conditions(), unavailable);
+    assert_eq!(b.udp.open_links(), [0], "the other one opens");
+    assert_eq!(heartbeats(&b, 0).len(), 2);
     b.wait(PULSE_MS + RUN_MS);
     assert_eq!(
         b.log().udp_conditions(),
         unavailable,
         "until the settings change it"
     );
-    assert!(b.udp.datagrams().is_empty());
+    assert_eq!(b.udp.open_links(), [0], "sent nothing, no link");
 
     b.udp.0.borrow_mut().refuse_open.clear();
-    let mut changed = selecting(&ALL_MESSAGES);
-    changed.multicast_ttl = 2;
-    b.targets(vec![changed]);
+    refused.multicast_ttl = 2;
+    b.targets(vec![selecting(&ALL_MESSAGES), refused]);
     b.run();
     assert!(b.log().udp_conditions().is_empty());
-    assert!(!heartbeats(&b, 0).is_empty());
+    assert_eq!(b.udp.open_links(), [0, 1]);
+    assert!(!heartbeats(&b, 1).is_empty());
 }
 
 // Proves: TC-012-030-N
@@ -366,13 +432,18 @@ fn target_whose_link_cannot_be_opened_shows_socket_unavailable_until_changed() {
 fn datagram_that_cannot_be_sent_shows_send_failed_until_the_next_is_sent() {
     let mut b = two_stations();
     b.in_service(vec![selecting(&ALL_MESSAGES)]);
-    b.udp.0.borrow_mut().fail_send.push(ADDRESS.into());
+    b.udp
+        .0
+        .borrow_mut()
+        .fail_send
+        .push(endpoint(ADDRESS, TARGET_PORT));
     b.complete("A", qso(1));
     b.until(|log| !log.saving());
     assert_eq!(
         b.log().udp_conditions(),
         [UDPTargetCondition {
             address: ADDRESS.into(),
+            port: TARGET_PORT,
             condition: UDPCondition::SendFailed,
         }]
     );
