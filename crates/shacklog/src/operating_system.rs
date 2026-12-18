@@ -44,6 +44,11 @@ impl LogFolder {
             ))
         }
     }
+
+    /// Makes what the folder names durable: a file created, renamed or removed.
+    fn flush_folder(&self) -> io::Result<()> {
+        open_to_flush(&self.folder)?.sync_all()
+    }
 }
 
 impl StoreSeam for LogFolder {
@@ -58,7 +63,8 @@ impl StoreSeam for LogFolder {
     fn write(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
         let mut file = File::create(self.file(name)?)?;
         file.write_all(content)?;
-        file.sync_all()
+        file.sync_all()?;
+        self.flush_folder()
     }
 
     fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
@@ -67,19 +73,19 @@ impl StoreSeam for LogFolder {
             .create(true)
             .open(self.file(name)?)?;
         file.write_all(content)?;
-        file.sync_all()
+        file.sync_all()?;
+        self.flush_folder()
     }
 
     fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
         fs::rename(self.file(from)?, self.file(to)?)?;
-        // The rename stands in the folder: it is durable once the folder is flushed.
-        open_to_flush(&self.folder)?.sync_all()
+        self.flush_folder()
     }
 
     fn remove(&mut self, name: &str) -> io::Result<()> {
         match fs::remove_file(self.file(name)?) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+            _ => self.flush_folder(),
         }
     }
 }

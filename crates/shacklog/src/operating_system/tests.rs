@@ -35,6 +35,29 @@ fn replace_puts_the_new_file_in_the_place_of_the_one_before() {
 }
 
 #[test]
+fn append_creates_and_extends_and_remove_takes_out() {
+    let folder = Folder::new("append");
+    let mut store = LogFolder::new(folder.0.clone());
+    store.append("log", b"one").unwrap();
+    store.append("log", b" two").unwrap();
+    assert_eq!(store.read("log").unwrap().as_deref(), Some(&b"one two"[..]));
+    store.remove("log").unwrap();
+    assert_eq!(store.read("log").unwrap(), None);
+    store.remove("log").unwrap();
+}
+
+#[test]
+fn a_folder_that_is_not_there_refuses_every_call() {
+    let folder = Folder::new("gone");
+    let mut store = LogFolder::new(folder.0.join("not-there"));
+    assert!(store.read("log").is_err());
+    assert!(store.write("log", b"x").is_err());
+    assert!(store.append("log", b"x").is_err());
+    assert!(store.replace("log.new", "log").is_err());
+    assert!(store.remove("log").is_err());
+}
+
+#[test]
 fn replace_of_a_file_that_is_not_there_is_refused() {
     let folder = Folder::new("replace-none");
     let mut store = LogFolder::new(folder.0.clone());
