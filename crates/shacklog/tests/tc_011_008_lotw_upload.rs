@@ -391,17 +391,22 @@ fn upload_is_done_only_once_its_marking_is_kept() {
     assert_eq!(b.records()[0].lotw_qsl_sent, "Y");
 }
 
-// Proves: TC-011-008-N
+// Factor: markingRefused=true
+// Proves: TC-011-008-P
 #[test]
 fn marking_refused_beyond_the_tries_leaves_the_records_and_the_failure_kept() {
+    // A failure kept from an earlier run, so that "the one before" can be seen.
     let mut b = bench_with(&[qso(1)], exit(1));
     end_shack(&mut b);
     b.restart();
     let records = b.records();
     b.tqsl.state.borrow_mut().end = exit(0);
     b.store.refuse_changes(true);
-    end_shack(&mut b);
+    b.store.forget_refusals();
+    b.log().shack_ends();
+    b.until_tries_spent(|b| b.log().lotw_upload_done());
 
+    assert_eq!(commands(&b).len(), 2, "TQSL took the upload of this run");
     assert_eq!(
         b.log().lotw_upload_failure(),
         None,

@@ -136,13 +136,13 @@ fn target_whose_selection_alone_changes_keeps_its_link() {
     );
 }
 
-/// A change of one of address, enabled, multicastTtl and multicastInterface gives Close for each
-/// station by the selection before, then a new link.
+/// A change of one of address, port, multicastTtl and multicastInterface gives Close for each
+/// station by the selection before, then a new link with the values after, and its Heartbeat.
 fn changed_target_is_closed_and_opened_anew(before: UDPTarget, after: UDPTarget) {
     let mut b = two_stations();
     b.in_service(vec![before]);
     b.udp.clear();
-    b.targets(vec![after]);
+    b.targets(vec![after.clone()]);
     b.run();
 
     let events = b.udp.events();
@@ -158,8 +158,28 @@ fn changed_target_is_closed_and_opened_anew(before: UDPTarget, after: UDPTarget)
         })
         .collect();
     assert_eq!(sent_before, ["Close", "Close"]);
-    assert_eq!(b.udp.openings().len(), 1, "a new link");
+    let openings = b.udp.openings();
+    assert_eq!(openings.len(), 1, "a new link");
+    assert_eq!(
+        (openings[0].address.as_str(), i64::from(openings[0].port)),
+        (after.address.as_str(), after.port),
+        "opened with the values after"
+    );
     assert_eq!(b.udp.open_links(), [1]);
+    assert_eq!(
+        heartbeats(&b, 1).len(),
+        2,
+        "its Heartbeat, one for each station"
+    );
+}
+
+// Factor: trigger=settingsDropClose
+// Proves: TC-012-030-E
+#[test]
+fn target_whose_port_alone_changes_gets_close_by_its_selection_before_then_a_new_link() {
+    let mut after = selecting(&[UDPMessage::Heartbeat]);
+    after.port = TARGET_PORT + 1;
+    changed_target_is_closed_and_opened_anew(selecting(&ALL_MESSAGES), after);
 }
 
 // Factor: trigger=settingsChanged
@@ -302,6 +322,15 @@ fn unreadable_datagram_changes_nothing_and_a_readable_one_after_it_counts() {
         wire::heartbeat_bytes(MAX, "JTAlert", MAX),
     ]);
     assert_eq!((schema, answered), (MAX, 0));
+}
+
+// Factor: datagram=aboveSchemaMax
+// Proves: TC-012-030-P
+#[test]
+fn schema_above_schema_max_cannot_be_read_and_changes_nothing() {
+    let (schema, answered) = schema_after(&[wire::heartbeat_bytes(MAX + 1, "JTAlert", MAX + 1)]);
+    assert_eq!(schema, FIRST, "the header schema stays");
+    assert_eq!(answered, 0);
 }
 
 // Proves: TC-012-030-N

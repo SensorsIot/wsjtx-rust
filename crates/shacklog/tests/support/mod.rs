@@ -279,6 +279,9 @@ pub struct StoreState {
     pub end_at_change: Option<(usize, Ending)>,
     /// The number of refusals given.
     pub refusals: usize,
+    /// The passed time of each refusal, read from this clock.
+    pub refused_at: Vec<i64>,
+    pub clock: Rc<Cell<i64>>,
 }
 
 #[derive(Clone, Default)]
@@ -309,6 +312,15 @@ impl StoreControl {
     pub fn refusals(&self) -> usize {
         self.0.borrow().refusals
     }
+    /// The passed time of the first refusal since the last `forget_refusals`.
+    pub fn first_refusal(&self) -> Option<i64> {
+        self.0.borrow().refused_at.first().copied()
+    }
+    pub fn forget_refusals(&self) {
+        let mut s = self.0.borrow_mut();
+        s.refusals = 0;
+        s.refused_at.clear();
+    }
     pub fn end_at_change(&self, n: usize, ending: Ending) {
         self.0.borrow_mut().end_at_change = Some((n, ending));
     }
@@ -338,6 +350,8 @@ impl Store {
         }
         if refuse {
             s.refusals += 1;
+            let at = s.clock.get();
+            s.refused_at.push(at);
         }
         refuse
     }
@@ -370,6 +384,8 @@ impl StoreSeam for Store {
             let mut s = self.control.0.borrow_mut();
             if s.refuse_reads {
                 s.refusals += 1;
+                let at = s.clock.get();
+                s.refused_at.push(at);
             }
             s.refuse_reads
         };
@@ -858,7 +874,10 @@ impl Bench {
             controls: Controls::default(),
             ui: Ui::default(),
             readers: Readers::default(),
-            store: StoreControl::default(),
+            store: StoreControl(Rc::new(RefCell::new(StoreState {
+                clock: passed.0.clone(),
+                ..StoreState::default()
+            }))),
             udp: Udp::default(),
             tqsl: Tqsl {
                 state: Rc::new(RefCell::new(TqslState {
@@ -888,6 +907,36 @@ impl Bench {
         let mut b = Bench::unstarted();
         b.start();
         b
+    }
+
+    /// A bench whose shack log has kept these QSOs of station A in one run and has started again
+    /// on what is kept not as it keeps it: one of its files holds its content twice, so its
+    /// records hold an 'app_wstxrust_contact_id' twice ('CL-010-23'). The start has ended with
+    /// fileUsable false; the store's calls until then are forgotten.
+    #[track_caller]
+    pub fn started_not_as_kept(qsos: &[CompletedQSO]) -> Bench {
+        assert!(!qsos.is_empty(), "an id twice needs a record");
+        let mut b = Bench::started();
+        for q in qsos {
+            b.complete("A", q.clone());
+        }
+        b.until(|log| !log.saving());
+        b.stop();
+        let kept = b.folder.files();
+        for (name, content) in &kept {
+            for (other, other_content) in &kept {
+                std::fs::write(b.folder.join(other), other_content).expect("a file of the test");
+            }
+            std::fs::write(b.folder.join(name), [content.as_slice(), content].concat())
+                .expect("a file of the test");
+            b.start();
+            if !b.log().file_usable() {
+                b.store.0.borrow_mut().calls.clear();
+                return b;
+            }
+            b.stop();
+        }
+        panic!("no file of what is kept, held twice, ended the start with fileUsable false");
     }
 
     /// Starts the shack log and calls `run` until its read at the start has ended.
@@ -1002,10 +1051,8 @@ impl Bench {
     /// Does `act`; where the run of the shack ends during it (RUN_ENDS), the shack log is gone,
     /// as after a crash, and true is returned.
     pub fn ending_during(&mut self, act: impl FnOnce(&mut Bench)) -> bool {
-        let silent = panic::take_hook();
-        panic::set_hook(Box::new(|_| {}));
+        silence_run_ends();
         let outcome = panic::catch_unwind(AssertUnwindSafe(|| act(&mut *self)));
-        panic::set_hook(silent);
         match outcome {
             Ok(()) => false,
             Err(payload) => {
@@ -1017,7 +1064,7 @@ impl Bench {
                 if text != RUN_ENDS {
                     panic::resume_unwind(payload);
                 }
-                // A crash runs no code of the shack log any more, nor a Drop the build may give it.
+                // After a crash no code of the shack log runs, nor a Drop the build may give it.
                 if let Some(log) = self.log.take() {
                     #[allow(clippy::forget_non_drop)]
                     std::mem::forget(log);
@@ -1066,6 +1113,43 @@ impl Bench {
             assert!(waited < limit, "no answer within {limit} ms");
             self.wait(ShackLog::RUN_INTERVAL_MS as i64);
             waited += ShackLog::RUN_INTERVAL_MS as i64;
+        }
+    }
+
+    /// Lets time pass one `run` at a time while the store refuses and checks the tries
+    /// ('CL-010-23'): `given_up` holds after no `run` before LogLimits::retrySeconds have passed
+    /// since the store's first refusal, and after the first `run` at or after them. It counts no
+    /// tries and needs none at that moment. Gives the passed time from the first refusal to
+    /// that `run`.
+    #[track_caller]
+    pub fn until_tries_spent(&mut self, given_up: impl Fn(&mut Bench) -> bool) -> i64 {
+        let retry = log_limits::RETRY_SECONDS * 1000;
+        let from = self.passed.0.get();
+        loop {
+            let since = self
+                .store
+                .first_refusal()
+                .map(|at| self.passed.0.get() - at);
+            let done = given_up(self);
+            match since {
+                Some(since) if since >= retry => {
+                    assert!(
+                        done,
+                        "given up at the first run at or after retrySeconds: {since} ms"
+                    );
+                    return since;
+                }
+                _ => assert!(
+                    !done,
+                    "nothing given up before retrySeconds: {since:?} ms since the first refusal"
+                ),
+            }
+            assert!(
+                self.passed.0.get() - from < 10 * retry,
+                "the store was not refused within {} ms",
+                10 * retry
+            );
+            self.wait(ShackLog::RUN_INTERVAL_MS as i64);
         }
     }
 
@@ -1153,6 +1237,26 @@ impl Bench {
         }
         self.log().contest_selection_changed();
     }
+}
+
+/// Installs, once for the process, a panic hook that is silent for the RUN_ENDS of a TestFake and
+/// reports every other panic as the hook before it does. The hook is never swapped back, so tests
+/// running in parallel keep their panic messages.
+fn silence_run_ends() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let before = panic::take_hook();
+        panic::set_hook(Box::new(move |info| {
+            let payload = info.payload();
+            let text = payload
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| payload.downcast_ref::<&str>().copied());
+            if text != Some(RUN_ENDS) {
+                before(info);
+            }
+        }));
+    });
 }
 
 /// A decoded message of a period that starts at `period_start_ms`.

@@ -7,7 +7,7 @@
 use wstx_ranking::shack_log::ShackLogRecord;
 use wstx_shacklog::CompletedQSO;
 
-/// 2026-12-14T12:00:00Z, in ms of UTC: the start of the first QSO of a test.
+/// The start of the first QSO of a test, in ms of UTC: noon of a December day.
 pub const T0: i64 = 1_797_249_600_000;
 pub const SHACK_CALL: &str = "HB9BLA";
 pub const SHACK_GRID: &str = "JN47";
@@ -25,7 +25,7 @@ pub fn uuid(n: u32) -> String {
     format!("{n:08x}-0000-4000-8000-{n:012x}")
 }
 
-/// Days from 1970-01-01 to the day of the civil calendar (H. Hinnant, days_from_civil).
+/// Days from the Unix epoch to the day of the civil calendar (H. Hinnant, days_from_civil).
 pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let y = if month <= 2 { year - 1 } else { year };
     let era = if y >= 0 { y } else { y - 399 } / 400;
@@ -36,7 +36,7 @@ pub fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-/// The civil day of a count of days from 1970-01-01 (H. Hinnant, civil_from_days).
+/// The civil day of a count of days from the Unix epoch (H. Hinnant, civil_from_days).
 pub fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = if z >= 0 { z } else { z - 146_096 } / 146_097;

@@ -493,20 +493,17 @@ fn auto_on_is_named_before_a_fault_of_the_file() {
 fn log_import_whose_change_the_store_refuses_beyond_the_tries_fails() {
     let mut b = bench_with(&[qso(1)]);
     b.store.refuse_changes(true);
+    b.store.forget_refusals();
     let f = file(&[fields(&qso(5))]);
-    let from = b.passed.0.get();
-    let answer = b.import(&f);
-    let took = b.passed.0.get() - from;
+    b.ui.take();
+    b.log().log_import(LogImport { file: f.clone() });
+    b.until_tries_spent(|b| !b.ui.0.borrow().is_empty());
 
     assert_eq!(
-        answer,
+        b.ui.take(),
         [UiItem::Failed(LogFailed {
             request: LogFileRequest::LogImport(LogImport { file: f }),
         })]
-    );
-    assert!(
-        took <= RETRY_MS + 2 * RUN_MS,
-        "tried for at most retrySeconds: {took} ms"
     );
     b.store.refuse_changes(false);
     b.restart();
@@ -567,14 +564,17 @@ fn log_import_is_kept_in_one_change_however_the_run_ends() {
 fn completed_qso_taken_while_the_import_is_made_is_kept_after_it() {
     let mut b = bench_with(&[qso(1)]);
     let new = fields(&qso(5));
-    b.store.refuse_next_changes(1);
+    // Refused for passed time, which a `run` does not move: the change is still being made
+    // after it, however often the shack log tries.
+    b.store.refuse_changes_for(&b.passed.clone(), 5 * RUN_MS);
     b.ui.take();
     b.log().log_import(LogImport {
         file: file(std::slice::from_ref(&new)),
     });
     b.run();
-    if b.store.refusals() == 0 || !b.ui.0.borrow().is_empty() {
-        panic!("inconclusive: the import's change was not under way after a run");
+    assert!(b.ui.0.borrow().is_empty(), "no answer while it is refused");
+    if b.store.refusals() == 0 {
+        panic!("inconclusive: the import's change was not tried by the first run");
     }
     let q = qso(2);
     b.complete("B", q.clone());
@@ -830,42 +830,163 @@ fn file_that_cannot_be_read_as_adif_is_refused_whole() {
         "{} \u{1} <eor>",
         record_text(&good()).trim_end_matches(" <eor>")
     );
-    let unsupported = fault(&text_file(&[&g, &control]));
     assert_eq!(
-        (unsupported.code, unsupported.record_index),
-        (ADIFaultKind::UnsupportedCharacter, Some(2)),
-        "a control character outside a value"
+        fault(&text_file(&[&g, &control])),
+        fault_in(2, ADIFaultKind::UnsupportedCharacter, None),
+        "a control character outside a value, in the second record"
     );
 
-    let malformed: [(&str, Vec<u8>); 6] = [
+    let malformed: [(&str, Vec<u8>, usize, Option<&str>); 6] = [
         (
             "a broken tag",
             text_file(&[&g, &g.replacen("<call:", "<call", 1)]),
+            2,
+            None,
         ),
-        ("a missing <eor>", {
-            let mut t = text_file(&[&g]);
-            t.extend_from_slice(g.trim_end_matches("<eor>").as_bytes());
-            t
-        }),
-        ("a missing <eoh>", format!("header\n{g}\n").into_bytes()),
-        ("an <eoh> after the header", text_file(&[&g, "<eoh>", &g])),
+        (
+            "the last record without <eor>",
+            {
+                let mut t = text_file(&[&g]);
+                t.extend_from_slice(g.trim_end_matches("<eor>").as_bytes());
+                t
+            },
+            2,
+            None,
+        ),
+        (
+            "no <eoh> in a file that has a header",
+            format!("header\n{g}\n").into_bytes(),
+            0,
+            None,
+        ),
+        (
+            "an <eoh> after the header",
+            text_file(&[&g, "<eoh>", &g]),
+            2,
+            None,
+        ),
         (
             "an <eor> without a field before it",
             text_file(&[&g, "<eor>"]),
+            2,
+            None,
         ),
         (
             "a field of ShackLogRecord twice",
             text_file(&[&record_text(
                 &[good(), vec![("band", "20m".into())]].concat(),
             )]),
+            1,
+            Some("band"),
         ),
     ];
-    for (what, bytes) in malformed {
-        assert_eq!(fault(&bytes).code, ADIFaultKind::Malformed, "{what}");
+    for (what, bytes, record, field) in malformed {
+        assert_eq!(
+            fault(&bytes),
+            fault_in(record, ADIFaultKind::Malformed, field),
+            "{what}"
+        );
     }
 
     let beyond = text_file(&[&g, "<call:6>DL1ABC <comment:50>short <eor>"]);
-    assert_eq!(fault(&beyond).code, ADIFaultKind::LengthMismatch);
+    assert_eq!(
+        fault(&beyond),
+        fault_in(2, ADIFaultKind::LengthMismatch, Some("comment")),
+        "a length beyond the end of the file"
+    );
+}
+
+/// A file of these records' texts after a header, with `between` standing in place of the line
+/// break after `<eoh>` and after each `<eor>`.
+fn file_with_between(records: &[&str], between: &[&str]) -> Vec<u8> {
+    let mut t = format!("header\n<eoh>{}", between[0]);
+    for (i, r) in records.iter().enumerate() {
+        t.push_str(r);
+        t.push_str(between[i + 1]);
+    }
+    t.into_bytes()
+}
+
+// Proves: TC-011-002-N
+#[test]
+fn text_other_than_white_space_after_an_end_tag_is_malformed_at_the_next_record() {
+    let g = record_text(&good());
+    let rows: [(&str, Vec<u8>, usize); 3] = [
+        (
+            "plain text right after <eoh>",
+            file_with_between(&[&g, &g], &["\nstray\n", "\n", "\n"]),
+            1,
+        ),
+        (
+            "plain text after the last <eor> of two records",
+            file_with_between(&[&g, &g], &["\n", "\n", "\nstray\n"]),
+            3,
+        ),
+        (
+            "a no-break space between two records",
+            file_with_between(&[&g, &g], &["\n", "\n\u{a0}\n", "\n"]),
+            2,
+        ),
+    ];
+    for (what, bytes, record) in rows {
+        assert_eq!(
+            fault(&bytes),
+            fault_in(record, ADIFaultKind::Malformed, None),
+            "{what}"
+        );
+    }
+}
+
+// Proves: TC-011-002-N
+#[test]
+fn control_character_outside_a_value_is_unsupported_wherever_it_stands() {
+    let g = record_text(&good());
+    let unnamed_then = |rest: &str| format!("<app_other:1>x \u{1} {rest}");
+    let rows: [(&str, Vec<u8>, usize); 4] = [
+        (
+            "right after <eoh>",
+            file_with_between(&[&g, &g], &["\n\u{1}\n", "\n", "\n"]),
+            1,
+        ),
+        (
+            "after the last <eor> of two records",
+            file_with_between(&[&g, &g], &["\n", "\n", "\n\u{1}\n"]),
+            3,
+        ),
+        (
+            "after the value of a field ShackLogRecord does not name",
+            text_file(&[&g, &unnamed_then(&g)]),
+            2,
+        ),
+        (
+            "after other text that follows a value",
+            text_file(&[&g, &g.replacen(" <", " x\u{1} <", 1)]),
+            2,
+        ),
+    ];
+    for (what, bytes, record) in rows {
+        assert_eq!(
+            fault(&bytes),
+            fault_in(record, ADIFaultKind::UnsupportedCharacter, None),
+            "{what}"
+        );
+    }
+}
+
+// Proves: TC-011-002-E
+#[test]
+fn text_after_a_field_the_record_does_not_name_is_left_out_with_it() {
+    let g = good();
+    for (what, after) in [("plain text", " stray "), ("a no-break space", "\u{a0} ")] {
+        let bytes = text_file(&[&format!("<app_other:1>x{after}{}", record_text(&g))]);
+        let records = taken(&bytes);
+        assert_eq!(records.len(), 2, "{what}");
+        assert_eq!(
+            records[1],
+            added_record(&g, &records[1].app_wstxrust_contact_id),
+            "{what}"
+        );
+    }
 }
 
 // Proves: TC-011-002-N
@@ -876,6 +997,11 @@ fn value_faults_are_named_with_their_record_and_field() {
         (
             "call",
             "<call:5>DL1ABC".into(),
+            ADIFaultKind::LengthMismatch,
+        ),
+        (
+            "comment",
+            format!("{}\u{a0}", field("comment", "tnx")),
             ADIFaultKind::LengthMismatch,
         ),
         (

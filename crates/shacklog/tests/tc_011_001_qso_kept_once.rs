@@ -123,12 +123,9 @@ fn record_whose_tries_are_spent_is_given_up_and_not_in_the_shack_log() {
     b.store.refuse_changes(true);
     let q = qso(1);
     b.complete("A", q.clone());
-    let took = until_none_waits(&mut b);
+    b.until_tries_spent(|b| !b.log().given_up_qsos().is_empty());
 
-    assert!(
-        took <= RETRY_MS + 2 * RUN_MS,
-        "tried for at most retrySeconds: {took} ms"
-    );
+    assert!(!b.log().saving());
     assert_eq!(b.log().given_up_qsos(), [log_qso("A", &q)]);
     assert!(told(&b, ShackLogValue::GivenUpQSOs));
     assert_eq!(b.log().blocked_qso(), None);
@@ -152,23 +149,19 @@ fn records_delayed_together_are_given_up_together_the_older_first() {
     let (older, newer) = (qso(1), qso(2));
     b.complete("A", older.clone());
     b.wait(RUN_MS);
-    let first_refused_at = b.passed.0.get() - RUN_MS;
-    // The newer one comes late in the tries of the older; the tries run together.
+    // The newer one comes late in the tries of the older; the tries run together, from the
+    // older's first refusal.
     b.wait(RETRY_MS * 2 / 3);
     b.complete("B", newer.clone());
     b.wait(RUN_MS);
     assert_eq!(b.log().blocked_qso(), Some(&log_qso("A", &older)));
 
-    while b.log().given_up_qsos().is_empty() {
-        b.wait(RUN_MS);
-    }
-    let given_up_at = b.passed.0.get();
+    b.until_tries_spent(|b| !b.log().given_up_qsos().is_empty());
     assert_eq!(
         b.log().given_up_qsos(),
         [log_qso("A", &older), log_qso("B", &newer)],
         "both at once, in the order taken"
     );
-    assert!(given_up_at - first_refused_at <= RETRY_MS + 2 * RUN_MS);
     assert!(!b.log().saving());
     assert!(b.kept().is_empty());
 }
@@ -219,6 +212,26 @@ fn record_taken_in_a_run_whose_directory_is_missing_is_given_up_at_once() {
     );
     assert!(!b.log().saving());
     assert!(b.kept().is_empty() && b.records().is_empty());
+    assert_eq!(b.store.calls(), [], "no keeping is tried");
+}
+
+// Factor: waiting=givenUpAtOnce
+// Proves: TC-011-001-E
+#[test]
+fn record_taken_in_a_run_whose_read_made_the_file_not_usable_is_given_up_at_once() {
+    let mut b = Bench::started_not_as_kept(&[qso(1)]);
+    let kept_before = b.kept().len();
+    let q = qso(2);
+    b.complete("A", q.clone());
+
+    assert_eq!(
+        b.log().given_up_qsos(),
+        [log_qso("A", &q)],
+        "in the same call"
+    );
+    assert!(!b.log().saving());
+    b.wait(RETRY_MS + 2 * RUN_MS);
+    assert_eq!(b.kept().len(), kept_before, "no QSOKept");
     assert_eq!(b.store.calls(), [], "no keeping is tried");
 }
 

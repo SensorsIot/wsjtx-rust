@@ -225,6 +225,101 @@ fn shack_log_not_as_kept_cannot_be_used_and_what_stands_is_left() {
     );
 }
 
+/// A run whose read at the start made fileUsable false, with a LoTW station location, so that
+/// only that run keeps an upload from beginning at the shack's end ('CL-010-33').
+fn not_usable_run() -> Bench {
+    let b = Bench::started_not_as_kept(&[qso(1)]);
+    b.settings.0.borrow_mut().lotw_station_location = Some("WSTX-TEST-STATION".into());
+    b
+}
+
+/// The shack ends: nothing is uploaded, and the store has not been called since the read.
+#[track_caller]
+fn ends_touching_no_store(b: &mut Bench) {
+    b.log().shack_ends();
+    b.until(|log| log.lotw_upload_done());
+    assert!(
+        b.tqsl.state.borrow().commands.is_empty(),
+        "TQSL is not started"
+    );
+    assert!(b.upload.texts().is_empty(), "no upload file is written");
+    assert_eq!(
+        b.store.calls(),
+        [],
+        "it reads, writes, creates, renames and removes nothing after the read"
+    );
+}
+
+// Factor: keptAtStart=notAsKept, logUse=exported
+// Proves: TC-011-005-E
+#[test]
+fn export_in_a_run_whose_file_is_not_usable_fails_at_once() {
+    let mut b = not_usable_run();
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::ExportLog(ExportLog))],
+        "in the call"
+    );
+    ends_touching_no_store(&mut b);
+}
+
+// Factor: keptAtStart=notAsKept, logUse=logImport
+// Proves: TC-011-005-E
+#[test]
+fn log_import_in_a_run_whose_file_is_not_usable_fails_after_its_checks() {
+    let mut b = not_usable_run();
+    let faulty = b"<call:6>DL1ABC <qso_date:8>20261214 <eor>".to_vec();
+    assert!(
+        matches!(
+            b.import(&faulty).as_slice(),
+            [UiItem::Refused(ImportRefused {
+                reason: ImportRefusalReason::FileFault(_),
+                ..
+            })]
+        ),
+        "a faulty file is refused for its fault"
+    );
+    let good = file_of_records(&[record_of(&qso(5))]);
+    b.shack.0.borrow_mut().auto_on = vec![true];
+    assert_eq!(
+        b.import(&good),
+        [UiItem::Refused(ImportRefused {
+            log_import: LogImport { file: good.clone() },
+            reason: ImportRefusalReason::AutoOn,
+        })]
+    );
+    b.shack.0.borrow_mut().auto_on = vec![false];
+    assert_eq!(
+        b.import(&good),
+        [log_failed(LogFileRequest::LogImport(LogImport {
+            file: good
+        }))]
+    );
+    ends_touching_no_store(&mut b);
+}
+
+// Factor: keptAtStart=notAsKept, logUse=recordAdded
+// Proves: TC-011-005-E
+#[test]
+fn record_taken_in_a_run_whose_file_is_not_usable_keeps_nothing_and_leaves_what_is_kept() {
+    let mut b = not_usable_run();
+    let what_is_kept = b.folder.files();
+    b.complete("A", qso(2));
+    b.wait(RETRY_MS + 2 * RUN_MS);
+    assert!(
+        !b.records().contains(&record_of(&qso(2))),
+        "a record given up is not in the shack log"
+    );
+    ends_touching_no_store(&mut b);
+    assert_eq!(
+        b.folder.files(),
+        what_is_kept,
+        "what is kept is left as it is"
+    );
+}
+
 // Factor: keptAtStart=directoryMissing
 // Proves: TC-011-005-P
 #[test]
@@ -306,8 +401,8 @@ fn log_import_in_a_run_without_directory_is_judged_before_it_reaches_its_store()
 }
 
 /// The run ends during each change of the store in turn while a record is added after
-/// `before`; after the restart the shack log is ready with the records as before the change or
-/// as the change leaves them, and a QSOKept given promises the record.
+/// `before`; after the restart the shack log is ready with the records the change found or the
+/// records the change leaves, and a QSOKept of the record added promises it.
 fn ended_during_each_change(before: &[CompletedQSO], ending: Ending) {
     let added = qso(9);
     let as_before: Vec<ShackLogRecord> = before.iter().map(record_of).collect();
@@ -331,7 +426,9 @@ fn ended_during_each_change(before: &[CompletedQSO], ending: Ending) {
             break;
         }
         ended += 1;
-        let counted_done = !b.kept().is_empty();
+        // The controls last across the restarts of the bench: only the QSOKept of the record
+        // added counts it done.
+        let counted_done = b.kept().contains(&log_qso("A", &added));
         b.start();
         assert!(
             b.log().log_ready(),
@@ -412,17 +509,15 @@ fn read_refused_beyond_the_tries_makes_the_file_not_usable() {
     b.store.refuse_reads(true);
     b.readers.0.borrow_mut().clear();
     b.start_only();
-    let from = b.passed.0.get();
-    b.until(|log| log.log_ready() || !log.file_usable());
-    let took = b.passed.0.get() - from;
+    b.until_tries_spent(|b| {
+        let log = b.log();
+        assert!(!log.log_ready(), "not ready while the read is refused");
+        !log.file_usable()
+    });
 
     assert!(!b.log().file_usable());
     assert!(!b.log().log_ready());
     assert!(told(&b, ShackLogValue::FileUsable));
-    assert!(
-        took <= RETRY_MS + 2 * RUN_MS,
-        "tried for at most retrySeconds: {took} ms"
-    );
     assert_eq!(b.folder.files(), kept, "what is kept is left as it is");
 }
 
@@ -434,14 +529,14 @@ fn later_read_refused_beyond_the_tries_fails_only_its_export() {
     let mut b = kept_and_stopped(std::slice::from_ref(&q));
     b.start();
     b.store.refuse_reads(true);
-    let from = b.passed.0.get();
-    let answer = b.export();
-    let took = b.passed.0.get() - from;
+    b.store.forget_refusals();
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    b.until_tries_spent(|b| !b.ui.0.borrow().is_empty());
 
-    assert_eq!(answer, [log_failed(LogFileRequest::ExportLog(ExportLog))]);
-    assert!(
-        took <= RETRY_MS + 2 * RUN_MS,
-        "tried for at most retrySeconds: {took} ms"
+    assert_eq!(
+        b.ui.take(),
+        [log_failed(LogFileRequest::ExportLog(ExportLog))]
     );
     assert!(
         b.log().log_ready() && b.log().file_usable(),

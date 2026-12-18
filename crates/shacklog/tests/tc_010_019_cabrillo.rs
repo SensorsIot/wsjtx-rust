@@ -297,10 +297,11 @@ fn shack_log_not_ready_refuses() {
 // Factor: cabrilloAnswer=logNotReady
 // Proves: TC-010-019-N
 #[test]
-fn contest_never_selected_is_named_before_the_log_not_ready() {
+fn log_not_ready_is_named_before_a_contest_never_selected() {
     let mut b = Bench::unstarted();
     b.store.refuse_reads(true);
     b.start_only();
+    assert!(!b.log().log_ready());
     b.ui.take();
     b.log().export_cabrillo(ExportCabrillo {
         contest_id: digi().id,
@@ -308,7 +309,7 @@ fn contest_never_selected_is_named_before_the_log_not_ready() {
     b.run();
     assert_eq!(
         b.ui.take(),
-        refusal(&digi().id, CabrilloRefusalReason::ContestNeverSelected)
+        refusal(&digi().id, CabrilloRefusalReason::LogNotReady)
     );
 }
 

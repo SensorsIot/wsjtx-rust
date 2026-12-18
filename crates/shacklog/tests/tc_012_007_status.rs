@@ -274,14 +274,13 @@ fn status_carries_every_value_of_the_station() {
     });
     b.run();
     let s = status_of(&one_status(&b));
-    assert_eq!(s.report.trim().parse::<i32>(), Ok(-10), "{:?}", s.report);
     assert_eq!(
         s,
         wire::Status {
             dial_frequency_hz: 0,
             mode: "FT4".into(),
             tx_mode: "FT4".into(),
-            report: s.report.clone(),
+            report: "-10".into(),
             tx_enabled: true,
             transmitting: true,
             decoding: true,
@@ -291,6 +290,24 @@ fn status_carries_every_value_of_the_station() {
             ..expected("A", "", "")
         }
     );
+}
+
+// Proves: TC-012-007-E
+#[test]
+fn report_is_a_plain_decimal_number_with_a_sign_only_when_negative() {
+    let mut b = bench(&["A"]);
+    for (report, text) in [(-12, "-12"), (-5, "-5"), (0, "0"), (5, "5")] {
+        b.udp.clear();
+        b.change_status("A", |s| {
+            s.report_sent = Some(bp::QSOExchange {
+                exchange_kind: bp::QSOExchangeKind::Report,
+                text_value: None,
+                numeric_value: Some(report),
+            });
+        });
+        b.run();
+        assert_eq!(status_of(&one_status(&b)).report, text, "{report}");
+    }
 }
 
 // Proves: TC-012-007-E

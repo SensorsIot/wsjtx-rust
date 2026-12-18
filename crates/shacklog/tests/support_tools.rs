@@ -66,7 +66,7 @@ fn dates_agree_with_known_days() {
         ("20261214".into(), "120101".into())
     );
     assert_eq!(selected_at(T0), "2026-12-14T12:00:00Z");
-    // 2000-01-01 is Julian day 2451545.
+    // The first day of the year 2000 is Julian day 2451545.
     assert_eq!(julian_day(utc_ms(2000, 1, 1, 0, 0, 0)), 2_451_545);
 }
 

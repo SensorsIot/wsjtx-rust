@@ -42,7 +42,7 @@ fn decode_of(d: &wire::Datagram) -> wire::Decode {
     }
 }
 
-/// A period start with a part of a second: 2026-12-14 12:34:45.678 UTC.
+/// A period start with a part of a second: 12:34:45.678 UTC on the day of T0.
 fn period_start() -> i64 {
     utc_ms(2026, 12, 14, 12, 34, 45) + 678
 }
