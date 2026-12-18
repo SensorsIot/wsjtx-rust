@@ -8,6 +8,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket}
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::sync::mpsc;
+use std::thread;
 use std::time::Instant;
 
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
@@ -125,10 +127,32 @@ impl Default for OperatingSystemUdp {
 }
 
 impl UdpSeam for OperatingSystemUdp {
+    /// An IP address opens its link in the call. A host name is resolved by the PC's resolver
+    /// on a thread of its own, and the link opens to the first address it gives; the opening
+    /// runs as long as the resolver takes.
     fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
-        let link = resolve(&opening.address, opening.port)
-            .and_then(|target| open_link(target, &opening.multicast));
-        Box::new(EndedOpening(Some(link)))
+        if let Ok(ip) = opening.address.parse::<IpAddr>() {
+            let link = open_link(SocketAddr::new(ip, opening.port), &opening.multicast);
+            return Box::new(ResolvingOpening {
+                resolved: Resolved::Ended(Some(link)),
+                multicast: opening.multicast,
+            });
+        }
+        let (sender, receiver) = mpsc::channel();
+        let (address, port) = (opening.address.clone(), opening.port);
+        let resolved = match thread::Builder::new()
+            .name("wstx-shacklog-resolve".into())
+            .spawn(move || {
+                // A dropped opening no longer takes the answer.
+                let _ = sender.send(resolve(&address, port));
+            }) {
+            Ok(_) => Resolved::Waiting(receiver),
+            Err(error) => Resolved::Ended(Some(Err(error))),
+        };
+        Box::new(ResolvingOpening {
+            resolved,
+            multicast: opening.multicast,
+        })
     }
 }
 
@@ -140,12 +164,31 @@ fn resolve(address: &str, port: u16) -> io::Result<SocketAddr> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the address resolves to none"))
 }
 
-/// An opening that has ended.
-struct EndedOpening(Option<io::Result<Box<dyn UdpLink>>>);
+/// An opening of OperatingSystemUdp.
+struct ResolvingOpening {
+    resolved: Resolved,
+    multicast: MulticastOptions,
+}
 
-impl UdpOpening for EndedOpening {
+enum Resolved {
+    /// The resolver's thread answers here.
+    Waiting(mpsc::Receiver<io::Result<SocketAddr>>),
+    /// The end, until it is given.
+    Ended(Option<io::Result<Box<dyn UdpLink>>>),
+}
+
+impl UdpOpening for ResolvingOpening {
     fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
-        self.0.take()
+        match &mut self.resolved {
+            Resolved::Ended(end) => end.take(),
+            Resolved::Waiting(receiver) => match receiver.try_recv() {
+                Ok(target) => Some(target.and_then(|target| open_link(target, &self.multicast))),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => Some(Err(io::Error::other(
+                    "the resolver's thread ended without an answer",
+                ))),
+            },
+        }
     }
 }
 
