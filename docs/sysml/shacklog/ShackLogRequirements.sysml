@@ -209,8 +209,8 @@ package WstxShackLogRequirements {
              turn to be written comes: a QSO handed again while its first still waits adds nothing
              once the first is kept, and is written when the first met a write error.
              A QSO not logged is not in the shack log, is not tried again and goes to no external
-             log. Every station's controls get the QSOKepts (logAgainPort), and the ShackUI gets notLoggedQSOs
-             (logFilePort).
+             log. Every station's controls get the QSOKepts (logAgainPort), and the ShackUI gets
+             notLoggedQSOs (logFilePort).
              The record is the CompletedQSO as the QSO gives it ('CL-085-02'); the shack log adds
              only 'lotw_qsl_sent' N ('CL-010-33'). The rules of the fields of a record: call 3
              to 13 characters of A to Z, 0 to 9 and "/" with at least one digit; gridsquare a
