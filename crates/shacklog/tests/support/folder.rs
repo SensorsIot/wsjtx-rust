@@ -54,7 +54,7 @@ impl Drop for TestFolder {
 
 /// The files directly in `folder`, with their content, sorted by name; none where it is not
 /// there.
-pub fn files_in(folder: &Path) -> Vec<(String, Vec<u8>)> {
+fn files_in(folder: &Path) -> Vec<(String, Vec<u8>)> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };

@@ -616,13 +616,10 @@ impl rk::BandPictureSeam for BandPictureOfRanking {
     }
 }
 
-/// The shack log: ready, and without a record.
+/// The shack log without a record.
 struct EmptyLog;
 
 impl rk::WorkedBeforeSeam for EmptyLog {
-    fn log_ready(&self) -> bool {
-        true
-    }
     fn records(&self) -> Vec<rk::shack_log::ShackLogRecord> {
         Vec::new()
     }

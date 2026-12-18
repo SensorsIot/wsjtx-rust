@@ -154,7 +154,6 @@ fn target_gets_only_the_messages_it_selects() {
     let mut b = two_stations();
     b.in_service(vec![selecting(&[UDPMessage::Status, UDPMessage::Close])]);
     b.complete("A", qso(1));
-    b.until(|log| !log.saving());
     b.wait(PULSE_MS + RUN_MS);
     b.log().shack_in_service_turns_false();
 
@@ -177,7 +176,7 @@ fn target_whose_selection_alone_changes_keeps_its_link() {
     b.udp.clear();
     b.targets(vec![selecting(&ALL_MESSAGES)]);
     b.complete("A", qso(1));
-    b.until(|log| !log.saving());
+    b.run();
 
     let events = b.udp.events();
     assert!(
@@ -314,7 +313,6 @@ fn shack_never_in_service_opens_no_link_and_sends_nothing() {
     let mut b = two_stations();
     b.targets(vec![selecting(&ALL_MESSAGES)]);
     b.complete("A", qso(1));
-    b.until(|log| !log.saving());
     b.change_status("A", |s| s.auto_on = true);
     b.wait(PULSE_MS + RUN_MS);
     assert!(b.udp.events().is_empty());
@@ -438,7 +436,7 @@ fn datagram_that_cannot_be_sent_shows_send_failed_until_the_next_is_sent() {
         .fail_send
         .push(endpoint(ADDRESS, TARGET_PORT));
     b.complete("A", qso(1));
-    b.until(|log| !log.saving());
+    b.run();
     assert_eq!(
         b.log().udp_conditions(),
         [UDPTargetCondition {
@@ -463,7 +461,6 @@ fn datagram_that_cannot_be_sent_shows_send_failed_until_the_next_is_sent() {
 fn message_due_while_no_link_is_open_is_not_sent_later() {
     let mut b = two_stations();
     b.complete("A", qso(1));
-    b.until(|log| !log.saving());
     b.in_service(vec![selecting(&ALL_MESSAGES)]);
     b.wait(RUN_MS);
     let all = kinds(&b, 0);

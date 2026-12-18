@@ -1,6 +1,6 @@
 //! TC-000-009 'An ADIF file taken into the shack log' (FR-034): the real ShackLog and the real
 //! Ranking over workedBefore. The entry point's part is done here: once the shack log tells that
-//! its records or logReady changed, Ranking is told and reads them.
+//! its records changed, Ranking is told and reads them.
 //!
 //! Base run: qsoHeldAlready false: a file of another log program holds a confirmed QSO with
 //! JA2ABC on 20m; once taken, Ranking counts the station as WorkedBefore.
@@ -18,11 +18,9 @@ use wstx_shacklog::*;
 
 const CQ: &str = "CQ JA2ABC PM96";
 
-/// The shack log's records and logReady, read by Ranking as the entry point hands them on.
+/// The shack log's records, read by Ranking as the entry point hands them on.
 fn hand_on(log: &mut support::Bench, ranking: &mut common::Bench) {
     let records = log.records();
-    let ready = log.log().log_ready();
-    ranking.log(WorkedBeforeAttribute::LogReady, |l| l.log_ready = ready);
     ranking.log(WorkedBeforeAttribute::Records, |l| l.records = records);
 }
 
@@ -90,7 +88,6 @@ fn confirmed_file() -> Vec<u8> {
 fn qso_of_a_file_taken_into_the_shack_log_is_worked_before_for_ranking() {
     let mut log = started();
     let mut ranking = common::Bench::new();
-    hand_on(&mut log, &mut ranking);
     assert_new(&rank_cq(&mut ranking));
 
     let answer = log.import(&confirmed_file());
@@ -108,7 +105,6 @@ fn qso_of_a_file_taken_into_the_shack_log_is_worked_before_for_ranking() {
 fn qso_the_shack_log_holds_already_is_taken_once_with_its_confirmation() {
     let mut log = started();
     log.complete("A", qso_with_ja());
-    log.until(|l| !l.saving());
     let mut ranking = common::Bench::new();
     hand_on(&mut log, &mut ranking);
     assert_worked_before(&rank_cq(&mut ranking));

@@ -6,8 +6,7 @@
 //! basis notConfirmed (its list names the callsign first, against the order of
 //! WorkedBeforeThingNames), takes every region and only the US state CT; the state comes from
 //! the worked set (a record of 2020 that names CT, outside the strategy's window of 2026);
-//! neither the callsign nor the DXCCEntity is worked in the window; the shack log is ready; no
-//! Most Wanted list.
+//! neither the callsign nor the DXCCEntity is worked in the window; no Most Wanted list.
 
 mod common;
 
@@ -303,16 +302,6 @@ fn callsign_worked_on_this_band_in_this_operating_mode_is_worked() {
     assert_halted(&r, WhyText::WORKED);
 }
 
-// Factor: workedSetMade=false
-// Proves: TC-039-030-P
-#[test]
-fn without_a_worked_set_the_log_is_unreadable() {
-    let mut setup = base();
-    setup.log_ready = false;
-    let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
-    assert_halted(&r, WhyText::LOG_UNREADABLE);
-}
-
 // Factor: rankedMessage=the shack's own callsign
 // Proves: TC-039-030-N
 #[test]
@@ -505,8 +494,7 @@ fn caller_not_answered_while_callers_do_not_come_first() {
 // Factor: rankedMessage=callsOwnCallsign, halted by a line
 // Proves: TC-039-030-E
 #[test]
-fn caller_halted_by_a_line_has_its_why_with_or_without_the_prefix() {
-    // A filter line: with the prefix.
+fn caller_halted_by_a_filter_line_has_its_why_with_the_prefix() {
     let mut setup = base();
     setup.keys.minimum_snr_db = Some(-5);
     let r = rank_alone(
@@ -517,12 +505,6 @@ fn caller_halted_by_a_line_has_its_why_with_or_without_the_prefix() {
         &r,
         &joined(WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::BELOW_MIN_SNR),
     );
-
-    // logUnreadable: without the prefix.
-    let mut setup = base();
-    setup.log_ready = false;
-    let r = rank_alone(setup, std_msg(SHACK_CALL, "K1ABC", exch_report(-10)));
-    assert_halted(&r, WhyText::LOG_UNREADABLE);
 }
 
 // Factor: rankedMessage=callsOwnCallsign from a rover, with an excluded CQ directive
@@ -578,10 +560,10 @@ fn of_two_neighbouring_tests_that_both_apply_the_first_decides() {
             WhyText::BAND_NOT_IN_OPERATING_STRATEGY.into(),
         ),
         (
-            "wanted before logUnreadable",
+            "wanted before worked: the QSO started before the entry was added",
             |s| {
                 s.wanted = vec![wanted("K1ABC", T0 - 3_600_000)];
-                s.log_ready = false;
+                s.records.push(in_window("K1ABC", "20m"));
             },
             cq("K1ABC", Some("FN42")),
             format!("{}K1ABC{}", WhyText::WANTED_TEXT, WhyText::CLOSE),

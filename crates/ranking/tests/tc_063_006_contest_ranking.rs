@@ -308,19 +308,6 @@ fn duplicate_qso_has_no_rank_also_for_a_caller() {
     );
 }
 
-// Factor: logReady=false
-// Proves: TC-063-006-N
-#[test]
-fn without_a_count_the_log_is_unreadable() {
-    let setup = Setup {
-        log_ready: false,
-        ..base()
-    };
-    let list = period(setup, vec![ja_cq()]);
-    assert_halted(ranked(&list, JA), WhyText::LOG_UNREADABLE, None);
-    assert_eq!(list.tally, None);
-}
-
 // Factor: band=unknown
 // Proves: TC-063-006-N
 #[test]
@@ -420,12 +407,6 @@ fn of_two_neighbouring_tests_that_both_apply_the_first_decides() {
             WhyText::BAND_NOT_IN_CONTEST,
         ),
         (
-            "logUnreadable before the callsign guard",
-            |s| s.log_ready = false,
-            cq("K1ABC/R", Some("FN42")),
-            WhyText::LOG_UNREADABLE,
-        ),
-        (
             "duplicate before the callsign guard",
             |s| {
                 s.records.push(
@@ -487,7 +468,7 @@ fn of_two_neighbouring_tests_that_both_apply_the_first_decides() {
     }
 }
 
-// Factor: wanted before logUnreadable
+// Factor: wanted before duplicateQSOText
 // Proves: TC-063-006-E
 #[test]
 fn wanted_station_is_ranked_first_with_the_contest_result_of_the_count() {
@@ -517,15 +498,19 @@ fn wanted_station_is_ranked_first_with_the_contest_result_of_the_count() {
         result(true, Some(p3000("PM95")))
     );
 
+    // A QSO under the contest (11:20) before the entry was added (11:45): a duplicate QSO, and
+    // the station stays wanted.
     let setup = Setup {
-        wanted: vec![wanted("JA1XYZ", T0 - 60 * MINUTE_MS)],
-        log_ready: false,
+        wanted: vec![wanted("JA1XYZ", T0 - 15 * MINUTE_MS)],
+        records: vec![rec("JA1XYZ", Some("20m"), T0_DATE, "112000")
+            .grid("PM95")
+            .in_contest()],
         ..base()
     };
     let list = period(setup, vec![ja_cq()]);
     let r = ranked(&list, JA);
     assert_eq!(r.result_kind, Some(RankingResultKind::Wanted));
-    assert_eq!(r.contest_result, None, "none while there is no count");
+    assert!(r.contest_result.expect("the count's").duplicate_qso);
 }
 
 // Factor: the results without a rank

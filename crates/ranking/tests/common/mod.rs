@@ -179,16 +179,12 @@ impl BandPictureSeam for FakeBandPicture {
 /// The attributes of WorkedBeforePort.
 #[derive(Debug, Clone)]
 pub struct LogState {
-    pub log_ready: bool,
     pub records: Vec<ShackLogRecord>,
 }
 
 pub struct FakeWorkedBefore(pub Rc<RefCell<LogState>>);
 
 impl WorkedBeforeSeam for FakeWorkedBefore {
-    fn log_ready(&self) -> bool {
-        self.0.borrow().log_ready
-    }
     fn records(&self) -> Vec<ShackLogRecord> {
         self.0.borrow().records.clone()
     }
@@ -303,7 +299,6 @@ pub struct Setup {
     pub receive_ready: bool,
     pub psk_spots_in_use: bool,
     pub heard_by: Vec<String>,
-    pub log_ready: bool,
     pub records: Vec<ShackLogRecord>,
     pub band: Option<String>,
     pub mode: OperatingMode,
@@ -331,7 +326,6 @@ impl Default for Setup {
             receive_ready: true,
             psk_spots_in_use: false,
             heard_by: Vec::new(),
-            log_ready: true,
             records: Vec::new(),
             band: Some("20m".into()),
             mode: OperatingMode::Ft8,
@@ -394,7 +388,6 @@ impl Bench {
             sending_psk_spots: Vec::new(),
         }));
         let log = Rc::new(RefCell::new(LogState {
-            log_ready: setup.log_ready,
             records: setup.records.clone(),
         }));
         let (selected_strategy, contest_selected_at) = match &setup.contest {

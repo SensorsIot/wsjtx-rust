@@ -135,25 +135,6 @@ fn shack_start_with_the_qso_and_the_entry_already_held_reports_nothing() {
     );
 }
 
-// Factor: trigger=logReadyChanged
-// Proves: TC-124-002-N
-#[test]
-fn shack_log_becoming_ready_reports_nothing() {
-    let setup = Setup {
-        log_ready: false,
-        records: vec![k1abc_at("113000")],
-        ..base()
-    };
-    let mut bench = Bench::start(setup);
-    bench.log(WorkedBeforeAttribute::LogReady, |l| l.log_ready = true);
-    bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
-    assert!(
-        bench.wanted_worked().is_empty(),
-        "{:?}",
-        bench.wanted_worked()
-    );
-}
-
 // Factor: listEntry=exactWorked on another band, in another mode, by another station
 // Proves: TC-124-002-E
 #[test]

@@ -118,7 +118,7 @@ fn under_a_contest_the_list_ranks_by_the_contest_and_carries_its_tally() {
     let mut bench = Bench::start(base_contest(&["20m", "40m"]));
     let list = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
     assert!(!list.off_band);
-    assert!(list.tally.is_some(), "a tally while the shack log is ready");
+    assert!(list.tally.is_some(), "a tally under a contest");
     let r = &list.ranked_messages[0];
     assert_eq!(r.rank, Some(0));
     assert_eq!(r.result_kind, Some(RankingResultKind::Candidate));

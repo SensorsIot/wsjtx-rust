@@ -3,8 +3,8 @@
 //! The tally is seen in RankedList::tally of a period evaluated under the contest.
 //!
 //! Base run: the test contest (bands 20m and 40m) selected at 11:00:00, duplicates per band,
-//! onePlusPer3000Km, a Multiplier per field and band, FT8 and FT4 counted; the shack log is
-//! ready and holds the records of `records()`, the last (UA9ABC) logged since the selection.
+//! onePlusPer3000Km, a Multiplier per field and band, FT8 and FT4 counted; the shack log
+//! holds the records of `records()`, the last (UA9ABC) logged since the selection.
 //! The ExpectedValues of the points come from the reference distances of `common`.
 
 mod common;
@@ -48,12 +48,10 @@ fn records() -> Vec<ShackLogRecord> {
 fn tally(
     contest: wstx_ranking::settings::Contest,
     records: Vec<ShackLogRecord>,
-    log_ready: bool,
 ) -> Option<ContestTally> {
     let mut bench = Bench::start(Setup {
         contest: Some(contest),
         records,
-        log_ready,
         ..Setup::default()
     });
     bench.period(vec![cq("PY1ABC", Some("GG66"))]).tally
@@ -107,7 +105,7 @@ const BASE_COUNTED: [&str; 5] = ["PM95", "JO51", "PM95", "JO52", "MO05"];
 fn tally_counts_the_records_logged_under_the_contest_since_its_selection() {
     // Fields per band: PM 20m, JO 20m, PM 40m, MO 20m.
     let points = sum(PointsRule::OnePlusPer3000Km, &BASE_COUNTED);
-    assert_eq!(tally(base_contest(), records(), true), expect(5, 4, points));
+    assert_eq!(tally(base_contest(), records()), expect(5, 4, points));
 }
 
 // Factor: contestDuplicateRule=perBandClassMode
@@ -117,7 +115,7 @@ fn per_band_class_mode_takes_ft8_and_ft4_as_one_class() {
     let mut contest = base_contest();
     contest.duplicate_qso_rule = DuplicateQSORule::PerBandClassMode;
     let points = sum(PointsRule::OnePlusPer3000Km, &BASE_COUNTED);
-    assert_eq!(tally(contest, records(), true), expect(5, 4, points));
+    assert_eq!(tally(contest, records()), expect(5, 4, points));
 }
 
 // Factor: contestDuplicateRule=perCallsign
@@ -130,7 +128,7 @@ fn per_callsign_counts_each_station_once_on_any_band() {
         PointsRule::OnePlusPer3000Km,
         &["PM95", "JO51", "JO52", "MO05"],
     );
-    assert_eq!(tally(contest, records(), true), expect(4, 3, points));
+    assert_eq!(tally(contest, records()), expect(4, 3, points));
 }
 
 // Factor: contestDuplicateRule=perBandGrid
@@ -143,7 +141,7 @@ fn per_band_grid_counts_a_station_again_from_another_grid() {
         PointsRule::OnePlusPer3000Km,
         &["PM95", "JO51", "PM95", "JO52", "JO52", "MO05"],
     );
-    assert_eq!(tally(contest, records(), true), expect(6, 4, points));
+    assert_eq!(tally(contest, records()), expect(6, 4, points));
 }
 
 // Factor: contestDuplicateRule=perBandGrid, records with and without grid locator
@@ -184,7 +182,7 @@ fn per_band_grid_with_records_without_grid_and_six_character_grids() {
         ),
     ];
     for (name, records, qsos) in rows {
-        let t = tally(contest.clone(), records, true).expect("a count");
+        let t = tally(contest.clone(), records).expect("a count");
         assert_eq!(t.qsos, qsos, "{name}");
     }
 }
@@ -196,7 +194,7 @@ fn one_plus_per_500_km_begun() {
     let mut contest = base_contest();
     contest.points_rule = PointsRule::OnePlusPer500KmUp;
     assert_eq!(
-        tally(contest, records(), true),
+        tally(contest, records()),
         expect(5, 4, sum(PointsRule::OnePlusPer500KmUp, &BASE_COUNTED))
     );
 }
@@ -207,7 +205,7 @@ fn one_plus_per_500_km_begun() {
 fn field_day_points_are_two_in_digital() {
     let mut contest = base_contest();
     contest.points_rule = PointsRule::FieldDayPoints;
-    assert_eq!(tally(contest, records(), true), expect(5, 4, 10));
+    assert_eq!(tally(contest, records()), expect(5, 4, 10));
 }
 
 fn vhf_records() -> Vec<ShackLogRecord> {
@@ -226,7 +224,7 @@ fn vhf_january_points_by_band() {
     let mut contest = contest(&["2m", "70cm", "23cm"]);
     contest.points_rule = PointsRule::VhfJanuary;
     // 2m 1, 2m 1, 70cm 2, 23cm 4; fields JN 2m, JO 2m, JN 70cm, JN 23cm.
-    assert_eq!(tally(contest, vhf_records(), true), expect(4, 4, 8));
+    assert_eq!(tally(contest, vhf_records()), expect(4, 4, 8));
 }
 
 // Factor: contestPointsRule=vhfJuneSeptember
@@ -236,7 +234,7 @@ fn vhf_june_september_points_by_band() {
     let mut contest = contest(&["2m", "70cm", "23cm"]);
     contest.points_rule = PointsRule::VhfJuneSeptember;
     // 2m 1, 2m 1, 70cm 2, 23cm 3.
-    assert_eq!(tally(contest, vhf_records(), true), expect(4, 4, 7));
+    assert_eq!(tally(contest, vhf_records()), expect(4, 4, 7));
 }
 
 // Factor: contestPointsRule=vhfJanuary or vhfJuneSeptember, a band of a lower frequency than 6m
@@ -247,8 +245,7 @@ fn vhf_rules_give_one_point_below_6m() {
         for band in ["10m", "160m"] {
             let mut contest = contest(&[band]);
             contest.points_rule = rule;
-            let t =
-                tally(contest, vec![c("F1ABC", band, "JN18", "111000")], true).expect("a count");
+            let t = tally(contest, vec![c("F1ABC", band, "JN18", "111000")]).expect("a count");
             assert_eq!((t.qsos, t.points), (1, 1), "{rule:?} on {band}");
         }
     }
@@ -319,7 +316,7 @@ fn kilometres_and_fifty_within_one_square() {
     grids.push(SHACK_GRID);
     // Fields: PM 20m, JO 20m, PM 40m, MO 20m, JN 20m.
     assert_eq!(
-        tally(contest, records, true),
+        tally(contest, records),
         expect(6, 5, sum(PointsRule::Kilometres, &grids))
     );
 }
@@ -330,7 +327,7 @@ fn kilometres_and_fifty_within_one_square() {
 fn one_point_per_qso() {
     let mut contest = base_contest();
     contest.points_rule = PointsRule::OnePerCallsign;
-    assert_eq!(tally(contest, records(), true), expect(5, 4, 5));
+    assert_eq!(tally(contest, records()), expect(5, 4, 5));
 }
 
 // Factor: contestMultiplierRule=noMultiplier
@@ -341,7 +338,7 @@ fn without_multiplier_the_score_is_the_points() {
     contest.multiplier_rule = MultiplierRule::NoMultiplier;
     let points = sum(PointsRule::OnePlusPer3000Km, &BASE_COUNTED);
     assert_eq!(
-        tally(contest, records(), true),
+        tally(contest, records()),
         Some(ContestTally {
             qsos: 5,
             multipliers: 0,
@@ -359,7 +356,7 @@ fn grid_per_band_counts_four_characters() {
     contest.multiplier_rule = MultiplierRule::GridPerBand;
     // PM95 20m, JO51 20m, PM95 40m, JO52 20m, MO05 20m.
     let points = sum(PointsRule::OnePlusPer3000Km, &BASE_COUNTED);
-    assert_eq!(tally(contest, records(), true), expect(5, 5, points));
+    assert_eq!(tally(contest, records()), expect(5, 5, points));
 }
 
 // Factor: contestCountedModes=digital
@@ -372,7 +369,7 @@ fn digital_counts_every_mode_but_cw_and_phone() {
     grids.extend(["FN31", "EM12"]);
     // Fields + FN 20m, EM 20m.
     assert_eq!(
-        tally(contest, records(), true),
+        tally(contest, records()),
         expect(7, 6, sum(PointsRule::OnePlusPer3000Km, &grids))
     );
 }
@@ -390,7 +387,7 @@ fn class_of_a_record_is_that_of_its_adif_mode() {
     let mut grids = BASE_COUNTED.to_vec();
     grids.extend(["FN31", "EM12"]);
     assert_eq!(
-        tally(contest, records, true),
+        tally(contest, records),
         expect(7, 6, sum(PointsRule::OnePlusPer3000Km, &grids))
     );
 
@@ -399,7 +396,7 @@ fn class_of_a_record_is_that_of_its_adif_mode() {
     contest.counted_modes = CountedModes::Any;
     contest.points_rule = PointsRule::FieldDayPoints;
     let records = vec![c("VE2ABC", "20m", "FN35", "111000").mode("DIGITALVOICE", Some("FREEDV"))];
-    let t = tally(contest, records, true).expect("a count");
+    let t = tally(contest, records).expect("a count");
     assert_eq!((t.qsos, t.points), (1, 1));
 }
 
@@ -412,7 +409,7 @@ fn digital_without_rtty() {
     let mut grids = BASE_COUNTED.to_vec();
     grids.push("EM12");
     assert_eq!(
-        tally(contest, records(), true),
+        tally(contest, records()),
         expect(6, 5, sum(PointsRule::OnePlusPer3000Km, &grids))
     );
 }
@@ -426,7 +423,7 @@ fn any_mode_counts() {
     let mut grids = BASE_COUNTED.to_vec();
     grids.extend(["FN31", "FN03", "EM12"]);
     assert_eq!(
-        tally(contest, records(), true),
+        tally(contest, records()),
         expect(8, 6, sum(PointsRule::OnePlusPer3000Km, &grids))
     );
 }
@@ -449,7 +446,7 @@ fn without_ua9() -> Option<ContestTally> {
 fn record_that_started_before_the_selection_is_not_counted() {
     let mut r = ua9();
     r.time_on = "105959".into();
-    assert_eq!(tally(base_contest(), records_with(r), true), without_ua9());
+    assert_eq!(tally(base_contest(), records_with(r)), without_ua9());
 }
 
 // Factor: contestRecord=selection moment itself
@@ -459,10 +456,7 @@ fn record_that_starts_at_the_selection_is_counted() {
     let mut r = ua9();
     r.time_on = "110000".into();
     let points = sum(PointsRule::OnePlusPer3000Km, &BASE_COUNTED);
-    assert_eq!(
-        tally(base_contest(), records_with(r), true),
-        expect(5, 4, points)
-    );
+    assert_eq!(tally(base_contest(), records_with(r)), expect(5, 4, points));
 }
 
 // Factor: contestRecord=sinceSelection and beforeSelection, a selection moment and record
@@ -492,11 +486,7 @@ fn record_start_and_selection_moment_compare_to_the_second() {
 #[test]
 fn record_of_another_contest_id_is_not_counted() {
     assert_eq!(
-        tally(
-            base_contest(),
-            records_with(ua9().contest_id("OTHER-TEST")),
-            true
-        ),
+        tally(base_contest(), records_with(ua9().contest_id("OTHER-TEST"))),
         without_ua9()
     );
 }
@@ -509,10 +499,7 @@ fn record_logged_by_another_station_of_the_shack_is_counted() {
     r.station_callsign = Some("HB9XYZ".into());
     r.operator = Some("HB9XYZ".into());
     let points = sum(PointsRule::OnePlusPer3000Km, &BASE_COUNTED);
-    assert_eq!(
-        tally(base_contest(), records_with(r), true),
-        expect(5, 4, points)
-    );
+    assert_eq!(tally(base_contest(), records_with(r)), expect(5, 4, points));
 }
 
 // Factor: contestRecord=withoutBand
@@ -521,7 +508,7 @@ fn record_logged_by_another_station_of_the_shack_is_counted() {
 fn record_without_band_is_not_counted() {
     let mut r = ua9();
     r.band = None;
-    assert_eq!(tally(base_contest(), records_with(r), true), without_ua9());
+    assert_eq!(tally(base_contest(), records_with(r)), without_ua9());
 }
 
 // Factor: contestRecord=adifModeNotCounted
@@ -529,7 +516,7 @@ fn record_without_band_is_not_counted() {
 #[test]
 fn record_of_a_mode_not_counted_is_not_counted() {
     assert_eq!(
-        tally(base_contest(), records_with(ua9().mode("SSB", None)), true),
+        tally(base_contest(), records_with(ua9().mode("SSB", None))),
         without_ua9()
     );
 }
@@ -540,7 +527,7 @@ fn record_of_a_mode_not_counted_is_not_counted() {
 fn record_on_a_band_not_of_the_contest_is_not_counted() {
     let mut r = ua9();
     r.band = Some("15m".into());
-    assert_eq!(tally(base_contest(), records_with(r), true), without_ua9());
+    assert_eq!(tally(base_contest(), records_with(r)), without_ua9());
 }
 
 // Factor: contestRecord=withoutGrid
@@ -550,7 +537,7 @@ fn record_without_grid_counts_without_multiplier_and_with_zero_points() {
     let mut r = ua9();
     r.gridsquare = None;
     assert_eq!(
-        tally(base_contest(), records_with(r), true),
+        tally(base_contest(), records_with(r)),
         expect(
             5,
             3,
@@ -567,7 +554,7 @@ fn record_without_grid_counts_without_multiplier_and_with_zero_points() {
 #[test]
 fn record_of_the_same_start_after_a_counted_one_is_a_duplicate() {
     let r = c("JA1XYZ", "20m", "PM95", "111000");
-    assert_eq!(tally(base_contest(), records_with(r), true), without_ua9());
+    assert_eq!(tally(base_contest(), records_with(r)), without_ua9());
 }
 
 // Factor: contestRecord=records listed out of the order of their start
@@ -581,14 +568,7 @@ fn records_are_taken_in_the_order_of_their_start() {
         c("K1ABC", "20m", "JO51", "113000"),
         c("K1ABC", "20m", "FN42", "111000"),
     ];
-    let t = tally(contest, records, true).expect("a count");
+    let t = tally(contest, records).expect("a count");
     assert_eq!(t.qsos, 1);
     assert_eq!(t.points, points(PointsRule::OnePlusPer3000Km, "FN42"));
-}
-
-// Factor: logReady=false
-// Proves: TC-063-005-N
-#[test]
-fn without_a_ready_shack_log_there_is_no_tally() {
-    assert_eq!(tally(base_contest(), records(), false), None);
 }
