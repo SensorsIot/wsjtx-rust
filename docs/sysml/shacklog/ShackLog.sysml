@@ -194,7 +194,9 @@ package WstxShackLog {
     attribute def LogLimits {
         doc /* The limits of the shack log. */
         attribute retrySeconds : Integer = 30 {
-            doc /* How long the shack log tries again a keeping or a read its store refuses. */
+            doc /* How long, from its first refusal, the shack log tries again a keeping, a change
+                   or a read its store refuses; it gives up when this time has passed, not
+                   before. */
         }
         attribute fieldCharactersMax : Integer = 1024 {
             doc /* The longest value of a field: a value at the limit is taken, one over is not.
@@ -458,9 +460,9 @@ package WstxShackLog {
     }
 
     enum def CabrilloRefusalReason {
-        doc /* The contest never selected at a station; the shack log not ready. */
-        enum contestNeverSelected;
+        doc /* The shack log not ready; the contest never selected at a station. */
         enum logNotReady;
+        enum contestNeverSelected;
     }
 
     abstract item def LogFileRequest {
@@ -544,11 +546,20 @@ package WstxShackLog {
         doc /* The fault for which a log import is refused whole. */
         attribute code : ADIFaultKind;
         attribute recordIndex : Integer[0..1] {
-            doc /* The record at which it was found, counted from 0, a fault of the header at 0;
-                   absent for bytes that are not UTF-8. */
+            doc /* The place at which it was found: 0 for the header, the records counted from 1
+                   in the order of the file; a fault between two records at the record that
+                   follows, a missing <eor> at the record it ends; absent for bytes that are not
+                   UTF-8. */
         }
         attribute field : String[0..1] {
-            doc /* The name of the field in lower case; absent when none is meant. */
+            doc /* The name of the field in lower case, present only for a fault of one field: a
+                   fault of its value (lengthMismatch for text after it, fieldTooLong,
+                   unsupportedCharacter, invalidValue), its length beyond the end of the file
+                   (lengthMismatch), the field twice (malformed), and the missing field
+                   (missingRequiredField). Absent for every other fault: bytes that are not
+                   UTF-8, a control character outside a value, a broken tag, a field name longer
+                   than the shack log takes, a missing <eoh> or <eor>, an <eoh> after the header,
+                   an <eor> without a field before it. */
         }
     }
 }
