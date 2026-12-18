@@ -107,9 +107,11 @@ package WstxShackLogRequirements {
              and without its records it cannot be used; with its records and without the mark
              they are read; without either it counts as never kept there and is empty, also when
              the operator removed the mark. After a change that succeeds the shack log writes its
-             mark, unless in that run its start found the mark or it wrote the mark, and it has
-             not met its records not found in the runDirectory since; it does not read the mark
-             again during the run. A write of the mark that its store refuses is not tried again
+             mark, unless the mark is known to stand. The mark is known to stand from a start
+             that found it, or from a write of it that succeeded, until the shack log meets its
+             records not found in the runDirectory; it does not read the mark again during the
+             run. With its records read at the start, a read of the mark its store refuses
+             counts as the mark not found and is not tried again. A write of the mark that its store refuses is not tried again
              and leaves the change done; the mark is then written after the next change that
              succeeds. A change of
              settingsDirectory does not write the mark into the new directory. In a run whose
