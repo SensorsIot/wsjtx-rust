@@ -559,7 +559,8 @@ package WstxShackLog {
                    (missingRequiredField). Absent for every other fault: bytes that are not
                    UTF-8, a control character outside a value, a broken tag, a field name longer
                    than the shack log takes, a missing <eoh> or <eor>, an <eoh> after the header,
-                   an <eor> without a field before it. */
+                   an <eor> without a field before it, text other than white space after an <eoh>
+                   or an <eor>. */
         }
     }
 }

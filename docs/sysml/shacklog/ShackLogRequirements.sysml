@@ -311,10 +311,13 @@ package WstxShackLogRequirements {
              "<" and ">", or "<eoh>" or "<eor>"; a tag is read in either case, and the length
              counts characters. A record ends with "<eor>". Between the fields of a record stands
              white space; other text after the value of a field ShackLogRecord does not name is
-             left out with that field.
+             left out with that field. Between "<eoh>" or "<eor>" and the next tag, and after the
+             last "<eor>", stands white space; other text there, a control character aside, is
+             malformed. White space is blank, tab, carriage return and line feed.
              A file is refused whole, and nothing of it is kept, when it cannot be read as ADIF
              (bytes that are not UTF-8 and a control character other than tab, carriage return
-             and line feed outside a value, unsupportedCharacter; a broken tag, a missing "<eoh>"
+             and line feed outside a value, unsupportedCharacter; a broken tag, text other than
+             white space after "<eoh>" or "<eor>", a missing "<eoh>"
              or "<eor>", an "<eoh>" after the header and an "<eor>" without a field before it,
              malformed; a length beyond the end of the file, lengthMismatch; a field name longer
              than the shack log takes, fieldTooLong); when one of its records lacks call,
