@@ -106,10 +106,12 @@ package WstxShackLogRequirements {
              shack log is kept there while its own mark stands in that directory: with the mark
              and without its records it cannot be used; with its records and without the mark
              they are read; without either it counts as never kept there and is empty, also when
-             the operator removed the mark. The mark is written again with the first change that
-             succeeds after the records kept were found gone, and with the first change that
-             succeeds in a run whose start found the records without the mark; a mark removed
-             while the records are still found is not written again in that run. A change of
+             the operator removed the mark. After a change that succeeds the shack log writes its
+             mark, unless in that run its start found the mark or it wrote the mark, and it has
+             not met its records not found in the runDirectory since; it does not read the mark
+             again during the run. A write of the mark that its store refuses is not tried again
+             and leaves the change done; the mark is then written after the next change that
+             succeeds. A change of
              settingsDirectory does not write the mark into the new directory. In a run whose
              runDirectory is missing the shack log counts as never kept and reads, writes,
              creates, renames and removes nothing there for the whole run, also once the
@@ -181,7 +183,7 @@ package WstxShackLogRequirements {
             what = "what is kept with the records, written again after they are found gone "
                 + "while none is held";
         }
-        @CoderChoice { what = "when a removed mark is written again"; }
+        @CoderChoice { what = "when the mark is written"; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
