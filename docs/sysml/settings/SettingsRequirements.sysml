@@ -125,7 +125,8 @@ package WstxSettingsRequirements {
              be used, and the name of a part kept aside.
              A missing directory is one the small file names at the start, be it the program's
              directory by its path, and that does not exist or cannot be read then. The settings
-             give the directory they took (runDirectory), the same for the whole run.
+             give the directory they took and whether it is missing (runDirectory), the same for
+             the whole run.
              Settings that the settingsDirectory does not hold count as never kept, and with a
              missing directory all settings do. Without one each part counts by itself, also in a
              program's directory that cannot be read: one whose file cannot be read for any other

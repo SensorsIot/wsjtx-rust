@@ -95,11 +95,11 @@ package WstxShackLogRequirements {
              to the next, and give its readers the records as they are (records).
              At the shack's start the shack log reads the file before it takes anything else; what
              comes meanwhile is taken after the read. logFileRead says how the read ended. It is
-             noLogFile only when no log file is there because the file or its directory does not
-             exist: the shack log starts empty. Every other failure, a directory that stands there
-             but cannot be read among them, is readError, and so is a file that is not as the shack
-             log keeps it, one with an 'app_wstxrust_contact_id' twice among them: the shack's
-             start ends ('CL-005-09'), and the file is left as it is.
+             noLogFile only when the PC's operating system answers that the file or its directory
+             does not exist: the shack log starts empty. Every other failure, a directory that
+             stands there but cannot be read among them, is readError, and so is a file that is not
+             as the shack log keeps it, one with an 'app_wstxrust_contact_id' twice among them: the
+             shack's start ends ('CL-005-09'), and the file is left as it is.
              The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW

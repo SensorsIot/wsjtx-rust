@@ -105,8 +105,8 @@ package WstxShackLog {
         doc /* How the read of the log file at the shack's start ended ('CL-010-23'). */
         enum recordsRead;
         enum noLogFile {
-            doc /* No log file is there, because the file or its directory does not exist; the
-                   shack log starts empty. */
+            doc /* The PC's operating system answers that the file or its directory does not
+                   exist; the shack log starts empty. */
         }
         enum readError {
             doc /* The read failed in any other way, a directory that stands there but cannot be

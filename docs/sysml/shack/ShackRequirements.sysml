@@ -110,11 +110,12 @@ package WstxShackRequirements {
              One shack runs on a PC: a start while another shack runs on it ends at once
              (startRefusal otherShack). The start waits until the shack log has read its file
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
-             (shackLogUnusable); noLogFile does not. An operator link that cannot listen ends the
-             start (listenerRefused, 'CL-003-07'). Another shack and a refused listener end the
-             start at once, without waiting for the read. A start so ended starts no station and
-             keys nothing. The shack gives whether it is in service (shackInService). A write error
-             of the shack log ends nothing.
+             (shackLogUnusable); noLogFile does not. At a readError the program tells the operator,
+             on the PC it runs on, before it ends: 'Log file read error · <path of the log file>'.
+             An operator link that cannot listen ends the start (listenerRefused, 'CL-003-07').
+             Another shack and a refused listener end the start at once, without waiting for the
+             read. A start so ended starts no station and keys nothing. The shack gives whether it
+             is in service (shackInService). A write error of the shack log ends nothing.
              The stations are as many as the radio offers slices (slicesOffered,
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
              at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and
@@ -173,6 +174,10 @@ package WstxShackRequirements {
                 + "has a station for each slice its radio offers, active while the slice of its "
                 + "letter is attached, and the operator starts and pauses them in the ShackUI "
                 + "('CL-005-09').";
+        }
+        @LeftOpen {
+            what = "by which means the PC shows the log file read error, as long as the operator "
+                + "sees it without opening a file";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
