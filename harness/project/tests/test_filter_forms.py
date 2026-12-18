@@ -462,6 +462,23 @@ class Runs(unittest.TestCase):
                 self.assertNotIn("one_other", out)
                 self.assertIn("no test selected by --filter other_target", err)
 
+    def test_an_excluded_package_of_the_workspace_is_not_reached(self):
+        rc, out, err = self.run_helper(["other_target"], self.target_step("--workspace"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_other ... ok", out)
+        rc, out, err = self.run_helper(["other_target"], self.target_step("--workspace", "--exclude", "other_fixture"))
+        self.assertEqual(rc, 1, out + err)
+        self.assertNotIn("one_other", out)
+        self.assertIn("no test selected by --filter other_target", err)
+
+    def test_a_package_pattern_reaches_the_packages_it_matches(self):
+        rc, out, err = self.run_helper(["other_target"], self.target_step("-p", "other_*"))
+        self.assertEqual(rc, 0, out + err)
+        self.assertIn("test one_other ... ok", out)
+        rc, out, err = self.run_helper(["other_target"], self.target_step("-p", "targets_*"))
+        self.assertEqual(rc, 1, out + err)
+        self.assertIn("no test selected by --filter other_target", err)
+
     def test_a_target_word_and_a_path_word_each_run_their_tests(self):
         rc, out, err = self.run_helper(["first_target", "lib_alpha"], self.target_step())
         self.assertEqual(rc, 0, out + err)
