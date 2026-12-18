@@ -1,12 +1,11 @@
 ---
 name: harness-outside-thing-testing
 description: Run a test on a simulator or on a RealDevice without damage and without
-  fooling yourself - reserve it, record what it changes, judge by the DeviceFeedback,
-  set it back. Use it for every TestRun that works with an OutsideThing, such as "run
-  the cases of the TestBay", "test this on the simulator", "try it on the real device",
-  a fail or a missing result of such a TestRun, getting a simulator ready or recovering
-  one, and whenever a running installed product or a device another person may use
-  is touched, even read-only.
+  fooling yourself. Use it for every TestRun that works with an OutsideThing, such
+  as "run the cases of the TestBay", "test this on the simulator", "try it on the
+  real device", a fail or a missing result of such a TestRun, getting a simulator
+  ready or recovering one, and whenever a running installed product or a device another
+  person may use is touched, even read-only.
 ---
 
 Read [the canonical outside-thing-testing skill](../../../harness/general/core/skills/outside-thing-testing/SKILL.md) in full BEFORE following this skill.
@@ -14,7 +13,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=4a2019b9623acd648c614721a717f7b55aad8d69431f0f560a058f26a80579e0 -->
+<!-- canonical-source-sha256=5c6608a6c17dd83a95e608b0c6b1cf940b25454c886473c0a5d3d7867390fa47 -->
 <!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=d4d652fd19dd8c5fc7dd2383e3bd6a8c1e6a9ae43b6703aad2af43290164e002 -->
 
 ## This project
@@ -69,4 +68,4 @@ The simulators of this project:
   `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
   ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
-<!-- harness-forwarder-v1 sha256=eebd3253b8a99d00f4fc37445ab8ba447eae1989c2bc9d0dab7a62286684ad61 -->
+<!-- harness-forwarder-v1 sha256=88231c5bdb3095d67a524406922be17d644879ab7737002d94d9c742e519e787 -->

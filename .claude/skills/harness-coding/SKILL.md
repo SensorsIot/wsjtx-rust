@@ -1,16 +1,11 @@
 ---
 name: harness-coding
-description: The coder's way from a ready ProductChangeRequest to a candidate that
-  can be handed back - reading the issue and the SysmlModel, sorting what they leave
-  open (your own choice, a question for the modeller, the definer, the principal or
-  the coordinator), giving the TestWriter an entry point and the CodeSeams his TestFakes
-  fill, building with the least code, looping until the checks pass without touching
-  a test, and the CoderOutput. Use it whenever a ProductChangeRequest is built or
-  repaired, such as "build this issue", "implement CL-...", "the test fails, fix the
-  code", "the review sent it back", deciding whether something the SysmlModel does
-  not say is yours to decide, deciding what to do with a test you think is wrong,
-  and writing the CoderOutput of a ProductChangeRequest. Use it even when the request
-  only says "make it work".
+description: The coder's way from a ready ProductChangeRequest to a candidate and
+  its CoderOutput. Use it whenever a ProductChangeRequest is built or repaired, such
+  as "build this issue", "implement CL-...", "the test fails, fix the code", "the
+  review sent it back", "make it work"; when you decide whether something the SysmlModel
+  does not say is yours to decide or what to do with a test you think is wrong; when
+  you give the TestWriter an entry point and CodeSeams; and when you write the CoderOutput.
 ---
 
 Read [the canonical coding skill](../../../harness/general/core/skills/coding/SKILL.md) in full BEFORE following this skill.
@@ -18,7 +13,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=7fc716d763090af551208bb4851cce7bb52b93049d4df3a575fb905730633033 -->
+<!-- canonical-source-sha256=c01841fc61937bcf1ad3aaa4b6fa4f6caabf3c5ba5c5acf13b87a9ee6197d25f -->
 <!-- source harness/project/docs/Skills.md#coding sha256=383e61046d26ef9a6de6e5d7f38fcdd32cfe77afb178c21f58dfebcbdb870986 -->
 
 ## This project
@@ -36,4 +31,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 
-<!-- harness-forwarder-v1 sha256=5f969fd52ced6aeef8209917f5d77fd5b262853d3b77aa30522eaa4e39da2652 -->
+<!-- harness-forwarder-v1 sha256=69a7c1e8c9cb88430a91b2697db67440c2173dce0d7b1893f7d237aa04a63a76 -->
