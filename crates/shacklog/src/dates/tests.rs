@@ -58,6 +58,6 @@ fn a_moment_gives_its_date_its_time_and_its_julian_day() {
     let ms = moment_ms("20240315", "123456").unwrap() + 789;
     assert_eq!(date_of_ms(ms), "20240315");
     assert_eq!(time_of_ms(ms), "123456");
-    // QDate's Julian day of 2000-01-01.
+    // QDate's Julian day of the first day of the year 2000.
     assert_eq!(julian_day(parse_date("20000101").unwrap()), 2_451_545);
 }

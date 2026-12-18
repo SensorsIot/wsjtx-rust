@@ -80,7 +80,7 @@ impl StationReportsSeam for Reports {
 struct Clock(Shared);
 impl ShackTimeSeam for Clock {
     fn current_time(&self) -> CurrentTimeMs {
-        // 2024-01-02T00:00:00Z
+        // Midnight UTC at the start of the UTC day 20240102.
         CurrentTimeMs(1_704_153_600_000)
     }
 }

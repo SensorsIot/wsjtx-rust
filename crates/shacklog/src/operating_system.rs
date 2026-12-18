@@ -143,7 +143,7 @@ impl UdpSeam for OperatingSystemUdp {
         let resolved = match thread::Builder::new()
             .name("wstx-shacklog-resolve".into())
             .spawn(move || {
-                // A dropped opening no longer takes the answer.
+                // The answer to an opening that was dropped is not taken.
                 let _ = sender.send(resolve(&address, port));
             }) {
             Ok(_) => Resolved::Waiting(receiver),
