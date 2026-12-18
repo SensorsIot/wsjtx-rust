@@ -10,7 +10,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/roles/sets.yaml sha256=08827efac3ee53891758e48208a7cfe5dc4a6c34fabd360c07ff898fed701524 -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
 <!-- source harness/general/core/ontology.yaml sha256=536b0593efc6356e46df682677f771ce09f9c2b4c34b461dc43092930654df91 -->
-<!-- source harness/project/docs/Skills.md sha256=21d1854f6ffb9600b881ce936a9793bda4b73064ca4abc4dd8d626c671c4d08e -->
+<!-- source harness/project/docs/Skills.md sha256=e758aa72ebd55a208345754fc2a32575ae8ee6373b1ad64d02c750bf084d624c -->
 <!-- source harness/general/core/docs/1-principal.md sha256=d41d9db91cb018fe41e5a27f16d30733aa1e60a823ad5a1b41395e6082e9cfa6 -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=09680f2438665afedef1987c90b8a60826d1ba2c788b45d2a52d4ba74fb39869 -->
@@ -913,4 +913,4 @@ factor  (modelling)
   is: One thing that a VerificationCase changes from run to run. It has a set of values, and one of them is the base value - the most common one in use.
   for: The runs of a VerificationCase follow from its factors and are not listed - one run with every base value, and one run for each other value of each factor.
 
-<!-- harness-forwarder-v1 sha256=28bd98f21211ca626da4b6ad0ae078d646a2b8744cecbee82272bb3fa4f84218 -->
+<!-- harness-forwarder-v1 sha256=c5fb4271b80774f96b7da89119bcb84b1be9cf1507b6f3515ef20c68be37c2b1 -->

@@ -143,12 +143,20 @@ empty
 
 ## sysml-authoring
 
+- How each thing is written: the skill's `references/content.md` and `references/forms.md`. The
+  places, names and marks of the SysmlModel: the section `sysml-reading`.
+- No word of the work's process in the SysmlModel: no person, issue number, date or
+  "permission"; "planned" only as a BuildProgress.
+- A `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
+  and what holds meanwhile.
+
+## sysml-reading
+
 - The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
   `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
   baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
   `shared/Protocol.md` the FT8 and FT4 protocol as WSJT-X does it, with its data in `fixtures/`,
-  and `ontology.yaml` the ProductOntology. How each thing is written: the skill's
-  `references/content.md` and `references/forms.md`.
+  and `ontology.yaml` the ProductOntology.
 - A package is `Wstx` plus its folder's name (`WstxShack`, `WstxMarks`); a file is named after
   its part, its requirements file adds `Requirements`.
 - The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
@@ -156,11 +164,8 @@ empty
 - A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
   own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
   `WstxNeeds::BehaviorBaseline`.
-- No word of the work's process in the SysmlModel: no person, issue number, date or
-  "permission"; "planned" only as a BuildProgress.
-- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. A
-  `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
-  and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
+- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
+  SysmlModel binds to the code by `@ImplementedIn`.
 - The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.

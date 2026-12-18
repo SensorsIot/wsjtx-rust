@@ -33,7 +33,7 @@ hooks:
 <!-- source harness/general/core/skills/test-writing/SKILL.md sha256=f373989406bd779ce7ea5290d4690dafeabf1ba89d68c5f6507eda61c8f4a057 -->
 <!-- source harness/general/core/skills/sysml-reading/SKILL.md sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
 <!-- source harness/general/core/skills/outside-thing-testing/SKILL.md sha256=5c6608a6c17dd83a95e608b0c6b1cf940b25454c886473c0a5d3d7867390fa47 -->
-<!-- source harness/project/docs/Skills.md sha256=21d1854f6ffb9600b881ce936a9793bda4b73064ca4abc4dd8d626c671c4d08e -->
+<!-- source harness/project/docs/Skills.md sha256=e758aa72ebd55a208345754fc2a32575ae8ee6373b1ad64d02c750bf084d624c -->
 <!-- source harness/general/core/docs/2-factory.md sha256=09680f2438665afedef1987c90b8a60826d1ba2c788b45d2a52d4ba74fb39869 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
@@ -146,7 +146,7 @@ This project:
 
 ## The HarnessOntology
 
-In short, the 162 of its 230 entries that your texts use and those they name. Any other entry, and one in full: `python harness/general/core/skills/sysml-authoring/scripts/ontology_view.py harness/general/core/ontology.yaml --term NAME`.
+In short, the 164 of its 230 entries that your texts use and those they name. Any other entry, and one in full: `python harness/general/core/skills/sysml-authoring/scripts/ontology_view.py harness/general/core/ontology.yaml --term NAME`.
 
 harness  (basics)
   is: Everything by which a product's SysmlModel and code are made and changed - the rules, the skills, the roles and the tools.
@@ -514,6 +514,7 @@ definition  (modelling)
   not: DefinerOutput, usage
 usage  (modelling)
   not: definition
+package  (modelling)
 doc  (modelling)
   is: The sentences of an element stand here - the promise and the rules of a requirement, what a definition is.
 attribute  (modelling)
@@ -615,6 +616,8 @@ NotStated  (modelling)
 LeftOpen  (modelling)
   is: A label - a choice left to the coder on purpose, with the limit it must respect.
   not: NotStated, CoderChoice
+DiffersFromSource  (modelling)
+  is: A label - a deliberate difference from the reference an element follows.
 BuildStatus  (modelling)
   is: What a SysmlModel says about an element - built, partly built or planned.
   not: RoutePosition
@@ -644,4 +647,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/wsjtx/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `{worktree}/**`, `!{worktree}/docs/sysml/**`, `!{worktree}/tools/sysml/architecture-oracle.json`, `!{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`
 
-<!-- harness-agent-v1 sha256=df4f79f052c83405f7b02e13178cac449fafdace0b2e461e9399e00e1f4b057c -->
+<!-- harness-agent-v1 sha256=44111f94d883b38b1d77a2947a1f0f773c333fe17b7a221e0b006719e42719b0 -->

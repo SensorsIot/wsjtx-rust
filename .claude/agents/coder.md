@@ -38,7 +38,7 @@ hooks:
 <!-- source harness/general/core/skills/diagnose/SKILL.md sha256=1ab8f77f7275d8eeca981113934bc991d032f60f114fc59bab7df63361c7e73f -->
 <!-- source harness/general/core/skills/prototype/SKILL.md sha256=0653dd53a229f17d72e92ac8d1e2b0a9a5d86a5606493fd0c386e5602804a5cd -->
 <!-- source harness/general/core/skills/documentation/SKILL.md sha256=de73d67cd940dfa45b7839b9b3c012cff83715a9d94a091309dc1c17ccb3a007 -->
-<!-- source harness/project/docs/Skills.md sha256=21d1854f6ffb9600b881ce936a9793bda4b73064ca4abc4dd8d626c671c4d08e -->
+<!-- source harness/project/docs/Skills.md sha256=e758aa72ebd55a208345754fc2a32575ae8ee6373b1ad64d02c750bf084d624c -->
 <!-- source harness/general/core/docs/2-factory.md sha256=09680f2438665afedef1987c90b8a60826d1ba2c788b45d2a52d4ba74fb39869 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
@@ -144,7 +144,7 @@ This project:
 
 ## The HarnessOntology
 
-In short, the 172 of its 230 entries that your texts use and those they name. Any other entry, and one in full: `python harness/general/core/skills/sysml-authoring/scripts/ontology_view.py harness/general/core/ontology.yaml --term NAME`.
+In short, the 173 of its 230 entries that your texts use and those they name. Any other entry, and one in full: `python harness/general/core/skills/sysml-authoring/scripts/ontology_view.py harness/general/core/ontology.yaml --term NAME`.
 
 harness  (basics)
   is: Everything by which a product's SysmlModel and code are made and changed - the rules, the skills, the roles and the tools.
@@ -636,6 +636,8 @@ NotStated  (modelling)
 LeftOpen  (modelling)
   is: A label - a choice left to the coder on purpose, with the limit it must respect.
   not: NotStated, CoderChoice
+DiffersFromSource  (modelling)
+  is: A label - a deliberate difference from the reference an element follows.
 BuildStatus  (modelling)
   is: What a SysmlModel says about an element - built, partly built or planned.
   not: RoutePosition
@@ -692,4 +694,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `.git/migration-data/recordings/**`, `D:/Github/wsjtx/**`
 - You write (`!`: not): `{worktree}/**`, `!{worktree}/docs/sysml/**`, `!{worktree}/tools/sysml/architecture-oracle.json`, `!{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=b1112894bfe2366712f9f81e002a90d6712a170a47ac1d0e3a13da2d0ac05765 -->
+<!-- harness-agent-v1 sha256=edf021266f71ded53d86cf840d1ca8af0a542397cb858b4db8c63d901b815354 -->

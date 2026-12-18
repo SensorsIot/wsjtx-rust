@@ -33,7 +33,7 @@ hooks:
 <!-- source harness/general/core/skills/rule-sweep/SKILL.md sha256=fe49afa4c482d24bbe110156efa3e1beb637818f81af5b01eb7051d7d66d2057 -->
 <!-- source harness/general/core/skills/sysml-reading/SKILL.md sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
 <!-- source harness/general/core/skills/sysml-authoring/SKILL.md sha256=be67ae4e1573905e2e3a475d03ac6cc22a42061a4cdaa39af57fc2fb4d29f85d -->
-<!-- source harness/project/docs/Skills.md sha256=21d1854f6ffb9600b881ce936a9793bda4b73064ca4abc4dd8d626c671c4d08e -->
+<!-- source harness/project/docs/Skills.md sha256=e758aa72ebd55a208345754fc2a32575ae8ee6373b1ad64d02c750bf084d624c -->
 <!-- source harness/general/core/docs/2-factory.md sha256=09680f2438665afedef1987c90b8a60826d1ba2c788b45d2a52d4ba74fb39869 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/5-model.md sha256=68e45d7ad6377c7bdbb0ad6db8ef5126bcd908cb595fe62dedb6803be9e56382 -->
@@ -643,4 +643,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=79127e9f2b91a65b0b42d436b4fd1d167cf898dffc497954b6197374cd32f314 -->
+<!-- harness-agent-v1 sha256=b6854f2de5ac16dc24377143e264a6ca11ab216f7f25ade595277c77c220e467 -->

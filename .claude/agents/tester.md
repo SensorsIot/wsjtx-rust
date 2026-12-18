@@ -30,7 +30,7 @@ hooks:
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
 <!-- source harness/general/core/ontology.yaml sha256=536b0593efc6356e46df682677f771ce09f9c2b4c34b461dc43092930654df91 -->
 <!-- source harness/general/core/skills/outside-thing-testing/SKILL.md sha256=5c6608a6c17dd83a95e608b0c6b1cf940b25454c886473c0a5d3d7867390fa47 -->
-<!-- source harness/project/docs/Skills.md sha256=21d1854f6ffb9600b881ce936a9793bda4b73064ca4abc4dd8d626c671c4d08e -->
+<!-- source harness/project/docs/Skills.md sha256=e758aa72ebd55a208345754fc2a32575ae8ee6373b1ad64d02c750bf084d624c -->
 <!-- source harness/general/core/docs/2-factory.md sha256=09680f2438665afedef1987c90b8a60826d1ba2c788b45d2a52d4ba74fb39869 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
@@ -593,4 +593,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=0d977ba0a1429ba0b358cf7232de3788f01315e2bf6df2df04aa8e7af985f3e6 -->
+<!-- harness-agent-v1 sha256=2b0a8195d16fc7b4623810ef665095f2e09ace2edca834a407d37c49ba17d145 -->

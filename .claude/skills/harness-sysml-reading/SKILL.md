@@ -14,4 +14,26 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
-<!-- harness-forwarder-v1 sha256=96220033c00126b2b64746de828c9eb5b1e1455281d651714400aea4a1738384 -->
+<!-- source harness/project/docs/Skills.md#sysml-reading sha256=2c951c19a88ce8d2431fa78184776684bb49cfcd14708dd1d0c1d4c9b7fcd430 -->
+
+## This project
+
+- The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
+  `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
+  baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
+  `shared/Protocol.md` the FT8 and FT4 protocol as WSJT-X does it, with its data in `fixtures/`,
+  and `ontology.yaml` the ProductOntology.
+- A package is `Wstx` plus its folder's name (`WstxShack`, `WstxMarks`); a file is named after
+  its part, its requirements file adds `Requirements`.
+- The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
+  that states such a name states the SysmlModel's name; there is no second name per feature.
+- A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
+  own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
+  `WstxNeeds::BehaviorBaseline`.
+- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
+  SysmlModel binds to the code by `@ImplementedIn`.
+- The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
+  `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
+  implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
+
+<!-- harness-forwarder-v1 sha256=f92bd1df57215272d6d824f5b88e72e924172fac8b79122dfd168dddcca9f2d0 -->

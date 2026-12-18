@@ -14,30 +14,15 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=be67ae4e1573905e2e3a475d03ac6cc22a42061a4cdaa39af57fc2fb4d29f85d -->
-<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=66b935b99bf989b8b5de52f845ae4e0447e42f4fa4b90e74501ba7d4428a5cff -->
+<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=d02f976c7445d6e5f3124d1c38f968625c5025d251fbf89be89633fa8ca2fd55 -->
 
 ## This project
 
-- The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
-  `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
-  baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
-  `shared/Protocol.md` the FT8 and FT4 protocol as WSJT-X does it, with its data in `fixtures/`,
-  and `ontology.yaml` the ProductOntology. How each thing is written: the skill's
-  `references/content.md` and `references/forms.md`.
-- A package is `Wstx` plus its folder's name (`WstxShack`, `WstxMarks`); a file is named after
-  its part, its requirements file adds `Requirements`.
-- The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
-  that states such a name states the SysmlModel's name; there is no second name per feature.
-- A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
-  own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
-  `WstxNeeds::BehaviorBaseline`.
+- How each thing is written: the skill's `references/content.md` and `references/forms.md`. The
+  places, names and marks of the SysmlModel: the section `sysml-reading`.
 - No word of the work's process in the SysmlModel: no person, issue number, date or
   "permission"; "planned" only as a BuildProgress.
-- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. A
-  `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
-  and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
-- The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
-  `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
-  implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
+- A `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
+  and what holds meanwhile.
 
-<!-- harness-forwarder-v1 sha256=44775b1bbe47eb93b86f06efdc066b4ac05ed0865f8b9e8ad9af8ce27632f7ea -->
+<!-- harness-forwarder-v1 sha256=0be10106765d97747b4327c93e11b84485f33f36bf0f518c32877bb87c41fa46 -->
