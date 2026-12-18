@@ -291,7 +291,7 @@ package WstxShackLogRequirements {
             ref :> shackLog.records; ref :> shackLog.completedQSOPort.completedQSO;
             ref :> shackLog.logAgainPort.closeNotLogged;
             ref :> shackLog.logFilePort.closeNotLogged;
-            ref :> shackLog.settingsPort.runDirectory; }
+            ref :> shackLog.settingsPort.runDirectory; ref :> shackLog.fileUsable; }
         objective { verify 'CL-010-04'; }
     }
 
@@ -305,7 +305,8 @@ package WstxShackLogRequirements {
              field's name, ":" and its length, with ":" and a type indicator or without, between
              "<" and ">", or "<eoh>" or "<eor>"; a tag is read in either case, and the length
              counts characters. A record ends with "<eor>". Between the fields of a record stands
-             white space only.
+             white space; other text after the value of a field ShackLogRecord does not name is
+             left out with that field.
              A file is refused whole, and nothing of it is kept, when it cannot be read as ADIF
              (bytes that are not UTF-8 and a control character other than tab, carriage return
              and line feed outside a value, unsupportedCharacter; a broken tag, a missing "<eoh>"
@@ -318,8 +319,7 @@ package WstxShackLogRequirements {
              A control character other than tab, carriage return and line feed between a value
              and the next tag is outside a value: unsupportedCharacter, named before every fault
              of that value, wherever it stands in that text, and also after a field
-             ShackLogRecord does not name. Other text than white space after the value of such a
-             field is no fault.
+             ShackLogRecord does not name.
              A value is faulty when it is longer than LogLimits::fieldCharactersMax, contains a
              character that is not printable ASCII, is followed by other text than white space,
              or is outside the limits for a file. A value's fault is named in this order: text

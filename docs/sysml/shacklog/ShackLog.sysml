@@ -547,9 +547,9 @@ package WstxShackLog {
         attribute code : ADIFaultKind;
         attribute recordIndex : Integer[0..1] {
             doc /* The place at which it was found: 0 for the header, the records counted from 1
-                   in the order of the file; a fault between two records at the record that
-                   follows, a missing <eor> at the record it ends; absent for bytes that are not
-                   UTF-8. */
+                   in the order of the file; a fault after the <eor> of a record at the number the
+                   next record would have, also after the last, a missing <eor> at the record it
+                   ends; absent for bytes that are not UTF-8. */
         }
         attribute field : String[0..1] {
             doc /* The name of the field in lower case, present only for a fault of one field: a
