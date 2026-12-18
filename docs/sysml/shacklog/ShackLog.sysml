@@ -16,6 +16,16 @@ package WstxShackLog {
     private import WstxBandPicture::StationStatus;
 
     part def ShackLog {
+        @ImplementedIn {
+            module = "crates/shacklog/src/lib.rs; crates/shacklog/src/adif_read.rs; "
+                + "crates/shacklog/src/cabrillo.rs; crates/shacklog/src/dates.rs; "
+                + "crates/shacklog/src/external_log.rs; crates/shacklog/src/figures.rs; "
+                + "crates/shacklog/src/import.rs; crates/shacklog/src/kept.rs; "
+                + "crates/shacklog/src/limits.rs; crates/shacklog/src/neighbours.rs; "
+                + "crates/shacklog/src/operating_system.rs; crates/shacklog/src/part.rs; "
+                + "crates/shacklog/src/port.rs; crates/shacklog/src/protocol.rs; "
+                + "crates/shacklog/src/record.rs; crates/shacklog/src/seams.rs";
+        }
         port completedQSOPort : ~CompletedQSOPort;
         port externalLogPort : ExternalLogPort;
         port workedBeforePort : WorkedBeforePort;
