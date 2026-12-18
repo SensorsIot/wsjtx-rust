@@ -494,6 +494,10 @@ package WstxShackLogRequirements {
             what = "WSJT-X names WSJT-X as programid of Logged ADIF; the shack names WSTXRUST "
                 + "('CL-112-05').";
         }
+        @DiffersFromSource {
+            what = "WSJT-X sends a QSO to its UDP server also when the write to its log failed; "
+                + "the shack gives the external log only a QSO it has logged ('CL-112-05').";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
