@@ -25,8 +25,8 @@ use wstx_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const PULSE_MS: i64 = protocol_values::PULSE_SECONDS * 1000;
-const FIRST: u32 = protocol_values::FIRST_SCHEMA as u32;
-const MAX: u32 = protocol_values::SCHEMA_MAX as u32;
+const FIRST: u32 = protocol_values::FIRST_SCHEMA;
+const MAX: u32 = protocol_values::SCHEMA_MAX;
 /// WSJT-X's own UDP port, which Log4OM and GridTracker take on this PC.
 const WSJTX_PORT: u16 = 2237;
 const WITHIN: Duration = Duration::from_secs(5);

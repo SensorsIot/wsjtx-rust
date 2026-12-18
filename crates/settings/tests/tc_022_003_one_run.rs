@@ -41,6 +41,11 @@ fn start_takes_every_part_kept_at_the_end_of_the_last_run() {
     expected.qso_comment = None;
     let next = bench.restart().values();
     assert_eq!(next, expected);
+    assert_eq!(
+        next.run_directory,
+        files::run_in(None, false),
+        "the program's"
+    );
     assert!(next.unusable_saved.is_empty() && next.renamed_strategies.is_empty());
     assert_eq!(next.country_file_status.source, CountryFileSource::Fetched);
 }
@@ -553,10 +558,16 @@ fn settings_are_taken_from_the_directory_the_small_file_names() {
     storage
         .borrow_mut()
         .put(Some("D:/shack"), KeptPart::ShackSettings(Box::new(theirs)));
-    let v = Bench::start(Setup::default(), storage).values();
+    let mut bench = Bench::start(Setup::default(), storage);
+    let v = bench.values();
     assert_eq!(v.callsign, "HB9BLA");
     assert_eq!(v.settings_directory.as_deref(), Some("D:/shack"));
     assert_eq!(v.unusable_saved, vec![]);
+    let run = files::run_in(Some("D:/shack".into()), false);
+    assert_eq!(v.run_directory, run);
+    // A change of settingsDirectory leaves it for the rest of the run.
+    assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(None)]));
+    assert_eq!(bench.values().run_directory, run);
 }
 
 // Factor: directoryNamed=namedAndThere, the directory holds no settings

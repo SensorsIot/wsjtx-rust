@@ -12,7 +12,7 @@
 mod support;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use support::adif::*;
@@ -48,7 +48,7 @@ fn simulator(control: &str) -> (TestFolder, PathBuf) {
 }
 
 /// The shack log on the real neighbours, with the LoTW values the settings hold.
-fn bench(location: Option<String>, program: &PathBuf, uploads: &TestFolder) -> Bench {
+fn bench(location: Option<String>, program: &Path, uploads: &TestFolder) -> Bench {
     let mut b = Bench::with_real_neighbours(vec![
         SettingChange::Callsign(SHACK_CALL.into()),
         SettingChange::TqslPath(Some(program.to_string_lossy().into_owned())),

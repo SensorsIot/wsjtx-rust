@@ -439,7 +439,8 @@ mod ancillary {
                     destination = Some(IpAddr::V4(Ipv4Addr::new(
                         data[0], data[1], data[2], data[3],
                     )));
-                    interface_index = Some(u32::from_ne_bytes([data[4], data[5], data[6], data[7]]));
+                    interface_index =
+                        Some(u32::from_ne_bytes([data[4], data[5], data[6], data[7]]));
                 }
                 (IPPROTO_IPV6, IPV6_PKTINFO) if data.len() >= 20 => {
                     let mut octets = [0u8; 16];

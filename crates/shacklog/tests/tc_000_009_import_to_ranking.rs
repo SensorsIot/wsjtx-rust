@@ -6,7 +6,7 @@
 //! JA2ABC on 20m; once taken, Ranking counts the station as WorkedBefore.
 
 #[path = "../../ranking/tests/common/mod.rs"]
-#[allow(dead_code, unused_imports)]
+#[allow(unused_imports)]
 mod common;
 mod support;
 

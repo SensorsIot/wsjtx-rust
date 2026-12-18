@@ -101,7 +101,7 @@ fn assert_sent(
     assert_eq!(sent.len(), 2, "{sent:?}");
     for d in sent {
         assert_eq!(d.id, station_id(letter));
-        assert_eq!(d.schema, protocol_values::FIRST_SCHEMA as u32);
+        assert_eq!(d.schema, protocol_values::FIRST_SCHEMA);
     }
     assert_eq!(sent[0].message, Message::QsoLogged(qso_logged(r, mode, hz)));
     assert_eq!(

@@ -359,6 +359,8 @@ fn next_start_takes_every_part_from_the_new_directory_and_a_return_those_of_the_
     assert_eq!(kept_callsign(&program), Json::text("DL1ABC"));
 
     let mut bench = bench.next_start();
+    let mut moved = moved;
+    moved.run_directory = run_in(Some(text_of(&new)), false);
     assert_eq!(bench.values(), moved, "as they were at the change");
 
     // Back to absent: the small file is taken away, and the program's directory holds settings.
@@ -388,7 +390,8 @@ fn directory_and_another_value_stand_in_both_directories() {
         !new.join(CONTEST_FILE).exists(),
         "the shipped file is in use"
     );
-    let now = bench.values();
+    let mut now = bench.values();
+    now.run_directory = run_in(Some(text_of(&new)), false);
     assert_eq!(bench.next_start().values(), now);
 }
 
@@ -458,6 +461,7 @@ fn nothing_is_written_where_settings_stand_and_the_next_start_takes_those() {
 
         let mut expected = their_values;
         expected.settings_directory = Some(text_of(&theirs));
+        expected.run_directory = run_in(Some(text_of(&theirs)), false);
         assert_eq!(bench.next_start().values(), expected);
     }
 }

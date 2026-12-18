@@ -36,6 +36,14 @@ pub fn text_of(path: &Path) -> String {
     path.to_str().expect("a path in Unicode").to_string()
 }
 
+/// The runDirectory of a run that took `directory` at its start ('CL-005-01').
+pub fn run_in(directory: Option<String>, missing: bool) -> RunDirectory {
+    RunDirectory {
+        path: directory,
+        missing,
+    }
+}
+
 pub fn to_directory(path: &Path) -> SettingChange {
     SettingChange::SettingsDirectory(Some(text_of(path)))
 }

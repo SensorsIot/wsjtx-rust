@@ -14,7 +14,7 @@ use wstx_shacklog::*;
 const RETRY_MS: i64 = log_limits::RETRY_SECONDS * 1000;
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const CONSOLIDATION_MS: i64 = log_limits::CONSOLIDATION_SECONDS * 1000;
-const FIELD_MAX: usize = log_limits::FIELD_CHARACTERS_MAX as usize;
+const FIELD_MAX: usize = log_limits::FIELD_CHARACTERS_MAX;
 
 type Fields = Vec<(&'static str, String)>;
 

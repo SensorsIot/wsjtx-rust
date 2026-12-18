@@ -1017,8 +1017,9 @@ impl Bench {
                 if text != RUN_ENDS {
                     panic::resume_unwind(payload);
                 }
-                // A crash runs no code of the shack log any more.
+                // A crash runs no code of the shack log any more, nor a Drop the build may give it.
                 if let Some(log) = self.log.take() {
+                    #[allow(clippy::forget_non_drop)]
                     std::mem::forget(log);
                 }
                 true

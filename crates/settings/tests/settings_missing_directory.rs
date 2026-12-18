@@ -51,6 +51,7 @@ fn run_with_missing(missing: Missing) -> (Directories, Bench) {
     let mut there = theirs.next_start().values();
     assert_eq!(audio_labels(there.clone()), ["Mic A · not present"]);
     there.settings_directory = Some(text_of(&named));
+    there.run_directory = run_in(Some(text_of(&named)), false);
     let files = settings_files(&named);
 
     let mut bench = start(&program);
@@ -150,10 +151,12 @@ fn after_change(before: &SettingsValues, directory: Option<String>) -> SettingsV
     v
 }
 
-/// The values at the start after a run that wrote its settings there.
+/// The values at the start after a run that wrote its settings there, in the directory that run
+/// named last.
 fn at_next_start(now: &SettingsValues) -> SettingsValues {
     let mut v = now.clone();
     v.unusable_saved = vec![];
+    v.run_directory = run_in(v.settings_directory.clone(), false);
     v
 }
 
@@ -199,6 +202,7 @@ fn named_directory_that_is_missing_counts_as_never_kept_and_is_named_until_it_is
         expected.shack_id = v.shack_id.clone();
         expected.settings_directory = Some(text_of(&directories.named));
         expected.unusable_saved = vec![SavedPart::SettingsDirectory];
+        expected.run_directory = run_in(Some(text_of(&directories.named)), true);
         assert_eq!(v, expected, "{missing:?}: not the program's directory");
 
         // A run without a change leaves what the directory holds.
@@ -428,6 +432,7 @@ fn missing_directory_named_again_in_any_spelling_changes_the_small_file_alone() 
         // The next start has the good settings, with their revision.
         let mut expected = directories.there.clone();
         expected.settings_directory = spellings.last().cloned();
+        expected.run_directory = run_in(spellings.last().cloned(), false);
         assert_eq!(bench.next_start().values(), expected, "{missing:?}");
     }
 }
@@ -493,6 +498,7 @@ fn change_to_absent_names_the_missing_programs_directory_and_takes_the_small_fil
     drop(held);
     let before = bench.values();
     assert_eq!(before.unusable_saved, vec![SavedPart::SettingsDirectory]);
+    assert_eq!(before.run_directory, run_in(Some(text_of(&program)), true));
     assert_eq!(before.callsign, ShackSettings::CALLSIGN);
     assert_not_kept(&bench.save(vec![callsign("DL2ABC")]));
     assert_eq!(settings_files(&program), files);
@@ -539,11 +545,15 @@ fn another_directory_without_settings_gets_those_of_the_run_and_the_missing_one_
         let expected = after_change(&bench.values(), Some(text_of(&other)));
         assert_taken(&bench.save(vec![to_directory(&other)]));
         assert_eq!(bench.values(), expected, "{missing:?}");
+        // The run's directory stays the missing one for the whole run.
+        let run = run_in(Some(text_of(&directories.named)), true);
+        assert_eq!(bench.values().run_directory, run, "{missing:?}");
         directories.assert_named(&text_of(&other));
         directories.assert_untouched("another named");
         // With the raised revision, as this change wrote it.
         let next = bench.next_start().values();
         assert_eq!(next, at_next_start(&expected), "{missing:?}");
+        assert_eq!(next.run_directory, run_in(Some(text_of(&other)), false));
         if !back {
             directories.back();
         }
@@ -574,6 +584,7 @@ fn another_directory_with_settings_stays_as_it_is_and_the_next_start_takes_those
         // With the revision as it is kept there.
         let mut kept = theirs.values();
         kept.settings_directory = Some(text_of(&other));
+        kept.run_directory = run_in(Some(text_of(&other)), false);
         assert_eq!(bench.next_start().values(), kept, "{missing:?}");
         if !back {
             directories.back();

@@ -16,8 +16,8 @@ use wstx_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const PULSE_MS: i64 = protocol_values::PULSE_SECONDS * 1000;
-const FIRST: u32 = protocol_values::FIRST_SCHEMA as u32;
-const MAX: u32 = protocol_values::SCHEMA_MAX as u32;
+const FIRST: u32 = protocol_values::FIRST_SCHEMA;
+const MAX: u32 = protocol_values::SCHEMA_MAX;
 const ADDRESS: &str = "192.0.2.1";
 
 fn heartbeats(b: &Bench, link: usize) -> Vec<wire::Datagram> {
