@@ -646,8 +646,8 @@ package WstxShackLogRequirements {
             reference = "WSJT-X at the behaviour baseline: Network/NetworkMessage.hpp (pulse, "
                 + "schema), Network/NetworkMessage.cpp Reader (a schema above its own is an "
                 + "unrecognized message schema), Network/MessageClient.cpp (the heartbeat a "
-                + "QTimer; Close sent in MessageClient::impl::closedown, which its destructor calls, the last datagram "
-                + "of the run), and main.cpp, the Id of an instance started with --rig-name "
+                + "QTimer; Close sent in MessageClient::impl::closedown, which its destructor "
+                + "calls, the last datagram of the run), and main.cpp, the Id of an instance started with --rig-name "
                 + "('WSJT-X - <rig-name>')";
         }
         @BuildStatus { build = BuildProgress::planned; }
