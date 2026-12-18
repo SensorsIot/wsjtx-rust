@@ -62,6 +62,8 @@ pub struct LogAgainAnswer {
 pub struct UDPTargetCondition {
     /// address: the UDPTarget's address, as the settings give it.
     pub address: String,
+    /// port: the UDPTarget's port.
+    pub port: i64,
     /// condition.
     pub condition: UDPCondition,
 }
@@ -209,7 +211,10 @@ pub struct LogFailed {
 pub struct ADIFault {
     /// code.
     pub code: ADIFaultKind,
-    /// recordIndex: counted from 0, the header at 0; absent for bytes that are not UTF-8.
+    /// recordIndex: 0 for the header, a missing `<eoh>` among them; the records from 1 in the
+    /// order of the file, a missing `<eor>` at the record that lacks it; a fault after an
+    /// `<eoh>` or an `<eor>`, before the next tag, at the number the next record would have;
+    /// absent for bytes that are not UTF-8.
     pub record_index: Option<usize>,
     /// field: in lower case; absent when none is meant.
     pub field: Option<String>,

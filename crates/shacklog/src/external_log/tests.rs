@@ -12,6 +12,8 @@ struct Wire {
     sent: Vec<(String, Vec<u8>)>,
     incoming: Vec<Vec<u8>>,
     refuse_open: bool,
+    /// The openings to this port are refused.
+    refuse_port: Option<u16>,
     refuse_send: bool,
     /// The openings stay pending until this turns false.
     pending: bool,
@@ -29,6 +31,7 @@ struct FakeLink {
 
 struct FakeOpening {
     address: String,
+    port: u16,
     wire: Rc<RefCell<Wire>>,
 }
 
@@ -40,6 +43,7 @@ impl UdpSeam for FakeUdp {
             .push((opening.address.clone(), opening.port));
         Box::new(FakeOpening {
             address: opening.address.clone(),
+            port: opening.port,
             wire: self.0.clone(),
         })
     }
@@ -51,7 +55,7 @@ impl UdpOpening for FakeOpening {
         if wire.pending {
             return None;
         }
-        if wire.refuse_open {
+        if wire.refuse_open || wire.refuse_port == Some(self.port) {
             return Some(Err(io::Error::other("refused")));
         }
         Some(Ok(Box::new(FakeLink {
@@ -243,6 +247,27 @@ fn a_refused_open_or_send_is_a_condition_of_its_target() {
         log.conditions(),
         [UDPTargetCondition {
             address: "127.0.0.9".into(),
+            port: 2237,
+            condition: UDPCondition::SocketUnavailable,
+        }]
+    );
+    // Two targets on one address are told apart by their port.
+    let mut udp = FakeUdp::default();
+    udp.0.borrow_mut().refuse_port = Some(2238);
+    let mut log = ExternalLog::new("1.0".into());
+    let mut other_port = target("127.0.0.9");
+    other_port.port = 2238;
+    log.open_all(
+        vec![target("127.0.0.9"), other_port],
+        &mut udp,
+        &[status("A")],
+        PassedTimeMs(0),
+    );
+    assert_eq!(
+        log.conditions(),
+        [UDPTargetCondition {
+            address: "127.0.0.9".into(),
+            port: 2238,
             condition: UDPCondition::SocketUnavailable,
         }]
     );
@@ -343,13 +368,37 @@ fn the_dx_call_comes_from_what_changed_last() {
             fields.dx_grid.as_str(),
             fields.report.as_str()
         ),
-        ("K1ABC", "FN42", "-05")
+        ("K1ABC", "FN42", "-5")
     );
     station.dx_from_other = false;
     let fields = status_fields(&s, &station);
     assert_eq!(
         (fields.dx_call.as_str(), fields.dx_grid.as_str()),
         ("G4XYZ", "")
+    );
+}
+
+#[test]
+fn the_report_is_a_plain_decimal_number() {
+    let station = Station {
+        letter: "A".into(),
+        other_callsign: None,
+        clicked: None,
+        dx_from_other: false,
+        status: None,
+    };
+    let report = |numeric_value: Option<i32>| {
+        let mut s = status("A");
+        s.report_sent = numeric_value.map(|n| QSOExchange {
+            exchange_kind: QSOExchangeKind::Report,
+            text_value: None,
+            numeric_value: Some(n),
+        });
+        status_fields(&s, &station).report
+    };
+    assert_eq!(
+        [Some(-12), Some(-5), Some(0), Some(5), None].map(report),
+        ["-12", "-5", "0", "5", ""]
     );
 }
 

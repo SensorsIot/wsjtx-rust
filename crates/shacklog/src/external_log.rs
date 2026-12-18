@@ -507,6 +507,7 @@ impl ExternalLog {
             .filter_map(|l| {
                 Some(UDPTargetCondition {
                     address: l.target.address.clone(),
+                    port: l.target.port,
                     condition: l.condition?,
                 })
             })
@@ -563,13 +564,8 @@ fn status_fields(status: &StationStatus, station: &Station) -> StatusFields {
         .as_ref()
         .filter(|r| r.exchange_kind == QSOExchangeKind::Report)
         .and_then(|r| r.numeric_value)
-        .map(|n| {
-            if (-50..=49).contains(&n) {
-                format!("{n:+03}")
-            } else {
-                n.to_string()
-            }
-        })
+        // A plain decimal number, as WSJT-X's statusUpdate sends it ('CL-040-07').
+        .map(|n| n.to_string())
         .unwrap_or_default();
     StatusFields {
         dial_frequency_hz: status

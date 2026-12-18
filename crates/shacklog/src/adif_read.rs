@@ -75,7 +75,8 @@ pub(crate) fn read(bytes: &[u8], checks: Checks) -> Result<AdifFile, ADIFault> {
     if chars.first().is_some_and(|c| *c != '<') {
         file.header = reader.header()?;
     }
-    let mut index = 0;
+    // The header is at 0; the records count from 1.
+    let mut index = 1;
     let mut fields: Vec<(String, String)> = Vec::new();
     loop {
         match reader.skip_space(index)? {
@@ -107,12 +108,12 @@ pub(crate) fn read(bytes: &[u8], checks: Checks) -> Result<AdifFile, ADIFault> {
             Tag::Field { name, length } => {
                 let value = reader.value(length, index, &name)?;
                 let after = reader.text_after();
+                // A control character outside a value comes before every fault of the value.
+                if after.control {
+                    return Err(fault(ADIFaultKind::UnsupportedCharacter, index, None));
+                }
                 if !FIELD_NAMES.contains(&name.as_str()) {
-                    // A field ShackLogRecord does not name is left out; a control character
-                    // outside its value is a fault of the file.
-                    if after.control {
-                        return Err(fault(ADIFaultKind::UnsupportedCharacter, index, None));
-                    }
+                    // A field ShackLogRecord does not name is left out with the text after it.
                     continue;
                 }
                 let text_after = after.other;
@@ -174,7 +175,7 @@ impl Reader<'_> {
         while let Some(&c) = self.chars.get(self.position) {
             match c {
                 '<' => return Ok(Some(())),
-                c if c.is_whitespace() && !is_control(c) => self.position += 1,
+                c if is_space(c) => self.position += 1,
                 c if is_control(c) => {
                     return Err(fault(ADIFaultKind::UnsupportedCharacter, index, None))
                 }
@@ -243,7 +244,7 @@ impl Reader<'_> {
             if c == '<' {
                 break;
             }
-            after.other |= !(c.is_whitespace() && !is_control(c));
+            after.other |= !is_space(c);
             after.control |= is_control(c);
             self.position += 1;
         }
@@ -258,6 +259,11 @@ struct TextAfter {
     other: bool,
     /// It holds a control character.
     control: bool,
+}
+
+/// White space: blank, tab, carriage return and line feed ('CL-010-18').
+fn is_space(c: char) -> bool {
+    matches!(c, ' ' | '\t' | '\r' | '\n')
 }
 
 /// A control character other than tab, carriage return and line feed.
