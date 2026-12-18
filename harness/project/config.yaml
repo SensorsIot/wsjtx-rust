@@ -17,6 +17,12 @@ machines:
 reservations: [simulator, IC-7300, live-service]
 # The identity of each simulator, for the reuse of a TestRun on it.
 simulators: {simulator: {identity: python tools/test/simulator_identity.py}}
+# How each simulator a suite needs is reached and what counts as its answer, checked before the
+# suite's tests (harness/project/tools/simulator_ready.py).
+simulator_answers:
+  # The PSK Reporter simulator of the band simulator (started over its MCP, pskr_start), MQTT
+  # without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
+  pskreporter: {tcp: 127.0.0.1:1883, send: "101100044d5154540402003c00057265616479", expect: "2002"}
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
   shack: [docs/sysml/shack/]
