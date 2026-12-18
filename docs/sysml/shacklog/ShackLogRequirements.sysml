@@ -104,8 +104,12 @@ package WstxShackLogRequirements {
              The shack log keeps its records, and what it keeps with them, in the settings'
              runDirectory ('CL-005-01'). At the start, kept and never kept are judged there. A
              shack log is kept there while its own mark stands in that directory: with the mark
-             and without its records it cannot be used; without either it counts as never kept
-             there and is empty, also when the operator removed the mark. A change of
+             and without its records it cannot be used; with its records and without the mark
+             they are read; without either it counts as never kept there and is empty, also when
+             the operator removed the mark. The mark is written again with the first change that
+             succeeds after the records kept were found gone, and with the first change that
+             succeeds in a run whose start found the records without the mark; a mark removed
+             while the records are still found is not written again in that run. A change of
              settingsDirectory does not write the mark into the new directory. In a run whose
              runDirectory is missing the shack log counts as never kept and reads, writes,
              creates, renames and removes nothing there for the whole run, also once the
@@ -193,6 +197,10 @@ package WstxShackLogRequirements {
                 doc /* The shack log is kept in the runDirectory as it keeps it. */
             }
             enum neverKept; enum keptThenMissing; enum notAsKept;
+            enum recordsWithoutMark {
+                doc /* The records kept stand in the runDirectory and the shack log's mark does
+                       not; its runs: logUse readByRanking, and logUse recordAdded. */
+            }
             enum directoryMissing { doc /* The runDirectory is missing. */ }
         }
         enum def Interruption { enum noInterruption; enum runEnded; enum powerLost; }
