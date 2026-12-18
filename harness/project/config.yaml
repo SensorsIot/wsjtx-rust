@@ -71,10 +71,10 @@ model:
   variables: WSTX_
   spellings: {treat73AsCQ: treat_73_as_cq, onePlusPer3000Km: one_plus_per_3000_km, onePlusPer500KmUp: one_plus_per_500_km_up}
   code: {rust: server/src, javascript: client}
-  sources: [client, server, tests]
-  citations: [server, client, tests, fixtures, harness/project, docs/harness, .harness, README.md]
+  sources: [client, crates, server, tests]
+  citations: [server, client, crates, tests, fixtures, harness/project, docs/harness, .harness, README.md]
   history:
-    paths: [server, client, tests, fixtures, README.md, Cargo.toml, rust-toolchain.toml]
+    paths: [server, client, crates, tests, fixtures, README.md, Cargo.toml, rust-toolchain.toml]
     outside: [server/third-party]
   strings: [tests, server/tests, fixtures]
   exceptions: harness/project/comment-exceptions.json
