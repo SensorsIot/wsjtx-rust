@@ -2,7 +2,7 @@
 //! TQSL's process, the upload file, the passed time, the shack time and the random source.
 
 use std::cell::RefCell;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -18,94 +18,44 @@ use wstx_shacktime::{CurrentTimeMs, ShackTime};
 
 use crate::seams::{
     FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
-    PassedTimeSeam, RandomSeam, ShackTimeSeam, StoreSeam, TqslCommand, TqslProcess, TqslProgram,
-    TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
+    PassedTimeSeam, RandomSeam, ShackTimeSeam, StoreError, StoreSeam, TqslCommand, TqslProcess,
+    TqslProgram, TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
 };
 
-/// StoreSeam on a folder of the PC. It creates no folder: a call on a folder that is not there
-/// is refused.
+/// StoreSeam on a folder of the PC.
 pub struct LogFolder {
     folder: PathBuf,
 }
 
 impl LogFolder {
+    /// The name of the log file in its folder.
+    const LOG_FILE: &'static str = "wstx-shacklog.adi";
+
     /// The folder `folder`: the path of SettingsPort::runDirectory, or the program's directory
     /// where it has none, as the entry point takes it at the shack's start.
     pub fn new(folder: PathBuf) -> Self {
         Self { folder }
     }
 
-    /// The path of the file `name`, once the folder is there.
-    fn file(&self, name: &str) -> io::Result<PathBuf> {
-        if self.folder.is_dir() {
-            Ok(self.folder.join(name))
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "the folder of the shack log is not there",
-            ))
-        }
-    }
-
-    /// Makes what the folder names durable: a file created, renamed or removed.
-    fn flush_folder(&self) -> io::Result<()> {
-        open_to_flush(&self.folder)?.sync_all()
+    /// The path of the log file, whether or not it stands there; the program names it to the
+    /// operator at LogFileRead::ReadError ('CL-005-09').
+    pub fn log_file(&self) -> PathBuf {
+        self.folder.join(Self::LOG_FILE)
     }
 }
 
 impl StoreSeam for LogFolder {
-    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        match fs::read(self.file(name)?) {
-            Ok(content) => Ok(Some(content)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error),
-        }
+    fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError> {
+        todo!("#446: read the log file, telling a locked one and one that does not exist")
     }
 
-    fn write(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        let mut file = File::create(self.file(name)?)?;
-        file.write_all(content)?;
-        file.sync_all()?;
-        self.flush_folder()
+    fn create(&mut self, _content: &[u8]) -> Result<(), StoreError> {
+        todo!("#446: create the log file in one step, over no file that stands there")
     }
 
-    fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        // Without create: a file that is not there is NotFound.
-        let mut file = OpenOptions::new().append(true).open(self.file(name)?)?;
-        file.write_all(content)?;
-        file.sync_all()
+    fn replace(&mut self, _content: &[u8]) -> Result<(), StoreError> {
+        todo!("#446: replace the log file in one step")
     }
-
-    fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
-        fs::rename(self.file(from)?, self.file(to)?)?;
-        self.flush_folder()
-    }
-
-    fn remove(&mut self, name: &str) -> io::Result<()> {
-        match fs::remove_file(self.file(name)?) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => self.flush_folder(),
-        }
-    }
-}
-
-/// The folder `folder` opened so that `sync_all` flushes it: on Windows with write access and
-/// FILE_FLAG_BACKUP_SEMANTICS, without which a folder does not open, for FlushFileBuffers.
-#[cfg(windows)]
-fn open_to_flush(folder: &Path) -> io::Result<File> {
-    use std::os::windows::fs::OpenOptionsExt;
-    /// FILE_FLAG_BACKUP_SEMANTICS of CreateFileW.
-    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-    OpenOptions::new()
-        .write(true)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(folder)
-}
-
-/// The folder `folder` opened so that `sync_all` flushes it.
-#[cfg(not(windows))]
-fn open_to_flush(folder: &Path) -> io::Result<File> {
-    File::open(folder)
 }
 
 /// UdpSeam on the PC's UDP sockets.

@@ -402,7 +402,7 @@ impl<'a> Evaluation<'a> {
             }
         };
         let Some(all_set) = &self.all_set else {
-            return Outcome::unranked(WhyText::LOG_UNREADABLE);
+            todo!("#446: ranking always has a worked set")
         };
         let set = self.window_set.as_ref().unwrap_or(all_set);
         if self.band.is_some()
@@ -505,7 +505,7 @@ impl<'a> Evaluation<'a> {
             return Outcome::ranked(Group::Wanted, why).with_contest(result);
         }
         let Some(count) = &self.count else {
-            return Outcome::unranked(WhyText::LOG_UNREADABLE);
+            todo!("#446: ranking always has a count under a contest")
         };
         let result = self.contest_result(count, view, call);
         if result.duplicate_qso {

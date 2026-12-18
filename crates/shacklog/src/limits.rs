@@ -2,8 +2,8 @@
 
 /// WstxShackLog::LogLimits.
 pub mod log_limits {
-    /// retrySeconds, of the time that has passed.
-    pub const RETRY_SECONDS: i64 = 30;
+    /// fileWaitSeconds, of the time that has passed.
+    pub const FILE_WAIT_SECONDS: i64 = 5;
     /// fieldCharactersMax, in characters.
     pub const FIELD_CHARACTERS_MAX: usize = 1024;
     /// consolidationSeconds.

@@ -2,26 +2,13 @@
 //! writes them, after a header that holds what it keeps with them, contestSelections
 //! ('CL-010-21') and lotwUploadFailure ('CL-010-33').
 //!
-//! A record is added at the end, by appending its line; every other change writes the whole file
-//! under another name and puts it in the place of the kept one. A crash during an append leaves a
-//! line without its end, which the read takes as not there. A second file marks that the shack
-//! log has been kept in the directory, so that a kept file not found there is told from one never
-//! kept.
+//! Every change writes the whole file anew, in one step (StoreSeam).
 
 use wstx_ranking::shack_log::ShackLogRecord;
 
 use crate::adif_read::{self, AdifFile, Checks};
 use crate::port::{LoTWUploadCause, LoTWUploadFailure};
 use crate::record::{self, field, ADIF_VERSION, PROGRAM_ID};
-
-/// The kept file.
-pub(crate) const LOG_FILE: &str = "wstx-shacklog.adi";
-/// The whole file written before it is put in the place of LOG_FILE.
-pub(crate) const NEW_LOG_FILE: &str = "wstx-shacklog.adi.new";
-/// The mark that the shack log has been kept in this directory.
-pub(crate) const KEPT_MARK: &str = "wstx-shacklog.kept";
-/// The content of KEPT_MARK.
-pub(crate) const KEPT_MARK_TEXT: &[u8] = b"The shack log of WSTX-Rust is kept in this directory.\n";
 
 /// The first line of the kept file.
 const FIRST_LINE: &str = "WSTX-Rust shack log\n";
@@ -47,13 +34,6 @@ pub(crate) struct Kept {
     pub(crate) records: Vec<ShackLogRecord>,
     pub(crate) selections: Vec<ContestSelection>,
     pub(crate) failure: Option<LoTWUploadFailure>,
-}
-
-/// The kept file as read.
-pub(crate) struct Read {
-    pub(crate) kept: Kept,
-    /// A line without its end stands after the last record.
-    pub(crate) torn: bool,
 }
 
 /// The whole text of the kept file of `records`, `selections` and `failure`.
@@ -99,20 +79,7 @@ pub(crate) fn render(
 }
 
 /// The kept file of `bytes`; absent where it is not as the shack log keeps it.
-pub(crate) fn parse(bytes: &[u8]) -> Option<Read> {
-    if let Some(kept) = parse_whole(bytes) {
-        return Some(Read { kept, torn: false });
-    }
-    // A crash during an append leaves the beginning of a line after the last whole record.
-    let end = rfind(bytes, b"<eor>\n").map(|at| at + b"<eor>\n".len())?;
-    parse_whole(&bytes[..end]).map(|kept| Read { kept, torn: true })
-}
-
-fn rfind(bytes: &[u8], pattern: &[u8]) -> Option<usize> {
-    bytes.windows(pattern.len()).rposition(|w| w == pattern)
-}
-
-fn parse_whole(bytes: &[u8]) -> Option<Kept> {
+pub(crate) fn parse(bytes: &[u8]) -> Option<Kept> {
     if !bytes.starts_with(FIRST_LINE.as_bytes()) {
         return None;
     }

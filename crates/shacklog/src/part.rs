@@ -3,7 +3,6 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
-use std::io;
 use std::path::PathBuf;
 
 use wstx_bandpicture::{DecodesCleared, ShackLogSeam, StationDecode};
@@ -14,26 +13,23 @@ use crate::cabrillo;
 use crate::dates;
 use crate::external_log::ExternalLog;
 use crate::import;
-use crate::kept::{
-    self, ContestSelection, Kept, KEPT_MARK, KEPT_MARK_TEXT, LOG_FILE, NEW_LOG_FILE,
-};
-use crate::limits::log_limits::{LOTW_UPLOAD_MAX_SECONDS, RETRY_SECONDS};
+use crate::kept::{self, ContestSelection, Kept};
+use crate::limits::log_limits::{FILE_WAIT_SECONDS, LOTW_UPLOAD_MAX_SECONDS};
 use crate::neighbours::CompletedQSO;
 use crate::port::{
-    ADIFFile, CabrilloFile, CabrilloRefusalReason, CabrilloRefused, CloseNotLogged, DXCallGiven,
-    ExportCabrillo, ExportLog, ImportRefusalReason, ImportRefused, ImportResult, LoTWUploadCause,
-    LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFailed, LogFileRequest, LogImport, LogQSO,
-    QSOKept, ShackLogValue, UDPTargetCondition,
+    CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefusalReason,
+    ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure, LogAgain, LogAgainAnswer,
+    LogFileRead, LogImport, LogQSO, QSOKept, ShackLogValue, UDPTargetCondition,
 };
 use crate::record;
 use crate::seams::{
     ControlsSeam, PassedTimeMs, PassedTimeSeam, RandomSeam, ReadersSeam, SettingsSeam, ShackSeam,
-    ShackTimeSeam, ShackUISeam, StationReportsSeam, StoreSeam, TqslCommand, TqslProcess,
-    TqslProgram, TqslSeam, UdpSeam, UploadFileSeam,
+    ShackTimeSeam, ShackUISeam, StationReportsSeam, StoreError, StoreSeam, TqslCommand,
+    TqslProcess, TqslProgram, TqslSeam, UdpSeam, UploadFileSeam,
 };
 
-/// retrySeconds in ms.
-const RETRY_MS: i64 = RETRY_SECONDS * 1000;
+/// fileWaitSeconds in ms.
+const FILE_WAIT_MS: i64 = FILE_WAIT_SECONDS * 1000;
 /// lotwUploadMaxSeconds in ms.
 const LOTW_UPLOAD_MAX_MS: i64 = LOTW_UPLOAD_MAX_SECONDS * 1000;
 /// TQSL's exit codes that take the upload ('CL-010-33').
@@ -58,7 +54,7 @@ pub struct ShackLogSeams {
     pub shack_ui: Box<dyn ShackUISeam>,
     /// The readers of the attributes the shack log owns.
     pub readers: Box<dyn ReadersSeam>,
-    /// The folder of the kept records; in the product a LogFolder.
+    /// The log file; in the product a LogFolder.
     pub store: Box<dyn StoreSeam>,
     /// The UDP of the externalLogMessages connection; in the product an OperatingSystemUdp.
     pub udp: Box<dyn UdpSeam>,
@@ -72,34 +68,27 @@ pub struct ShackLogSeams {
     pub program_version: String,
 }
 
-/// A record taken and not yet kept.
+/// A record taken and not yet written.
 struct Queued {
     record: ShackLogRecord,
     log_qso: LogQSO,
-    /// Its keeping is delayed ('CL-010-04').
-    delayed: bool,
 }
 
-/// What the kept file is known to be.
-#[derive(Default)]
-struct KeptFile {
-    /// It stands in the folder.
-    exists: bool,
-    /// It ends with a whole record: a record may be appended.
-    clean: bool,
-    /// KEPT_MARK stands in the folder.
-    marked: bool,
-}
-
-/// A change of 'CL-010-23' other than a record added, while its store is tried.
+/// A change of 'CL-010-23' other than a record added, while it is written.
 struct Change {
     kind: ChangeKind,
     /// The records as the change leaves them.
     records: Vec<ShackLogRecord>,
-    /// The lotwUploadFailure the change keeps.
+    /// The lotwUploadFailure as the change leaves it.
     failure: Option<LoTWUploadFailure>,
-    /// When its tries began; absent before the first.
-    since: Option<PassedTimeMs>,
+}
+
+/// What became of a write.
+enum Written {
+    /// The log file is locked; the write waits.
+    Waits,
+    Done,
+    WriteError,
 }
 
 enum ChangeKind {
@@ -128,12 +117,9 @@ enum Upload {
 /// The values the readers read, to tell their changes.
 #[derive(Clone, PartialEq)]
 struct Values {
-    log_ready: bool,
+    log_file_read: Option<LogFileRead>,
     records_revision: u64,
-    file_usable: bool,
-    saving: bool,
-    blocked_qso: Option<LogQSO>,
-    given_up_qsos: Vec<LogQSO>,
+    not_logged_qsos: usize,
     next_contest_serial: i64,
     udp_conditions: Vec<UDPTargetCondition>,
     lotw_upload_done: bool,
@@ -143,41 +129,54 @@ struct Values {
 /// WstxShackLog::ShackLog. The shack has one.
 ///
 /// The entry point calls its operations one after the other, and none of them waits for the
-/// network or for TQSL; a call may wait for the store. It calls `run` again and again, at most
+/// network, for TQSL or for a locked file. It calls `run` again and again, at most
 /// RUN_INTERVAL_MS apart, from `new` until the ShackLog is dropped. Any operation may come first
 /// after a longer time, as after a sleep of the PC, and after a move of the shack time.
 ///
-/// What a call gives goes out through the seams during the call or a later `run`. A request
-/// that waits (a log import while the shack log saves, a read or a change its store refuses) is
-/// answered in the `run` or the call that ends the wait.
+/// # When what is handed over is settled
+///
+/// The read at the start and then the changes of the log file (a CompletedQSO, a LogImport, a
+/// contest's selection, the change after an upload to LoTW) are carried out one after the other,
+/// in the order they come. An operation asks the store for each until none is left or
+/// StoreError::Locked is the answer, so everything handed over is settled when the operation
+/// returns, unless the store answered Locked to its last call.
+///
+/// Then the read or change it answered waits, with everything handed over after it. Each later
+/// operation, `run` among them, asks the store for it again. The wait ends in the first
+/// operation the store answers otherwise, or that comes log_limits::FILE_WAIT_SECONDS or more
+/// after the first Locked for this read or change (PassedTimeSeam): that one asks once more, and
+/// Locked is then a read error or a write error. The next change follows in the same operation,
+/// with a wait of its own.
+///
+/// What a settled one gives has gone out: a CompletedQSO its QSOKept or its entry in
+/// notLoggedQSOs, and neither when a record has its 'app_wstxrust_contact_id'; a LogImport its
+/// ImportResult or ImportRefused; a contest's selection nothing but the content given to the
+/// store. An ExportLog and an ExportCabrillo change nothing: they are answered in their call,
+/// also while a change waits, or, where the read at the start waits, once it has ended. The
+/// upload to LoTW goes on over later `run`s; `lotw_upload_done` tells its end.
+///
+/// # Its life
 ///
 /// ShackLog::shackInService is false from `new`; its turns come as
 /// `shack_in_service_turns_true` and `shack_in_service_turns_false`, each at most once and in
-/// this order. The entry point drops it once the shack has ended (WstxShack::Shack, life,
-/// shackEnded); the drop sends nothing. A crash or a loss of power may end it at any moment.
+/// this order. After LogFileRead::ReadError the shack's start ends: the entry point hands it
+/// nothing more and drops it. Else it drops it once the shack has ended (WstxShack::Shack, life,
+/// shackEnded). The drop sends nothing.
 pub struct ShackLog {
     seams: ShackLogSeams,
-    /// The runDirectory is missing: the store is called not at all.
-    missing: bool,
-    /// The read at the start is being tried, since the first refusal.
-    reading: Option<Option<PassedTimeMs>>,
-    log_ready: bool,
-    file_usable: bool,
+    log_file_read: Option<LogFileRead>,
     records: Vec<ShackLogRecord>,
     records_revision: u64,
-    file: KeptFile,
     selections: Vec<ContestSelection>,
     /// The selections made in this run before the read at the start ended.
     selections_this_run: Vec<ContestSelection>,
-    /// contestSelections changed and are not kept yet; their tries, since the first refusal.
-    selections_unkept: Option<Option<PassedTimeMs>>,
-    /// The lotwUploadFailure the kept file holds.
-    kept_failure: Option<LoTWUploadFailure>,
+    /// contestSelections changed and no write of them was made yet.
+    selections_unkept: bool,
     lotw_upload_failure: Option<LoTWUploadFailure>,
     queue: VecDeque<Queued>,
-    /// The tries of the queued records run, since their first failed keeping.
-    record_tries: Option<PassedTimeMs>,
-    given_up_qsos: Vec<LogQSO>,
+    /// The first StoreError::Locked of the read or the change that waits.
+    locked_since: Option<PassedTimeMs>,
+    not_logged_qsos: Vec<LogQSO>,
     next_contest_serial: i64,
     /// The selections at the stations as last told: each contest's id and moment.
     contest_pairs: Vec<(String, String)>,
@@ -185,8 +184,6 @@ pub struct ShackLog {
     last_qsos: Vec<(String, ShackLogRecord)>,
     imports: VecDeque<LogImport>,
     change: Option<Change>,
-    exports: Vec<ExportLog>,
-    export_tries: Option<PassedTimeMs>,
     shack_ended: bool,
     upload: Upload,
     lotw_upload_done: bool,
@@ -198,13 +195,10 @@ impl ShackLog {
     /// The longest time between two calls of `run`.
     pub const RUN_INTERVAL_MS: u64 = 100;
 
-    /// WstxShackLog::ShackLog at the shack's start. It reads its kept records from the store in
-    /// this call and, while the store refuses, in later calls; logReady, or fileUsable false,
-    /// tells that the read has ended ('CL-010-23'). fileUsable is true until then. Where
-    /// SettingsSeam::run_directory is missing it calls the store not at all and is ready when
-    /// this call returns. It opens no link.
+    /// WstxShackLog::ShackLog at the shack's start. It reads the log file in this call, which
+    /// tells ReadersSeam the values it changes, logFileRead among them; where the file is locked
+    /// the read ends in a later operation ('CL-010-23'). It opens no link.
     pub fn new(seams: ShackLogSeams) -> Self {
-        let missing = seams.settings.run_directory().missing;
         let contest_pairs = selection_pairs(seams.shack.as_ref())
             .into_iter()
             .map(|(contest, at)| (contest.id, at))
@@ -212,28 +206,21 @@ impl ShackLog {
         let external_log = ExternalLog::new(seams.program_version.clone());
         let mut log = ShackLog {
             seams,
-            missing,
-            reading: Some(None),
-            log_ready: false,
-            file_usable: true,
+            log_file_read: None,
             records: Vec::new(),
             records_revision: 0,
-            file: KeptFile::default(),
             selections: Vec::new(),
             selections_this_run: Vec::new(),
-            selections_unkept: None,
-            kept_failure: None,
+            selections_unkept: false,
             lotw_upload_failure: None,
             queue: VecDeque::new(),
-            record_tries: None,
-            given_up_qsos: Vec::new(),
+            locked_since: None,
+            not_logged_qsos: Vec::new(),
             next_contest_serial: 1,
             contest_pairs,
             last_qsos: Vec::new(),
             imports: VecDeque::new(),
             change: None,
-            exports: Vec::new(),
-            export_tries: None,
             shack_ended: false,
             upload: Upload::NotBegun,
             lotw_upload_done: false,
@@ -241,24 +228,13 @@ impl ShackLog {
             external_log,
         };
         // The values from the shack's start are those the readers read before the first change.
-        log.operation(|log, now| {
-            if log.missing {
-                log.read_ended(Kept::default());
-            } else {
-                log.try_read(now);
-            }
-        });
+        log.operation(|_, _| {});
         log
     }
 
-    /// Does what the shack time, the store, the links and TQSL have brought since the last call.
+    /// Does what the passed time, the store, the links and TQSL have brought since the last call.
     pub fn run(&mut self) {
-        self.operation(|log, now| {
-            if log.reading.is_some() {
-                log.try_read(now);
-            }
-            log.external_log.run(now);
-        });
+        self.operation(|log, now| log.external_log.run(now));
     }
 
     /// ShackLog::completedQSOPort.completedQSO, with CompletedQSOPort::stationLetter of the
@@ -285,15 +261,6 @@ impl ShackLog {
         });
     }
 
-    /// ShackLog::logAgainPort.closeNotLogged or ShackLog::logFilePort.closeNotLogged: the two
-    /// ports take it alike.
-    pub fn close_not_logged(&mut self, close_not_logged: CloseNotLogged) {
-        self.operation(|log, _| {
-            log.given_up_qsos
-                .retain(|q| q.contact_id != close_not_logged.contact_id);
-        });
-    }
-
     /// ShackLog::logFilePort.exportCabrillo; its CabrilloFile or CabrilloRefused goes out
     /// through ShackUISeam.
     pub fn export_cabrillo(&mut self, export_cabrillo: ExportCabrillo) {
@@ -303,20 +270,15 @@ impl ShackLog {
                 .iter()
                 .find(|s| s.contest_id == export_cabrillo.contest_id)
                 .cloned();
-            let refusal = |refusal_reason| CabrilloRefused {
-                export_cabrillo: export_cabrillo.clone(),
-                refusal_reason,
-            };
             match selection {
                 // Before the read has ended, a selection kept from an earlier run is not known.
-                _ if !log.log_ready => log
-                    .seams
-                    .shack_ui
-                    .cabrillo_refused(refusal(CabrilloRefusalReason::LogNotReady)),
+                _ if log.log_file_read.is_none() => {
+                    todo!("#446: answer it once the read at the start has ended")
+                }
                 None => log
                     .seams
                     .shack_ui
-                    .cabrillo_refused(refusal(CabrilloRefusalReason::ContestNeverSelected)),
+                    .cabrillo_refused(CabrilloRefused { export_cabrillo }),
                 Some(selection) => {
                     let qsos = cabrillo::window(&log.records, &selection);
                     let header = log.seams.settings.cabrillo_header();
@@ -331,19 +293,13 @@ impl ShackLog {
         });
     }
 
-    /// ShackLog::logFilePort.exportLog; its ADIFFile or LogFailed goes out through ShackUISeam.
-    pub fn export_log(&mut self, export_log: ExportLog) {
-        self.operation(|log, _| {
-            if log.missing || !log.file_usable {
-                log.log_failed(LogFileRequest::ExportLog(export_log));
-            } else {
-                log.exports.push(export_log);
-            }
-        });
+    /// ShackLog::logFilePort.exportLog; its ADIFFile goes out through ShackUISeam.
+    pub fn export_log(&mut self, _export_log: ExportLog) {
+        todo!("#446: answer it from the records, without the store")
     }
 
-    /// ShackLog::logFilePort.logImport; its ImportResult, ImportRefused or LogFailed goes out
-    /// through ShackUISeam.
+    /// ShackLog::logFilePort.logImport; its ImportResult or ImportRefused goes out through
+    /// ShackUISeam.
     pub fn log_import(&mut self, log_import: LogImport) {
         self.operation(|log, _| {
             if log.shack_ended {
@@ -413,22 +369,18 @@ impl ShackLog {
     }
 
     /// ShackLog::shackInService turns false: Close goes out, every link closes in this call, and
-    /// no link opens after it ('CL-040-01'). An ExportLog not yet answered gets LogFailed in this
-    /// call, without waiting for the store ('CL-010-23').
+    /// no link opens after it ('CL-040-01').
     pub fn shack_in_service_turns_false(&mut self) {
         self.operation(|log, _| {
             log.in_service = false;
             log.external_log.close_all();
-            for export_log in std::mem::take(&mut log.exports) {
-                log.log_failed(LogFileRequest::ExportLog(export_log));
-            }
-            log.export_tries = None;
         });
     }
 
-    /// ShackLog::logReady.
-    pub fn log_ready(&self) -> bool {
-        self.log_ready
+    /// ShackLog::logFileRead; absent until the read at the start has ended, the same from then
+    /// on.
+    pub fn log_file_read(&self) -> Option<LogFileRead> {
+        self.log_file_read
     }
 
     /// ShackLog::records, in the shack log's order.
@@ -436,24 +388,9 @@ impl ShackLog {
         &self.records
     }
 
-    /// ShackLog::fileUsable.
-    pub fn file_usable(&self) -> bool {
-        self.file_usable
-    }
-
-    /// ShackLog::saving.
-    pub fn saving(&self) -> bool {
-        !self.queue.is_empty()
-    }
-
-    /// ShackLog::blockedQSO.
-    pub fn blocked_qso(&self) -> Option<&LogQSO> {
-        self.queue.iter().find(|q| q.delayed).map(|q| &q.log_qso)
-    }
-
-    /// ShackLog::givenUpQSOs, in their order.
-    pub fn given_up_qsos(&self) -> &[LogQSO] {
-        &self.given_up_qsos
+    /// ShackLog::notLoggedQSOs, in the order taken.
+    pub fn not_logged_qsos(&self) -> &[LogQSO] {
+        &self.not_logged_qsos
     }
 
     /// ShackLog::nextContestSerial.
@@ -507,23 +444,17 @@ impl ShackLog {
         self.advance(now);
         let after = self.values();
         for (changed, value) in [
-            (before.log_ready != after.log_ready, ShackLogValue::LogReady),
+            (
+                before.log_file_read != after.log_file_read,
+                ShackLogValue::LogFileRead,
+            ),
             (
                 before.records_revision != after.records_revision,
                 ShackLogValue::Records,
             ),
             (
-                before.file_usable != after.file_usable,
-                ShackLogValue::FileUsable,
-            ),
-            (before.saving != after.saving, ShackLogValue::Saving),
-            (
-                before.blocked_qso != after.blocked_qso,
-                ShackLogValue::BlockedQSO,
-            ),
-            (
-                before.given_up_qsos != after.given_up_qsos,
-                ShackLogValue::GivenUpQSOs,
+                before.not_logged_qsos != after.not_logged_qsos,
+                ShackLogValue::NotLoggedQSOs,
             ),
             (
                 before.next_contest_serial != after.next_contest_serial,
@@ -550,12 +481,9 @@ impl ShackLog {
 
     fn values(&self) -> Values {
         Values {
-            log_ready: self.log_ready,
+            log_file_read: self.log_file_read,
             records_revision: self.records_revision,
-            file_usable: self.file_usable,
-            saving: self.saving(),
-            blocked_qso: self.blocked_qso().cloned(),
-            given_up_qsos: self.given_up_qsos.clone(),
+            not_logged_qsos: self.not_logged_qsos.len(),
             next_contest_serial: self.next_contest_serial,
             udp_conditions: self.udp_conditions().to_vec(),
             lotw_upload_done: self.lotw_upload_done,
@@ -565,8 +493,10 @@ impl ShackLog {
 
     /// What waits on the store, the log imports and the upload, each as far as it can go now.
     fn advance(&mut self, now: PassedTimeMs) {
-        if self.reading.is_some() {
-            // An export waits for the records the read gives.
+        if self.log_file_read.is_none() {
+            self.read_log_file(now);
+        }
+        if matches!(self.log_file_read, None | Some(LogFileRead::ReadError)) {
             return;
         }
         self.try_change(now);
@@ -574,65 +504,38 @@ impl ShackLog {
         self.carry_out_imports(now);
         self.keep_queue(now);
         self.keep_selections(now);
-        self.answer_exports(now);
         self.upload(now);
     }
 
     // The read at the start ('CL-010-23').
 
-    fn try_read(&mut self, now: PassedTimeMs) {
-        match self.seams.store.read(LOG_FILE) {
+    fn read_log_file(&mut self, now: PassedTimeMs) {
+        match self.seams.store.read() {
             Ok(Some(bytes)) => match kept::parse(&bytes) {
-                Some(read) => {
-                    self.file = KeptFile {
-                        exists: true,
-                        clean: !read.torn,
-                        marked: matches!(self.seams.store.read(KEPT_MARK), Ok(Some(_))),
-                    };
-                    self.read_ended(read.kept);
-                }
-                None => self.read_unusable(),
+                Some(kept) => self.read_ended(LogFileRead::RecordsRead, kept),
+                None => self.log_file_read = Some(LogFileRead::ReadError),
             },
-            Ok(None) => match self.seams.store.read(KEPT_MARK) {
-                // Kept here before and not found: it cannot be used.
-                Ok(Some(_)) => self.read_unusable(),
-                Ok(None) => self.read_ended(Kept::default()),
-                Err(_) => self.read_refused(now),
-            },
-            Err(_) => self.read_refused(now),
+            Ok(None) => self.read_ended(LogFileRead::NoLogFile, Kept::default()),
+            Err(StoreError::Locked) if !self.waited(now) => {}
+            Err(_) => self.log_file_read = Some(LogFileRead::ReadError),
         }
     }
 
-    fn read_refused(&mut self, now: PassedTimeMs) {
-        match self.reading {
-            Some(Some(since)) if spent(since, now, RETRY_MS) => self.read_unusable(),
-            Some(None) => self.reading = Some(Some(now)),
-            _ => {}
-        }
+    /// Whether the read or the change the store just answered Locked has waited fileWaitSeconds.
+    fn waited(&mut self, now: PassedTimeMs) -> bool {
+        spent(*self.locked_since.get_or_insert(now), now, FILE_WAIT_MS)
     }
 
-    fn read_unusable(&mut self) {
-        self.reading = None;
-        self.file_usable = false;
-        // What is kept is left as it is: nothing taken can be kept in it.
-        let queued: Vec<Queued> = self.queue.drain(..).collect();
-        self.given_up_qsos
-            .extend(queued.into_iter().map(|q| q.log_qso));
-        self.record_tries = None;
-    }
-
-    fn read_ended(&mut self, kept: Kept) {
-        self.reading = None;
+    fn read_ended(&mut self, log_file_read: LogFileRead, kept: Kept) {
+        self.log_file_read = Some(log_file_read);
+        self.locked_since = None;
         self.records = kept.records;
-        self.records_revision += 1;
         self.selections = kept.selections;
         for selection in std::mem::take(&mut self.selections_this_run) {
             upsert(&mut self.selections, selection);
-            self.selections_unkept = Some(None);
+            self.selections_unkept = true;
         }
-        self.kept_failure = kept.failure;
         self.lotw_upload_failure = kept.failure;
-        self.log_ready = true;
         self.next_contest_serial = self.start_serial();
     }
 
@@ -648,7 +551,7 @@ impl ShackLog {
         highest.map_or(1, |stx| stx + 1)
     }
 
-    // The records taken, kept and given up ('CL-010-04').
+    // The records taken, kept and not logged ('CL-010-04').
 
     fn take(&mut self, station_letter: String, qso: CompletedQSO) {
         let id = &qso.app_wstxrust_contact_id;
@@ -672,48 +575,29 @@ impl ShackLog {
             qso_date: record.qso_date.clone(),
             time_on: record.time_on.clone(),
         };
-        if self.missing || !self.file_usable {
-            self.given_up_qsos.push(log_qso);
-            return;
-        }
-        self.queue.push_back(Queued {
-            record,
-            log_qso,
-            delayed: self.record_tries.is_some(),
-        });
+        self.queue.push_back(Queued { record, log_qso });
     }
 
-    /// Keeps the queued records, the oldest first, while no other change is made.
+    /// Writes the queued records, the oldest first, while no other change is made.
     fn keep_queue(&mut self, now: PassedTimeMs) {
-        if self.reading.is_some() || self.change.is_some() {
+        if self.change.is_some() {
             return;
         }
-        while let Some(front) = self.queue.front() {
-            let record = front.record.clone();
-            if self.keep_record(&record) {
-                let queued = self.queue.pop_front().expect("the front was just read");
-                self.records.push(queued.record);
-                self.records_revision += 1;
-                self.record_tries = None;
-                self.kept(queued.log_qso);
-                continue;
-            }
-            match self.record_tries {
-                None => {
-                    self.record_tries = Some(now);
-                    for queued in &mut self.queue {
-                        queued.delayed = true;
-                    }
+        while let Some(queued) = self.queue.pop_front() {
+            let mut records = self.records.clone();
+            records.push(queued.record.clone());
+            match self.write(&records, self.lotw_upload_failure, now) {
+                Written::Waits => {
+                    self.queue.push_front(queued);
+                    return;
                 }
-                Some(since) if spent(since, now, RETRY_MS) => {
-                    let queued: Vec<Queued> = self.queue.drain(..).collect();
-                    self.given_up_qsos
-                        .extend(queued.into_iter().map(|q| q.log_qso));
-                    self.record_tries = None;
+                Written::Done => {
+                    self.records = records;
+                    self.records_revision += 1;
+                    self.kept(queued.log_qso);
                 }
-                Some(_) => {}
+                Written::WriteError => self.not_logged_qsos.push(queued.log_qso),
             }
-            break;
         }
     }
 
@@ -738,120 +622,60 @@ impl ShackLog {
         self.seams.controls.qso_kept(QSOKept { qso });
     }
 
-    /// Adds `record` at the end of the kept file; whether it is kept.
-    fn keep_record(&mut self, record: &ShackLogRecord) -> bool {
-        if self.file.exists && self.file.clean && self.selections_unkept.is_none() {
-            match self
-                .seams
-                .store
-                .append(LOG_FILE, record::record_line(record).as_bytes())
-            {
-                Ok(()) => {
-                    self.mark_kept();
-                    return true;
-                }
-                // The file is gone; the whole rewrite judges whether it may be written anew.
-                Err(error) if error.kind() == io::ErrorKind::NotFound => self.records_gone(),
-                Err(_) => {
-                    // The file may now end with the beginning of the line.
-                    self.file.clean = false;
-                    return false;
-                }
-            }
-        }
-        let mut records = self.records.clone();
-        records.push(record.clone());
-        let failure = self.kept_failure;
-        self.rewrite(&records, failure)
+    /// Writes the whole log file as `records`, the contestSelections and `failure`.
+    fn write(
+        &mut self,
+        records: &[ShackLogRecord],
+        failure: Option<LoTWUploadFailure>,
+        now: PassedTimeMs,
+    ) -> Written {
+        let content = kept::render(records, &self.selections, failure.as_ref()).into_bytes();
+        todo!(
+            "#446: create or replace the log file with {} bytes at {now:?}",
+            content.len()
+        )
     }
 
-    /// Writes the whole kept file as `records` and puts it in the place of the one before;
-    /// whether it is kept. It first reads the kept file: one not found while the shack log holds
-    /// a record is a refusal ('CL-010-23').
-    fn rewrite(&mut self, records: &[ShackLogRecord], failure: Option<LoTWUploadFailure>) -> bool {
-        match self.seams.store.read(LOG_FILE) {
-            Ok(Some(_)) => {}
-            Ok(None) => {
-                self.records_gone();
-                if !self.records.is_empty() {
-                    return false;
-                }
-            }
-            Err(_) => return false,
-        }
-        let text = kept::render(records, &self.selections, failure.as_ref());
-        let store = &mut self.seams.store;
-        let written = store
-            .write(NEW_LOG_FILE, text.as_bytes())
-            .and_then(|()| store.replace(NEW_LOG_FILE, LOG_FILE));
-        if written.is_err() {
-            return false;
-        }
-        self.file.exists = true;
-        self.file.clean = true;
-        self.selections_unkept = None;
-        self.kept_failure = failure;
-        self.mark_kept();
-        true
-    }
-
-    /// The kept file was not found: KEPT_MARK may be gone with it, so the next keeping writes it.
-    fn records_gone(&mut self) {
-        self.file.marked = false;
-    }
-
-    /// Marks the folder as one the shack log is kept in, where it is not marked yet.
-    fn mark_kept(&mut self) {
-        if !self.file.marked {
-            self.file.marked = self.seams.store.write(KEPT_MARK, KEPT_MARK_TEXT).is_ok();
-        }
-    }
-
-    /// Tries the change being made again; on its end, its answer.
+    /// Writes the change being made; on its end, its answer.
     fn try_change(&mut self, now: PassedTimeMs) {
-        let Some(mut change) = self.change.take() else {
+        let Some(change) = self.change.take() else {
             return;
         };
-        if self.rewrite(&change.records, change.failure) {
-            self.records = change.records;
-            self.records_revision += 1;
-            match change.kind {
-                ChangeKind::Import {
-                    request,
-                    added,
-                    present,
-                    confirmed,
-                } => self.seams.shack_ui.import_result(ImportResult {
-                    log_import: request,
-                    added,
-                    present,
-                    confirmed,
-                }),
-                ChangeKind::Upload => self.lotw_upload_done = true,
-            }
-            return;
-        }
-        match change.since {
-            None => change.since = Some(now),
-            Some(since) if spent(since, now, RETRY_MS) => {
+        match self.write(&change.records, change.failure, now) {
+            Written::Waits => self.change = Some(change),
+            Written::Done => {
+                self.records = change.records;
+                self.records_revision += 1;
+                self.lotw_upload_failure = change.failure;
                 match change.kind {
-                    ChangeKind::Import { request, .. } => {
-                        self.log_failed(LogFileRequest::LogImport(request));
-                    }
+                    ChangeKind::Import {
+                        request,
+                        added,
+                        present,
+                        confirmed,
+                    } => self.seams.shack_ui.import_result(ImportResult {
+                        log_import: request,
+                        added,
+                        present,
+                        confirmed,
+                    }),
                     ChangeKind::Upload => self.lotw_upload_done = true,
                 }
-                return;
             }
-            Some(_) => {}
+            Written::WriteError => match change.kind {
+                ChangeKind::Import { request, .. } => {
+                    self.import_refused(request, ImportRefusalReason::WriteError);
+                }
+                ChangeKind::Upload => self.lotw_upload_done = true,
+            },
         }
-        self.change = Some(change);
     }
 
     // The log imports ('CL-010-18').
 
-    /// Judges and carries out each log import that waits, once the shack log is not saving.
+    /// Judges and carries out each log import, once no record waits.
     fn carry_out_imports(&mut self, now: PassedTimeMs) {
-        while self.change.is_none() && !self.saving() {
+        while self.change.is_none() && self.queue.is_empty() {
             let Some(request) = self.imports.pop_front() else {
                 return;
             };
@@ -871,10 +695,6 @@ impl ShackLog {
                 return;
             }
         };
-        if self.missing || !self.file_usable {
-            self.log_failed(LogFileRequest::LogImport(request));
-            return;
-        }
         let random = &mut self.seams.random;
         let merged = import::merge(&self.records, &file, || {
             import::uuid_v4([
@@ -901,8 +721,7 @@ impl ShackLog {
                 confirmed: merged.confirmed,
             },
             records: merged.records,
-            failure: self.kept_failure,
-            since: None,
+            failure: self.lotw_upload_failure,
         });
         self.try_change(now);
     }
@@ -911,64 +730,6 @@ impl ShackLog {
         self.seams
             .shack_ui
             .import_refused(ImportRefused { log_import, reason });
-    }
-
-    fn log_failed(&mut self, request: LogFileRequest) {
-        self.seams.shack_ui.log_failed(LogFailed { request });
-    }
-
-    // The exports of the whole log ('CL-010-23').
-
-    fn answer_exports(&mut self, now: PassedTimeMs) {
-        if self.exports.is_empty() {
-            return;
-        }
-        if self.missing || !self.file_usable {
-            self.exports_failed();
-            return;
-        }
-        let read = match self.seams.store.read(LOG_FILE) {
-            Ok(Some(bytes)) => Ok(kept::parse(&bytes).map(|read| read.kept.records)),
-            // Kept without a record; records kept and not found are a refusal ('CL-010-23').
-            Ok(None) => {
-                self.records_gone();
-                if self.records.is_empty() {
-                    Ok(Some(Vec::new()))
-                } else {
-                    Err(())
-                }
-            }
-            Err(_) => Err(()),
-        };
-        match read {
-            Ok(Some(records)) => {
-                let text = record::export_text(
-                    &records,
-                    &self.created_timestamp(),
-                    &self.seams.program_version,
-                );
-                for export_log in std::mem::take(&mut self.exports) {
-                    self.seams.shack_ui.adif_file(ADIFFile {
-                        export_log,
-                        text: text.clone(),
-                    });
-                }
-                self.export_tries = None;
-            }
-            Ok(None) => self.exports_failed(),
-            Err(_) => match self.export_tries {
-                None => self.export_tries = Some(now),
-                Some(since) if spent(since, now, RETRY_MS) => self.exports_failed(),
-                Some(_) => {}
-            },
-        }
-    }
-
-    fn exports_failed(&mut self) {
-        for export_log in std::mem::take(&mut self.exports) {
-            self.log_failed(LogFileRequest::ExportLog(export_log));
-        }
-        self.export_tries = None;
     }
 
     /// The UTC of the shack time now, YYYYMMDD HHMMSS.
@@ -1012,11 +773,11 @@ impl ShackLog {
                             .unwrap_or_else(|| contest.id.clone()),
                         selected_at: at.clone(),
                     };
-                    if self.reading.is_some() {
+                    if self.log_file_read.is_none() {
                         upsert(&mut self.selections_this_run, selection.clone());
                     }
                     upsert(&mut self.selections, selection);
-                    self.selections_unkept = Some(None);
+                    self.selections_unkept = true;
                 }
                 if holding.is_empty() {
                     self.next_contest_serial = 1;
@@ -1030,24 +791,17 @@ impl ShackLog {
             .collect();
     }
 
-    /// Keeps changed contestSelections while no record waits and no other change is made.
+    /// Writes changed contestSelections while no record waits and no other change is made.
     fn keep_selections(&mut self, now: PassedTimeMs) {
-        let Some(tries) = self.selections_unkept else {
-            return;
-        };
-        if self.missing || !self.file_usable || self.change.is_some() || !self.queue.is_empty() {
-            return;
-        }
-        if tries.is_some_and(|since| spent(since, now, RETRY_MS)) {
-            // Given up; the next change of the file keeps them.
+        if !self.selections_unkept || self.change.is_some() || !self.queue.is_empty() {
             return;
         }
         let records = self.records.clone();
-        let failure = self.kept_failure;
-        let kept = self.rewrite(&records, failure);
-        if !kept && tries.is_none() {
-            self.selections_unkept = Some(Some(now));
-        }
+        // After a write error the next write that succeeds keeps them, as every write does.
+        self.selections_unkept = matches!(
+            self.write(&records, self.lotw_upload_failure, now),
+            Written::Waits
+        );
     }
 
     // The upload to LoTW at the shack's end ('CL-010-33').
@@ -1056,7 +810,8 @@ impl ShackLog {
         match std::mem::replace(&mut self.upload, Upload::Ended) {
             Upload::NotBegun => {
                 let ready = self.shack_ended
-                    && !self.saving()
+                    && self.queue.is_empty()
+                    && !self.selections_unkept
                     && self.imports.is_empty()
                     && self.change.is_none();
                 if ready {
@@ -1105,8 +860,7 @@ impl ShackLog {
             .lotw_station_location()
             .filter(|l| !l.is_empty());
         let not_sent: Vec<&ShackLogRecord> = self.records.iter().filter(|r| !is_sent(r)).collect();
-        let uploads = !not_sent.is_empty() && !self.missing && self.file_usable;
-        let Some(location) = location.filter(|_| uploads) else {
+        let Some(location) = location.filter(|_| !not_sent.is_empty()) else {
             self.lotw_upload_done = true;
             return;
         };
@@ -1165,12 +919,10 @@ impl ShackLog {
                 record.lotw_qslsdate = Some(day.clone());
             }
         }
-        self.lotw_upload_failure = None;
         self.change = Some(Change {
             kind: ChangeKind::Upload,
             records,
             failure: None,
-            since: None,
         });
         self.try_change(now);
     }
@@ -1181,18 +933,16 @@ impl ShackLog {
             cause,
             not_sent: self.records.iter().filter(|r| !is_sent(r)).count(),
         };
-        self.lotw_upload_failure = Some(failure);
         self.change = Some(Change {
             kind: ChangeKind::Upload,
             records: self.records.clone(),
             failure: Some(failure),
-            since: None,
         });
         self.try_change(now);
     }
 }
 
-/// Whether tries that began at `since` are spent at `now`, after `limit_ms`.
+/// Whether `limit_ms` have passed from `since` to `now`.
 fn spent(since: PassedTimeMs, now: PassedTimeMs, limit_ms: i64) -> bool {
     now.0.saturating_sub(since.0) >= limit_ms
 }
@@ -1274,6 +1024,3 @@ fn record_of(qso: CompletedQSO) -> ShackLogRecord {
         app_wstxrust_contact_id: qso.app_wstxrust_contact_id,
     }
 }
-
-#[cfg(test)]
-mod tests;

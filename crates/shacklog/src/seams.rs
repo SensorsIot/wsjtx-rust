@@ -15,8 +15,8 @@ use wstx_settings::{CabrilloHeader, Contest, RunDirectory, UDPTarget};
 use wstx_shacktime::CurrentTimeMs;
 
 use crate::port::{
-    ADIFFile, CabrilloFile, CabrilloRefused, ImportRefused, ImportResult, LogAgainAnswer,
-    LogFailed, QSOKept, ShackLogValue,
+    ADIFFile, CabrilloFile, CabrilloRefused, ImportRefused, ImportResult, LogAgainAnswer, QSOKept,
+    ShackLogValue,
 };
 
 /// ShackLog::settingsPort (~WstxSettings::SettingsPort), connection shackLogSettings. The shack
@@ -33,7 +33,9 @@ pub trait SettingsSeam {
     fn tqsl_path(&self) -> Option<String>;
     /// SettingsPort::lotwStationLocation.
     fn lotw_station_location(&self) -> Option<String>;
-    /// SettingsPort::runDirectory, the same for the whole run.
+    /// SettingsPort::runDirectory, the same for the whole run. The entry point makes the LogFolder
+    /// of its path. The shack log does not read its `missing`: what the PC answers for the file
+    /// comes through StoreSeam alone.
     fn run_directory(&self) -> RunDirectory;
 }
 
@@ -72,8 +74,8 @@ pub trait ShackTimeSeam {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PassedTimeMs(pub i64);
 
-/// The passed time of the heartbeat's pulse, the decode hold, the tries of the store and TQSL's
-/// time limit ('CL-040-01', 'CL-040-04', 'CL-010-23', 'CL-010-33'). OperatingSystemPassedTime
+/// The passed time of the heartbeat's pulse, the decode hold, the wait for a locked log file and
+/// TQSL's time limit ('CL-040-01', 'CL-040-04', 'CL-010-23', 'CL-010-33'). OperatingSystemPassedTime
 /// fills it.
 pub trait PassedTimeSeam {
     /// The passed time, read now. After the PC has slept it has gone on by the time of the sleep.
@@ -102,8 +104,6 @@ pub trait ShackUISeam {
     fn import_result(&mut self, import_result: ImportResult);
     /// LogFilePort::importRefused.
     fn import_refused(&mut self, import_refused: ImportRefused);
-    /// LogFilePort::logFailed.
-    fn log_failed(&mut self, log_failed: LogFailed);
 }
 
 /// The readers of the attributes the shack log owns: Ranking over workedBeforePort, the QSOs over
@@ -114,31 +114,31 @@ pub trait ReadersSeam {
     fn changed(&mut self, value: ShackLogValue);
 }
 
-/// The folder in which the shack log keeps its records from one run to the next ('CL-010-23'),
-/// file by file; the shack log names the files. The product fills it with a LogFolder. In a run
-/// whose runDirectory is missing the shack log calls none of it.
+/// The log file, the one file the shack log keeps from one run to the next ('CL-010-23'). The
+/// product fills it with a LogFolder.
 ///
-/// An error is a refusal of the store. A run of the shack may end, by a crash or a loss of power,
-/// during any call: what each call promises for that case is said at the call.
+/// No call waits: for a file another program has locked it answers StoreError::Locked at once,
+/// and the shack log waits, by asking again. No call creates a directory. A write is made in one
+/// step: after an error the file is as it was before the call.
 pub trait StoreSeam {
-    /// The whole content of the file `name`; `Ok(None)` where the folder holds no such file.
-    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>>;
-    /// Makes `content` the whole content of the file `name`, created where it is not there,
-    /// durable before `Ok`. After an error or an end of the run during the call, the file
-    /// holds anything.
-    fn write(&mut self, name: &str, content: &[u8]) -> io::Result<()>;
-    /// Adds `content` at the end of the file `name`, durable before `Ok`. A file that is not
-    /// there is an error (`NotFound`), and the call creates nothing: a file is created only by
-    /// `write`. After an error or an end of the run during the call, the file holds its content
-    /// before and any beginning of `content`.
-    fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()>;
-    /// Puts the file `from` in the place of the file `to` in one step, durable before `Ok`;
-    /// `from` is then gone. After an error or an end of the run during the call, `to` holds
-    /// either its content before or that of `from`.
-    fn replace(&mut self, from: &str, to: &str) -> io::Result<()>;
-    /// Takes the file `name` out of the folder, durable before `Ok`; a file that is not there
-    /// is no error.
-    fn remove(&mut self, name: &str) -> io::Result<()>;
+    /// The whole content of the log file. `Ok(None)` only where the PC's operating system answers
+    /// that the file or its directory does not exist; every other failed read is an error.
+    fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError>;
+    /// Creates the log file with `content`. A log file that stands there, locked or not, is
+    /// StoreError::Failed and is left as it is. The shack log calls it for each write after
+    /// LogFileRead::NoLogFile until one succeeds, and `replace` for every other write.
+    fn create(&mut self, content: &[u8]) -> Result<(), StoreError>;
+    /// Makes `content` the whole content of the log file, whether or not it still stands there.
+    fn replace(&mut self, content: &[u8]) -> Result<(), StoreError>;
+}
+
+/// Why a call of StoreSeam did nothing.
+#[derive(Debug)]
+pub enum StoreError {
+    /// Another program has the log file locked.
+    Locked,
+    /// Every other failure: a read error or a write error at once.
+    Failed(io::Error),
 }
 
 /// The UDP of the PC, by which the externalLogMessages connection (WstxShackLog::ExternalLogLink)
