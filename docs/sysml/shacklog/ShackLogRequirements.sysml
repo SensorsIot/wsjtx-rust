@@ -128,8 +128,9 @@ package WstxShackLogRequirements {
              them. The shack goes on, and the next change is written as ever.
              The shack log creates no directory: a write into one that does not exist is a write
              error. After noLogFile the first write that succeeds creates the file, in a directory
-             that stands there by then; until then a log file that stands there makes a write a
-             write error and is left as it is.
+             that stands there by then. Until then the shack log looks for a log file just before
+             each write: one that stands there makes the write a write error and is left as it is;
+             one that appears only after that look is replaced.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
              ADIF file (ADIFFile): the line "ADIF Export", then one line for each of the fields
              adif_ver 3.1.8, created_timestamp (the UTC of the shack time of the export, YYYYMMDD
@@ -208,8 +209,10 @@ package WstxShackLogRequirements {
              a record has adds nothing and gives no QSOKept and no entry. This is judged when its
              turn to be written comes: a QSO handed again while its first still waits adds nothing
              once the first is kept, and is written when the first met a write error.
-             A QSO not logged is not in the shack log, is not tried again and goes to no external
-             log. Every station's controls get the QSOKepts (logAgainPort), and the ShackUI gets
+             An entry says that a write of this QSO met a write error. That write is not tried
+             again, and the QSO is not in the shack log and goes to no external log, unless it is
+             handed again and then kept. The entry stands for the rest of the run, also then.
+             Every station's controls get the QSOKepts (logAgainPort), and the ShackUI gets
              notLoggedQSOs (logFilePort).
              The record is the CompletedQSO as the QSO gives it ('CL-085-02'); the shack log adds
              only 'lotw_qsl_sent' N ('CL-010-33'). The rules of the fields of a record: call 3
@@ -447,8 +450,9 @@ package WstxShackLogRequirements {
              shack and all its stations, and give it to every station's QSO (nextContestSerial via
              completedQSOPort).
              It counts up by one with each CompletedQSO taken that carries an 'stx_string', also
-             one not logged; a CompletedQSO whose 'app_wstxrust_contact_id' a record has counts
-             nothing.
+             one not logged. A CompletedQSO whose 'app_wstxrust_contact_id' is that of a record,
+             or of a CompletedQSO still waiting to be written, counts nothing; one handed again
+             after its first met a write error counts again.
              It is set anew only at the shack's start and at a selection of a contest at a station
              while no station has a contest selected: at the shack's start, 1 plus the highest
              stx among the records in the windows of 'CL-010-21' (contestSelections) of the
