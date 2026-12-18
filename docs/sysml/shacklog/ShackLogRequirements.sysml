@@ -18,10 +18,9 @@ package WstxShackLogRequirements {
              nothing, so that the stations that work one contest share one file. A station that
              takes up its selection at the shack's start makes no selection ('CL-045-01'). The
              shack log keeps contestSelections from one run to the next with its records.
-             Refused, by the first that applies: the contest of ExportCabrillo::contestId has no
-             entry in contestSelections, contestNeverSelected; the shack log not ready,
-             logNotReady. Both can apply, and the first decides. A refused request changes
-             nothing.
+             Refused, by the first that applies: the shack log not ready, logNotReady; the contest
+             of ExportCabrillo::contestId has no entry in contestSelections,
+             contestNeverSelected. A refused request changes nothing.
              The QSOs are the records whose 'contest_id' is the entry's loggedContestId and whose
              start ('qso_date' and 'time_on') lies at or after its selectedAt, in the order of
              their start, those of the same start in the order of the shack log; every station
@@ -78,7 +77,7 @@ package WstxShackLogRequirements {
             enum selectedNow; enum selectedBefore; enum selectedAgain; enum joinedAtSecondStation;
             enum keptOverRestart;
         }
-        enum def CabrilloAnswer { enum fileGiven; enum contestNeverSelected; enum logNotReady; }
+        enum def CabrilloAnswer { enum fileGiven; enum logNotReady; enum contestNeverSelected; }
         in cabrilloQSO : CabrilloQSO default CabrilloQSO::hfSinceSelection {
             ref :> shackLog.workedBeforePort.records; ref :> shackLog.contestSelections; }
         in cabrilloWindow : CabrilloWindow default CabrilloWindow::selectedNow {
@@ -110,8 +109,11 @@ package WstxShackLogRequirements {
              runDirectory is missing the shack log counts as never kept and reads, writes,
              creates, renames and removes nothing there for the whole run, also once the
              directory is there again; in such a run every ExportLog, and a LogImport that
-             reaches its store ('CL-010-18'), fails at once (LogFailed). A runDirectory that is
-             not missing and cannot be read refuses the read.
+             reaches its store ('CL-010-18'), fails at once (LogFailed). In a run whose read at
+             the start made fileUsable false the shack log likewise writes, creates, renames and
+             removes nothing there for the rest of the run, every ExportLog and a LogImport that
+             reaches its store fail at once (LogFailed), and nothing is uploaded ('CL-010-33').
+             A runDirectory that is not missing and cannot be read refuses the read.
              The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -121,10 +123,11 @@ package WstxShackLogRequirements {
              run ends during it, also by a loss of power, what is kept is as before the change or
              as the change leaves it, and the change is durable before the shack log counts it
              done.
-             A read or a change its store refuses is tried again for at most
-             LogLimits::retrySeconds of the time that has passed; a read at the start that still
-             fails makes fileUsable false, a later one fails only the use it serves
-             ('CL-010-04').
+             A read or a change its store refuses, the keeping of a record among the changes, is
+             tried again until LogLimits::retrySeconds of
+             the time that has passed since its first refusal, and given up then, not before; a
+             read at the start that still fails makes fileUsable false, a later one fails only
+             the use it serves ('CL-010-04').
              Ranking reads the records and logReady over workedBefore; the controls read logReady
              over logAgainPort.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
@@ -139,7 +142,11 @@ package WstxShackLogRequirements {
              are written also without a value, of length 0; every other field only with a value. One
              blank stands between two fields, and a record's line ends with a blank, "<eor>" and a
              line feed. The shack log keeps its records in this form. An export whose read its store
-             refuses after the tries fails (LogFailed). An ExportLog not answered when
+             refuses after the tries fails (LogFailed). After the start, records kept that are
+             not found in the runDirectory are a refusal of its store: while the shack log holds
+             a record, each read and each change is refused and nothing is written there; while
+             it holds none, the shack log counts as kept without a record. An ExportLog not
+             answered when
              shackInService turns false ('CL-005-09') fails then (LogFailed), without waiting for
              its store. */
         @FollowsSource {
@@ -150,6 +157,10 @@ package WstxShackLogRequirements {
             what = "WSJT-X keeps wsjtx_log.adi beside its settings in its writable data "
                 + "directory (Configuration.cpp writeable_data_dir_); the shack log keeps its "
                 + "records beside the settings in the runDirectory ('CL-005-01').";
+        }
+        @LeftOpen {
+            what = "how often the shack log tries again within the tries of "
+                + "LogLimits::retrySeconds";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -168,6 +179,16 @@ package WstxShackLogRequirements {
             enum untilShackEnded {
                 doc /* The store refuses an ExportLog's read, and shackInService turns false within
                        the tries; its run: logUse exported. */
+            }
+            enum fileGone {
+                doc /* The records kept are removed from the runDirectory after the start while
+                       the shack log holds a record; its runs: logUse exported, and logUse
+                       recordAdded, and logUse logImport. */
+            }
+            enum fileGoneEmpty {
+                doc /* The records kept are removed from the runDirectory after the start while
+                       the shack log holds no record; its runs: logUse exported, and logUse
+                       recordAdded, and logUse logImport. */
             }
         }
         in logUse : LogUse default LogUse::readByRanking {
@@ -214,11 +235,12 @@ package WstxShackLogRequirements {
              band is its band in lower case, else the band that holds freq, else unknown.
              When a keeping fails, its record and the records queued behind it are delayed at
              once, and so is each record taken while the tries run; then the shack log tries
-             again for at most LogLimits::retrySeconds. The tries of the queued records run
+             again as 'CL-010-23' says. The tries of the queued records run
              together: they begin with a keeping that fails while none runs, and a keeping that
              succeeds ends them. The records still queued when the tries are spent are given up
-             together. In a run whose runDirectory is missing no keeping is tried: each record
-             taken is given up at once ('CL-010-23'). A record given up is not in the shack log.
+             together. In a run whose runDirectory is missing, or whose read at the start made
+             fileUsable false, no keeping is tried: each record taken is given up at once
+             ('CL-010-23'). A record given up is not in the shack log.
              Each record kept of a CompletedQSO gives one QSOKept when it is kept, also one kept
              after a delay; the QSOKepts go out in the order the records are kept.
              blockedQSO is the oldest record whose keeping is delayed and that is not yet kept or
@@ -231,10 +253,6 @@ package WstxShackLogRequirements {
              saving, blockedQSO and givenUpQSOs (logFilePort).
              The shack's end waits until saving is false, every record kept or given up
              ('CL-005-09'); an emergency halt halts the transmitter at once all the same. */
-        @LeftOpen {
-            what = "how often the shack log tries again within LogLimits::retrySeconds to keep a "
-                + "delayed record or to read its records";
-        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -268,7 +286,8 @@ package WstxShackLogRequirements {
                 doc /* As givenUpThenClosed, the close coming over logFilePort. */
             }
             enum givenUpAtOnce {
-                doc /* The runDirectory is missing. */
+                doc /* The runDirectory is missing, or the read at the start made fileUsable
+                       false. */
             }
         }
         in identity : QSOIdentity default QSOIdentity::newToLog {
@@ -277,7 +296,7 @@ package WstxShackLogRequirements {
             ref :> shackLog.records; ref :> shackLog.completedQSOPort.completedQSO;
             ref :> shackLog.logAgainPort.closeNotLogged;
             ref :> shackLog.logFilePort.closeNotLogged;
-            ref :> shackLog.settingsPort.runDirectory; }
+            ref :> shackLog.settingsPort.runDirectory; ref :> shackLog.fileUsable; }
         objective { verify 'CL-010-04'; }
     }
 
@@ -291,16 +310,24 @@ package WstxShackLogRequirements {
              field's name, ":" and its length, with ":" and a type indicator or without, between
              "<" and ">", or "<eoh>" or "<eor>"; a tag is read in either case, and the length
              counts characters. A record ends with "<eor>". Between the fields of a record stands
-             white space only.
+             white space; other text after the value of a field ShackLogRecord does not name is
+             left out with that field. Between "<eoh>" or "<eor>" and the next tag, and after the
+             last "<eor>", stands white space; other text there, a control character aside, is
+             malformed. White space is blank, tab, carriage return and line feed.
              A file is refused whole, and nothing of it is kept, when it cannot be read as ADIF
              (bytes that are not UTF-8 and a control character other than tab, carriage return
-             and line feed outside a value, unsupportedCharacter; a broken tag, a missing "<eoh>"
+             and line feed outside a value, unsupportedCharacter; a broken tag, text other than
+             white space after "<eoh>" or "<eor>", a missing "<eoh>"
              or "<eor>", an "<eoh>" after the header and an "<eor>" without a field before it,
              malformed; a length beyond the end of the file, lengthMismatch; a field name longer
              than the shack log takes, fieldTooLong); when one of its records lacks call,
              'qso_date', 'time_on' or mode, missingRequiredField, or has a field of
              ShackLogRecord twice, malformed; and when a value of a field of ShackLogRecord is
              faulty.
+             A control character other than tab, carriage return and line feed between a value
+             and the next tag is outside a value: unsupportedCharacter, named before every fault
+             of that value, wherever it stands in that text, and also after a field
+             ShackLogRecord does not name.
              A value is faulty when it is longer than LogLimits::fieldCharactersMax, contains a
              character that is not printable ASCII, is followed by other text than white space,
              or is outside the limits for a file. A value's fault is named in this order: text
@@ -475,6 +502,10 @@ package WstxShackLogRequirements {
         in importAtEnd : ImportAtEnd default ImportAtEnd::noImport {
             ref :> shackLog.logFilePort.logImport; ref :> shackLog.records;
             ref :> shackLog.completedQSOPort.completedQSO; }
+        in markingRefused : Boolean default false {
+            doc /* True: TQSL takes the upload with exit code 0, and the store refuses the change
+                   that marks the records sent until the tries are spent. */
+            ref :> shackLog.records; ref :> shackLog.lotwUploadPort; }
         objective { verify 'CL-010-33'; }
     }
 
@@ -586,6 +617,9 @@ package WstxShackLogRequirements {
              so a start that ends refused sends nothing. When it turns false, every open link
              closes without waiting for the network; one that selects Close first gets it once
              for each station, as its last datagram.
+             A link to a host name opens once the name resolves, and the shack log does not wait
+             for it; until then the link is not open and its UDPTarget shows no condition, and a
+             name that does not resolve is a link that cannot be opened.
              ShackEnds changes nothing on the links: Heartbeat, Status, Decode, Clear, QSO Logged
              and Logged ADIF go out after it as at any other time, those of a record kept after a
              delay during the closing among them ('CL-112-05').
@@ -593,10 +627,10 @@ package WstxShackLogRequirements {
              station's letter; every datagram carries the Id of the station it is of.
              A message goes to a UDPTarget only while its link is open and only when the
              UDPTarget selects it; one due while the link is not open is not sent later.
-             A UDPTarget of a new list whose address, enabled, multicastTtl and
+             A UDPTarget of a new list whose address, port, enabled, multicastTtl and
              multicastInterface are those of one before keeps its link; its new selection
              counts from the next datagram. Every other UDPTarget gets a new link; one that left
-             the list or changed one of these four gets Close for each station first, by its
+             the list or changed one of these five gets Close for each station first, by its
              selection before.
              To a multicast address it sends with multicastTtl as the TTL or hop limit, through
              multicastInterface, with multicast loopback on; without one the system chooses.
@@ -604,9 +638,11 @@ package WstxShackLogRequirements {
              a Heartbeat for each station, naming schemaMax, the product's version and an empty
              revision.
              The header schema starts at firstSchema and is raised to that of each datagram
-             that arrives on the link and can be read, from any address and with any Id, when it
-             is higher; it is never lowered. Of a datagram that arrives nothing else is taken and
-             none is answered.
+             that arrives on the link and can be read, from any address and with any Id (a
+             datagram can be read when it begins with the protocol's magic number, a schema from
+             1 to schemaMax, a message type and a whole Id; one naming a schema above schemaMax
+             cannot), when it is higher; it is never lowered. Of a datagram that arrives nothing
+             else is taken and none is answered.
              A UDPTarget whose link cannot be opened is sent nothing and shows socketUnavailable
              until the settings change it or the shack starts again; a datagram that cannot be
              sent shows sendFailed until the next is sent, and is not sent again. The shack log
@@ -623,10 +659,11 @@ package WstxShackLogRequirements {
         }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/NetworkMessage.hpp (pulse, "
-                + "schema), Network/MessageClient.cpp (the heartbeat a QTimer; Close sent in "
-                + "MessageClient::impl::closedown, which its destructor calls, the last datagram "
-                + "of the run), and main.cpp, the Id of an instance started with --rig-name "
-                + "('WSJT-X - <rig-name>')";
+                + "schema), Network/NetworkMessage.cpp Reader (a schema above its own is an "
+                + "unrecognized message schema), Network/MessageClient.cpp (the heartbeat a "
+                + "QTimer; Close sent in MessageClient::impl::closedown, which its destructor "
+                + "calls, the last datagram of the run), and main.cpp, the Id of an instance "
+                + "started with --rig-name ('WSJT-X - <rig-name>')";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -666,10 +703,18 @@ package WstxShackLogRequirements {
             enum removed;
             enum shackEnded { doc /* shackInService turns false. */ }
             enum neverInService { doc /* shackInService stays false. */ }
+            enum openedLate {
+                doc /* The address is a host name whose link opens after shackInService has
+                       turned true and a Status was due: that Status is not sent later, and the
+                       Heartbeat and the Status go out when the link opens. */
+            }
         }
         enum def ExternalLogDatagram {
             enum noDatagram; enum higherSchema; enum higherSchemaElsewhere;
             enum lowerAfterHigher; enum unreadableFirst;
+            enum aboveSchemaMax {
+                doc /* A datagram naming schemaMax + 1: the header schema stays. */
+            }
         }
         in enabled : Boolean default true { ref :> shackLog.settingsPort.udpTargets; }
         in selection : Selection default Selection::allMessages {
@@ -696,7 +741,8 @@ package WstxShackLogRequirements {
              callsign the operator clicked last in the station's Band Activity (dxCallGiven of its
              letter), whichever changed last, empty before either; DX grid the QSO's otherGrid
              while DX call is the QSO's other station, else empty; Report the signal report of
-             reportSent when it is one, else empty; Tx Enabled autoOn; Transmitting onAir;
+             reportSent when it is one, as a whole number in decimal, with a minus sign when it is
+             negative and no plus sign and no leading zero (-12, -5, 0, 5), else empty; Tx Enabled autoOn; Transmitting onAir;
              Decoding decoding; Rx DF and Tx DF rxOffset and txOffset in Hz; DE call and DE grid
              callsign and gridLocator; Tx Watchdog false; Sub-mode empty; Fast mode false;
              Special Operation Mode by activityInForce: none 0, naVHF 1, euVHF 2, fieldDay 3,
@@ -710,7 +756,8 @@ package WstxShackLogRequirements {
         }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp statusUpdate, "
-                + "Network/NetworkMessage.hpp (Status)";
+                + "Network/NetworkMessage.hpp (Status), the report as QString::number of the "
+                + "report's spin box";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
