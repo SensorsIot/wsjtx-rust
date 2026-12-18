@@ -20,9 +20,7 @@ package WstxShackLogRequirements {
              shack log keeps contestSelections from one run to the next with its records.
              Refused, by the first that applies: the shack log not ready, logNotReady; the contest
              of ExportCabrillo::contestId has no entry in contestSelections,
-             contestNeverSelected. While the shack log is not ready logNotReady decides, since the
-             contestSelections kept from earlier runs are not yet read. A refused request changes
-             nothing.
+             contestNeverSelected. A refused request changes nothing.
              The QSOs are the records whose 'contest_id' is the entry's loggedContestId and whose
              start ('qso_date' and 'time_on') lies at or after its selectedAt, in the order of
              their start, those of the same start in the order of the shack log; every station
@@ -125,7 +123,8 @@ package WstxShackLogRequirements {
              run ends during it, also by a loss of power, what is kept is as before the change or
              as the change leaves it, and the change is durable before the shack log counts it
              done.
-             A read or a change its store refuses is tried again until LogLimits::retrySeconds of
+             A read or a change its store refuses, the keeping of a record among the changes, is
+             tried again until LogLimits::retrySeconds of
              the time that has passed since its first refusal, and given up then, not before; a
              read at the start that still fails makes fileUsable false, a later one fails only
              the use it serves ('CL-010-04').
@@ -143,9 +142,10 @@ package WstxShackLogRequirements {
              are written also without a value, of length 0; every other field only with a value. One
              blank stands between two fields, and a record's line ends with a blank, "<eor>" and a
              line feed. The shack log keeps its records in this form. An export whose read its store
-             refuses after the tries fails (LogFailed). After the start, a kept file that is not
-             found refuses each read and each change of its store while the shack log holds a
-             record; while it holds none, it counts as kept without a record. An ExportLog not
+             refuses after the tries fails (LogFailed). After the start, records kept that are
+             not found in the runDirectory are a refusal of its store: while the shack log holds
+             a record, each read and each change is refused and nothing is written there; while
+             it holds none, the shack log counts as kept without a record. An ExportLog not
              answered when
              shackInService turns false ('CL-005-09') fails then (LogFailed), without waiting for
              its store. */
@@ -157,6 +157,10 @@ package WstxShackLogRequirements {
             what = "WSJT-X keeps wsjtx_log.adi beside its settings in its writable data "
                 + "directory (Configuration.cpp writeable_data_dir_); the shack log keeps its "
                 + "records beside the settings in the runDirectory ('CL-005-01').";
+        }
+        @LeftOpen {
+            what = "how often the shack log tries again within the tries of "
+                + "LogLimits::retrySeconds";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -177,9 +181,14 @@ package WstxShackLogRequirements {
                        the tries; its run: logUse exported. */
             }
             enum fileGone {
-                doc /* The kept file is removed after the start; its runs: logUse exported, with
-                       records, and logUse exported, with none, and logUse recordAdded, with
-                       records. */
+                doc /* The records kept are removed from the runDirectory after the start while
+                       the shack log holds a record; its runs: logUse exported, and logUse
+                       recordAdded, and logUse logImport. */
+            }
+            enum fileGoneEmpty {
+                doc /* The records kept are removed from the runDirectory after the start while
+                       the shack log holds no record; its runs: logUse exported, and logUse
+                       recordAdded, and logUse logImport. */
             }
         }
         in logUse : LogUse default LogUse::readByRanking {
@@ -226,8 +235,7 @@ package WstxShackLogRequirements {
              band is its band in lower case, else the band that holds freq, else unknown.
              When a keeping fails, its record and the records queued behind it are delayed at
              once, and so is each record taken while the tries run; then the shack log tries
-             again until LogLimits::retrySeconds of the time that has passed since the first
-             refusal, and gives up then, not before. The tries of the queued records run
+             again as 'CL-010-23' says. The tries of the queued records run
              together: they begin with a keeping that fails while none runs, and a keeping that
              succeeds ends them. The records still queued when the tries are spent are given up
              together. In a run whose runDirectory is missing, or whose read at the start made
@@ -245,10 +253,6 @@ package WstxShackLogRequirements {
              saving, blockedQSO and givenUpQSOs (logFilePort).
              The shack's end waits until saving is false, every record kept or given up
              ('CL-005-09'); an emergency halt halts the transmitter at once all the same. */
-        @LeftOpen {
-            what = "how often the shack log tries again within LogLimits::retrySeconds to keep a "
-                + "delayed record or to read its records";
-        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -495,6 +499,10 @@ package WstxShackLogRequirements {
         in importAtEnd : ImportAtEnd default ImportAtEnd::noImport {
             ref :> shackLog.logFilePort.logImport; ref :> shackLog.records;
             ref :> shackLog.completedQSOPort.completedQSO; }
+        in markingRefused : Boolean default false {
+            doc /* True: TQSL takes the upload with exit code 0, and the store refuses the change
+                   that marks the records sent until the tries are spent. */
+            ref :> shackLog.records; ref :> shackLog.lotwUploadPort; }
         objective { verify 'CL-010-33'; }
     }
 

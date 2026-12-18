@@ -194,9 +194,7 @@ package WstxShackLog {
     attribute def LogLimits {
         doc /* The limits of the shack log. */
         attribute retrySeconds : Integer = 30 {
-            doc /* How long, from its first refusal, the shack log tries again a keeping, a change
-                   or a read its store refuses; it gives up when this time has passed, not
-                   before. */
+            doc /* The time of the tries of 'CL-010-23', from the first refusal. */
         }
         attribute fieldCharactersMax : Integer = 1024 {
             doc /* The longest value of a field: a value at the limit is taken, one over is not.
@@ -547,10 +545,11 @@ package WstxShackLog {
         doc /* The fault for which a log import is refused whole. */
         attribute code : ADIFaultKind;
         attribute recordIndex : Integer[0..1] {
-            doc /* The place at which it was found: 0 for the header, the records counted from 1
-                   in the order of the file; a fault after the <eoh> or after the <eor> of a
-                   record at the number the next record would have, also after the last, a missing <eor> at the record it
-                   ends; absent for bytes that are not UTF-8. */
+            doc /* The place at which it was found: 0 for the header, a missing <eoh> among them;
+                   the records counted from 1 in the order of the file; a missing <eor> at the
+                   record that lacks it; a fault after the <eoh> or after the <eor> of a record,
+                   before the next tag, at the number the next record would have, also after the
+                   last; absent for bytes that are not UTF-8. */
         }
         attribute field : String[0..1] {
             doc /* The name of the field in lower case, present only for a fault of one field: a
