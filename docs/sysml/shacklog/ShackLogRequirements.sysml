@@ -119,8 +119,9 @@ package WstxShackLogRequirements {
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
              marks it sent ('CL-010-33').
-             Every change, a record or a confirmation added or records marked sent, is made in
-             one step: however the
+             Every change, a record or a confirmation added, records marked sent,
+             lotwUploadFailure set or removed ('CL-010-33') or contestSelections changed
+             ('CL-010-21'), is made in one step: however the
              run ends during it, also by a loss of power, what is kept is as before the change or
              as the change leaves it, and the change is durable before the shack log counts it
              done.
@@ -128,6 +129,10 @@ package WstxShackLogRequirements {
              the time that has passed since its first refusal, and given up then, not before; a
              read at the start that still fails makes fileUsable false, a later one fails only
              the use it serves ('CL-010-04').
+             A changed contestSelections is kept in one change once no record waits
+             ('CL-010-04') and no other change is being made; a refusal of that change is tried
+             until LogLimits::retrySeconds and the change given up then; after that, the next
+             change that succeeds keeps it.
              Ranking reads the records and logReady over workedBefore; the controls read logReady
              over logAgainPort.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
@@ -146,9 +151,9 @@ package WstxShackLogRequirements {
              the start is tried waits until that read ends. After the start, records kept that are
              not found in the runDirectory are a refusal of its store: while the shack log holds
              a record, each read and each change is refused and nothing is written there; while
-             it holds none, the shack log counts as kept without a record, and its next change
-             writes what it keeps with its records, contestSelections and the lotwUploadFailure
-             kept, there again as it holds them. An ExportLog not answered when
+             it holds none, the shack log counts as kept without a record, and its next change of
+             those named above writes there again, with its records, contestSelections as it
+             holds them and the lotwUploadFailure kept. An ExportLog not answered when
              shackInService turns false ('CL-005-09') fails then (LogFailed), without waiting for
              its store. */
         @FollowsSource {
@@ -165,6 +170,9 @@ package WstxShackLogRequirements {
                 + "tries";
         }
         @CoderChoice { what = "an ExportLog during the read at the start"; }
+        @CoderChoice {
+            what = "when a changed contestSelections is kept, and after its change is given up";
+        }
         @CoderChoice {
             what = "what is kept with the records, written again after they are found gone "
                 + "while none is held";
@@ -358,7 +366,7 @@ package WstxShackLogRequirements {
              one of call, 'qso_date', 'time_on' and mode, in this order; any two can be missing
              together. A missing field stands at the end of its record, after the faults of its
              fields: a faulty field and a missing one can both apply, and the faulty one is
-             named. A last record without "<eor>" is malformed, also when it lacks one of these
+             named. A last record without "<eor>" is named malformed, also when it lacks one of these
              fields. Every field ShackLogRecord does not name is left out and is no fault. An empty
              value is an absent field. An 'app_wstxrust_contact_id' is kept in lower case.
              Values are kept as written.
@@ -632,7 +640,7 @@ package WstxShackLogRequirements {
              for each station, as its last datagram.
              A link to a host name opens once the name resolves, and the shack log does not wait
              for it; until then the link is not open and its UDPTarget shows no condition, and a
-             name that does not resolve is a link that cannot be opened. The shack log sets no
+             name that does not resolve is a link that cannot be opened. The link sets no
              time limit of its own on a name resolving: a link waits for its name until the PC
              answers or gives up on it, and a name the PC gives up on does not resolve. A name
              that resolves to several addresses opens its link to the first the PC gives.
