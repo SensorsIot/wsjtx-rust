@@ -16,4 +16,18 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=0c88ab63f458d2c96f11f8e77d3357494f20df4656de8338dd81e94af3ca2dae -->
-<!-- harness-forwarder-v1 sha256=bf5020555d487e21f7eac384b5be9a2e698941961637974db6354833c9e50d4a -->
+<!-- source harness/project/docs/Skills.md#first-version sha256=b3d260d6a44e03d86c899f50598f25138a70d4dfec09f24465fe68792862a253 -->
+
+## This project
+
+- **Step 1.** Once the definer has resolved the open review findings, the coder writes the
+  ModuleAPI of step 2 for the ModelSlice. Each readiness round gets the ModuleAPI with the
+  ModelSlice (`readiness-review`, this project); what the coder names as unsaid is a finding of
+  that round. After a repair that changes a port, an item, a CodeSeam or an observable rule, the
+  coder updates the signatures it changes and no other, and names what is newly unsaid.
+- **Step 2** begins with the TestWriter's single pass: the ModuleAPI and its omissions are
+  settled in step 1. The freeze stays.
+- **Step 5.** A CoderChoice the modeller writes after the build goes to the TestWriter, who adds
+  its tests before the reviewer judges.
+
+<!-- harness-forwarder-v1 sha256=bee26b16573e524a76952026e95accd23d7ce60156fbe54b96031a0d0e4a79ee -->

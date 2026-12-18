@@ -45,7 +45,15 @@ empty
 
 ## first-version
 
-empty
+- **Step 1.** Once the definer has resolved the open review findings, the coder writes the
+  ModuleAPI of step 2 for the ModelSlice. Each readiness round gets the ModuleAPI with the
+  ModelSlice (`readiness-review`, this project); what the coder names as unsaid is a finding of
+  that round. After a repair that changes a port, an item, a CodeSeam or an observable rule, the
+  coder updates the signatures it changes and no other, and names what is newly unsaid.
+- **Step 2** begins with the TestWriter's single pass: the ModuleAPI and its omissions are
+  settled in step 1. The freeze stays.
+- **Step 5.** A CoderChoice the modeller writes after the build goes to the TestWriter, who adds
+  its tests before the reviewer judges.
 
 ## fsd-from-model
 
@@ -117,7 +125,9 @@ empty
 
 ## readiness-review
 
-empty
+- In a part of the first version the checker reads the part's ModuleAPI as the list of what a
+  caller sends and receives, and judges the ModelSlice against it: a call or value the
+  ModelSlice leaves unsaid is a finding. He does not judge the code.
 
 ## restructuring
 
