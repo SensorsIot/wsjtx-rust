@@ -712,3 +712,67 @@ fn a_marking_refused_after_the_tries_leaves_what_is_kept_as_it_was() {
     assert_eq!(next.lotw_upload_failure(), before);
     assert_eq!(next.records()[0].lotw_qsl_sent, "N");
 }
+
+/// Whether a start on the folder as it is now counts the log as kept here before: with the
+/// records kept removed, it finds the file unusable.
+fn start_counts_it_kept(world: &Shared) -> bool {
+    let mut files = world.files.borrow().clone();
+    files.remove(LOG_FILE);
+    let next = Shared::default();
+    *next.files.borrow_mut() = files;
+    !shack_log(&next, false).file_usable()
+}
+
+#[test]
+fn records_kept_written_again_after_the_folder_was_emptied_mark_it_again() {
+    // Found gone by the rewrite of a record added.
+    let world = Shared::default();
+    let mut log = empty_records_kept_gone(&world);
+    world.files.borrow_mut().remove(KEPT_MARK);
+    log.completed_qso("A".into(), qso("id-1"));
+    assert_eq!(world.kept.borrow().len(), 1);
+    assert!(start_counts_it_kept(&world));
+
+    // Found gone by an export, then written again by a log import.
+    let world = Shared::default();
+    let mut log = empty_records_kept_gone(&world);
+    world.files.borrow_mut().remove(KEPT_MARK);
+    log.export_log(ExportLog);
+    assert_eq!(results(&world), ["adif 0"]);
+    log.log_import(new_record_import());
+    assert_eq!(results(&world), ["imported 1 0 0"]);
+    assert!(start_counts_it_kept(&world));
+}
+
+#[test]
+fn records_kept_put_back_alone_while_records_are_held_mark_the_folder_again() {
+    // Found gone by an append, which the rewrite then refuses.
+    let world = Shared::default();
+    let mut log = records_kept_gone(&world);
+    let kept_file = log_file_of(&log);
+    world.files.borrow_mut().remove(KEPT_MARK);
+    log.completed_qso("A".into(), qso("id-2"));
+    assert!(log.blocked_qso().is_some());
+    world.files.borrow_mut().insert(LOG_FILE.into(), kept_file);
+    advance(&world, &mut log, 100);
+    assert_eq!(log.records().len(), 2);
+    assert!(start_counts_it_kept(&world));
+
+    // Found gone by an export.
+    let world = Shared::default();
+    let mut log = records_kept_gone(&world);
+    let kept_file = log_file_of(&log);
+    world.files.borrow_mut().remove(KEPT_MARK);
+    log.export_log(ExportLog);
+    world.files.borrow_mut().insert(LOG_FILE.into(), kept_file);
+    advance(&world, &mut log, 100);
+    assert_eq!(results(&world), ["adif 1"]);
+    log.completed_qso("A".into(), qso("id-2"));
+    assert_eq!(log.records().len(), 2);
+    assert!(start_counts_it_kept(&world));
+}
+
+/// The kept file of the records `log` holds.
+fn log_file_of(log: &ShackLog) -> Vec<u8> {
+    kept::render(log.records(), &[], None).into_bytes()
+}

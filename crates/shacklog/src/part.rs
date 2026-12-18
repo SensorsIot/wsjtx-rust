@@ -751,7 +751,7 @@ impl ShackLog {
                     return true;
                 }
                 // The file is gone; the whole rewrite judges whether it may be written anew.
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => self.records_gone(),
                 Err(_) => {
                     // The file may now end with the beginning of the line.
                     self.file.clean = false;
@@ -771,8 +771,13 @@ impl ShackLog {
     fn rewrite(&mut self, records: &[ShackLogRecord], failure: Option<LoTWUploadFailure>) -> bool {
         match self.seams.store.read(LOG_FILE) {
             Ok(Some(_)) => {}
-            Ok(None) if self.records.is_empty() => {}
-            Ok(None) | Err(_) => return false,
+            Ok(None) => {
+                self.records_gone();
+                if !self.records.is_empty() {
+                    return false;
+                }
+            }
+            Err(_) => return false,
         }
         let text = kept::render(records, &self.selections, failure.as_ref());
         let store = &mut self.seams.store;
@@ -788,6 +793,11 @@ impl ShackLog {
         self.kept_failure = failure;
         self.mark_kept();
         true
+    }
+
+    /// The kept file was not found: KEPT_MARK may be gone with it, so the next keeping writes it.
+    fn records_gone(&mut self) {
+        self.file.marked = false;
     }
 
     /// Marks the folder as one the shack log is kept in, where it is not marked yet.
@@ -920,8 +930,14 @@ impl ShackLog {
         let read = match self.seams.store.read(LOG_FILE) {
             Ok(Some(bytes)) => Ok(kept::parse(&bytes).map(|read| read.kept.records)),
             // Kept without a record; records kept and not found are a refusal ('CL-010-23').
-            Ok(None) if self.records.is_empty() => Ok(Some(Vec::new())),
-            Ok(None) => Err(()),
+            Ok(None) => {
+                self.records_gone();
+                if self.records.is_empty() {
+                    Ok(Some(Vec::new()))
+                } else {
+                    Err(())
+                }
+            }
             Err(_) => Err(()),
         };
         match read {
