@@ -1068,7 +1068,33 @@ fn mark_removed_and_records_put_back_unmet() -> Bench {
     b
 }
 
-// Factor: storeRefuses=fileGone, logUse=recordAdded
+// Factor: keptAtStart=recordsWithoutMark
+// Proves: TC-011-005-P
+#[test]
+fn records_kept_without_the_mark_are_read_at_the_start() {
+    let (first, second) = (qso(1), qso(2));
+    let mut b = kept_and_stopped(&[first.clone(), second.clone()]);
+    let (kept, _) = remove_what_is_kept(&b);
+    let records_file = holding_id(&kept, &first.app_wstxrust_contact_id);
+    assert!(
+        !records_file.is_empty(),
+        "the records stand in what is kept"
+    );
+    assert!(
+        records_file.len() < kept.len(),
+        "inconclusive: the mark stands in the file of the records"
+    );
+    put_back(&b, &records_file);
+    b.readers.0.borrow_mut().clear();
+    b.start();
+
+    assert!(b.log().log_ready(), "its records without its mark are read");
+    assert!(b.log().file_usable());
+    assert!(told(&b, ShackLogValue::LogReady));
+    assert_eq!(b.records(), [record_of(&first), record_of(&second)]);
+}
+
+// Factor: keptAtStart=neverKept
 // Proves: TC-011-005-E
 #[test]
 fn mark_removed_and_only_the_records_put_back_unmet_then_lost_counts_as_never_kept() {
@@ -1088,7 +1114,7 @@ fn mark_removed_and_only_the_records_put_back_unmet_then_lost_counts_as_never_ke
     );
 }
 
-// Factor: storeRefuses=fileGone, logUse=recordAdded
+// Factor: keptAtStart=recordsWithoutMark, logUse=recordAdded
 // Proves: TC-011-005-E
 #[test]
 fn mark_removed_and_only_the_records_put_back_unmet_is_written_again_by_the_next_runs_first_change()
