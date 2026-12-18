@@ -13,7 +13,7 @@ use wstx_shacktime::CurrentTimeMs;
 
 use super::*;
 use crate::port::{ADIFFile, CabrilloFile, ImportRefused, ImportResult, LogAgainAnswer};
-use crate::seams::{FileNotWritten, LinkOpening, UdpLink};
+use crate::seams::{FileNotWritten, LinkOpening, UdpLink, UdpOpening};
 
 /// What the fakes saw and how they answer.
 #[derive(Default)]
@@ -172,13 +172,13 @@ impl StoreSeam for Store {
     }
     fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
         self.call(format!("append {name}"))?;
-        self.0
-            .files
-            .borrow_mut()
-            .entry(name.into())
-            .or_default()
-            .extend_from_slice(content);
-        Ok(())
+        match self.0.files.borrow_mut().get_mut(name) {
+            Some(file) => {
+                file.extend_from_slice(content);
+                Ok(())
+            }
+            None => Err(io::ErrorKind::NotFound.into()),
+        }
     }
     fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
         self.call(format!("replace {from}"))?;
@@ -196,8 +196,13 @@ impl StoreSeam for Store {
 
 struct NoUdp;
 impl UdpSeam for NoUdp {
-    fn open(&mut self, _: &LinkOpening) -> io::Result<Box<dyn UdpLink>> {
-        Err(io::Error::other("no network here"))
+    fn open(&mut self, _: &LinkOpening) -> Box<dyn UdpOpening> {
+        Box::new(NoUdp)
+    }
+}
+impl UdpOpening for NoUdp {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
+        Some(Err(io::Error::other("no network here")))
     }
 }
 

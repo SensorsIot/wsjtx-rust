@@ -35,15 +35,43 @@ fn replace_puts_the_new_file_in_the_place_of_the_one_before() {
 }
 
 #[test]
-fn append_creates_and_extends_and_remove_takes_out() {
+fn append_extends_and_remove_takes_out() {
     let folder = Folder::new("append");
     let mut store = LogFolder::new(folder.0.clone());
-    store.append("log", b"one").unwrap();
+    store.write("log", b"one").unwrap();
     store.append("log", b" two").unwrap();
     assert_eq!(store.read("log").unwrap().as_deref(), Some(&b"one two"[..]));
     store.remove("log").unwrap();
     assert_eq!(store.read("log").unwrap(), None);
     store.remove("log").unwrap();
+}
+
+#[test]
+fn append_to_a_file_that_is_not_there_is_not_found_and_creates_nothing() {
+    let folder = Folder::new("append-none");
+    let mut store = LogFolder::new(folder.0.clone());
+    let error = store.append("log", b"one").unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::NotFound);
+    assert_eq!(store.read("log").unwrap(), None);
+    assert!(!folder.0.join("log").exists());
+}
+
+#[test]
+fn an_ip_address_opens_its_link_in_the_call() {
+    let mut udp = OperatingSystemUdp::new();
+    for address in ["127.0.0.1", "::1"] {
+        // Port 9, discard: nothing is sent here.
+        let mut opening = udp.open(&LinkOpening {
+            address: address.into(),
+            port: 9,
+            multicast: MulticastOptions {
+                ttl: 1,
+                interface: None,
+                loopback: true,
+            },
+        });
+        assert!(matches!(opening.ended(), Some(Ok(_))), "{address}");
+    }
 }
 
 #[test]

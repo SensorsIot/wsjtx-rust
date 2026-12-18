@@ -127,9 +127,10 @@ pub trait StoreSeam {
     /// durable before `Ok`. After an error or an end of the run during the call, the file
     /// holds anything.
     fn write(&mut self, name: &str, content: &[u8]) -> io::Result<()>;
-    /// Adds `content` at the end of the file `name`, created where it is not there, durable
-    /// before `Ok`. After an error or an end of the run during the call, the file holds its
-    /// content before and any beginning of `content`.
+    /// Adds `content` at the end of the file `name`, durable before `Ok`. A file that is not
+    /// there is an error (`NotFound`), and the call creates nothing: a file is created only by
+    /// `write`. After an error or an end of the run during the call, the file holds its content
+    /// before and any beginning of `content`.
     fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()>;
     /// Puts the file `from` in the place of the file `to` in one step, durable before `Ok`;
     /// `from` is then gone. After an error or an end of the run during the call, `to` holds
@@ -143,9 +144,19 @@ pub trait StoreSeam {
 /// The UDP of the PC, by which the externalLogMessages connection (WstxShackLog::ExternalLogLink)
 /// reaches each UDPTarget. The product fills it with an OperatingSystemUdp.
 pub trait UdpSeam {
-    /// Opens a link to one UDPTarget. An error: the link cannot be opened (socketUnavailable),
-    /// an address that does not resolve among them.
-    fn open(&mut self, opening: &LinkOpening) -> io::Result<Box<dyn UdpLink>>;
+    /// Begins to open a link to one UDPTarget and gives the opening, without waiting for the
+    /// network. The opening may already have ended when the call returns; the shack log asks it
+    /// in the same call, and in each later `run` while it has not ended.
+    fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening>;
+}
+
+/// The opening of one link of the externalLogMessages connection. Dropping it before its end
+/// gives it up: no link opens from it, and nothing is sent.
+pub trait UdpOpening {
+    /// The end of the opening, once it has ended; absent while it runs. It does not wait. Its
+    /// link, or an error: the link cannot be opened (socketUnavailable), an address that does
+    /// not resolve among them. After its end the shack log asks it no more.
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>>;
 }
 
 /// One open link of the externalLogMessages connection. Dropping it closes it, without waiting

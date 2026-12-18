@@ -13,6 +13,10 @@ struct Wire {
     incoming: Vec<Vec<u8>>,
     refuse_open: bool,
     refuse_send: bool,
+    /// The openings stay pending until this turns false.
+    pending: bool,
+    /// The openings begun, by address and port.
+    begun: Vec<(String, u16)>,
 }
 
 #[derive(Clone, Default)]
@@ -23,15 +27,37 @@ struct FakeLink {
     wire: Rc<RefCell<Wire>>,
 }
 
+struct FakeOpening {
+    address: String,
+    wire: Rc<RefCell<Wire>>,
+}
+
 impl UdpSeam for FakeUdp {
-    fn open(&mut self, opening: &LinkOpening) -> io::Result<Box<dyn UdpLink>> {
-        if self.0.borrow().refuse_open {
-            return Err(io::Error::other("refused"));
-        }
-        Ok(Box::new(FakeLink {
+    fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
+        self.0
+            .borrow_mut()
+            .begun
+            .push((opening.address.clone(), opening.port));
+        Box::new(FakeOpening {
             address: opening.address.clone(),
             wire: self.0.clone(),
-        }))
+        })
+    }
+}
+
+impl UdpOpening for FakeOpening {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
+        let wire = self.wire.borrow();
+        if wire.pending {
+            return None;
+        }
+        if wire.refuse_open {
+            return Some(Err(io::Error::other("refused")));
+        }
+        Some(Ok(Box::new(FakeLink {
+            address: self.address.clone(),
+            wire: self.wire.clone(),
+        })))
     }
 }
 
@@ -227,6 +253,71 @@ fn a_refused_open_or_send_is_a_condition_of_its_target() {
     udp.0.borrow_mut().refuse_send = false;
     log.run(PassedTimeMs(PULSE_MS));
     assert_eq!(log.conditions(), []);
+}
+
+#[test]
+fn a_pending_opening_sends_nothing_until_it_ends_then_heartbeat_and_the_status_now() {
+    let mut udp = FakeUdp::default();
+    udp.0.borrow_mut().pending = true;
+    let mut log = opened(&mut udp);
+    assert_eq!(udp.sent(), []);
+    assert_eq!(log.conditions(), []);
+    let mut changed = status("A");
+    changed.on_air = true;
+    log.status_changed(&[changed]);
+    log.run(PassedTimeMs(PULSE_MS));
+    assert_eq!(udp.sent(), []);
+    udp.0.borrow_mut().pending = false;
+    log.run(PassedTimeMs(PULSE_MS + 7));
+    let at = |t| ("127.0.0.9".to_owned(), t, FIRST_SCHEMA);
+    assert_eq!(udp.sent(), [at(HEARTBEAT), at(STATUS)]);
+    log.run(PassedTimeMs(2 * PULSE_MS + 6));
+    assert_eq!(udp.sent(), []);
+    log.run(PassedTimeMs(2 * PULSE_MS + 7));
+    assert_eq!(udp.sent(), [at(HEARTBEAT)]);
+}
+
+#[test]
+fn a_pending_opening_that_fails_is_socket_unavailable() {
+    let mut udp = FakeUdp::default();
+    udp.0.borrow_mut().pending = true;
+    let mut log = opened(&mut udp);
+    {
+        let mut wire = udp.0.borrow_mut();
+        wire.pending = false;
+        wire.refuse_open = true;
+    }
+    log.run(PassedTimeMs(1));
+    assert_eq!(
+        log.conditions()[0].condition,
+        UDPCondition::SocketUnavailable
+    );
+    assert_eq!(udp.sent(), []);
+}
+
+#[test]
+fn a_pending_opening_is_kept_by_an_unchanged_target_and_dropped_without_close_by_a_changed_one() {
+    let mut udp = FakeUdp::default();
+    udp.0.borrow_mut().pending = true;
+    let mut log = opened(&mut udp);
+    log.targets_changed(
+        vec![target("127.0.0.9")],
+        &mut udp,
+        &[status("A")],
+        PassedTimeMs(1),
+    );
+    assert_eq!(udp.0.borrow().begun.len(), 1);
+    let mut other_port = target("127.0.0.9");
+    other_port.port = 2238;
+    log.targets_changed(vec![other_port], &mut udp, &[status("A")], PassedTimeMs(2));
+    assert_eq!(
+        udp.0.borrow().begun,
+        [
+            ("127.0.0.9".to_owned(), 2237),
+            ("127.0.0.9".to_owned(), 2238)
+        ]
+    );
+    assert_eq!(udp.sent(), []);
 }
 
 #[test]
