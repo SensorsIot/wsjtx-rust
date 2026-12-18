@@ -27,6 +27,7 @@ struct World {
     location: RefCell<Option<String>>,
     exit_code: Cell<Option<i32>>,
     tqsl_ended: Cell<bool>,
+    told: RefCell<Vec<ShackLogValue>>,
 }
 
 type Shared = Rc<World>;
@@ -138,9 +139,11 @@ impl ShackUISeam for Ui {
     }
 }
 
-struct Readers;
+struct Readers(Shared);
 impl ReadersSeam for Readers {
-    fn changed(&mut self, _: ShackLogValue) {}
+    fn changed(&mut self, value: ShackLogValue) {
+        self.0.told.borrow_mut().push(value);
+    }
 }
 
 struct Store(Shared);
@@ -243,7 +246,7 @@ fn shack_log(world: &Shared, missing: bool) -> ShackLog {
         passed_time: Box::new(Clock(world.clone())),
         controls: Box::new(Controls(world.clone())),
         shack_ui: Box::new(Ui(world.clone())),
-        readers: Box::new(Readers),
+        readers: Box::new(Readers(world.clone())),
         store: Box::new(Store(world.clone())),
         udp: Box::new(NoUdp),
         tqsl: Box::new(Tqsl(world.clone())),
@@ -326,6 +329,43 @@ fn the_first_record_writes_the_file_whole_then_records_are_appended() {
     let again = shack_log(&world, false);
     assert_eq!(again.records(), log.records());
     assert_eq!(again.records()[0].lotw_qsl_sent, "N");
+}
+
+fn told(world: &Shared) -> Vec<ShackLogValue> {
+    std::mem::take(&mut *world.told.borrow_mut())
+}
+
+#[test]
+fn the_values_new_changes_go_out_to_the_readers() {
+    // A read that ends in `new`, also in a run without a runDirectory.
+    for missing in [false, true] {
+        let world = Shared::default();
+        shack_log(&world, missing);
+        assert_eq!(
+            told(&world),
+            [ShackLogValue::LogReady, ShackLogValue::Records]
+        );
+    }
+    // A kept file that cannot be used.
+    let world = Shared::default();
+    world
+        .files
+        .borrow_mut()
+        .insert(KEPT_MARK.into(), KEPT_MARK_TEXT.to_vec());
+    shack_log(&world, false);
+    assert_eq!(told(&world), [ShackLogValue::FileUsable]);
+    // A read the store refuses changes nothing in `new`; its end is told in the `run` that
+    // ends it.
+    let world = Shared::default();
+    world.refuse_store.set(true);
+    let mut log = shack_log(&world, false);
+    assert!(told(&world).is_empty());
+    world.refuse_store.set(false);
+    advance(&world, &mut log, 100);
+    assert_eq!(
+        told(&world),
+        [ShackLogValue::LogReady, ShackLogValue::Records]
+    );
 }
 
 #[test]

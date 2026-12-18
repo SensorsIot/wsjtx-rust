@@ -239,12 +239,14 @@ impl ShackLog {
             in_service: false,
             external_log,
         };
-        if missing {
-            log.read_ended(Kept::default());
-        } else {
-            let now = log.now();
-            log.try_read(now);
-        }
+        // The values from the shack's start are those the readers read before the first change.
+        log.operation(|log, now| {
+            if log.missing {
+                log.read_ended(Kept::default());
+            } else {
+                log.try_read(now);
+            }
+        });
         log
     }
 

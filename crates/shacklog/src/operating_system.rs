@@ -71,10 +71,9 @@ impl StoreSeam for LogFolder {
     }
 
     fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
-        let to = self.file(to)?;
-        fs::rename(self.file(from)?, &to)?;
-        // The rename is made durable with the file it names.
-        OpenOptions::new().write(true).open(&to)?.sync_all()
+        fs::rename(self.file(from)?, self.file(to)?)?;
+        // The rename stands in the folder: it is durable once the folder is flushed.
+        open_to_flush(&self.folder)?.sync_all()
     }
 
     fn remove(&mut self, name: &str) -> io::Result<()> {
@@ -83,6 +82,25 @@ impl StoreSeam for LogFolder {
             _ => Ok(()),
         }
     }
+}
+
+/// The folder `folder` opened so that `sync_all` flushes it: on Windows with write access and
+/// FILE_FLAG_BACKUP_SEMANTICS, without which a folder does not open, for FlushFileBuffers.
+#[cfg(windows)]
+fn open_to_flush(folder: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    /// FILE_FLAG_BACKUP_SEMANTICS of CreateFileW.
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    OpenOptions::new()
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(folder)
+}
+
+/// The folder `folder` opened so that `sync_all` flushes it.
+#[cfg(not(windows))]
+fn open_to_flush(folder: &Path) -> io::Result<File> {
+    File::open(folder)
 }
 
 /// UdpSeam on the PC's UDP sockets.
@@ -330,3 +348,6 @@ impl RandomSeam for OperatingSystemRandom {
         wstx_settings::RandomSeam::random_u32(self)
     }
 }
+
+#[cfg(test)]
+mod tests;

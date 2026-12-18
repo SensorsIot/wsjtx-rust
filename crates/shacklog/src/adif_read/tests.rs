@@ -44,6 +44,23 @@ fn unknown_and_empty_fields_are_left_out() {
 }
 
 #[test]
+fn a_control_character_after_an_unknown_field_is_unsupported() {
+    for checks in [Checks::Import, Checks::FormOnly] {
+        let fault = read(
+            "<app_lotw_x:3>abc \u{7} <call:6>DL1ABC <qso_date:8>20240101 \
+             <time_on:4>1200 <mode:3>FT8 <eor>"
+                .as_bytes(),
+            checks,
+        )
+        .unwrap_err();
+        assert_eq!(
+            (fault.code, fault.field),
+            (ADIFaultKind::UnsupportedCharacter, None)
+        );
+    }
+}
+
+#[test]
 fn the_faults_name_their_record_and_field() {
     assert_eq!(
         fault_of(&format!("{GOOD}<call:6>DL1ABC <eor>")),

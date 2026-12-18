@@ -106,11 +106,16 @@ pub(crate) fn read(bytes: &[u8], checks: Checks) -> Result<AdifFile, ADIFault> {
             }
             Tag::Field { name, length } => {
                 let value = reader.value(length, index, &name)?;
-                let text_after = reader.text_after();
+                let after = reader.text_after();
                 if !FIELD_NAMES.contains(&name.as_str()) {
-                    // A field ShackLogRecord does not name is left out and is no fault.
+                    // A field ShackLogRecord does not name is left out; a control character
+                    // outside its value is a fault of the file.
+                    if after.control {
+                        return Err(fault(ADIFaultKind::UnsupportedCharacter, index, None));
+                    }
                     continue;
                 }
+                let text_after = after.other;
                 if value.is_empty() {
                     if text_after {
                         return Err(fault(ADIFaultKind::LengthMismatch, index, Some(&name)));
@@ -231,18 +236,28 @@ impl Reader<'_> {
         Ok(value)
     }
 
-    /// Whether text other than white space follows up to the next tag; skips it.
-    fn text_after(&mut self) -> bool {
-        let mut other = false;
+    /// What follows up to the next tag; skips it.
+    fn text_after(&mut self) -> TextAfter {
+        let mut after = TextAfter::default();
         while let Some(&c) = self.chars.get(self.position) {
             if c == '<' {
                 break;
             }
-            other |= !(c.is_whitespace() && !is_control(c));
+            after.other |= !(c.is_whitespace() && !is_control(c));
+            after.control |= is_control(c);
             self.position += 1;
         }
-        other
+        after
     }
+}
+
+/// The text between a value and the next tag.
+#[derive(Default)]
+struct TextAfter {
+    /// It holds other text than white space.
+    other: bool,
+    /// It holds a control character.
+    control: bool,
 }
 
 /// A control character other than tab, carriage return and line feed.
