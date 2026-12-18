@@ -13,7 +13,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=2960861df8a868d563f414a62534a50606c0a4ba9fcac8cdbb75a69b4ec2aeb4 -->
+<!-- canonical-source-sha256=b286be4959969248d36c4b3ce72635af79124398337551be61b0dde763bc07b6 -->
 <!-- source harness/project/docs/Skills.md#readiness-review sha256=9d751e0b86b0edd914594816aab23409b632f7b7161fe84a3990afacd0c8e059 -->
 
 ## This project
@@ -22,4 +22,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   caller sends and receives, and judges the ModelSlice against it: a call or value the
   ModelSlice leaves unsaid is a finding. He does not judge the code.
 
-<!-- harness-forwarder-v1 sha256=f4bc2ab3da3bcf403d50176a93d4011ec5a543f3cde952d1c696fabc98e09c70 -->
+<!-- harness-forwarder-v1 sha256=64d7b93e4009c1f17d6749d5fdccc4610e6d65f7f172e78a91cd217ce5533c79 -->

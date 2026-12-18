@@ -13,7 +13,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=be67ae4e1573905e2e3a475d03ac6cc22a42061a4cdaa39af57fc2fb4d29f85d -->
+<!-- canonical-source-sha256=ebf6b205636a49edfbff75243fb52b95e8378527df04074626612388a80bb72d -->
 <!-- source harness/project/docs/Skills.md#sysml-authoring sha256=d02f976c7445d6e5f3124d1c38f968625c5025d251fbf89be89633fa8ca2fd55 -->
 
 ## This project
@@ -25,4 +25,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - A `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
   and what holds meanwhile.
 
-<!-- harness-forwarder-v1 sha256=0be10106765d97747b4327c93e11b84485f33f36bf0f518c32877bb87c41fa46 -->
+<!-- harness-forwarder-v1 sha256=d72f575ebe0cee03e99de6f525ab250f137443f084393830f1dd19dd1830d758 -->

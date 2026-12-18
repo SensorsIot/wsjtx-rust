@@ -12,7 +12,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=ebef9642834beb7716d353f73283cb427a49463783e921850b9bace817286fb6 -->
+<!-- canonical-source-sha256=16943736b39df4bd2564d4f13f92293b7c04bc6ee5f7479f55023a3e07831e03 -->
 <!-- source harness/project/docs/Skills.md#first-version sha256=b3d260d6a44e03d86c899f50598f25138a70d4dfec09f24465fe68792862a253 -->
 
 ## This project
@@ -27,4 +27,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - **Step 5.** A CoderChoice the modeller writes after the build goes to the TestWriter, who adds
   its tests before the reviewer judges.
 
-<!-- harness-forwarder-v1 sha256=dd792591399d7c4b025e2a6caa9102f467c27f429adadd9ff11cd0d60e0f84b4 -->
+<!-- harness-forwarder-v1 sha256=8b95b0a27ce4570f5f1a9115d7e59a0611ebb0919ee9e0ebd29999aded5cbaa6 -->

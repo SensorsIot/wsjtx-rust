@@ -12,5 +12,5 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=b419178b1419a1099c838cf843b5f6639782b29dbe35be2fd03c4dca18e6ef9a -->
-<!-- harness-forwarder-v1 sha256=a13809ea5f9e4f6b8a8dea317dea3e3b61e1697ff4a14aa907dbc3c231e5b496 -->
+<!-- canonical-source-sha256=6290e86cf12a6657eefdb972d818d7fe7bff7be9241294af8fdbc3eb9200201c -->
+<!-- harness-forwarder-v1 sha256=b841d9cbe7d0a09d244f4ac0decdb289b54dadfc4942c381eacb3322e579e0f0 -->
