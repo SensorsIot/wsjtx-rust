@@ -17,7 +17,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/project/docs/4-coordinator.project.md sha256=c82775bb3e77fa194d239634153b9433cc27dd72e385827b8ad4ce6b2fe3de98 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=5b9fd8787a689e945814e95b020fe350d5498cbe19617e9adb29ce1d42d7dcf7 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=08ddede58560ffebe7b3774066dcfdd0e080c53fa2cc243f5c32e2a598942a68 -->
-<!-- source harness/project/config.yaml sha256=a2d9f0c866ad0c4e263586782399dff506916447f26253cd74146c945cc59a3c -->
+<!-- source harness/project/config.yaml sha256=228f1c2e27cd0ad959bba66c356af58f93f8fd790e6fccf887bd57ae5bd6c6e0 -->
 
 # coordinator
 
@@ -478,4 +478,4 @@ escalates. Forward proposals concerning himself unchanged to the principal. The 
 never implements them. At the checkpoint compare FactoryMeasurements and propose removal
 if the expected effect is absent.
 
-<!-- harness-forwarder-v1 sha256=f547bf87ff427412b998662d91f28cb674e7e18bb6895938f648ee143db700c8 -->
+<!-- harness-forwarder-v1 sha256=01d89d56fb684dde84a3a4f1e3e54275751dbbd5da4e834f2e5436cba1a313e4 -->
