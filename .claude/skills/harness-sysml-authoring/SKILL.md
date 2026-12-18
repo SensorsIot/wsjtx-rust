@@ -20,7 +20,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=4cca583218c1f3c2a65bc0f4d99ac52979fc9a2837a05c06835c38528d068ca5 -->
-<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=02722f284ad27e826f9ac1b6d5ac34e79f68680ea35b877603af4a3b53d76293 -->
+<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=66b935b99bf989b8b5de52f845ae4e0447e42f4fa4b90e74501ba7d4428a5cff -->
 
 ## This project
 
@@ -31,7 +31,7 @@ If the source is missing, stop and report it; do not substitute another checkout
   and `ontology.yaml` the ProductOntology. How each thing is written: the skill's
   `references/content.md` and `references/forms.md`.
 - A package is `Wstx` plus its folder's name (`WstxShack`, `WstxMarks`); a file is named after
-  its part, its requirements file adds `Requirements`. Lines wrap at 100 characters.
+  its part, its requirements file adds `Requirements`.
 - The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
   that states such a name states the SysmlModel's name; there is no second name per feature.
 - A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
@@ -46,4 +46,4 @@ If the source is missing, stop and report it; do not substitute another checkout
   `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
   implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
-<!-- harness-forwarder-v1 sha256=2edcc1df753e5378d49f6da1389982f0e1f9543a36db78390ab82fab1fe7269c -->
+<!-- harness-forwarder-v1 sha256=2d9bb71ad36dd3dd84e3da836296752f8cdb56ebc87979a8e2acec8144e3aa54 -->

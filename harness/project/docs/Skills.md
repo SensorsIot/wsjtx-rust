@@ -136,7 +136,7 @@ empty
   and `ontology.yaml` the ProductOntology. How each thing is written: the skill's
   `references/content.md` and `references/forms.md`.
 - A package is `Wstx` plus its folder's name (`WstxShack`, `WstxMarks`); a file is named after
-  its part, its requirements file adds `Requirements`. Lines wrap at 100 characters.
+  its part, its requirements file adds `Requirements`.
 - The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
   that states such a name states the SysmlModel's name; there is no second name per feature.
 - A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
