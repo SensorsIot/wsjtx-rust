@@ -127,8 +127,8 @@ package WstxShackLogRequirements {
              done.
              A read or a change its store refuses is tried again until LogLimits::retrySeconds of
              the time that has passed since its first refusal, and given up then, not before; a
-             read at the start that still fails makes fileUsable false, a later one fails only the use it serves
-             ('CL-010-04').
+             read at the start that still fails makes fileUsable false, a later one fails only
+             the use it serves ('CL-010-04').
              Ranking reads the records and logReady over workedBefore; the controls read logReady
              over logAgainPort.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
@@ -626,8 +626,8 @@ package WstxShackLogRequirements {
              that arrives on the link and can be read, from any address and with any Id (a
              datagram can be read when it begins with the protocol's magic number, a schema from
              1 to schemaMax, a message type and a whole Id; one naming a schema above schemaMax
-             cannot), when it is higher; it is never lowered. Of a datagram that arrives nothing else is taken and
-             none is answered.
+             cannot), when it is higher; it is never lowered. Of a datagram that arrives nothing
+             else is taken and none is answered.
              A UDPTarget whose link cannot be opened is sent nothing and shows socketUnavailable
              until the settings change it or the shack starts again; a datagram that cannot be
              sent shows sendFailed until the next is sent, and is not sent again. The shack log
@@ -645,8 +645,8 @@ package WstxShackLogRequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Network/NetworkMessage.hpp (pulse, "
                 + "schema), Network/NetworkMessage.cpp Reader (a schema above its own is an "
-                + "unrecognized message schema), Network/MessageClient.cpp (the heartbeat a QTimer; Close sent in "
-                + "MessageClient::impl::closedown, which its destructor calls, the last datagram "
+                + "unrecognized message schema), Network/MessageClient.cpp (the heartbeat a "
+                + "QTimer; Close sent in MessageClient::impl::closedown, which its destructor calls, the last datagram "
                 + "of the run), and main.cpp, the Id of an instance started with --rig-name "
                 + "('WSJT-X - <rig-name>')";
         }
