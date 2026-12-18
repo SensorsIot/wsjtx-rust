@@ -1141,12 +1141,12 @@ package WstxRankingRequirements {
              the callsign without an ending /R: callsignGuard; the decoded message is not of a
              station that calls the station and neither a CQ nor an RR73 or 73 to another
              callsign: notCQ. unknownBand and bandNotInContest cannot both apply, since an
-             unknown band is compared with no band. The ContestRankingResult of a duplicate QSO has duplicateQSO true, newMultiplier false and
-             no points. A decoded message halted before the duplicate test, or by the callsign
-             guard or the CQ line, has no ContestRankingResult; a wanted one has the
-             ContestRankingResult the count gives it. One whose rank the rankingKeys then take
-             keeps its ContestRankingResult. A QSO exchange is no CQ, and one of Field Day or of
-             the RTTY Roundup has no grid locator.
+             unknown band is compared with no band. The ContestRankingResult of a duplicate QSO
+             has duplicateQSO true, newMultiplier false and no points. A decoded message halted
+             before the duplicate test, or by the callsign guard or the CQ line, has no
+             ContestRankingResult; a wanted one has the ContestRankingResult the count gives it.
+             One whose rank the rankingKeys then take keeps its ContestRankingResult. A QSO
+             exchange is no CQ, and one of Field Day or of the RTTY Roundup has no grid locator.
              Every other decoded message is of a station that calls the station or a candidate
              with a ContestRankingResult: newMultiplier when its key of the MultiplierRule is not
              among the counted ones; newMultiplier is false for a decoded message whose key cannot

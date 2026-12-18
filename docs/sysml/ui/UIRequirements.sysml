@@ -1013,6 +1013,10 @@ package WstxUIRequirements {
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
                 + "write";
         }
+        @DiffersFromSource {
+            what = "WSJT-X shows its warning until the operator closes it; the ShackUI's entry "
+                + "stands for the rest of the run and has no close ('CL-010-31').";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
