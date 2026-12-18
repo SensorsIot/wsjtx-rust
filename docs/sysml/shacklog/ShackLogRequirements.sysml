@@ -62,7 +62,7 @@ package WstxShackLogRequirements {
                 + "the rule of 'CL-010-21': every station of the shack logs to that one shack "
                 + "log.";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
@@ -94,9 +94,12 @@ package WstxShackLogRequirements {
              it took them, in its log file in the settings' runDirectory, from one run of the shack
              to the next, and give its readers the records as they are (records).
              At the shack's start the shack log reads the file before it takes anything else; what
-             comes meanwhile is taken after the read. logFileRead says how the read ended. It is
-             noLogFile only when the PC's operating system answers that the file or its directory
-             does not exist: the shack log starts empty. Every other failure, a directory that
+             comes meanwhile is taken after the read, in the order it came. An ExportLog, an
+             ExportCabrillo and a LogAgain among it are answered before the first change is
+             written, so without a QSO that came meanwhile.
+             logFileRead says how the read ended. It is noLogFile only when the PC's operating
+             system answers that the file or its directory does not exist: the shack log starts
+             empty. Every other failure, a directory that
              stands there but cannot be read among them, is readError, and so is a file that is not
              as the shack log keeps it, one with an 'app_wstxrust_contact_id' twice among them: the
              shack's start ends ('CL-005-09'), and the file is left as it is.
@@ -113,6 +116,10 @@ package WstxShackLogRequirements {
              at most LogLimits::fileWaitSeconds of the time that has passed. A lock that lasts
              longer, and every other failure, at once, is a read error or a write error. Nothing is
              tried again.
+             The file counts as locked while the PC's operating system refuses the read or the write
+             because another program uses it, also one that only has the file open so that it cannot
+             be replaced; the new file that takes its place in a write counts alike. A lock of its
+             content that still lets others read it is not noticed and counts as none.
              A write error leaves the file as it was and ends only the change it meets: a record is
              not logged ('CL-010-04'), a log import is refused ('CL-010-18'), an upload's marking
              is not made ('CL-010-33'); a changed contestSelections holds for the run and is kept
@@ -151,7 +158,12 @@ package WstxShackLogRequirements {
                 + "shack log creates no directory, and after noLogFile a write that finds such a "
                 + "file is a write error and leaves it as it is ('CL-010-23').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice {
+            what = "the order of what came during the read at the start, and what is answered "
+                + "before the first change is written";
+        }
+        @CoderChoice { what = "when the file counts as locked"; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -193,9 +205,11 @@ package WstxShackLogRequirements {
              kept on once ('CL-112-05'), and say what became of each: a QSOKept when it is kept, an
              entry in notLoggedQSOs when its write met a write error ('CL-010-23').
              The CompletedQSOs are written in the order taken. One whose 'app_wstxrust_contact_id'
-             a record has adds nothing and gives no QSOKept and no entry. A QSO not logged is not
-             in the shack log, is not tried again and goes to no external log. Every station's
-             controls get the QSOKepts (logAgainPort), and the ShackUI gets notLoggedQSOs
+             a record has adds nothing and gives no QSOKept and no entry. This is judged when its
+             turn to be written comes: a QSO handed again while its first still waits adds nothing
+             once the first is kept, and is written when the first met a write error.
+             A QSO not logged is not in the shack log, is not tried again and goes to no external
+             log. Every station's controls get the QSOKepts (logAgainPort), and the ShackUI gets notLoggedQSOs
              (logFilePort).
              The record is the CompletedQSO as the QSO gives it ('CL-085-02'); the shack log adds
              only 'lotw_qsl_sent' N ('CL-010-33'). The rules of the fields of a record: call 3
@@ -217,7 +231,8 @@ package WstxShackLogRequirements {
             reference = "WSJT-X at the behaviour baseline: WorkedBefore::add "
                 + "(logbook/WorkedBefore.cpp), the write of a logged QSO";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @CoderChoice { what = "a QSO handed again while its first waits to be written"; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-001'> 'A completed QSO kept once' {
@@ -317,20 +332,18 @@ package WstxShackLogRequirements {
              (autoOnAtStations, 'CL-119-09'); fileFault, with the fault, for a fault of its file;
              writeError when its change meets a write error ('CL-010-23'). autoOn and fileFault can
              both apply; fileFault and writeError cannot, since only a file without a fault is
-             written. */
+             written. autoOn is judged when the import's turn comes, after the changes before it,
+             and not again while its own write waits. */
         @FollowsSource { reference = "ADIF 3.1.8, the ADI file format"; }
         @LeftOpen {
             what = "the longest field name the shack log takes, at least the longest it writes "
                 + "itself, 'app_wstxrust_contact_id' (23 characters): a limit that guards memory";
         }
-        @LeftOpen {
-            what = "whether autoOn is judged when the log import comes or when its turn comes, "
-                + "where an earlier change still waits for the locked file";
-        }
+        @CoderChoice { what = "when autoOn is judged"; }
         @CoderChoice {
             what = "the fault of a last record without <eor> that also lacks a required field";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -398,7 +411,7 @@ package WstxShackLogRequirements {
             what = "where the ADIF file of an upload stands on the PC; it is removed at each end "
                 + "of the upload named above, a file not written whole among them";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
