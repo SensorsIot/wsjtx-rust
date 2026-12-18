@@ -63,7 +63,7 @@ package WstxShackLogRequirements {
                 + "the rule of 'CL-010-21': every station of the shack logs to that one shack "
                 + "log.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {
@@ -102,8 +102,9 @@ package WstxShackLogRequirements {
              and neither holds while it is tried. A file with an 'app_wstxrust_contact_id' twice
              is not as it keeps it.
              The shack log keeps its records, and what it keeps with them, in the settings'
-             runDirectory ('CL-005-01'). Kept and never kept are judged there: a shack log never
-             kept there is empty; one kept there and not found there cannot be used. What tells
+             runDirectory ('CL-005-01'). At the start, kept and never kept are judged there: a
+             shack log never kept there is empty; one kept there and not found there cannot be
+             used. What tells
              the two apart is the shack log's own and stands in that directory; a change of
              settingsDirectory does not write it into the new directory. In a run whose
              runDirectory is missing the shack log counts as never kept and reads, writes,
@@ -123,8 +124,7 @@ package WstxShackLogRequirements {
              run ends during it, also by a loss of power, what is kept is as before the change or
              as the change leaves it, and the change is durable before the shack log counts it
              done.
-             A read or a change its store refuses, the keeping of a record among the changes, is
-             tried again until LogLimits::retrySeconds of
+             A read or a change its store refuses is tried again until LogLimits::retrySeconds of
              the time that has passed since its first refusal, and given up then, not before; a
              read at the start that still fails makes fileUsable false, a later one fails only
              the use it serves ('CL-010-04').
@@ -142,11 +142,13 @@ package WstxShackLogRequirements {
              are written also without a value, of length 0; every other field only with a value. One
              blank stands between two fields, and a record's line ends with a blank, "<eor>" and a
              line feed. The shack log keeps its records in this form. An export whose read its store
-             refuses after the tries fails (LogFailed). After the start, records kept that are
+             refuses after the tries fails (LogFailed). An ExportLog that comes while the read at
+             the start is tried waits until that read ends. After the start, records kept that are
              not found in the runDirectory are a refusal of its store: while the shack log holds
              a record, each read and each change is refused and nothing is written there; while
-             it holds none, the shack log counts as kept without a record. An ExportLog not
-             answered when
+             it holds none, the shack log counts as kept without a record, and its next change
+             writes what it keeps with its records, contestSelections and the lotwUploadFailure
+             kept, there again as it holds them. An ExportLog not answered when
              shackInService turns false ('CL-005-09') fails then (LogFailed), without waiting for
              its store. */
         @FollowsSource {
@@ -159,10 +161,15 @@ package WstxShackLogRequirements {
                 + "records beside the settings in the runDirectory ('CL-005-01').";
         }
         @LeftOpen {
-            what = "how often the shack log tries again within the tries of "
-                + "LogLimits::retrySeconds";
+            what = "how often the shack log tries again within LogLimits::retrySeconds of the "
+                + "tries";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @CoderChoice { what = "an ExportLog during the read at the start"; }
+        @CoderChoice {
+            what = "what is kept with the records, written again after they are found gone "
+                + "while none is held";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -170,7 +177,10 @@ package WstxShackLogRequirements {
         @CaseLevel { level = 1; }
         enum def LogUse { enum readByRanking; enum exported; enum recordAdded; enum logImport; }
         enum def KeptAtStart {
-            enum present; enum neverKept; enum keptThenMissing; enum notAsKept;
+            enum present {
+                doc /* The shack log is kept in the runDirectory as it keeps it. */
+            }
+            enum neverKept; enum keptThenMissing; enum notAsKept;
             enum directoryMissing { doc /* The runDirectory is missing. */ }
         }
         enum def Interruption { enum noInterruption; enum runEnded; enum powerLost; }
@@ -202,7 +212,7 @@ package WstxShackLogRequirements {
             ref :> shackLog.records; }
         in storeRefuses : StoreRefuses default StoreRefuses::never {
             ref :> shackLog.records; ref :> shackLog.shackInService;
-            ref :> shackLog.logFilePort.exportLog; }
+            ref :> shackLog.logFilePort.exportLog; ref :> shackLog.settingsPort.runDirectory; }
         in gridKnown : Boolean default true { ref :> shackLog.completedQSOPort.completedQSO; }
         objective { verify 'CL-010-23'; }
     }
@@ -253,7 +263,7 @@ package WstxShackLogRequirements {
              saving, blockedQSO and givenUpQSOs (logFilePort).
              The shack's end waits until saving is false, every record kept or given up
              ('CL-005-09'); an emergency halt halts the transmitter at once all the same. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-001'> 'A completed QSO kept once' {
@@ -316,8 +326,7 @@ package WstxShackLogRequirements {
              malformed. White space is blank, tab, carriage return and line feed.
              A file is refused whole, and nothing of it is kept, when it cannot be read as ADIF
              (bytes that are not UTF-8 and a control character other than tab, carriage return
-             and line feed outside a value, unsupportedCharacter; a broken tag, text other than
-             white space after "<eoh>" or "<eor>", a missing "<eoh>"
+             and line feed outside a value, unsupportedCharacter; a broken tag, a missing "<eoh>"
              or "<eor>", an "<eoh>" after the header and an "<eor>" without a field before it,
              malformed; a length beyond the end of the file, lengthMismatch; a field name longer
              than the shack log takes, fieldTooLong); when one of its records lacks call,
@@ -349,7 +358,8 @@ package WstxShackLogRequirements {
              one of call, 'qso_date', 'time_on' and mode, in this order; any two can be missing
              together. A missing field stands at the end of its record, after the faults of its
              fields: a faulty field and a missing one can both apply, and the faulty one is
-             named. Every field ShackLogRecord does not name is left out and is no fault. An empty
+             named. A last record without "<eor>" is malformed, also when it lacks one of these
+             fields. Every field ShackLogRecord does not name is left out and is no fault. An empty
              value is an absent field. An 'app_wstxrust_contact_id' is kept in lower case.
              Values are kept as written.
              A record is present when its 'app_wstxrust_contact_id' is in the shack log or was
@@ -384,7 +394,10 @@ package WstxShackLogRequirements {
             what = "the longest field name the shack log takes, at least the longest it writes "
                 + "itself, 'app_wstxrust_contact_id' (23 characters): a limit that guards memory";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @CoderChoice {
+            what = "the fault of a last record without <eor> that also lacks a required field";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -477,7 +490,7 @@ package WstxShackLogRequirements {
             what = "where the ADIF file of an upload stands on the PC; it is removed at each end "
                 + "of the upload named above, a file not written whole among them";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-008'> 'The records uploaded to LoTW or kept not yet sent' {
@@ -505,7 +518,7 @@ package WstxShackLogRequirements {
         in markingRefused : Boolean default false {
             doc /* True: TQSL takes the upload with exit code 0, and the store refuses the change
                    that marks the records sent until the tries are spent. */
-            ref :> shackLog.records; ref :> shackLog.lotwUploadPort; }
+            ref :> shackLog.records; ref :> shackLog.lotwUploadFailure; }
         objective { verify 'CL-010-33'; }
     }
 
@@ -539,7 +552,7 @@ package WstxShackLogRequirements {
              them, leaves it as it is.
              A message the QSO made before the serial counted up keeps the serial it was made
              with. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-085-007'> 'The contest serial counted' {
@@ -602,7 +615,7 @@ package WstxShackLogRequirements {
             what = "WSJT-X names WSJT-X as programid of Logged ADIF; the shack names WSTXRUST "
                 + "('CL-112-05').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-040-01'> 'The links to the external logs' {
@@ -619,7 +632,10 @@ package WstxShackLogRequirements {
              for each station, as its last datagram.
              A link to a host name opens once the name resolves, and the shack log does not wait
              for it; until then the link is not open and its UDPTarget shows no condition, and a
-             name that does not resolve is a link that cannot be opened.
+             name that does not resolve is a link that cannot be opened. The shack log sets no
+             time limit of its own on a name resolving: a link waits for its name until the PC
+             answers or gives up on it, and a name the PC gives up on does not resolve. A name
+             that resolves to several addresses opens its link to the first the PC gives.
              ShackEnds changes nothing on the links: Heartbeat, Status, Decode, Clear, QSO Logged
              and Logged ADIF go out after it as at any other time, those of a record kept after a
              delay during the closing among them ('CL-112-05').
@@ -665,7 +681,13 @@ package WstxShackLogRequirements {
                 + "calls, the last datagram of the run), and main.cpp, the Id of an instance "
                 + "started with --rig-name ('WSJT-X - <rig-name>')";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @CoderChoice { what = "how long a host name may take to resolve"; }
+        @CoderChoice { what = "the address of a host name that resolves to several"; }
+        @ImplementedIn {
+            module = "crates/shacklog/src/external_log.rs; crates/shacklog/src/protocol.rs; "
+                + "crates/shacklog/src/limits.rs; crates/shacklog/src/operating_system.rs";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-012-001'> 'The UDPTargets\' links carried over UDP' {
@@ -759,7 +781,10 @@ package WstxShackLogRequirements {
                 + "Network/NetworkMessage.hpp (Status), the report as QString::number of the "
                 + "report's spin box";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @ImplementedIn {
+            module = "crates/shacklog/src/external_log.rs; crates/shacklog/src/protocol.rs";
+        }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-012-007'> 'The Status of each station sent' {
@@ -819,7 +844,7 @@ package WstxShackLogRequirements {
                 + "Network/MessageClient.cpp decode, widgets/mainwindow.cpp postDecode and "
                 + "no_decodes_to_UDP after a band change";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-112-003'> 'Each decoded message sent once as a Decode' {
@@ -854,7 +879,7 @@ package WstxShackLogRequirements {
                 + "station's band, and Erase, which empties only the station's view, sends none "
                 + "('CL-040-10').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-012-010'> 'Clear sent on a band change' {
