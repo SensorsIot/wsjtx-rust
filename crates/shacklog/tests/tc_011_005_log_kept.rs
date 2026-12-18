@@ -128,6 +128,20 @@ fn log_import_adds_its_records_and_confirmations_and_both_are_kept() {
     assert_eq!(b.records(), [confirmed, new]);
 }
 
+// Factor: logUse=selectionChanged
+// Proves: TC-011-005-P
+#[test]
+fn selection_changed_is_kept_with_the_records() {
+    let mut b = holding_no_record();
+    no_selection_at_the_next_start(&b);
+    b.restart();
+    assert_eq!(
+        cabrillo(&mut b, TEST_CONTEST),
+        Ok(cabrillo_text(&full_header(), &[])),
+        "the selection is kept"
+    );
+}
+
 // Factor: keptAtStart=neverKept
 // Proves: TC-011-005-P
 #[test]
@@ -986,6 +1000,125 @@ fn records_put_back_alone_while_a_record_is_held_then_lost_before_the_next_start
     assert_eq!(b.folder.files(), before, "what is kept is left as it is");
 }
 
+// Factor: storeRefuses=fileGone, logUse=exported
+// Proves: TC-011-005-E
+#[test]
+fn records_put_back_alone_after_an_export_met_the_loss_then_lost_before_the_next_start_cannot_be_used(
+) {
+    let mut b = holding_a_record();
+    let (kept, from) = remove_what_is_kept(&b);
+    b.ui.take();
+    b.log().export_log(ExportLog);
+    b.run();
+    assert!(
+        b.store.first_call_from(from).is_some(),
+        "inconclusive: the export did not meet the loss"
+    );
+
+    // Within the tries, only the file of the records comes back, as from a backup.
+    let records_file = holding_id(&kept, &qso(1).app_wstxrust_contact_id);
+    assert!(
+        !records_file.is_empty(),
+        "the records stand in what is kept"
+    );
+    put_back(&b, &records_file);
+    b.until_answer();
+    match b.ui.take().as_slice() {
+        [UiItem::Adif(_)] => {}
+        other => panic!("the export is given once the file is back: {other:?}"),
+    }
+    let added = qso(2);
+    b.complete("A", added.clone());
+    b.until(|log| !log.saving());
+    assert!(b.kept().contains(&log_qso("A", &added)), "kept");
+    b.stop();
+
+    remove_files_holding(&b, &added.app_wstxrust_contact_id);
+    let before = b.folder.files();
+    assert_eq!(
+        start_outcome(&mut b),
+        None,
+        "kept there and not found there: fileUsable false"
+    );
+    assert_eq!(b.folder.files(), before, "what is kept is left as it is");
+}
+
+/// While the shack log holds the record of qso(1), the operator removes what is kept, its mark
+/// with it, and puts back only the file of the records before the shack log calls its store: the
+/// shack log does not meet the loss.
+#[track_caller]
+fn mark_removed_and_records_put_back_unmet() -> Bench {
+    let b = holding_a_record();
+    let (kept, from) = remove_what_is_kept(&b);
+    let records_file = holding_id(&kept, &qso(1).app_wstxrust_contact_id);
+    assert!(
+        !records_file.is_empty(),
+        "the records stand in what is kept"
+    );
+    assert!(
+        records_file.len() < kept.len(),
+        "inconclusive: the mark stands in the file of the records"
+    );
+    put_back(&b, &records_file);
+    assert_eq!(
+        b.store.calls().len(),
+        from,
+        "inconclusive: the shack log met the loss"
+    );
+    b
+}
+
+// Factor: storeRefuses=fileGone, logUse=recordAdded
+// Proves: TC-011-005-E
+#[test]
+fn mark_removed_and_only_the_records_put_back_unmet_then_lost_counts_as_never_kept() {
+    let mut b = mark_removed_and_records_put_back_unmet();
+    let added = qso(2);
+    b.complete("A", added.clone());
+    b.until(|log| !log.saving());
+    assert!(b.kept().contains(&log_qso("A", &added)), "kept");
+    assert!(b.log().given_up_qsos().is_empty());
+    b.stop();
+
+    remove_files_holding(&b, &added.app_wstxrust_contact_id);
+    assert_eq!(
+        start_outcome(&mut b),
+        Some(Vec::new()),
+        "without its mark and its records: never kept there, and empty"
+    );
+}
+
+// Factor: storeRefuses=fileGone, logUse=recordAdded
+// Proves: TC-011-005-E
+#[test]
+fn mark_removed_and_only_the_records_put_back_unmet_is_written_again_by_the_next_runs_first_change()
+{
+    let mut b = mark_removed_and_records_put_back_unmet();
+    let added = qso(2);
+    b.complete("A", added.clone());
+    b.until(|log| !log.saving());
+    assert!(b.kept().contains(&log_qso("A", &added)), "kept");
+    b.stop();
+
+    b.start();
+    assert!(b.log().log_ready(), "its records without its mark are read");
+    assert_eq!(b.records(), [record_of(&qso(1)), record_of(&added)]);
+    let next = qso(3);
+    b.complete("A", next.clone());
+    b.until(|log| !log.saving());
+    assert!(b.kept().contains(&log_qso("A", &next)), "kept");
+    b.stop();
+
+    remove_files_holding(&b, &next.app_wstxrust_contact_id);
+    let before = b.folder.files();
+    assert_eq!(
+        start_outcome(&mut b),
+        None,
+        "the first change of the next run wrote the mark: fileUsable false"
+    );
+    assert_eq!(b.folder.files(), before, "what is kept is left as it is");
+}
+
 // Factor: storeRefuses=fileGoneEmpty, logUse=logImport
 // Proves: TC-011-005-P
 #[test]
@@ -1006,7 +1139,7 @@ fn log_import_while_what_is_kept_is_gone_and_no_record_is_held_is_taken_and_kept
     );
 }
 
-// Factor: storeRefuses=fileGoneEmpty
+// Factor: logUse=selectionChanged, storeRefuses=fileGoneEmpty
 // Proves: TC-011-005-P
 #[test]
 fn selection_changed_while_what_is_kept_is_gone_and_no_record_is_held_is_kept_with_the_selections_held(
@@ -1033,7 +1166,7 @@ fn selection_changed_while_what_is_kept_is_gone_and_no_record_is_held_is_kept_wi
     );
 }
 
-// Factor: storeRefuses=withinTries
+// Factor: logUse=selectionChanged, storeRefuses=withinTries
 // Proves: TC-011-005-P
 #[test]
 fn selection_changed_while_a_record_waits_and_the_store_refuses_within_the_tries_is_kept() {
@@ -1062,7 +1195,7 @@ fn selection_changed_while_a_record_waits_and_the_store_refuses_within_the_tries
     );
 }
 
-// Factor: storeRefuses=outlastsTries
+// Factor: logUse=selectionChanged, storeRefuses=outlastsTries
 // Proves: TC-011-005-E
 #[test]
 fn selection_whose_change_is_refused_beyond_the_tries_is_given_up_and_kept_by_the_next_change() {
@@ -1084,7 +1217,7 @@ fn selection_whose_change_is_refused_beyond_the_tries_is_given_up_and_kept_by_th
         last - first
     );
 
-    // Given up: the store no longer refuses, and nothing is tried until the next change.
+    // Given up: the store takes changes again, and nothing is tried until the next change.
     b.store.refuse_changes(false);
     let from = b.store.calls().len();
     b.wait(RETRY_MS);
@@ -1107,7 +1240,7 @@ fn selection_whose_change_is_refused_beyond_the_tries_is_given_up_and_kept_by_th
     );
 }
 
-// Factor: storeRefuses=fileGone
+// Factor: logUse=selectionChanged, storeRefuses=fileGone
 // Proves: TC-011-005-E
 #[test]
 fn selection_changed_while_the_records_kept_are_gone_and_a_record_is_held_is_kept_by_the_next_change(
