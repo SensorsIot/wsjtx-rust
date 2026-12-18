@@ -1,4 +1,4 @@
-//! The shack log's kept file in its runDirectory ('CL-010-23'): its records in the form an export
+//! The shack log's log file in its runDirectory ('CL-010-23'): its records in the form an export
 //! writes them, after a header that holds what it keeps with them, contestSelections
 //! ('CL-010-21') and lotwUploadFailure ('CL-010-33').
 //!
@@ -36,18 +36,14 @@ pub(crate) struct Kept {
     pub(crate) failure: Option<LoTWUploadFailure>,
 }
 
-/// The whole text of the kept file of `records`, `selections` and `failure`.
-pub(crate) fn render(
-    records: &[ShackLogRecord],
-    selections: &[ContestSelection],
-    failure: Option<&LoTWUploadFailure>,
-) -> String {
+/// The whole text of the kept file of `kept`.
+pub(crate) fn render(kept: &Kept) -> String {
     let mut text = String::from(FIRST_LINE);
     for (name, value) in [("adif_ver", ADIF_VERSION), ("programid", PROGRAM_ID)] {
         text.push_str(&field(name, value));
         text.push('\n');
     }
-    for s in selections {
+    for s in &kept.selections {
         text.push_str(&format!(
             "{} {} {}\n",
             field(SELECTION_CONTEST, &s.contest_id),
@@ -55,7 +51,7 @@ pub(crate) fn render(
             field(SELECTION_AT, &s.selected_at)
         ));
     }
-    if let Some(failure) = failure {
+    if let Some(failure) = kept.failure {
         let (cause, exit_code) = match failure.cause {
             LoTWUploadCause::FileNotWritten => ("fileNotWritten", None),
             LoTWUploadCause::TqslNotFound => ("tqslNotFound", None),
@@ -72,7 +68,7 @@ pub(crate) fn render(
         text.push('\n');
     }
     text.push_str("<eoh>\n");
-    for r in records {
+    for r in &kept.records {
         text.push_str(&record::record_line(r));
     }
     text

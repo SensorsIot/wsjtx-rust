@@ -17,9 +17,9 @@ use crate::kept::{self, ContestSelection, Kept};
 use crate::limits::log_limits::{FILE_WAIT_SECONDS, LOTW_UPLOAD_MAX_SECONDS};
 use crate::neighbours::CompletedQSO;
 use crate::port::{
-    CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefusalReason,
-    ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure, LogAgain, LogAgainAnswer,
-    LogFileRead, LogImport, LogQSO, QSOKept, ShackLogValue, UDPTargetCondition,
+    ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog,
+    ImportRefusalReason, ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure, LogAgain,
+    LogAgainAnswer, LogFileRead, LogImport, LogQSO, QSOKept, ShackLogValue, UDPTargetCondition,
 };
 use crate::record;
 use crate::seams::{
@@ -68,37 +68,32 @@ pub struct ShackLogSeams {
     pub program_version: String,
 }
 
-/// A record taken and not yet written.
-struct Queued {
-    record: ShackLogRecord,
-    log_qso: LogQSO,
+/// What an operation does with the shack log once the read at the start has ended.
+type Act = Box<dyn FnOnce(&mut ShackLog)>;
+
+/// A change of the log file ('CL-010-23') that waits for its turn.
+enum Change {
+    Record(Box<ShackLogRecord>, LogQSO),
+    Import(LogImport),
+    Selections(Vec<ContestSelection>),
+    /// TQSL took the upload of the records of these 'app_wstxrust_contact_id'.
+    UploadTaken(Vec<String>),
+    UploadFailed(LoTWUploadCause),
 }
 
-/// A change of 'CL-010-23' other than a record added, while it is written.
-struct Change {
-    kind: ChangeKind,
-    /// The records as the change leaves them.
-    records: Vec<ShackLogRecord>,
-    /// The lotwUploadFailure as the change leaves it.
-    failure: Option<LoTWUploadFailure>,
+/// The change whose turn it is, while it is written.
+struct Writing {
+    /// What the shack log keeps as the change leaves it, and the log file of it.
+    kept: Kept,
+    content: Vec<u8>,
+    end: End,
 }
 
-/// What became of a write.
-enum Written {
-    /// The log file is locked; the write waits.
-    Waits,
-    Done,
-    WriteError,
-}
-
-enum ChangeKind {
-    Import {
-        request: LogImport,
-        added: usize,
-        present: usize,
-        confirmed: usize,
-    },
-    /// The change that follows the upload to LoTW.
+/// What a written change gives.
+enum End {
+    Record(LogQSO),
+    Import(ImportResult),
+    Selections,
     Upload,
 }
 
@@ -165,15 +160,17 @@ struct Values {
 pub struct ShackLog {
     seams: ShackLogSeams,
     log_file_read: Option<LogFileRead>,
-    records: Vec<ShackLogRecord>,
+    /// What came before the read at the start ended, in the order it came.
+    early: Vec<Act>,
+    /// What the log file holds, with the selections a write error kept out of it.
+    kept: Kept,
     records_revision: u64,
+    /// ShackLog::contestSelections, those among them whose change waits.
     selections: Vec<ContestSelection>,
-    /// The selections made in this run before the read at the start ended.
-    selections_this_run: Vec<ContestSelection>,
-    /// contestSelections changed and no write of them was made yet.
-    selections_unkept: bool,
-    lotw_upload_failure: Option<LoTWUploadFailure>,
-    queue: VecDeque<Queued>,
+    /// LogFileRead::NoLogFile, and no write has succeeded since.
+    to_create: bool,
+    changes: VecDeque<Change>,
+    writing: Option<Writing>,
     /// The first StoreError::Locked of the read or the change that waits.
     locked_since: Option<PassedTimeMs>,
     not_logged_qsos: Vec<LogQSO>,
@@ -182,8 +179,6 @@ pub struct ShackLog {
     contest_pairs: Vec<(String, String)>,
     /// ShackLog::lastQSOOfStation, with the records.
     last_qsos: Vec<(String, ShackLogRecord)>,
-    imports: VecDeque<LogImport>,
-    change: Option<Change>,
     shack_ended: bool,
     upload: Upload,
     lotw_upload_done: bool,
@@ -207,20 +202,18 @@ impl ShackLog {
         let mut log = ShackLog {
             seams,
             log_file_read: None,
-            records: Vec::new(),
+            early: Vec::new(),
+            kept: Kept::default(),
             records_revision: 0,
             selections: Vec::new(),
-            selections_this_run: Vec::new(),
-            selections_unkept: false,
-            lotw_upload_failure: None,
-            queue: VecDeque::new(),
+            to_create: false,
+            changes: VecDeque::new(),
+            writing: None,
             locked_since: None,
             not_logged_qsos: Vec::new(),
             next_contest_serial: 1,
             contest_pairs,
             last_qsos: Vec::new(),
-            imports: VecDeque::new(),
-            change: None,
             shack_ended: false,
             upload: Upload::NotBegun,
             lotw_upload_done: false,
@@ -240,23 +233,26 @@ impl ShackLog {
     /// ShackLog::completedQSOPort.completedQSO, with CompletedQSOPort::stationLetter of the
     /// station whose QSO hands it.
     pub fn completed_qso(&mut self, station_letter: String, completed_qso: CompletedQSO) {
-        self.operation(|log, _| log.take(station_letter, completed_qso));
+        self.operation(|log, _| {
+            log.after_read(move |log| log.take(station_letter, completed_qso));
+        });
     }
 
     /// ShackLog::logAgainPort.logAgain; its LogAgainAnswer goes out through ControlsSeam.
     pub fn log_again(&mut self, log_again: LogAgain) {
         self.operation(|log, _| {
-            let last = log
-                .last_qsos
-                .iter()
-                .find(|(letter, _)| *letter == log_again.station_letter)
-                .map(|(_, record)| record.clone());
-            if let Some(record) = &last {
-                log.external_log.logged(&log_again.station_letter, record);
-            }
-            log.seams.controls.log_again_answer(LogAgainAnswer {
-                log_again,
-                given: last.is_some(),
+            log.after_read(move |log| {
+                let last = log
+                    .last_qsos
+                    .iter()
+                    .find(|(letter, _)| *letter == log_again.station_letter);
+                let given = last.is_some();
+                if let Some((letter, record)) = last {
+                    log.external_log.logged(letter, record);
+                }
+                log.seams
+                    .controls
+                    .log_again_answer(LogAgainAnswer { log_again, given });
             });
         });
     }
@@ -265,48 +261,49 @@ impl ShackLog {
     /// through ShackUISeam.
     pub fn export_cabrillo(&mut self, export_cabrillo: ExportCabrillo) {
         self.operation(|log, _| {
-            let selection = log
-                .selections
-                .iter()
-                .find(|s| s.contest_id == export_cabrillo.contest_id)
-                .cloned();
-            match selection {
-                // Before the read has ended, a selection kept from an earlier run is not known.
-                _ if log.log_file_read.is_none() => {
-                    todo!("#446: answer it once the read at the start has ended")
-                }
-                None => log
-                    .seams
-                    .shack_ui
-                    .cabrillo_refused(CabrilloRefused { export_cabrillo }),
-                Some(selection) => {
-                    let qsos = cabrillo::window(&log.records, &selection);
-                    let header = log.seams.settings.cabrillo_header();
-                    let callsign = log.seams.settings.callsign();
-                    let text = cabrillo::file_text(&qsos, &header, &callsign);
-                    log.seams.shack_ui.cabrillo_file(CabrilloFile {
+            // The file has the settings as they are when the request comes ('CL-010-21').
+            let header = log.seams.settings.cabrillo_header();
+            let callsign = log.seams.settings.callsign();
+            log.after_read(move |log| {
+                let text = log
+                    .selections
+                    .iter()
+                    .find(|s| s.contest_id == export_cabrillo.contest_id)
+                    .map(|selection| cabrillo::window(&log.kept.records, selection))
+                    .map(|qsos| cabrillo::file_text(&qsos, &header, &callsign));
+                let shack_ui = &mut log.seams.shack_ui;
+                match text {
+                    Some(text) => shack_ui.cabrillo_file(CabrilloFile {
                         export_cabrillo,
                         text,
-                    });
+                    }),
+                    None => shack_ui.cabrillo_refused(CabrilloRefused { export_cabrillo }),
                 }
-            }
+            });
         });
     }
 
     /// ShackLog::logFilePort.exportLog; its ADIFFile goes out through ShackUISeam.
-    pub fn export_log(&mut self, _export_log: ExportLog) {
-        todo!("#446: answer it from the records, without the store")
+    pub fn export_log(&mut self, export_log: ExportLog) {
+        self.operation(|log, _| {
+            log.after_read(move |log| {
+                let text = log.export_text(&log.kept.records);
+                log.seams.shack_ui.adif_file(ADIFFile { export_log, text });
+            });
+        });
     }
 
     /// ShackLog::logFilePort.logImport; its ImportResult or ImportRefused goes out through
     /// ShackUISeam.
     pub fn log_import(&mut self, log_import: LogImport) {
         self.operation(|log, _| {
-            if log.shack_ended {
-                log.import_refused(log_import, ImportRefusalReason::ShackClosing);
-            } else {
-                log.imports.push_back(log_import);
-            }
+            log.after_read(move |log| {
+                if log.shack_ended {
+                    log.import_refused(log_import, ImportRefusalReason::ShackClosing);
+                } else {
+                    log.changes.push_back(Change::Import(log_import));
+                }
+            });
         });
     }
 
@@ -348,13 +345,16 @@ impl ShackLog {
     /// A change of ShackLog::selectedContests or ShackLog::contestSelectedAt; the entry point
     /// tells it once ShackSeam gives both new values and before the next change or item.
     pub fn contest_selection_changed(&mut self) {
-        self.operation(|log, _| log.selection_changed());
+        self.operation(|log, _| {
+            let pairs = selection_pairs(log.seams.shack.as_ref());
+            log.after_read(move |log| log.selection_changed(pairs));
+        });
     }
 
     /// WstxShack::ShackEnds, which the shack gives once, at the confirmed closing. It changes
     /// nothing on the links.
     pub fn shack_ends(&mut self) {
-        self.operation(|log, _| log.shack_ended = true);
+        self.operation(|log, _| log.after_read(|log| log.shack_ended = true));
     }
 
     /// ShackLog::shackInService turns true: the links open ('CL-040-01').
@@ -385,7 +385,7 @@ impl ShackLog {
 
     /// ShackLog::records, in the shack log's order.
     pub fn records(&self) -> &[ShackLogRecord] {
-        &self.records
+        &self.kept.records
     }
 
     /// ShackLog::notLoggedQSOs, in the order taken.
@@ -410,7 +410,7 @@ impl ShackLog {
 
     /// ShackLog::lotwUploadFailure.
     pub fn lotw_upload_failure(&self) -> Option<LoTWUploadFailure> {
-        self.lotw_upload_failure
+        self.kept.failure
     }
 }
 
@@ -487,11 +487,21 @@ impl ShackLog {
             next_contest_serial: self.next_contest_serial,
             udp_conditions: self.udp_conditions().to_vec(),
             lotw_upload_done: self.lotw_upload_done,
-            lotw_upload_failure: self.lotw_upload_failure,
+            lotw_upload_failure: self.kept.failure,
         }
     }
 
-    /// What waits on the store, the log imports and the upload, each as far as it can go now.
+    /// Does `act`, or has it done once the read at the start has ended: what comes meanwhile is
+    /// taken after the read ('CL-010-23').
+    fn after_read(&mut self, act: impl FnOnce(&mut Self) + 'static) {
+        if self.log_file_read.is_some() {
+            act(self);
+        } else {
+            self.early.push(Box::new(act));
+        }
+    }
+
+    /// The read at the start, the changes and the upload, each as far as it can go now.
     fn advance(&mut self, now: PassedTimeMs) {
         if self.log_file_read.is_none() {
             self.read_log_file(now);
@@ -499,15 +509,11 @@ impl ShackLog {
         if matches!(self.log_file_read, None | Some(LogFileRead::ReadError)) {
             return;
         }
-        self.try_change(now);
-        self.keep_queue(now);
-        self.carry_out_imports(now);
-        self.keep_queue(now);
-        self.keep_selections(now);
+        self.carry_out_changes(now);
         self.upload(now);
     }
 
-    // The read at the start ('CL-010-23').
+    // The read at the start and the changes of the log file ('CL-010-23').
 
     fn read_log_file(&mut self, now: PassedTimeMs) {
         match self.seams.store.read() {
@@ -529,42 +535,139 @@ impl ShackLog {
     fn read_ended(&mut self, log_file_read: LogFileRead, kept: Kept) {
         self.log_file_read = Some(log_file_read);
         self.locked_since = None;
-        self.records = kept.records;
-        self.selections = kept.selections;
-        for selection in std::mem::take(&mut self.selections_this_run) {
-            upsert(&mut self.selections, selection);
-            self.selections_unkept = true;
-        }
-        self.lotw_upload_failure = kept.failure;
+        self.to_create = log_file_read == LogFileRead::NoLogFile;
+        self.selections = kept.selections.clone();
+        self.kept = kept;
         self.next_contest_serial = self.start_serial();
+        for act in std::mem::take(&mut self.early) {
+            act(self);
+        }
     }
 
     /// The contest serial at the shack's start: 1 plus the highest stx among the records in the
     /// windows of the contests the stations have selected then, else 1 ('CL-085-03').
     fn start_serial(&self) -> i64 {
-        let highest = selection_pairs(self.seams.shack.as_ref())
+        let highest = self
+            .contest_pairs
             .iter()
-            .filter_map(|(contest, _)| self.selections.iter().find(|s| s.contest_id == contest.id))
-            .flat_map(|selection| cabrillo::window(&self.records, selection))
+            .filter_map(|(id, _)| self.selections.iter().find(|s| s.contest_id == *id))
+            .flat_map(|selection| cabrillo::window(&self.kept.records, selection))
             .filter_map(|record| record.stx.as_deref().and_then(serial_digits))
             .max();
         highest.map_or(1, |stx| stx + 1)
     }
 
-    // The records taken, kept and not logged ('CL-010-04').
+    /// Writes the changes, the oldest first, until none is left or one waits.
+    fn carry_out_changes(&mut self, now: PassedTimeMs) {
+        loop {
+            let writing = match self.writing.take() {
+                Some(writing) => writing,
+                None => {
+                    let Some(change) = self.changes.pop_front() else {
+                        return;
+                    };
+                    let Some(writing) = self.begin(change) else {
+                        continue;
+                    };
+                    writing
+                }
+            };
+            let store = &mut self.seams.store;
+            let written = if self.to_create {
+                store.create(&writing.content)
+            } else {
+                store.replace(&writing.content)
+            };
+            if matches!(written, Err(StoreError::Locked)) && !self.waited(now) {
+                self.writing = Some(writing);
+                return;
+            }
+            self.locked_since = None;
+            self.settle(writing, written.is_ok());
+        }
+    }
+
+    /// What `change` writes, now that its turn has come; absent where it writes nothing.
+    fn begin(&mut self, change: Change) -> Option<Writing> {
+        let mut kept = self.kept.clone();
+        let end = match change {
+            Change::Record(record, qso) => {
+                if has_id(&kept.records, &record.app_wstxrust_contact_id) {
+                    return None;
+                }
+                kept.records.push(*record);
+                End::Record(qso)
+            }
+            Change::Import(request) => {
+                let (records, result) = self.judge_import(request)?;
+                kept.records = records;
+                End::Import(result)
+            }
+            Change::Selections(changed) => {
+                for selection in changed {
+                    upsert(&mut kept.selections, selection);
+                }
+                // After a write error the next write that succeeds keeps them.
+                self.kept.selections.clone_from(&kept.selections);
+                End::Selections
+            }
+            Change::UploadTaken(contact_ids) => {
+                let day = dates::date_of_ms(self.seams.shack_time.current_time().0);
+                for record in &mut kept.records {
+                    if contact_ids.contains(&record.app_wstxrust_contact_id) {
+                        record.lotw_qsl_sent = "Y".to_owned();
+                        record.lotw_qslsdate = Some(day.clone());
+                    }
+                }
+                kept.failure = None;
+                End::Upload
+            }
+            Change::UploadFailed(cause) => {
+                let not_sent = kept.records.iter().filter(|r| !is_sent(r)).count();
+                kept.failure = Some(LoTWUploadFailure { cause, not_sent });
+                End::Upload
+            }
+        };
+        let content = kept::render(&kept).into_bytes();
+        Some(Writing { kept, content, end })
+    }
+
+    /// The end of a change: written, or met by a write error.
+    fn settle(&mut self, writing: Writing, written: bool) {
+        if written {
+            self.to_create = false;
+            if writing.kept.records != self.kept.records {
+                self.records_revision += 1;
+            }
+            self.kept = writing.kept;
+        }
+        match (writing.end, written) {
+            (End::Record(qso), true) => self.qso_kept(qso),
+            (End::Record(qso), false) => self.not_logged_qsos.push(qso),
+            (End::Import(result), true) => self.seams.shack_ui.import_result(result),
+            (End::Import(result), false) => {
+                self.import_refused(result.log_import, ImportRefusalReason::WriteError);
+            }
+            (End::Selections, _) => {}
+            (End::Upload, _) => self.lotw_upload_done = true,
+        }
+    }
+
+    // The QSOs taken ('CL-010-04').
 
     fn take(&mut self, station_letter: String, qso: CompletedQSO) {
         let id = &qso.app_wstxrust_contact_id;
-        let held = self
-            .records
-            .iter()
-            .map(|r| &r.app_wstxrust_contact_id)
-            .chain(self.queue.iter().map(|q| &q.record.app_wstxrust_contact_id))
-            .any(|held| held.eq_ignore_ascii_case(id));
-        if held {
+        if has_id(&self.kept.records, id) {
             return;
         }
-        if qso.stx_string.as_deref().is_some_and(|s| !s.is_empty()) {
+        // One handed again while its first waits counts once ('CL-085-03'); whether a record has
+        // it is judged at its turn.
+        let waits = self
+            .changes
+            .iter()
+            .any(|c| matches!(c, Change::Record(r, _) if same_id(r, id)))
+            || matches!(&self.writing, Some(w) if has_id(&w.kept.records, id));
+        if !waits && qso.stx_string.as_deref().is_some_and(|s| !s.is_empty()) {
             self.next_contest_serial += 1;
         }
         let record = record_of(qso);
@@ -575,128 +678,39 @@ impl ShackLog {
             qso_date: record.qso_date.clone(),
             time_on: record.time_on.clone(),
         };
-        self.queue.push_back(Queued { record, log_qso });
-    }
-
-    /// Writes the queued records, the oldest first, while no other change is made.
-    fn keep_queue(&mut self, now: PassedTimeMs) {
-        if self.change.is_some() {
-            return;
-        }
-        while let Some(queued) = self.queue.pop_front() {
-            let mut records = self.records.clone();
-            records.push(queued.record.clone());
-            match self.write(&records, self.lotw_upload_failure, now) {
-                Written::Waits => {
-                    self.queue.push_front(queued);
-                    return;
-                }
-                Written::Done => {
-                    self.records = records;
-                    self.records_revision += 1;
-                    self.kept(queued.log_qso);
-                }
-                Written::WriteError => self.not_logged_qsos.push(queued.log_qso),
-            }
-        }
+        self.changes
+            .push_back(Change::Record(Box::new(record), log_qso));
     }
 
     /// A record of a CompletedQSO kept: QSOKept, the station's last QSO, and the external logs.
-    fn kept(&mut self, qso: LogQSO) {
-        let record = self
-            .records
-            .last()
-            .expect("the record was just added")
-            .clone();
-        match self
-            .last_qsos
-            .iter_mut()
-            .find(|(letter, _)| *letter == qso.station_letter)
-        {
-            Some(last) => last.1 = record.clone(),
-            None => self
-                .last_qsos
-                .push((qso.station_letter.clone(), record.clone())),
-        }
-        self.external_log.logged(&qso.station_letter, &record);
+    fn qso_kept(&mut self, qso: LogQSO) {
+        let record = self.kept.records.last().expect("the record was just added");
+        self.external_log.logged(&qso.station_letter, record);
+        self.last_qsos
+            .retain(|(letter, _)| *letter != qso.station_letter);
+        self.last_qsos
+            .push((qso.station_letter.clone(), record.clone()));
         self.seams.controls.qso_kept(QSOKept { qso });
-    }
-
-    /// Writes the whole log file as `records`, the contestSelections and `failure`.
-    fn write(
-        &mut self,
-        records: &[ShackLogRecord],
-        failure: Option<LoTWUploadFailure>,
-        now: PassedTimeMs,
-    ) -> Written {
-        let content = kept::render(records, &self.selections, failure.as_ref()).into_bytes();
-        todo!(
-            "#446: create or replace the log file with {} bytes at {now:?}",
-            content.len()
-        )
-    }
-
-    /// Writes the change being made; on its end, its answer.
-    fn try_change(&mut self, now: PassedTimeMs) {
-        let Some(change) = self.change.take() else {
-            return;
-        };
-        match self.write(&change.records, change.failure, now) {
-            Written::Waits => self.change = Some(change),
-            Written::Done => {
-                self.records = change.records;
-                self.records_revision += 1;
-                self.lotw_upload_failure = change.failure;
-                match change.kind {
-                    ChangeKind::Import {
-                        request,
-                        added,
-                        present,
-                        confirmed,
-                    } => self.seams.shack_ui.import_result(ImportResult {
-                        log_import: request,
-                        added,
-                        present,
-                        confirmed,
-                    }),
-                    ChangeKind::Upload => self.lotw_upload_done = true,
-                }
-            }
-            Written::WriteError => match change.kind {
-                ChangeKind::Import { request, .. } => {
-                    self.import_refused(request, ImportRefusalReason::WriteError);
-                }
-                ChangeKind::Upload => self.lotw_upload_done = true,
-            },
-        }
     }
 
     // The log imports ('CL-010-18').
 
-    /// Judges and carries out each log import, once no record waits.
-    fn carry_out_imports(&mut self, now: PassedTimeMs) {
-        while self.change.is_none() && self.queue.is_empty() {
-            let Some(request) = self.imports.pop_front() else {
-                return;
-            };
-            self.carry_out_import(request, now);
-        }
-    }
-
-    fn carry_out_import(&mut self, request: LogImport, now: PassedTimeMs) {
+    /// The records a log import leaves and its result; absent where it is answered already,
+    /// refused or without a change to write. Auto is judged here, when the import's turn comes.
+    fn judge_import(&mut self, request: LogImport) -> Option<(Vec<ShackLogRecord>, ImportResult)> {
         if self.seams.shack.auto_on_at_stations().contains(&true) {
             self.import_refused(request, ImportRefusalReason::AutoOn);
-            return;
+            return None;
         }
         let file = match adif_read::read(&request.file, Checks::Import) {
             Ok(file) => file,
             Err(fault) => {
                 self.import_refused(request, ImportRefusalReason::FileFault(fault));
-                return;
+                return None;
             }
         };
         let random = &mut self.seams.random;
-        let merged = import::merge(&self.records, &file, || {
+        let merged = import::merge(&self.kept.records, &file, || {
             import::uuid_v4([
                 random.random_u32(),
                 random.random_u32(),
@@ -704,26 +718,18 @@ impl ShackLog {
                 random.random_u32(),
             ])
         });
-        if !merged.changes_anything() {
-            self.seams.shack_ui.import_result(ImportResult {
-                log_import: request,
-                added: merged.added,
-                present: merged.present,
-                confirmed: merged.confirmed,
-            });
-            return;
+        let changes_anything = merged.changes_anything();
+        let result = ImportResult {
+            log_import: request,
+            added: merged.added,
+            present: merged.present,
+            confirmed: merged.confirmed,
+        };
+        if !changes_anything {
+            self.seams.shack_ui.import_result(result);
+            return None;
         }
-        self.change = Some(Change {
-            kind: ChangeKind::Import {
-                request,
-                added: merged.added,
-                present: merged.present,
-                confirmed: merged.confirmed,
-            },
-            records: merged.records,
-            failure: self.lotw_upload_failure,
-        });
-        self.try_change(now);
+        Some((merged.records, result))
     }
 
     fn import_refused(&mut self, log_import: LogImport, reason: ImportRefusalReason) {
@@ -732,16 +738,17 @@ impl ShackLog {
             .import_refused(ImportRefused { log_import, reason });
     }
 
-    /// The UTC of the shack time now, YYYYMMDD HHMMSS.
-    fn created_timestamp(&self) -> String {
+    /// The text of an ADIF file of `records`, created now ('CL-010-23').
+    fn export_text<'a>(&self, records: impl IntoIterator<Item = &'a ShackLogRecord>) -> String {
         let now = self.seams.shack_time.current_time().0;
-        format!("{} {}", dates::date_of_ms(now), dates::time_of_ms(now))
+        let created = format!("{} {}", dates::date_of_ms(now), dates::time_of_ms(now));
+        record::export_text(records, &created, &self.seams.program_version)
     }
 
     // contestSelections and the contest serial ('CL-010-21', 'CL-085-03').
 
-    fn selection_changed(&mut self) {
-        let pairs = selection_pairs(self.seams.shack.as_ref());
+    fn selection_changed(&mut self, pairs: Vec<(wstx_settings::Contest, String)>) {
+        let mut made = Vec::new();
         let mut before = std::mem::take(&mut self.contest_pairs);
         let mut holding: Vec<String> = Vec::new();
         let mut fresh = Vec::new();
@@ -773,11 +780,8 @@ impl ShackLog {
                             .unwrap_or_else(|| contest.id.clone()),
                         selected_at: at.clone(),
                     };
-                    if self.log_file_read.is_none() {
-                        upsert(&mut self.selections_this_run, selection.clone());
-                    }
-                    upsert(&mut self.selections, selection);
-                    self.selections_unkept = true;
+                    upsert(&mut self.selections, selection.clone());
+                    made.push(selection);
                 }
                 if holding.is_empty() {
                     self.next_contest_serial = 1;
@@ -785,23 +789,13 @@ impl ShackLog {
             }
             holding.push(contest.id.clone());
         }
+        if !made.is_empty() {
+            self.changes.push_back(Change::Selections(made));
+        }
         self.contest_pairs = pairs
             .into_iter()
             .map(|(contest, at)| (contest.id, at))
             .collect();
-    }
-
-    /// Writes changed contestSelections while no record waits and no other change is made.
-    fn keep_selections(&mut self, now: PassedTimeMs) {
-        if !self.selections_unkept || self.change.is_some() || !self.queue.is_empty() {
-            return;
-        }
-        let records = self.records.clone();
-        // After a write error the next write that succeeds keeps them, as every write does.
-        self.selections_unkept = matches!(
-            self.write(&records, self.lotw_upload_failure, now),
-            Written::Waits
-        );
     }
 
     // The upload to LoTW at the shack's end ('CL-010-33').
@@ -809,11 +803,7 @@ impl ShackLog {
     fn upload(&mut self, now: PassedTimeMs) {
         match std::mem::replace(&mut self.upload, Upload::Ended) {
             Upload::NotBegun => {
-                let ready = self.shack_ended
-                    && self.queue.is_empty()
-                    && !self.selections_unkept
-                    && self.imports.is_empty()
-                    && self.change.is_none();
+                let ready = self.shack_ended && self.changes.is_empty() && self.writing.is_none();
                 if ready {
                     self.begin_upload(now);
                 } else {
@@ -829,16 +819,17 @@ impl ShackLog {
                 Some(exit_code) => {
                     let _ = self.seams.upload_file.remove(&file);
                     if TAKEN_EXIT_CODES.contains(&exit_code) {
-                        self.upload_taken(&contact_ids, now);
+                        self.upload_ended(Change::UploadTaken(contact_ids), now);
                     } else {
-                        self.upload_failed(LoTWUploadCause::TqslFailed { exit_code }, now);
+                        let cause = LoTWUploadCause::TqslFailed { exit_code };
+                        self.upload_ended(Change::UploadFailed(cause), now);
                     }
                 }
                 None if spent(started, now, LOTW_UPLOAD_MAX_MS) => {
                     process.end();
                     drop(process);
                     let _ = self.seams.upload_file.remove(&file);
-                    self.upload_failed(LoTWUploadCause::TimeLimit, now);
+                    self.upload_ended(Change::UploadFailed(LoTWUploadCause::TimeLimit), now);
                 }
                 None => {
                     self.upload = Upload::Running {
@@ -859,7 +850,8 @@ impl ShackLog {
             .settings
             .lotw_station_location()
             .filter(|l| !l.is_empty());
-        let not_sent: Vec<&ShackLogRecord> = self.records.iter().filter(|r| !is_sent(r)).collect();
+        let records = &self.kept.records;
+        let not_sent: Vec<&ShackLogRecord> = records.iter().filter(|r| !is_sent(r)).collect();
         let Some(location) = location.filter(|_| !not_sent.is_empty()) else {
             self.lotw_upload_done = true;
             return;
@@ -868,18 +860,14 @@ impl ShackLog {
             .iter()
             .map(|r| r.app_wstxrust_contact_id.clone())
             .collect();
-        let text = record::export_text(
-            not_sent,
-            &self.created_timestamp(),
-            &self.seams.program_version,
-        );
+        let text = self.export_text(not_sent);
         let file = match self.seams.upload_file.write(&text) {
             Ok(file) => file,
             Err(not_written) => {
                 if let Some(path) = &not_written.path {
                     let _ = self.seams.upload_file.remove(path);
                 }
-                self.upload_failed(LoTWUploadCause::FileNotWritten, now);
+                self.upload_ended(Change::UploadFailed(LoTWUploadCause::FileNotWritten), now);
                 return;
             }
         };
@@ -904,41 +892,15 @@ impl ShackLog {
             }
             Err(_) => {
                 let _ = self.seams.upload_file.remove(&file);
-                self.upload_failed(LoTWUploadCause::TqslNotFound, now);
+                self.upload_ended(Change::UploadFailed(LoTWUploadCause::TqslNotFound), now);
             }
         }
     }
 
-    /// The records of the upload marked sent, lotwUploadFailure gone, in one change.
-    fn upload_taken(&mut self, contact_ids: &[String], now: PassedTimeMs) {
-        let day = dates::date_of_ms(self.seams.shack_time.current_time().0);
-        let mut records = self.records.clone();
-        for record in &mut records {
-            if contact_ids.contains(&record.app_wstxrust_contact_id) {
-                record.lotw_qsl_sent = "Y".to_owned();
-                record.lotw_qslsdate = Some(day.clone());
-            }
-        }
-        self.change = Some(Change {
-            kind: ChangeKind::Upload,
-            records,
-            failure: None,
-        });
-        self.try_change(now);
-    }
-
-    /// A failed upload: lotwUploadFailure names the cause and the records not yet sent.
-    fn upload_failed(&mut self, cause: LoTWUploadCause, now: PassedTimeMs) {
-        let failure = LoTWUploadFailure {
-            cause,
-            not_sent: self.records.iter().filter(|r| !is_sent(r)).count(),
-        };
-        self.change = Some(Change {
-            kind: ChangeKind::Upload,
-            records: self.records.clone(),
-            failure: Some(failure),
-        });
-        self.try_change(now);
+    /// The change that follows the upload.
+    fn upload_ended(&mut self, change: Change, now: PassedTimeMs) {
+        self.changes.push_back(change);
+        self.carry_out_changes(now);
     }
 }
 
@@ -954,6 +916,16 @@ fn selection_pairs(shack: &dyn ShackSeam) -> Vec<(wstx_settings::Contest, String
         .into_iter()
         .zip(shack.contest_selected_at())
         .collect()
+}
+
+fn same_id(record: &ShackLogRecord, contact_id: &str) -> bool {
+    record
+        .app_wstxrust_contact_id
+        .eq_ignore_ascii_case(contact_id)
+}
+
+fn has_id(records: &[ShackLogRecord], contact_id: &str) -> bool {
+    records.iter().any(|r| same_id(r, contact_id))
 }
 
 fn upsert(selections: &mut Vec<ContestSelection>, selection: ContestSelection) {
@@ -1024,3 +996,6 @@ fn record_of(qso: CompletedQSO) -> ShackLogRecord {
         app_wstxrust_contact_id: qso.app_wstxrust_contact_id,
     }
 }
+
+#[cfg(test)]
+mod tests;

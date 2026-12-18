@@ -1,8 +1,8 @@
-//! The product's fillers of the CodeSeams that reach the PC: the folder of the kept records, UDP,
+//! The product's fillers of the CodeSeams that reach the PC: the folder of the log file, UDP,
 //! TQSL's process, the upload file, the passed time, the shack time and the random source.
 
 use std::cell::RefCell;
-use std::fs::{self, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -30,6 +30,8 @@ pub struct LogFolder {
 impl LogFolder {
     /// The name of the log file in its folder.
     const LOG_FILE: &'static str = "wstx-shacklog.adi";
+    /// The new content, beside the log file until it takes its place.
+    const NEW_FILE: &'static str = "wstx-shacklog.adi.new";
 
     /// The folder `folder`: the path of SettingsPort::runDirectory, or the program's directory
     /// where it has none, as the entry point takes it at the shack's start.
@@ -42,19 +44,81 @@ impl LogFolder {
     pub fn log_file(&self) -> PathBuf {
         self.folder.join(Self::LOG_FILE)
     }
+
+    /// Puts a file of `content` in the place of the log file, in one step.
+    fn put(&self, content: &[u8]) -> Result<(), StoreError> {
+        let new = self.folder.join(Self::NEW_FILE);
+        File::create(&new)
+            .and_then(|mut file| file.write_all(content).and_then(|()| file.sync_all()))
+            .and_then(|()| fs::rename(&new, self.log_file()))
+            .map_err(|error| {
+                let _ = fs::remove_file(&new);
+                store_error(error)
+            })
+    }
+
+    /// An error where the log file stands there and cannot be replaced now. Its rename alone
+    /// does not tell: Windows answers it "access denied" for a file another program has open,
+    /// and replaces a file of which another has locked the content.
+    fn check_free(&self) -> Result<(), StoreError> {
+        let mut options = OpenOptions::new();
+        options.read(true).write(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            /// GENERIC_READ, GENERIC_WRITE and DELETE of CreateFileW.
+            const READ_WRITE_DELETE: u32 = 0x8000_0000 | 0x4000_0000 | 0x0001_0000;
+            options.access_mode(READ_WRITE_DELETE);
+        }
+        match options
+            .open(self.log_file())
+            .and_then(|mut file| io::copy(&mut file, &mut io::sink()))
+        {
+            Err(error) if !does_not_exist(&error) => Err(store_error(error)),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Whether the PC's operating system answers that the file or its directory does not exist: on
+/// Windows ERROR_FILE_NOT_FOUND and ERROR_PATH_NOT_FOUND, else ENOENT. io::ErrorKind::NotFound
+/// also holds a network share that is not reached.
+fn does_not_exist(error: &io::Error) -> bool {
+    let code = error.raw_os_error();
+    code == Some(2) || cfg!(windows) && code == Some(3)
+}
+
+/// `error` of a call on the log file: on Windows ERROR_SHARING_VIOLATION and
+/// ERROR_LOCK_VIOLATION tell that another program has it locked.
+fn store_error(error: io::Error) -> StoreError {
+    if cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)) {
+        StoreError::Locked
+    } else {
+        StoreError::Failed(error)
+    }
 }
 
 impl StoreSeam for LogFolder {
     fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError> {
-        todo!("#446: read the log file, telling a locked one and one that does not exist")
+        match fs::read(self.log_file()) {
+            Ok(content) => Ok(Some(content)),
+            Err(error) if does_not_exist(&error) => Ok(None),
+            Err(error) => Err(store_error(error)),
+        }
     }
 
-    fn create(&mut self, _content: &[u8]) -> Result<(), StoreError> {
-        todo!("#446: create the log file in one step, over no file that stands there")
+    fn create(&mut self, content: &[u8]) -> Result<(), StoreError> {
+        if self.log_file().try_exists().map_err(StoreError::Failed)? {
+            return Err(StoreError::Failed(io::ErrorKind::AlreadyExists.into()));
+        }
+        self.put(content)
     }
 
-    fn replace(&mut self, _content: &[u8]) -> Result<(), StoreError> {
-        todo!("#446: replace the log file in one step")
+    fn replace(&mut self, content: &[u8]) -> Result<(), StoreError> {
+        self.check_free()?;
+        // A file locked since the check is told by a second one.
+        self.put(content)
+            .map_err(|error| self.check_free().err().unwrap_or(error))
     }
 }
 

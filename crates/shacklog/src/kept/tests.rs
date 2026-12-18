@@ -18,14 +18,10 @@ fn kept() -> Kept {
     }
 }
 
-fn rendered(kept: &Kept) -> String {
-    render(&kept.records, &kept.selections, kept.failure.as_ref())
-}
-
 #[test]
 fn a_rendered_file_reads_back_as_it_was() {
     let kept = kept();
-    assert_eq!(parse(rendered(&kept).as_bytes()).unwrap(), kept);
+    assert_eq!(parse(render(&kept).as_bytes()).unwrap(), kept);
 }
 
 #[test]
@@ -39,7 +35,7 @@ fn each_cause_of_a_failure_reads_back() {
             failure: Some(LoTWUploadFailure { cause, not_sent: 0 }),
             ..Kept::default()
         };
-        assert_eq!(parse(rendered(&kept).as_bytes()).unwrap(), kept);
+        assert_eq!(parse(render(&kept).as_bytes()).unwrap(), kept);
     }
 }
 
@@ -54,5 +50,5 @@ fn a_file_not_as_kept_is_none() {
         ],
         ..Kept::default()
     };
-    assert!(parse(rendered(&twice).as_bytes()).is_none());
+    assert!(parse(render(&twice).as_bytes()).is_none());
 }
