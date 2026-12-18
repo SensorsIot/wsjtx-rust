@@ -13,7 +13,7 @@ use wstx_shacktime::CurrentTimeMs;
 
 use super::*;
 use crate::port::{ADIFFile, CabrilloFile, ImportRefused, ImportResult, LogAgainAnswer};
-use crate::seams::{FileNotWritten, LinkOpening, UdpLink};
+use crate::seams::{FileNotWritten, LinkOpening, UdpLink, UdpOpening};
 
 /// What the fakes saw and how they answer.
 #[derive(Default)]
@@ -27,6 +27,7 @@ struct World {
     location: RefCell<Option<String>>,
     exit_code: Cell<Option<i32>>,
     tqsl_ended: Cell<bool>,
+    told: RefCell<Vec<ShackLogValue>>,
 }
 
 type Shared = Rc<World>;
@@ -79,7 +80,7 @@ impl StationReportsSeam for Reports {
 struct Clock(Shared);
 impl ShackTimeSeam for Clock {
     fn current_time(&self) -> CurrentTimeMs {
-        // 2024-01-02T00:00:00Z
+        // Midnight UTC at the start of the UTC day 20240102.
         CurrentTimeMs(1_704_153_600_000)
     }
 }
@@ -138,9 +139,11 @@ impl ShackUISeam for Ui {
     }
 }
 
-struct Readers;
+struct Readers(Shared);
 impl ReadersSeam for Readers {
-    fn changed(&mut self, _: ShackLogValue) {}
+    fn changed(&mut self, value: ShackLogValue) {
+        self.0.told.borrow_mut().push(value);
+    }
 }
 
 struct Store(Shared);
@@ -169,13 +172,13 @@ impl StoreSeam for Store {
     }
     fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
         self.call(format!("append {name}"))?;
-        self.0
-            .files
-            .borrow_mut()
-            .entry(name.into())
-            .or_default()
-            .extend_from_slice(content);
-        Ok(())
+        match self.0.files.borrow_mut().get_mut(name) {
+            Some(file) => {
+                file.extend_from_slice(content);
+                Ok(())
+            }
+            None => Err(io::ErrorKind::NotFound.into()),
+        }
     }
     fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
         self.call(format!("replace {from}"))?;
@@ -193,8 +196,13 @@ impl StoreSeam for Store {
 
 struct NoUdp;
 impl UdpSeam for NoUdp {
-    fn open(&mut self, _: &LinkOpening) -> io::Result<Box<dyn UdpLink>> {
-        Err(io::Error::other("no network here"))
+    fn open(&mut self, _: &LinkOpening) -> Box<dyn UdpOpening> {
+        Box::new(NoUdp)
+    }
+}
+impl UdpOpening for NoUdp {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
+        Some(Err(io::Error::other("no network here")))
     }
 }
 
@@ -243,7 +251,7 @@ fn shack_log(world: &Shared, missing: bool) -> ShackLog {
         passed_time: Box::new(Clock(world.clone())),
         controls: Box::new(Controls(world.clone())),
         shack_ui: Box::new(Ui(world.clone())),
-        readers: Box::new(Readers),
+        readers: Box::new(Readers(world.clone())),
         store: Box::new(Store(world.clone())),
         udp: Box::new(NoUdp),
         tqsl: Box::new(Tqsl(world.clone())),
@@ -311,6 +319,7 @@ fn the_first_record_writes_the_file_whole_then_records_are_appended() {
     assert_eq!(
         calls(&world),
         [
+            "read wstx-shacklog.adi",
             "write wstx-shacklog.adi.new",
             "replace wstx-shacklog.adi.new",
             "write wstx-shacklog.kept"
@@ -326,6 +335,43 @@ fn the_first_record_writes_the_file_whole_then_records_are_appended() {
     let again = shack_log(&world, false);
     assert_eq!(again.records(), log.records());
     assert_eq!(again.records()[0].lotw_qsl_sent, "N");
+}
+
+fn told(world: &Shared) -> Vec<ShackLogValue> {
+    std::mem::take(&mut *world.told.borrow_mut())
+}
+
+#[test]
+fn the_values_new_changes_go_out_to_the_readers() {
+    // A read that ends in `new`, also in a run without a runDirectory.
+    for missing in [false, true] {
+        let world = Shared::default();
+        shack_log(&world, missing);
+        assert_eq!(
+            told(&world),
+            [ShackLogValue::LogReady, ShackLogValue::Records]
+        );
+    }
+    // A kept file that cannot be used.
+    let world = Shared::default();
+    world
+        .files
+        .borrow_mut()
+        .insert(KEPT_MARK.into(), KEPT_MARK_TEXT.to_vec());
+    shack_log(&world, false);
+    assert_eq!(told(&world), [ShackLogValue::FileUsable]);
+    // A read the store refuses changes nothing in `new`; its end is told in the `run` that
+    // ends it.
+    let world = Shared::default();
+    world.refuse_store.set(true);
+    let mut log = shack_log(&world, false);
+    assert!(told(&world).is_empty());
+    world.refuse_store.set(false);
+    advance(&world, &mut log, 100);
+    assert_eq!(
+        told(&world),
+        [ShackLogValue::LogReady, ShackLogValue::Records]
+    );
 }
 
 #[test]
@@ -363,6 +409,7 @@ fn a_refused_append_is_followed_by_a_whole_write() {
     assert_eq!(
         calls(&world),
         [
+            "read wstx-shacklog.adi",
             "write wstx-shacklog.adi.new",
             "replace wstx-shacklog.adi.new"
         ]
@@ -490,4 +537,178 @@ fn no_location_ends_the_upload_at_once() {
     log.completed_qso("A".into(), qso("id-1"));
     log.shack_ends();
     assert!(log.lotw_upload_done());
+}
+
+/// A log import of one record the shack log does not hold.
+fn new_record_import() -> LogImport {
+    LogImport {
+        file: b"<call:5>G4XYZ <qso_date:8>20240105 <time_on:4>1201 <mode:3>FT8 <eor>".to_vec(),
+    }
+}
+
+/// A shack log that holds one record, whose records kept are then removed from the folder.
+fn records_kept_gone(world: &Shared) -> ShackLog {
+    let mut log = shack_log(world, false);
+    log.completed_qso("A".into(), qso("id-1"));
+    world.files.borrow_mut().remove(LOG_FILE);
+    calls(world);
+    log
+}
+
+/// A shack log kept without a record, whose records kept are then removed from the folder.
+fn empty_records_kept_gone(world: &Shared) -> ShackLog {
+    world
+        .files
+        .borrow_mut()
+        .insert(LOG_FILE.into(), kept::render(&[], &[], None).into_bytes());
+    world
+        .files
+        .borrow_mut()
+        .insert(KEPT_MARK.into(), KEPT_MARK_TEXT.to_vec());
+    let log = shack_log(world, false);
+    assert!(log.log_ready() && log.records().is_empty());
+    world.files.borrow_mut().remove(LOG_FILE);
+    calls(world);
+    log
+}
+
+/// The calls that create, write or replace the records kept.
+fn writes(world: &Shared) -> Vec<String> {
+    calls(world)
+        .into_iter()
+        .filter(|c| !c.starts_with("read ") && c != "append wstx-shacklog.adi")
+        .collect()
+}
+
+#[test]
+fn records_kept_gone_delay_a_record_added_then_give_it_up_and_write_nothing() {
+    let world = Shared::default();
+    let mut log = records_kept_gone(&world);
+    log.completed_qso("A".into(), qso("id-2"));
+    assert_eq!(
+        log.blocked_qso().map(|q| q.contact_id.as_str()),
+        Some("id-2")
+    );
+    advance(&world, &mut log, RETRY_MS - 1);
+    assert!(log.given_up_qsos().is_empty());
+    advance(&world, &mut log, 1);
+    assert_eq!(log.given_up_qsos().len(), 1);
+    assert_eq!(world.kept.borrow().len(), 1);
+    assert_eq!(writes(&world), Vec::<String>::new());
+    assert!(!world.files.borrow().contains_key(LOG_FILE));
+}
+
+#[test]
+fn records_kept_gone_fail_an_export_after_the_tries_and_give_it_when_they_are_back() {
+    let world = Shared::default();
+    let mut log = records_kept_gone(&world);
+    log.export_log(ExportLog);
+    advance(&world, &mut log, RETRY_MS - 1);
+    assert_eq!(results(&world), Vec::<String>::new());
+    advance(&world, &mut log, 1);
+    assert_eq!(results(&world), ["failed export"]);
+
+    let world = Shared::default();
+    let mut log = shack_log(&world, false);
+    log.completed_qso("A".into(), qso("id-1"));
+    let kept_file = world.files.borrow_mut().remove(LOG_FILE).unwrap();
+    log.export_log(ExportLog);
+    advance(&world, &mut log, RETRY_MS - 1);
+    world.files.borrow_mut().insert(LOG_FILE.into(), kept_file);
+    advance(&world, &mut log, 0);
+    assert_eq!(results(&world), ["adif 1"]);
+}
+
+#[test]
+fn records_kept_gone_fail_a_log_import_after_the_tries_and_write_nothing() {
+    let world = Shared::default();
+    let mut log = records_kept_gone(&world);
+    log.log_import(new_record_import());
+    advance(&world, &mut log, RETRY_MS - 1);
+    assert_eq!(results(&world), Vec::<String>::new());
+    advance(&world, &mut log, 1);
+    assert_eq!(results(&world), ["failed import"]);
+    assert_eq!(log.records().len(), 1);
+    assert_eq!(writes(&world), Vec::<String>::new());
+    assert!(!world.files.borrow().contains_key(LOG_FILE));
+}
+
+#[test]
+fn records_kept_gone_while_none_is_held_count_as_kept_without_a_record() {
+    let world = Shared::default();
+    let mut log = empty_records_kept_gone(&world);
+    log.export_log(ExportLog);
+    assert_eq!(results(&world), ["adif 0"]);
+
+    log.completed_qso("A".into(), qso("id-1"));
+    assert_eq!(world.kept.borrow().len(), 1);
+    let kept = kept::parse(&world.files.borrow()[LOG_FILE]).unwrap().kept;
+    assert_eq!(kept.records, log.records());
+    assert_eq!(log.records().len(), 1);
+
+    let world = Shared::default();
+    let mut log = empty_records_kept_gone(&world);
+    log.log_import(new_record_import());
+    assert_eq!(results(&world), ["imported 1 0 0"]);
+    let kept = kept::parse(&world.files.borrow()[LOG_FILE]).unwrap().kept;
+    assert_eq!(kept.records.len(), 1);
+    assert_eq!(kept.records[0].call, "G4XYZ");
+}
+
+#[test]
+fn a_run_whose_read_made_the_file_unusable_calls_the_store_no_more() {
+    let world = Shared::default();
+    *world.location.borrow_mut() = Some("Home".into());
+    world
+        .files
+        .borrow_mut()
+        .insert(KEPT_MARK.into(), KEPT_MARK_TEXT.to_vec());
+    let mut log = shack_log(&world, false);
+    assert!(!log.file_usable());
+    calls(&world);
+    log.completed_qso("A".into(), qso("id-1"));
+    log.export_log(ExportLog);
+    log.log_import(new_record_import());
+    log.shack_ends();
+    assert_eq!(log.given_up_qsos().len(), 1);
+    assert!(world.kept.borrow().is_empty());
+    assert_eq!(results(&world), ["failed export", "failed import"]);
+    assert!(log.lotw_upload_done());
+    assert_eq!(calls(&world), Vec::<String>::new());
+}
+
+#[test]
+fn a_marking_refused_after_the_tries_leaves_what_is_kept_as_it_was() {
+    let world = Shared::default();
+    *world.location.borrow_mut() = Some("Home".into());
+    // A failure kept from the run before.
+    let mut log = shack_log(&world, false);
+    log.completed_qso("A".into(), qso("id-1"));
+    log.shack_ends();
+    world.exit_code.set(Some(1));
+    advance(&world, &mut log, 100);
+    let before = Some(LoTWUploadFailure {
+        cause: LoTWUploadCause::TqslFailed { exit_code: 1 },
+        not_sent: 1,
+    });
+    assert_eq!(log.lotw_upload_failure(), before);
+
+    let mut log = shack_log(&world, false);
+    assert_eq!(log.lotw_upload_failure(), before);
+    log.shack_ends();
+    world.exit_code.set(Some(0));
+    world.refuse_store.set(true);
+    advance(&world, &mut log, 100);
+    assert_eq!(log.lotw_upload_failure(), None);
+    advance(&world, &mut log, RETRY_MS - 1);
+    assert!(!log.lotw_upload_done());
+    advance(&world, &mut log, 1);
+    assert!(log.lotw_upload_done());
+    assert_eq!(log.lotw_upload_failure(), None);
+    assert_eq!(log.records()[0].lotw_qsl_sent, "N");
+
+    world.refuse_store.set(false);
+    let next = shack_log(&world, false);
+    assert_eq!(next.lotw_upload_failure(), before);
+    assert_eq!(next.records()[0].lotw_qsl_sent, "N");
 }

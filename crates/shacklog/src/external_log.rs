@@ -16,7 +16,7 @@ use crate::port::{UDPCondition, UDPTargetCondition};
 use crate::protocol::{self, Datagram, MessageType};
 use crate::record::{self, ADIF_VERSION, PROGRAM_ID};
 use crate::seams::{
-    LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs, UdpLink, UdpSeam,
+    LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs, UdpLink, UdpOpening, UdpSeam,
 };
 
 /// pulseSeconds in ms.
@@ -27,6 +27,8 @@ const NOT_APPLICABLE: u32 = u32::MAX;
 /// One UDPTarget of the list and its link.
 struct Link {
     target: UDPTarget,
+    /// The opening while it has not ended.
+    opening: Option<Box<dyn UdpOpening>>,
     socket: Option<Box<dyn UdpLink>>,
     schema: u32,
     condition: Option<UDPCondition>,
@@ -149,8 +151,12 @@ impl ExternalLog {
         self.update_conditions();
     }
 
-    /// Takes the datagrams that arrived and gives each link due its Heartbeat.
+    /// Opens the links whose opening has ended, takes the datagrams that arrived and gives each
+    /// link due its Heartbeat.
     pub(crate) fn run(&mut self, now: PassedTimeMs) {
+        for index in 0..self.links.len() {
+            self.ask_opening(index, now);
+        }
         for link in &mut self.links {
             let Some(socket) = link.socket.as_mut() else {
                 continue;
@@ -302,8 +308,11 @@ impl ExternalLog {
         });
     }
 
+    /// Adds the link of `target` and begins its opening; an opening that ends in this call
+    /// opens the link in it.
     fn open(&mut self, target: UDPTarget, udp: &mut dyn UdpSeam, now: PassedTimeMs) {
         let mut link = Link {
+            opening: None,
             socket: None,
             schema: FIRST_SCHEMA,
             condition: None,
@@ -326,24 +335,39 @@ impl ExternalLog {
                         loopback: true,
                     },
                 });
-            match opening.map(|opening| udp.open(&opening)) {
-                Some(Ok(socket)) => link.socket = Some(socket),
-                _ => link.condition = Some(UDPCondition::SocketUnavailable),
+            match opening {
+                Some(opening) => link.opening = Some(udp.open(&opening)),
+                None => link.condition = Some(UDPCondition::SocketUnavailable),
             }
         }
-        let opened = link.socket.is_some();
         self.links.push(link);
-        if opened {
-            let index = self.links.len() - 1;
-            self.heartbeats(index);
-            let statuses: Vec<(String, StatusFields)> = self
-                .stations
-                .iter()
-                .filter_map(|s| Some((s.letter.clone(), s.status.clone()?)))
-                .collect();
-            for (letter, fields) in statuses {
-                self.send_status(index, &letter, &fields);
+        self.ask_opening(self.links.len() - 1, now);
+    }
+
+    /// Asks the opening of the link at `index` whether it has ended; a link that opens sends its
+    /// Heartbeat and the Status of each station, and pulses from `now`.
+    fn ask_opening(&mut self, index: usize, now: PassedTimeMs) {
+        let link = &mut self.links[index];
+        let Some(ended) = link.opening.as_mut().and_then(|opening| opening.ended()) else {
+            return;
+        };
+        link.opening = None;
+        match ended {
+            Ok(socket) => link.socket = Some(socket),
+            Err(_) => {
+                link.condition = Some(UDPCondition::SocketUnavailable);
+                return;
             }
+        }
+        link.next_pulse = PassedTimeMs(now.0.saturating_add(PULSE_MS));
+        self.heartbeats(index);
+        let statuses: Vec<(String, StatusFields)> = self
+            .stations
+            .iter()
+            .filter_map(|s| Some((s.letter.clone(), s.status.clone()?)))
+            .collect();
+        for (letter, fields) in statuses {
+            self.send_status(index, &letter, &fields);
         }
     }
 
@@ -483,6 +507,7 @@ impl ExternalLog {
             .filter_map(|l| {
                 Some(UDPTargetCondition {
                     address: l.target.address.clone(),
+                    port: l.target.port,
                     condition: l.condition?,
                 })
             })
@@ -539,13 +564,8 @@ fn status_fields(status: &StationStatus, station: &Station) -> StatusFields {
         .as_ref()
         .filter(|r| r.exchange_kind == QSOExchangeKind::Report)
         .and_then(|r| r.numeric_value)
-        .map(|n| {
-            if (-50..=49).contains(&n) {
-                format!("{n:+03}")
-            } else {
-                n.to_string()
-            }
-        })
+        // A plain decimal number, as WSJT-X's statusUpdate sends it ('CL-040-07').
+        .map(|n| n.to_string())
         .unwrap_or_default();
     StatusFields {
         dial_frequency_hz: status

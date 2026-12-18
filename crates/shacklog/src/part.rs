@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 
 use wstx_bandpicture::{DecodesCleared, ShackLogSeam, StationDecode};
@@ -239,12 +240,14 @@ impl ShackLog {
             in_service: false,
             external_log,
         };
-        if missing {
-            log.read_ended(Kept::default());
-        } else {
-            let now = log.now();
-            log.try_read(now);
-        }
+        // The values from the shack's start are those the readers read before the first change.
+        log.operation(|log, now| {
+            if log.missing {
+                log.read_ended(Kept::default());
+            } else {
+                log.try_read(now);
+            }
+        });
         log
     }
 
@@ -563,7 +566,7 @@ impl ShackLog {
     /// What waits on the store, the log imports and the upload, each as far as it can go now.
     fn advance(&mut self, now: PassedTimeMs) {
         if self.reading.is_some() {
-            self.answer_exports(now);
+            // An export waits for the records the read gives.
             return;
         }
         self.try_change(now);
@@ -738,18 +741,23 @@ impl ShackLog {
     /// Adds `record` at the end of the kept file; whether it is kept.
     fn keep_record(&mut self, record: &ShackLogRecord) -> bool {
         if self.file.exists && self.file.clean && self.selections_unkept.is_none() {
-            if self
+            match self
                 .seams
                 .store
                 .append(LOG_FILE, record::record_line(record).as_bytes())
-                .is_err()
             {
-                // The file may now end with the beginning of the line.
-                self.file.clean = false;
-                return false;
+                Ok(()) => {
+                    self.mark_kept();
+                    return true;
+                }
+                // The file is gone; the whole rewrite judges whether it may be written anew.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(_) => {
+                    // The file may now end with the beginning of the line.
+                    self.file.clean = false;
+                    return false;
+                }
             }
-            self.mark_kept();
-            return true;
         }
         let mut records = self.records.clone();
         records.push(record.clone());
@@ -757,8 +765,15 @@ impl ShackLog {
         self.rewrite(&records, failure)
     }
 
-    /// Writes the whole kept file and puts it in the place of the one before; whether it is kept.
+    /// Writes the whole kept file as `records` and puts it in the place of the one before;
+    /// whether it is kept. It first reads the kept file: one not found while the shack log holds
+    /// a record is a refusal ('CL-010-23').
     fn rewrite(&mut self, records: &[ShackLogRecord], failure: Option<LoTWUploadFailure>) -> bool {
+        match self.seams.store.read(LOG_FILE) {
+            Ok(Some(_)) => {}
+            Ok(None) if self.records.is_empty() => {}
+            Ok(None) | Err(_) => return false,
+        }
         let text = kept::render(records, &self.selections, failure.as_ref());
         let store = &mut self.seams.store;
         let written = store
@@ -898,10 +913,16 @@ impl ShackLog {
         if self.exports.is_empty() {
             return;
         }
+        if self.missing || !self.file_usable {
+            self.exports_failed();
+            return;
+        }
         let read = match self.seams.store.read(LOG_FILE) {
             Ok(Some(bytes)) => Ok(kept::parse(&bytes).map(|read| read.kept.records)),
-            Ok(None) => Ok(self.records.is_empty().then(Vec::new)),
-            Err(error) => Err(error),
+            // Kept without a record; records kept and not found are a refusal ('CL-010-23').
+            Ok(None) if self.records.is_empty() => Ok(Some(Vec::new())),
+            Ok(None) => Err(()),
+            Err(_) => Err(()),
         };
         match read {
             Ok(Some(records)) => {
@@ -1005,10 +1026,9 @@ impl ShackLog {
             // Given up; the next change of the file keeps them.
             return;
         }
-        let records = std::mem::take(&mut self.records);
+        let records = self.records.clone();
         let failure = self.kept_failure;
         let kept = self.rewrite(&records, failure);
-        self.records = records;
         if !kept && tries.is_none() {
             self.selections_unkept = Some(Some(now));
         }
@@ -1069,7 +1089,8 @@ impl ShackLog {
             .lotw_station_location()
             .filter(|l| !l.is_empty());
         let not_sent: Vec<&ShackLogRecord> = self.records.iter().filter(|r| !is_sent(r)).collect();
-        let Some(location) = location.filter(|_| !not_sent.is_empty() && !self.missing) else {
+        let uploads = !not_sent.is_empty() && !self.missing && self.file_usable;
+        let Some(location) = location.filter(|_| uploads) else {
             self.lotw_upload_done = true;
             return;
         };

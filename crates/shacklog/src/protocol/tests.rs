@@ -13,7 +13,7 @@ fn a_header_holds_magic_schema_type_and_id() {
 #[test]
 fn a_date_time_is_julian_day_ms_and_utc() {
     let mut datagram = Datagram::new(3, MessageType::QsoLogged, "");
-    // 2000-01-01T00:00:01.5Z
+    // 1.5 s after midnight UTC at the start of the year 2000.
     datagram.date_time(946_684_801_500);
     let bytes = datagram.into_bytes();
     let tail = &bytes[bytes.len() - 13..];

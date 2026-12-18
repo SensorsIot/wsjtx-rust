@@ -8,6 +8,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs, UdpSocket}
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::sync::mpsc;
+use std::thread;
 use std::time::Instant;
 
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
@@ -15,9 +17,9 @@ use wstx_settings::OperatingSystemRandom;
 use wstx_shacktime::{CurrentTimeMs, ShackTime};
 
 use crate::seams::{
-    FileNotWritten, LinkOpening, MulticastInterface, PassedTimeMs, PassedTimeSeam, RandomSeam,
-    ShackTimeSeam, StoreSeam, TqslCommand, TqslProcess, TqslProgram, TqslSeam, UdpLink, UdpSeam,
-    UploadFileSeam,
+    FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
+    PassedTimeSeam, RandomSeam, ShackTimeSeam, StoreSeam, TqslCommand, TqslProcess, TqslProgram,
+    TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
 };
 
 /// StoreSeam on a folder of the PC. It creates no folder: a call on a folder that is not there
@@ -44,6 +46,11 @@ impl LogFolder {
             ))
         }
     }
+
+    /// Makes what the folder names durable: a file created, renamed or removed.
+    fn flush_folder(&self) -> io::Result<()> {
+        open_to_flush(&self.folder)?.sync_all()
+    }
 }
 
 impl StoreSeam for LogFolder {
@@ -58,31 +65,47 @@ impl StoreSeam for LogFolder {
     fn write(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
         let mut file = File::create(self.file(name)?)?;
         file.write_all(content)?;
-        file.sync_all()
+        file.sync_all()?;
+        self.flush_folder()
     }
 
     fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        let mut file = OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(self.file(name)?)?;
+        // Without create: a file that is not there is NotFound.
+        let mut file = OpenOptions::new().append(true).open(self.file(name)?)?;
         file.write_all(content)?;
         file.sync_all()
     }
 
     fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
-        let to = self.file(to)?;
-        fs::rename(self.file(from)?, &to)?;
-        // The rename is made durable with the file it names.
-        OpenOptions::new().write(true).open(&to)?.sync_all()
+        fs::rename(self.file(from)?, self.file(to)?)?;
+        self.flush_folder()
     }
 
     fn remove(&mut self, name: &str) -> io::Result<()> {
         match fs::remove_file(self.file(name)?) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
+            _ => self.flush_folder(),
         }
     }
+}
+
+/// The folder `folder` opened so that `sync_all` flushes it: on Windows with write access and
+/// FILE_FLAG_BACKUP_SEMANTICS, without which a folder does not open, for FlushFileBuffers.
+#[cfg(windows)]
+fn open_to_flush(folder: &Path) -> io::Result<File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    /// FILE_FLAG_BACKUP_SEMANTICS of CreateFileW.
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    OpenOptions::new()
+        .write(true)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(folder)
+}
+
+/// The folder `folder` opened so that `sync_all` flushes it.
+#[cfg(not(windows))]
+fn open_to_flush(folder: &Path) -> io::Result<File> {
+    File::open(folder)
 }
 
 /// UdpSeam on the PC's UDP sockets.
@@ -104,49 +127,106 @@ impl Default for OperatingSystemUdp {
 }
 
 impl UdpSeam for OperatingSystemUdp {
-    fn open(&mut self, opening: &LinkOpening) -> io::Result<Box<dyn UdpLink>> {
-        // A host name is resolved here, by the PC's resolver.
-        let target = (opening.address.as_str(), opening.port)
-            .to_socket_addrs()?
-            .next()
-            .ok_or_else(|| {
-                io::Error::new(io::ErrorKind::NotFound, "the address resolves to none")
-            })?;
-        let socket = Socket::new(
-            Domain::for_address(target),
-            Type::DGRAM,
-            Some(Protocol::UDP),
-        )?;
-        let options = &opening.multicast;
-        let local = match target.ip() {
-            IpAddr::V4(ip) => {
-                if ip.is_multicast() {
-                    socket.set_multicast_ttl_v4(options.ttl)?;
-                    socket.set_multicast_loop_v4(options.loopback)?;
-                    if let Some(MulticastInterface::V4Address(interface)) = options.interface {
-                        socket.set_multicast_if_v4(&interface)?;
-                    }
-                }
-                SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))
-            }
-            IpAddr::V6(ip) => {
-                if ip.is_multicast() {
-                    socket.set_multicast_hops_v6(options.ttl)?;
-                    socket.set_multicast_loop_v6(options.loopback)?;
-                    if let Some(MulticastInterface::V6Index(index)) = options.interface {
-                        socket.set_multicast_if_v6(index)?;
-                    }
-                }
-                SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0))
-            }
+    /// An IP address opens its link in the call. A host name is resolved by the PC's resolver
+    /// on a thread of its own, and the link opens to the first address it gives; the opening
+    /// runs as long as the resolver takes.
+    fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
+        if let Ok(ip) = opening.address.parse::<IpAddr>() {
+            let link = open_link(SocketAddr::new(ip, opening.port), &opening.multicast);
+            return Box::new(ResolvingOpening {
+                resolved: Resolved::Ended(Some(link)),
+                multicast: opening.multicast,
+            });
+        }
+        let (sender, receiver) = mpsc::channel();
+        let (address, port) = (opening.address.clone(), opening.port);
+        let resolved = match thread::Builder::new()
+            .name("wstx-shacklog-resolve".into())
+            .spawn(move || {
+                // The answer to an opening that was dropped is not taken.
+                let _ = sender.send(resolve(&address, port));
+            }) {
+            Ok(_) => Resolved::Waiting(receiver),
+            Err(error) => Resolved::Ended(Some(Err(error))),
         };
-        socket.bind(&SockAddr::from(local))?;
-        socket.set_nonblocking(true)?;
-        Ok(Box::new(OperatingSystemLink {
-            socket: socket.into(),
-            target,
-        }))
+        Box::new(ResolvingOpening {
+            resolved,
+            multicast: opening.multicast,
+        })
     }
+}
+
+/// The first address `address` resolves to, by the PC's resolver.
+fn resolve(address: &str, port: u16) -> io::Result<SocketAddr> {
+    (address, port)
+        .to_socket_addrs()?
+        .next()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "the address resolves to none"))
+}
+
+/// An opening of OperatingSystemUdp.
+struct ResolvingOpening {
+    resolved: Resolved,
+    multicast: MulticastOptions,
+}
+
+enum Resolved {
+    /// The resolver's thread answers here.
+    Waiting(mpsc::Receiver<io::Result<SocketAddr>>),
+    /// The end, until it is given.
+    Ended(Option<io::Result<Box<dyn UdpLink>>>),
+}
+
+impl UdpOpening for ResolvingOpening {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
+        match &mut self.resolved {
+            Resolved::Ended(end) => end.take(),
+            Resolved::Waiting(receiver) => match receiver.try_recv() {
+                Ok(target) => Some(target.and_then(|target| open_link(target, &self.multicast))),
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => Some(Err(io::Error::other(
+                    "the resolver's thread ended without an answer",
+                ))),
+            },
+        }
+    }
+}
+
+/// The link to `target`, a socket bound to any local address and port.
+fn open_link(target: SocketAddr, options: &MulticastOptions) -> io::Result<Box<dyn UdpLink>> {
+    let socket = Socket::new(
+        Domain::for_address(target),
+        Type::DGRAM,
+        Some(Protocol::UDP),
+    )?;
+    let local = match target.ip() {
+        IpAddr::V4(ip) => {
+            if ip.is_multicast() {
+                socket.set_multicast_ttl_v4(options.ttl)?;
+                socket.set_multicast_loop_v4(options.loopback)?;
+                if let Some(MulticastInterface::V4Address(interface)) = options.interface {
+                    socket.set_multicast_if_v4(&interface)?;
+                }
+            }
+            SocketAddr::from((Ipv4Addr::UNSPECIFIED, 0))
+        }
+        IpAddr::V6(ip) => {
+            if ip.is_multicast() {
+                socket.set_multicast_hops_v6(options.ttl)?;
+                socket.set_multicast_loop_v6(options.loopback)?;
+                if let Some(MulticastInterface::V6Index(index)) = options.interface {
+                    socket.set_multicast_if_v6(index)?;
+                }
+            }
+            SocketAddr::from((Ipv6Addr::UNSPECIFIED, 0))
+        }
+    };
+    socket.bind(&SockAddr::from(local))?;
+    socket.set_nonblocking(true)?;
+    Ok(Box::new(OperatingSystemLink {
+        socket: socket.into(),
+        target,
+    }))
 }
 
 /// One link of OperatingSystemUdp: its socket and its UDPTarget.
@@ -330,3 +410,6 @@ impl RandomSeam for OperatingSystemRandom {
         wstx_settings::RandomSeam::random_u32(self)
     }
 }
+
+#[cfg(test)]
+mod tests;

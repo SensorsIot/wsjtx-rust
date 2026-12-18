@@ -12,7 +12,13 @@ struct Wire {
     sent: Vec<(String, Vec<u8>)>,
     incoming: Vec<Vec<u8>>,
     refuse_open: bool,
+    /// The openings to this port are refused.
+    refuse_port: Option<u16>,
     refuse_send: bool,
+    /// The openings stay pending until this turns false.
+    pending: bool,
+    /// The openings begun, by address and port.
+    begun: Vec<(String, u16)>,
 }
 
 #[derive(Clone, Default)]
@@ -23,15 +29,39 @@ struct FakeLink {
     wire: Rc<RefCell<Wire>>,
 }
 
+struct FakeOpening {
+    address: String,
+    port: u16,
+    wire: Rc<RefCell<Wire>>,
+}
+
 impl UdpSeam for FakeUdp {
-    fn open(&mut self, opening: &LinkOpening) -> io::Result<Box<dyn UdpLink>> {
-        if self.0.borrow().refuse_open {
-            return Err(io::Error::other("refused"));
-        }
-        Ok(Box::new(FakeLink {
+    fn open(&mut self, opening: &LinkOpening) -> Box<dyn UdpOpening> {
+        self.0
+            .borrow_mut()
+            .begun
+            .push((opening.address.clone(), opening.port));
+        Box::new(FakeOpening {
             address: opening.address.clone(),
+            port: opening.port,
             wire: self.0.clone(),
-        }))
+        })
+    }
+}
+
+impl UdpOpening for FakeOpening {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn UdpLink>>> {
+        let wire = self.wire.borrow();
+        if wire.pending {
+            return None;
+        }
+        if wire.refuse_open || wire.refuse_port == Some(self.port) {
+            return Some(Err(io::Error::other("refused")));
+        }
+        Some(Ok(Box::new(FakeLink {
+            address: self.address.clone(),
+            wire: self.wire.clone(),
+        })))
     }
 }
 
@@ -217,6 +247,27 @@ fn a_refused_open_or_send_is_a_condition_of_its_target() {
         log.conditions(),
         [UDPTargetCondition {
             address: "127.0.0.9".into(),
+            port: 2237,
+            condition: UDPCondition::SocketUnavailable,
+        }]
+    );
+    // Two targets on one address are told apart by their port.
+    let mut udp = FakeUdp::default();
+    udp.0.borrow_mut().refuse_port = Some(2238);
+    let mut log = ExternalLog::new("1.0".into());
+    let mut other_port = target("127.0.0.9");
+    other_port.port = 2238;
+    log.open_all(
+        vec![target("127.0.0.9"), other_port],
+        &mut udp,
+        &[status("A")],
+        PassedTimeMs(0),
+    );
+    assert_eq!(
+        log.conditions(),
+        [UDPTargetCondition {
+            address: "127.0.0.9".into(),
+            port: 2238,
             condition: UDPCondition::SocketUnavailable,
         }]
     );
@@ -227,6 +278,71 @@ fn a_refused_open_or_send_is_a_condition_of_its_target() {
     udp.0.borrow_mut().refuse_send = false;
     log.run(PassedTimeMs(PULSE_MS));
     assert_eq!(log.conditions(), []);
+}
+
+#[test]
+fn a_pending_opening_sends_nothing_until_it_ends_then_heartbeat_and_the_status_now() {
+    let mut udp = FakeUdp::default();
+    udp.0.borrow_mut().pending = true;
+    let mut log = opened(&mut udp);
+    assert_eq!(udp.sent(), []);
+    assert_eq!(log.conditions(), []);
+    let mut changed = status("A");
+    changed.on_air = true;
+    log.status_changed(&[changed]);
+    log.run(PassedTimeMs(PULSE_MS));
+    assert_eq!(udp.sent(), []);
+    udp.0.borrow_mut().pending = false;
+    log.run(PassedTimeMs(PULSE_MS + 7));
+    let at = |t| ("127.0.0.9".to_owned(), t, FIRST_SCHEMA);
+    assert_eq!(udp.sent(), [at(HEARTBEAT), at(STATUS)]);
+    log.run(PassedTimeMs(2 * PULSE_MS + 6));
+    assert_eq!(udp.sent(), []);
+    log.run(PassedTimeMs(2 * PULSE_MS + 7));
+    assert_eq!(udp.sent(), [at(HEARTBEAT)]);
+}
+
+#[test]
+fn a_pending_opening_that_fails_is_socket_unavailable() {
+    let mut udp = FakeUdp::default();
+    udp.0.borrow_mut().pending = true;
+    let mut log = opened(&mut udp);
+    {
+        let mut wire = udp.0.borrow_mut();
+        wire.pending = false;
+        wire.refuse_open = true;
+    }
+    log.run(PassedTimeMs(1));
+    assert_eq!(
+        log.conditions()[0].condition,
+        UDPCondition::SocketUnavailable
+    );
+    assert_eq!(udp.sent(), []);
+}
+
+#[test]
+fn a_pending_opening_is_kept_by_an_unchanged_target_and_dropped_without_close_by_a_changed_one() {
+    let mut udp = FakeUdp::default();
+    udp.0.borrow_mut().pending = true;
+    let mut log = opened(&mut udp);
+    log.targets_changed(
+        vec![target("127.0.0.9")],
+        &mut udp,
+        &[status("A")],
+        PassedTimeMs(1),
+    );
+    assert_eq!(udp.0.borrow().begun.len(), 1);
+    let mut other_port = target("127.0.0.9");
+    other_port.port = 2238;
+    log.targets_changed(vec![other_port], &mut udp, &[status("A")], PassedTimeMs(2));
+    assert_eq!(
+        udp.0.borrow().begun,
+        [
+            ("127.0.0.9".to_owned(), 2237),
+            ("127.0.0.9".to_owned(), 2238)
+        ]
+    );
+    assert_eq!(udp.sent(), []);
 }
 
 #[test]
@@ -252,13 +368,37 @@ fn the_dx_call_comes_from_what_changed_last() {
             fields.dx_grid.as_str(),
             fields.report.as_str()
         ),
-        ("K1ABC", "FN42", "-05")
+        ("K1ABC", "FN42", "-5")
     );
     station.dx_from_other = false;
     let fields = status_fields(&s, &station);
     assert_eq!(
         (fields.dx_call.as_str(), fields.dx_grid.as_str()),
         ("G4XYZ", "")
+    );
+}
+
+#[test]
+fn the_report_is_a_plain_decimal_number() {
+    let station = Station {
+        letter: "A".into(),
+        other_callsign: None,
+        clicked: None,
+        dx_from_other: false,
+        status: None,
+    };
+    let report = |numeric_value: Option<i32>| {
+        let mut s = status("A");
+        s.report_sent = numeric_value.map(|n| QSOExchange {
+            exchange_kind: QSOExchangeKind::Report,
+            text_value: None,
+            numeric_value: Some(n),
+        });
+        status_fields(&s, &station).report
+    };
+    assert_eq!(
+        [Some(-12), Some(-5), Some(0), Some(5), None].map(report),
+        ["-12", "-5", "0", "5", ""]
     );
 }
 

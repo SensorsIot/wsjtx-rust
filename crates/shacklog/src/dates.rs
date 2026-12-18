@@ -2,12 +2,13 @@
 
 /// Milliseconds of a day.
 pub(crate) const MS_PER_DAY: i64 = 86_400_000;
-/// The Julian day number of 1970-01-01, the day QDate counts from in the WSJT-X UDP protocol.
+/// The Julian day number of the day of the Unix epoch; QDate in the WSJT-X UDP protocol is a
+/// Julian day number.
 const JULIAN_DAY_OF_UNIX_EPOCH: i64 = 2_440_588;
 /// The first year a date of a log import may have ('CL-010-18').
 const FIRST_IMPORT_YEAR: i64 = 1930;
 
-/// The year, month and day of the day `days` counted from 1970-01-01.
+/// The year, month and day of the day `days` counted from the Unix epoch.
 pub(crate) fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -22,7 +23,7 @@ pub(crate) fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, month as u32, day as u32)
 }
 
-/// The day counted from 1970-01-01 of a date of the proleptic Gregorian calendar.
+/// The day counted from the Unix epoch of a date of the proleptic Gregorian calendar.
 fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
@@ -51,7 +52,7 @@ fn digits(text: &str) -> Option<i64> {
     text.parse().ok()
 }
 
-/// The day counted from 1970-01-01 of a date YYYYMMDD of the calendar.
+/// The day counted from the Unix epoch of a date YYYYMMDD of the calendar.
 pub(crate) fn parse_date(text: &str) -> Option<i64> {
     if text.len() != 8 {
         return None;
@@ -88,7 +89,7 @@ pub(crate) fn parse_time(text: &str) -> Option<i64> {
     Some(((hours * 60 + minutes) * 60 + seconds) * 1000)
 }
 
-/// The moment in ms since 1970-01-01 of a date YYYYMMDD and a time HHMM or HHMMSS.
+/// The moment in ms since the Unix epoch of a date YYYYMMDD and a time HHMM or HHMMSS.
 pub(crate) fn moment_ms(date: &str, time: &str) -> Option<i64> {
     Some(parse_date(date)? * MS_PER_DAY + parse_time(time)?)
 }
@@ -133,7 +134,7 @@ pub(crate) fn time_of_ms(ms: i64) -> String {
     )
 }
 
-/// The Julian day number of the day `days` counted from 1970-01-01.
+/// The Julian day number of the day `days` counted from the Unix epoch.
 pub(crate) fn julian_day(days: i64) -> i64 {
     days + JULIAN_DAY_OF_UNIX_EPOCH
 }

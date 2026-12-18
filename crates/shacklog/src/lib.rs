@@ -34,5 +34,5 @@ pub use seams::{
     ControlsSeam, FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
     PassedTimeSeam, RandomSeam, ReadersSeam, SettingsSeam, ShackSeam, ShackTimeSeam, ShackUISeam,
     StationReportsSeam, StoreSeam, TqslCommand, TqslProcess, TqslProgram, TqslSeam, UdpLink,
-    UdpSeam, UploadFileSeam,
+    UdpOpening, UdpSeam, UploadFileSeam,
 };
