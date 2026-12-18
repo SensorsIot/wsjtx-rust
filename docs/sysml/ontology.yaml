@@ -228,8 +228,8 @@ Controls:
     a detached StationUI has one."
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
-    station's settings and the contests offered, what Auto does, and the shack log still saving
-    and what became of each QSO handed to it."
+    station's settings and the contests offered, what Auto does, and each QSO of the station
+    logged."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---
@@ -450,22 +450,22 @@ runDirectory:
   for: "Every part keeps in one directory for the whole run, whatever the operator changes
     meanwhile."
   limits: "No change moves it during the run. It is missing when the small file named it at the
-    start and it did not exist or could not be read then. Nothing is kept in a missing directory
-    for the whole run, also once it is there again."
+    start and it did not exist or could not be read then. The settings keep nothing in a missing
+    directory for the whole run, also once it is there again."
   not: [settingsDirectory]
   source: "ours"
 
 ShackLog:
   group: thing
   is: "The shack's own log of every QSO of every station."
-  for: "No completed QSO is lost or doubled, whichever station worked it, and ranking learns
-    from one place what is WorkedBefore."
-  limits: "It alone creates, changes and deletes its records. Each completed QSO is handed to it
-    once, at its completion, without a confirmation of the operator, and it always takes it. It
-    passes each on to the external log at once, with each station's status and decoded
-    messages, uploads it to LoTW at the shack's end through TQSL, and writes a contest's
-    CabrilloFile when the operator asks. It merges no other log; a foreign log comes in only by
-    a log import."
+  for: "No completed QSO is logged twice, whichever station worked it, and ranking learns from
+    one place what is WorkedBefore."
+  limits: "It alone creates, changes and deletes its records. It takes each completed QSO once, at
+    its completion, without a confirmation of the operator. A QSO whose write to its file fails
+    is not logged, and the ShackUI shows it. It passes each QSO logged on to the external log at
+    once, with each station's status and decoded messages, uploads it to LoTW at the shack's end
+    through TQSL, and writes a contest's CabrilloFile when the operator asks. A foreign log comes
+    in only by a log import."
   not: [ExternalLog]
   replaces: [logbook (as the shack's own)]
   source: "WSJT-X (its log); ours differs: WSJT-X logs when the operator confirms Log QSO"
@@ -584,9 +584,9 @@ ExternalLog:
     DX call and each decoded message."
   for: "The operator keeps his own log, looks up the station he clicks and follows each
     station and the stations it decodes in his own programs, as with several WSJT-X instances."
-  limits: "It may be absent: the shack log keeps every QSO all the same, and Log again resends
-    the last one; a decoded message it missed is not sent again. The shack takes no command
-    from it."
+  limits: "It may be absent: that changes nothing in what the shack log keeps, and Log again
+    resends the last QSO kept; a decoded message it missed is not sent again. The shack takes no
+    command from it."
   not: [ShackLog]
   replaces: [logging program, LoggingProgram]
   source: "amateur radio usage; WSJT-X sends it each logged QSO, its status and each decode"
@@ -1740,8 +1740,8 @@ closing:
   group: act
   is: "The operator's closing of the program in the ShackUI, which ends the shack once he
     confirms it."
-  for: "The shack ends only when the operator means it, with no completed QSO lost and the radio
-    released."
+  for: "The shack ends only when the operator means it, with all that was handed to the shack log
+    carried out and the radio released."
   limits: "The shack owns it: it asks him to confirm, in the ShackUI; on
     no nothing changes. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; how long the shack waits before it ends, the
@@ -1778,5 +1778,5 @@ Log again:
   is: "The operator's request in a station's controls that the shack log sends that station's
     last QSO to the external log again."
   for: "A QSO reaches the external log also when that was not running."
-  limits: "It logs nothing new: every completed QSO is in the shack log already."
+  limits: "It logs nothing new: a completed QSO is logged at its completion only."
   source: "ours: WSJT-X's Log QSO, which here only resends"

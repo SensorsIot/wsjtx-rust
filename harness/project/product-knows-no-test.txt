@@ -1,0 +1,1 @@
+# `model: hooks`: the product files that the model tool's `test-hooks` lists (TR-24).

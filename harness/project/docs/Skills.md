@@ -15,7 +15,7 @@ for this project only stands here. `empty` means the project adds nothing to tha
   (README, "License and attribution").
 - A value of the SysmlModel stands in the code as a constant named after its feature
   (`firstRetryMs` is `FIRST_RETRY_MS`, in a module named after its element), and
-  `tools/sysml.py` compares the two. A test uses the constant and writes no value of the
+  the model tool compares the two. A test uses the constant and writes no value of the
   SysmlModel again.
 - The crates that need `unsafe`: `wstx-shacktime` (`crates/shacktime/`), only to read Windows'
   performance counter and its frequency (`QueryPerformanceCounter`,
@@ -48,7 +48,15 @@ empty
 
 ## first-version
 
-empty
+- **Step 1.** Once the definer has resolved the open review findings, the coder writes the
+  ModuleAPI of step 2 for the ModelSlice. Each readiness round gets the ModuleAPI with the
+  ModelSlice (`readiness-review`, this project); what the coder names as unsaid is a finding of
+  that round. After a repair that changes a port, an item, a CodeSeam or an observable rule, the
+  coder updates the signatures it changes and no other, and names what is newly unsaid.
+- **Step 2** begins with the TestWriter's single pass: the ModuleAPI and its omissions are
+  settled in step 1. The freeze stays.
+- **Step 5.** A CoderChoice the modeller writes after the build goes to the TestWriter, who adds
+  its tests before the reviewer judges.
 
 ## fsd-from-model
 
@@ -87,6 +95,10 @@ The simulators of this project:
 - The band simulator's manual is `D:/Github/FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
   no role changes the simulator projects. A run on a simulator never touches the principal's
   logbook.
+- A TestSuite whose tests need a simulator they do not start themselves begins, in `run:` and in its
+  filter form alike, with `python harness/project/tools/simulator_ready.py NAME &&`; `NAME` stands
+  in `simulator_answers:` of `harness/project/config.yaml`. A simulator that does not answer makes
+  the run INCONCLUSIVE, not a FAIL.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> -- <command>`).
@@ -120,7 +132,9 @@ empty
 
 ## readiness-review
 
-empty
+- In a part of the first version the checker reads the part's ModuleAPI as the list of what a
+  caller sends and receives, and judges the ModelSlice against it: a call or value the
+  ModelSlice leaves unsaid is a finding. He does not judge the code.
 
 ## restructuring
 
@@ -132,27 +146,32 @@ empty
 
 ## sysml-authoring
 
+- How each thing is written: the skill's `references/content.md` and `references/forms.md`. The
+  places, names and marks of the SysmlModel: the section `sysml-reading`.
+- No word of the work's process in the SysmlModel: no person, issue number, date or
+  "permission"; "planned" only as a BuildProgress.
+- A `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
+  and what holds meanwhile.
+
+## sysml-reading
+
 - The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
   `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
   baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
   `shared/Protocol.md` the FT8 and FT4 protocol as WSJT-X does it, with its data in `fixtures/`,
-  and `ontology.yaml` the ProductOntology. How each thing is written: the skill's
-  `references/content.md` and `references/forms.md`.
+  and `ontology.yaml` the ProductOntology.
 - A package is `Wstx` plus its folder's name (`WstxShack`, `WstxMarks`); a file is named after
-  its part, its requirements file adds `Requirements`. Lines wrap at 100 characters.
+  its part, its requirements file adds `Requirements`.
 - The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
   that states such a name states the SysmlModel's name; there is no second name per feature.
 - A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
   own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
   `WstxNeeds::BehaviorBaseline`.
-- No word of the work's process in the SysmlModel: no person, issue number, date or
-  "permission"; "planned" only as a BuildProgress.
-- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. A
-  `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
-  and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
-- The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
-  `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
-  implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
+- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. The
+  SysmlModel binds to the code by `@ImplementedIn`.
+- The checks of the SysmlModel are the model tool's `check` and the cheap contract check `traces`
+  (`python harness/general/core/skills/sysml-authoring/scripts/sysml.py`), run in the workspace they
+  judge; the JDK and the pilot implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
 
 ## test-writing
 

@@ -1,17 +1,11 @@
 ---
 name: harness-sysml-authoring
-description: The one skill for all work with the SysmlModel and the ProductOntology
-  - every role and every dialogue reads them by it, and only the modeller writes by
-  it. Use it before anything is said, decided or built from the SysmlModel - what
-  it says about a subject, where a fact stands, what a change affects; for every edit
-  of a .sysml file or of the ProductOntology, however small - a term, a requirement,
-  a rule of a promise, a StateDefinition, a VerificationCase with its CaseLevel, a
-  part, connection, value or DisplayPart placed, moved, renamed or removed, what the
-  definer decided, a CoderChoice, the BuildStatus; when a word must be decided - two
-  words for one thing, one word for two things, status against state, a word the ProductOntology
-  does not know, a term another skill (grill-me, triage) cannot rely on; when asked
-  where a change fits or how something is written; and for a judgement of SysmlModel
-  text. Use readiness-review for an independent judgement of readiness.
+description: The modeller's skill for writing the SysmlModel and the ProductOntology,
+  and the checker's for judging that writing. Use it for every edit of a .sysml file
+  or of the ProductOntology, however small; when asked where a change fits, which
+  of several placements to take or how something is written; and for a judgement of
+  SysmlModel text. Reading it is sysml-reading's, an independent judgement of readiness
+  readiness-review's.
 ---
 
 Read [the canonical sysml-authoring skill](../../../harness/general/core/skills/sysml-authoring/SKILL.md) in full BEFORE following this skill.
@@ -19,31 +13,16 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=e771710c351637d444f5fc091c0c33227d23bc7b7a0f11424e182e7698f0b71f -->
-<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=02722f284ad27e826f9ac1b6d5ac34e79f68680ea35b877603af4a3b53d76293 -->
+<!-- canonical-source-sha256=ebf6b205636a49edfbff75243fb52b95e8378527df04074626612388a80bb72d -->
+<!-- source harness/project/docs/Skills.md#sysml-authoring sha256=d02f976c7445d6e5f3124d1c38f968625c5025d251fbf89be89633fa8ca2fd55 -->
 
 ## This project
 
-- The SysmlModel stands in `docs/sysml/`, one folder per part and per OutsideThing (`shack`,
-  `receive`, `radio`, `operator`, ...); `needs/Needs.sysml` holds the needs and the behaviour
-  baseline, `carriers/` the ConnectionCarriers, `shared/Marks.sysml` the marks,
-  `shared/Protocol.md` the FT8 and FT4 protocol as WSJT-X does it, with its data in `fixtures/`,
-  and `ontology.yaml` the ProductOntology. How each thing is written: the skill's
-  `references/content.md` and `references/forms.md`.
-- A package is `Wstx` plus its folder's name (`WstxShack`, `WstxMarks`); a file is named after
-  its part, its requirements file adds `Requirements`. Lines wrap at 100 characters.
-- The names on the wire and in saved files are the SysmlModel's names in snake case. A sentence
-  that states such a name states the SysmlModel's name; there is no second name per feature.
-- A difference from WSJT-X that is wanted for its own sake is stated by its requirement in its
-  own sentences, and its `@DiffersFromSource` names that requirement. WSJT-X is
-  `WstxNeeds::BehaviorBaseline`.
+- How each thing is written: the skill's `references/content.md` and `references/forms.md`. The
+  places, names and marks of the SysmlModel: the section `sysml-reading`.
 - No word of the work's process in the SysmlModel: no person, issue number, date or
   "permission"; "planned" only as a BuildProgress.
-- `@BuildStatus` takes `planned`, `partlyBuilt` or `built`; a VerificationCase carries none. A
-  `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
-  and what holds meanwhile. The SysmlModel binds to the code by `@ImplementedIn`.
-- The checks of the SysmlModel are `python tools/sysml.py check` and the cheap contract check
-  `traces`, run with the `tools/sysml.py` of the workspace they judge; the JDK and the pilot
-  implementation are in `%USERPROFILE%\.cache\wsjtx-rust\sysml-tools`.
+- A `@NotStated` stays only where no decision and no WSJT-X decide a point; it says what is open
+  and what holds meanwhile.
 
-<!-- harness-forwarder-v1 sha256=2fc58863829c689c597b9253efb7e03006aec7d38c88a686c39b545db9b0d404 -->
+<!-- harness-forwarder-v1 sha256=d72f575ebe0cee03e99de6f525ab250f137443f084393830f1dd19dd1830d758 -->

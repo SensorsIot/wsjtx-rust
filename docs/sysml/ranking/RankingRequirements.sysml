@@ -160,7 +160,6 @@ package WstxRankingRequirements {
              The decoded message is of a wanted station and can be called, by the wanted list of
              the settings at this evaluation (CL-124-02): a rank of the kind wanted, with the why
              that requirement gives it.
-             Ranking has no worked set (CL-010-13): logUnreadable.
              The other station's callsign is worked on the station's band in the OperatingMode:
              the worked set of the strategy's workedSince gives it
              WorkedBeforeResult::workedThisBandAndOperatingMode: worked. While the station's band
@@ -168,8 +167,8 @@ package WstxRankingRequirements {
              A decoded message of a station that calls the station is one whose message goes to
              the shack's callsign and is no RR73 and no 73. A station that calls the station is
              halted at the first line that fails for it, and its why is callsOwnCallsignText,
-             joiner and that one line; the ignore list, the grey CQ, the own message, the two band
-             lines and logUnreadable are written without that prefix. The callsign guard, the CQ
+             joiner and that one line; the ignore list, the grey CQ, the own message and the two
+             band lines are written without that prefix. The callsign guard, the CQ
              line and the CQ directive list are not asked of a station that calls the station.
              The other station's callsign has fewer than three characters, no digit or no letter,
              or ends in /R: callsignGuard. The decoded message is no CQ and, with treat73AsCQ, no
@@ -201,10 +200,9 @@ package WstxRankingRequirements {
              RankingKeys::callingStationsFirst is on, with the why callsOwnCallsignText, and none
              while it is off, why callsOwnCallsignText, joiner and notAnswered. The CQ directive
              list and notAnswered cannot both apply, since the list is not asked of a station
-             that calls the station and notAnswered is only for one that does. Nor can
-             logUnreadable and worked, since without a worked set no callsign is worked. Every
-             other two neighbouring tests
-             can both apply, and the first decides.
+             that calls the station and notAnswered is only for one that does. Every other two
+             neighbouring tests can both apply, the wanted line and worked among them, and the
+             first decides.
              A candidate's why is newText and the names of the strategy's workedBeforeThing for
              which not WorkedBefore is true in the workedBeforeScope by the workedBeforeBasis,
              each as WorkedBeforeThingNames names it, in the order of declaration of
@@ -225,7 +223,7 @@ package WstxRankingRequirements {
                 + "replies by itself to no station that calls it, which "
                 + "callingStationsFirst off follows";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
@@ -259,7 +257,6 @@ package WstxRankingRequirements {
             ref :> ranking.workedBeforePort.records; }
         in workedStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
             ref :> ranking.workedBeforePort.records; }
-        in workedSetMade : Boolean default true { ref :> ranking.workedBeforePort.logReady; }
         objective { verify 'CL-097-02'; }
     }
 
@@ -374,8 +371,8 @@ package WstxRankingRequirements {
              Not WorkedBefore is true for no key: for the DXCCEntity keys while the station has no
              DXCCEntity; in thisBand and bandOperatingMode while the station's band is unknown; for
              gridKey when the message has no grid locator, and when the set says that a record with
-             the station has no grid locator; for every key while ranking has no worked set. */
-        @BuildStatus { build = BuildProgress::built; }
+             the station has no grid locator. */
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-042-001'> 'Each key WorkedBefore or not, by scope and basis' {
@@ -385,7 +382,7 @@ package WstxRankingRequirements {
             enum dxccChecked; enum callsignChecked; enum gridChecked; enum prefixChecked;
         }
         enum def MissingFact {
-            enum nothingMissing; enum noDXCCEntity; enum noBand; enum noWorkedSet; enum noGrid;
+            enum nothingMissing; enum noDXCCEntity; enum noBand; enum noGrid;
             enum gridlessOtherStation;
         }
         in thingChecked : WorkedBeforeThingChecked default WorkedBeforeThingChecked::dxccChecked {
@@ -398,7 +395,6 @@ package WstxRankingRequirements {
             ref :> ranking.settingsPort.operatingStrategies; }
         in missing : MissingFact default MissingFact::nothingMissing {
             ref :> ranking.settingsPort.countryFileInUse; ref :> ranking.band;
-            ref :> ranking.workedBeforePort.logReady;
             ref :> ranking.bandPicturePort.decodedMessage;
             ref :> ranking.workedBeforePort.records; }
         objective { verify 'CL-042-01'; }
@@ -532,11 +528,10 @@ package WstxRankingRequirements {
              WorkedBeforeThing by the basis notWorked: without the ending Band in the scope ever,
              with it in the scope thisBand. The Band flags are given only while the station's band
              is known, the grid flags only for a message with a grid locator, the DXCCEntity flags
-             only for a station with one. Every decoded message gets no flag while ranking has no
-             worked set.
+             only for a station with one.
              callsignStanding: the WorkedBeforeResult of the station's callsign for the station's
              band and the OperatingMode, for every decoded message that names an other station,
-             whatever its family, while the station's band is known and ranking has a worked set.
+             whatever its family, while the station's band is known.
              highlight: myCall for a message whose first callsign is the shack's; tx for one that
              names the shack's callsign elsewhere; for a CQ the first of continent, continentBand,
              cqZone, cqZoneBand, dxcc and dxccBand whose flag it has, else cq; absent for every
@@ -569,7 +564,7 @@ package WstxRankingRequirements {
                 + "Frequency show them: another station of the shack can log a QSO into the "
                 + "one shack log during a period ('CL-010-23').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-055-002'> 'The facts given for each decoded message' {
@@ -616,9 +611,6 @@ package WstxRankingRequirements {
         in trigger : FactsTrigger default FactsTrigger::decodedMessageGiven {
             ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
             ref :> ranking.band; ref :> ranking.bandPicturePort.receiveReady; }
-        in workedSetMade : Boolean default true {
-            doc /* Its run false: rowColour cqNoFlag. */
-            ref :> ranking.workedBeforePort.logReady; }
         in callsignStanding : WorkedBeforeResult default WorkedBeforeResult::notWorked {
             doc /* A worked callsign is worked by one record, on the station's band, with the
                    grid locator of the message: workedThisBandAndOperatingMode in the
@@ -643,11 +635,6 @@ package WstxRankingRequirements {
         }
         assert constraint noDXCCEntityNoNewFlag {
             dxccEntityKnown
-                or (rowColour != RowColour::cqNewContinent
-                    and rowColour != RowColour::cqNewDXCCEntity)
-        }
-        assert constraint noWorkedSetNoNewFlag {
-            workedSetMade
                 or (rowColour != RowColour::cqNewContinent
                     and rowColour != RowColour::cqNewDXCCEntity)
         }
@@ -690,15 +677,12 @@ package WstxRankingRequirements {
              A key is confirmed in a scope when a confirmed record (Y or V in one of its three QSL
              fields) counts for it there. WorkedBeforeResult is told by the callsign without
              regard to letter case; a record whose band is unknown is never on this band.
-             Ranking reads the records over workedBeforePort while the shack log is ready
-             (logReady), and forms the worked set and the contest's count (CL-063-09) from them for
-             the window and the contest of the selection. While the shack log is not ready ranking
-             has no worked set and no count.
+             Ranking reads the records over workedBeforePort, and forms the worked set and the
+             contest's count (CL-063-09) from them for the window and the contest of the selection.
              A worked set changes when the records change, by a QSO any station of the shack logs
-             or by records taken in from a file ('FR-034'); when the shack log becomes ready or
-             not ready; when the CountryFile changes; when the selection brings another window,
-             another contest or another moment of the contest's selection; and for today when the
-             UTC date of the period evaluated changes.
+             or by records taken in from a file ('FR-034'); when the CountryFile changes; when the
+             selection brings another window, another contest or another moment of the contest's
+             selection; and for today when the UTC date of the period evaluated changes.
              Ranking takes a callsign's DXCCEntity from the CountryFile of the settings
              (settingsPort.countryFileInUse, 'CL-055-03'). */
         @FollowsSource {
@@ -710,7 +694,7 @@ package WstxRankingRequirements {
             reference = "The rules of the CQ WPX contest: the prefix, as the station applies "
                 + "them";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-003'> 'What has been worked and confirmed, per window' {
@@ -722,16 +706,15 @@ package WstxRankingRequirements {
             enum withUSState;
         }
         enum def ChangeTrigger {
-            enum setsKept; enum recordsChanged; enum countryFileChanged; enum logNotReady;
-            enum dateChanged; enum selectionChanged;
+            enum setsKept; enum recordsChanged; enum countryFileChanged; enum dateChanged;
+            enum selectionChanged;
         }
         in windowKind : WindowKind default WindowKind::'all' {
             ref :> ranking.settingsPort.operatingStrategies; }
         in recordKind : RecordKind default RecordKind::confirmed {
             ref :> ranking.workedBeforePort.records; }
         in setsChange : ChangeTrigger default ChangeTrigger::setsKept {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.workedBeforePort.logReady;
-            ref :> ranking.settingsPort.countryFileInUse;
+            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
             ref :> ranking.bandPicturePort.periodDecoded;
             ref :> ranking.selectedStrategy; ref :> ranking.selectedContest;
             ref :> ranking.contestSelectedAt; }
@@ -847,8 +830,7 @@ package WstxRankingRequirements {
              (CL-042-09). A station is wanted while an entry matches its callsign and the shack
              log's records (CL-010-13) hold no QSO with that callsign whose start ('qso_date' and
              'time_on') lies at or after the entry's addedUTCMs, on any band and in any
-             OperatingMode; while the shack log is not ready every station that an entry matches
-             is wanted.
+             OperatingMode.
              A decoded message of a wanted station can be called when the tests made before the
              wanted line pass it (CL-097-02 under an operating strategy, CL-063-04 under a
              contest), and its callsign passes the callsign guard of CL-097-02 and it is a CQ, an
@@ -863,7 +845,7 @@ package WstxRankingRequirements {
              first in the order of callsigns of CL-097-03.
              Every other decoded message of a wanted station is ranked as that of any other
              station. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-124-001'> 'A wanted station ranked first while it can be called' {
@@ -881,9 +863,7 @@ package WstxRankingRequirements {
                        bands; its run: wantedUnderContest true, a duplicate QSO by the count. */
             }
         }
-        enum def WantedLog {
-            enum notLogged; enum loggedBeforeAdded; enum loggedAfterAdded; enum logNotReady;
-        }
+        enum def WantedLog { enum notLogged; enum loggedBeforeAdded; enum loggedAfterAdded; }
         in wantedEntryForm : WantedEntryForm default WantedEntryForm::exactCallsign {
             ref :> ranking.settingsPort.wantedList; }
         in wantedMessage : WantedMessage default WantedMessage::aCQ {
@@ -892,7 +872,7 @@ package WstxRankingRequirements {
             ref :> ranking.band; ref :> ranking.settingsPort.contests;
             ref :> ranking.workedBeforePort.records; }
         in wantedLog : WantedLog default WantedLog::notLogged {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.workedBeforePort.logReady; }
+            ref :> ranking.workedBeforePort.records; }
         in wantedUnderContest : Boolean default false { ref :> ranking.selectedContest; }
         objective { verify 'CL-124-02'; }
     }
@@ -908,15 +888,14 @@ package WstxRankingRequirements {
              only (CL-124-02), so that a QSO with K1ABC/P leaves the entry K1ABC on the list.
              Ranking gives WantedWorked, naming the entry, for each exact entry of the wanted list
              for which the shack log's records (CL-010-13) hold such a QSO, for as long as the
-             entry is on the list, on two occasions only: a change of the records while the shack
-             log is ready, and a change of the wanted list; not at the shack's start and not when
-             logReady changes.
+             entry is on the list, on two occasions only: a change of the records and a change of
+             the wanted list; not at the shack's start, where the records read are no change.
              A QSO counts whichever station of the shack logged it, also one taken in from another
              log program's ADIF file ('FR-034'). A pattern is never named: a station it matches
              halts being wanted by CL-124-02. */
         @CoderChoice { what = "the occasions on which ranking gives WantedWorked"; }
         require 'CL-010-13' { in :>> ranking = ranking; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-124-002'> 'A worked exact entry reported, a pattern kept' {
@@ -932,13 +911,11 @@ package WstxRankingRequirements {
                 doc /* At the shack's start the records already hold the QSO and the wanted list
                        already holds the entry. */
             }
-            enum logReadyChanged { doc /* The shack log becomes ready. */ }
         }
         in listEntry : WorkedEntry default WorkedEntry::exactWorked {
             ref :> ranking.settingsPort.wantedList; ref :> ranking.workedBeforePort.records; }
         in trigger : WorkedTrigger default WorkedTrigger::recordsChanged {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.wantedList;
-            ref :> ranking.workedBeforePort.logReady; }
+            ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.wantedList; }
         objective { verify 'CL-124-03'; }
     }
 
@@ -1100,9 +1077,7 @@ package WstxRankingRequirements {
              four-character square, otherwise 1 and the great-circle angle between the centres of
              the two four-character squares, in degrees, times 111.2 km, rounded down to whole
              kilometres; onePerCallsign, 1.
-             There is a count while the shack log is ready, made from its records (CL-010-13).
-             RankedList::tally is the count's tally, under a contest, and absent without a
-             count. */
+             RankedList::tally is the count's tally under a contest, and absent without one. */
         @FollowsSource {
             reference = "The official rules of each contest of the contest file in use, in the "
                 + "version that the file names for it ('CL-098-02')";
@@ -1120,7 +1095,7 @@ package WstxRankingRequirements {
                 + "('CL-010-23'), and each contest counts its duplicate QSOs by its own "
                 + "DuplicateQSORule, the rule of 'CL-063-09'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-063-005'> 'The tally of the selected contest' {
@@ -1141,7 +1116,6 @@ package WstxRankingRequirements {
             ref :> ranking.settingsPort.contests; }
         in contestRecord : ContestRecord default ContestRecord::sinceSelection {
             ref :> ranking.workedBeforePort.records; ref :> ranking.contestSelectedAt; }
-        in logReady : Boolean default true { ref :> ranking.workedBeforePort.logReady; }
         objective { verify 'CL-063-09'; }
     }
 
@@ -1159,22 +1133,20 @@ package WstxRankingRequirements {
              wanted station and can be called, by the wanted list of the settings at this
              evaluation (CL-124-02): a rank of the kind wanted, with the why that requirement
              gives it, which of the lines of the contest's rankingKeys below only its bands take
-             from it; there is no count (CL-063-09): logUnreadable; a QSO with the station is
-             a duplicate QSO by the count, on the station's band, in the class of modes digital
-             and from the first four characters of the grid locator in its message:
-             duplicateQSOText, also for a station that calls the station; the decoded message is
-             not of a station that calls the station and its callsign fails the callsign guard of
-             CL-097-02, under DuplicateQSORule::perBandGrid the callsign without an ending /R:
-             callsignGuard; the decoded message is not of a station that calls the station and
-             neither a CQ nor an RR73 or 73 to another callsign: notCQ. unknownBand and
-             bandNotInContest cannot both apply, since an unknown band is compared with no band;
-             nor logUnreadable and duplicateQSOText, since without a count no QSO with a station is
-             a duplicate QSO. The ContestRankingResult of a duplicate QSO has duplicateQSO true,
-             newMultiplier false and no points. A decoded message halted before the duplicate
-             test, or by the callsign guard or the CQ line, has no ContestRankingResult; a wanted
-             one has the ContestRankingResult the count gives it, none while there is no count. One
-             whose rank the rankingKeys then take keeps its ContestRankingResult. A QSO exchange is
-             no CQ, and one of Field Day or of the RTTY Roundup has no grid locator.
+             from it; a QSO with the station is a duplicate QSO by the count (CL-063-09), on the
+             station's band, in the class of modes digital and from the first four characters of
+             the grid locator in its message: duplicateQSOText, also for a station that calls the
+             station; the decoded message is not of a station that calls the station and its
+             callsign fails the callsign guard of CL-097-02, under DuplicateQSORule::perBandGrid
+             the callsign without an ending /R: callsignGuard; the decoded message is not of a
+             station that calls the station and neither a CQ nor an RR73 or 73 to another
+             callsign: notCQ. unknownBand and bandNotInContest cannot both apply, since an
+             unknown band is compared with no band. The ContestRankingResult of a duplicate QSO
+             has duplicateQSO true, newMultiplier false and no points. A decoded message halted
+             before the duplicate test, or by the callsign guard or the CQ line, has no
+             ContestRankingResult; a wanted one has the ContestRankingResult the count gives it.
+             One whose rank the rankingKeys then take keeps its ContestRankingResult. A QSO
+             exchange is no CQ, and one of Field Day or of the RTTY Roundup has no grid locator.
              Every other decoded message is of a station that calls the station or a candidate
              with a ContestRankingResult: newMultiplier when its key of the MultiplierRule is not
              among the counted ones; newMultiplier is false for a decoded message whose key cannot
@@ -1192,8 +1164,8 @@ package WstxRankingRequirements {
              is off, notAnswered. For a station that calls the station a list line and notAnswered
              are written after callsOwnCallsignText and joiner. The CQ directive list is not asked
              of a station that calls the station, so it and notAnswered cannot both apply. The order
-             of all these tests counts: every other two neighbouring ones can both apply, and the
-             first decides.
+             of all these tests counts: every other two neighbouring ones can both apply, the wanted
+             line and duplicateQSOText among them, and the first decides.
              The ranked decoded messages: those of the kind wanted first, then with
              callingStationsFirst the stations that call the station, then the others; within
              each group, each only where the keys before it are equal, a new Multiplier before
@@ -1214,7 +1186,7 @@ package WstxRankingRequirements {
                 + "the station ranks every station that can be called, a new Multiplier before "
                 + "none and then by the points, the rule of 'CL-063-04'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-063-006'> 'The RankedMessages and their order under a contest' {

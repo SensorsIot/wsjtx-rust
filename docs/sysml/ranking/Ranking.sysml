@@ -258,7 +258,6 @@ package WstxRanking {
         attribute cqDirective : String = "CQ target";
         attribute callsOwnCallsignText : String = "calls my call";
         attribute notAnswered : String = "not answered";
-        attribute logUnreadable : String = "log unreadable";
         attribute duplicateQSOText : String = "dupe";
         attribute newMultiplierText : String = "new multiplier";
         attribute wantedText : String = "wanted (";

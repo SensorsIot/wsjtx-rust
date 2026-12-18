@@ -1,12 +1,11 @@
 ---
 name: harness-outside-thing-testing
 description: Run a test on a simulator or on a RealDevice without damage and without
-  fooling yourself - reserve it, record what it changes, judge by the DeviceFeedback,
-  set it back. Use it for every TestRun that works with an OutsideThing, such as "run
-  the cases of the TestBay", "test this on the simulator", "try it on the real device",
-  a fail or a missing result of such a TestRun, getting a simulator ready or recovering
-  one, and whenever a running installed product or a device another person may use
-  is touched, even read-only.
+  fooling yourself. Use it for every TestRun that works with an OutsideThing, such
+  as "run the cases of the TestBay", "test this on the simulator", "try it on the
+  real device", a fail or a missing result of such a TestRun, getting a simulator
+  ready or recovering one, and whenever a running installed product or a device another
+  person may use is touched, even read-only.
 ---
 
 Read [the canonical outside-thing-testing skill](../../../harness/general/core/skills/outside-thing-testing/SKILL.md) in full BEFORE following this skill.
@@ -14,8 +13,8 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=85c32a49ea286ca20d8e3bd6241e035c63ec88bb59c2e098c0430298152d1819 -->
-<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=060d2a79b744df27101f723566bee7cd942617162746196744db0d9ac9bc5556 -->
+<!-- canonical-source-sha256=cecda90efaff4acd8b2e2dcfee6e6269965dc133ef51753d71c3987ed52f36fd -->
+<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=d4d652fd19dd8c5fc7dd2383e3bd6a8c1e6a9ae43b6703aad2af43290164e002 -->
 
 ## This project
 
@@ -38,6 +37,10 @@ The simulators of this project:
 - The band simulator's manual is `D:/Github/FT-8-Simulator/skills/wsjtx-simulator-testing/SKILL.md`;
   no role changes the simulator projects. A run on a simulator never touches the principal's
   logbook.
+- A TestSuite whose tests need a simulator they do not start themselves begins, in `run:` and in its
+  filter form alike, with `python harness/project/tools/simulator_ready.py NAME &&`; `NAME` stands
+  in `simulator_answers:` of `harness/project/config.yaml`. A simulator that does not answer makes
+  the run INCONCLUSIVE, not a FAIL.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> -- <command>`).
@@ -65,4 +68,4 @@ The simulators of this project:
   `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
   ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
-<!-- harness-forwarder-v1 sha256=a2b466d56cc7ae73fdeae7dac6531de173482373fe2e17740e373912738b4e24 -->
+<!-- harness-forwarder-v1 sha256=c92f512dfaa90501b433a11e4cfaa3a8748ddd9e772e44936a90ed28328aed57 -->

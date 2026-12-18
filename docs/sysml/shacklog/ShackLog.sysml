@@ -36,37 +36,21 @@ package WstxShackLog {
         port stationReportsPort : ~StationReportsPort;
         port shackTimePort : ~ShackTimePort;
         port lotwUploadPort : LoTWUploadPort;
-        attribute logReady : Boolean default false {
-            doc /* The read at the shack's start has given the records: false from the shack's
-                   start until then, true for the rest of the run ('CL-010-23'). The shack log
-                   owns it; the shack waits for it at its start. */
+        attribute logFileRead : LogFileRead[0..1] {
+            doc /* How the read of the log file at the shack's start ended ('CL-010-23'); absent
+                   until then, the same for the rest of the run. The shack log owns it; the shack
+                   reads it at its start, and the ShackUI shows noLogFile. */
         }
         attribute records : ShackLogRecord[0..*] ordered {
             doc /* The records of the shack log, in its order. The shack log owns them. */
         }
-        attribute fileUsable : Boolean default true {
-            doc /* True from the shack's start until the read at the start fails after its tries
-                   or finds the file not as the shack log keeps it; then false for the rest of the
-                   run ('CL-010-23'). The shack log owns it; the shack reads it at its start. */
-        }
-        assert constraint neverReadyAndUnusable { not (logReady and not fileUsable) }
         attribute shackInService : Boolean {
             doc /* The shack owns it and binds the shack log to it ('CL-040-01'). */
         }
-        attribute saving : Boolean {
-            doc /* A completed QSO handed to the shack log is not yet written or given up. The shack
-                   log owns it; the shack waits for it at its end, and each station's controls and
-                   the ShackUI show it. */
-        }
-        attribute blockedQSO : LogQSO[0..1] {
-            doc /* The record whose delayed keeping blocks the shack log's store ('CL-010-04');
-                   absent while none does. The shack log owns it; every station's controls and the
-                   ShackUI show it. */
-        }
-        attribute givenUpQSOs : LogQSO[0..*] ordered {
-            doc /* The records given up in this run that the operator has not closed
-                   ('CL-010-04'). The shack log owns them; the controls of each record's station
-                   and the ShackUI show them, and the shack waits at its end until there is none. */
+        attribute notLoggedQSOs : LogQSO[0..*] ordered {
+            doc /* Each CompletedQSO of this run whose write met a write error, in the order taken
+                   ('CL-010-04'); it only grows and ends with the run. The shack log owns it; the
+                   ShackUI shows it. */
         }
         attribute nextContestSerial : Integer {
             doc /* The contest serial the shack transmits next ('CL-085-03'). The shack log owns
@@ -104,29 +88,35 @@ package WstxShackLog {
                    until then. The shack log owns it; the shack waits for it at its end. */
         }
         attribute lotwUploadFailure : LoTWUploadFailure[0..1] {
-            doc /* Why the last upload to LoTW failed; absent while none failed since the last one
-                   taken ('CL-010-33'). The shack log owns it and keeps it from one run to the next
-                   with its records; the ShackUI shows it. */
+            doc /* Why the last upload to LoTW failed, as the log file keeps it; absent while none
+                   failed since the last one taken ('CL-010-33'). The shack log owns it and keeps
+                   it from one run to the next with its records; the ShackUI shows it. */
         }
         attribute logLimits : LogLimits;
         bind logFilePort.lotwUploadFailure = lotwUploadFailure;
-        bind logFilePort.givenUpQSOs = givenUpQSOs;
-        bind logFilePort.saving = saving;
-        bind logFilePort.blockedQSO = blockedQSO;
-        bind workedBeforePort.logReady = logReady;
+        bind logFilePort.logFileRead = logFileRead;
+        bind logFilePort.notLoggedQSOs = notLoggedQSOs;
         bind workedBeforePort.records = records;
         bind completedQSOPort.nextContestSerial = nextContestSerial;
-        bind logAgainPort.logReady = logReady;
-        bind logAgainPort.saving = saving;
-        bind logAgainPort.blockedQSO = blockedQSO;
-        bind logAgainPort.givenUpQSOs = givenUpQSOs;
         bind logAgainPort.udpConditions = udpConditions;
     }
 
+    enum def LogFileRead {
+        doc /* How the read of the log file at the shack's start ended ('CL-010-23'). */
+        enum recordsRead;
+        enum noLogFile {
+            doc /* The PC's operating system answers that the file or its directory does not
+                   exist; the shack log starts empty. */
+        }
+        enum readError {
+            doc /* The read failed in any other way, a directory that stands there but cannot be
+                   read among them, or the file is not as the shack log keeps it. */
+        }
+    }
+
     port def WorkedBeforePort {
-        doc /* Written from the shack log's side: whether it is ready and its records go out.
-               Ranking uses the conjugate. */
-        out attribute logReady : Boolean;
+        doc /* Written from the shack log's side: its records go out. Ranking uses the
+               conjugate. */
         out attribute records : ShackLogRecord[0..*] ordered;
     }
 
@@ -203,8 +193,8 @@ package WstxShackLog {
 
     attribute def LogLimits {
         doc /* The limits of the shack log. */
-        attribute retrySeconds : Integer = 30 {
-            doc /* The time of the tries of 'CL-010-23', from the first refusal. */
+        attribute fileWaitSeconds : Integer = 5 {
+            doc /* The longest wait for a file another program has locked ('CL-010-23'). */
         }
         attribute fieldCharactersMax : Integer = 1024 {
             doc /* The longest value of a field: a value at the limit is taken, one over is not.
@@ -243,7 +233,7 @@ package WstxShackLog {
     }
 
     attribute def LogQSO {
-        doc /* A record of a CompletedQSO, as the controls name it. */
+        doc /* A CompletedQSO as the controls and the ShackUI name it, logged or not. */
         attribute contactId : String {
             doc /* Its 'app_wstxrust_contact_id'. */
         }
@@ -262,13 +252,6 @@ package WstxShackLog {
     item def QSOKept {
         doc /* One record of a CompletedQSO kept in the shack log. */
         attribute qso : LogQSO;
-    }
-
-    item def CloseNotLogged {
-        doc /* The operator closes the Not logged line of a record given up. */
-        attribute contactId : String {
-            doc /* Its 'app_wstxrust_contact_id'. */
-        }
     }
 
     attribute def ContestSelection {
@@ -315,19 +298,12 @@ package WstxShackLog {
     }
 
     port def LogAgainPort {
-        doc /* Written from the shack log's side: Log again and the operator's close of a record
-               given up come in; the answer to Log again, each record kept, whether the shack log
-               is ready, whether it is still saving, the record that blocks its store, the records
-               given up and the troubles of the UDPTargets go out. Each answer names, by its ref
-               item, the request it answers. The controls use the conjugate. */
+        doc /* Written from the shack log's side: Log again comes in; the answer to it, each record
+               kept and the troubles of the UDPTargets go out. The answer names, by its ref item,
+               the request it answers. The controls use the conjugate. */
         in item logAgain : LogAgain;
         out item logAgainAnswer : LogAgainAnswer;
         out item qsoKept : QSOKept;
-        in item closeNotLogged : CloseNotLogged;
-        out attribute logReady : Boolean;
-        out attribute saving : Boolean;
-        out attribute blockedQSO : LogQSO[0..1];
-        out attribute givenUpQSOs : LogQSO[0..*] ordered;
         out attribute udpConditions : UDPTargetCondition[0..*];
     }
 
@@ -430,16 +406,13 @@ package WstxShackLog {
 
     port def LogFilePort {
         doc /* Written from the shack log's side: a request for a Cabrillo file or an ADIF file,
-               and a log import, come in; the file, the result, a refusal or a failure goes out,
-               and why the last upload to LoTW failed; whether the shack log is still saving, the
-               record that blocks its store and the records given up go out, and the operator's
-               close of one given up comes in. Each answer names, by its ref item, the request it
+               and a log import, come in; the file, the result or a refusal goes out, and so do how
+               the read of the log file at the shack's start ended, the QSOs not logged and why the
+               last upload to LoTW failed. Each answer names, by its ref item, the request it
                answers. The ShackUI uses the conjugate. */
         out attribute lotwUploadFailure : LoTWUploadFailure[0..1];
-        out attribute saving : Boolean;
-        out attribute blockedQSO : LogQSO[0..1];
-        out attribute givenUpQSOs : LogQSO[0..*] ordered;
-        in item closeNotLogged : CloseNotLogged;
+        out attribute logFileRead : LogFileRead[0..1];
+        out attribute notLoggedQSOs : LogQSO[0..*] ordered;
         in item exportCabrillo : ExportCabrillo;
         out item cabrilloFile : CabrilloFile;
         out item cabrilloRefused : CabrilloRefused;
@@ -448,7 +421,6 @@ package WstxShackLog {
         in item logImport : LogImport;
         out item importResult : ImportResult;
         out item importRefused : ImportRefused;
-        out item logFailed : LogFailed;
     }
 
     item def ExportCabrillo {
@@ -463,23 +435,11 @@ package WstxShackLog {
     }
 
     item def CabrilloRefused {
-        doc /* An ExportCabrillo refused, with its reason. */
+        doc /* An ExportCabrillo refused: its contest was never selected at a station. */
         ref item exportCabrillo : ExportCabrillo;
-        attribute refusalReason : CabrilloRefusalReason;
     }
 
-    enum def CabrilloRefusalReason {
-        doc /* The shack log not ready; the contest never selected at a station. */
-        enum logNotReady;
-        enum contestNeverSelected;
-    }
-
-    abstract item def LogFileRequest {
-        doc /* A request of the shack log's file, which its store serves: an ExportLog or a
-               LogImport. */
-    }
-
-    item def ExportLog :> LogFileRequest {
+    item def ExportLog {
         doc /* Give every record of the shack log as an ADIF file ('CL-010-23'). */
     }
 
@@ -493,7 +453,7 @@ package WstxShackLog {
         doc /* The bytes of a file, any values, with no text encoding. */
     }
 
-    item def LogImport :> LogFileRequest {
+    item def LogImport {
         doc /* Take the QSOs of another log program's ADIF file into the shack log
                ('CL-010-18'). */
         attribute file : FileBytes;
@@ -533,12 +493,7 @@ package WstxShackLog {
         enum shackClosing { doc /* It came after ShackEnds. */ }
         enum autoOn { doc /* Auto is on at a station ('CL-119-09'). */ }
         enum fileFault { doc /* Its file has a fault. */ }
-    }
-
-    item def LogFailed {
-        doc /* The answer to the ExportLog or the LogImport it names, which the shack log could
-               not carry out ('CL-010-23'); it changed nothing. */
-        ref item request : LogFileRequest;
+        enum writeError { doc /* Its change met a write error ('CL-010-23'). */ }
     }
 
     enum def ADIFaultKind {
