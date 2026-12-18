@@ -16,4 +16,4 @@
   - harness/project/tests/
   - harness/project/config.yaml
   - harness/general
-  needs: "Python 3.12 with PyYAML, cargo and Node 24 for the fixtures of filter_run.py. Windows PC. test_filter_forms.py reads every suite file and builds a fixture Cargo crate, a node --test file and a unittest module in a temporary folder, on which it runs filter_run.py. test_role_access.py judges paths with the limits that roles.access of the pinned harness puts together from harness/project/config.yaml, through role_guard.allowed; it runs no command. No station, radio or network."
+  needs: "Python 3.12 with PyYAML, cargo and Node 24 for the fixtures of filter_run.py. Windows PC. test_filter_forms.py reads every suite file and builds a fixture Cargo crate, a Cargo workspace with test targets, a node --test file and a unittest module in a temporary folder, on which it runs filter_run.py. test_role_access.py judges paths with the limits that roles.access of the pinned harness puts together from harness/project/config.yaml, through role_guard.allowed; it runs no command. No station, radio or network."
