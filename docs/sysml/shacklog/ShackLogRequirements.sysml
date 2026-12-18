@@ -94,11 +94,12 @@ package WstxShackLogRequirements {
              it took them, in its log file in the settings' runDirectory, from one run of the shack
              to the next, and give its readers the records as they are (records).
              At the shack's start the shack log reads the file before it takes anything else; what
-             comes meanwhile is taken after the read. logFileRead says how the read ended. Without
-             a log file it is noLogFile, and the shack log starts empty. With a file that cannot be
-             read, or is not as the shack log keeps it, one with an 'app_wstxrust_contact_id' twice
-             among them, it is readError: the shack's start ends ('CL-005-09'), and the file is
-             left as it is.
+             comes meanwhile is taken after the read. logFileRead says how the read ended. It is
+             noLogFile only when no log file is there because the file or its directory does not
+             exist: the shack log starts empty. Every other failure, a directory that stands there
+             but cannot be read among them, is readError, and so is a file that is not as the shack
+             log keeps it, one with an 'app_wstxrust_contact_id' twice among them: the shack's
+             start ends ('CL-005-09'), and the file is left as it is.
              The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
@@ -115,10 +116,13 @@ package WstxShackLogRequirements {
              A write error leaves the file as it was and ends only the change it meets: a record is
              not logged ('CL-010-04'), a log import is refused ('CL-010-18'), an upload's marking
              is not made ('CL-010-33'); a changed contestSelections holds for the run and is kept
-             with the next write that succeeds. The shack goes on, and the next change is written
-             as ever.
-             After noLogFile the first write that succeeds creates the file; until then a log file
-             that stands there makes a write a write error and is left as it is.
+             with the next write that succeeds. Its write error is shown nowhere, and when no later
+             write of the run succeeds, the next start has the contestSelections as the file holds
+             them. The shack goes on, and the next change is written as ever.
+             The shack log creates no directory: a write into one that does not exist is a write
+             error. After noLogFile the first write that succeeds creates the file, in a directory
+             that stands there by then; until then a log file that stands there makes a write a
+             write error and is left as it is.
              An export (ExportLog via logFilePort) gives the records as they are, as the text of an
              ADIF file (ADIFFile): the line "ADIF Export", then one line for each of the fields
              adif_ver 3.1.8, created_timestamp (the UTC of the shack time of the export, YYYYMMDD
@@ -140,6 +144,12 @@ package WstxShackLogRequirements {
             what = "WSJT-X keeps wsjtx_log.adi beside its settings in its writable data "
                 + "directory (Configuration.cpp writeable_data_dir_); the shack log keeps its "
                 + "records beside the settings in the runDirectory ('CL-005-01').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X's WorkedBefore::add (logbook/WorkedBefore.cpp) creates the directory of "
+                + "its log file and appends to a log file that has appeared since its start; the "
+                + "shack log creates no directory, and after noLogFile a write that finds such a "
+                + "file is a write error and leaves it as it is ('CL-010-23').";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -312,6 +322,10 @@ package WstxShackLogRequirements {
         @LeftOpen {
             what = "the longest field name the shack log takes, at least the longest it writes "
                 + "itself, 'app_wstxrust_contact_id' (23 characters): a limit that guards memory";
+        }
+        @LeftOpen {
+            what = "whether autoOn is judged when the log import comes or when its turn comes, "
+                + "where an earlier change still waits for the locked file";
         }
         @CoderChoice {
             what = "the fault of a last record without <eor> that also lacks a required field";

@@ -446,13 +446,10 @@ settingsDirectory:
 runDirectory:
   group: value
   is: "The settingsDirectory the settings took at the shack's start, in which the settings and the
-    shack log keep for the whole run, and whether it is missing."
+    shack log keep for the whole run."
   for: "Every part keeps in one directory for the whole run, whatever the operator changes
     meanwhile."
-  limits: "No change moves it during the run. It is missing when the small file named it at the
-    start and it did not exist or could not be read then. The settings keep nothing in a missing
-    directory for the whole run, also once it is there again; the shack log judges by its file
-    alone."
+  limits: "No change moves it during the run."
   not: [settingsDirectory]
   source: "ours"
 
@@ -585,9 +582,9 @@ ExternalLog:
     DX call and each decoded message."
   for: "The operator keeps his own log, looks up the station he clicks and follows each
     station and the stations it decodes in his own programs, as with several WSJT-X instances."
-  limits: "It may be absent: the shack log keeps every QSO all the same, and Log again resends
-    the last one; a decoded message it missed is not sent again. The shack takes no command
-    from it."
+  limits: "It may be absent: that changes nothing in what the shack log keeps, and Log again
+    resends the last QSO kept; a decoded message it missed is not sent again. The shack takes no
+    command from it."
   not: [ShackLog]
   replaces: [logging program, LoggingProgram]
   source: "amateur radio usage; WSJT-X sends it each logged QSO, its status and each decode"

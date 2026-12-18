@@ -1,7 +1,6 @@
 package WstxSettings {
     doc /* The shack's settings and what they give the stations. */
     private import ScalarValues::*;
-    private import SequenceFunctions::size;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
     private import WstxQSO::QSO::Activity;
@@ -190,8 +189,10 @@ package WstxSettings {
                    operating system takes it; an empty text and a relative path are outside its
                    rule. */
         }
-        attribute runDirectory : RunDirectory {
-            doc /* The settings own it ('CL-005-01'); the shack log reads it. */
+        attribute runDirectory : String[0..1] {
+            doc /* The path of the directory the settings took at the shack's start; absent: the
+                   program's directory. The settings own it ('CL-005-01'); the shack log reads
+                   it. */
         }
         attribute pskSpotsRead : Boolean default true {
             doc /* The band pictures take PSK Reporter's spots ('CL-039-20'); on at first. */
@@ -555,15 +556,6 @@ package WstxSettings {
         bind settingsPort.webOrigin = webOrigin;
     }
 
-    attribute def RunDirectory {
-        doc /* ('CL-005-01') */
-        attribute path : String[0..1] {
-            doc /* Absent: the program's directory. */
-        }
-        attribute missing : Boolean;
-        assert constraint missingNamed { not missing or size(path) == 1 }
-    }
-
     port def SettingsPort {
         doc /* Written from the settings' side: the values and the answers go out, the requests
                come in. The parts that use them use the conjugate.
@@ -616,7 +608,7 @@ package WstxSettings {
         out attribute stationUIShown : String[0..1];
         out attribute stationsPausedAtEnd : Boolean;
         out attribute settingsDirectory : String[0..1];
-        out attribute runDirectory : RunDirectory;
+        out attribute runDirectory : String[0..1];
         out attribute displaySettings : DisplaySettings;
         out attribute pskSpotsRead : Boolean;
         out attribute pskSpotsUsed : Boolean;
