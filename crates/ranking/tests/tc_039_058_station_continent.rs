@@ -21,7 +21,6 @@ fn base() -> Setup {
 fn set_continent_is_the_stations_continent_at_the_start() {
     let bench = Bench::start(base());
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Oc));
-    assert_eq!(bench.ranking.derived_continent(), Some(Continent::Eu));
 }
 
 // Factor: continentSource=ofCallsign
@@ -30,7 +29,6 @@ fn set_continent_is_the_stations_continent_at_the_start() {
 fn without_a_setting_the_continent_is_that_of_the_shacks_callsign() {
     let bench = Bench::start(Setup::default());
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Eu));
-    assert_eq!(bench.ranking.derived_continent(), Some(Continent::Eu));
 }
 
 // Factor: continentSource=ofGrid
@@ -44,7 +42,6 @@ fn without_a_setting_and_a_dxcc_entity_the_nearest_dxcc_entity_to_the_grid_decid
         ..Setup::default()
     });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::As));
-    assert_eq!(bench.ranking.derived_continent(), None);
 }
 
 // Factor: continentSource=continentUnknown
@@ -57,7 +54,6 @@ fn without_setting_dxcc_entity_and_grid_the_continent_is_unknown() {
         ..Setup::default()
     });
     assert_eq!(bench.ranking.own_continent(), None);
-    assert_eq!(bench.ranking.derived_continent(), None);
 }
 
 // Factor: trigger=settingChangesContinent
@@ -69,14 +65,15 @@ fn changed_setting_changes_the_stations_continent() {
         s.shack_continent = Some(Continent::Sa)
     });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Sa));
-    assert_eq!(bench.ranking.derived_continent(), Some(Continent::Eu));
 }
 
 // Factor: trigger=countryFileChangesContinent
 // Proves: TC-039-058-P
 #[test]
-fn changed_country_file_changes_the_derived_continent_not_the_set_one() {
-    let mut bench = Bench::start(base());
+fn changed_country_file_changes_the_continent_taken_from_the_callsign() {
+    // Its run: continentSource ofCallsign.
+    let mut bench = Bench::start(Setup::default());
+    assert_eq!(bench.ranking.own_continent(), Some(Continent::Eu));
     bench.settings(SettingsAttribute::CountryFileInUse, |s| {
         let mut file = country_file_without("Switzerland");
         let mut moved = entity("Switzerland");
@@ -84,20 +81,18 @@ fn changed_country_file_changes_the_derived_continent_not_the_set_one() {
         file.entries.push(entry("HB", moved));
         *s.country_file_in_use = file;
     });
-    assert_eq!(bench.ranking.own_continent(), Some(Continent::Oc));
-    assert_eq!(bench.ranking.derived_continent(), Some(Continent::Af));
+    assert_eq!(bench.ranking.own_continent(), Some(Continent::Af));
 }
 
 // Factor: trigger=changeKeepsContinent
 // Proves: TC-039-058-P
 #[test]
-fn change_that_keeps_the_continent_keeps_both() {
+fn changed_callsign_keeps_the_set_continent() {
     let mut bench = Bench::start(base());
     bench.settings(SettingsAttribute::Callsign, |s| {
         s.callsign = "DL1ABC".into()
     });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Oc));
-    assert_eq!(bench.ranking.derived_continent(), Some(Continent::Eu));
 }
 
 // Factor: continentSource=ofCallsign, trigger=the shack's callsign changes the continent
@@ -109,7 +104,6 @@ fn changed_callsign_changes_the_continent_taken_from_it() {
         s.callsign = "JA1XYZ".into()
     });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::As));
-    assert_eq!(bench.ranking.derived_continent(), Some(Continent::As));
 }
 
 // Factor: continentSource=ofGrid, trigger=the shack's grid locator changes the continent

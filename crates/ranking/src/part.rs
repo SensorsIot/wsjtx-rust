@@ -59,7 +59,6 @@ pub struct Ranking {
     seams: RankingSeams,
     ignore_list: Vec<String>,
     own_continent: Option<Continent>,
-    derived_continent: Option<Continent>,
     alert_history: Vec<OperatorAlertEntry>,
     last_alert_id: u64,
     /// Of each callsign and station band, the latest period start of an OperatorAlert.
@@ -84,7 +83,6 @@ impl Ranking {
             sets,
             ignore_list: Vec::new(),
             own_continent: None,
-            derived_continent: None,
             alert_history: Vec::new(),
             last_alert_id: 0,
             alerted: HashMap::new(),
@@ -98,7 +96,7 @@ impl Ranking {
             },
         };
         ranking.sets_basis = ranking.current_sets_basis();
-        ranking.update_continents();
+        ranking.update_own_continent();
         ranking
     }
 
@@ -160,9 +158,9 @@ impl Ranking {
         match changed {
             SettingsAttribute::Callsign
             | SettingsAttribute::GridLocator
-            | SettingsAttribute::ShackContinent => self.update_continents(),
+            | SettingsAttribute::ShackContinent => self.update_own_continent(),
             SettingsAttribute::CountryFileInUse => {
-                self.update_continents();
+                self.update_own_continent();
                 self.sets_changed();
             }
             SettingsAttribute::WantedList => self.report_wanted_worked(),
@@ -269,11 +267,6 @@ impl Ranking {
         self.own_continent
     }
 
-    /// Ranking::rankingPort.derivedContinent.
-    pub fn derived_continent(&self) -> Option<Continent> {
-        self.derived_continent
-    }
-
     /// Ranking::rankingPort.operatorAlertHistory.
     pub fn operator_alert_history(&self) -> &[OperatorAlertEntry] {
         &self.alert_history
@@ -359,15 +352,14 @@ impl Ranking {
         }
     }
 
-    /// ownContinent and derivedContinent ('CL-039-33').
-    fn update_continents(&mut self) {
+    /// ownContinent ('CL-039-33').
+    fn update_own_continent(&mut self) {
         let settings = &self.seams.settings;
         self.sets.renew_country(&settings.country_file_in_use());
         let index = self.sets.country();
-        self.derived_continent = index.entity_of(&settings.callsign()).map(|e| e.continent);
         self.own_continent = settings
             .shack_continent()
-            .or(self.derived_continent)
+            .or_else(|| index.entity_of(&settings.callsign()).map(|e| e.continent))
             .or_else(|| {
                 locator_centre(&settings.grid_locator())
                     .and_then(|point| index.nearest(point))
