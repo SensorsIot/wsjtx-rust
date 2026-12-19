@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use crate::country::{dxcc_entity_numbers, AnswerBody};
+use crate::country::AnswerBody;
 use crate::json::{self, Json};
 
 /// WstxSettings::MostWantedList.
@@ -12,8 +12,6 @@ pub struct MostWantedList {
     pub date: String,
     /// rows.
     pub rows: Vec<MostWantedRow>,
-    /// unmapped.
-    pub unmapped: i64,
 }
 
 /// WstxSettings::MostWantedRow.
@@ -120,23 +118,9 @@ fn form_ok(rows: &[MostWantedRow]) -> bool {
         })
 }
 
-/// The rows whose ADIF number no name of DXCCEntityNumbers carries.
-pub(crate) fn unmapped(rows: &[MostWantedRow]) -> i64 {
-    let numbers = dxcc_entity_numbers();
-    rows.iter()
-        .filter(|r| !numbers.iter().any(|&(_, n)| n == r.adif_number))
-        .count() as i64
-}
-
-/// A kept MostWantedList held to its form, its unmapped counted anew; `None` where it is not
-/// of its form.
-pub(crate) fn kept_list(list: &MostWantedList) -> Option<MostWantedList> {
-    let date_ok = list.date.len() == 10 && crate::rules::date_like(&list.date);
-    (date_ok && form_ok(&list.rows)).then(|| MostWantedList {
-        date: list.date.clone(),
-        rows: list.rows.clone(),
-        unmapped: unmapped(&list.rows),
-    })
+/// A kept MostWantedList held to its form.
+pub(crate) fn kept_list_ok(list: &MostWantedList) -> bool {
+    crate::rules::date_like(&list.date) && form_ok(&list.rows)
 }
 
 /// The UTC date of a moment in ms of UTC, YYYY-MM-DD.
@@ -152,6 +136,13 @@ pub(crate) fn utc_date(ms: i64) -> String {
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
     format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// A moment in ms of UTC to the second, YYYY-MM-DDTHH:MM:SSZ.
+pub(crate) fn utc_moment(ms: i64) -> String {
+    let second = ms.div_euclid(1000).rem_euclid(86_400);
+    let (hour, minute) = (second / 3600, second / 60 % 60);
+    format!("{}T{hour:02}:{minute:02}:{:02}Z", utc_date(ms), second % 60)
 }
 
 #[cfg(test)]

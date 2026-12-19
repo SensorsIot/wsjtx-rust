@@ -52,10 +52,10 @@ pub use operating_system::{OperatingSystemPcAudio, OperatingSystemRandom, Operat
 pub use part::{SettingsSeams, ShackSettings};
 pub use port::{
     CreateEntry, DeleteEntry, DisplaySettingChange, ListAudioEndpoints, ReplaceContestFile,
-    ResetFrequencies, SaveShack, SettingChange, SettingsAnswer, SettingsCollection,
-    SettingsConnection, SettingsFailed, SettingsFailure, SettingsRefusal, SettingsRefused,
-    SettingsRequest, SettingsTaken, SettingsValues, UpdateCountryFile, UpdateEntry,
-    UpdateMostWanted, UseShippedContests, WantedWorked, WhatRuns,
+    ResetFrequencies, SaveShack, SelectContest, SelectionEnd, SettingChange, SettingsAnswer,
+    SettingsCollection, SettingsConnection, SettingsFailed, SettingsFailure, SettingsRefusal,
+    SettingsRefused, SettingsRequest, SettingsTaken, SettingsValues, UpdateCountryFile,
+    UpdateEntry, UpdateMostWanted, UseShippedContests, WantedWorked, WhatRuns,
 };
 pub use seams::{
     CountryFileSeam, MostWantedListSeam, PcAudioSeam, RandomSeam, SettingsPortSeam, ShackAttribute,

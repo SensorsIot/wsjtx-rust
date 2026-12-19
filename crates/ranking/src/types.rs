@@ -42,8 +42,6 @@ pub struct RankedMessage {
     pub callsign_standing: Option<WorkedBeforeResult>,
     /// highlight.
     pub highlight: Option<Highlight>,
-    /// operatorAlert.
-    pub operator_alert: Option<OperatorAlertEntry>,
 }
 
 /// WstxRanking::DXpeditionAddressee.

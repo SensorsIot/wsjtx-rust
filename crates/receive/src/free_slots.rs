@@ -196,8 +196,6 @@ impl FreeSlots {
             }
         }
         FreeSlotStatus {
-            operating_mode: self.mode,
-            judged_parity: build.judged,
             slots,
             grid_offsets,
         }

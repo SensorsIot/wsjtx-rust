@@ -1,7 +1,5 @@
 //! The definitions of WstxReceive that cross the ports of Receive.
 
-use crate::neighbours::{OperatingMode, PeriodParity};
-
 /// WstxReceive::PeriodDecoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PeriodDecoded {
@@ -97,10 +95,6 @@ pub struct DetailedSpectrumRow {
 /// WstxReceive::FreeSlotStatus.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FreeSlotStatus {
-    /// operatingMode.
-    pub operating_mode: OperatingMode,
-    /// judgedParity.
-    pub judged_parity: PeriodParity,
     /// slots.
     pub slots: Vec<FreeSlot>,
     /// gridOffsets.

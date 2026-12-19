@@ -1,6 +1,5 @@
 //! WstxSettings: the definitions of the values of ShackSettings.
 
-use crate::contest::Contest;
 use crate::neighbours::Activity;
 use crate::strategy::OperatingStrategy;
 
@@ -181,11 +180,7 @@ pub struct StationRecord {
     /// operatingMode.
     pub operating_mode: OperatingMode,
     /// selectedStrategy.
-    pub selected_strategy: Option<OperatingStrategy>,
-    /// selectedContest.
-    pub selected_contest: Option<Contest>,
-    /// contestSelectedAt.
-    pub contest_selected_at: Option<String>,
+    pub selected_strategy: OperatingStrategy,
     /// specialActivity.
     pub special_activity: Activity,
     /// qsoExchange.
