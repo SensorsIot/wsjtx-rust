@@ -21,8 +21,7 @@ mod worked;
 pub use part::{Ranking, RankingSeams};
 pub use seams::{
     AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RxFrequencySeam,
-    SettingsAttribute, SettingsSeam, StationAttribute, StationSeam, WorkedBeforeAttribute,
-    WorkedBeforeSeam,
+    SettingsAttribute, SettingsSeam, StationAttribute, StationSeam, WorkedBeforeSeam,
 };
 pub use types::{
     ClearIgnoreList, ClearOperatorAlerts, ContestRankingResult, ContestTally, DXpeditionAddressee,

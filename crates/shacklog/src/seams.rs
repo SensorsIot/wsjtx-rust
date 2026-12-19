@@ -11,7 +11,7 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 use wstx_bandpicture::StationStatus;
-use wstx_settings::{CabrilloHeader, Contest, RunDirectory, UDPTarget};
+use wstx_settings::{CabrilloHeader, Contest, UDPTarget};
 use wstx_shacktime::CurrentTimeMs;
 
 use crate::port::{
@@ -33,10 +33,6 @@ pub trait SettingsSeam {
     fn tqsl_path(&self) -> Option<String>;
     /// SettingsPort::lotwStationLocation.
     fn lotw_station_location(&self) -> Option<String>;
-    /// SettingsPort::runDirectory, the same for the whole run. The entry point makes the LogFolder
-    /// of its path. The shack log does not read its `missing`: what the PC answers for the file
-    /// comes through StoreSeam alone.
-    fn run_directory(&self) -> RunDirectory;
 }
 
 /// The attributes of ShackLog the shack binds to its stations (WstxShack::Shack, the binds of

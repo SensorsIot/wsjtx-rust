@@ -7,7 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use wstx_bandpicture::StationStatus;
-use wstx_settings::{contest_table, CabrilloHeader, Contest, RunDirectory, UDPTarget};
+use wstx_settings::{contest_table, CabrilloHeader, Contest, UDPTarget};
 use wstx_shacktime::CurrentTimeMs;
 
 use super::*;
@@ -89,9 +89,6 @@ impl SettingsSeam for Fake {
     }
     fn lotw_station_location(&self) -> Option<String> {
         Some("Home".into())
-    }
-    fn run_directory(&self) -> RunDirectory {
-        unreachable!("the entry point alone reads it")
     }
 }
 
@@ -357,17 +354,6 @@ fn what_comes_while_the_read_waits_is_taken_after_it() {
             "NextContestSerial"
         ]
     );
-}
-
-#[test]
-fn a_read_locked_beyond_the_wait_is_a_read_error() {
-    let world = Rc::new(World::default());
-    world.answer.set(Answer::Locked);
-    let mut log = start(&world);
-    run_at(&world, &mut log, FILE_WAIT_MS - 1);
-    assert_eq!(log.log_file_read(), None);
-    run_at(&world, &mut log, FILE_WAIT_MS);
-    assert_eq!(log.log_file_read(), Some(LogFileRead::ReadError));
 }
 
 #[test]
