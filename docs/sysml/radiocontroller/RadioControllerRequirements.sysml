@@ -465,7 +465,7 @@ package WstxRadioControllerRequirements {
              release, also at a halt and while it reports that it transmits: an operator who keys
              it by hand causes no fault and no halt. It counts as released while it does not
              report that it transmits.
-             The radio may be keyed from the moment a key command is to go out until a release is
+             The radio may be keyed from the moment a key command goes out until a release is
              confirmed. Meanwhile the next command to the radio is a release or a reading of the
              meters ('CL-008-17'). Once a link has been closed or given up as unclosed,
              transmitterKeyed is false at every slice twin: the first reading or release of the
@@ -496,9 +496,11 @@ package WstxRadioControllerRequirements {
              runs on at Pause stations (CL-044-15), and the outcome of its exchange in work
              counts; at the shack's end every search ends, and no further step of it follows.
              Before a link is closed, in closing and when it goes missing alike, the twin sends
-             one release to a radio that may be keyed, within keyingLimits::closingReleaseMaxMs,
-             and no reading follows it. It is the release that waits, where one does: no two go
-             out.
+             one release to a radio that may be keyed, and to one not confirmed released since it
+             reported on this link that it transmits, or since an earlier link was closed with its
+             release not taken. It goes out within keyingLimits::closingReleaseMaxMs, and no
+             reading follows it. It is the release that waits, where one does: no two go out; a
+             release in work when the closing begins is not this one.
              Where the radio has not taken this release when the link is closed or given up as
              unclosed, because it refused it or did not answer it, or because the release could
              not go out (the serial port has failed, or Hamlib's call has not returned), it is a
@@ -556,8 +558,8 @@ package WstxRadioControllerRequirements {
             enum shackEnds;
             enum shackEndsReleaseUnanswered {
                 doc /* The shack ends while the radio is keyed, and the radio does not answer the
-                       release: no fault begins, no further release follows, and the link is
-                       closed. */
+                       release of the closing: no fault begins, no further release follows that one,
+                       and the link is closed. */
             }
             enum releaseWithoutLink;
             enum confirmedLater {
@@ -586,9 +588,19 @@ package WstxRadioControllerRequirements {
                 doc /* The serial port fails under a reading of the meters while the radio is keyed:
                        no release goes out, and keyNotConfirmed begins. */
             }
+            enum pollUnansweredWhileKeyWaits {
+                doc /* The poll gets no answer while a key waits for its end: no key and no release
+                       go out, the link goes missing, and no fault begins. */
+            }
         }
         enum def FirstReading {
-            enum notTransmitting; enum transmittingWithoutKey; enum transmittingAfterLinkMissing;
+            enum notTransmitting; enum transmittingWithoutKey;
+            enum transmittingAfterLinkMissing {
+                doc /* The link before went missing while the radio was keyed, and the radio is
+                       found transmitting: it is released. Where the stations are paused while this
+                       first release is in work, one more release goes out before the close; its
+                       runs: switchEvent keyAndRelease, and switchEvent stationsPaused. */
+            }
             enum cannotBeAsked {
                 doc /* The radio cannot be asked whether it transmits: one release goes out at the
                        new link, and the key and the release are each confirmed by being taken. */
@@ -614,6 +626,11 @@ package WstxRadioControllerRequirements {
                        does: the key's exchange runs to its own bound and no reading of the key
                        follows, then one release goes out within closingReleaseMaxMs and is taken,
                        the link closes, and no fault begins; its run: switchEvent stationsPaused. */
+            }
+            enum whileReleaseInWork {
+                doc /* A release is in work when the closing begins, and the radio then refuses it:
+                       its outcome counts for nothing, one more release goes out and is taken, the
+                       link closes, and no fault begins; its run: switchEvent stationsPaused. */
             }
         }
         in switchEvent : SwitchEvent default SwitchEvent::keyAndRelease {
