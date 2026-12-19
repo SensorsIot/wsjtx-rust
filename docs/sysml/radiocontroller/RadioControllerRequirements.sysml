@@ -132,6 +132,10 @@ package WstxRadioControllerRequirements {
                        only: the next attempt finds it there; its run: radioKind cat, linkEvent
                        linkMissing. */
             }
+            enum namedWithoutReceiveRange {
+                doc /* The radio named is found and names no receive range: dialRange holds every
+                       dial frequency; its run: radioKind cat. */
+            }
         }
         enum def SearchAt { enum stationsStart; enum radioSaved; enum savedWhilePaused; }
         in linkEvent : LinkEvent default LinkEvent::noEvent {
