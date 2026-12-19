@@ -24,9 +24,9 @@ package WstxTransmitRequirements {
              A transmission that becomes due after the period start, while the window is open,
              asks for the transmitter at once. After the audio delay its audio starts at once and
              from the sample that would play at that moment had it started on time: the time
-             passed since the audio delay, in samples of the waveform's rate, rounded down. Where
-             that sample lies at or after the end of the waveform, the transmission starts all the
-             same, at that moment, with no sample left to play (CL-009-03).
+             passed since the audio delay, in samples of the waveform's rate, rounded down. A
+             transmission for which that sample lies at or after the end of the waveform does not
+             start in that period; it waits for the next own period.
              The window of a period is open until latestStartPct percent of the
              period have passed. From the moment it closes no transmission of that period starts.
              While the shack time is unsynchronized (txBeginPort.timeCondition) no transmission
@@ -38,6 +38,12 @@ package WstxTransmitRequirements {
              The start is best effort: no time is promised under load; when transmit notices the
              period start or the audio delay late, the rules above apply to the moment it notices
              it. */
+        @DiffersFromSource {
+            what = "WSJT-X keys the radio without audio for a transmission that becomes due "
+                + "between the end of its audio and TxStartLatestPeriodFraction, 0.75 of the "
+                + "period, which only FT4 has (TxStartPolicy.hpp); transmit starts none there "
+                + "('CL-009-02').";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -45,7 +51,11 @@ package WstxTransmitRequirements {
         subject transmit : WstxTransmit::Transmit;
         @CaseLevel { level = 1; }
         enum def DueAt {
-            enum beforeAudioDelay; enum afterAudioDelay; enum afterAudioEnd;
+            enum beforeAudioDelay; enum afterAudioDelay;
+            enum afterAudioEnd {
+                doc /* After the end of the waveform and with the start window still open: nothing
+                       starts in that period; its run: stationOperatingMode ft4. */
+            }
             enum otherParityPeriod; enum windowClosed; enum afterTransmissionThisPeriod;
         }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
@@ -145,9 +155,6 @@ package WstxTransmitRequirements {
              periodStartMs the start of its period; it carries no SNR. The Message is the same
              for a late start that lacks the part left out. Transmit gives Rx Frequency the same
              Message at that moment (sentMessagePort).
-             A transmission whose start lies at or after the end of its waveform (CL-009-02)
-             plays no sample: it counts as started and ended at that moment; transmit gives no
-             waveform, gives its TransmissionStarted and gives the transmitter back at once.
              At AudioEnded transmit gives the transmitter back (ReleaseTransmitter).
              The release deadline is the start of the audio plus the length of the samples still
              to play plus releaseLimits::releaseMarginMs, and not later than the release bound of
@@ -224,9 +231,7 @@ package WstxTransmitRequirements {
         enum def RefusedAt { enum duringAudio; enum beforeAudio; enum whenAsked; }
         enum def HaltAt { enum noHalt; enum underWay; enum nothingHeld; }
         enum def AudioEnd { enum endedInTime; enum takenAfterDeadline; enum notEndedByDeadline; }
-        enum def MessageAt {
-            enum presentBeforePeriod; enum presentAfterAudioDelay; enum presentAfterAudioEnd;
-        }
+        enum def MessageAt { enum presentBeforePeriod; enum presentAfterAudioDelay; }
         enum def PCClockSetBack {
             enum notSetBack;
             enum whileAsking {

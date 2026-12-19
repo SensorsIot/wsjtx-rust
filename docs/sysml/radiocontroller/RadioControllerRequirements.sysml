@@ -594,10 +594,10 @@ package WstxRadioControllerRequirements {
              transmitter twin MUST play it to the radio's transmitter at the audio drive that
              counts for the station ('CL-044-12') until all of a waveform is played or the audio
              is halted, and tell the station when it has started and when it has ended.
-             A waveform plays from its sample skipSamples to its last; one with no sample from
-             there on ends at once. A tone plays until it is halted. With the first sample the
-             twin gives AudioStarted, with the last sample of a waveform AudioEnded
-             (CL-009-15). A HaltAudio ends the audio at once, and nothing more of it plays.
+             A waveform plays from its sample skipSamples to its last. A tone plays until it is
+             halted. With the first sample the twin gives AudioStarted, with the last sample of a
+             waveform AudioEnded (CL-009-15). A HaltAudio ends the audio at once, and nothing
+             more of it plays.
              A waveform or a tone of a station whose approval does not hold is not played.
              The audio goes out as transmit gives it, multiplied by the scale of the audio drive
              (txLevel::playbackScale at 0 dB) and limited to full scale, each sample to every
@@ -626,7 +626,7 @@ package WstxRadioControllerRequirements {
     verification <'TC-008-004'> 'A waveform and a tone played' {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
-        enum def AudioKind { enum waveform; enum tone; enum emptyWaveform; }
+        enum def AudioKind { enum waveform; enum tone; }
         enum def DuringAudio {
             enum nothingDuring; enum levelChange; enum halted; enum audioMissing;
             enum audioEndpointChanged; enum lateFrames;

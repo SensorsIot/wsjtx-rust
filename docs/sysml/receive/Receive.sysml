@@ -95,6 +95,7 @@ package WstxReceive {
         attribute hashedCallsignTable : HashedCallsignTable;
         bind qsoReceivePort.rxOffset = rxOffset;
         bind qsoReceivePort.actualDialFrequency = sliceAudioPort.actualDialFrequency;
+        bind qsoReceivePort.sliceLive = sliceAudioPort.sliceLive;
         bind decodingPort.receiveReady = receiveReady;
         bind receiveWaterfallPort.rxOffset = rxOffset;
         bind receiveWaterfallPort.receiveReady = receiveReady;
@@ -145,10 +146,11 @@ package WstxReceive {
     }
 
     port def QSOReceivePort {
-        doc /* Written from receive's side: the Rx offset, the dial frequency the slice actually
-               has and the free slots go out; a request for a new Rx offset and the QSO's a-priori
-               context come in. The QSO uses the conjugate. */
+        doc /* Written from receive's side: the Rx offset, whether the slice is live, the dial
+               frequency it actually has and the free slots go out; a request for a new Rx offset
+               and the QSO's a-priori context come in. The QSO uses the conjugate. */
         out attribute rxOffset : FrequencyValue;
+        out attribute sliceLive : Boolean;
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute freeSlotStatus : FreeSlotStatus[0..1];
         in item setRxOffset : SetRxOffset {

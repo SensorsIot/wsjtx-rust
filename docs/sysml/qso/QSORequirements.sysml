@@ -331,8 +331,10 @@ package WstxQSORequirements {
              It ends no transmission on the air, which runs to its
              end unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO. HaltQSO in
              starting changes nothing. On entering logged or halted the QSO sends QSOEnded to
-             the selector that started it, with wasLogged true from logged and false from
-             halted.
+             the selector the station has then, Auto or the manual selector, with wasLogged true
+             from logged and false from halted. A QSO logged or halted is followed at once by a
+             new one in starting, before its QSOEnded reaches the selector, so that the selector
+             can give the next start.
              A halt of transmitting that no HaltQSO brings (a refused transmission, the
              repetition limit of CL-039-06) ends nothing: an active QSO keeps its state, its
              other station, its messages and its dialogue. */
@@ -524,11 +526,13 @@ package WstxQSORequirements {
              its received message (CL-010-01). From the start messageToSend is present
              (CL-010-03). Nothing else makes the QSO send: no decoded message, no setting, no
              halt, no Call 1st. A StartCQ that comes while the QSO is active changes it nothing.
+             While the station's slice is not live (qsoReceivePort.sliceLive false) the QSO takes
+             no StartCQ and no CallStation, and none waits, so that nothing transmits by itself
+             when the slice returns.
              A CallStation that comes while the QSO calls CQ starts the QSO with its station in
              place of the CQ (cqCall and the five beside it, CL-010-01), with no QSOEnded. While a
              QSO with a station is active the selectors give no start, but after its QSOEnded
-             ('CL-010-29', 'CL-039-05'); a CallStation that came then would change nothing. On
-             entering logged or halted the QSO sends QSOEnded over startPort.
+             ('CL-010-29', 'CL-039-05'); a CallStation that came then would change nothing.
              Under the Hound StartCQ starts nothing: the Hound transmits no CQ. Without the
              shack's callsign or grid locator, or under fieldDay or rtty without the station's
              qsoExchange, StartCQ starts nothing.
@@ -553,6 +557,7 @@ package WstxQSORequirements {
         in before : StartBefore default StartBefore::notActive {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
             ref :> qso.startPort.qsoEnded; }
+        in sliceLive : Boolean default true { ref :> qso.qsoReceivePort.sliceLive; }
         objective { verify 'CL-111-02'; }
     }
 

@@ -53,12 +53,12 @@ Shack:
   for: "The operator works several bands at once from one PC with one identity and one log;
     what all stations share stands once in the shack, so no station can differ from another on
     it."
-  limits: "One runs on a PC; a second start ends at once. It owns its own life: its stations
-    start with it and live as long as it; it starts and pauses them as the operator asks and
-    ends at the closing, once the radio link is closed and all is kept. It and each station
-    keep their state at every change and reopen with it, but nothing that would transmit by
-    itself. It owns the one emergency halt and refuses through each owner a change that would
-    hurt what runs. No supervisor controls it; stations meet only in its parts."
+  limits: "One runs on a PC; a second start ends at once. It owns its own life: it starts and
+    pauses its stations as the operator asks and ends at the closing, once the radio link is
+    closed and all is kept. It and each station keep their state at every change and reopen
+    with it, but nothing that would transmit by itself. It owns the one emergency halt and
+    refuses through each owner a change that would hurt what runs. No supervisor controls it;
+    stations meet only in its parts."
   has: [OwnStation, ShackUI, ShackTime, ShackSettings, ShackLog, RadioController]
   not: [OwnStation]
   replaces: [supervisor, program (as the whole), profile (as the shack's files)]
@@ -86,8 +86,8 @@ OwnStation:
   for: "Each band the operator works is worked as by its own WSJT-X, independent of the others
     but for the one transmitter and what the shack shares; whatever one station alone uses
     stands in it, never in the shack."
-  limits: "It lives as long as the shack. It is active while the slice of its letter is attached
-    and its parts work only then. Its life says whether it may transmit, not when: startup until
+  limits: "It lives while the radio offers a slice of its letter. It is active while that slice is
+    attached and its parts work only then. Its life says whether it may transmit, not when: startup until
     its slice is live and receive is ready; transmit while a QSO is in progress, a Tune is on or
     it is on the air; else receive, and at an emergency halt; startup when its slice is gone, its
     QSO in progress halted and everything else kept; shutdown when the shack ends. It owns the
@@ -570,8 +570,9 @@ ManualSelector:
   for: "The operator's starts and Auto's reach the QSO the same way, so the QSO never knows who
     chose."
   limits: "It chooses nothing itself. A start asked during a QSO in progress waits and is given
-    as soon as that QSO has ended, also after Halt QSO; an emergency halt drops it. One start
-    waits at most: a newer one replaces it, as the operator's latest choice."
+    as soon as that QSO has ended, also after Halt QSO; an emergency halt or a slice that is
+    gone drops it. One start waits at most: a newer one replaces it, as the operator's latest
+    choice."
   not: [Auto]
   source: "ours: WSJT-X's double-click and its CQ button"
 

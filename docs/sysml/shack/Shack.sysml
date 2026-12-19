@@ -85,8 +85,8 @@ package WstxShack {
 
     part def Shack {
         part stations : OwnStation[1..6] {
-            doc /* As many stations as the radio offers slices, at most six, each named by its
-                   letter, A to F; they start with the shack and live as long as it. */
+            doc /* As many stations as the radio offers slices at that moment, at most six, each
+                   named by its letter, A to F ('CL-005-09'). */
         }
         assert constraint stationsAsSlices { size(stations) == radioController.slicesOffered }
         part shackUI : ShackUI;
@@ -1121,8 +1121,9 @@ package WstxShack {
         }
         connection qsoReceive connect [0..1] qso.qsoReceivePort to [1] receive.qsoReceivePort {
             doc /* The QSO asks receive to move the Rx offset to the station it calls, and gives
-                   receive's decoder its a-priori context; receive gives the QSO the Rx offset, the
-                   dial frequency the slice actually has and the free slots. It flows both ways. */
+                   receive's decoder its a-priori context; receive gives the QSO the Rx offset,
+                   whether the slice is live, the dial frequency it actually has and the free slots.
+                   It flows both ways. */
         }
         connection hashedCallsigns connect [1] receive.hashedCallsignsPort
             to [1] transmit.hashedCallsignsPort {

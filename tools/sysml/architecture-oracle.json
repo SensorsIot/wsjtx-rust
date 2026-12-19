@@ -325,6 +325,7 @@
       ["qsoReceivePort.actualDialFrequency", "sliceAudioPort.actualDialFrequency"],
       ["qsoReceivePort.freeSlotStatus", "freeSlotStatus"],
       ["qsoReceivePort.rxOffset", "rxOffset"],
+      ["qsoReceivePort.sliceLive", "sliceAudioPort.sliceLive"],
       ["receiveWaterfallPort.freeSlotStatus", "freeSlotStatus"],
       ["receiveWaterfallPort.levelMark", "levelMark"],
       ["receiveWaterfallPort.notReadyReason", "notReadyReason"],
