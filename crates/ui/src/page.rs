@@ -18,6 +18,7 @@ const HTML: &str = "text/html; charset=utf-8";
 const STYLE: &str = "text/css; charset=utf-8";
 const SCRIPT: &str = "text/javascript; charset=utf-8";
 const MANIFEST: &str = "application/manifest+json";
+const ICON: &str = "image/png";
 
 macro_rules! page_file {
     ($name:literal, $content_type:expr) => {
@@ -46,4 +47,6 @@ pub const PAGE_FILES: &[PageFile] = &[
     page_file!("station_ui.mjs", SCRIPT),
     page_file!("waterfall.mjs", SCRIPT),
     page_file!("words.mjs", SCRIPT),
+    page_file!("icon_192.png", ICON),
+    page_file!("icon_512.png", ICON),
 ];

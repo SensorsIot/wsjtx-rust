@@ -299,6 +299,7 @@ pub enum Given {
     RankingPeriodDecoded(PeriodDecoded),
     RankingNewSource,
     RxFrequency(DecodedMessage),
+    RxFrequencyNewSource,
     ShackLogDecode(StationDecode),
     ShackLogCleared(DecodesCleared),
 }
@@ -333,6 +334,9 @@ impl RankingSeam for Reader {
 impl RxFrequencySeam for Reader {
     fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         self.push(Given::RxFrequency(decoded_message));
+    }
+    fn new_source(&mut self, _: NewSource) {
+        self.push(Given::RxFrequencyNewSource);
     }
 }
 

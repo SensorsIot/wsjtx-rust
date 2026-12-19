@@ -152,6 +152,9 @@ impl RxFrequencySeam for Seam {
     fn decoded_message(&mut self, m: DecodedMessage) {
         self.give(format!("rx {}", m.message_number));
     }
+    fn new_source(&mut self, _: NewSource) {
+        self.give("rx source".into());
+    }
 }
 
 impl ShackLogSeam for Seam {

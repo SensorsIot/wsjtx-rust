@@ -6,12 +6,16 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-# The JSON of the acts and of the values; the band picture reads its spots with it too.
-serde_json = "1"
-# The values and the items the UIs take from these parts, and the requests they give them.
+# The values and the items the UIs take from these parts, and the requests they give them; from the
+# settings also the JSON they are written in.
+wstx-auto = { path = "../auto" }
 wstx-bandpicture = { path = "../bandpicture" }
+wstx-manualselector = { path = "../manualselector" }
+wstx-qso = { path = "../qso" }
+wstx-radiocontroller = { path = "../radiocontroller" }
 wstx-ranking = { path = "../ranking" }
 wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
 wstx-shacklog = { path = "../shacklog" }
 wstx-shacktime = { path = "../shacktime" }
+wstx-transmit = { path = "../transmit" }

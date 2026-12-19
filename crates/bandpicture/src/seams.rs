@@ -151,10 +151,12 @@ pub trait RankingSeam {
     fn new_source(&mut self, new_source: NewSource);
 }
 
-/// BandPicture::rxFrequencyPort (RxFrequencyPort), its item, connection uiBandPicture.
+/// BandPicture::rxFrequencyPort (RxFrequencyPort), its items, connection uiBandPicture.
 pub trait RxFrequencySeam {
     /// RxFrequencyPort::decodedMessage.
     fn decoded_message(&mut self, decoded_message: DecodedMessage);
+    /// RxFrequencyPort::newSource.
+    fn new_source(&mut self, new_source: NewSource);
 }
 
 /// BandPicture::stationReportsPort (StationReportsPort), its items, connection stationReports.

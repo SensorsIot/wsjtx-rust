@@ -2,10 +2,12 @@
 //!
 //! - The shack's thread: Shack, ShackSettings and the ShackUI. It decides every change of a value
 //!   the stations share.
-//! - A thread for each station: its OwnStation, Receive, BandPicture, Ranking, Transmit, QSO, Auto
-//!   or ManualSelector, and its StationUI. Receive's decoder has a thread of its own already.
-//! - The radio thread: RadioController with its twins, and nothing else, so that a key is released
-//!   in time whatever the others do.
+//! - A thread for each station: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto or
+//!   ManualSelector, and its StationUI. Receive's decoder has a thread of its own already.
+//! - The radio thread: RadioController with its twins and the Transmit of every station, and
+//!   nothing else, so that neither the start nor the release of a transmission waits for a
+//!   station's decoding or ranking. What goes between a Transmit and the RadioController is a call
+//!   on this thread.
 //! - The log thread: the ShackLog.
 //! - The links' threads: OperatorLink and AgentLink.
 //!
@@ -14,25 +16,41 @@
 //! their owner last published them. A thread takes every event that waits before it runs its
 //! parts, an emergency halt first. The ShackTime is the one part read by several threads: they
 //! share it behind a lock held for one call.
+//!
+//! An owner publishes its values before it sends an event of the same call: with
+//! StationEvent::TransmissionStarted the station reads a Transmit that is on the air.
+//!
+//! An emergency halt reaches a station's Transmit over the radio thread, and the station by the
+//! shack; the two cross. So both count the emergency halts, each from 0 at the shack's start: the
+//! radio thread each HaltTransmitter it takes and each HaltCauseSeen it sends, the station each
+//! EmergencyHalt it takes. The shack gives the stations exactly one EmergencyHalt for each of
+//! these, and a HaltTransmitter before it gives the stations theirs.
+//! - The radio thread gives every Transmit `transmit_allowed_changed(false)` at each halt it counts,
+//!   and hands on no `true` of a station that has taken fewer (TransmitEvent::TransmitAllowed).
+//! - A station takes a Transmit's values that know of fewer halts than itself as neither on the air
+//!   nor with a Tune on (TransmitValues::halts). Else a Tune the halt ends would take the station to
+//!   transmit again and clear the cause its controls show.
 
 use std::sync::{Arc, RwLock};
 
 use wstx_bandpicture::{DecodesCleared, StationDecode};
-use wstx_receive::AudioBlock;
+use wstx_qso::{Message, SetTxOffset, TransmissionRefused, TransmissionStarted};
+use wstx_radiocontroller::{
+    ChooseBand, HaltCause, RadioControllerSettings, SetTxLevel, SetTxPower, SliceAudioValues,
+    SliceLostAnswer, SliceLostQuestion, StationValues,
+};
+use wstx_receive::{AudioBlock, HashedCallsignTable, PackedText, PeriodParity};
 use wstx_settings::{
     AudioEndpointsReading, CountryFileDownload, KeepOutcome, KeepingId, MostWantedDownload,
-    SettingsAnswer, SettingsConnection, SettingsRequest, StationLetter, TimerId,
+    OperatingMode, SettingsAnswer, SettingsConnection, SettingsRequest, StationLetter, TimerId,
 };
 use wstx_shacklog::{
     CompletedQSO, DXCallGiven, ExportCabrillo, ExportLog, LogAgain, LogImport, QSOKept,
     ShackLogValue,
 };
-use wstx_ui::{
-    ActId, AnswerItem, ChooseBand, HaltCause, ShackAct, SliceLostQuestion, StationAct,
-    TransmitterRefusal,
-};
+use wstx_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
+use wstx_ui::{ActId, AnswerItem, ShackAct, StationAct};
 
-use crate::neighbours::{AudioStarted, TransmitterNeed, TransmitterUse, Waveform};
 use crate::operator_link::Answered;
 
 /// A value its one owner publishes and every other thread reads as it was last published, without
@@ -67,6 +85,27 @@ impl<T> Published<T> {
     }
 }
 
+/// The values of a station's Transmit, all of one moment, as the radio thread publishes them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransmitValues {
+    /// The emergency halts the radio thread had counted at that moment.
+    pub halts: u64,
+    /// txOffset.
+    pub tx_offset_hz: f64,
+    /// onAir.
+    pub on_air: bool,
+    /// refusal.
+    pub refusal: Option<TransmissionRefusal>,
+    /// transmitterRefusal.
+    pub transmitter_refusal: Option<TransmitterRefusal>,
+    /// tuneOn.
+    pub tune_on: bool,
+    /// tuneRemainingSeconds.
+    pub tune_remaining_seconds: i64,
+    /// periodGonePct.
+    pub period_gone_pct: i64,
+}
+
 /// What the shack's thread takes.
 pub enum ShackEvent {
     /// An emergency halt is asked for, in the ShackUI or in a StationUI.
@@ -75,9 +114,7 @@ pub enum ShackEvent {
     HaltCauseSeen(HaltCause),
     /// An act in the ShackUI.
     Act(ShackAct, Answered),
-    /// The upload of a log file.
-    LogImport(LogImport, Answered),
-    /// A request to the settings from another thread.
+    /// A request to the settings from another thread, also the radio controller's SaveShack.
     SettingsRequest(SettingsConnection, SettingsRequest),
     /// The shack log answers an act of the ShackUI.
     LogAnswer(ActId, AnswerItem),
@@ -122,23 +159,23 @@ pub enum StationEvent {
     LogAnswer(ActId, AnswerItem),
     /// LogAgainPort::qsoKept.
     QsoKept(QSOKept),
+    /// A change of the attributes of SliceAudioPort, in order with the audio blocks: a block is of
+    /// the dial frequency given before it.
+    SliceAudioChanged(SliceAudioValues),
     /// SliceAudioPort::audioBlock.
     AudioBlock(AudioBlock),
     /// A value of the station's slice twin has been published.
     SliceChanged,
-    /// TransmitterSlicePort::approved and shiftHz.
-    Approved {
-        /// approved.
-        approved: bool,
-        /// shiftHz.
-        shift_hz: i64,
-    },
-    /// TransmitterSlicePort::transmitterRefused.
-    TransmitterRefused(TransmitterRefusal),
-    /// TransmissionAudioPort::audioStarted.
-    AudioStarted(AudioStarted),
-    /// TransmissionAudioPort::audioEnded.
-    AudioEnded,
+    /// The TransmitValues of the station have been published.
+    TransmitChanged,
+    /// MessageToSendPort::transmissionStarted.
+    TransmissionStarted(TransmissionStarted),
+    /// MessageToSendPort::transmissionRefused.
+    TransmissionRefused(TransmissionRefused),
+    /// HashedCallsignsPort::packedText.
+    PackedText(PackedText),
+    /// SentMessagePort::sentMessage.
+    SentMessage(Message),
 }
 
 /// What the radio thread takes.
@@ -149,33 +186,62 @@ pub enum RadioEvent {
     ShackEnds,
     /// Shack::stationsRunning.
     StationsRunning(bool),
-    /// The settings have been published.
-    SettingsChanged,
-    /// The values of SlicePort have been published.
-    StationChanged(StationLetter),
+    /// The settings have changed, or an AudioEndpoint was named again with the same id.
+    SettingsChanged(Box<RadioControllerSettings>),
+    /// A change of the out attributes of SlicePort.
+    StationChanged(StationLetter, StationValues),
     /// BandChoicePort::chooseBand.
     ChooseBand(StationLetter, ChooseBand),
-    /// SliceLostAnswer, SetTxLevel or SetTxPower in the ShackUI.
-    Act(ShackAct),
-    /// TransmitterSlicePort::transmitterNeed.
-    TransmitterNeed(StationLetter, Option<TransmitterNeed>),
-    /// TransmitterSlicePort::requestTransmitter.
-    RequestTransmitter {
-        /// The station that asks.
-        station: StationLetter,
-        /// txOffset, in Hz.
-        tx_offset_hz: f64,
-        /// transmitterUse.
-        transmitter_use: TransmitterUse,
+    /// RadioControllerPort::sliceLostAnswer.
+    SliceLostAnswer(SliceLostAnswer),
+    /// TransmitterStatusPort::setTxLevel.
+    SetTxLevel(SetTxLevel),
+    /// TransmitterStatusPort::setTxPower.
+    SetTxPower(SetTxPower),
+    /// What the station gives its Transmit.
+    Transmit(StationLetter, TransmitEvent),
+}
+
+/// What a station gives its Transmit, each change with its value, in the order in which the station
+/// made them: so Transmit sees the end of one QSO before the next one that starts at once.
+pub enum TransmitEvent {
+    /// Transmit::operatingMode.
+    OperatingMode(OperatingMode),
+    /// Transmit::transmitAllowed.
+    TransmitAllowed {
+        /// The value.
+        allowed: bool,
+        /// The emergency halts the station had taken then. The radio thread hands on a `true` only
+        /// where it has counted no more.
+        halts: u64,
     },
-    /// TransmitterSlicePort::releaseTransmitter.
-    ReleaseTransmitter(StationLetter),
-    /// TransmissionAudioPort::waveform.
-    Waveform(StationLetter, Waveform),
-    /// TransmissionAudioPort::tone, its playedFrequency in Hz.
-    Tone(StationLetter, f64),
-    /// TransmissionAudioPort::haltAudio.
-    HaltAudio(StationLetter),
+    /// Transmit::autoOn.
+    AutoOn(bool),
+    /// Transmit::qsoActive.
+    QsoActive(bool),
+    /// MessageToSendPort::messageToSend and otherCallsign.
+    MessageToSend {
+        /// messageToSend.
+        message_to_send: Option<String>,
+        /// otherCallsign.
+        other_callsign: Option<String>,
+    },
+    /// MessageToSendPort::ownParity.
+    OwnParity(PeriodParity),
+    /// HashedCallsignsPort::hashedCallsignTable.
+    HashedCallsignTable(HashedCallsignTable),
+    /// HashedCallsignsPort::sliceLive.
+    SliceLive(bool),
+    /// MessageToSendPort::setTxOffset.
+    SetTxOffsetByQso(SetTxOffset),
+    /// waterfallTxOffsetPort, TxOffsetPort::setTxOffset.
+    SetTxOffsetByWaterfall(SetTxOffset),
+    /// autoTxOffsetPort, TxOffsetPort::setTxOffset.
+    SetTxOffsetByAuto(SetTxOffset),
+    /// TunePort::setTune.
+    SetTune(SetTune),
+    /// TunePort::findLevel.
+    FindLevel(FindLevel),
 }
 
 /// What the log thread takes.

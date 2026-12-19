@@ -5,15 +5,15 @@
 //! there follows StationValue::AutoOn (autoOrManual): the entry point makes the one and drops the
 //! other.
 
+use wstx_radiocontroller::HaltCause;
 use wstx_receive::PeriodParity;
 use wstx_settings::{
     Activity, Contest, OperatingMode, OperatingStrategy, StationLetter, StationRecord,
 };
 use wstx_shacktime::CurrentTimeMs;
 use wstx_ui::{
-    HaltCause, OffReason, OperatingModeRefused, SelectionEnd, SetAuto, SetLogFields,
-    SetOperatingMode, SetSpecialActivity, SetStrategyOrContest, StrategySelectionRefused,
-    TransmitCondition,
+    OffReason, OperatingModeRefused, SelectionEnd, SetAuto, SetLogFields, SetOperatingMode,
+    SetSpecialActivity, SetStrategyOrContest, StrategySelectionRefused, TransmitCondition,
 };
 
 /// The CodeSeams of WstxShack::OwnStation, filled by the entry point.
@@ -42,11 +42,13 @@ pub trait ReceiveSeam {
     fn rx_offset_hz(&self) -> i64;
 }
 
-/// WstxTransmit::Transmit, as its station reads it.
+/// WstxTransmit::Transmit, as its station reads it: the values the radio thread last published
+/// (TransmitValues).
 pub trait TransmitSeam {
-    /// Transmit::onAir.
+    /// Transmit::onAir; false while the values are of before an emergency halt the station took.
     fn on_air(&self) -> bool;
-    /// Transmit::tuneOn.
+    /// Transmit::tuneOn; false while the values are of before an emergency halt the station took,
+    /// so that a Tune this halt ends does not take the station to transmit again.
     fn tune_on(&self) -> bool;
     /// Transmit::txOffset, in Hz.
     fn tx_offset_hz(&self) -> f64;
@@ -171,7 +173,7 @@ impl OwnStation {
     }
 
     /// Takes the changes of receive, transmit and the QSO that move its life and its record. To be
-    /// called after each call of one of them.
+    /// called after each call of one of them, and at each change of the values of transmit.
     pub fn run(&mut self) {
         todo!()
     }
@@ -233,7 +235,7 @@ impl OwnStation {
         todo!()
     }
 
-    /// The QSO or Transmit sets ownParity.
+    /// The QSO sets ownParity.
     pub fn own_parity_set(&mut self, own_parity: PeriodParity) {
         todo!()
     }

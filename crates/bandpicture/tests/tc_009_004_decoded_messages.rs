@@ -17,7 +17,7 @@ fn marked(message: DecodedMessage) -> DecodedMessage {
 struct ByReader {
     qso: Vec<DecodedMessage>,
     ranking: Vec<Given>,
-    rx_frequency: Vec<DecodedMessage>,
+    rx_frequency: Vec<Given>,
     shack_log: Vec<Given>,
 }
 
@@ -31,7 +31,7 @@ fn by_reader(given: Vec<Given>) -> ByReader {
     for g in given {
         match g {
             Given::Qso(m) => by.qso.push(m),
-            Given::RxFrequency(m) => by.rx_frequency.push(m),
+            Given::RxFrequency(_) | Given::RxFrequencyNewSource => by.rx_frequency.push(g),
             Given::Ranking(_) | Given::RankingPeriodDecoded(_) | Given::RankingNewSource => {
                 by.ranking.push(g)
             }
@@ -93,7 +93,13 @@ fn messages_are_kept_by_number_and_given_to_each_reader_in_order() {
             Given::RankingPeriodDecoded(next_period),
         ]
     );
-    assert_eq!(by.rx_frequency, std::slice::from_ref(&second));
+    assert_eq!(
+        by.rx_frequency,
+        [
+            Given::RxFrequencyNewSource,
+            Given::RxFrequency(second.clone())
+        ]
+    );
     let log = [first, second, third].map(|m| log_decode(&m, "A", OperatingMode::Ft8));
     assert_eq!(by.shack_log, log);
 }
@@ -123,12 +129,20 @@ fn new_source_drops_the_kept_messages_and_numbers_start_from_0() {
     b.take_given();
     b.slice_audio_starts_anew();
     assert_eq!(b.bp.decoded_messages(), []);
-    let heard = b.hear(vec![cq("F5XX", None)]);
+    let heard = b.hear(vec![marked(cq("F5XX", None))]);
     assert_eq!(b.bp.decoded_messages(), heard);
     assert_eq!(numbers(&b), [0]);
+    let by = by_reader(b.take_given());
     assert_eq!(
-        by_reader(b.take_given()).ranking,
+        by.ranking,
         [Given::RankingNewSource, Given::Ranking(heard[0].clone())]
+    );
+    assert_eq!(
+        by.rx_frequency,
+        [
+            Given::RxFrequencyNewSource,
+            Given::RxFrequency(heard[0].clone())
+        ]
     );
 }
 

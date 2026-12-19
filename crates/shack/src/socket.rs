@@ -1,8 +1,8 @@
 //! The messages of WstxShack::SocketProtocol, each one JSON object with `v`, the constant 1, and
 //! `type`.
 
-use serde_json::Value;
-use wstx_settings::StationLetter;
+use wstx_settings::{Json, StationLetter};
+use wstx_ui::Features;
 
 /// How much of the waterfall a socket gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -43,23 +43,22 @@ pub enum ServerMessage {
         /// The station; absent for the ShackUI.
         station: Option<StationLetter>,
         /// Each value under its name; `null` where it is absent.
-        values: Vec<(&'static str, Value)>,
+        values: Vec<(&'static str, Json)>,
     },
-    /// `item`: `{"v":1,"type":"item","station":"A","source":3,"name":"decoded_message",
-    /// "item":{…}}`, one item as it comes, and at the opening the messages the band picture keeps.
+    /// `item`: `{"v":1,"type":"item","station":"A","name":"decoded_message",
+    /// "item":{"source":3,…}}`, one item as it comes, and at the opening those of
+    /// wstx_ui::ShackUI::shown and wstx_ui::StationUI::shown.
     Item {
         /// The station; absent for the ShackUI.
         station: Option<StationLetter>,
-        /// The source in which its message numbers count; absent for an item without one. A page
-        /// that meets a higher one drops the messages it has.
-        source: Option<u64>,
         /// The item's name.
         name: &'static str,
-        /// The item's features.
-        item: Value,
+        /// The item's features, `source` among them where it has one. The items of the opening can
+        /// be of several sources.
+        item: Features,
     },
-    /// `values.whole`: every value of the opening has been sent; a page shows the new socket's
-    /// values from here on.
+    /// `values.whole`: every value and every item of the opening has been sent; a page shows the
+    /// new socket's from here on.
     Whole,
     /// `spectrum.subscription`, the answer to a ClientMessage.
     SpectrumSubscription {

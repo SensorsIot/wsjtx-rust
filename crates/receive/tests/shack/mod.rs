@@ -552,6 +552,7 @@ impl bp::RankingSeam for Readers {
 
 impl bp::RxFrequencySeam for Readers {
     fn decoded_message(&mut self, _: bp::DecodedMessage) {}
+    fn new_source(&mut self, _: bp::NewSource) {}
 }
 
 impl bp::ShackLogSeam for Readers {

@@ -1,14 +1,20 @@
 //! WstxShack::OperatorLink: the listener, the BrowserPage's files, the requests, the upload and the
 //! sockets ('CL-003-07', 'CL-003-08', 'CL-003-02', 'CL-003-13', 'CL-003-16').
 //!
-//! Its routes:
+//! It speaks HTTP/1.1 alone, over TLS too, and TLS 1.3 or 1.2. Its routes:
 //! - `GET /` and `GET /<name>` of wstx_ui::INDEX and wstx_ui::PAGE_FILES;
 //! - `GET /ws`, the socket;
+//! - `GET /shack/radio_list`, answered by `v` and `radio_list`;
 //! - `POST /shack/<name>` for each wstx_ui::ShackActName, `POST /stations/<letter>/<name>` for each
-//!   wstx_ui::StationActName;
-//! - `POST /shack/log_import` reserves an upload, `PUT /shack/log_import/<id>` takes a part, with
-//!   its place as Content-Range;
+//!   wstx_ui::StationActName. The body of a `log_import` is a LogImportRequest: the file comes in
+//!   several of them;
 //! - the path of the agent link's MCPEndpoint.
+//!
+//! Of the checks of 'CL-003-08' the link makes all but one itself. The letter in a body against the
+//! letter of its route is wstx_ui::StationAct::read's (`invalidRequest`, field `station_letter`);
+//! the letter of a station that is not there is UisSeam::has_station's (`notFound`). Whether the
+//! RankedMessage of a StationChosen is still there, the station says
+//! (wstx_ui::ActAnswer::NotFound, `notFound`).
 //!
 //! The link runs on threads of its own. None of them ever waits for a part of the shack: a value
 //! comes to the link, and an act goes to its owner with the way back for its answer.
@@ -18,12 +24,12 @@ use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
-use wstx_settings::StationLetter;
-use wstx_shacklog::LogImport;
+use wstx_settings::{RadioChoice, StationLetter};
 use wstx_shacktime::CurrentTimeMs;
-use wstx_ui::{ActAnswer, ShackAct, ShackItem, ShackValue, StationAct, StationItem, StationValue};
+use wstx_ui::{ActAnswer, ShackAct, ShackItem, ShackValue, SourcedItem, StationAct, StationValue};
 
 use crate::agent_link::AgentLink;
+use crate::log_import::LogUpload;
 use crate::shack::PassedTimeSeam;
 
 /// What the operator link needs of the shack and of the PC, filled by the entry point.
@@ -32,11 +38,13 @@ pub struct OperatorLinkSeams {
     pub uis: Arc<dyn UisSeam>,
     /// The agent link, at its endpoint on this listener.
     pub agent_link: AgentLink,
+    /// The upload of a log file, the one the agent link has too.
+    pub log_upload: Arc<LogUpload>,
     /// The shack time of the link byte log.
     pub shack_time: Box<dyn ShackTimeSeam>,
     /// The link byte log; in the product ProgramDirectoryLog.
     pub traffic_log: Box<dyn TrafficLogSeam>,
-    /// The passed time of SocketProtocol and UploadLimits.
+    /// The passed time of SocketProtocol.
     pub passed_time: Arc<dyn PassedTimeSeam>,
 }
 
@@ -47,8 +55,6 @@ pub enum UiAct {
     Shack(ShackAct),
     /// In the StationUI of the station.
     Station(StationLetter, StationAct),
-    /// LogImport in the ShackUI, the file whole.
-    LogImport(LogImport),
 }
 
 /// The way back of an act's answer. It is called once, or dropped where the shack has ended.
@@ -63,9 +69,9 @@ pub enum UiChange {
     ShackItem(ShackItem),
     /// A value of the StationUI of the station.
     StationValue(StationLetter, StationValue),
-    /// An item of the StationUI of the station, with the source its message numbers count in.
-    StationItem(StationLetter, u64, StationItem),
-    /// The station is there, or no longer there.
+    /// An item of the StationUI of the station.
+    StationItem(StationLetter, SourcedItem),
+    /// Whether the station is one of the shack's, from now on.
     Station(StationLetter, bool),
 }
 
@@ -75,8 +81,11 @@ pub trait UisSeam: Send + Sync {
     fn has_station(&self, station: StationLetter) -> bool;
     /// Gives the act to its UI and returns at once.
     fn act(&self, act: UiAct, answered: Answered);
-    /// Everything the UIs show now, and from then on each change into `changes`, with none missing
-    /// and none twice between the two. A closed receiver ends it.
+    /// SettingsPort::radioList, as the settings last published it.
+    fn radio_list(&self) -> Vec<RadioChoice>;
+    /// What a BrowserPage is given at its socket's opening (wstx_ui::ShackUI::shown and
+    /// wstx_ui::StationUI::shown of each station), and from then on each change into `changes`,
+    /// with none missing and none twice between the two. A closed receiver ends it.
     fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>>;
 }
 

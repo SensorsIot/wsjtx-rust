@@ -1,10 +1,11 @@
 //! DetailTest: the lists of what crosses WstxUI::UIPort hold exactly what the ports of the UIs in
 //! the SysmlModel carry, by the naming rule of CL-003-08; and the page uses no other name.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+use wstx_settings::Json;
 use wstx_ui::{
     AnswerItemName, ShackActName, ShackItemName, ShackValueName, StationActName, StationItemName,
     StationValueName, INDEX, PAGE_FILES,
@@ -103,16 +104,22 @@ struct Crossing {
 /// What the ports and the bound attributes of the parts of a UI carry; the settings' values apart.
 fn crossing(model: &[String], parts: &[&str], settings_values: &mut BTreeSet<String>) -> Crossing {
     let mut crossing = Crossing::default();
-    let constants: BTreeMap<String, ()> = model
+    // What is no value a station gives: the constants WstxUI defines itself, and the settings'
+    // DisplaySettings, which the ShackUI has.
+    let ui = model
         .iter()
-        .flat_map(|text| text.lines())
+        .find(|text| text.starts_with("package WstxUI {"))
+        .expect("the package WstxUI");
+    let mut constants: BTreeSet<&str> = ui
+        .lines()
         .filter_map(|line| line.trim().strip_prefix("attribute def "))
-        .map(|rest| (rest.trim_end_matches(" {").to_owned(), ()))
+        .map(|rest| rest.trim_end_matches(" {"))
         .collect();
+    constants.insert("DisplaySettings");
     for part in parts {
         for (words, name, of) in features(model, &format!("part def {part}")) {
             if words == "attribute" {
-                if !constants.contains_key(&of) {
+                if !constants.contains(of.as_str()) {
                     crossing.values.insert(snake_case(&name));
                 }
                 continue;
@@ -147,9 +154,12 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
     let station_parts = ["BandActivity", "RxFrequency", "Waterfall", "Controls"];
     let mut station = crossing(&model, &station_parts, &mut settings);
 
-    // CL-003-08, "These are no acts".
-    shack.acts.remove("wanted_worked");
-    shack.acts.remove("log_import");
+    // CL-003-08: no act, two values not pushed, and an item not carried itself. Each stands at a
+    // port; an exception without its feature fails here.
+    assert!(shack.acts.remove("wanted_worked"));
+    assert!(settings.remove("country_file_in_use"));
+    assert!(settings.remove("radio_list"));
+    assert!(station.items.remove("new_source"));
     let settings_acts = &features(&model, "port def SettingsPort");
     for (words, name, _) in settings_acts {
         if words == "in item" && name != "saveShack" {
@@ -193,7 +203,8 @@ fn the_page_uses_only_names_of_the_lists() {
         .iter()
         .map(|name| name.as_str())
         .chain(StationValueName::ALL.iter().map(|name| name.as_str())));
-    for file in [INDEX].iter().chain(PAGE_FILES) {
+    let files = [INDEX].iter().chain(PAGE_FILES);
+    for file in files.filter(|file| !file.content_type.starts_with("image/")) {
         let text = std::str::from_utf8(file.bytes).unwrap();
         for (before, names) in [
             ("data-act=\"", &acts),
@@ -211,6 +222,35 @@ fn the_page_uses_only_names_of_the_lists() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn every_icon_the_manifest_names_is_served() {
+    let file = |name: &str| PAGE_FILES.iter().find(|file| file.name == name);
+    let manifest = std::str::from_utf8(file("manifest.webmanifest").unwrap().bytes).unwrap();
+    let Some(Json::Object(members)) = Json::parse(manifest) else {
+        panic!("the manifest is one JSON object");
+    };
+    let icons = members.into_iter().find(|(name, _)| name == "icons");
+    let Some((_, Json::Array(icons))) = icons else {
+        panic!("the manifest has its icons");
+    };
+    assert!(!icons.is_empty());
+    for icon in icons {
+        let Json::Object(icon) = icon else {
+            panic!("an icon is an object");
+        };
+        let text = |name: &str| match icon.iter().find(|(member, _)| member == name) {
+            Some((_, Json::String(text))) => text.clone(),
+            _ => panic!("an icon has its {name}"),
+        };
+        let served = file(text("src").trim_start_matches('/')).expect("the icon's file");
+        assert_eq!(served.content_type, text("type"), "{}", served.name);
+        // A PNG has its width and its height at these bytes.
+        let pixels = |at: usize| u32::from_be_bytes(served.bytes[at..at + 4].try_into().unwrap());
+        let size = format!("{}x{}", pixels(16), pixels(20));
+        assert_eq!(size, text("sizes"), "{}", served.name);
     }
 }
 

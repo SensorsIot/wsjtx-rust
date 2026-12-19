@@ -6,7 +6,8 @@
 //! came. A call returns at once and waits for no owner.
 
 use crate::flows::{ShackAct, ShackItem, ShackValue, StationAct, StationItem, StationValue};
-use crate::port::{ActAnswer, ActId};
+use crate::port::{ActAnswer, ActId, RankedMessageRef};
+use wstx_ranking::RankedMessage;
 
 /// The ports of WstxUI::ShackUI, filled by the entry point.
 pub struct ShackUISeams {
@@ -28,7 +29,18 @@ pub struct StationUISeams {
     /// The owners of what the acts change.
     pub owners: Box<dyn StationOwnersSeam>,
     /// StationUI::uiPort.
-    pub links: Box<dyn LinksSeam<StationValue, StationItem>>,
+    pub links: Box<dyn LinksSeam<StationValue, SourcedItem>>,
+}
+
+/// An item of a StationUI as it crosses the links.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourcedItem {
+    /// Which of the sources of the station's receive the item's message numbers count in, 1 the
+    /// first since the shack's start; given with each DecodedMessage, RankedMessage and
+    /// RankedList, absent for every other item.
+    pub source: Option<u64>,
+    /// The item.
+    pub item: StationItem,
 }
 
 /// The owners behind the ports of the parts of one WstxUI::StationUI.
@@ -78,8 +90,9 @@ impl ShackUI {
         todo!()
     }
 
-    /// The values given so far, each as last given, in the order of the list; with them a question
-    /// that is still open.
+    /// What a BrowserPage is given at its socket's opening ('CL-003-08'): the values given so far,
+    /// each as last given, in the order of the list; and each ShackCloseQuestion and
+    /// SliceLostQuestion not answered yet, in the order they came.
     pub fn shown(&self) -> (Vec<&ShackValue>, Vec<&ShackItem>) {
         todo!()
     }
@@ -102,13 +115,14 @@ impl StationUI {
         todo!()
     }
 
-    /// An owner gives an item that answers no act.
+    /// An owner gives an item that answers no act. It goes to the links with the source that counts
+    /// then.
     pub fn item(&mut self, item: StationItem) {
         todo!()
     }
 
-    /// The band picture has a new source: the numbers of its messages begin anew, and those it kept
-    /// are gone.
+    /// RxFrequencyPort::newSource: the message numbers begin anew, and the source counts one more.
+    /// The rows shown stay, each with its own source.
     pub fn new_source(&mut self) {
         todo!()
     }
@@ -123,10 +137,25 @@ impl StationUI {
         todo!()
     }
 
-    /// The values given so far, each as last given, in the order of the list; with them the
-    /// messages the band picture keeps, in the order of their numbers, each with what ranking last
-    /// gave for it, and the last RankedList.
-    pub fn shown(&self) -> (Vec<&StationValue>, Vec<&StationItem>) {
+    /// What a BrowserPage is given at its socket's opening ('CL-003-08'): the values given so far,
+    /// each as last given, in the order of the list; and these items, in this order:
+    /// 1. the periods Band Activity shows ('CL-057-03') and the one whose RankedList has not come
+    ///    yet, of each its RankedMessages as ranking last gave them and after them its RankedList;
+    /// 2. the latest rows of Rx Frequency, decoded messages and own transmissions, at most
+    ///    rx_frequency_rows::AT_OPENING, oldest first, each decoded message with its
+    ///    RankedMessages.
+    ///
+    /// Each item stands there once: a RankedMessage that has come with its period does not come
+    /// again with its row. Two RankedMessages are the same where `source`, `message_number` and
+    /// `dxpedition_addressee` are, since a DXpedition message has two.
+    pub fn shown(&self) -> (Vec<&StationValue>, Vec<&SourcedItem>) {
+        todo!()
+    }
+
+    /// The RankedMessage ranking last gave under the reference, for the StationChosen of the manual
+    /// selector; none of an earlier source. It is there for every decoded message the band picture
+    /// keeps (wstx_bandpicture::kept_messages); whether it keeps this one, the caller checks.
+    pub fn ranked_message(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
         todo!()
     }
 }

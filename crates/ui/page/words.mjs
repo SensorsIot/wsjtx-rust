@@ -29,6 +29,53 @@ export const DISPLAY_LEVELS = Object.freeze({ REFERENCE_DBFS: -85, SPEED_STEP: 0
 /** WstxUI::RxTxStrip, in Hz. */
 export const RX_TX_STRIP = Object.freeze({ STEP_HZ: 1, SHIFT_STEP_HZ: 10 });
 
+/** WstxUIRequirements::ErrorEntry ('CL-037-02'): the entries of the error fields, in the order
+ * shown, each with its EntrySeverity and its text; "<…>" stands for what the entry fills in. */
+export const ERROR_ENTRIES = Object.freeze({
+  link_lost: { severity: "error", text: "No link to the shack · reconnecting" },
+  shack_updated: { severity: "warn", text: "Shack updated · reload" },
+  data_not_understood: {
+    severity: "error",
+    text: "Shack data not understood (<item>) · reload",
+  },
+  emergency_halt: {
+    severity: "error",
+    text: "Emergency halt · <cause in words> · <what clears it>",
+  },
+  slice_not_live: { severity: "error", text: "Slice not live · waiting for the radio" },
+  radio_not_ready: { severity: "error", text: "Radio not ready · <reasons in words>" },
+  tx_refused: { severity: "error", text: "Tx refused · <refusal in words>" },
+  shack_time_off: { severity: "error", text: "Shack time <condition in words> · Tx blocked" },
+  other_radio_found: {
+    severity: "warn",
+    text: "Radio found: <model of radioFound> · the settings name <model of radio>",
+  },
+  alc_high: { severity: "warn", text: "ALC too high · audio drive lowered" },
+  po_low: { severity: "warn", text: "Output power low" },
+  swr_high: { severity: "warn", text: "SWR high" },
+  swr_fault: {
+    severity: "error",
+    text: "SWR fault · no transmission until a Tune tone runs clean",
+  },
+  no_log_file: { severity: "warn", text: "No log file · the shack log started empty" },
+  log_write_error: {
+    severity: "error",
+    text: "Log file error · not logged: <stationLetter> <call> <qsoDate> <timeOn>",
+  },
+  audio_not_ready: { severity: "error", text: "No slice audio · <condition in words>" },
+  audio_drift: { severity: "warn", text: "Audio clock drifts · times may be off" },
+  external_log_failed: {
+    severity: "warn",
+    text: "External log not reached · <address> · <condition in words>",
+  },
+  lotw_upload_failed: {
+    severity: "warn",
+    text:
+      "Not uploaded to LoTW · <notSent> QSOs · <cause in words, with the exit code> · " +
+      "they go at the next closing",
+  },
+});
+
 /** A literal of an enumeration in words.
  * @param {string} value the name of the value it comes in
  * @param {string} literal

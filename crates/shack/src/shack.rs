@@ -4,8 +4,9 @@
 //! The parts of the shack stand behind its CodeSeams. A seam gives a value at once and hands an
 //! order on without waiting; none calls the shack while the shack calls it.
 
+use wstx_radiocontroller::HaltCause;
 use wstx_shacklog::LogFileRead;
-use wstx_ui::{HaltCause, ShackCloseAnswer};
+use wstx_ui::ShackCloseAnswer;
 
 /// The CodeSeams of WstxShack::Shack, filled by the entry point.
 pub struct ShackSeams {
@@ -31,8 +32,8 @@ pub struct ShackSeams {
 
 /// WstxRadioController::RadioHaltPort and RadioController, as the shack uses them.
 pub trait RadioControllerSeam {
-    /// RadioHaltPort::haltTransmitter. It overtakes everything that waits for the radio
-    /// controller.
+    /// RadioHaltPort::haltTransmitter. It overtakes everything that waits for the radio thread,
+    /// and the shack gives it before it gives the stations their EmergencyHalt (TransmitValues).
     fn halt_transmitter(&mut self);
     /// ShackEnds.
     fn shack_ends(&mut self);

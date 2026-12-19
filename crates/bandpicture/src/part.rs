@@ -35,7 +35,7 @@ pub struct BandPictureSeams {
     pub qso: Box<dyn QsoSeam>,
     /// BandPicture::bandPicturePort, its items.
     pub ranking: Box<dyn RankingSeam>,
-    /// BandPicture::rxFrequencyPort, its item.
+    /// BandPicture::rxFrequencyPort, its items.
     pub rx_frequency: Box<dyn RxFrequencySeam>,
     /// BandPicture::stationReportsPort, its items.
     pub shack_log: Box<dyn ShackLogSeam>,
@@ -176,6 +176,7 @@ impl BandPicture {
     pub fn new_source(&mut self, new_source: NewSource) {
         self.decoded_messages.clear();
         self.seams.ranking.new_source(new_source);
+        self.seams.rx_frequency.new_source(new_source);
     }
 
     /// A change of BandPicture::decodingPort.receiveReady.

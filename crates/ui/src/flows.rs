@@ -5,21 +5,29 @@
 //! the enumerations of the agent link's tools come from `ALL` and `as_str` of these lists.
 //! `tests/link_names.rs` holds the lists against the ports of the SysmlModel, and the names the
 //! page uses against the lists.
+//!
+//! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
+//! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
+//! NewSource, which the count `source` stands for (SourcedItem); and WantedWorked, which is
+//! ranking's.
 
 use crate::neighbours::{
-    ALCKnown, AudioCondition, AudioWarning, BandOffer, BandRefusal, ChooseBand, FindLevel,
-    FoxCheckResult, HaltCause, HaltQSO, LeaveCount, Leaving, LevelMode, LevelResult, LevelWarning,
-    Message, MeterReadings, NotForStation, OperatingModeRefused, RadioAbility, RadioNotReady,
-    RetryPause, SelectionEnd, SetLogFields, SetOperatingMode, SetSpecialActivity,
-    SetStrategyOrContest, SetTune, SetTxLevel, SetTxOffset, SetTxPower, SliceLostAnswer,
-    SliceLostQuestion, StartCQ, StationChosen, StrategySelectionRefused, TransmissionRefusal,
-    TransmitterRefusal, TxChoice, WaitReason, WaitingStart,
+    OperatingModeRefused, SelectionEnd, SetLogFields, SetOperatingMode, SetSpecialActivity,
+    SetStrategyOrContest, StrategySelectionRefused,
 };
 use crate::port::{
-    EmergencyHaltRequest, OffReason, PauseStations, SetAuto, ShackCloseAnswer, ShackCloseQuestion,
-    ShackCloseRequest, StartStations, TransmitCondition,
+    EmergencyHaltRequest, MostWantedListDate, OffReason, PauseStations, SetAuto, ShackCloseAnswer,
+    ShackCloseQuestion, ShackCloseRequest, StartStations, StationChosen, TransmitCondition,
 };
+use wstx_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
 use wstx_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
+use wstx_manualselector::{NotForStation, WaitingStart};
+use wstx_qso::{FoxVerificationResult, HaltQSO, Message, SetTxOffset, StartCQ, TxChoice};
+use wstx_radiocontroller::{
+    ALCKnown, AudioCondition, AudioWarning, BandOffer, BandRefusal, ChooseBand, HaltCause,
+    LevelMode, LevelResult, LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel,
+    SetTxPower, SliceLostAnswer, SliceLostQuestion,
+};
 use wstx_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
     RankedMessage, RankingRefused,
@@ -29,27 +37,30 @@ use wstx_receive::{
 };
 use wstx_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
-    Contest, Continent, CountryFile, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry,
-    DisplaySettings, ListAudioEndpoints, MostWantedList, OperatingMode, OperatingStrategy,
-    RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack,
-    SavedPart, SettingsFailed, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
-    StationRecord, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
-    UseShippedContests, WantedEntry, WorkingFrequency,
+    Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry, DisplaySettings,
+    ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice, RenamedStrategy,
+    ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart, SettingsFailed,
+    SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationRecord, StationUIPlace,
+    UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted, UseShippedContests, WantedEntry,
+    WorkingFrequency,
 };
 use wstx_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
-    ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogQSO, QSOKept,
-    UDPTargetCondition,
+    ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
+    QSOKept, UDPTargetCondition,
 };
 use wstx_shacktime::{ClockCorrectionMs, CurrentTimeMs, ShackTimeCondition};
+use wstx_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
 
 /// Which of WstxShack::LinkLimits holds for the body of an act.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BodyLimit {
     /// controlBytes.
     Control,
-    /// settingsBytes: a request to the settings.
+    /// settingsBytes: a request to the settings, and a log_import.
     Settings,
+    /// uploadBytesMax: a ReplaceContestFile, which has its file in it.
+    Upload,
 }
 
 /// Declares a list: the enum of what crosses, the enum of its names, and the way between them.
@@ -115,6 +126,7 @@ flows! {
         slice_lost_answer => SliceLostAnswer(SliceLostAnswer),
         export_cabrillo => ExportCabrillo(ExportCabrillo),
         export_log => ExportLog(ExportLog),
+        log_import => LogImport(LogImport),
         list_audio_endpoints => ListAudioEndpoints(ListAudioEndpoints),
         save_shack => SaveShack(SaveShack),
         create_entry => CreateEntry(Box<CreateEntry>),
@@ -207,8 +219,7 @@ flows! {
         kept_tune_levels => KeptTuneLevels(Vec<BandLevel>),
         kept_tx_powers => KeptTxPowers(Vec<BandPower>),
         kept_common_tx_level => KeptCommonTxLevel(i64),
-        most_wanted_list_in_use => MostWantedListInUse(Option<MostWantedList>),
-        country_file_in_use => CountryFileInUse(CountryFile),
+        most_wanted_list_in_use => MostWantedListInUse(Option<MostWantedListDate>),
         wanted_list => WantedList(Vec<WantedEntry>),
         shack_continent => ShackContinent(Option<Continent>),
         cq_words => CqWords(Vec<String>),
@@ -220,7 +231,6 @@ flows! {
         retain_propagation_mode => RetainPropagationMode(bool),
         station_records => StationRecords(Vec<StationRecord>),
         radio => Radio(Option<RadioChoice>),
-        radio_list => RadioList(Vec<RadioChoice>),
         slice_count => SliceCount(i64),
         gui_client => GuiClient(Option<String>),
         station_ui_places => StationUIPlaces(Vec<StationUIPlace>),
@@ -274,7 +284,7 @@ flows! {
         slice_live => SliceLive(bool),
         on_air => OnAir(bool),
         hound_verified => HoundVerified(bool),
-        fox_verification_result => FoxVerificationResult(Option<FoxCheckResult>),
+        fox_verification_result => FoxVerificationResult(Option<FoxVerificationResult>),
         message_to_send => MessageToSend(Option<String>),
         waiting_start => WaitingStart(Option<WaitingStart>),
         selected_strategy => SelectedStrategy(Box<Option<OperatingStrategy>>),
@@ -362,7 +372,7 @@ flows! {
         import_result => ImportResult(ImportResult),
         import_refused => ImportRefused(ImportRefused),
         ranking_refused => RankingRefused(RankingRefused),
-        not_for_station => NotForStation(NotForStation),
+        not_for_station => NotForStation(Box<NotForStation>),
         operating_mode_refused => OperatingModeRefused(OperatingModeRefused),
         strategy_selection_refused => StrategySelectionRefused(StrategySelectionRefused),
         log_again_answer => LogAgainAnswer(LogAgainAnswer),
@@ -370,16 +380,17 @@ flows! {
 }
 
 impl ShackActName {
-    /// The limit of the act's body.
+    /// The limit of the act's body; for log_import that of the body of each part.
     pub const fn body_limit(self) -> BodyLimit {
         match self {
-            Self::ListAudioEndpoints
+            Self::ReplaceContestFile => BodyLimit::Upload,
+            Self::LogImport
+            | Self::ListAudioEndpoints
             | Self::SaveShack
             | Self::CreateEntry
             | Self::UpdateEntry
             | Self::DeleteEntry
             | Self::ResetFrequencies
-            | Self::ReplaceContestFile
             | Self::UseShippedContests
             | Self::UpdateMostWanted
             | Self::UpdateCountryFile => BodyLimit::Settings,

@@ -357,7 +357,10 @@ fn receive_begins_a_new_source_only_for_another_operating_mode() {
     b.end_run();
     b.take_given();
     b.operating_mode(OperatingMode::Ft4);
-    assert_eq!(b.take_given(), [Given::RankingNewSource]);
+    assert_eq!(
+        b.take_given(),
+        [Given::RankingNewSource, Given::RxFrequencyNewSource]
+    );
 }
 
 #[test]
