@@ -1632,7 +1632,7 @@ reply rule:
     on."
   limits: "No setting switches it off, and no one chooses the next message by hand. An earlier
     message he repeats steps the QSO back; his early signoff is answered once. Messages of other
-    stations, of the own parity or of another OperatingMode change nothing."
+    stations or of the own parity change nothing."
   source: "WSJT-X (Auto Seq); ours is always on"
 
 HaltQSO:

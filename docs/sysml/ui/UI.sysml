@@ -7,7 +7,7 @@ package WstxUI {
     private import WstxSettings::OperatingMode;
     private import WstxSettings::DisplaySettings;
     private import WstxQSO::QSO::Activity;
-    private import WstxQSO::QSO::FoxCheckResult;
+    private import WstxQSO::QSO::FoxVerificationResult;
     private import WstxRanking::RankedMessagePort;
     private import WstxTransmit::SentMessagePort;
     private import WstxQSO::HaltQSOPort;
@@ -88,7 +88,7 @@ package WstxUI {
         attribute activityInForce : Activity;
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
-        attribute foxVerificationResult : FoxCheckResult[0..1];
+        attribute foxVerificationResult : FoxVerificationResult[0..1];
     }
 
     part def RxFrequency {

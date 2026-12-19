@@ -8,6 +8,7 @@ package WstxQSO {
     private import WstxSettings::SettingsPort;
     private import WstxCarriers::HTTP;
     private import WstxBandPicture::Message;
+    private import WstxBandPicture::DecodedMessage;
     private import WstxBandPicture::OtherStation;
     private import WstxBandPicture::DecodedMessagePort;
     private import WstxSettings::OperatingMode;
@@ -76,7 +77,7 @@ package WstxQSO {
             doc /* The QSO is started ('CL-097-04'). The QSO owns it. */
         }
         attribute busyWith : String[0..1];
-        attribute foxVerificationResult : FoxCheckResult[0..1];
+        attribute foxVerificationResult : FoxVerificationResult[0..1];
         attribute houndVerified : Boolean;
         attribute signalReportRange : SignalReportRange;
         attribute dialogueLimits : DialogueLimits;
@@ -126,6 +127,15 @@ package WstxQSO {
             doc /* What the Fox verifier said of a Fox's code. */
             enum verified;
             enum invalid;
+        }
+
+        attribute def FoxVerificationResult {
+            doc /* What the Fox verifier said of a Fox's code, and of which Fox and message
+                   ('CL-024-07'). */
+            attribute result : FoxCheckResult;
+            attribute foxCallsign : String;
+            attribute periodStartMs : Integer;
+            attribute offsetHz : Integer;
         }
 
         attribute def DialogueEntry {
@@ -372,7 +382,7 @@ package WstxQSO {
 
     item def CallStation {
         doc /* Start: call the station of a received message. */
-        ref item receivedMessage : Message;
+        ref item receivedMessage : DecodedMessage;
     }
 
     item def StartCQ {
@@ -446,6 +456,7 @@ package WstxQSO {
         doc /* The Tx offset the choice takes from the free slots, by Auto's 'CL-039-09', for a
                call, a CQ, a move or a call from a CQ; none for a move with no candidate left. */
         in freeSlotStatus : FreeSlotStatus[0..1];
+        in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
         in otherSignalHz : Integer[0..1];
         in purpose : ChoicePurpose;
