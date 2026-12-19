@@ -117,14 +117,17 @@ package WstxUIRequirements {
 
     requirement <'CL-010-08'> 'The keyboard' {
         subject ui : WstxUI::UI;
-        doc /* Each UI MUST be usable by keyboard with the keys of a browser page alone, and offer
-             no shortcut key.
+        doc /* Each UI MUST let the operator press each of its controls by keyboard with the keys of
+             a browser page alone, and offer no shortcut key.
+             Calling a station from a row and ignoring one by the other button are acts of the
+             pointer only, as in WSJT-X; by keyboard Enter on a row of Band Activity gives the DX
+             call (CL-037-05), and an entry is put on the ignore list in the opened list
+             (CL-039-04).
              Tab moves the focus from control to control, with the focus visible; Enter and Space
-             press the control that has the focus, and Enter on a row of Band Activity is a click
-             on it (CL-037-05); the arrow keys step an offset field that has the focus
-             (CL-050-01); Esc closes the open question, else the open overlay, and does nothing
-             else. Every other key does what the browser does with it; no key gives a request of
-             its own.
+             press the control that has the focus; the arrow keys step an offset field that has
+             the focus (CL-050-01); Esc closes the open question, else the open overlay, and does
+             nothing else. Every other key does what the browser does with it; no key gives a
+             request of its own.
              Every control is used by pointer, keyboard and touch (a tap) as the browser gives it;
              the acts a rule names beyond that (a double-click, a double tap, the other button, a
              Shift-click, a drag of the divider, the wheel) stand with the part that takes them;
@@ -390,18 +393,18 @@ package WstxUIRequirements {
     requirement <'CL-037-05'> 'What the pointer and the keys do on a row' {
         subject bandActivity : WstxUI::BandActivity;
         doc /* Band Activity MUST give a row's callsign as the DX call on a click, call its station
-             on a double-click and offer on the other button the one choice to ignore it, by one
-             request each.
+             on a double-click and offer on the other button the one choice to ignore it.
              A click, a tap, or Enter on a row with the focus gives the callsign that transmitted
              the row's message to the shack log as the DX call, with the station's letter
              (dxCallPort), whether the station transmits or receives and whether a QSO is in
              progress; it changes no QSO and no transmission.
-             A double-click or a double tap gives the manual selector a StationChosen of the row's
-             RankedMessage (manualChoicePort), whether a QSO is in progress or not; the selector
-             gives its start once that QSO has ended. A double-click whose row is drawn again
-             between its two clicks still calls. A NotForStation that comes back asks, in one
-             line, its why and 'Answer anyway?', with Answer anyway and Cancel; Answer anyway
-             gives the StationChosen again with cqDirectiveConfirmed true.
+             The first click of a double-click, or tap of a double tap, gives the DX call at once
+             as every click does; the second gives only a StationChosen to the manual selector
+             (manualChoicePort), of the RankedMessage of the row the first met, also when that row
+             has moved or is drawn again between the two, and whether a QSO is in progress or not;
+             the selector gives its start once that QSO has ended. A NotForStation that comes back
+             asks, in one line, its why and 'Answer anyway?', with Answer anyway and Cancel; Answer
+             anyway gives the StationChosen again with cqDirectiveConfirmed true.
              The other button on a row offers one choice, 'Ignore <callsign>', <callsign> the
              callsign that transmitted the row's message, which gives ranking an IgnoreCommand
              with that callsign and ignore true; a row offers nothing else.
@@ -806,7 +809,7 @@ package WstxUIRequirements {
              The levels, the Tune levels, the output powers and the LevelMode show as the
              transmitter twin gives them; a level or a power changed gives it SetTxLevel or
              SetTxPower. The display settings count for every StationUI; the operating
-             strategies are edited in the editor of CL-097-12. */
+             strategies and the contests' keys are edited in the editor of CL-097-12. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -838,8 +841,12 @@ package WstxUIRequirements {
                  file. */
         }
         enum files {
-            doc /* The import of a log; Export Cabrillo, of the contest the operator chooses
-                 among the contests, with its header; the country file with Update; the
+            doc /* The import of a log, with its result: the records added, present and confirmed,
+                 or why it was refused, with the record and the field of a fault (ImportResult,
+                 ImportRefused); Export ADIF, of every record (ExportLog); Export Cabrillo, of the
+                 contest the operator chooses among those of the file in use, with its header;
+                 either export gives the file to the browser as a download, or shows why it was
+                 refused; the country file with Update; the
                  UDPTargets of the external logs, each with its address, enabled, its
                  UDPMessages, its multicastTtl and its multicastInterface; the operator link's
                  webBind and webOrigin, shown and not changed, since no SaveShack changes them;
@@ -852,7 +859,8 @@ package WstxUIRequirements {
                  Spotting, as WSJT-X's. */
         }
         enum strategies {
-            doc /* The editor of the operating strategies (CL-097-12). */
+            doc /* The editor of the operating strategies and of the contests' keys (CL-097-12).
+                 */
         }
         enum display {
             doc /* The theme; the waterfall's rows, Detailed, Thin or Off; Flatten and the
@@ -872,6 +880,13 @@ package WstxUIRequirements {
             enum deleteMember; enum refused; enum refusedWhileUsed; enum refusedWhileRunning;
             enum settingsDirectory; enum typedNotGiven; }
         enum def LevelModeShown { enum manual; enum automatic; }
+        enum def LogFileUse {
+            enum 'none';
+            enum importTaken { doc /* its run: section files */ }
+            enum importRefused { doc /* its run: section files */ }
+            enum adifExported { doc /* its run: section files */ }
+            enum cabrilloExported { doc /* its run: section files */ }
+        }
         in section : SectionTried default SectionTried::shack {
             ref :> shackUI.settingsPort; }
         in change : ChangeKind default ChangeKind::saveShack {
@@ -879,6 +894,7 @@ package WstxUIRequirements {
             ref :> shackUI.shackLifePort.stationsRunning; }
         in levelMode : LevelModeShown default LevelModeShown::automatic {
             ref :> shackUI.transmitterStatusPort.levelMode; }
+        in logFile : LogFileUse default LogFileUse::'none' { ref :> shackUI.logFilePort; }
         objective { verify 'CL-227-01'; }
     }
 
@@ -1109,7 +1125,9 @@ package WstxUIRequirements {
         doc /* Each UI MUST give each request of the operator once, take its owner's answer as its
              outcome, and never give a request again by itself.
              A value the request changes shows as changed only once its owner gives it; a refusal
-             shows as CL-010-16 says. */
+             shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
+             answer from the shack' where its refusal would show; whether it was taken shows in
+             the values its owner gives. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1123,17 +1141,21 @@ package WstxUIRequirements {
 
     requirement <'CL-097-12'> 'The operating strategies\' editor' {
         subject shackUI : WstxUI::ShackUI;
-        doc /* The ShackUI MUST offer an editor of the operating strategies of the settings over
-             the screen, whose save selects nothing.
+        doc /* The ShackUI MUST offer an editor of the operating strategies of the settings and of
+             the contests' keys over the screen, whose save selects nothing.
              It opens from the shack's Settings (CL-227-01); the stations keep running. It lists
-             the
-             operating strategies, Default first: the built-ins, changed or not, and the
-             operator's own.
+             the operating strategies, Default first, the built-ins and then the operator's own,
+             and after them the contests of the file in use (settingsPort::contests).
              A new operating strategy is made only as a copy of another, '<name> copy'. A
              built-in is changed in place: its name is not edited, and it has no Delete;
-             'Factory reset', offered for a changed built-in only, asks first, in one line: 'Set
-             <name> back to the values it ships with? Your changes to it are lost.', with Factory
-             reset and Cancel; Factory reset gives the settings its request.
+             'Factory reset' asks first, in one line: 'Set <name> back to the values it ships
+             with? Your changes to it are lost.', with Factory reset and Cancel; Factory reset
+             gives the settings its request, which they take without effect for an unchanged
+             built-in ('CL-216-01').
+             A contest's keys are edited in place and set back by Factory reset as a built-in's,
+             with the same question, by an UpdateEntry and a DeleteEntry of contestKeys
+             ('CL-216-01'). Of its ranking keys only those that count for a contest show
+             (Contest::rankingKeys); its name is not edited, it has no Delete and is not copied.
              An operating strategy shows its decisions in their order, the OperatorAlert among
              them (Off or a sound, each heard when chosen), the CQ pause and 'CQ calls without an
              answer'. A refused value shows at its control with its reason.
@@ -1149,6 +1171,7 @@ package WstxUIRequirements {
         enum def EditorAction {
             enum copySaved; enum editSaved; enum deleted; enum selectedDeleted;
             enum operatorAlertChosen; enum builtinEdited; enum factoryReset; enum refusedValue;
+            enum contestKeysEdited; enum contestKeysReset;
         }
         in edit : EditorAction default EditorAction::copySaved {
             ref :> shackUI.settingsPort; }
@@ -1162,12 +1185,13 @@ package WstxUIRequirements {
              'Alerts' (CL-039-04) opens the history as ranking gives it, newest first, each
              '<HH:MM:SS> <callsign> <message> · <selection> · <band> <OperatingMode> · <snr> dB',
              with Clear, which gives ranking a ClearOperatorAlerts.
+             Each BrowserPage announces for itself; what it is given at the opening of its socket
+             ('CL-003-08') is listed and not announced, a ring (CL-042-08) among it.
              Each OperatorAlert ranking gives as new is announced: it plays its sound while the
              setting alertSound is on and the page is shown, and gives the notification 'Alert
              <callsign>' with '<message> · <selection>' while alertNotification is on, also while
-             the
-             page is hidden. One of a station that calls the shack is announced as CL-042-08 says,
-             and in no other way. */
+             the page is hidden. One of a station that calls the shack is announced as CL-042-08
+             says, and in no other way. */
         require 'CL-042-08' { in :>> bandActivity = bandActivity; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1183,6 +1207,8 @@ package WstxUIRequirements {
         in clear : Boolean default false {
             ref :> bandActivity.rankingPort.clearOperatorAlerts; }
         in ring : Boolean default false { ref :> bandActivity.rankingPort.rankedMessage; }
+        in givenAtOpening : Boolean default false {
+            ref :> bandActivity.rankingPort.operatorAlertHistory; }
         objective { verify 'CL-042-07'; verify 'CL-042-08'; }
     }
 
@@ -1206,10 +1232,12 @@ package WstxUIRequirements {
              Across the screen's width: the frequency ruler of 0 to 3000 Hz, the waterfall below it
              with a ruler of seconds at its side, the spectrum line above it while the setting
              spectrumLine is on, the strip below (CL-050-01). The whole span fits the width at
-             every width. The divider below sets the waterfall's height by pointer: it gives the
-             settings a SaveShack of displaySettings.signalHeightPx, a view change without a
-             revision (CL-005-07), one value for every StationUI; at the default height and speed
-             it shows about two FT8 periods.
+             every width. The divider below sets the waterfall's height by pointer: at the end of
+             the drag it gives the settings one SaveShack of displaySettings.signalHeightPx, a
+             view change without a revision (CL-005-07), one value for every StationUI; at the
+             default height and speed it shows about two FT8 periods. The waterfall gives this
+             SaveShack and those of CL-054-02 over the controls' settingsPort (settingsUI); their
+             refusal shows in the result line (CL-010-16).
              It shows the rows of the setting waterfallRows: detailed the detailed rows, thin the
              spectrum rows, off none. A row is drawn as receive gives it, each level in its own
              cell, without smoothing, older rows moving down at the time scale of CL-054-02. A row
@@ -1271,12 +1299,13 @@ package WstxUIRequirements {
         subject waterfall : WstxUI::Waterfall;
         doc /* The waterfall MUST colour each level by one fixed mapping of level to colour, as
              WSJT-X's Wide Graph.
-             The black of the scale lies displayLevels::referenceDbfs below full scale, moved by
-             the setting zeroDb (WSJT-X's Zero); the scale spans the setting gainDb (WSJT-X's
-             Gain). No level follows the signal over time, and a new source changes none. Below
-             the scale is dark, above it the strongest colour, a gap grey. The spectrum line's
-             scale runs from the scale's black to full scale. The setting speed, in steps of
-             displayLevels::speedStep, sets the time scale.
+             The black of the scale lies at displayLevels::referenceDbfs minus the setting zeroDb
+             (WSJT-X's Zero), in dBFS, so that a higher Zero brightens; a level L of a row is
+             L - 120 dBFS ('CL-006-03'), so black is the level 35 at Zero 0 and 30 at Zero 5. The
+             scale spans the setting gainDb (WSJT-X's Gain). No level follows the signal over
+             time, and a new source changes none. Below the scale is dark, above it the strongest
+             colour, a gap grey. The spectrum line's scale runs from the scale's black to full
+             scale. The setting speed, in steps of displayLevels::speedStep, sets the time scale.
              Zero, Gain and Speed sit in a corner of the waterfall with their values, as in
              WSJT-X, Flatten and the spectrum line in the ShackUI's settings; each choice at the
              waterfall gives the settings a SaveShack of that one value (displaySettings.zeroDb,
@@ -1285,7 +1314,8 @@ package WstxUIRequirements {
              Zero or Gain. The rows come flattened from receive while Flatten is on
              ('CL-006-03'). */
         @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: the Wide Graph (Zero, Gain)";
+            reference = "WSJT-X at the behaviour baseline: the Wide Graph (Zero, Gain; "
+                + "CPlotter::draw of widgets/plotter.cpp)";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
