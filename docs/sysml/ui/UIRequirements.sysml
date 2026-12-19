@@ -597,8 +597,9 @@ package WstxUIRequirements {
              with none the block shows 'No problems'. The block scrolls inside and never moves the
              controls. An entry takes no input, but a click on shackUpdated loads the BrowserPage
              again. After an emergency halt, the entry of its cause says what
-             clears it: a Tune tone that runs clean for swrFault; a Tune or a save of the settings,
-             each of which tries again, for radioDiffers and radioError; nothing for operatorAsked.
+             clears it: a Tune tone that runs clean for swrFault; a Tune, or a change of the radio
+             settings or of an AudioEndpoint, each of which tries again, for radioDiffers and
+             radioError; nothing for operatorAsked.
              Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
              */
         @BuildStatus { build = BuildProgress::planned; }

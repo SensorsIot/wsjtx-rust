@@ -369,7 +369,9 @@ package WstxQSORequirements {
              from logged and false from halted. From logged and from halted its life goes to
              starting at once, before its QSOEnded reaches the selector, so that the selector can
              give the next start; it has then nothing of the QSO that ended but its
-             foxVerificationResult ('CL-024-07').
+             foxVerificationResult ('CL-024-07') and what the station keeps:
+             lastTransmissionStartMs and previousRr73Ms (CL-010-12), foxVerifiedMinuteMs
+             ('CL-024-07') and ownParity (CL-010-11).
              The repetition limit (CL-039-06) ends nothing: an active QSO keeps its state, its
              other station, its messages and its dialogue. */
         require 'CL-010-03' { in :>> qso = qso; }

@@ -295,7 +295,7 @@ TransmitterTwin:
   limits: "It approves one station at a time and keeps the transmitter with a station's QSO until
     that QSO ends; stations refused meanwhile are served in the order they asked. Transmit
     sends only while approved. It moves the transmitter to a slice only between transmissions,
-    and refuses while the radio cannot transmit, until a Tune check clears a fault. It owns the
+    and refuses while the radio cannot transmit or a fault lasts. It owns the
     audio drive, the output power and the Tune levels; no station has its own. At an SWR fault
     it halts the transmitter at once and refuses until a Tune runs clean."
   specializes: [twin]
@@ -1762,7 +1762,8 @@ radio settings:
   for: "The radio is changed in the running program, and the radio controller connects anew by
     itself."
   limits: "A change is refused while at any station Auto is on, a QSO is active, a transmission is
-    on the air or a Tune runs. The slice receiver is none of them."
+    on the air or a Tune runs. One named with the value it has is refused so too, but connects
+    nothing anew. The slice receiver is none of them."
   specializes: [setting]
   not: [RadioController]
   source: "ours: WSJT-X reopens the rig when its settings change"

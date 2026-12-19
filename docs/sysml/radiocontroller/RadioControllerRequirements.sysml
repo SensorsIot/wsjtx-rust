@@ -179,6 +179,10 @@ package WstxRadioControllerRequirements {
                        exchange in work ends and counts for nothing, and the search of the new
                        settings follows. */
             }
+            enum sameRadioNamedAgain {
+                doc /* While the link is there the radio is named with the value it has: the link
+                       stays, and no search follows. */
+            }
         }
         in linkEvent : LinkEvent default LinkEvent::noEvent {
             ref :> radioController.life; ref :> radioController.retryAfterMs;
@@ -391,10 +395,10 @@ package WstxRadioControllerRequirements {
              missing a twin keeps its desired values and sets them when the link is back.
              A setting back that the radio refuses or reports with another value (rejected or
              readbackMismatch, CL-044-09) is a difference the twin cannot set back: the fault
-             valueNotSetBack (CL-009-09), with no setting back of its own until a Tune check
-             (CL-009-11); the desired values may change meanwhile, and the check sets back against
-             those of its moment. A setting back that ends because the link goes missing or is
-             closed is no fault: the first poll of the next link sets back what differs.
+             valueNotSetBack (CL-009-09), with no setting back while it lasts but that of a Tune
+             check (CL-009-11); the desired values may change meanwhile, and the check sets back
+             against those of its moment. A setting back that ends because the link goes missing
+             or is closed is no fault: the first poll of the next link sets back what differs.
              Nothing is read or set while the radio may be keyed (CL-008-09); a difference that
              arose then is found and set back after the release. A key due while a setting back
              runs waits for its readbacks; the radio stays ready meanwhile. */
@@ -807,12 +811,15 @@ package WstxRadioControllerRequirements {
              What begins a fault while the radio controller is closing stands in CL-008-09. The
              next link releases a radio still keyed (CL-008-09), and its first poll sets back what
              differs (CL-044-10).
-             A fault lasts until a Tune check clears it (CL-009-11), also when its cause is gone
-             and when it began at the close for a change of the radio settings. A new link made
-             after the operator changes in the settings how the radio is reached (the
-             AudioEndpoints, the FlexRadio's addresses) ends every fault that began before the
-             change. Nothing else ends a fault: not a link made anew by itself, a setting
-             back or a reading that complies, a new desired value, a release confirmed later.
+             A fault lasts until a Tune check clears it (CL-009-11), also when its cause is gone.
+             The new link made after a change of the radio settings ('CL-005-02') ends every fault
+             that began before the change, but not keyNotConfirmed: only a Tune check ends that
+             one, whether it began before the change or at the close for it, since the radio it
+             was seen on may still be keyed. A change of the settings that names an AudioEndpoint
+             ends only the linkError of that audio, once the AudioEndpoint is open, or at once
+             where it names none. Nothing else ends a fault: not a link made anew by itself, a
+             setting back or a reading that complies, a new desired value, a release confirmed
+             later.
              The SWR is judged by 'CL-044-14', not here.
              The transmitter twin gives the ShackUI each reason that applies (radioNotReady) and
              the wait to the next attempt (retryAfterMs), at the shack's start and with every
@@ -840,14 +847,27 @@ package WstxRadioControllerRequirements {
         enum def ClearedBy {
             enum notCleared;
             enum tuneCheck { doc /* its run: fault keyNotConfirmed */ }
-            enum newLinkAfterChange { doc /* its run: fault linkError */ }
+            enum newLinkAfterChange {
+                doc /* The operator names another radio, and the new link ends the fault; its run:
+                       fault linkError. */
+            }
+            enum newLinkKeyNotConfirmed {
+                doc /* keyNotConfirmed lasts already when the operator names another radio, and the
+                       radio refuses the release before the close: on the link to the other radio
+                       the fault stays and is shown; its run: fault keyNotConfirmed. */
+            }
+            enum otherAudioEndpoint {
+                doc /* The operator names another output AudioEndpoint, which opens, while the fault
+                       lasts: it stays; its run: fault keyNotConfirmed. */
+            }
         }
         enum def FaultOf { enum transmitterOrLink; enum askingStation; enum otherStation; }
         in fault : Fault default Fault::noFault {
             ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.life;
             ref :> transmitterTwin.transmitterStatusPort.radioNotReady; }
         in clearedBy : ClearedBy default ClearedBy::notCleared {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
+            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
+            ref :> transmitterTwin.outputAudioEndpoint; }
         assert constraint clearingNeedsFault { clearedBy == ClearedBy::notCleared
             or (fault != Fault::noFault and fault != Fault::linkMissing) }
         in faultOf : FaultOf default FaultOf::transmitterOrLink {
@@ -1734,8 +1754,9 @@ package WstxRadioControllerRequirements {
              A format refused (CL-008-14) is an error that trying again cannot cure
              (audioRefused): the radio controller has the fault linkError and reports a cause of
              the emergency halt (HaltCause::radioError, CL-009-09), and the AudioEndpoint is
-             opened again only at a Tune check of the radio (CL-009-11) or at a change of the
-             settings that names an input AudioEndpoint, the same one too.
+             opened again only at a Tune check of the radio (CL-009-11), at a change of the
+             settings that names an input AudioEndpoint, the same one too, or at a change of the
+             radio settings ('CL-005-02'), at which it is closed (CL-008-14).
              A change of inputAudioEndpoint closes the AudioEndpoint in use and opens the one
              named; with none named nothing is open and no audio comes (noAudioEndpoint). A
              change that names the AudioEndpoint in use changes nothing while it runs. An answer
@@ -1771,7 +1792,13 @@ package WstxRadioControllerRequirements {
             enum noneWhileOpening; enum otherWhileMissing; enum noneWhileMissing;
         }
         enum def AudioFault { enum noFault; enum missing; enum formatRefused; }
-        enum def Attempt { enum noAttempt; enum tuneCheck; enum sameNamedAgain; }
+        enum def Attempt {
+            enum noAttempt; enum tuneCheck; enum sameNamedAgain;
+            enum radioSettingsChanged {
+                doc /* The radio settings change after the format was refused: the AudioEndpoint is
+                       opened again; its run: fault formatRefused. */
+            }
+        }
         in source : AudioSource default AudioSource::soundDevice {
             ref :> link; ref :> sliceTwin.inputAudioEndpoint; }
         in change : AudioEndpointChange default AudioEndpointChange::noChange {
@@ -1883,8 +1910,9 @@ package WstxRadioControllerRequirements {
              A format refused is an error that trying again cannot cure: the transmitter twin has
              the fault linkError and the radio controller reports a cause of the emergency halt
              (HaltCause::radioError, CL-009-09); the AudioEndpoint is opened again only at a Tune
-             check of the radio (CL-009-11) or at a change of the settings that names an output
-             AudioEndpoint, the same one too.
+             check of the radio (CL-009-11), at a change of the settings that names an output
+             AudioEndpoint, the same one too, or at a change of the radio settings ('CL-005-02'),
+             at which it is closed (CL-009-08).
              A change of outputAudioEndpoint closes the AudioEndpoint in use and opens the one
              named; with none named nothing is open, which is no fault and no halt, and the
              transmitter twin refuses the transmitter (radioNotReady linkMissing). A change that
@@ -1914,7 +1942,13 @@ package WstxRadioControllerRequirements {
             enum noChange; enum otherWhileOpen; enum noneWhileOpen; enum otherWhileOpening;
             enum noneWhileOpening; enum otherWhileMissing; enum noneWhileMissing;
         }
-        enum def Attempt { enum noAttempt; enum tuneCheck; enum sameNamedAgain; }
+        enum def Attempt {
+            enum noAttempt; enum tuneCheck; enum sameNamedAgain;
+            enum radioSettingsChanged {
+                doc /* The radio settings change after the format was refused: the AudioEndpoint is
+                       opened again. */
+            }
+        }
         in outputNamed : Boolean default true {
             ref :> transmitterTwin.outputAudioEndpoint; }
         in change : AudioEndpointChange default AudioEndpointChange::noChange {

@@ -163,11 +163,10 @@ package WstxShackRequirements {
              The stations are as many as the radio offers slices (slicesOffered,
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
              at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and
-             with what its StationRecord keeps ('CL-045-01', 'CL-045-04'). When the radio
-             controller connects to a radio that offers another number, which happens only while no
-             station is active, the stations of the letters added start as at the shack's start,
-             and those whose letter it does not offer end; their StationRecords stay. No station
-             is started or shut down by a slice that becomes live or is gone.
+             with what its StationRecord keeps ('CL-045-01', 'CL-045-04'). When slicesOffered
+             changes, the stations of the letters added start as at the shack's start, and those
+             whose letter the radio does not offer end; their StationRecords stay. No station is
+             started or shut down by a slice that becomes live or is gone.
              A station is active while the slice of its letter is attached to it and live
              (sliceLive); otherwise it is in startup, and its parts work only while it is active.
              When its slice is gone, its transmission and its Tune end at once and its QSO in
@@ -190,8 +189,8 @@ package WstxShackRequirements {
              QSO in progress ends, not logged; and it orders the radio controller at once to halt
              the transmitter (HaltTransmitter) and to end (ShackEnds), and the radio controller
              releases the transmitter before it closes the radio link. Only once every station is
-             in shutdown does the shack give the settings and the shack log their ShackEnds and
-             read that the settings have kept everything (saving): a CompletedQSO or a
+             in shutdown does the shack give the shack log its ShackEnds and read whether the
+             settings have kept all that was handed to them (saving): a CompletedQSO or a
              StationRecord a station hands over last is logged and kept before the upload to LoTW
              begins and before the shack ends. The shack
              gives that it closes (shackClosing) from the confirmed closing on. While the shack
@@ -238,7 +237,14 @@ package WstxShackRequirements {
                        stay. */
             }
         }
-        enum def SliceEvent { enum noEvent; enum sliceGone; enum attachedAgain; }
+        enum def SliceEvent {
+            enum noEvent; enum sliceGone; enum attachedAgain;
+            enum sliceGoneAtStart {
+                doc /* The slice goes just as a QSO starts, before the station transmits: the QSO is
+                       halted and not logged, and nothing transmits when the slice is attached
+                       again. */
+            }
+        }
         enum def CloseAnswer {
             enum confirmed; enum pcEnds;
             enum pcEndsInStartup { doc /* The end of the PC's session comes in startup. */ }
