@@ -660,7 +660,9 @@ package WstxRadioControllerRequirements {
              is absent.
              So a CQ answered before another station is approved is a QSO that keeps the
              transmitter, and the stations that wait keep their places; one answered later waits
-             like any other. A QSO begun after one that ended is a new need and takes its turn. A
+             like any other. Between two QSOs of a station its transmitterNeed is absent, also
+             when the next starts at once, and the transmitter twin takes every change of it in
+             order, so that the end of a QSO always ends the hold and the next takes its turn. A
              Tune and a level finding hold nothing after their end and wait nowhere. While no
              other station waits nothing changes hands.
              A request for the transmitter (RequestTransmitter) is refused, and nothing but the
@@ -704,7 +706,8 @@ package WstxRadioControllerRequirements {
             }
             enum afterQSOEnded {
                 doc /* Refused during the first station's QSO, the second asks again after its end
-                       and is approved; a new QSO of the first is refused until then. */
+                       and is approved; the first's new QSO, begun at once at the end of the one
+                       before, is refused until then. */
             }
             enum afterUnansweredCQ {
                 doc /* Refused during the first station's CQ, the second waits: the CQ's own next

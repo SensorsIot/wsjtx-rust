@@ -223,6 +223,10 @@ package WstxTransmitRequirements {
         }
         enum def TakenAwayAt {
             enum notTakenAway; enum whileAwaitingPeriod; enum whileAsking; enum whileSending;
+            enum nextQSOAtOnce {
+                doc /* Taken away while awaitingPeriod by the halt of the QSO, and present again at
+                       once for the next one: transmitterNeed goes forQSO, absent, forQSO. */
+            }
         }
         enum def RefusalCause {
             enum notRefused; enum byOtherStation; enum byRadio; enum bySwrFault; enum byShackTime;
@@ -249,7 +253,7 @@ package WstxTransmitRequirements {
         in messageChangeAt : MessageChangeAt default MessageChangeAt::messageKept {
             ref :> transmit.messageToSendPort.messageToSend; }
         in takenAwayAt : TakenAwayAt default TakenAwayAt::notTakenAway {
-            ref :> transmit.messageToSendPort.messageToSend; }
+            ref :> transmit.messageToSendPort.messageToSend; ref :> transmit.transmitterNeed; }
         in callingCQ : Boolean default false {
             ref :> transmit.messageToSendPort.otherCallsign; ref :> transmit.transmitterNeed; }
         in refusalCause : RefusalCause default RefusalCause::notRefused {
