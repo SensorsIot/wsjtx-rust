@@ -23,7 +23,24 @@ package WstxShack {
     private import WstxUI::UIPort;
     private import WstxUI::StationUI;
     private import WstxUI::ShackUI;
+    private import WstxUI::ShackLifePort;
+    private import WstxUI::StartStations;
+    private import WstxUI::PauseStations;
+    private import WstxUI::ShackCloseRequest;
+    private import WstxUI::ShackCloseQuestion;
+    private import WstxUI::ShackCloseAnswer;
+    private import WstxUI::HaltRequestPort;
+    private import WstxUI::EmergencyHaltRequest;
+    private import WstxUI::AutoPort;
+    private import WstxUI::SetAuto;
+    private import WstxUI::TransmitCondition;
+    private import WstxUI::OffReason;
     private import WstxRadioController::RadioController;
+    private import WstxRadioController::SlicePort;
+    private import WstxRadioController::RadioHaltPort;
+    private import WstxRadioController::HaltCauseSeen;
+    private import WstxRadioController::HaltTransmitter;
+    private import WstxRadioController::HaltCause;
     private import WstxManualSelector::ManualSelector;
     private import WstxShackLog::ShackLog;
     private import WstxShackLog::LogFileRead;
@@ -506,53 +523,6 @@ package WstxShack {
         }
     }
 
-    port def ShackLifePort {
-        doc /* Written from the ShackUI's side: Start stations, Pause stations, the request to close
-               and the answer go out; whether the stations run, whether the shack closes and the
-               question come in. The shack uses the conjugate. */
-        out item startStations : StartStations {
-            doc /* The operator's request to start the stations. */
-        }
-        out item pauseStations : PauseStations {
-            doc /* The operator's request to pause the stations. */
-        }
-        in attribute stationsRunning : Boolean;
-        in attribute shackClosing : Boolean;
-        out item shackCloseRequest : ShackCloseRequest {
-            doc /* The operator's request to close the program. */
-        }
-        in item shackCloseQuestion : ShackCloseQuestion {
-            doc /* The shack's question whether the program shall close. */
-        }
-        out item shackCloseAnswer : ShackCloseAnswer {
-            doc /* The operator's yes or no to the question. */
-        }
-    }
-
-    item def StartStations {
-        doc /* The operator starts the stations in the ShackUI. */
-    }
-
-    item def PauseStations {
-        doc /* The operator pauses the stations in the ShackUI: each station is as one whose slice
-               is gone, and the radio controller closes the shack's slices and the radio link. */
-    }
-
-    item def ShackCloseRequest {
-        doc /* The operator closes the program in the ShackUI. */
-    }
-
-    item def ShackCloseQuestion {
-        doc /* The shack asks the operator in the ShackUI to confirm the closing, with yes and no.
-               */
-    }
-
-    item def ShackCloseAnswer {
-        doc /* The operator's answer: on yes every station shuts down and then the shack ends; on no
-               nothing changes. */
-        attribute confirmed : Boolean;
-    }
-
     item def ShutDownStation {
         doc /* The shack's order to every station to shut down when the operator has confirmed the
                closing: its transmission and its Tune end at once and its QSO in progress is halted
@@ -588,52 +558,6 @@ package WstxShack {
         }
     }
 
-    port def SlicePort {
-        doc /* Written from the station's side: its letter, its OperatingMode, whether Auto is on
-               and whether its QSO is active go out; the station's band comes in. The slice twin
-               uses the conjugate. */
-        out attribute letter : String;
-        out attribute operatingMode : OperatingMode;
-        out attribute autoOn : Boolean;
-        out attribute qsoActive : Boolean;
-        in attribute band : String[0..1];
-    }
-
-    port def HaltRequestPort {
-        doc /* Written from the side of the ShackUI or a StationUI's controls: the request for an
-               emergency halt goes out. The shack uses the conjugate. */
-        out item emergencyHaltRequest : EmergencyHaltRequest {
-            doc /* The operator's request for an emergency halt. */
-        }
-    }
-
-    item def EmergencyHaltRequest {
-        doc /* The operator pressed Emergency halt in the ShackUI or in a StationUI. */
-    }
-
-    port def RadioHaltPort {
-        doc /* Written from the radio controller's side: a cause its twins have seen goes out; the
-               order to halt the transmitter comes in. The shack uses the conjugate. */
-        out item haltCauseSeen : HaltCauseSeen {
-            doc /* A cause of an emergency halt that a twin has seen. */
-        }
-        in item haltTransmitter : HaltTransmitter {
-            doc /* The shack's order to halt the transmitter. */
-        }
-    }
-
-    item def HaltCauseSeen {
-        doc /* A twin of the radio controller has seen a cause of an emergency halt and has halted
-               the transmitter. */
-        attribute haltCause : HaltCause;
-    }
-
-    item def HaltTransmitter {
-        doc /* Halt the transmitter at once: the shack's order to the radio controller at the
-               operator's emergency halt and at its end. The transmitter twin takes every approval
-               back and releases the radio. */
-    }
-
     port def EmergencyHaltPort {
         doc /* Written from the shack's side: the emergency halt goes out. Each station uses the
                conjugate. */
@@ -644,52 +568,6 @@ package WstxShack {
 
     item def EmergencyHalt {
         attribute haltCause : HaltCause;
-    }
-
-    port def AutoPort {
-        doc /* Written from the station's side: whether Auto is on and why it went off go out; the
-               operator's switch comes in. The controls use the conjugate. */
-        out attribute autoOn : Boolean;
-        out attribute offReason : OffReason[0..1];
-        in item setAuto : SetAuto;
-    }
-
-    item def SetAuto {
-        doc /* Switch Auto on, or with on false off. */
-        attribute on : Boolean;
-    }
-
-    enum def TransmitCondition {
-        doc /* Whether a station may transmit and why not ('CL-111-04'). */
-        enum on;
-        enum onAuto;
-        enum off;
-        enum halted;
-        enum sliceNotLive;
-    }
-
-    enum def OffReason {
-        doc /* What switched Auto off: an emergency halt; the operator. */
-        enum offByEmergencyHalt;
-        enum offByOperator;
-    }
-
-    enum def HaltCause {
-        enum operatorAsked {
-            doc /* The operator asked for the halt with Emergency halt in the ShackUI or in a
-                   StationUI. */
-        }
-        enum radioDiffers {
-            doc /* Something at the radio differs from what its twin keeps (a dial frequency, a
-                   RadioMode, any other value) and the twin cannot set it back. What a twin sets
-                   back is no cause. */
-        }
-        enum radioError {
-            doc /* An error of the radio link that trying again cannot cure: the radio or an audio
-                   refuses the format or gives bad data, a key or a release is not confirmed, or the
-                   radio link cannot be closed. A radio link that goes missing is no cause. */
-        }
-        enum swrFault;
     }
 
     part def ShackEnvironment {

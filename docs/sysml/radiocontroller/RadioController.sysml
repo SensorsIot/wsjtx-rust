@@ -11,10 +11,9 @@ package WstxRadioController {
     private import WstxSettings::RadioChoice;
     private import WstxSettings::RadioPlace;
     private import WstxSettings::StationRecord;
+    private import WstxSettings::OperatingMode;
     private import WstxTransmit::TransmitterSlicePort;
     private import WstxTransmit::TransmissionAudioPort;
-    private import WstxShack::RadioHaltPort;
-    private import WstxShack::SlicePort;
     private import WstxShackTime::SliceTwinTimePort;
     private import WstxCarriers::*;
 
@@ -384,6 +383,58 @@ package WstxRadioController {
                 doc /* A key or a release is begun and not yet confirmed: the radio may be keyed. */
             }
         }
+    }
+
+    port def RadioHaltPort {
+        doc /* Written from the radio controller's side: a cause its twins have seen goes out; the
+               order to halt the transmitter comes in. The shack uses the conjugate. */
+        out item haltCauseSeen : HaltCauseSeen {
+            doc /* A cause of an emergency halt that a twin has seen. */
+        }
+        in item haltTransmitter : HaltTransmitter {
+            doc /* The shack's order to halt the transmitter. */
+        }
+    }
+
+    item def HaltCauseSeen {
+        doc /* A twin of the radio controller has seen a cause of an emergency halt and has halted
+               the transmitter. */
+        attribute haltCause : HaltCause;
+    }
+
+    item def HaltTransmitter {
+        doc /* Halt the transmitter at once: the shack's order to the radio controller at the
+               operator's emergency halt and at its end. The transmitter twin takes every approval
+               back and releases the radio. */
+    }
+
+    enum def HaltCause {
+        enum operatorAsked {
+            doc /* The operator asked for the halt with Emergency halt in the ShackUI or in a
+                   StationUI. */
+        }
+        enum radioDiffers {
+            doc /* Something at the radio differs from what its twin keeps (a dial frequency, a
+                   RadioMode, any other value) and the twin cannot set it back. What a twin sets
+                   back is no cause. */
+        }
+        enum radioError {
+            doc /* An error of the radio link that trying again cannot cure: the radio or an audio
+                   refuses the format or gives bad data, a key or a release is not confirmed, or the
+                   radio link cannot be closed. A radio link that goes missing is no cause. */
+        }
+        enum swrFault;
+    }
+
+    port def SlicePort {
+        doc /* Written from the station's side: its letter, its OperatingMode, whether Auto is on
+               and whether its QSO is active go out; the station's band comes in. The slice twin
+               uses the conjugate. */
+        out attribute letter : String;
+        out attribute operatingMode : OperatingMode;
+        out attribute autoOn : Boolean;
+        out attribute qsoActive : Boolean;
+        in attribute band : String[0..1];
     }
 
     port def SliceAudioPort {

@@ -4,7 +4,7 @@ package WstxManualSelector {
     private import WstxQSO::StartPort;
     private import WstxQSO::StartCQ;
     private import WstxRanking::RankedMessage;
-    private import WstxShack::HaltCause;
+    private import WstxRadioController::HaltCause;
 
     part def ManualSelector {
         port startPort : StartPort;

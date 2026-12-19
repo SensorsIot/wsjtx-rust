@@ -3,7 +3,7 @@ package WstxShackRequirements {
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
     private import WstxMarks::*;
-    private import WstxShack::HaltCause;
+    private import WstxRadioController::HaltCause;
 
     requirement <'CL-008-20'> 'The emergency halt' {
         subject shack : WstxShack::Shack;

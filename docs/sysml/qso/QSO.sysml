@@ -16,6 +16,7 @@ package WstxQSO {
     private import WstxReceive::QSOReceivePort;
     private import WstxReceive::SetRxOffset;
     private import WstxReceive::APrioriContext;
+    private import WstxReceive::FreeSlotStatus;
     private import WstxTransmit::SetTxOffset;
     private import WstxShackTime::ShackTimePort;
     private import ISQ::FrequencyValue;
@@ -435,6 +436,40 @@ package WstxQSO {
                Two stations in a QSO transmit in opposite ones. */
         enum even;
         enum odd;
+    }
+
+    calc def TxOffsetChoice {
+        doc /* The Tx offset the choice takes from the free slots, by Auto's 'CL-039-09', for a
+               call, a CQ, a move or a call from a CQ; none for a move with no candidate left. */
+        in freeSlotStatus : FreeSlotStatus[0..1];
+        in txOffset : FrequencyValue;
+        in otherSignalHz : Integer[0..1];
+        in purpose : ChoicePurpose;
+        in limits : FreeSlotChoiceLimits;
+        return : TxChoice[0..1];
+    }
+
+    enum def ChoicePurpose {
+        doc /* What a Tx offset is chosen for. */
+        enum forCall;
+        enum forCQ;
+        enum forMove;
+        enum forCallFromCQ;
+    }
+
+    attribute def TxChoice {
+        doc /* A Tx offset chosen and the level of its offset; the level absent for a choice by
+               nearness. */
+        attribute txOffsetHz : Integer;
+        attribute levelDb : Integer[0..1];
+    }
+
+    attribute def FreeSlotChoiceLimits {
+        doc /* The bounds of the Tx offset choice: the clearance from the called station's
+               signal, the lowest candidate, and the edge a signal stays below while it can. */
+        attribute clearanceHz : Integer = 50;
+        attribute candidateLowHz : Integer = 500;
+        attribute upperEdgeHz : Integer = 2400;
     }
 
     port def CompletedQSOPort {

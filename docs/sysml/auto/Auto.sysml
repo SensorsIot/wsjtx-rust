@@ -1,16 +1,16 @@
 package WstxAuto {
     doc /* Auto. */
     private import ScalarValues::*;
-    private import ISQ::FrequencyValue;
     private import WstxQSO::StartPort;
     private import WstxQSO::PeriodParity;
+    private import WstxQSO::TxChoice;
+    private import WstxQSO::FreeSlotChoiceLimits;
     private import WstxQSO::QSO::Activity;
     private import WstxSettings::SettingsPort;
     private import WstxSettings::OperatingStrategy;
     private import WstxSettings::Contest;
     private import WstxSettings::OperatingMode;
     private import WstxReceive::FreeSlotsPort;
-    private import WstxReceive::FreeSlotStatus;
     private import WstxTransmit::TxOffsetPort;
     private import WstxRanking::RankedListPort;
 
@@ -120,42 +120,8 @@ package WstxAuto {
         attribute staying : Boolean;
     }
 
-    attribute def TxChoice {
-        doc /* A Tx offset chosen and the level of its offset; the level absent for a choice by
-               nearness. */
-        attribute txOffsetHz : Integer;
-        attribute levelDb : Integer[0..1];
-    }
-
-    attribute def FreeSlotChoiceLimits {
-        doc /* The bounds of the Tx offset choice: the clearance from the called station's
-               signal, the lowest candidate, and the edge a signal stays below while it can. */
-        attribute clearanceHz : Integer = 50;
-        attribute candidateLowHz : Integer = 500;
-        attribute upperEdgeHz : Integer = 2400;
-    }
-
     attribute def MoveOffLimits {
         doc /* A signal report above clearlyHeardDb is heard clearly. */
         attribute clearlyHeardDb : Integer = -5;
-    }
-
-    enum def ChoicePurpose {
-        doc /* What a Tx offset is chosen for. */
-        enum forCall;
-        enum forCQ;
-        enum forMove;
-        enum forCallFromCQ;
-    }
-
-    calc def TxOffsetChoice {
-        doc /* The Tx offset the choice takes from the free slots, by Auto's 'CL-039-09', for a
-               call, a CQ, a move or a call from a CQ; none for a move with no candidate left. */
-        in freeSlotStatus : FreeSlotStatus[0..1];
-        in txOffset : FrequencyValue;
-        in otherSignalHz : Integer[0..1];
-        in purpose : ChoicePurpose;
-        in limits : FreeSlotChoiceLimits;
-        return : TxChoice[0..1];
     }
 }

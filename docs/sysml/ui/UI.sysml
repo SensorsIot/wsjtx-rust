@@ -19,12 +19,8 @@ package WstxUI {
     private import WstxTransmit::TxOffsetPort;
     private import WstxRadioController::TransmitterStatusPort;
     private import WstxRadioController::BandChoicePort;
-    private import WstxShack::HaltRequestPort;
-    private import WstxShack::ShackLifePort;
     private import WstxRadioController::RadioControllerPort;
-    private import WstxShack::HaltCause;
-    private import WstxShack::AutoPort;
-    private import WstxShack::TransmitCondition;
+    private import WstxRadioController::HaltCause;
     private import WstxRanking::RankingPort;
     private import WstxManualSelector::ManualChoicePort;
     private import WstxManualSelector::ManualCQPort;
@@ -135,6 +131,93 @@ package WstxUI {
         attribute transmitCondition : TransmitCondition;
         attribute txLine : TxLine;
         attribute messageLines : MessageLines;
+    }
+
+    port def ShackLifePort {
+        doc /* Written from the ShackUI's side: Start stations, Pause stations, the request to close
+               and the answer go out; whether the stations run, whether the shack closes and the
+               question come in. The shack uses the conjugate. */
+        out item startStations : StartStations {
+            doc /* The operator's request to start the stations. */
+        }
+        out item pauseStations : PauseStations {
+            doc /* The operator's request to pause the stations. */
+        }
+        in attribute stationsRunning : Boolean;
+        in attribute shackClosing : Boolean;
+        out item shackCloseRequest : ShackCloseRequest {
+            doc /* The operator's request to close the program. */
+        }
+        in item shackCloseQuestion : ShackCloseQuestion {
+            doc /* The shack's question whether the program shall close. */
+        }
+        out item shackCloseAnswer : ShackCloseAnswer {
+            doc /* The operator's yes or no to the question. */
+        }
+    }
+
+    item def StartStations {
+        doc /* The operator starts the stations in the ShackUI. */
+    }
+
+    item def PauseStations {
+        doc /* The operator pauses the stations in the ShackUI: each station is as one whose slice
+               is gone, and the radio controller closes the shack's slices and the radio link. */
+    }
+
+    item def ShackCloseRequest {
+        doc /* The operator closes the program in the ShackUI. */
+    }
+
+    item def ShackCloseQuestion {
+        doc /* The shack asks the operator in the ShackUI to confirm the closing, with yes and no.
+               */
+    }
+
+    item def ShackCloseAnswer {
+        doc /* The operator's answer: on yes every station shuts down and then the shack ends; on no
+               nothing changes. */
+        attribute confirmed : Boolean;
+    }
+
+    port def HaltRequestPort {
+        doc /* Written from the side of the ShackUI or a StationUI's controls: the request for an
+               emergency halt goes out. The shack uses the conjugate. */
+        out item emergencyHaltRequest : EmergencyHaltRequest {
+            doc /* The operator's request for an emergency halt. */
+        }
+    }
+
+    item def EmergencyHaltRequest {
+        doc /* The operator pressed Emergency halt in the ShackUI or in a StationUI. */
+    }
+
+    port def AutoPort {
+        doc /* Written from the station's side: whether Auto is on and why it went off go out; the
+               operator's switch comes in. The controls use the conjugate. */
+        out attribute autoOn : Boolean;
+        out attribute offReason : OffReason[0..1];
+        in item setAuto : SetAuto;
+    }
+
+    item def SetAuto {
+        doc /* Switch Auto on, or with on false off. */
+        attribute on : Boolean;
+    }
+
+    enum def TransmitCondition {
+        doc /* Whether a station may transmit and why not ('CL-111-04'). */
+        enum on;
+        enum onAuto;
+        enum off;
+        enum halted;
+        enum sliceNotLive;
+    }
+
+    enum def OffReason {
+        doc /* What switched Auto off: an emergency halt; the operator. */
+        enum offByEmergencyHalt;
+        enum offByOperator;
     }
 
     attribute def ScreenLayout {

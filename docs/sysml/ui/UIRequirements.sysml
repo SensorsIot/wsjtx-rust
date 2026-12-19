@@ -81,7 +81,7 @@ package WstxUIRequirements {
         in autoOn : Boolean default false { ref :> ui.controls.autoPort.autoOn; }
         in erase : EraseUsed default EraseUsed::'none' {
             ref :> ui.bandActivity; ref :> ui.rxFrequency; }
-        in tabLabel : WstxShack::TransmitCondition default WstxShack::TransmitCondition::on {
+        in tabLabel : WstxUI::TransmitCondition default WstxUI::TransmitCondition::on {
             ref :> ui.controls.stationLetter; ref :> ui.controls.bandChoicePort.band;
             ref :> ui.controls.transmitCondition; }
         in theme : Theme default Theme::dark {
@@ -186,7 +186,7 @@ package WstxUIRequirements {
     verification <'TC-111-023'> 'Each transmit condition on the transmit line' {
         subject stationControls : WstxUI::Controls;
         @CaseLevel { level = 3; }
-        in condition : WstxShack::TransmitCondition default WstxShack::TransmitCondition::off {
+        in condition : WstxUI::TransmitCondition default WstxUI::TransmitCondition::off {
             ref :> stationControls.transmitCondition;
             ref :> stationControls.emergencyHaltCause; }
         in refused : Boolean default false {
