@@ -257,9 +257,9 @@ RadioController:
     touches it, a change at the radio cannot pass unnoticed and the shack can operate without the
     operator."
   limits: "It is connected to the radio as a whole by the cat connection, which says how it is
-    reached. A radio link that goes missing halts nothing by itself: it makes it anew without end;
-    meanwhile the transmitter is refused. While the stations run it finds the radio and keeps the
-    shack's slices at the slice count, each attached to the station of its letter; a slice lost from
+    reached. A missing radio link halts nothing by itself and is made anew without end; meanwhile
+    the transmitter is refused. While the stations run it finds the radio and keeps the shack's
+    slices at the slice count, each attached to the station of its letter; a slice lost from
     outside is opened again only when the operator says so. It reports each cause of an emergency
     halt its twins see and halts the transmitter at the shack's order."
   specializes: [twin]
