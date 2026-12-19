@@ -4,7 +4,11 @@ use crate::settings::{
     AutoKeys, CQDirectiveList, DXCCEntityList, LeaveMode, RankingKeys, USStateFilter,
 };
 
-fn contest(duplicate: DuplicateQSORule, points: PointsRule, multiplier: MultiplierRule) -> Contest {
+pub(crate) fn contest(
+    duplicate: DuplicateQSORule,
+    points: PointsRule,
+    multiplier: MultiplierRule,
+) -> Contest {
     Contest {
         id: "TEST".to_string(),
         adif_contest_id: Some("ADIF-TEST".to_string()),

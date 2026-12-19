@@ -1,5 +1,5 @@
 //! The worked set: what the shack log's records say has been worked and confirmed
-//! ('CL-010-13'), formed at each evaluation and never kept.
+//! ('CL-010-13').
 
 use std::collections::{HashMap, HashSet};
 
@@ -43,8 +43,8 @@ enum Scope {
 #[derive(Debug, Default)]
 pub(crate) struct WorkedSet {
     standings: HashMap<(Key, Scope), Standing>,
-    /// Of each callsign, the band and the mode of each record of the window.
-    worked_on: HashMap<String, Vec<(Option<String>, String)>>,
+    /// Of each callsign, the bands and modes of its records of the window.
+    worked_on: HashMap<String, HashSet<(Option<String>, String)>>,
     gridless: HashSet<String>,
     states: HashMap<String, String>,
 }
@@ -53,7 +53,7 @@ impl WorkedSet {
     /// The worked set of the records in the window, `period_start_ms` the moment evaluated.
     pub(crate) fn new(
         records: &[ShackLogRecord],
-        country: &CountryIndex<'_>,
+        country: &CountryIndex,
         window: Option<&WorkedSince>,
         period_start_ms: i64,
     ) -> Self {
@@ -87,7 +87,7 @@ impl WorkedSet {
             set.worked_on
                 .entry(call.clone())
                 .or_default()
-                .push((band.clone(), mode.clone()));
+                .insert((band.clone(), mode.clone()));
             let grid = record
                 .gridsquare
                 .as_deref()
@@ -161,10 +161,10 @@ impl WorkedSet {
         band: Option<&str>,
         mode: OperatingMode,
     ) -> WorkedBeforeResult {
-        let Some(records) = self.worked_on.get(&callsign.to_ascii_uppercase()) else {
+        let Some(bands_and_modes) = self.worked_on.get(&callsign.to_ascii_uppercase()) else {
             return WorkedBeforeResult::NotWorked;
         };
-        let here = records
+        let here = bands_and_modes
             .iter()
             .any(|(b, m)| band.is_some() && b.as_deref() == band && m == mode_name(mode));
         if here {
@@ -302,4 +302,4 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

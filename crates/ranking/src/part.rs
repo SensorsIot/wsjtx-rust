@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use crate::band_picture::DecodedMessage;
 use crate::callsign::{has_entry_form, is_exact, named_entry, views};
-use crate::country::CountryIndex;
 use crate::evaluate::{first_of_two, Entry, Evaluation, Inputs, Selection};
 use crate::geo::locator_centre;
 use crate::receive::{NewSource, PeriodDecoded};
@@ -10,13 +9,13 @@ use crate::seams::{
     AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RxFrequencySeam,
     SettingsAttribute, SettingsSeam, StationAttribute, StationSeam, WorkedBeforeSeam,
 };
+use crate::sets::Sets;
 use crate::settings::{Continent, OperatorAlertSound, WantedWorked, WorkedSince};
 use crate::types::{
     ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
     RankedMessage, RankingLimits, RankingRefusalReason, RankingRefused, RankingRequest,
     RankingResultKind,
 };
-use crate::worked::record_start_ms;
 
 const MS_PER_MINUTE: i64 = 60_000;
 
@@ -73,13 +72,16 @@ pub struct Ranking {
     /// no drop lies between them ('CL-039-02').
     drops: u64,
     sets_basis: SetsBasis,
+    sets: Sets,
 }
 
 impl Ranking {
     /// WstxRanking::Ranking, at the shack's start.
     pub fn new(seams: RankingSeams) -> Self {
+        let sets = Sets::new(&seams.settings.country_file_in_use());
         let mut ranking = Self {
             seams,
+            sets,
             ignore_list: Vec::new(),
             own_continent: None,
             derived_continent: None,
@@ -103,8 +105,9 @@ impl Ranking {
     /// Ranking::bandPicturePort.decodedMessage.
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         let inputs = self.inputs();
-        let evaluated = Evaluation::new(&inputs, decoded_message.period_start_ms)
-            .evaluate(std::slice::from_ref(&decoded_message));
+        self.renew_sets(&inputs, decoded_message.period_start_ms);
+        let evaluated =
+            Evaluation::new(&inputs, &self.sets).evaluate(std::slice::from_ref(&decoded_message));
         let first = first_of_two(&views(&decoded_message), &inputs.my_call);
         let alert = evaluated
             .entries
@@ -276,22 +279,29 @@ impl Ranking {
         &self.alert_history
     }
 
+    /// The sets an evaluation at `period_start_ms` with these inputs works with.
+    fn renew_sets(&mut self, inputs: &Inputs, period_start_ms: i64) {
+        self.sets.renew(
+            &self.seams.settings.country_file_in_use(),
+            self.seams.worked_before.records(),
+            inputs,
+            period_start_ms,
+        );
+    }
+
     /// What ranking reads for an evaluation, at this moment.
     fn inputs(&self) -> Inputs {
         let settings = &self.seams.settings;
         let station = &self.seams.station;
         let band_picture = &self.seams.band_picture;
-        let worked_before = &self.seams.worked_before;
         Inputs {
             my_call: settings.callsign().trim().to_ascii_uppercase(),
             my_grid: settings.grid_locator(),
-            country: settings.country_file_in_use(),
             band: station.band(),
             mode: station.operating_mode(),
             selection: self.selection(),
             ignore: self.ignore_list.clone(),
             wanted: settings.wanted_list(),
-            records: worked_before.records(),
             heard_by: band_picture.heard_by(),
             psk_spots_in_use: band_picture.psk_spots_in_use(),
             cq_words: settings.cq_words(),
@@ -352,8 +362,8 @@ impl Ranking {
     /// ownContinent and derivedContinent ('CL-039-33').
     fn update_continents(&mut self) {
         let settings = &self.seams.settings;
-        let country = settings.country_file_in_use();
-        let index = CountryIndex::new(&country);
+        self.sets.renew_country(&settings.country_file_in_use());
+        let index = self.sets.country();
         self.derived_continent = index.entity_of(&settings.callsign()).map(|e| e.continent);
         self.own_continent = settings
             .shack_continent()
@@ -394,7 +404,8 @@ impl Ranking {
             .filter_map(|k| Some((k.message.message_number, k.alert.clone()?)))
             .collect();
         let inputs = self.inputs();
-        let evaluated = Evaluation::new(&inputs, period.period_start_ms).evaluate(&messages);
+        self.renew_sets(&inputs, period.period_start_ms);
+        let evaluated = Evaluation::new(&inputs, &self.sets).evaluate(&messages);
         let ranked_messages = evaluated
             .entries
             .into_iter()
@@ -425,8 +436,9 @@ impl Ranking {
             .collect();
         let inputs = self.inputs();
         for (message, alert) in again {
-            let evaluated = Evaluation::new(&inputs, message.period_start_ms)
-                .evaluate(std::slice::from_ref(&message));
+            self.renew_sets(&inputs, message.period_start_ms);
+            let evaluated =
+                Evaluation::new(&inputs, &self.sets).evaluate(std::slice::from_ref(&message));
             let first = first_of_two(&views(&message), &inputs.my_call);
             self.give_direct(evaluated.entries, first, alert.as_ref());
         }
@@ -556,19 +568,17 @@ impl Ranking {
     /// WantedWorked for each exact entry of the wanted list worked since it was added
     /// ('CL-124-03').
     fn report_wanted_worked(&mut self) {
-        let records = self.seams.worked_before.records();
+        self.sets.renew_log(
+            &self.seams.settings.country_file_in_use(),
+            self.seams.worked_before.records(),
+        );
         let worked: Vec<String> = self
             .seams
             .settings
             .wanted_list()
             .into_iter()
             .filter(|entry| is_exact(&entry.pattern))
-            .filter(|entry| {
-                records.iter().any(|r| {
-                    r.call.trim().eq_ignore_ascii_case(entry.pattern.trim())
-                        && record_start_ms(r).is_some_and(|s| s >= entry.added_utc_ms)
-                })
-            })
+            .filter(|entry| self.sets.worked_since(&entry.pattern, entry.added_utc_ms))
             .map(|entry| entry.pattern)
             .collect();
         for pattern in worked {

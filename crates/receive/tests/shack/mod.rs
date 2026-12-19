@@ -18,6 +18,7 @@ use std::collections::VecDeque;
 use std::io;
 use std::net::{SocketAddr, UdpSocket};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -238,9 +239,16 @@ impl Settings {
     }
 }
 
-/// The settings as each part reads them.
+/// The settings as each part reads them. No test changes the country file.
 #[derive(Clone)]
-struct SettingsPort(Rc<Settings>);
+struct SettingsPort(Rc<Settings>, Arc<rk::settings::CountryFile>);
+
+impl SettingsPort {
+    fn new(settings: Rc<Settings>) -> SettingsPort {
+        let country_file = settings.values(|v| v.country_file_in_use.clone()).to();
+        SettingsPort(settings, Arc::new(country_file))
+    }
+}
 
 impl rx::SettingsSeam for SettingsPort {
     fn callsign(&self) -> String {
@@ -300,8 +308,8 @@ impl rk::SettingsSeam for SettingsPort {
     fn most_wanted_list_in_use(&self) -> Option<rk::settings::MostWantedList> {
         self.0.values(|v| v.most_wanted_list_in_use.clone()).to()
     }
-    fn country_file_in_use(&self) -> rk::settings::CountryFile {
-        self.0.values(|v| v.country_file_in_use.clone()).to()
+    fn country_file_in_use(&self) -> Arc<rk::settings::CountryFile> {
+        self.1.clone()
     }
     fn wanted_list(&self) -> Vec<rk::settings::WantedEntry> {
         self.0.values(|v| v.wanted_list.clone()).to()
@@ -323,24 +331,49 @@ impl rk::SettingsSeam for SettingsPort {
 // ---------------------------------------------------------------------------------------------
 // ShackTime.
 
-/// The PC clock's time of day in `World`.
-struct PcClock(Rc<RefCell<World>>);
+/// The PC clock's time of day, as ShackTimeInWorld sets it.
+struct PcClock(Arc<AtomicI64>);
 
 impl sh::PcTimeSeam for PcClock {
     fn time_of_day(&self) -> sh::TimeOfDayMs {
-        sh::TimeOfDayMs(self.0.borrow().pc_ms.floor() as i64)
+        sh::TimeOfDayMs(self.0.load(SeqCst))
+    }
+}
+
+/// The real ShackTime, whose PC clock is that of `World` at each call.
+#[derive(Clone)]
+struct ShackTimeInWorld {
+    part: Rc<RefCell<sh::ShackTime>>,
+    pc_clock: Arc<AtomicI64>,
+    world: Rc<RefCell<World>>,
+}
+
+impl ShackTimeInWorld {
+    fn new(world: &Rc<RefCell<World>>) -> ShackTimeInWorld {
+        let pc_clock = Arc::new(AtomicI64::new(0));
+        let part = sh::ShackTime::new(sh::ShackTimeSeams {
+            pc_time: Box::new(PcClock(pc_clock.clone())),
+        });
+        ShackTimeInWorld {
+            part: Rc::new(RefCell::new(part)),
+            pc_clock,
+            world: world.clone(),
+        }
+    }
+
+    fn at<T>(&self, call: impl FnOnce(&mut sh::ShackTime) -> T) -> T {
+        let pc_ms = self.world.borrow().pc_ms.floor() as i64;
+        self.pc_clock.store(pc_ms, SeqCst);
+        call(&mut self.part.borrow_mut())
     }
 }
 
 /// Receive's end of the connection receiveShackTime.
-struct ReceiveShackTime {
-    part: Rc<RefCell<sh::ShackTime>>,
-    world: Rc<RefCell<World>>,
-}
+struct ReceiveShackTime(ShackTimeInWorld);
 
 impl rx::ShackTimeSeam for ReceiveShackTime {
     fn read(&self) -> rx::ShackTimeReading {
-        let values = self.part.borrow().read_receive_shack_time();
+        let values = self.0.at(|part| part.read_receive_shack_time());
         rx::ShackTimeReading {
             current_time: rx::CurrentTimeMs(values.current_time.0),
             clock_correction: rx::ClockCorrectionMs(values.clock_correction.0),
@@ -348,25 +381,28 @@ impl rx::ShackTimeSeam for ReceiveShackTime {
     }
     fn band_timing(&mut self, band_timing: rx::BandTiming) {
         let event = Event::Timing(band_timing.evidence);
-        self.world.borrow_mut().events.push(event);
+        self.0.world.borrow_mut().events.push(event);
         let evidence = match band_timing.evidence {
             rx::TimingEvidence::StationDecoded => sh::TimingEvidence::StationDecoded,
             rx::TimingEvidence::RhythmOff => sh::TimingEvidence::RhythmOff,
             rx::TimingEvidence::NoEvidence => sh::TimingEvidence::NoEvidence,
         };
-        let mut part = self.part.borrow_mut();
-        part.band_timing(sh::StationLetter::A, sh::BandTiming { evidence });
+        let band_timing = sh::BandTiming { evidence };
+        self.0
+            .at(|part| part.band_timing(sh::StationLetter::A, band_timing));
     }
     fn clock_correction_request(&mut self, request: rx::ClockCorrectionRequest) {
         let asked = request.clock_correction.0;
-        self.world.borrow_mut().events.push(Event::Request(asked));
+        let world = &self.0.world;
+        world.borrow_mut().events.push(Event::Request(asked));
         let clock_correction = sh::ClockCorrectionMs(asked);
         let request = sh::ClockCorrectionRequest { clock_correction };
-        let mut part = self.part.borrow_mut();
-        part.clock_correction_request(sh::StationLetter::A, request);
-        let in_force = part.read_receive_shack_time().clock_correction.0;
+        let in_force = self.0.at(|part| {
+            part.clock_correction_request(sh::StationLetter::A, request);
+            part.read_receive_shack_time().clock_correction.0
+        });
         // The Bench finds its times by it.
-        self.world.borrow_mut().clock_correction_ms = in_force;
+        world.borrow_mut().clock_correction_ms = in_force;
     }
 }
 
@@ -617,11 +653,12 @@ impl rk::BandPictureSeam for BandPictureOfRanking {
 }
 
 /// The shack log without a record.
-struct EmptyLog;
+#[derive(Default)]
+struct EmptyLog(Arc<Vec<rk::shack_log::ShackLogRecord>>);
 
 impl rk::WorkedBeforeSeam for EmptyLog {
-    fn records(&self) -> Vec<rk::shack_log::ShackLogRecord> {
-        Vec::new()
+    fn records(&self) -> Arc<Vec<rk::shack_log::ShackLogRecord>> {
+        self.0.clone()
     }
 }
 
@@ -686,7 +723,7 @@ impl Parts {
             st::SettingChange::ReceptionReportsSent(reports_sent),
         ];
         let settings = Settings::start(clock.clone(), values);
-        let port = SettingsPort(settings.clone());
+        let port = SettingsPort::new(settings.clone());
         let station = Rc::new(RefCell::new(Station {
             band: Some(BAND.into()),
             ready: Cell::new(false),
@@ -723,7 +760,7 @@ impl Parts {
         let ranking = rk::Ranking::new(rk::RankingSeams {
             settings: Box::new(port.clone()),
             band_picture: Box::new(BandPictureOfRanking(band_picture.clone())),
-            worked_before: Box::new(EmptyLog),
+            worked_before: Box::<EmptyLog>::default(),
             station: Box::new(StationOfRanking {
                 station: station.clone(),
                 world: world.clone(),
@@ -877,7 +914,7 @@ pub struct Shack {
     /// Receive with its slice audio, its clocks and its decoder's pace.
     pub b: Bench,
     pub parts: Rc<Parts>,
-    shack_time: Rc<RefCell<sh::ShackTime>>,
+    shack_time: ShackTimeInWorld,
 }
 
 impl Shack {
@@ -888,18 +925,12 @@ impl Shack {
             None,
             |_| (),
             |seams, world| {
-                let shack_time = sh::ShackTime::new(sh::ShackTimeSeams {
-                    pc_time: Box::new(PcClock(world.clone())),
-                });
-                let shack_time = Rc::new(RefCell::new(shack_time));
+                let shack_time = ShackTimeInWorld::new(world);
                 let read = shack_time.clone();
-                let clock: Clock = Rc::new(move || read.borrow().read_shack_time().0);
+                let clock: Clock = Rc::new(move || read.at(|part| part.read_shack_time().0));
                 let parts = Rc::new(Parts::start(world, clock, reports_sent));
-                seams.shack_time = Box::new(ReceiveShackTime {
-                    part: shack_time.clone(),
-                    world: world.clone(),
-                });
-                seams.settings = Box::new(SettingsPort(parts.settings.clone()));
+                seams.shack_time = Box::new(ReceiveShackTime(shack_time.clone()));
+                seams.settings = Box::new(SettingsPort::new(parts.settings.clone()));
                 seams.band_picture = Box::new(ToBandPicture {
                     world: world.clone(),
                     items: parts.items.clone(),
@@ -931,7 +962,7 @@ impl Shack {
 
     /// The condition and the clock correction as the ShackUI shows them.
     pub fn time_condition(&self) -> (sh::ShackTimeCondition, i64) {
-        let values = self.shack_time.borrow().read_time_condition();
+        let values = self.shack_time.at(|part| part.read_time_condition());
         (values.time_condition, values.clock_correction.0)
     }
 }

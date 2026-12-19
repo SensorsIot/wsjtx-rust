@@ -4,32 +4,32 @@
 // Each test file compiles this module for itself and uses a part of it.
 #![allow(dead_code)]
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+use std::sync::Arc;
 
 use wstx_shacktime::*;
 
 pub const HOUR_MS: i64 = 3_600_000;
 
 /// The TestFake of PCClock at ShackTime::pcTimePort: a time of day only the test moves.
-pub struct FakePcTime(pub Rc<Cell<i64>>);
+pub struct FakePcTime(pub Arc<AtomicI64>);
 
 impl PcTimeSeam for FakePcTime {
     fn time_of_day(&self) -> TimeOfDayMs {
-        TimeOfDayMs(self.0.get())
+        TimeOfDayMs(self.0.load(SeqCst))
     }
 }
 
 /// The part at the shack's start, on its TestFake.
 pub struct Bench {
     pub shack_time: ShackTime,
-    pc: Rc<Cell<i64>>,
+    pc: Arc<AtomicI64>,
 }
 
 impl Bench {
     pub fn new() -> Bench {
         // A day in 2025, no whole second.
-        let pc = Rc::new(Cell::new(1_755_000_001_234));
+        let pc = Arc::new(AtomicI64::new(1_755_000_001_234));
         Bench {
             shack_time: ShackTime::new(ShackTimeSeams {
                 pc_time: Box::new(FakePcTime(pc.clone())),
@@ -40,7 +40,7 @@ impl Bench {
 
     /// The time of day of the PC clock goes on, or is moved, by `ms`.
     pub fn move_pc_clock(&self, ms: i64) {
-        self.pc.set(self.pc.get() + ms);
+        self.pc.fetch_add(ms, SeqCst);
     }
 
     pub fn tell(&mut self, station: StationLetter, evidence: TimingEvidence) {
@@ -58,7 +58,7 @@ impl Bench {
     /// PC clock as it is.
     #[track_caller]
     pub fn expect(&self, what: &str, correction_ms: i64, time_condition: ShackTimeCondition) {
-        let time_of_day = TimeOfDayMs(self.pc.get());
+        let time_of_day = TimeOfDayMs(self.pc.load(SeqCst));
         let current_time = CurrentTimeMs(time_of_day.0 + correction_ms);
         let clock_correction = ClockCorrectionMs(correction_ms);
         assert_eq!(

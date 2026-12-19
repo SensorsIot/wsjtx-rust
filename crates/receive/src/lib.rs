@@ -32,6 +32,7 @@ mod shack_clock;
 mod soft_bits;
 mod stations;
 mod timing;
+mod transmission;
 mod transmitted;
 mod unpack;
 mod waveform;
@@ -62,3 +63,4 @@ pub use seams::{
     QsoSeam, SettingsSeam, ShackTimeReading, ShackTimeSeam, SliceAudioAttribute, SliceAudioSeam,
     StationAttribute, StationSeam, WaterfallSeam,
 };
+pub use transmission::{pack_text, tones, waveform, PackedMessage, MESSAGE_BITS};

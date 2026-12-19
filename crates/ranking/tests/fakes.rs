@@ -71,7 +71,7 @@ fn fake_settings_gives_its_values_and_records_wanted_worked() {
         operating_strategies: vec![setup.strategy()],
         contests: Vec::new(),
         most_wanted_list_in_use: None,
-        country_file_in_use: country_file(),
+        country_file_in_use: country_file().into(),
         wanted_list: vec![wanted("K1ABC", T0)],
         shack_continent: Some(Continent::Oc),
         cq_words: vec!["POTA".into()],
@@ -111,7 +111,8 @@ fn fake_station_and_log_give_their_values() {
     let log = Rc::new(RefCell::new(LogState {
         records: vec![rec("K1ABC", Some("20m"), T0_DATE, "120000")
             .confirmed()
-            .ft4()],
+            .ft4()]
+        .into(),
     }));
     let fake = FakeWorkedBefore(log);
     let records = fake.records();

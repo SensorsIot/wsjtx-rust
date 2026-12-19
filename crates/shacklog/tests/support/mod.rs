@@ -19,6 +19,8 @@ use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
+use std::sync::Arc;
 
 use wstx_bandpicture as bp;
 use wstx_ranking::shack_log::ShackLogRecord;
@@ -135,9 +137,22 @@ pub fn status(letter: &str) -> bp::StationStatus {
     }
 }
 
+/// A time in ms that the test moves, read from any thread.
+#[derive(Clone)]
+pub struct SharedMs(Arc<AtomicI64>);
+
+impl SharedMs {
+    pub fn get(&self) -> i64 {
+        self.0.load(SeqCst)
+    }
+    pub fn set(&self, ms: i64) {
+        self.0.store(ms, SeqCst);
+    }
+}
+
 /// The shack time, as Unix time in ms (UTC).
 #[derive(Clone)]
-pub struct ShackClock(pub Rc<Cell<i64>>);
+pub struct ShackClock(pub SharedMs);
 
 impl ShackTimeSeam for ShackClock {
     fn current_time(&self) -> CurrentTimeMs {
@@ -756,7 +771,7 @@ impl Bench {
                 ..ShackBinds::default()
             }))),
             reports: Reports(Rc::new(RefCell::new(vec![status("A")]))),
-            clock: ShackClock(Rc::new(Cell::new(T0 + 120 * MINUTE_MS))),
+            clock: ShackClock(SharedMs(Arc::new(AtomicI64::new(T0 + 120 * MINUTE_MS)))),
             passed: passed.clone(),
             controls: Controls::default(),
             ui: Ui::default(),

@@ -1,3 +1,6 @@
+use std::sync::{Arc, Mutex};
+use std::thread;
+
 use super::*;
 
 struct FixedPcTime(i64);
@@ -23,6 +26,20 @@ fn timing(evidence: TimingEvidence) -> BandTiming {
 fn request(correction_ms: i64) -> ClockCorrectionRequest {
     ClockCorrectionRequest {
         clock_correction: ClockCorrectionMs(correction_ms),
+    }
+}
+
+#[test]
+fn several_threads_read_one_shack_time() {
+    let part = Arc::new(Mutex::new(shack_time()));
+    let readers: Vec<_> = (0..4)
+        .map(|_| {
+            let part = part.clone();
+            thread::spawn(move || part.lock().unwrap().read_shack_time())
+        })
+        .collect();
+    for reader in readers {
+        assert_eq!(reader.join().unwrap(), CurrentTimeMs(PC_TIME_MS));
     }
 }
 

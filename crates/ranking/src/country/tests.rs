@@ -48,7 +48,7 @@ fn file() -> CountryFile {
 
 #[test]
 fn the_longest_key_decides() {
-    let f = file();
+    let f = Arc::new(file());
     let index = CountryIndex::new(&f);
     assert_eq!(index.entity_of("k1xyz").unwrap().name, "United States");
     assert_eq!(index.entity_of("DL1ABC").unwrap().name, "Germany");
@@ -57,7 +57,7 @@ fn the_longest_key_decides() {
 
 #[test]
 fn an_exact_entry_decides_only_for_its_whole_callsign() {
-    let f = file();
+    let f = Arc::new(file());
     let index = CountryIndex::new(&f);
     let special = index.entity_of("K1ABC").unwrap();
     assert_eq!(special.name, "Germany");
@@ -71,7 +71,7 @@ fn endings_are_taken_off_and_the_shorter_side_is_the_prefix() {
     assert_eq!(effective_prefix("K1ABC/P"), "K1ABC");
     assert_eq!(effective_prefix("DL/K1ABC/QRP"), "DL");
     assert_eq!(effective_prefix("K1ABC/DL"), "DL");
-    let f = file();
+    let f = Arc::new(file());
     let index = CountryIndex::new(&f);
     assert_eq!(index.entity_of("DL/K1XYZ").unwrap().name, "Germany");
     assert!(index.entity_of("K1XYZ/MM").is_none());
@@ -80,7 +80,7 @@ fn endings_are_taken_off_and_the_shorter_side_is_the_prefix() {
 
 #[test]
 fn step_2_none_for_empty_non_ascii_maritime_and_aeronautical() {
-    let f = file();
+    let f = Arc::new(file());
     let index = CountryIndex::new(&f);
     assert_eq!(index.entity_of(" dl1abc ").unwrap().name, "Germany");
     assert!(index.entity_of("   ").is_none());
@@ -91,7 +91,7 @@ fn step_2_none_for_empty_non_ascii_maritime_and_aeronautical() {
 
 #[test]
 fn step_3_every_ending_and_a_digit_is_taken_off() {
-    let f = file();
+    let f = Arc::new(file());
     let index = CountryIndex::new(&f);
     for ending in DROPPED_ENDINGS {
         let call = format!("K1XYZ/{ending}/7");
@@ -109,7 +109,7 @@ fn step_3_every_ending_and_a_digit_is_taken_off() {
 
 #[test]
 fn step_3_the_split_at_the_first_slash() {
-    let f = file();
+    let f = Arc::new(file());
     let index = CountryIndex::new(&f);
     // Sides of equal length: the left side.
     assert_eq!(effective_prefix("DL/K1"), "DL");
@@ -128,7 +128,7 @@ fn step_4_an_exact_entry_of_the_whole_callsign_decides() {
     let germany = f.dxcc_entities[1].clone();
     f.entries.push(entry("K1XYZ/P", true, &germany));
     f.entries.push(entry("K2XYZ/P", false, &germany));
-    let index = CountryIndex::new(&f);
+    let index = CountryIndex::new(&Arc::new(f));
     assert_eq!(index.entity_of("K1XYZ/P").unwrap().name, "Germany");
     // An entry that is not exact does not decide by step 4.
     assert_eq!(index.entity_of("K2XYZ/P").unwrap().name, "United States");
@@ -142,7 +142,7 @@ fn of_two_equally_near_the_first_in_the_file() {
         dxcc_entities: vec![first, second],
         entries: Vec::new(),
     };
-    let index = CountryIndex::new(&f);
+    let index = CountryIndex::new(&Arc::new(f));
     let point = Point {
         lat_deg: 30.0,
         lon_deg: 0.0,
@@ -152,7 +152,7 @@ fn of_two_equally_near_the_first_in_the_file() {
 
 #[test]
 fn kg4_with_neither_three_nor_five_characters_is_the_entity_of_k() {
-    let f = file();
+    let f = Arc::new(file());
     let index = CountryIndex::new(&f);
     assert_eq!(index.entity_of("KG4AB").unwrap().name, "Guantanamo Bay");
     assert_eq!(index.entity_of("KG4ABC").unwrap().name, "United States");
@@ -160,7 +160,7 @@ fn kg4_with_neither_three_nor_five_characters_is_the_entity_of_k() {
 
 #[test]
 fn the_nearest_entity_by_its_position() {
-    let f = file();
+    let f = Arc::new(file());
     let index = CountryIndex::new(&f);
     let near_berlin = Point {
         lat_deg: 52.5,

@@ -1,6 +1,7 @@
 //! DXCCEntityOf and NearestDXCCEntity over the CountryFile in use ('CL-055-03').
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::geo::{distance_km, Point};
 use crate::settings::{CountryFile, CountryFileEntry, DXCCEntity};
@@ -11,20 +12,39 @@ const DROPPED_ENDINGS: [&str; 13] = [
 ];
 
 /// The CountryFile with its entries looked up by key.
-pub(crate) struct CountryIndex<'a> {
-    file: &'a CountryFile,
-    by_key: HashMap<String, &'a CountryFileEntry>,
+pub(crate) struct CountryIndex {
+    file: Arc<CountryFile>,
+    /// The place of each key's first entry in the file.
+    by_key: HashMap<String, usize>,
+    /// The place of the first DXCCEntity with the primary prefix K.
+    of_k: Option<usize>,
 }
 
-impl<'a> CountryIndex<'a> {
-    pub(crate) fn new(file: &'a CountryFile) -> Self {
+impl CountryIndex {
+    pub(crate) fn new(file: &Arc<CountryFile>) -> Self {
         let mut by_key = HashMap::new();
-        for entry in &file.entries {
+        for (place, entry) in file.entries.iter().enumerate() {
             by_key
                 .entry(entry.key.to_ascii_uppercase())
-                .or_insert(entry);
+                .or_insert(place);
         }
-        Self { file, by_key }
+        Self {
+            file: Arc::clone(file),
+            by_key,
+            of_k: file
+                .dxcc_entities
+                .iter()
+                .position(|e| e.primary_prefix == "K"),
+        }
+    }
+
+    /// Whether the index is of this CountryFile.
+    pub(crate) fn is_of(&self, file: &Arc<CountryFile>) -> bool {
+        Arc::ptr_eq(&self.file, file)
+    }
+
+    fn entry(&self, key: &str) -> Option<&CountryFileEntry> {
+        self.by_key.get(key).map(|place| &self.file.entries[*place])
     }
 
     /// DXCCEntityOf: the DXCCEntity of a callsign, with what its deciding entry says in its
@@ -37,8 +57,8 @@ impl<'a> CountryIndex<'a> {
         let prefix = effective_prefix(&call);
         let mut deciding = None;
         if prefix != call {
-            if let Some(entry) = self.by_key.get(&call).filter(|e| e.exact) {
-                deciding = Some(*entry);
+            if let Some(entry) = self.entry(&call).filter(|e| e.exact) {
+                deciding = Some(entry);
             }
         }
         if deciding.is_none() {
@@ -46,9 +66,9 @@ impl<'a> CountryIndex<'a> {
             while end > 0 {
                 if let Some(entry) = prefix
                     .get(..end)
-                    .and_then(|text| self.by_key.get(text).filter(|e| !e.exact || text == call))
+                    .and_then(|text| self.entry(text).filter(|e| !e.exact || text == call))
                 {
-                    deciding = Some(*entry);
+                    deciding = Some(entry);
                     break;
                 }
                 end -= 1;
@@ -56,11 +76,8 @@ impl<'a> CountryIndex<'a> {
         }
         let entry = deciding?;
         let base = if call.starts_with("KG4") && call.len() != 3 && call.len() != 5 {
-            self.file
-                .dxcc_entities
-                .iter()
-                .find(|e| e.primary_prefix == "K")
-                .unwrap_or(&entry.dxcc_entity)
+            self.of_k
+                .map_or(&entry.dxcc_entity, |place| &self.file.dxcc_entities[place])
         } else {
             &entry.dxcc_entity
         };
@@ -84,7 +101,7 @@ impl<'a> CountryIndex<'a> {
     }
 
     /// NearestDXCCEntity: of two equally near, the first in the file.
-    pub(crate) fn nearest(&self, point: Point) -> Option<&'a DXCCEntity> {
+    pub(crate) fn nearest(&self, point: Point) -> Option<&DXCCEntity> {
         let mut best: Option<(&DXCCEntity, f64)> = None;
         for entity in &self.file.dxcc_entities {
             let d = distance_km(point, position(entity));

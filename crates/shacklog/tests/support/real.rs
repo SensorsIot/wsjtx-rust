@@ -14,6 +14,8 @@ use std::rc::Rc;
 use wstx_settings as st;
 use wstx_shacktime as sh;
 
+use super::SharedMs;
+
 type Queue<T> = Rc<RefCell<VecDeque<T>>>;
 
 /// The files of the settings: nothing kept, the settingsDirectory the test's folder, and each
@@ -124,7 +126,7 @@ impl st::RandomSeam for Outside {
 }
 
 /// The PC clock's time of day: the bench's shack time, which the test steps.
-struct PcClock(Rc<Cell<i64>>);
+struct PcClock(SharedMs);
 
 impl sh::PcTimeSeam for PcClock {
     fn time_of_day(&self) -> sh::TimeOfDayMs {
@@ -133,7 +135,7 @@ impl sh::PcTimeSeam for PcClock {
 }
 
 /// The real ShackTime on a PC clock that reads `clock`.
-pub fn shack_time(clock: Rc<Cell<i64>>) -> Rc<RefCell<sh::ShackTime>> {
+pub fn shack_time(clock: SharedMs) -> Rc<RefCell<sh::ShackTime>> {
     Rc::new(RefCell::new(sh::ShackTime::new(sh::ShackTimeSeams {
         pc_time: Box::new(PcClock(clock)),
     })))

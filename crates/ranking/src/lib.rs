@@ -15,6 +15,7 @@ mod evaluate;
 mod geo;
 mod part;
 mod seams;
+mod sets;
 mod types;
 mod worked;
 

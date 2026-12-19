@@ -63,6 +63,20 @@ pub struct CallsignTable {
 }
 
 impl CallsignTable {
+    /// The table with these entries, its 22-bit ones the newest first.
+    pub fn of(entries: &HashedCallsignTable) -> Self {
+        let mut table = Self::default();
+        for entry in &entries.hashed_callsigns {
+            let (hash, callsign) = (entry.hash_value, entry.callsign.clone());
+            match entry.hash_bits {
+                10 => drop(table.by_10.insert(hash, callsign)),
+                12 => drop(table.by_12.insert(hash, callsign)),
+                _ => table.by_22.push_back((hash, callsign)),
+            }
+        }
+        table
+    }
+
     /// Learns the callsign a callsign field shows, with or without its angle brackets. The
     /// shack's own callsign is entered by its 22-bit hash only.
     pub fn learn(&mut self, shown: &str, own_callsign: &str) {

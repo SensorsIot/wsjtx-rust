@@ -281,6 +281,87 @@ fn a_member_the_form_does_not_name_is_passed_over_in_every_object() {
     assert_eq!(directory_of(with(&small, twice)), None);
 }
 
+#[track_caller]
+fn path_of<T: FromJson + std::fmt::Debug>(text: &str) -> String {
+    T::from_json(Json::parse(text).unwrap()).unwrap_err().path
+}
+
+#[test]
+fn a_faulty_field_is_named_by_its_path() {
+    let frequency = r#"{"operating_mode":"ft8","band":"20m","dial_frequency":14074000}"#;
+    let list = |second: &str| format!("[{frequency},{second}]");
+    for (second, path) in [
+        ("7", "[2]"),
+        (
+            r#"{"operating_mode":"ft8","band":"20m"}"#,
+            "[2].dial_frequency",
+        ),
+        (
+            r#"{"operating_mode":"cw","band":"20m","dial_frequency":1}"#,
+            "[2].operating_mode",
+        ),
+        (
+            r#"{"operating_mode":"ft8","band":null,"dial_frequency":1.0}"#,
+            "[2].band",
+        ),
+        (
+            r#"{"operating_mode":"ft8","band":"20m","dial_frequency":1.0}"#,
+            "[2].dial_frequency",
+        ),
+        (
+            r#"{"operating_mode":"ft8","band":"20m","dial_frequency":1,"more":[{"a":1,"a":2}]}"#,
+            "[2].more[1].a",
+        ),
+    ] {
+        assert_eq!(path_of::<Vec<WorkingFrequency>>(&list(second)), path);
+    }
+    assert_eq!(path_of::<bool>("1"), "");
+    assert_eq!(path_of::<Vec<Vec<i64>>>("[[1],[2,true]]"), "[2][2]");
+    assert_eq!(path_of::<DisplaySettings>(r#"{"theme":"pink"}"#), "theme");
+    assert_eq!(
+        path_of::<Vec<MostWantedRow>>(r#"[{"most_wanted_rank":"1","adif_number":"01"}]"#),
+        "[1].adif_number"
+    );
+
+    let kept = full_shack_settings().to_json().text();
+    for (written, faulty, path) in [
+        (
+            r#""leave_mode":"#,
+            r#""leave_mode":0,"was":"#,
+            "station_records[1].selected_strategy.auto_keys.leave_mode",
+        ),
+        (
+            r#""drive_db":-12"#,
+            r#""drive_db":"-12""#,
+            "kept_tx_levels[1].drive_db",
+        ),
+        (r#""shack_id":"#, r#""other_id":"#, "shack_id"),
+        (r#""revision":"#, r#""other":"#, "revision"),
+        (
+            r#""cq_words":["POTA""#,
+            r#""cq_words":["POTA",1"#,
+            "cq_words[2]",
+        ),
+    ] {
+        assert!(kept.contains(written), "{written}");
+        let text = kept.replacen(written, faulty, 1);
+        assert_eq!(path_of::<KeptShackSettings>(&text), path);
+    }
+}
+
+#[test]
+fn a_path_goes_on_from_what_holds_the_value_read() {
+    let faulty = || FaultyField {
+        path: "band".into(),
+    };
+    assert_eq!(faulty().in_member("frequency").path, "frequency.band");
+    assert_eq!(
+        faulty().in_list(1).in_member("changes").path,
+        "changes[2].band"
+    );
+    assert_eq!(FaultyField::default().in_member("key").path, "key");
+}
+
 #[test]
 fn the_numbers_of_a_most_wanted_list_are_text() {
     let read = |rank: &str| {
