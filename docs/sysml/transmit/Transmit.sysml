@@ -183,7 +183,8 @@ package WstxTransmit {
         }
         enum radioNotReady {
             doc /* The radio cannot transmit for the station: the radio link is missing, a
-                   Tune check failed, or a fault lasts ('CL-009-09'). */
+                   Tune check failed, a fault lasts ('CL-009-09'), or a halt holds the station back
+                   ('CL-008-09'). */
         }
         enum swrFaultLasts;
         enum notAutomatic;

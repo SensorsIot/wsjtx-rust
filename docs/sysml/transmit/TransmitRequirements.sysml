@@ -16,25 +16,26 @@ package WstxTransmitRequirements {
              The next own period is the earliest own period whose start window is open, and not
              the period in which the last transmission started. A message to send waits for it,
              however far ahead it is.
-             At the period start transmit asks for the transmitter (CL-009-03). Up to the audio
-             delay after the period start (startWindow::ft8AudioDelayMs in FT8,
+             Transmit asks for the transmitter at the period start, or at once for a transmission
+             that becomes due later while the window is open (CL-009-03). The audio is due at the
+             audio delay after the period start (startWindow::ft8AudioDelayMs in FT8,
              startWindow::ft4AudioDelayMs in FT4, counted to the ramp symbol that leads the
-             waveform) the audio starts at the audio delay, with the first sample of the
-             waveform.
-             A transmission that becomes due after the period start, while the window is open,
-             asks for the transmitter at once. After the audio delay its audio starts at once and
-             from the sample that would play at that moment had it started on time: the time
-             passed since the audio delay, in samples of the waveform's rate, rounded down. A
-             transmission for which that sample lies at or after the end of the waveform does not
-             start in that period; it waits for the next own period.
+             waveform), with the first sample of the waveform.
+             When the approval comes after the audio delay, the audio starts at the approval, from
+             the sample that would play at that moment had it started on time: the time passed
+             since the audio delay, in samples of the waveform's rate, rounded down.
              The window of a period is open until latestStartPct percent of the
-             period have passed. From the moment it closes no transmission of that period starts.
+             period have passed. From the moment it closes no transmission of that period starts,
+             and none when that sample lies at or after the end of the waveform: transmit asks for
+             nothing then, gives back a transmitter approved only then, and the message waits for
+             the next own period.
              While the shack time is unsynchronized (txBeginPort.timeCondition) no transmission
              starts: one due is refused with shackTimeNotSynchronized (CL-009-03).
              Once transmit has asked for the transmitter, the period of that transmission, its
-             window, its planned audio start and its release bound (CL-009-03) stay as planned:
-             the wait for each counts the time that has passed, whatever the PC clock and the shack
-             time do. The next transmission is planned on the shack time as it then is.
+             window, its audio delay and its release bound (CL-009-03) stay as planned: the wait
+             for each, and the sample of a late approval, count the time that has passed, whatever
+             the PC clock and the shack time do. The next transmission is planned on the shack
+             time as it then is.
              The start is best effort: no time is promised under load; when transmit notices the
              period start or the audio delay late, the rules above apply to the moment it notices
              it. */
@@ -58,12 +59,26 @@ package WstxTransmitRequirements {
             }
             enum otherParityPeriod; enum windowClosed; enum afterTransmissionThisPeriod;
         }
+        enum def ApprovedAt {
+            enum beforeTheDelay;
+            enum afterTheDelay {
+                doc /* The audio starts at the approval, from the sample of that moment. */
+            }
+            enum afterWaveformEnd {
+                doc /* With the window still open: nothing starts, and the transmitter is given
+                       back; its run: stationOperatingMode ft4. */
+            }
+            enum afterWindowClosed;
+        }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
             ref :> transmit.operatingMode; }
         in dueAt : DueAt default DueAt::beforeAudioDelay {
             ref :> transmit.messageToSendPort.messageToSend;
             ref :> transmit.messageToSendPort.ownParity;
             ref :> transmit.txBeginPort.currentTimeMs; }
+        in approvedAt : ApprovedAt default ApprovedAt::beforeTheDelay {
+            ref :> transmit.transmitterSlicePort.approved;
+            ref :> transmit.transmissionAudioPort.waveform; }
         objective { verify 'CL-009-02'; }
     }
 
@@ -116,7 +131,7 @@ package WstxTransmitRequirements {
              the air in each own period: pack it and make its audio, ask the transmitter twin for
              the transmitter at the period start, give the audio at the start CL-009-02 gives,
              give the transmitter back after the last sample, and tell the QSO of each
-             transmission whether it started or was refused (life).
+             transmission that has started (life).
              Transmit sends messageToSend in every own period (CL-009-02) until it changes or is
              absent.
              At the period start transmit asks the transmitter twin for the transmitter
@@ -141,10 +156,9 @@ package WstxTransmitRequirements {
              (CL-111-06); shackTimeNotSynchronized (CL-009-02); packRefused when the text is not
              packed (CL-009-10); frequencyOutOfRange when its lowest tone lies outside
              txOffsetRange (CL-009-01); notApproved when the transmitter twin refuses the
-             transmitter, or has not approved it when the audio is due. Every two
-             neighbouring refusals can both apply, and the first decides. Each refusal gives the
-             QSO one TransmissionRefused and is named by refusal; transmit gives back a
-             transmitter it holds, and tries again in the next own period.
+             transmitter. Every two neighbouring refusals can both apply, and the first decides.
+             refusal names it; transmit gives back a transmitter it holds, and tries again in the
+             next own period.
              Transmit gives the waveform to the transmitter twin (Waveform) with the sample to
              start from (skipSamples); the transmitter twin plays it at the audio drive
              ('CL-044-12') and tells when it has started (AudioStarted) and when its last sample
@@ -165,8 +179,8 @@ package WstxTransmitRequirements {
              AudioEnded has not come by then is ended there: transmit halts the audio (HaltAudio)
              and gives the transmitter back.
              A TransmitterRefused that comes while transmit is asking or sending takes the
-             approval back and ends the transmission at once: transmit halts the audio, and
-             before the audio started it gives TransmissionRefused. A halt ends the transmission
+             approval back and ends the transmission at once: transmit halts the audio, and one
+             whose audio had not started is refused with notApproved. A halt ends the transmission
              at once wherever its course is (CL-009-16).
              Transmit owns txOffset; at its station's start it is the one the station's
              StationRecord keeps, and the station updates the record at each change of it
@@ -192,18 +206,18 @@ package WstxTransmitRequirements {
 
     requirement <'CL-009-16'> 'The halt of transmission' {
         subject transmit : WstxTransmit::Transmit;
-        doc /* When transmitAllowed becomes false, transmit MUST halt at once what it has under
-             way and give the transmitter back.
-             A halt is its station's life leaving the state transmit while a transmission or a
-             tune is under way: at an emergency halt ('CL-008-20'), when the station's slice
-             stops being live, at Pause stations and when the shack ends; transmit reads it as
-             transmitAllowed.
+        doc /* At each halt, transmit MUST halt at once what it has under way and give the
+             transmitter back (transmitAllowed).
+             A halt is each transmitAllowed false that its station gives it, also when it was
+             false already. The station gives one, in whichever state its life is, at an emergency
+             halt ('CL-008-20'), when its slice stops being live, at Pause stations and when the
+             shack ends.
              At a halt transmit halts the audio (HaltAudio) and gives the transmitter back
              (ReleaseTransmitter) whatever it holds, also when it holds nothing: the release that
              ended the last transmission or tone may not be confirmed, and transmit does not know
              whether the radio is keyed.
-             A halt ends the transmission under way (CL-009-03) and a tune, its check included
-             (CL-111-06); it gives the QSO nothing.
+             A halt ends the transmission under way (CL-009-03) and a tune, its check and its wait
+             for transmitAllowed included (CL-111-06); it gives the QSO nothing.
              A halt is taken at every moment and in every state of the life; it waits for no step
              of transmit, for no decoding and for no display.
              After a halt the life is idle and tuneOn is false. While transmitAllowed is false
@@ -229,10 +243,19 @@ package WstxTransmitRequirements {
             }
         }
         enum def RefusalCause {
-            enum notRefused; enum byOtherStation; enum byRadio; enum bySwrFault; enum byShackTime;
-            enum byText; enum byTune;
+            enum notRefused;
+            enum byOtherStation { doc /* its run: refusedAt whenAsked */ }
+            enum byRadio;
+            enum bySwrFault;
+            enum byShackTime { doc /* its run: refusedAt whenAsked */ }
+            enum byText { doc /* its run: refusedAt whenAsked */ }
+            enum byTune { doc /* its run: refusedAt whenAsked */ }
         }
-        enum def RefusedAt { enum duringAudio; enum beforeAudio; enum whenAsked; }
+        enum def RefusedAt {
+            enum duringAudio;
+            enum beforeAudio { doc /* its run: refusalCause byRadio */ }
+            enum whenAsked { doc /* its run: refusalCause bySwrFault */ }
+        }
         enum def HaltAt { enum noHalt; enum underWay; enum nothingHeld; }
         enum def AudioEnd { enum endedInTime; enum takenAfterDeadline; enum notEndedByDeadline; }
         enum def MessageAt { enum presentBeforePeriod; enum presentAfterAudioDelay; }
@@ -324,9 +347,9 @@ package WstxTransmitRequirements {
              The tune ends: at a SetTune that switches off, which is always taken, also during
              the check; when the transmitter twin refuses the transmitter or takes its approval
              back (TransmitterRefused: the Tune check failed, the radio link is missing, an SWR
-             fault, the end of a level finding); at a halt (CL-009-16); and at its limit. At each
-             end transmit halts the tone (HaltAudio) and gives the transmitter back, the life is
-             idle and tuneOn is false.
+             fault, the end of a level finding); at a halt (CL-009-16), also while it still waits
+             for transmitAllowed; and at its limit. At each end transmit halts the tone
+             (HaltAudio) and gives the transmitter back, the life is idle and tuneOn is false.
              A tone switches off by itself at its limit, when tuneTone::limitSeconds have passed
              since it started (AudioStarted), whatever the PC clock and the shack time do. No
              setting changes the limit.
@@ -342,7 +365,13 @@ package WstxTransmitRequirements {
         subject transmit : WstxTransmit::Transmit;
         @CaseLevel { level = 1; }
         enum def ToneEnd { enum switchedOff; enum toneLimit; enum halted; enum approvalTakenBack; }
-        enum def EndAt { enum duringTone; enum duringCheck; }
+        enum def EndAt {
+            enum duringTone; enum duringCheck;
+            enum beforeAllowed {
+                doc /* The tune is taken and transmitting not allowed yet: transmit has asked for
+                       nothing, and asks for nothing after the halt; its run: toneEnd halted. */
+            }
+        }
         enum def ToneOffset { enum offsetAbsent; enum offsetWithin; }
         enum def TwinAtTune { enum twinReady; enum underSwrFault; enum underRadioFault; }
         enum def RunningAtTune { enum nothingRuns; enum autoRuns; enum qsoRuns; }
@@ -366,7 +395,7 @@ package WstxTransmitRequirements {
             ref :> transmit.transmitAllowed;
             ref :> transmit.transmitterSlicePort.transmitterRefused; }
         in endAt : EndAt default EndAt::duringTone {
-            ref :> transmit.transmitterSlicePort.approved; }
+            ref :> transmit.transmitterSlicePort.approved; ref :> transmit.transmitAllowed; }
         in toneOffset : ToneOffset default ToneOffset::offsetAbsent {
             ref :> transmit.tunePort.setTune; }
         in qsoAsksTxOffset : Boolean default false {
@@ -375,6 +404,9 @@ package WstxTransmitRequirements {
             ref :> transmit.txBeginPort.currentTimeMs; }
         assert constraint noLimitInCheck {
             endAt != EndAt::duringCheck or toneEnd != ToneEnd::toneLimit }
+        assert constraint onlyAHaltBeforeAllowed {
+            endAt == EndAt::beforeAllowed implies
+                (toneEnd == ToneEnd::halted and not allowedAtTune) }
         assert constraint setBackNeedsATone {
             pcClockDuringTone == PCClockDuringTone::setBack implies endAt == EndAt::duringTone }
         objective { verify 'CL-111-06'; }
@@ -439,23 +471,28 @@ package WstxTransmitRequirements {
              hashed callsign that the table does not hold unpacks as '<...>', which the check
              takes for the callsign this form hashed.
              A text that fits no other family goes out as free text, as WSJT-X's packer makes it:
-             its first freeTextLimits::maxCharacters characters, each character outside
-             freeTextLimits::alphabet as a blank. A telemetry word of fewer than 18 digits, and
-             a Field Day or RTTY Roundup message with a callsign that is not a standard one, go
-             out in the form WSJT-X's packer gives them.
+             its first freeTextLimits::maxCharacters characters. A telemetry word of fewer than 18
+             digits, and a Field Day or RTTY Roundup message with a callsign that is not a
+             standard one, go out in the form WSJT-X's packer gives them.
              The packed text is the text that goes on the air: the normalized text in the form
              WSJT-X transmits it, each hashed callsign written as the callsign in angle brackets.
              It is the content of the transmission's Message (CL-009-03).
              A text is not packed, and its transmission is refused with packRefused: when nothing
              is left of it after it is normalized; when the normalized text has more than
              messageTextLimits::maxCharacters characters; when it is a DXpedition message, which
-             a semicolon other than one leading TU; marks.
+             a semicolon other than one leading TU; marks; when it fits no other family and one
+             of its first freeTextLimits::maxCharacters characters is outside
+             freeTextLimits::alphabet.
              A text that is not packed changes nothing. Transmit gives receive each text it
              packs (packedText), from which the table of 'CL-024-01' learns. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.8, 1.9"; }
         @DiffersFromSource {
             what = "WSJT-X transmits the DXpedition message of a Fox; transmit does not, since "
                 + "the station never operates as a Fox ('CL-024-06').";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X cuts a text of more than 37 characters to 37 and transmits what is "
+                + "left; transmit refuses it ('CL-009-10').";
         }
         @DiffersFromSource {
             what = "genft4 ends an FT4 text at its first NUL; transmit takes NUL as a blank in "
@@ -494,8 +531,15 @@ package WstxTransmitRequirements {
         enum def TransmittedFamily {
             enum standardText; enum portableText; enum nonstandardText; enum freeTextText;
             enum telemetryText; enum fieldDayText; enum rttyRoundupText; enum euVHFText;
-            enum wsprText; enum noFamily; enum shortTelemetry; enum contestNonstandard;
-            enum nextFamily;
+            enum wsprText; enum shortTelemetry; enum contestNonstandard; enum nextFamily;
+            enum emptyText; enum textTooLong; enum dxpeditionText;
+            enum characterOutsideAlphabet {
+                doc /* A text that fits no other family, with a character outside the alphabet
+                       among its first 13. */
+            }
+            enum laterCharacterOutside {
+                doc /* The same with that character after the first 13: the text is packed. */
+            }
         }
         enum def TableBefore { enum tableWithoutOther; enum otherCallsignSameHash; }
         enum def TextForm { enum normalized; enum toNormalize; enum withNUL; }

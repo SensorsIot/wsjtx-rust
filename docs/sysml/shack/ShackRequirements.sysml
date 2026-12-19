@@ -36,8 +36,9 @@ package WstxShackRequirements {
              are paused, the shack gives every station one EmergencyHalt with its cause. A station
              takes it at once, in startup, in receive and in transmit, and waits for no
              transmission, no decoding and no display. A station in transmit is in receive from
-             then, so that transmitAllowed is false and its transmit ends a transmission and a Tune
-             at once ('CL-009-16'); a station in startup or in receive stays there. Its Auto goes
+             then; a station in startup or in receive stays there. Each gives its transmit
+             transmitAllowed false, also when it was false already, so that a transmission and a
+             Tune end at once ('CL-009-16'). Its Auto goes
              off with offByEmergencyHalt ('CL-081-01'): the manual selector takes Auto's place, and
              drops a start it holds ('CL-010-29'). Its QSO in progress ends as by a HaltQSO, not
              logged ('CL-011-04').
