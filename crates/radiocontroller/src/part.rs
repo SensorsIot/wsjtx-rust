@@ -81,7 +81,8 @@ impl RadioController {
         todo!()
     }
 
-    /// RadioHaltPort::haltTransmitter.
+    /// RadioHaltPort::haltTransmitter. After it each station's requests are refused until its
+    /// `release_transmitter` with `at_halt` true ('CL-008-09').
     pub fn halt_transmitter(&mut self, halt_transmitter: HaltTransmitter) {
         let _ = halt_transmitter;
         todo!()
@@ -132,7 +133,9 @@ impl RadioController {
         todo!()
     }
 
-    /// TransmitterSlicePort::releaseTransmitter.
+    /// TransmitterSlicePort::releaseTransmitter. One with `at_halt` true comes at every halt of the
+    /// station, also when it holds nothing; only that one ends the refusals a halt of the
+    /// transmitter began ('CL-008-09').
     pub fn release_transmitter(
         &mut self,
         letter: StationLetter,
@@ -222,9 +225,9 @@ impl RadioController {
         todo!()
     }
 
-    /// RadioController::dialRange, that of the radio found last. None means every dial frequency:
-    /// no radio has been found in this run of the shack, and no band is outsideRadio
-    /// ('CL-044-15').
+    /// RadioController::dialRange, from the lowest to the highest end of the ranges the radio found
+    /// last gives. None means every dial frequency: no radio has been found in this run of the
+    /// shack, and no band is outsideRadio ('CL-044-15').
     pub fn dial_range(&self) -> Option<FrequencyRange> {
         todo!()
     }

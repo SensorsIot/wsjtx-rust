@@ -60,7 +60,8 @@ impl Transmit {
         todo!()
     }
 
-    /// A change of Transmit::transmitAllowed; false is the halt of 'CL-009-16'.
+    /// Transmit::transmitAllowed as the station gives it. Each false is a halt ('CL-009-16'), also
+    /// when it was false already: the caller gives one at every halt and leaves none out.
     pub fn transmit_allowed_changed(&mut self, transmit_allowed: bool) {
         let _ = transmit_allowed;
         todo!()

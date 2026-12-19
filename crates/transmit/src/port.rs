@@ -32,7 +32,10 @@ pub enum TransmitterUse {
 
 /// WstxTransmit::ReleaseTransmitter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ReleaseTransmitter;
+pub struct ReleaseTransmitter {
+    /// atHalt.
+    pub at_halt: bool,
+}
 
 /// WstxTransmit::TransmitterRefused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
