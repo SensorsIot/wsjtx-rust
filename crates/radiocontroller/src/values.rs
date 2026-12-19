@@ -1,0 +1,327 @@
+//! The values of RadioController and its twins, and those it is given.
+
+use wstx_settings::{
+    BandLevel, BandPower, OperatingMode, RadioChoice, SplitOperation, StationLetter, StationRecord,
+    WorkingFrequency,
+};
+
+/// The attributes of SettingsPort the radio controller reads, all of one moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RadioControllerSettings {
+    /// radio.
+    pub radio: Option<RadioChoice>,
+    /// sliceCount.
+    pub slice_count: i64,
+    /// split.
+    pub split: SplitOperation,
+    /// workingFrequencies.
+    pub working_frequencies: Vec<WorkingFrequency>,
+    /// stationRecords.
+    pub station_records: Vec<StationRecord>,
+    /// inputAudioEndpoint.
+    pub input_audio_endpoint: Option<String>,
+    /// outputAudioEndpoint.
+    pub output_audio_endpoint: Option<String>,
+    /// rememberTxLevel.
+    pub remember_tx_level: bool,
+    /// rememberTuneLevel.
+    pub remember_tune_level: bool,
+    /// keptTxLevels.
+    pub kept_tx_levels: Vec<BandLevel>,
+    /// keptTuneLevels.
+    pub kept_tune_levels: Vec<BandLevel>,
+    /// keptTxPowers.
+    pub kept_tx_powers: Vec<BandPower>,
+    /// keptCommonTxLevel.
+    pub kept_common_tx_level: i64,
+    /// guiClient.
+    pub gui_client: Option<String>,
+    /// flexRadioAddress.
+    pub flex_radio_address: Option<String>,
+    /// flexDiscoveryAddress.
+    pub flex_discovery_address: Option<String>,
+    /// flexRegisterPort.
+    pub flex_register_port: Option<i64>,
+}
+
+/// The out attributes of SlicePort, but the letter, which names the station in each call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StationValues {
+    /// operatingMode.
+    pub operating_mode: OperatingMode,
+    /// autoOn.
+    pub auto_on: bool,
+    /// qsoActive.
+    pub qso_active: bool,
+}
+
+/// WstxRadioController::AudioCondition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AudioCondition {
+    /// audioRunning.
+    AudioRunning,
+    /// audioOpening.
+    AudioOpening,
+    /// audioMissing.
+    AudioMissing,
+    /// audioRefused.
+    AudioRefused,
+    /// noAudioEndpoint.
+    NoAudioEndpoint,
+}
+
+/// WstxRadioController::AudioWarning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AudioWarning {
+    /// driftHigh.
+    DriftHigh,
+}
+
+/// WstxRadioController::LevelMode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LevelMode {
+    /// manual.
+    Manual,
+    /// automatic.
+    Automatic,
+}
+
+/// WstxRadioController::ALCKnown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ALCKnown {
+    /// unknown.
+    Unknown,
+    /// available.
+    Available,
+    /// unavailable.
+    Unavailable,
+}
+
+/// WstxRadioController::LevelResult.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LevelResult {
+    /// levelSet.
+    LevelSet,
+    /// maxWithoutALC.
+    MaxWithoutAlc,
+    /// noALC.
+    NoAlc,
+    /// highSWR.
+    HighSwr,
+    /// interrupted.
+    Interrupted,
+    /// metersNotRead.
+    MetersNotRead,
+}
+
+/// WstxRadioController::LevelWarning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LevelWarning {
+    /// alcHigh.
+    AlcHigh,
+    /// poLow.
+    PoLow,
+    /// swrHigh.
+    SwrHigh,
+    /// swrFault.
+    SwrFault,
+}
+
+/// WstxRadioController::MeterReadings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MeterReadings {
+    /// alc.
+    pub alc: Option<i64>,
+    /// poPct.
+    pub po_pct: Option<i64>,
+    /// swrTimesTen.
+    pub swr_times_ten: Option<i64>,
+}
+
+/// WstxRadioController::BandOffer.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BandOffer {
+    /// band.
+    pub band: String,
+    /// outsideRadio.
+    pub outside_radio: bool,
+}
+
+/// WstxRadioController::BandRefusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BandRefusal {
+    /// autoOn.
+    AutoOn,
+    /// qsoActive.
+    QsoActive,
+    /// onAir.
+    OnAir,
+    /// noWorkingFrequency.
+    NoWorkingFrequency,
+    /// outsideRadio.
+    OutsideRadio,
+}
+
+/// WstxRadioController::RadioMode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RadioMode {
+    /// sideband.
+    pub sideband: Option<Sideband>,
+    /// data.
+    pub data: bool,
+}
+
+/// WstxRadioController::Sideband.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Sideband {
+    /// lsb.
+    Lsb,
+    /// usb.
+    Usb,
+}
+
+/// WstxRadioController::RadioNotReady.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RadioNotReady {
+    /// linkMissing.
+    LinkMissing,
+    /// cannotKey.
+    CannotKey,
+    /// keyNotConfirmed.
+    KeyNotConfirmed,
+    /// valueNotSetBack.
+    ValueNotSetBack,
+    /// linkError.
+    LinkError,
+    /// linkUnclosed.
+    LinkUnclosed,
+}
+
+/// WstxRadioController::RadioAbility.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RadioAbility {
+    /// keyOverLink.
+    KeyOverLink,
+    /// setPower.
+    SetPower,
+    /// split.
+    Split,
+    /// dataRadioMode.
+    DataRadioMode,
+    /// readALC.
+    ReadAlc,
+    /// readPower.
+    ReadPower,
+    /// readSWR.
+    ReadSwr,
+}
+
+/// WstxRadioController::FrequencyRange.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FrequencyRange {
+    /// lowHz.
+    pub low_hz: i64,
+    /// highHz.
+    pub high_hz: i64,
+}
+
+/// WstxRadioController::SessionEnd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SessionEnd {
+    /// discoveryUnavailable.
+    DiscoveryUnavailable,
+    /// radioNotFound.
+    RadioNotFound,
+    /// severalRadios.
+    SeveralRadios,
+    /// capacityClients.
+    CapacityClients,
+    /// transportLost.
+    TransportLost,
+    /// incompatibleAPI.
+    IncompatibleApi,
+    /// radioRefused.
+    RadioRefused,
+    /// timeout.
+    Timeout,
+    /// protocolError.
+    ProtocolError,
+    /// resourceLost.
+    ResourceLost,
+}
+
+/// The attributes of one SliceTwin, all of one moment; SlicePort and BandChoicePort give theirs
+/// from them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SliceTwinValues {
+    /// letter.
+    pub letter: StationLetter,
+    /// attached.
+    pub attached: bool,
+    /// sliceLive.
+    pub slice_live: bool,
+    /// band.
+    pub band: Option<String>,
+    /// bandRefusal.
+    pub band_refusal: Option<BandRefusal>,
+    /// bandOffers, in their order.
+    pub band_offers: Vec<BandOffer>,
+    /// desiredDialFrequency.
+    pub desired_dial_frequency_hz: Option<f64>,
+    /// actualDialFrequency.
+    pub actual_dial_frequency_hz: Option<f64>,
+    /// desiredRadioMode.
+    pub desired_radio_mode: RadioMode,
+    /// actualRadioMode.
+    pub actual_radio_mode: Option<RadioMode>,
+    /// actualSplit.
+    pub actual_split: Option<bool>,
+    /// valueNotSetBack.
+    pub value_not_set_back: bool,
+    /// transmitterKeyed.
+    pub transmitter_keyed: bool,
+    /// audioCondition.
+    pub audio_condition: AudioCondition,
+    /// audioWarning.
+    pub audio_warning: Option<AudioWarning>,
+}
+
+/// The attributes of TransmitterTwin, all of one moment; TransmitterStatusPort gives its own from
+/// them, with RadioController::retryAfterMs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TransmitterTwinValues {
+    /// currentSlice, by its letter.
+    pub current_slice: Option<StationLetter>,
+    /// txLevels.
+    pub tx_levels: Vec<BandLevel>,
+    /// commonTxLevel.
+    pub common_tx_level: i64,
+    /// toneLevel.
+    pub tone_level: Option<i64>,
+    /// tuneLevels.
+    pub tune_levels: Vec<BandLevel>,
+    /// txPowers.
+    pub tx_powers: Vec<BandPower>,
+    /// levelMode.
+    pub level_mode: LevelMode,
+    /// alcKnown.
+    pub alc_known: ALCKnown,
+    /// finding.
+    pub finding: bool,
+    /// result.
+    pub result: Option<LevelResult>,
+    /// meters.
+    pub meters: Option<MeterReadings>,
+    /// meterReadFailed.
+    pub meter_read_failed: bool,
+    /// warnings.
+    pub warnings: Vec<LevelWarning>,
+    /// transmitting.
+    pub transmitting: Option<bool>,
+    /// actualVox.
+    pub actual_vox: Option<bool>,
+    /// actualPowerPct.
+    pub actual_power_pct: Option<i64>,
+    /// radioNotReady.
+    pub radio_not_ready: Vec<RadioNotReady>,
+}

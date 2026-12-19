@@ -1,0 +1,16 @@
+[package]
+name = "wstx-qso"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The neighbours whose types cross the QSO's ports: DecodedMessage and QSOExchange;
+# APrioriContext, SetRxOffset, FreeSlotStatus and PeriodParity; Contest, OperatingMode and
+# Activity; CompletedQSO; the shack time.
+wstx-bandpicture = { path = "../bandpicture" }
+wstx-receive = { path = "../receive" }
+wstx-settings = { path = "../settings" }
+wstx-shacklog = { path = "../shacklog" }
+wstx-shacktime = { path = "../shacktime" }

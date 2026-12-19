@@ -1,5 +1,17 @@
 [workspace]
-members = ["crates/bandpicture", "crates/ranking", "crates/receive", "crates/settings", "crates/shacklog", "crates/shacktime"]
+members = [
+    "crates/auto",
+    "crates/bandpicture",
+    "crates/manualselector",
+    "crates/qso",
+    "crates/radiocontroller",
+    "crates/ranking",
+    "crates/receive",
+    "crates/settings",
+    "crates/shacklog",
+    "crates/shacktime",
+    "crates/transmit",
+]
 resolver = "2"
 
 [workspace.package]

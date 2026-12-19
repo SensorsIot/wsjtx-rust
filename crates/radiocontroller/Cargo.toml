@@ -1,0 +1,15 @@
+[package]
+name = "wstx-radiocontroller"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The neighbours whose types cross the radio controller's ports: AudioBlock; the radio, the kept
+# levels and the StationRecords; the time of day; the items of TransmitterSlicePort and
+# TransmissionAudioPort.
+wstx-receive = { path = "../receive" }
+wstx-settings = { path = "../settings" }
+wstx-shacktime = { path = "../shacktime" }
+wstx-transmit = { path = "../transmit" }

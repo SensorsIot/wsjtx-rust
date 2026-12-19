@@ -1,0 +1,15 @@
+[package]
+name = "wstx-transmit"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The neighbours whose types cross transmit's ports: TransmissionStarted, SetTxOffset and
+# PeriodParity; HashedCallsignTable and PackedText; OperatingMode; TxBeginValues. The packing and
+# the waveform are receive's too.
+wstx-qso = { path = "../qso" }
+wstx-receive = { path = "../receive" }
+wstx-settings = { path = "../settings" }
+wstx-shacktime = { path = "../shacktime" }

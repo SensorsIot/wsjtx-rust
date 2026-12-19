@@ -1,0 +1,30 @@
+//! The definitions that cross the ports of ManualSelector.
+
+use wstx_ranking::RankedMessage;
+
+/// WstxManualSelector::StationChosen.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StationChosen {
+    /// rankedMessage.
+    pub ranked_message: RankedMessage,
+    /// cqDirectiveConfirmed.
+    pub cq_directive_confirmed: bool,
+}
+
+/// WstxManualSelector::NotForStation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotForStation {
+    /// stationChosen.
+    pub station_chosen: StationChosen,
+    /// why.
+    pub why: String,
+}
+
+/// WstxManualSelector::WaitingStart.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct WaitingStart {
+    /// cq.
+    pub cq: bool,
+    /// otherCallsign.
+    pub other_callsign: Option<String>,
+}

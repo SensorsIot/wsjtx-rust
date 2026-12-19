@@ -1,0 +1,161 @@
+//! WstxQSO::QSO: the part, its CodeSeams filled, its values and the items it takes.
+
+use wstx_bandpicture::{DecodedMessage, QSOExchange};
+use wstx_receive::APrioriContext;
+
+use crate::port::{
+    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, StartCQ, TransmissionRefused,
+    TransmissionStarted, Tx4Form,
+};
+use crate::seams::{
+    FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,
+    ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
+};
+
+/// The ports of WstxQSO::QSO, filled by the entry point.
+pub struct QSOSeams {
+    /// QSO::settingsPort.
+    pub settings: Box<dyn SettingsSeam>,
+    /// The attributes the station binds.
+    pub station: Box<dyn StationSeam>,
+    /// QSO::startPort.
+    pub selector: Box<dyn SelectorSeam>,
+    /// QSO::messageToSendPort.
+    pub transmit: Box<dyn TransmitSeam>,
+    /// QSO::qsoReceivePort.
+    pub receive: Box<dyn ReceiveSeam>,
+    /// QSO::completedQSOPort.
+    pub shack_log: Box<dyn ShackLogSeam>,
+    /// QSO::shackTimePort.
+    pub shack_time: Box<dyn ShackTimeSeam>,
+    /// QSO::foxVerificationPort; in the product a FoxVerificationLink.
+    pub fox_verification: Box<dyn FoxVerificationSeam>,
+    /// The PC's random source; in the product OperatingSystemRandom.
+    pub random: Box<dyn RandomSeam>,
+}
+
+/// WstxQSO::QSO of one station.
+///
+/// One object serves the station for its whole run: a QSO logged or halted is followed at once by
+/// a new one in starting ('CL-011-04').
+pub struct QSO {}
+
+impl QSO {
+    /// The longest time between two calls of `run`, in ms.
+    pub const RUN_INTERVAL_MS: u64 = 100;
+
+    /// WstxQSO::QSO in starting.
+    pub fn new(seams: QSOSeams) -> Self {
+        let _ = seams;
+        todo!()
+    }
+
+    /// Takes the QSO on to the present: the Hound's limits, the Fox verifier's answers and
+    /// houndVerified.
+    pub fn run(&mut self) {
+        todo!()
+    }
+
+    /// StartPort::callStation.
+    pub fn call_station(&mut self, call_station: CallStation) {
+        let _ = call_station;
+        todo!()
+    }
+
+    /// StartPort::startCQ.
+    pub fn start_cq(&mut self, start_cq: StartCQ) {
+        let _ = start_cq;
+        todo!()
+    }
+
+    /// StartPort::haltQSO, HaltQSOPort::haltQSO and the station's own HaltQSO.
+    pub fn halt_qso(&mut self, halt_qso: HaltQSO) {
+        let _ = halt_qso;
+        todo!()
+    }
+
+    /// DecodedMessagePort::decodedMessage, in the band picture's order.
+    pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
+        let _ = decoded_message;
+        todo!()
+    }
+
+    /// MessageToSendPort::transmissionStarted.
+    pub fn transmission_started(&mut self, transmission_started: TransmissionStarted) {
+        let _ = transmission_started;
+        todo!()
+    }
+
+    /// MessageToSendPort::transmissionRefused.
+    pub fn transmission_refused(&mut self, transmission_refused: TransmissionRefused) {
+        let _ = transmission_refused;
+        todo!()
+    }
+
+    /// An attribute of SettingsSeam has changed.
+    pub fn settings_changed(&mut self, attribute: SettingsAttribute) {
+        let _ = attribute;
+        todo!()
+    }
+
+    /// An attribute of StationSeam has changed, by another than the QSO.
+    pub fn station_changed(&mut self, attribute: StationAttribute) {
+        let _ = attribute;
+        todo!()
+    }
+
+    /// QSO::aPrioriContext; its qsoActive and otherCallsign are those of StartPort too.
+    pub fn a_priori_context(&self) -> APrioriContext {
+        todo!()
+    }
+
+    /// QSO::messageToSend.
+    pub fn message_to_send(&self) -> Option<&str> {
+        todo!()
+    }
+
+    /// QSO::busyWith.
+    pub fn busy_with(&self) -> Option<&str> {
+        todo!()
+    }
+
+    /// QSO::qsoExchangeSent.
+    pub fn qso_exchange_sent(&self) -> Option<&QSOExchange> {
+        todo!()
+    }
+
+    /// QSO::qsoExchangeRcvd.
+    pub fn qso_exchange_rcvd(&self) -> Option<&QSOExchange> {
+        todo!()
+    }
+
+    /// QSO::dialogue, the oldest entry first.
+    pub fn dialogue(&self) -> &[DialogueEntry] {
+        todo!()
+    }
+
+    /// QSO::started.
+    pub fn started(&self) -> bool {
+        todo!()
+    }
+
+    /// QSO::tx1Skip.
+    pub fn tx1_skip(&self) -> bool {
+        todo!()
+    }
+
+    /// QSO::tx4Form.
+    pub fn tx4_form(&self) -> Tx4Form {
+        todo!()
+    }
+
+    /// QSO::foxVerificationResult.
+    pub fn fox_verification_result(&self) -> Option<&FoxVerificationResult> {
+        todo!()
+    }
+
+    /// QSO::houndVerified.
+    pub fn hound_verified(&self) -> bool {
+        todo!()
+    }
+}

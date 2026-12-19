@@ -1,0 +1,266 @@
+//! WstxRadioController::RadioController: the part with its twins, its CodeSeams filled, its values
+//! and the items it takes.
+
+use wstx_settings::{HamlibRig, RadioChoice, RadioPlace, SettingsAnswer, StationLetter};
+use wstx_transmit::{
+    HaltAudio, PassedTimeSeam, ReleaseTransmitter, RequestTransmitter, Tone, TransmitterNeed,
+    Waveform,
+};
+
+use crate::audio::{AudioInputSeam, AudioOutputSeam};
+use crate::flex_radio::FlexRadioSeam;
+use crate::hamlib::HamlibSeam;
+use crate::port::{ChooseBand, HaltTransmitter, SetTxLevel, SetTxPower, SliceLostAnswer};
+use crate::seams::{
+    ReceiveSeam, SettingsSeam, ShackSeam, ShackUISeam, SliceTwinTimeSeam, TransmitSeam,
+};
+use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
+use crate::values::{
+    FrequencyRange, RadioAbility, RadioControllerSettings, SessionEnd, SliceTwinValues,
+    StationValues, TransmitterTwinValues,
+};
+
+/// The ports of WstxRadioController::RadioController, filled by the entry point.
+pub struct RadioControllerSeams {
+    /// TransmitterTwin::transmitterSlicePort and transmissionAudioPort.
+    pub transmit: Box<dyn TransmitSeam>,
+    /// SliceTwin::sliceAudioPort.
+    pub receive: Box<dyn ReceiveSeam>,
+    /// RadioController::radioHaltPort.
+    pub shack: Box<dyn ShackSeam>,
+    /// RadioController::radioControllerPort.
+    pub shack_ui: Box<dyn ShackUISeam>,
+    /// RadioController::settingsPort.
+    pub settings: Box<dyn SettingsSeam>,
+    /// SliceTwin::sliceTwinTimePort.
+    pub slice_twin_time: Box<dyn SliceTwinTimeSeam>,
+    /// The passed time; in the product OperatingSystemPassedTime.
+    pub passed_time: Box<dyn PassedTimeSeam>,
+    /// CatLink of a radio through CAT; in the product the linked Hamlib.
+    pub hamlib: Box<dyn HamlibSeam>,
+    /// The PC's serial ports; in the product WindowsSerialPorts.
+    pub serial_ports: Box<dyn SerialPortsSeam>,
+    /// The PC's input AudioEndpoints; in the product WindowsAudio.
+    pub audio_input: Box<dyn AudioInputSeam>,
+    /// The PC's output AudioEndpoints; in the product WindowsAudio.
+    pub audio_output: Box<dyn AudioOutputSeam>,
+    /// The network towards a FlexRadio; in the product OperatingSystemFlexRadio.
+    pub flex_radio: Box<dyn FlexRadioSeam>,
+}
+
+/// WstxRadioController::RadioController, with its slice twins and its transmitter twin.
+pub struct RadioController {}
+
+impl RadioController {
+    /// The longest time between two calls of `run`, in ms.
+    pub const RUN_INTERVAL_MS: u64 = 10;
+
+    /// WstxRadioController::RadioController at the shack's start, with the settings of that moment.
+    /// The stations do not run until `stations_running_changed` says so.
+    pub fn new(seams: RadioControllerSeams, settings: RadioControllerSettings) -> Self {
+        let _ = (seams, settings);
+        todo!()
+    }
+
+    /// Takes the radio controller on to the present: the radio link, the twins, the audio and every
+    /// limit of time. It waits for nothing.
+    pub fn run(&mut self) {
+        todo!()
+    }
+
+    /// The settings have changed, or an AudioEndpoint was named again with the same id, which has
+    /// it opened anew ('CL-008-08', 'CL-009-14').
+    pub fn settings_changed(&mut self, settings: RadioControllerSettings) {
+        let _ = settings;
+        todo!()
+    }
+
+    /// The answer to a SaveShack of the radio controller.
+    pub fn settings_answer(&mut self, settings_answer: SettingsAnswer) {
+        let _ = settings_answer;
+        todo!()
+    }
+
+    /// A change of RadioController::stationsRunning.
+    pub fn stations_running_changed(&mut self, stations_running: bool) {
+        let _ = stations_running;
+        todo!()
+    }
+
+    /// RadioHaltPort::haltTransmitter.
+    pub fn halt_transmitter(&mut self, halt_transmitter: HaltTransmitter) {
+        let _ = halt_transmitter;
+        todo!()
+    }
+
+    /// The shack ends: the radio controller goes to closing. It goes on being run until
+    /// `link_closed` is true.
+    pub fn shack_ends(&mut self) {
+        todo!()
+    }
+
+    /// RadioControllerPort::sliceLostAnswer.
+    pub fn slice_lost_answer(&mut self, slice_lost_answer: SliceLostAnswer) {
+        let _ = slice_lost_answer;
+        todo!()
+    }
+
+    /// A change of the out attributes of SlicePort; the first one gives the station its slice twin.
+    pub fn station_changed(&mut self, letter: StationLetter, values: StationValues) {
+        let _ = (letter, values);
+        todo!()
+    }
+
+    /// BandChoicePort::chooseBand.
+    pub fn choose_band(&mut self, letter: StationLetter, choose_band: ChooseBand) {
+        let _ = (letter, choose_band);
+        todo!()
+    }
+
+    /// A change of TransmitterSlicePort::transmitterNeed, with the new value; every change comes,
+    /// also one that the next takes back at once ('CL-009-17').
+    pub fn transmitter_need_changed(
+        &mut self,
+        letter: StationLetter,
+        transmitter_need: Option<TransmitterNeed>,
+    ) {
+        let _ = (letter, transmitter_need);
+        todo!()
+    }
+
+    /// TransmitterSlicePort::requestTransmitter.
+    pub fn request_transmitter(
+        &mut self,
+        letter: StationLetter,
+        request_transmitter: RequestTransmitter,
+    ) {
+        let _ = (letter, request_transmitter);
+        todo!()
+    }
+
+    /// TransmitterSlicePort::releaseTransmitter.
+    pub fn release_transmitter(
+        &mut self,
+        letter: StationLetter,
+        release_transmitter: ReleaseTransmitter,
+    ) {
+        let _ = (letter, release_transmitter);
+        todo!()
+    }
+
+    /// TransmissionAudioPort::waveform.
+    pub fn waveform(&mut self, letter: StationLetter, waveform: Waveform) {
+        let _ = (letter, waveform);
+        todo!()
+    }
+
+    /// TransmissionAudioPort::tone.
+    pub fn tone(&mut self, letter: StationLetter, tone: Tone) {
+        let _ = (letter, tone);
+        todo!()
+    }
+
+    /// TransmissionAudioPort::haltAudio.
+    pub fn halt_audio(&mut self, letter: StationLetter, halt_audio: HaltAudio) {
+        let _ = (letter, halt_audio);
+        todo!()
+    }
+
+    /// TransmitterStatusPort::setTxLevel.
+    pub fn set_tx_level(&mut self, set_tx_level: SetTxLevel) {
+        let _ = set_tx_level;
+        todo!()
+    }
+
+    /// TransmitterStatusPort::setTxPower.
+    pub fn set_tx_power(&mut self, set_tx_power: SetTxPower) {
+        let _ = set_tx_power;
+        todo!()
+    }
+
+    /// RadioController::radioFound.
+    pub fn radio_found(&self) -> Option<&RadioChoice> {
+        todo!()
+    }
+
+    /// RadioController::radioDiffers.
+    pub fn radio_differs(&self) -> bool {
+        todo!()
+    }
+
+    /// RadioController::noRadio.
+    pub fn no_radio(&self) -> bool {
+        todo!()
+    }
+
+    /// RadioController::slicesOffered.
+    pub fn slices_offered(&self) -> i64 {
+        todo!()
+    }
+
+    /// RadioController::hamlibRigs, in Hamlib's order.
+    pub fn hamlib_rigs(&self) -> &[HamlibRig] {
+        todo!()
+    }
+
+    /// RadioController::radioPlace.
+    pub fn radio_place(&self) -> Option<&RadioPlace> {
+        todo!()
+    }
+
+    /// RadioController::attachedLetters.
+    pub fn attached_letters(&self) -> Vec<StationLetter> {
+        todo!()
+    }
+
+    /// RadioController::retryAfterMs.
+    pub fn retry_after_ms(&self) -> Option<i64> {
+        todo!()
+    }
+
+    /// RadioController::linkClosed.
+    pub fn link_closed(&self) -> bool {
+        todo!()
+    }
+
+    /// RadioController::abilities.
+    pub fn abilities(&self) -> &[RadioAbility] {
+        todo!()
+    }
+
+    /// RadioController::dialRange; none while no radio has given it.
+    pub fn dial_range(&self) -> Option<FrequencyRange> {
+        todo!()
+    }
+
+    /// RadioController::txRanges.
+    pub fn tx_ranges(&self) -> &[FrequencyRange] {
+        todo!()
+    }
+
+    /// CatLink::lastSessionEnd.
+    pub fn last_session_end(&self) -> Option<SessionEnd> {
+        todo!()
+    }
+
+    /// CatLink::serialPorts, in their order.
+    pub fn serial_ports(&self) -> &[SerialPortEntry] {
+        todo!()
+    }
+
+    /// CatLink::portsUnreadable.
+    pub fn ports_unreadable(&self) -> bool {
+        todo!()
+    }
+
+    /// The slice twin of the station; none before the station's first `station_changed`.
+    pub fn slice_twin(&self, letter: StationLetter) -> Option<SliceTwinValues> {
+        let _ = letter;
+        todo!()
+    }
+
+    /// The transmitter twin.
+    pub fn transmitter_twin(&self) -> TransmitterTwinValues {
+        todo!()
+    }
+}

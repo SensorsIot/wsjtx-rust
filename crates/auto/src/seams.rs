@@ -1,0 +1,112 @@
+//! The CodeSeams of Auto: its ports and the attributes the station binds.
+//!
+//! The filler of a seam calls no operation of Auto while Auto calls it: a QSOEnded that a HaltQSO
+//! brings is handed on after the call. Every seam is `Send`, so that the entry point may run Auto
+//! on any thread.
+
+use wstx_qso::{DialogueEntry, HaltQSO, QSOExchange, SetTxOffset, StartCQ};
+use wstx_ranking::band_picture::DecodedMessage;
+use wstx_receive::{FreeSlotStatus, PeriodParity};
+use wstx_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
+
+/// Auto::startPort (WstxQSO::StartPort). A start and a HaltQSO take effect before their call
+/// returns: the next read of the attributes says what the QSO made of them ('CL-039-05').
+pub trait QsoSeam: Send {
+    /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
+    /// chosen.
+    fn call_station(&mut self, received_message: DecodedMessage);
+    /// StartPort::startCQ.
+    fn start_cq(&mut self, start_cq: StartCQ);
+    /// StartPort::haltQSO.
+    fn halt_qso(&mut self, halt_qso: HaltQSO);
+    /// StartPort::qsoActive.
+    fn qso_active(&self) -> bool;
+    /// StartPort::otherCallsign.
+    fn other_callsign(&self) -> Option<String>;
+    /// StartPort::messageToSend.
+    fn message_to_send(&self) -> Option<String>;
+    /// StartPort::busyWith.
+    fn busy_with(&self) -> Option<String>;
+    /// StartPort::qsoExchangeRcvd.
+    fn qso_exchange_rcvd(&self) -> Option<QSOExchange>;
+    /// StartPort::dialogue.
+    fn dialogue(&self) -> Vec<DialogueEntry>;
+}
+
+/// Auto::settingsPort (~WstxSettings::SettingsPort).
+pub trait SettingsSeam: Send {
+    /// SettingsPort::operatingStrategies.
+    fn operating_strategies(&self) -> Vec<OperatingStrategy>;
+    /// SettingsPort::contests.
+    fn contests(&self) -> Vec<Contest>;
+    /// SettingsPort::callsign; empty: the shack has none.
+    fn callsign(&self) -> String;
+    /// SettingsPort::gridLocator; empty: the shack has none.
+    fn grid_locator(&self) -> String;
+}
+
+/// The attributes of SettingsSeam whose changes Auto is told, for waitReason. It reads the others
+/// when it takes a list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SettingsAttribute {
+    /// SettingsPort::callsign.
+    Callsign,
+    /// SettingsPort::gridLocator.
+    GridLocator,
+}
+
+/// Auto::freeSlotsPort (~WstxReceive::FreeSlotsPort).
+pub trait ReceiveSeam: Send {
+    /// FreeSlotsPort::receiveReady.
+    fn receive_ready(&self) -> bool;
+    /// FreeSlotsPort::freeSlotStatus.
+    fn free_slot_status(&self) -> Option<FreeSlotStatus>;
+}
+
+/// Auto::txOffsetPort (~WstxTransmit::TxOffsetPort).
+pub trait TransmitSeam: Send {
+    /// TxOffsetPort::txOffset.
+    fn tx_offset_hz(&self) -> f64;
+    /// TxOffsetPort::setTxOffset.
+    fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset);
+}
+
+/// The attributes of Auto the station binds (WstxShack, the station's binds of auto).
+pub trait StationSeam: Send {
+    /// Auto::selectedStrategy.
+    fn selected_strategy(&self) -> Option<OperatingStrategy>;
+    /// Auto::selectedContest.
+    fn selected_contest(&self) -> Option<Contest>;
+    /// Auto::operatingMode.
+    fn operating_mode(&self) -> OperatingMode;
+    /// Auto::band.
+    fn band(&self) -> Option<String>;
+    /// Auto::activityInForce.
+    fn activity_in_force(&self) -> Activity;
+    /// Auto::ownParity.
+    fn own_parity(&self) -> PeriodParity;
+    /// Auto::lastTransmissionStartMs.
+    fn last_transmission_start_ms(&self) -> Option<i64>;
+    /// Auto::qsoExchange.
+    fn qso_exchange(&self) -> Option<String>;
+    /// Auto::pskSpotsInUse.
+    fn psk_spots_in_use(&self) -> bool;
+    /// Auto::heardBy.
+    fn heard_by(&self) -> Vec<String>;
+    /// Auto::sendingPSKSpots.
+    fn sending_psk_spots(&self) -> Vec<String>;
+}
+
+/// The attributes of StationSeam whose changes Auto is told. It reads the others when it takes a
+/// list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StationAttribute {
+    /// Auto::selectedStrategy.
+    SelectedStrategy,
+    /// Auto::selectedContest.
+    SelectedContest,
+    /// Auto::activityInForce.
+    ActivityInForce,
+    /// Auto::qsoExchange.
+    QsoExchange,
+}

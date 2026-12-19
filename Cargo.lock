@@ -664,6 +664,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
+name = "wstx-auto"
+version = "0.1.0"
+dependencies = [
+ "wstx-qso",
+ "wstx-ranking",
+ "wstx-receive",
+ "wstx-settings",
+]
+
+[[package]]
 name = "wstx-bandpicture"
 version = "0.1.0"
 dependencies = [
@@ -672,6 +682,36 @@ dependencies = [
  "rustls",
  "serde_json",
  "webpki-roots",
+]
+
+[[package]]
+name = "wstx-manualselector"
+version = "0.1.0"
+dependencies = [
+ "wstx-qso",
+ "wstx-radiocontroller",
+ "wstx-ranking",
+]
+
+[[package]]
+name = "wstx-qso"
+version = "0.1.0"
+dependencies = [
+ "wstx-bandpicture",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacklog",
+ "wstx-shacktime",
+]
+
+[[package]]
+name = "wstx-radiocontroller"
+version = "0.1.0"
+dependencies = [
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacktime",
+ "wstx-transmit",
 ]
 
 [[package]]
@@ -708,6 +748,16 @@ dependencies = [
 [[package]]
 name = "wstx-shacktime"
 version = "0.1.0"
+
+[[package]]
+name = "wstx-transmit"
+version = "0.1.0"
+dependencies = [
+ "wstx-qso",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacktime",
+]
 
 [[package]]
 name = "x509-parser"

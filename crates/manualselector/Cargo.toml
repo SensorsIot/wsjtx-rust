@@ -1,0 +1,13 @@
+[package]
+name = "wstx-manualselector"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The neighbours whose types cross the manual selector's ports: StartCQ and QSOEnded;
+# RankedMessage; HaltCause.
+wstx-qso = { path = "../qso" }
+wstx-radiocontroller = { path = "../radiocontroller" }
+wstx-ranking = { path = "../ranking" }
