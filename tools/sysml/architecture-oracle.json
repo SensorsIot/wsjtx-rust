@@ -44,7 +44,6 @@
     "ShackEnvironment.shack.radioController.sliceTwins": [
       ["bandChoicePort.actualDialFrequency", "actualDialFrequency"],
       ["bandChoicePort.audioCondition", "audioCondition"],
-      ["bandChoicePort.audioWarning", "audioWarning"],
       ["bandChoicePort.band", "band"],
       ["bandChoicePort.bandOffers", "bandOffers"],
       ["bandChoicePort.bandRefusal", "bandRefusal"],
@@ -55,11 +54,9 @@
       ["stationPort.band", "band"]
     ],
     "ShackEnvironment.shack.radioController.transmitterTwin": [
-      ["transmitterStatusPort.alcKnown", "alcKnown"],
       ["transmitterStatusPort.commonTxLevel", "commonTxLevel"],
       ["transmitterStatusPort.finding", "finding"],
       ["transmitterStatusPort.levelMode", "levelMode"],
-      ["transmitterStatusPort.meterReadFailed", "meterReadFailed"],
       ["transmitterStatusPort.meters", "meters"],
       ["transmitterStatusPort.radioNotReady", "radioNotReady"],
       ["transmitterStatusPort.result", "result"],
@@ -150,7 +147,6 @@
       ["receiveShackTimePort.currentTimeMs", "currentTimeMs"],
       ["shackTimePort.currentTimeMs", "currentTimeMs"],
       ["sliceTwinTimePort.timeOfDayMs", "timeOfDayMs"],
-      ["timeConditionPort.clockCorrection", "clockCorrection"],
       ["timeConditionPort.currentTimeMs", "currentTimeMs"],
       ["timeConditionPort.timeCondition", "timeCondition"],
       ["txBeginPort.clockCorrection", "clockCorrection"],

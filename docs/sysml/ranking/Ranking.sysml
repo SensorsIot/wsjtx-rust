@@ -103,8 +103,8 @@ package WstxRanking {
     }
 
     item def RankedMessage {
-        doc /* One decoded message as ranking treats it: its rank, the tip, its colour, its facts
-               and the OperatorAlert it caused. */
+        doc /* One decoded message as ranking treats it: its rank, the tip, its colour and its
+               facts. */
         ref item decodedMessage : DecodedMessage;
         attribute dxpeditionAddressee : DXpeditionAddressee[0..1] {
             doc /* Of a DXpedition message, which of its two RankedMessages this is; absent for
@@ -135,9 +135,6 @@ package WstxRanking {
         attribute callsignStanding : WorkedBeforeResult[0..1];
         attribute highlight : Highlight[0..1] {
             doc /* The colour of its row; absent for none. */
-        }
-        attribute operatorAlert : OperatorAlertEntry[0..1] {
-            doc /* The OperatorAlert it caused; absent for none. */
         }
     }
 

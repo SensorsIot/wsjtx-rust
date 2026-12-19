@@ -507,8 +507,8 @@ package WstxRankingRequirements {
              The RankedMessage is given also for a decoded message the band picture gives while
              receive is not ready, which ranking does not keep (CL-039-02).
              A decoded message that names no other station (CL-039-02) gets none. This
-             RankedMessage carries the OperatorAlert the message caused (CL-042-04), and no rank,
-             no kind and no contest facts. It is grey when CL-039-03 leaves its CQ to others,
+             RankedMessage carries no rank, no kind and no contest facts. It is grey when
+             CL-039-03 leaves its CQ to others,
              judged as in the evaluation of that message alone (CL-042-04), and then has the why
              CL-039-03 gives a grey RankedMessage; every other such RankedMessage is not grey and
              has no why. The RankedMessages of a RankedList carry these facts as well, with the
@@ -958,11 +958,9 @@ package WstxRankingRequirements {
              is negative. Every recorded OperatorAlert counts, a ring and one of the kind wanted
              among them. A decoded message of the kind wanted
              causes one whenever it is ranked, whatever was recorded before it.
-             An OperatorAlert is one OperatorAlertEntry at the end of operatorAlertHistory, also
-             given with the RankedMessage of its decoded message (operatorAlert), for a DXpedition
-             message only with its first one, a ring with its own sound and every other with the
-             sound of the selection; with rankingLimits::operatorAlertHistoryMax kept, one more
-             drops the oldest. An
+             An OperatorAlert is one OperatorAlertEntry at the end of operatorAlertHistory, a ring
+             with its own sound and every other with the sound of the selection; with
+             rankingLimits::operatorAlertHistoryMax kept, one more drops the oldest. An
              entry carries its id (1 for the first since the shack's start, one higher for
              each), the start of the message's period, the callsign, the message's text, the name
              of the selected strategy or contest, the station's band (absent while unknown), the

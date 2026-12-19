@@ -215,9 +215,8 @@ package WstxShack {
             to [1] radioController.sliceTwins.bandChoicePort {
             doc /* The band the operator chooses in a station's controls goes to the slice twin of
                    the station; the slice twin gives the controls the station's band, the
-                   dial frequency its slice actually has, why a choice was not taken, whether its
-                   slice audio comes and why not, and the warning of that audio. It flows both
-                   ways. */
+                   dial frequency its slice actually has, why a choice was not taken, and whether
+                   its slice audio comes and why not. It flows both ways. */
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {
@@ -704,13 +703,9 @@ package WstxShack {
     attribute def MCPEndpoint {
         doc /* The endpoint of the agent link on the operator link's listener: its path, the
                largest body it takes, and the name it gives itself in its answers. */
-        @NotStated {
-            what = "the values of path, bodyBytesMax and serverName; meanwhile those the program "
-                + "has";
-        }
-        attribute path : String;
-        attribute bodyBytesMax : Integer;
-        attribute serverName : String;
+        attribute path : String = "/mcp";
+        attribute bodyBytesMax : Integer = 65536;
+        attribute serverName : String = "wstx-rust";
     }
 
     attribute def ProtocolVersions {

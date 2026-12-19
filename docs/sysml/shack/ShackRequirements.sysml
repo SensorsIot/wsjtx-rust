@@ -568,8 +568,8 @@ package WstxShackRequirements {
              values of the ShackUI alone, and a StationUI shows them from there. These values are
              the exception to what is said of values here: countryFileInUse is not carried, and
              countryFileStatus tells of it; shackId, stationsPausedAtEnd, keptTxLevels,
-             keptTuneLevels, keptTxPowers, keptCommonTxLevel, stationRecords, clockCorrection,
-             meterReadFailed and alcKnown are not carried, since no UI shows them;
+             keptTuneLevels, keptTxPowers, keptCommonTxLevel and stationRecords are not carried,
+             since no UI shows them;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
              named above. These are no acts: WantedWorked, which is ranking's, and at a StationUI
              every request to the settings but SaveShack ('CL-005-07').
@@ -618,7 +618,6 @@ package WstxShackRequirements {
         require 'CL-003-05' { in :>> link = link; }
         require 'CL-003-04' { in :>> link = link; }
         require 'CL-051-02' { in :>> link = link; }
-        require 'CL-051-03' { in :>> link = link; }
         require 'CL-103-01' { in :>> link = link; }
         require 'CL-003-17' { in :>> link = link; }
         @FollowsSource {
@@ -892,21 +891,7 @@ package WstxShackRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    requirement <'CL-051-03'> 'Data not understood' {
-        subject link : WstxShack::OperatorLink;
-        doc /* The operator link MUST have the BrowserPage show nothing of a value, an answer or a
-             row that is not of the form of its item, and tell the operator so.
-             Every list of problems shows the entry dataNotUnderstood, naming the item, whose
-             click loads the BrowserPage again; the next one of that item in its form clears the
-             entry. A message of the socket whose data is not of its item's form is not shown,
-             its entry shows, and the socket stays.
-             The BrowserPage checks nothing else of what the shack gives it: only a BrowserPage of
-             another build than the program's, until it loads itself again ('CL-051-02'), can
-             meet a value, an answer or a row not of the form it reads. */
-        @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-051-002'> 'A new build and data not understood' {
+    verification <'TC-051-006'> 'A new build of the BrowserPage taken up' {
         subject link : WstxShack::OperatorLink;
         @CaseLevel { level = 3; }
         enum def BuildSeen { enum own; enum other; enum otherReloaded; }
@@ -918,14 +903,10 @@ package WstxShackRequirements {
             enum confirmationOpen { doc /* its run: build other */ }
             enum settingsTyped { doc /* its run: build other */ }
         }
-        enum def DataForm {
-            enum ofItsForm; enum valueNotOfItsForm; enum socketMessageNotOfItsForm;
-        }
         in build : BuildSeen default BuildSeen::own {
             ref :> link.clientBuild; ref :> link.socketProtocol; }
         in hold : ActInWork default ActInWork::noAct { ref :> link.ui; }
-        in form : DataForm default DataForm::ofItsForm { ref :> link.socketProtocol; }
-        objective { verify 'CL-051-02'; verify 'CL-051-03'; }
+        objective { verify 'CL-051-02'; }
     }
 
     requirement <'CL-103-01'> 'An app window of its own' {

@@ -49,8 +49,7 @@ package WstxManualSelector {
     }
 
     item def NotForStation {
-        doc /* A StationChosen not given on because its CQ is not for the station, with the why. */
+        doc /* A StationChosen not given on because its CQ is not for the station. */
         ref item stationChosen : StationChosen;
-        attribute why : String;
     }
 }

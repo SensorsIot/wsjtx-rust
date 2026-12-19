@@ -1218,8 +1218,8 @@ package WstxRadioControllerRequirements {
              A correction leaves result and the ceilings as they are. A SetTxLevel taken is a
              level the operator has set: it makes result absent.
              The transmitter twin gives the ShackUI txLevels, commonTxLevel, tuneLevels,
-             toneLevel, txPowers, levelMode, alcKnown, finding, result, meters, meterReadFailed
-             and warnings at the shack's start and with every change. */
+             toneLevel, txPowers, levelMode, finding, result, meters and warnings at the shack's
+             start and with every change. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: m_pwrBandTxMemory and "
@@ -1462,7 +1462,8 @@ package WstxRadioControllerRequirements {
              fault lasts.
              While the tone of a SetTune is on ('CL-111-06'), the transmitter twin reads the
              meters when the tone has started (AudioStarted) and then every txLevel::tuneReadMs,
-             whatever levelMode is, and shows them as meters and alcKnown.
+             whatever levelMode is, shows them as meters and knows from them whether the radio
+             gives its ALC (alcKnown).
              A reading that falls due while one is open is made when that one is answered; while
              the level steps up under an SWR fault, the next reading is made
              levelFinding::settleMs after the answer to the last.
@@ -1648,7 +1649,7 @@ package WstxRadioControllerRequirements {
         doc /* For a radio through CAT, the receiveAudio connection MUST open the input
              AudioEndpoint the settings name (inputAudioEndpoint of its slice twin), by its id and
              by nothing else, and give its buffers to the slice twin as AudioPackets until the
-             AudioEndpoint is lost or closed, the stations pause or the shack ends (inputLimits).
+             AudioEndpoint is lost or closed, the stations pause or the shack ends.
              The answer to an opening comes when the AudioEndpoint has opened or has failed to
              open, however long that takes. An opened AudioEndpoint gives its format: a rate of
              44100 or 48000 Hz, one or two channels.
@@ -1658,11 +1659,7 @@ package WstxRadioControllerRequirements {
              while open is missing. One that gives no buffers and does not fail stays open,
              however long; its next buffer is taken when it comes.
              A lost or closed AudioEndpoint is released: no packet of it follows.
-             Each buffer meets two checks in this order, and the order counts: a buffer without
-             frames, with more than InputLimits::maxNativePacketFrames frames, or without
-             samples while it is not marked silent, gives no packet, and the next packet is a
-             loss of unknown length; a buffer with a sample that is not a finite number is bad
-             data and ends the stream.
+             A buffer without frames gives no packet and marks no loss.
              A packet carries the samples of every channel of its frames on full scale 1, a zero
              for each when the AudioEndpoint marks it silent. Its first frame is the
              AudioEndpoint's position of the buffer; its arrival time is the AudioEndpoint's
@@ -1703,7 +1700,7 @@ package WstxRadioControllerRequirements {
              An input AudioEndpoint that is missing, at its opening or while it runs, is opened
              again by itself after the wait of reopenWait, without end (audioMissing); it halts
              nothing.
-             A format refused and bad data (CL-008-14) are errors that trying again cannot cure
+             A format refused (CL-008-14) is an error that trying again cannot cure
              (audioRefused): the radio controller has the fault linkError and reports a cause of
              the emergency halt (HaltCause::radioError, CL-009-09), and the AudioEndpoint is
              opened again only at a Tune check of the radio (CL-009-11) or at a change of the
@@ -1742,7 +1739,7 @@ package WstxRadioControllerRequirements {
             enum noChange; enum otherWhileRunning; enum noneWhileRunning; enum otherWhileOpening;
             enum noneWhileOpening; enum otherWhileMissing; enum noneWhileMissing;
         }
-        enum def AudioFault { enum noFault; enum missing; enum formatRefused; enum badData; }
+        enum def AudioFault { enum noFault; enum missing; enum formatRefused; }
         enum def Attempt { enum noAttempt; enum tuneCheck; enum sameNamedAgain; }
         in source : AudioSource default AudioSource::soundDevice {
             ref :> link; ref :> sliceTwin.inputAudioEndpoint; }
@@ -1766,9 +1763,9 @@ package WstxRadioControllerRequirements {
              it can tell from the count or from a pause marked; the slice twin gives whether the
              stream comes (audioCondition) (streamIntake).
              It takes only the session's own streams (CL-013-04) and one format: two channels of
-             32-bit float at 24 kHz; a packet of another format, or with a sample that is not
-             finite, is dropped. Each frame stands twice in the packet given, one after the
-             other, so that the packets come at StreamIntake::rateHz.
+             32-bit float at 24 kHz; a packet of another format is dropped. Each frame stands
+             twice in the packet given, one after the other, so that the packets come at
+             StreamIntake::rateHz.
              The packets are given in the order of their count, 0 to 15 and round again. A packet
              one to eight places after the newest is new; a missing one is given up when
              reorderPackets packets wait behind it, and each turn given up becomes a silent
@@ -1904,8 +1901,7 @@ package WstxRadioControllerRequirements {
         subject link : WstxRadioController::CatLink;
         doc /* While the stations run on a FlexRadio, the cat connection MUST keep one session at a
              time with the radio over the FlexRadioAPI, one for the shack, and set up a new one
-             by itself after every failure that trying again can cure (sessionLife,
-             lastSessionEnd).
+             by itself after every failure that trying again can cure (SessionEnd, sessionLife).
              A session is the control connection of the client and the DAX receive streams set
              up on it. Each attempt is one setup by CL-013-02; it is the radio controller's
              attempt at the radio link, and the waits between attempts are the radio link's
@@ -1952,7 +1948,7 @@ package WstxRadioControllerRequirements {
         enum def FailureCure { enum byRetry; enum byTuneCheck; enum bySettingsChange; }
         in endAt : EndMoment default EndMoment::ready { ref :> radioController.linkClosed; }
         in before : FailuresBefore default FailuresBefore::noFailure {
-            ref :> link.lastSessionEnd; ref :> radioController.retryAfterMs; }
+            ref :> radioController.retryAfterMs; }
         in cure : FailureCure default FailureCure::byRetry {
             ref :> radioController.transmitterTwin.transmitterSlicePort.requestTransmitter;
             ref :> radioController.settingsPort.flexRadioAddress; }
@@ -1967,7 +1963,7 @@ package WstxRadioControllerRequirements {
              the slice count, each attached to the station of the letter the radio gives it, take
              a DAX channel and a stream only where the radio shows them free or the session's
              own, and bring each slice of the shack to what its slice twin keeps, until the
-             session is ready or the attempt ends with its failure (lastSessionEnd).
+             session is ready or the attempt ends with its failure (SessionEnd).
              The steps follow in this order, and the order counts. A refused command ends the
              attempt with radioRefused where no other failure is named; an answer, a greeting or
              an awaited status that does not come within stepSeconds ends it with timeout.
@@ -2275,27 +2271,23 @@ package WstxRadioControllerRequirements {
     requirement <'CL-044-22'> 'The serial ports of the PC' {
         subject link : WstxRadioController::CatLink;
         doc /* For each search for a radio through CAT (CL-044-15), the cat connection MUST read
-             the serial ports of the shack's PC, each with its name and number, its device
-             instance id, its friendly name, its USB vendor and product, its container and its
-             USB parent, and open none for the reading; the search asks for the radio on these
-             ports only, in their order (serialPorts).
+             the serial ports of the shack's PC, each with its name and number, its friendly
+             name, its USB vendor and product, its container and its USB parent, and open none
+             for the reading; the search asks for the radio on these ports only, in their order
+             (serialPorts).
              The container and the USB parent are those RadioPlace defines; a value that cannot
-             be read is absent. A port whose name the PC gives in two ways that differ,
-             whose name is not COMn with n from 1 to 256, or whose instance id is empty, is left
-             out. The ports stand in the order of their numbers; two ports with the same number
-             both stand. Ports that cannot be read give none, and portsUnreadable is true. */
+             be read is absent. A port whose name is not COMn with n from 1 to 256 is left out.
+             The ports stand in the order of their numbers. Ports that cannot be read give none,
+             so the search finds no radio. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-044-025'> 'The serial ports read, none opened' {
         subject link : WstxRadioController::CatLink;
         @CaseLevel { level = 3; }
-        enum def PortLeftOut {
-            enum noneLeftOut; enum namesDiffer; enum notCOMn; enum noInstanceId;
-        }
+        enum def PortLeftOut { enum noneLeftOut; enum notCOMn; }
         in leftOut : PortLeftOut default PortLeftOut::noneLeftOut { ref :> link.serialPorts; }
-        in sameNumber : Boolean default false { ref :> link.serialPorts; }
-        in unreadable : Boolean default false { ref :> link.portsUnreadable; }
+        in unreadable : Boolean default false { ref :> link.serialPorts; }
         objective { verify 'CL-044-22'; }
     }
 
@@ -2308,8 +2300,7 @@ package WstxRadioControllerRequirements {
              (CL-044-07).
              radioPlace is the RadioPlace of that port: its container and its USB parent, with
              the model found (radioFound). It is absent while the last search found no radio
-             through CAT on a serial port, also for a FlexRadio, and while the serial ports
-             cannot be read. */
+             through CAT on a serial port, also for a FlexRadio. */
         require 'CL-044-22' { in :>> link = link; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -2318,12 +2309,9 @@ package WstxRadioControllerRequirements {
         subject link : WstxRadioController::CatLink;
         in ref radioController : WstxRadioController::RadioController;
         @CaseLevel { level = 1; }
-        enum def RadioOnPort {
-            enum foundOnPort; enum notFound; enum flexRadio; enum portsUnreadable;
-        }
+        enum def RadioOnPort { enum foundOnPort; enum notFound; enum flexRadio; }
         in radioOnPort : RadioOnPort default RadioOnPort::foundOnPort {
-            ref :> radioController.radioPlace; ref :> link.serialPorts;
-            ref :> link.portsUnreadable; }
+            ref :> radioController.radioPlace; ref :> link.serialPorts; }
         objective { verify 'CL-044-24'; }
     }
 
@@ -2344,9 +2332,9 @@ package WstxRadioControllerRequirements {
              the gap out; the next block gives their number (AudioBlock::gapSamples).
              The frames of a packet marked silent stand as zeros in their place.
              A loss of unknown length is, in this order, and the first that applies names it: a
-             loss met before the packet (a packet the slice twin could not take within queueMs, a
-             buffer dropped (CL-008-14)), a packet without an arrival time, a packet whose first
-             frame lies before the one expected, a packet marked as a discontinuity whose arrival
+             loss met before the packet (a packet the slice twin could not take within queueMs), a
+             packet without an arrival time, a packet whose first frame lies before the one
+             expected, a packet marked as a discontinuity whose arrival
              time is more than glitchToleranceMs from the time expected, the arrival time of the
              packet before plus that packet's length. The last two cannot both apply: the mark
              counts only at the place expected. Every other two neighbouring checks can both
@@ -2391,21 +2379,15 @@ package WstxRadioControllerRequirements {
     requirement <'CL-007-11'> 'The slice audio tied to the PC clock' {
         subject sliceTwin : WstxRadioController::SliceTwin;
         doc /* For each new start of the slice audio (CL-008-02) the slice twin MUST tie its
-             samples to the PC clock's time of day as the shack time gives it (sliceTwinTimePort),
-             follow the drift of the audio's clock against it, and warn while that drift is high
-             (captureClock, audioWarning).
+             samples to the PC clock's time of day as the shack time gives it (sliceTwinTimePort)
+             and follow the drift of the audio's clock against it (captureClock).
              The first sample of a new start stands at the arrival time of its first packet;
              without an arrival time, at that time of day when the slice twin takes the packet.
              Each block gives the time of day of its first sample (AudioBlock::firstSampleTimeMs).
              Every packet with an arrival time gives the distance of the audio's clock from the
              tie; when that distance has moved by more than reanchorMs since the tie was last
-             set, the tie moves by it. So does it at a move of the PC clock, with no new start.
-             The rate of the drift is measured anew from each start, and from each packet whose
-             distance, a move of the tie between them not counted, differs from that of the
-             packet before by more than reanchorMs, as at a move of the PC clock; it is known
-             after rateKnownSeconds of measuring. The warning driftHigh applies while the known
-             rate is beyond driftWarnPpm, faster or slower; without a start, and while the audio
-             does not come, none applies. */
+             set, the tie moves by it. So does it at a move of the PC clock, with no new
+             start. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -2413,15 +2395,15 @@ package WstxRadioControllerRequirements {
         subject sliceTwin : WstxRadioController::SliceTwin;
         @CaseLevel { level = 1; }
         enum def AudioDrift {
-            enum steady; enum moving; enum high;
+            enum steady; enum moving;
             enum pcClockMoved {
                 doc /* The PC clock is moved by more than reanchorMs, the audio's clock steady: the
-                       tie moves by it, with no new start and no warning. */
+                       tie moves by it, with no new start. */
             }
         }
         in firstArrival : Boolean default true { ref :> sliceTwin.sliceTwinTimePort.timeOfDayMs; }
         in drift : AudioDrift default AudioDrift::steady {
-            ref :> sliceTwin.audioWarning; ref :> sliceTwin.sliceAudioPort.audioBlock; }
+            ref :> sliceTwin.sliceAudioPort.audioBlock; }
         objective { verify 'CL-007-11'; }
     }
 

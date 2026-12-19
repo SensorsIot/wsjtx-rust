@@ -231,10 +231,6 @@ package WstxRadioController {
             doc /* Whether the slice audio comes, and why not ('CL-008-08'). The slice twin owns
                    it; the controls show it. */
         }
-        attribute audioWarning : AudioWarning[0..1] {
-            doc /* driftHigh while the drift of the audio's clock is high ('CL-007-11'); absent
-                   otherwise. The slice twin owns it; the controls show it. */
-        }
         attribute captureStream : CaptureStream;
         attribute captureClock : CaptureClock;
         assert constraint audioReadyGiven {
@@ -248,7 +244,6 @@ package WstxRadioController {
         bind bandChoicePort.bandOffers = bandOffers;
         bind bandChoicePort.radioAbilities = radioAbilities;
         bind bandChoicePort.audioCondition = audioCondition;
-        bind bandChoicePort.audioWarning = audioWarning;
     }
 
     part def TransmitterTwin {
@@ -347,11 +342,9 @@ package WstxRadioController {
         bind transmitterStatusPort.tuneLevels = tuneLevels;
         bind transmitterStatusPort.txPowers = txPowers;
         bind transmitterStatusPort.levelMode = levelMode;
-        bind transmitterStatusPort.alcKnown = alcKnown;
         bind transmitterStatusPort.finding = finding;
         bind transmitterStatusPort.result = result;
         bind transmitterStatusPort.meters = meters;
-        bind transmitterStatusPort.meterReadFailed = meterReadFailed;
         bind transmitterStatusPort.warnings = warnings;
         bind transmitterStatusPort.radioNotReady = radioNotReady;
         bind transmitterStatusPort.retryAfterMs = retryAfterMs;
@@ -491,19 +484,11 @@ package WstxRadioController {
                    again by itself. */
         }
         enum audioRefused {
-            doc /* Its input AudioEndpoint refused the format or gave bad data, a fault until a
-                   Tune check or a change of the settings. */
+            doc /* Its input AudioEndpoint refused the format, a fault until a Tune check or a
+                   change of the settings. */
         }
         enum noAudioEndpoint {
             doc /* On a radio through CAT the settings name no input AudioEndpoint. */
-        }
-    }
-
-    enum def AudioWarning {
-        doc /* A warning of the slice audio. */
-        enum driftHigh {
-            doc /* The clock of the audio drifts against the PC clock beyond its limit
-                   ('CL-007-11'). */
         }
     }
 
@@ -541,11 +526,9 @@ package WstxRadioController {
         out attribute tuneLevels : BandLevel[0..*];
         out attribute txPowers : BandPower[0..*];
         out attribute levelMode : LevelMode;
-        out attribute alcKnown : ALCKnown;
         out attribute finding : Boolean;
         out attribute result : LevelResult[0..1];
         out attribute meters : MeterReadings[0..1];
-        out attribute meterReadFailed : Boolean;
         out attribute warnings : LevelWarning[0..*];
         out attribute radioNotReady : RadioNotReady[0..*];
         out attribute retryAfterMs : Integer[0..1];
@@ -681,16 +664,15 @@ package WstxRadioController {
 
     port def BandChoicePort {
         doc /* Written from the slice twin's side: the station's band, the dial frequency the slice
-               actually has, why the last choice was not taken, the bands
-               offered, what the radio can do, whether the slice audio comes and its warning go
-               out; the operator's choice of a band comes in. The controls use the conjugate. */
+               actually has, why the last choice was not taken, the bands offered, what the radio
+               can do and whether the slice audio comes go out; the operator's choice of a band
+               comes in. The controls use the conjugate. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute bandRefusal : BandRefusal[0..1];
         out attribute bandOffers : BandOffer[0..*] ordered;
         out attribute radioAbilities : RadioAbility[0..*];
         out attribute audioCondition : AudioCondition;
-        out attribute audioWarning : AudioWarning[0..1];
         in item chooseBand : ChooseBand {
             doc /* The operator chooses a band for the station. */
         }
@@ -894,27 +876,18 @@ package WstxRadioController {
         end radio : CatPort :>> farSide;
         attribute sessionLife : SessionLife;
         attribute sliceMode : SliceMode;
-        attribute lastSessionEnd : SessionEnd[0..1] {
-            doc /* How the last attempt or session over the FlexRadioAPI ended; absent before the
-                   first end and while a session is ready. */
-        }
         attribute serialPorts : SerialPortEntry[0..*] ordered {
             doc /* The serial ports of the shack's PC as the last reading for a search gave them
                    ('CL-044-22'); empty while they could not be read. */
-        }
-        attribute portsUnreadable : Boolean {
-            doc /* The last reading of the serial ports failed ('CL-044-22'). */
         }
     }
 
     attribute def SerialPortEntry {
         doc /* One serial port of the shack's PC as the PC gives it ('CL-044-22'): its name COMn
-               and its number n, its device instance id, its friendly name and its USB vendor and
-               product, these three each where the PC gives it, its container and its USB
-               parent. */
+               and its number n, its friendly name and its USB vendor and product, these three each
+               where the PC gives it, its container and its USB parent. */
         attribute name : String;
         attribute number : Integer;
-        attribute instanceId : String;
         attribute friendlyName : String[0..1];
         attribute usbVendor : String[0..1];
         attribute usbProduct : String[0..1];
@@ -967,7 +940,6 @@ package WstxRadioController {
         end slice : AudioPacketPort :>> farSide;
         end sliceTwin : ~AudioPacketPort :>> shackSide;
         attribute reopenWait : ReopenWait;
-        attribute inputLimits : InputLimits;
         attribute streamIntake : StreamIntake;
     }
 
@@ -1045,15 +1017,8 @@ package WstxRadioController {
         attribute blockSamplesMax : Integer = 240;
     }
 
-    attribute def InputLimits {
-        doc /* The largest buffer of an input AudioEndpoint that gives a packet. */
-        attribute maxNativePacketFrames : Integer = 8192;
-    }
-
     attribute def CaptureClock {
-        doc /* The limits of the tie of the slice audio to the PC clock. */
+        doc /* The limit of the tie of the slice audio to the PC clock. */
         attribute reanchorMs : Integer = 50;
-        attribute rateKnownSeconds : Integer = 60;
-        attribute driftWarnPpm : Integer = 1000;
     }
 }

@@ -407,8 +407,9 @@ package WstxUIRequirements {
              (manualChoicePort), of the RankedMessage of the row the first met, also when that row
              has moved or is drawn again between the two, and whether a QSO is in progress or not;
              the selector gives its start once that QSO has ended. A NotForStation that comes back
-             asks, in one line, its why and 'Answer anyway?', with Answer anyway and Cancel; Answer
-             anyway gives the StationChosen again with cqDirectiveConfirmed true.
+             asks, in one line, the why of its RankedMessage and 'Answer anyway?', with Answer
+             anyway and Cancel; Answer anyway gives the StationChosen again with
+             cqDirectiveConfirmed true.
              The other button on a row offers one choice, 'Ignore <callsign>', <callsign> the
              callsign that transmitted the row's message, which gives ranking an IgnoreCommand
              with that callsign and ignore true; a row offers nothing else.
@@ -570,15 +571,15 @@ package WstxUIRequirements {
         subject controls : WstxUI::Controls;
         doc /* The controls MUST list in a small block below them only the problems of their station
              that apply now and that the operator must act on, each with its EntrySeverity.
-             Their entries are emergencyHalt, sliceNotLive, txRefused, audioNotReady, audioDrift and
+             Their entries are emergencyHalt, sliceNotLive, txRefused, audioNotReady and
              externalLogFailed; the ShackUI lists the others (CL-010-31). The operator link's
-             entries linkLost, shackUpdated and dataNotUnderstood stand in every UI's list
-             ('CL-003-04', 'CL-051-02', 'CL-051-03').
+             entries linkLost and shackUpdated stand in every UI's list ('CL-003-04',
+             'CL-051-02').
              Each ErrorEntry that applies shows its text while it applies; an entry goes by itself
              when its owner stops giving its problem; there is no history and no acknowledgement;
              with none the block shows 'No problems'. The block scrolls inside and never moves the
-             controls. An entry takes no input, but a click on shackUpdated or dataNotUnderstood
-             loads the BrowserPage again. After an emergency halt, the entry of its cause says what
+             controls. An entry takes no input, but a click on shackUpdated loads the BrowserPage
+             again. After an emergency halt, the entry of its cause says what
              clears it: a Tune tone that runs clean for swrFault; a Tune or a save of the settings,
              each of which tries again, for radioDiffers and radioError; nothing for operatorAsked.
              Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
@@ -603,10 +604,6 @@ package WstxUIRequirements {
         enum shackUpdated {
             doc /* The program is of another build than the BrowserPage, which waits to load
                  itself again ('CL-051-02'); warn; 'Shack updated · reload'. */
-        }
-        enum dataNotUnderstood {
-            doc /* Data the BrowserPage got not of its item's form ('CL-051-03'); error; 'Shack
-                 data not understood (<item>) · reload'. */
         }
         enum emergencyHalt {
             doc /* emergencyHaltCause present; error; 'Emergency halt · <cause in words> · <what
@@ -652,10 +649,6 @@ package WstxUIRequirements {
             doc /* bandChoicePort::audioCondition other than audioRunning; error; 'No slice audio ·
                  <condition in words>'. */
         }
-        enum audioDrift {
-            doc /* bandChoicePort::audioWarning driftHigh; warn; 'Audio clock drifts · times may
-                 be off'. */
-        }
         enum externalLogFailed {
             doc /* logAgainPort::udpConditions not empty; warn; one entry for each UDPTarget:
                  'External log not reached · <address> · <condition in words>'. */
@@ -684,7 +677,7 @@ package WstxUIRequirements {
         enum def EntryShown {
             enum 'none'; enum haltOperatorAsked; enum haltRadioDiffers; enum haltRadioError;
             enum haltSwrFault; enum sliceNotLive; enum txRefused; enum audioNotReady;
-            enum audioDrift; enum externalLogFailed;
+            enum externalLogFailed;
         }
         enum def EntryCourse {
             enum stays;
@@ -699,7 +692,6 @@ package WstxUIRequirements {
             ref :> stationControls.emergencyHaltCause; ref :> stationControls.sliceLive;
             ref :> stationControls.tunePort;
             ref :> stationControls.bandChoicePort.audioCondition;
-            ref :> stationControls.bandChoicePort.audioWarning;
             ref :> stationControls.logAgainPort.udpConditions; }
         in course : EntryCourse default EntryCourse::stays { ref :> stationControls; }
         objective { verify 'CL-037-02'; }
@@ -1276,8 +1268,8 @@ package WstxUIRequirements {
              Each BrowserPage announces for itself; what it is given at the opening of its socket
              ('CL-003-08') is listed and not announced, a ring (CL-042-08) among it.
              An OperatorAlert is new when it is an entry of operatorAlertHistory whose id is above
-             the highest the BrowserPage has been given on this socket; the operatorAlert of a
-             RankedMessage is read nowhere. Each new one is announced: it plays its sound while
+             the highest the BrowserPage has been given on this socket. Each new one is
+             announced: it plays its sound while
              the setting alertSound is on and the page is shown, and gives the notification 'Alert
              <callsign>' with '<message> · <selection>' while alertNotification is on, also while
              the page is hidden. One of a station that calls the shack is announced as CL-042-08

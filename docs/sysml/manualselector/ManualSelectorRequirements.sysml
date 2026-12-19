@@ -25,9 +25,9 @@ package WstxManualSelectorRequirements {
              one for a CQ, and is absent while none is held; the controls show it (manualCQPort).
              A CQ that is not for the station: a StationChosen whose RankedMessage is grey
              ('CL-039-03') is given on only with cqDirectiveConfirmed true. Without it the manual
-             selector starts nothing and answers NotForStation with that RankedMessage's why over
-             the port it came by, so that the list it came from asks the operator, whose yes
-             gives the StationChosen again with cqDirectiveConfirmed true.
+             selector starts nothing and answers NotForStation with that StationChosen over the
+             port it came by, so that the list it came from asks the operator, whose yes gives
+             the StationChosen again with cqDirectiveConfirmed true.
              What a start does at the QSO is the QSO's ('CL-010-01', 'CL-111-02'). */
         @DiffersFromSource {
             what = "WSJT-X's double-click on a message during a QSO leaves that QSO for the "

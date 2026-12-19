@@ -36,7 +36,6 @@ package WstxShackTime {
         bind receiveShackTimePort.clockCorrection = clockCorrection;
         bind sliceTwinTimePort.timeOfDayMs = timeOfDayMs;
         bind timeConditionPort.timeCondition = timeCondition;
-        bind timeConditionPort.clockCorrection = clockCorrection;
         bind timeConditionPort.currentTimeMs = currentTimeMs;
         bind txBeginPort.currentTimeMs = currentTimeMs;
         bind txBeginPort.timeCondition = timeCondition;
@@ -90,11 +89,10 @@ package WstxShackTime {
     }
 
     port def TimeConditionPort {
-        doc /* Written from the shack time's side: the shack time, its condition and its clock
-               correction go out. The ShackUI uses the conjugate. */
+        doc /* Written from the shack time's side: the shack time and its condition go out. The
+               ShackUI uses the conjugate. */
         out attribute currentTimeMs : Integer;
         out attribute timeCondition : ShackTimeCondition;
-        out attribute clockCorrection : Integer;
     }
 
     port def TxBeginPort {

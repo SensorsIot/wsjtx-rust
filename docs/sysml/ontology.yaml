@@ -691,8 +691,8 @@ AudioEndpoint:
   for: "The operator names the two the radio uses, by their names, and the shack keeps them open
     while it runs, so a lost one shows at once."
   limits: "Named by its id in the settings; none is named at first. A missing one is opened again
-    by itself and halts nothing; a format the shack cannot take, or bad data, is a cause of the
-    emergency halt. A FlexRadio needs none."
+    by itself and halts nothing; a format the shack cannot take is a cause of the emergency halt.
+    A FlexRadio needs none."
   not: [DAX]
   source: "WSJT-X (Soundcard Input and Output)"
 
@@ -1053,8 +1053,8 @@ WorkedBefore:
 
 RankedMessage:
   group: value
-  is: "One decoded message as ranking treats it: its rank, why it has it, the colour of its row,
-    what of its station is not WorkedBefore, and the OperatorAlert it caused."
+  is: "One decoded message as ranking treats it: its rank, why it has it, the colour of its row
+    and what of its station is not WorkedBefore."
   for: "Band Activity, Rx Frequency, the manual selector and Auto see each message by one
     judgement."
   limits: "Ranking makes it and refers to the decoded message, which it does not change. It is
