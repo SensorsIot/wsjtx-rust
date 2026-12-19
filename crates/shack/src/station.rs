@@ -91,9 +91,15 @@ pub trait StationTimeSeam {
 pub trait StationReadersSeam {
     /// The value has changed; it is read from the station after the call.
     fn changed(&mut self, value: StationValue);
+    /// transmitAllowed, for transmit and receive, each with its value and in order. Each false is a
+    /// halt to transmit ('CL-009-16'). The station gives one at every emergency halt, when its slice
+    /// is gone, which Pause stations brings too, and at ShutDownStation, also when it was false
+    /// already ('CL-008-20').
+    fn transmit_allowed(&mut self, transmit_allowed: bool);
 }
 
-/// The attributes the station owns.
+/// The attributes the station owns, but transmitAllowed, which StationReadersSeam::transmit_allowed
+/// gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationValue {
     /// operatingMode.
@@ -118,8 +124,6 @@ pub enum StationValue {
     AutoOn,
     /// offReason.
     OffReason,
-    /// transmitAllowed.
-    TransmitAllowed,
     /// emergencyHaltCause.
     EmergencyHaltCause,
     /// transmitCondition.

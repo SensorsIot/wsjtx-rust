@@ -24,17 +24,33 @@
 //! shack; the two cross. So both count the emergency halts, each from 0 at the shack's start: the
 //! radio thread each HaltTransmitter it takes and each HaltCauseSeen it sends, the station each
 //! EmergencyHalt it takes. The shack gives the stations exactly one EmergencyHalt for each of
-//! these, and a HaltTransmitter before it gives the stations theirs.
+//! these, and a HaltTransmitter before it gives the stations theirs. There are two exceptions:
+//! - The HaltTransmitter at the entry into `ending` has no EmergencyHalt: the stations get
+//!   ShutDownStation, and none of them transmits again.
+//! - A HaltCauseSeen the shack takes in `startup` has none, since the shack gives no halt there. The
+//!   shack's thread sends the stations StationEvent::HaltCounted for it, so that they count it and
+//!   can transmit once the shack is in service.
+//!
+//! What the counts decide ('CL-008-20'):
 //! - The radio thread gives every Transmit `transmit_allowed_changed(false)` at each halt it counts,
-//!   and hands on no `true` of a station that has taken fewer (TransmitEvent::TransmitAllowed).
+//!   also where that was false already, after the RadioController has halted the transmitter. It
+//!   hands on no `true`, no SetTune that switches on and no FindLevel of a station that had taken
+//!   fewer halts than it has counted (TransmitEvent).
+//! - A station that takes an EmergencyHalt drops what still waits for it and starts something: a
+//!   StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on and a FindLevel.
+//!   Each is answered with ActAnswer::Given, as the owner had it. What ends something is carried
+//!   out: a HaltQSO, a SetAuto with on false and a SetTune that switches off.
 //! - A station takes a Transmit's values that know of fewer halts than itself as neither on the air
 //!   nor with a Tune on (TransmitValues::halts). Else a Tune the halt ends would take the station to
 //!   transmit again and clear the cause its controls show.
+//! - A station added later starts with the radio thread's count as the shack's thread has followed
+//!   it: the HaltTransmitters it has given and the HaltCauseSeen it has taken. One that still waits
+//!   for the shack's thread reaches the new station as an EmergencyHalt, and so is counted once.
 
 use std::sync::{Arc, RwLock};
 
 use wstx_bandpicture::{DecodesCleared, StationDecode};
-use wstx_qso::{Message, SetTxOffset, TransmissionRefused, TransmissionStarted};
+use wstx_qso::{Message, SetTxOffset, TransmissionStarted};
 use wstx_radiocontroller::{
     ChooseBand, HaltCause, RadioControllerSettings, SetTxLevel, SetTxPower, SliceAudioValues,
     SliceLostAnswer, SliceLostQuestion, StationValues,
@@ -142,8 +158,11 @@ pub enum ShackEvent {
 
 /// What a station's thread takes.
 pub enum StationEvent {
-    /// The emergency halt.
+    /// The emergency halt. The station counts it and drops the starting acts that wait.
     EmergencyHalt(HaltCause),
+    /// A halt the radio thread has counted and for which the shack gives no EmergencyHalt, in its
+    /// `startup`: the station counts it, and nothing else changes.
+    HaltCounted,
     /// ShutDownStation.
     ShutDownStation,
     /// An act in the StationUI.
@@ -170,8 +189,6 @@ pub enum StationEvent {
     TransmitChanged,
     /// MessageToSendPort::transmissionStarted.
     TransmissionStarted(TransmissionStarted),
-    /// MessageToSendPort::transmissionRefused.
-    TransmissionRefused(TransmissionRefused),
     /// HashedCallsignsPort::packedText.
     PackedText(PackedText),
     /// SentMessagePort::sentMessage.
@@ -207,9 +224,10 @@ pub enum RadioEvent {
 pub enum TransmitEvent {
     /// Transmit::operatingMode.
     OperatingMode(OperatingMode),
-    /// Transmit::transmitAllowed.
+    /// Transmit::transmitAllowed, each as StationReadersSeam::transmit_allowed gives it, also a
+    /// false after a false.
     TransmitAllowed {
-        /// The value.
+        /// The value. Each false is a halt ('CL-009-16') and is always handed on.
         allowed: bool,
         /// The emergency halts the station had taken then. The radio thread hands on a `true` only
         /// where it has counted no more.
@@ -239,9 +257,21 @@ pub enum TransmitEvent {
     /// autoTxOffsetPort, TxOffsetPort::setTxOffset.
     SetTxOffsetByAuto(SetTxOffset),
     /// TunePort::setTune.
-    SetTune(SetTune),
+    SetTune {
+        /// The item.
+        set_tune: SetTune,
+        /// The emergency halts the station had taken then. The radio thread drops one that switches
+        /// on where it has counted more; one that switches off it always hands on.
+        halts: u64,
+    },
     /// TunePort::findLevel.
-    FindLevel(FindLevel),
+    FindLevel {
+        /// The item.
+        find_level: FindLevel,
+        /// The emergency halts the station had taken then. The radio thread drops the item where it
+        /// has counted more.
+        halts: u64,
+    },
 }
 
 /// What the log thread takes.
