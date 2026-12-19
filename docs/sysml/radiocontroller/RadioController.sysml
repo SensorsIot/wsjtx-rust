@@ -246,7 +246,8 @@ package WstxRadioController {
         attribute captureStream : CaptureStream;
         attribute captureClock : CaptureClock;
         assert constraint audioReadyGiven {
-            sliceAudioPort.audioReady == (audioCondition == AudioCondition::audioRunning)
+            sliceAudioPort.audioReady
+                == (audioCondition == AudioCondition::audioRunning and sliceLive)
         }
         bind sliceAudioPort.actualDialFrequency = actualDialFrequency;
         bind stationPort.band = band;
