@@ -18,4 +18,11 @@ wstx-settings = { path = "../settings" }
 wstx-shacklog = { path = "../shacklog" }
 wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
-wstx-ui ={ path = "../ui" }
+wstx-ui = { path = "../ui" }
+
+# The BrowserPage's end of TLS in the tests, with certificates made for each run.
+[dev-dependencies]
+# The certificates and keys of the listener.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
+# One provider in the whole build, the product's: with two, rustls has no process default.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

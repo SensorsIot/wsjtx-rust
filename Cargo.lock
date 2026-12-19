@@ -736,6 +736,8 @@ version = "0.1.0"
 name = "wstx-shack"
 version = "0.1.0"
 dependencies = [
+ "rcgen",
+ "rustls",
  "wstx-auto",
  "wstx-bandpicture",
  "wstx-manualselector",
