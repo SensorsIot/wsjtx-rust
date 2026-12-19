@@ -11,6 +11,7 @@ fn kept() -> Kept {
             logged_contest_id: "".into(),
             selected_at: "2024-01-01T00:00:00Z".into(),
         }],
+        next_contest_serial: Some(17),
         failure: Some(LoTWUploadFailure {
             cause: LoTWUploadCause::TqslFailed { exit_code: -3 },
             not_sent: 2,
@@ -43,6 +44,12 @@ fn each_cause_of_a_failure_reads_back() {
 fn a_file_not_as_kept_is_none() {
     assert!(parse(b"").is_none());
     assert!(parse(b"something else\n<eoh>\n").is_none());
+    let whole = render(&kept());
+    for serial in ["00", "-1", "1x"] {
+        let faulty = whole.replace("serial:2>17", &format!("serial:2>{serial}"));
+        assert_ne!(faulty, whole);
+        assert!(parse(faulty.as_bytes()).is_none(), "{serial}");
+    }
     let twice = Kept {
         records: vec![
             record("DL1ABC", "20240101", "1200", "id-1"),
