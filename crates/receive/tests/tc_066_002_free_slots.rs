@@ -17,7 +17,7 @@ use wstx_receive::free_slot_limits::{HIGHEST_FREE_LEVEL_DB, PERIODS_PER_PARITY};
 use wstx_receive::DecoderPoint::{BeforeEnd, Begun, MessageGiven};
 use wstx_receive::FT8DecoderRun::{Final, First};
 use wstx_receive::OperatingMode::{self, Ft4, Ft8};
-use wstx_receive::PeriodParity::{self, Even, Odd};
+use wstx_receive::PeriodParity::{Even, Odd};
 use wstx_receive::{APrioriContext, FreeSlotStatus};
 
 /// The levels of the rows of one period.
@@ -99,9 +99,10 @@ impl Band {
         status.expect("a build has been made")
     }
 
-    /// The latest build judges by these periods and the stations at these frequencies.
+    /// The latest build judges by these periods and the stations at these frequencies. Which
+    /// parity it judges shows where the periods of the two parities have other signals.
     #[track_caller]
-    fn assert_build(&self, _parity: PeriodParity, counted: &[PeriodRows], stations: &[f64]) {
+    fn assert_build(&self, counted: &[PeriodRows], stations: &[f64]) {
         let status = self.status();
         let expected = judge(self.mode(), counted, stations);
         assert!(!expected.undecided, "the test's audio is no test");
@@ -121,10 +122,10 @@ impl Band {
         assert_eq!(slots, expected.slots);
     }
 
-    /// The latest build judges this parity and has no counted period.
+    /// The latest build has no counted period.
     #[track_caller]
-    fn assert_none_counted(&self, parity: PeriodParity) {
-        self.assert_build(parity, &[], &[]);
+    fn assert_none_counted(&self) {
+        self.assert_build(&[], &[]);
         let status = self.status();
         assert_eq!(status.slots, []);
         assert!(status.grid_offsets.iter().all(|o| o.level_db.is_none()));
@@ -170,7 +171,7 @@ fn quiet_band_is_free_at_every_offset() {
         let mut a = Band::new(|w| w.flatten = flatten);
         // The odd period's signal does not count while an even period is in progress.
         a.periods(&[&[], &[undecodable(1800.0)]]);
-        a.assert_build(Even, &[a.rows_now(T0)], &[]);
+        a.assert_build(&[a.rows_now(T0)], &[]);
         let slots = a.status().slots;
         assert_eq!(
             (slots.len(), slots[0].lo_hz, slots[0].hi_hz),
@@ -187,7 +188,7 @@ fn ft4_is_judged_on_its_own_grid_and_signal_width() {
     a.periods(&[&[station(2)], &[]]);
     let stations = a.stations();
     assert_eq!(stations.len(), 1);
-    a.assert_build(Even, &[a.rows_now(T0)], &stations);
+    a.assert_build(&[a.rows_now(T0)], &stations);
 }
 
 // Factor: trigger=decodedMessagesWritten, inQSO=true, atOffsets=decodedStation
@@ -216,12 +217,12 @@ fn each_message_of_an_ended_counted_period_is_judged_as_it_is_written() {
     let ended = 2 * period_samples(Ft8);
     let before = a.stations();
     assert!(!before.is_empty());
-    a.assert_build(Odd, &[a.rows(counted, ended - BLOCK)], &before);
+    a.assert_build(&[a.rows(counted, ended - BLOCK)], &before);
     a.b.release();
     a.b.assert_held();
     let after = a.stations();
     assert_eq!(after.len(), before.len() + 1);
-    a.assert_build(Odd, &[a.rows_now(counted)], &after);
+    a.assert_build(&[a.rows_now(counted)], &after);
 
     let offsets = a.status().grid_offsets.into_iter();
     let overlapped = offsets
@@ -239,10 +240,10 @@ fn period_in_progress_counts_once_its_complete_period_decoded_is_given() {
     let audio = period(Ft8, &[undecodable(1000.0)], 43);
     a.feed(&audio[..place(Final)]);
     a.b.assert_held();
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
     a.b.release();
     assert!(a.b.periods()[0].complete);
-    a.assert_build(Even, &[a.rows(T0, place(Final))], &[]);
+    a.assert_build(&[a.rows(T0, place(Final))], &[]);
 }
 
 // Factor: trigger=qsoStartsOrEnds
@@ -257,12 +258,12 @@ fn start_and_end_of_a_qso_or_a_cq_change_the_judged_parity_at_once() {
     a.periods(&[&[undecodable(1000.0)]]);
     a.feed(&noise(samples_of_ms(5000), 44));
     for active in [in_qso(), cq_called] {
-        a.assert_none_counted(Odd);
+        a.assert_none_counted();
         a.b.context(active);
-        a.assert_build(Even, &[a.rows_now(T0)], &[]);
+        a.assert_build(&[a.rows_now(T0)], &[]);
         a.b.context(no_qso());
     }
-    a.assert_none_counted(Odd);
+    a.assert_none_counted();
 }
 
 // Factor: trigger=ownParityChanged, inQSO=true
@@ -275,9 +276,9 @@ fn change_of_the_own_parity_in_a_qso_judges_the_other_parity_at_once() {
     });
     a.periods(&[&[undecodable(1000.0)], &[undecodable(1800.0)]]);
     a.feed(&noise(samples_of_ms(1000), 45));
-    a.assert_build(Even, &[a.rows_now(T0)], &[]);
+    a.assert_build(&[a.rows_now(T0)], &[]);
     a.b.own_parity(Even);
-    a.assert_build(Odd, &[a.rows_now(T0 + 15_000)], &[]);
+    a.assert_build(&[a.rows_now(T0 + 15_000)], &[]);
 }
 
 // Factor: trigger=sourceModeOrBand, countedPeriods=noneCounted
@@ -300,7 +301,7 @@ fn new_source_mode_or_band_starts_empty_at_once() {
         assert!(!a.status().slots.is_empty(), "before the change: {name}");
         change(&mut a);
         // T0 + 31 s lies in an even period of FT8 and of FT4.
-        a.assert_none_counted(Even);
+        a.assert_none_counted();
     }
 }
 
@@ -321,7 +322,7 @@ fn free_slots_are_absent_until_the_first_build_after_receive_was_not_ready() {
     );
     a.b.start_audio_at(T0 + 90_000);
     a.feed(&noise(BLOCK, 48));
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
 }
 
 /// Two received periods and a second of the third, and then the slice audio is lost.
@@ -340,12 +341,12 @@ fn lost_after_two_periods(set: impl FnOnce(&mut World)) -> Band {
 #[test]
 fn period_start_before_the_first_block_counts_no_period_from_before_the_loss() {
     // The audio is ready again in the same period, or after a period start.
-    for (lost_ms, next_start, parity) in [(0, T0 + 45_000, Odd), (15_000, T0 + 60_000, Even)] {
+    for (lost_ms, next_start) in [(0, T0 + 45_000), (15_000, T0 + 60_000)] {
         let mut a = lost_after_two_periods(|_| ());
         a.b.wait(lost_ms);
         a.b.start_audio();
         a.b.wait_until(next_start);
-        a.assert_none_counted(parity);
+        a.assert_none_counted();
     }
 }
 
@@ -357,7 +358,7 @@ fn qso_start_before_the_first_block_counts_no_period_from_before_the_loss() {
     let mut a = lost_after_two_periods(|w| w.own_parity = Odd);
     a.b.start_audio();
     a.b.context(in_qso());
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
 }
 
 // Factor: trigger=sourceModeOrBand, readiness=false, countedPeriods=noneCounted, the OperatingMode
@@ -376,7 +377,7 @@ fn mode_changed_without_audio_is_the_mode_of_the_first_build() {
     a.b.start_audio();
     // A period start of FT4 and none of FT8.
     a.b.wait_until(T0 + period_ms(Ft4));
-    a.assert_none_counted(Odd);
+    a.assert_none_counted();
 }
 
 // Factor: trigger=sourceModeOrBand, countedPeriods=noneCounted, the OperatingMode changes after
@@ -387,7 +388,7 @@ fn mode_changed_before_the_first_block_builds_at_once() {
     let mut a = Band::new(|_| ());
     a.b.wait(1000);
     a.b.mode(Ft4);
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
 }
 
 // Factor: inQSO=true
@@ -401,9 +402,9 @@ fn period_the_other_station_transmits_in_is_judged_at_each_period_start() {
     a.periods(&[&[undecodable(1000.0)]]);
     // An odd period is in progress.
     let before_the_last_block = a.audio.len() - BLOCK;
-    a.assert_build(Even, &[a.rows(T0, before_the_last_block)], &[]);
+    a.assert_build(&[a.rows(T0, before_the_last_block)], &[]);
     a.periods(&[&[undecodable(1800.0)]]);
-    a.assert_build(Even, &[a.rows_now(T0)], &[]);
+    a.assert_build(&[a.rows_now(T0)], &[]);
 }
 
 // Factor: countedPeriods=noneCounted
@@ -412,7 +413,7 @@ fn period_the_other_station_transmits_in_is_judged_at_each_period_start() {
 fn offset_without_a_counted_period_has_no_level_and_is_not_free() {
     let mut a = Band::new(|_| ());
     a.periods(&[&[]]);
-    a.assert_none_counted(Odd);
+    a.assert_none_counted();
 }
 
 // Factor: countedPeriods=gapLeft, a period the station transmitted in, and one not received
@@ -444,7 +445,7 @@ fn period_not_received_leaves_a_gap_no_older_period_fills() {
             a.periods(&[&[]]);
         }
         let counted = [1, 3, 4].map(|n: usize| a.rows_now(even[n]));
-        a.assert_build(Even, &counted, &[]);
+        a.assert_build(&counted, &[]);
     }
 }
 
@@ -455,7 +456,7 @@ fn signal_not_decoded_is_not_free_by_its_level() {
     let mut a = Band::new(|_| ());
     a.periods(&[&[undecodable(1000.0)], &[]]);
     assert_eq!(a.stations(), Vec::<f64>::new());
-    a.assert_build(Even, &[a.rows_now(T0)], &[]);
+    a.assert_build(&[a.rows_now(T0)], &[]);
     let offsets = a.status().grid_offsets;
     let on_it = offsets.iter().find(|o| o.tx_offset_hz == 1000).unwrap();
     assert!(on_it.level_db.unwrap() > HIGHEST_FREE_LEVEL_DB && !on_it.decoded);
@@ -470,7 +471,7 @@ fn offset_a_decoded_station_overlaps_a_little_is_not_free() {
     a.periods(&[std::slice::from_ref(&heard), &[]]);
     let stations = a.stations();
     assert_eq!(stations.len(), 1);
-    a.assert_build(Even, &[a.rows_now(T0)], &stations);
+    a.assert_build(&[a.rows_now(T0)], &stations);
     // The station at x2 Hz reaches 2 Hz into the offset 48 Hz above it.
     let status = a.status();
     let offset = heard.hz as i64 + 48;
@@ -489,7 +490,7 @@ fn touching_slots_stay_apart_and_overlapping_ones_join() {
     let weak = signal("CQ DL1ABC JO62", 1000.0).snr(-18.0).undecodable();
     a.feed(&period(Ft8, &[weak], 6));
     a.periods(&[&[]]);
-    a.assert_build(Even, &[a.rows_now(T0)], &[]);
+    a.assert_build(&[a.rows_now(T0)], &[]);
     let status = a.status();
     let touch = status.slots.windows(2).any(|s| s[0].hi_hz == s[1].lo_hz);
     assert!(touch, "{:?}", status.slots);
@@ -508,7 +509,7 @@ fn rows_of_unequal_level_are_read_by_their_mean_power() {
     add_burst(&mut audio[..samples_of_ms(1500)], 1200.0, 0.02);
     a.feed(&audio);
     a.periods(&[&[]]);
-    a.assert_build(Even, &[a.rows_now(T0)], &[]);
+    a.assert_build(&[a.rows_now(T0)], &[]);
 }
 
 // Factor: atOffsets=signalNotDecoded, the signal is decoded and its from is the shack's callsign;
@@ -520,7 +521,7 @@ fn own_transmission_heard_is_no_decoded_station() {
     let own = format!("CQ {SHACK} JN47");
     a.periods(&[&[signal(&own, 1042.0)], &[]]);
     assert_eq!(a.b.texts(), [own]);
-    a.assert_build(Even, &[a.rows_now(T0)], &[]);
+    a.assert_build(&[a.rows_now(T0)], &[]);
 }
 
 // Factor: inQSO=true, a row of the ended period is finished after the period start; from the
@@ -536,13 +537,13 @@ fn row_finished_after_the_period_start_is_read_by_the_next_build() {
     add_burst(&mut audio[samples_of_ms(14_750)..], 1200.0, 0.1);
     a.feed(&audio);
     let at_the_start = a.rows(T0, audio.len() - BLOCK);
-    a.assert_build(Even, std::slice::from_ref(&at_the_start), &[]);
+    a.assert_build(std::slice::from_ref(&at_the_start), &[]);
     a.feed(&noise(samples_of_ms(1000), 51));
     a.b.context(no_qso());
     a.b.context(in_qso());
     let all = a.rows_now(T0);
     assert!(all.len() > at_the_start.len());
-    a.assert_build(Even, &[all], &[]);
+    a.assert_build(&[all], &[]);
 }
 
 // Factor: inQSO=true, the station transmits in the next period, and the last row of the received
@@ -567,7 +568,7 @@ fn loud_last_row_marked_as_of_a_transmit_period_is_never_read() {
     a.b.context(in_qso());
     let mut rows = a.rows_now(T0);
     rows.pop();
-    a.assert_build(Even, &[rows], &[]);
+    a.assert_build(&[rows], &[]);
 }
 
 // Factor: countedPeriods=noneCounted, the source starts exactly at the period start or 1 ms after
@@ -583,9 +584,9 @@ fn period_counts_when_it_starts_at_the_start_of_the_source() {
         ));
         a.feed(&noise(BLOCK, 55));
         if counts {
-            a.assert_build(Even, &[a.rows_now(T0)], &[]);
+            a.assert_build(&[a.rows_now(T0)], &[]);
         } else {
-            a.assert_none_counted(Even);
+            a.assert_none_counted();
         }
     }
 }
@@ -601,18 +602,18 @@ fn no_period_counts_that_starts_before_the_first_dial_frequency() {
     });
     let period = period_ms(Ft4);
     a.periods(&[&[], &[]]);
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
     a.feed(&noise(BLOCK, 56));
     a.b.dial(Some(DIAL));
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
     a.feed(&noise(2 * period_samples(Ft4) - BLOCK, 57));
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
     a.periods(&[&[], &[]]);
-    a.assert_build(Even, &[a.rows_now(T0 + 4 * period)], &[]);
+    a.assert_build(&[a.rows_now(T0 + 4 * period)], &[]);
     // An absence by itself is no change.
     a.b.dial(None);
     a.b.dial(Some(DIAL));
-    a.assert_build(Even, &[a.rows_now(T0 + 4 * period)], &[]);
+    a.assert_build(&[a.rows_now(T0 + 4 * period)], &[]);
 }
 
 // Factor: countedPeriods=noneCounted, a change of the dial frequency just after the period start,
@@ -632,7 +633,7 @@ fn later_correction_does_not_move_a_change_of_the_dial_frequency() {
         a.b.shack_time_ms(),
         T0 + 4 * period_ms(Ft4) + LATENCY_MS as i64
     );
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
 }
 
 // Factor: countedPeriods=noneCounted, the shack time is set back into the period; from the
@@ -647,7 +648,7 @@ fn part_of_a_period_that_begins_with_a_set_back_does_not_count() {
     let rest = period_samples(Ft4) - samples_of_ms(2500);
     a.feed(&noise(rest, 61));
     a.periods(&[&[]]);
-    a.assert_none_counted(Even);
+    a.assert_none_counted();
 }
 
 // Factor: base run, a change of the dial frequency before the shack time is set back; from the
@@ -662,5 +663,5 @@ fn change_of_the_dial_frequency_before_a_set_back_lies_before_every_later_period
     a.set_back(20_000);
     a.feed(&noise(samples_of_ms(2500), 63));
     a.periods(&[&[undecodable(1000.0)], &[]]);
-    a.assert_build(Even, &[a.rows_now(T0)], &[]);
+    a.assert_build(&[a.rows_now(T0)], &[]);
 }

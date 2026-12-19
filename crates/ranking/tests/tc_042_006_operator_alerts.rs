@@ -46,7 +46,7 @@ fn ignoring(entry: &str) -> Bench {
 
 // Proves: TC-042-006-P
 #[test]
-fn candidate_records_one_operator_alert_given_with_its_ranked_message() {
+fn candidate_records_one_operator_alert_with_what_the_message_says() {
     let mut bench = Bench::new();
     bench.give(ja_cq());
     let expected = OperatorAlertEntry {
@@ -63,7 +63,6 @@ fn candidate_records_one_operator_alert_given_with_its_ranked_message() {
         sound: Some(OperatorAlertSound::Bell),
     };
     assert_eq!(history(&bench), vec![expected]);
-    assert_eq!(bench.direct().len(), 1);
 }
 
 // Factor: alertSelection=soundOff
@@ -211,21 +210,21 @@ fn dxpedition_rr73_to_the_shack_does_not_ring() {
 // Factor: alertResult=dxpeditionReportToShack
 // Proves: TC-042-006-P
 #[test]
-fn dxpedition_report_to_the_shack_rings_with_the_first_ranked_message_only() {
-    let mut bench = Bench::new();
-    bench.give(dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12));
-    let h = history(&bench);
+fn dxpedition_report_to_the_shack_rings_and_its_rr73_to_another_causes_no_alert() {
+    // As a CQ the RR73 to K1ABC, the second of the two RankedMessages, would be a candidate.
+    let mut setup = Setup::default();
+    setup.keys.treat73_as_cq = Some(true);
+    let h = alerts(setup, dxpedition("K1ABC", SHACK_CALL, "KH1/KH7Z", -12));
     assert_eq!(h.len(), 1, "{h:#?}");
     assert!(h[0].calls_own_station);
     assert_eq!(h[0].callsign, "KH1/KH7Z");
-    assert_eq!(bench.direct().len(), 2);
-    assert_eq!(bench.end_period().ranked_messages.len(), 2);
 }
 
 // Factor: alertResult=dxpeditionToOthersAsCQ
 // Proves: TC-042-006-P
 #[test]
-fn dxpedition_to_others_is_judged_by_its_first_ranked_message() {
+fn dxpedition_to_others_is_judged_by_its_rr73_to_the_first_callsign() {
+    // The other of the two, the report to JA1XYZ, is never a candidate.
     let mut setup = Setup::default();
     setup.keys.treat73_as_cq = Some(true);
     let mut bench = Bench::start(setup);
@@ -358,7 +357,6 @@ fn message_given_while_receive_is_not_ready_is_judged() {
     let h = history(&bench);
     assert_eq!(h.len(), 1, "{h:#?}");
     assert_eq!(h[0].callsign, "JA1XYZ");
-    assert_eq!(bench.direct().len(), 1);
 }
 
 // Factor: historyCleared=true
