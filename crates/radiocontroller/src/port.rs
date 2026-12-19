@@ -63,6 +63,7 @@ pub struct SetTxLevel {
 pub struct SetTxPower {
     /// band.
     pub band: String,
-    /// powerPct.
+    /// powerPct, from 1 to 100; any other changes nothing ('CL-044-12'). Divided by 100 it is the
+    /// level Hamlib sets ('CL-008-17').
     pub power_pct: i64,
 }

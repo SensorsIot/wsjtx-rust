@@ -114,7 +114,8 @@ pub enum HamlibAnswer {
     RadioMode(RadioMode),
     /// Of ReadSplit, ReadTransmitting and ReadVox.
     Switch(bool),
-    /// Of ReadOutputPower and ReadMeter, as Hamlib gives it.
+    /// Of ReadOutputPower and ReadMeter, as Hamlib gives it: the ALC and the output power on the
+    /// scale 0 to 1, the SWR as its ratio. The part scales and rounds it ('CL-008-17').
     Level(f64),
 }
 
