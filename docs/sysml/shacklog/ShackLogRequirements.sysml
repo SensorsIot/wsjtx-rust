@@ -108,10 +108,11 @@ package WstxShackLogRequirements {
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
              marks it sent ('CL-010-33').
              Every change, a record or a confirmation added, records marked sent,
-             lotwUploadFailure set or removed ('CL-010-33') or contestSelections changed
-             ('CL-010-21'), is written at once, in the order the changes come, in one step: the
-             file is as before the change or holds the records, contestSelections and
-             lotwUploadFailure as the change leaves them, never half written.
+             lotwUploadFailure set or removed ('CL-010-33'), contestSelections ('CL-010-21') or
+             nextContestSerial ('CL-085-03') changed, is written at once, in the order the changes
+             come, in one step: the file is as before the change or holds the records,
+             contestSelections, nextContestSerial and lotwUploadFailure as the change leaves
+             them, never half written.
              While another program has the file locked, a read or a write waits until it is free,
              at most LogLimits::fileWaitSeconds of the time that has passed. A lock that lasts
              longer, and every other failure, at once, is a read error or a write error. Nothing is
@@ -122,10 +123,10 @@ package WstxShackLogRequirements {
              content that still lets others read it is not noticed and counts as none.
              A write error leaves the file as it was and ends only the change it meets: a record is
              not logged ('CL-010-04'), a log import is refused ('CL-010-18'), an upload's marking
-             is not made ('CL-010-33'); a changed contestSelections holds for the run and is kept
-             with the next write that succeeds. Its write error is shown nowhere, and when no later
-             write of the run succeeds, the next start has the contestSelections as the file holds
-             them. The shack goes on, and the next change is written as ever.
+             is not made ('CL-010-33'); a changed contestSelections or nextContestSerial holds for
+             the run and is kept with the next write that succeeds. Its write error is shown
+             nowhere, and when no later write of the run succeeds, the next start has both as the
+             file holds them. The shack goes on, and the next change is written as ever.
              The shack log creates no directory: a write into one that does not exist is a write
              error. After noLogFile the first write that succeeds creates the file, in a directory
              that stands there by then. Until then the shack log looks for a log file just before
@@ -164,7 +165,7 @@ package WstxShackLogRequirements {
                 + "before the first change is written";
         }
         @CoderChoice { what = "when the file counts as locked"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-005'> 'The shack log kept whole, read and exported' {
@@ -211,7 +212,8 @@ package WstxShackLogRequirements {
              once the first is kept, and is written when the first met a write error.
              An entry says that a write of this QSO met a write error. That write is not tried
              again, and the QSO is not in the shack log and goes to no external log, unless it is
-             handed again and then kept. The entry stands for the rest of the run, also then.
+             handed again and then kept. The entry stands for the rest of the run, also then. A
+             QSO handed again whose write fails again has two entries.
              Every station's controls get the QSOKepts (logAgainPort), and the ShackUI gets
              notLoggedQSOs (logFilePort).
              The record is the CompletedQSO as the QSO gives it ('CL-085-02'); the shack log adds
@@ -453,16 +455,14 @@ package WstxShackLogRequirements {
              one not logged. A CompletedQSO whose 'app_wstxrust_contact_id' is that of a record,
              or of a CompletedQSO still waiting to be written, counts nothing; one handed again
              after its first met a write error counts again.
-             It is set anew only at the shack's start and at a selection of a contest at a station
-             while no station has a contest selected: at the shack's start, 1 plus the highest
-             stx among the records in the windows of 'CL-010-21' (contestSelections) of the
-             contests the stations have selected then, 1 when there is none or no station has
-             one; at such a selection, 1. An stx that is not 1 to 4 digits counts as none. Every
-             other selection, a station joining a contest another station has selected among
-             them, leaves it as it is.
+             The shack log keeps it with contestSelections ('CL-010-23'). At the shack's start it
+             is the one kept, and 1 while none is kept or no station has a contest selected. A
+             selection of a contest at a station while no station has one selected sets it to 1.
+             Every other selection, a station joining a contest another station has selected
+             among them, leaves it as it is.
              A message the QSO made before the serial counted up keeps the serial it was made
              with. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-085-007'> 'The contest serial counted' {
@@ -472,8 +472,12 @@ package WstxShackLogRequirements {
         enum def SelectionMoment {
             enum noContestSelected;
             enum selectedAtStart {
-                doc /* A contest selected at the shack's start whose window holds records with an
-                       stx. */
+                doc /* The shack starts again with the contest still selected: nextContestSerial
+                       is the one it had, also after a QSO that was not logged. */
+            }
+            enum noneKeptAtStart {
+                doc /* The shack starts with a contest selected and a log file that keeps no
+                       nextContestSerial: it is 1. */
             }
             enum firstSelection {
                 doc /* After a QSO with a contest's QSO exchange has made nextContestSerial 2, the

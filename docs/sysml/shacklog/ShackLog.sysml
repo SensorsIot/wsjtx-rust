@@ -54,7 +54,8 @@ package WstxShackLog {
         }
         attribute nextContestSerial : Integer {
             doc /* The contest serial the shack transmits next ('CL-085-03'). The shack log owns
-                   it; each station's QSO reads it. */
+                   it and keeps it from one run to the next with its records; each station's QSO
+                   reads it. */
         }
         attribute lastQSOOfStation : StationLastQSO[0..6] {
             doc /* The last record each station's QSO handed in this run and the shack log kept,
