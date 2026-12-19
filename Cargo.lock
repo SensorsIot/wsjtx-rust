@@ -685,6 +685,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "wstx-hamlib"
+version = "0.1.0"
+dependencies = [
+ "wstx-qso",
+ "wstx-radiocontroller",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacktime",
+ "wstx-transmit",
+]
+
+[[package]]
 name = "wstx-manualselector"
 version = "0.1.0"
 dependencies = [
@@ -708,6 +720,7 @@ dependencies = [
 name = "wstx-radiocontroller"
 version = "0.1.0"
 dependencies = [
+ "wstx-qso",
  "wstx-receive",
  "wstx-settings",
  "wstx-shacktime",

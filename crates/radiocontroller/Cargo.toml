@@ -13,3 +13,7 @@ wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
 wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
+
+[dev-dependencies]
+# The tests drive the real Transmit, whose operations take its types.
+wstx-qso = { path = "../qso" }
