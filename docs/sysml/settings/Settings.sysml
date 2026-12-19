@@ -1075,7 +1075,10 @@ package WstxSettings {
                them, counts as never kept by itself ('CL-005-01'), so that an update of the
                program that adds, drops or renames a setting leaves every other setting as kept;
                a StationRecord without its selectedStrategy has Default; without shackId or
-               revision the file is not of its form.
+               revision the file is not of its form. selectedContest and contestSelectedAt
+               are the exception: they stand in the file both or neither, and with one of them
+               alone it holds a value outside the rule of its definition (contestMoment), so the
+               part shackSettings cannot be used ('CL-005-01').
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames and
                a part kept aside do not count.

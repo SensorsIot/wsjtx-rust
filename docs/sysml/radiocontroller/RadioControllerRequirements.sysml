@@ -786,19 +786,20 @@ package WstxRadioControllerRequirements {
     requirement <'CL-009-09'> 'The radio ready to transmit' {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
         doc /* While the shack runs, the transmitter twin MUST refuse the transmitter while the
-             radio cannot transmit for a station, show why, and keep each fault until a Tune check
-             clears it (radioNotReady).
+             radio cannot transmit for a station, show why, and keep each fault until it ends as
+             said below (radioNotReady).
              The radio cannot transmit for any station while one of these applies, each named by
              RadioNotReady: linkMissing while the link is missing or not yet there, or the radio
              does not yet count as released on it, by a reading of whether it transmits or by the
              confirmed release that stands for that reading or follows it (CL-008-04,
-             CL-008-09); cannotKey while the radio cannot be keyed over its link (abilities); and
-             while a fault of the transmitter or of the link lasts: keyNotConfirmed, linkError
-             and valueNotSetBack of the transmitter twin. valueNotSetBack of a
-             slice twin refuses the transmitter to that slice's station only. For a station the
-             radio so cannot transmit for, the twin refuses each request for a message with
-             radioNotReady, leaves a request for a Tune or a level finding to its Tune check
-             (CL-009-11), and takes back an approval that holds.
+             CL-008-09); cannotKey while the link is there and the abilities reported lack
+             keyOverLink, by these alone and never by the kind of the radio, so that without a
+             link linkMissing alone names it; and while a fault of the transmitter or of the link
+             lasts: keyNotConfirmed, linkError and valueNotSetBack of the transmitter twin.
+             valueNotSetBack of a slice twin refuses the transmitter to that slice's station only.
+             For a station the radio so cannot transmit for, the twin refuses each request for a
+             message with radioNotReady, leaves a request for a Tune or a level finding to its
+             Tune check (CL-009-11), and takes back an approval that holds.
              The faults: keyNotConfirmed, a key or a release not confirmed (CL-008-09,
              'CL-008-13'); valueNotSetBack, a value a twin cannot set back (CL-044-10); linkError,
              an error of the link that trying again cannot cure, as its connection names it, as
@@ -815,11 +816,15 @@ package WstxRadioControllerRequirements {
              The new link made after a change of the radio settings ('CL-005-02') ends every fault
              that began before the change, but not keyNotConfirmed: only a Tune check ends that
              one, whether it began before the change or at the close for it, since the radio it
-             was seen on may still be keyed. A change of the settings that names an AudioEndpoint
-             ends only the linkError of that audio, once the AudioEndpoint is open, or at once
-             where it names none. Nothing else ends a fault: not a link made anew by itself, a
-             setting back or a reading that complies, a new desired value, a release confirmed
-             later.
+             was seen on may still be keyed. An AudioEndpoint that refuses its format again after
+             the change has begun a new fault, which that new link does not end.
+             On a radio that cannot be keyed over its link the Tune check fails at its first step
+             (CL-009-11), so keyNotConfirmed lasts there until a radio that can be keyed is named
+             and a Tune check clears it, or until the shack ends.
+             A change of the settings that names an AudioEndpoint ends only the linkError of that
+             audio, once the AudioEndpoint is open, or at once where it names none. Nothing else
+             ends a fault: not a link made anew by itself, a setting back or a reading that
+             complies, a new desired value, a release confirmed later.
              The SWR is judged by 'CL-044-14', not here.
              The transmitter twin gives the ShackUI each reason that applies (radioNotReady) and
              the wait to the next attempt (retryAfterMs), at the shack's start and with every
@@ -848,8 +853,13 @@ package WstxRadioControllerRequirements {
             enum notCleared;
             enum tuneCheck { doc /* its run: fault keyNotConfirmed */ }
             enum newLinkAfterChange {
-                doc /* The operator names another radio, and the new link ends the fault; its run:
-                       fault linkError. */
+                doc /* The operator names another radio, and the new link ends the fault; its runs:
+                       fault linkError, and fault valueNotSetBack. */
+            }
+            enum refusedAgainAfterChange {
+                doc /* The operator names another radio while linkError of an AudioEndpoint lasts,
+                       and the AudioEndpoint refuses its format again before the new link is there:
+                       linkError stays on the new link; its run: fault linkError. */
             }
             enum newLinkKeyNotConfirmed {
                 doc /* keyNotConfirmed lasts already when the operator names another radio, and the
@@ -954,9 +964,12 @@ package WstxRadioControllerRequirements {
         @NotStated {
             what = "how the key, the release and the audio of the transmitter reach a FlexRadio "
                 + "over the cat and transmitAudio connections ('CL-013-09'); meanwhile the "
-                + "transmitter twin reaches no FlexRadio's transmitter: it refuses every request "
-                + "for the transmitter on a FlexRadio with radioNotReady (cannotKey), and a Tune "
-                + "check fails at its first step ('TC-009-011'); 'TC-009-018' waits for this";
+                + "transmitter twin reaches no FlexRadio's transmitter: the cat connection "
+                + "reports no keyOverLink among the abilities of a FlexRadio, and by that alone "
+                + "('CL-009-09') the twin refuses each request for the transmitter with "
+                + "radioNotReady (cannotKey), and a Tune check fails at its first step "
+                + "('TC-009-011'); the twin has no rule of its own for a FlexRadio; "
+                + "'TC-009-018' waits for this";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1763,6 +1776,15 @@ package WstxRadioControllerRequirements {
              to an opening sent before a change counts for none.
              On a FlexRadio the audio comes while the session of the cat connection gives the
              slice's stream (CL-013-01); no AudioEndpoint is taken.
+             audioCondition is at every moment the first of these that applies: noAudioEndpoint
+             while the settings name a radio through CAT and no input AudioEndpoint; audioRefused
+             from a refusal of the format until the AudioEndpoint is opened again or the radio
+             settings change; audioOpening while an opening is under way; audioRunning while the
+             input AudioEndpoint is open, also when it gives no buffers (CL-008-14), or while the
+             FlexRadio's session gives the slice's stream; audioMissing at every other moment: in
+             the wait between two openings, before the shack is in service, while noRadio is
+             true, while the radio controller is closing, on a FlexRadio without a session, and
+             for a slice without a DAX channel (CL-013-02, step 8).
              No part switches the audio on or off: it follows from the settings and from the
              carrier. */
         require 'CL-008-14' { in :>> link = link; }
@@ -1793,7 +1815,17 @@ package WstxRadioControllerRequirements {
         }
         enum def AudioFault { enum noFault; enum missing; enum formatRefused; }
         enum def Attempt {
-            enum noAttempt; enum tuneCheck; enum sameNamedAgain;
+            enum noAttempt;
+            enum tuneCheck {
+                doc /* The format was refused; at a Tune check the AudioEndpoint is opened again and
+                       opens now, audio comes, and linkError has ended; its run: fault
+                       formatRefused. */
+            }
+            enum sameNamedAgain {
+                doc /* The format was refused; the same AudioEndpoint is named again, is opened
+                       again and opens now, audio comes, and linkError has ended; its run: fault
+                       formatRefused. */
+            }
             enum radioSettingsChanged {
                 doc /* The radio settings change after the format was refused: the AudioEndpoint is
                        opened again; its run: fault formatRefused. */
@@ -1943,7 +1975,15 @@ package WstxRadioControllerRequirements {
             enum noneWhileOpening; enum otherWhileMissing; enum noneWhileMissing;
         }
         enum def Attempt {
-            enum noAttempt; enum tuneCheck; enum sameNamedAgain;
+            enum noAttempt;
+            enum tuneCheck {
+                doc /* After the format was refused, at a Tune check the AudioEndpoint is opened
+                       again and opens now, and linkError has ended. */
+            }
+            enum sameNamedAgain {
+                doc /* After the format was refused the same AudioEndpoint is named again: it is
+                       opened again and opens now, and linkError has ended. */
+            }
             enum radioSettingsChanged {
                 doc /* The radio settings change after the format was refused: the AudioEndpoint is
                        opened again. */
@@ -1955,7 +1995,7 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.outputAudioEndpoint; }
         in attempt : Attempt default Attempt::noAttempt {
             ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
-            ref :> transmitterTwin.outputAudioEndpoint; }
+            ref :> transmitterTwin.outputAudioEndpoint; ref :> transmitterTwin.radioNotReady; }
         assert constraint changeOfNamedAudioEndpoint {
             outputNamed or (change == AudioEndpointChange::noChange
                 and attempt == Attempt::noAttempt) }
@@ -2159,8 +2199,10 @@ package WstxRadioControllerRequirements {
             what = "how the FlexRadioAPI keys, releases and checks the radio, how the audio of "
                 + "the transmitter reaches it, and how the radio is released at every end of a "
                 + "session and of the shack; meanwhile the cat connection keys nothing "
-                + "(CL-013-05), and on a FlexRadio the transmitter twin refuses every request "
-                + "(CL-009-12); 'TC-013-001' waits for this";
+                + "(CL-013-05) and reports no keyOverLink among the abilities of a FlexRadio, "
+                + "and by that alone (CL-009-09) the transmitter twin refuses each request with "
+                + "cannotKey and the Tune check fails at its first step (CL-009-12); "
+                + "'TC-013-001' waits for this";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
