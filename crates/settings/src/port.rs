@@ -28,8 +28,6 @@ pub enum SettingsConnection {
     StationSettings(StationLetter),
     /// rankingSettings, of the station's ranking.
     RankingSettings(StationLetter),
-    /// shackOwnSettings.
-    ShackOwnSettings,
     /// qsoSettings, of the station's QSO.
     QsoSettings(StationLetter),
     /// autoSettings, of the station's Auto.
@@ -53,6 +51,12 @@ pub struct SettingsValues {
     pub operating_strategies: Vec<OperatingStrategy>,
     /// contests.
     pub contests: Vec<Contest>,
+    /// selectedContest, as contests holds it now.
+    pub selected_contest: Option<Contest>,
+    /// contestSelectedAt.
+    pub contest_selected_at: Option<String>,
+    /// selectionEnd.
+    pub selection_end: Option<SelectionEnd>,
     /// workingFrequencies.
     pub working_frequencies: Vec<WorkingFrequency>,
     /// callFirst.
@@ -119,8 +123,6 @@ pub struct SettingsValues {
     pub station_ui_places: Vec<StationUIPlace>,
     /// stationUIShown.
     pub station_ui_shown: Option<String>,
-    /// stationsPausedAtEnd.
-    pub stations_paused_at_end: bool,
     /// settingsDirectory.
     pub settings_directory: Option<String>,
     /// runDirectory ('CL-005-01'); no request changes it.
@@ -198,6 +200,8 @@ pub enum SettingsRequest {
     ReplaceContestFile(ReplaceContestFile),
     /// UseShippedContests.
     UseShippedContests(UseShippedContests),
+    /// SelectContest.
+    SelectContest(SelectContest),
     /// UpdateMostWanted.
     UpdateMostWanted(UpdateMostWanted),
     /// UpdateCountryFile.
@@ -251,8 +255,6 @@ pub enum SettingChange {
     StationUIPlaces(Vec<StationUIPlace>),
     /// StationUIShownChange.
     StationUIShown(Option<String>),
-    /// StationsPausedAtEndChange.
-    StationsPausedAtEnd(bool),
     /// SettingsDirectoryChange.
     SettingsDirectory(Option<String>),
     /// PSKSpotsReadChange.
@@ -425,6 +427,20 @@ pub struct ReplaceContestFile {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UseShippedContests;
 
+/// WstxSettings::SelectContest.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct SelectContest {
+    /// contestId; absent: the selection ends.
+    pub contest_id: Option<String>,
+}
+
+/// WstxSettings::SelectionEnd.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SelectionEnd {
+    /// contestLeftOut.
+    ContestLeftOut,
+}
+
 /// WstxSettings::UpdateMostWanted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct UpdateMostWanted;
@@ -503,8 +519,6 @@ pub enum WhatRuns {
     Tune,
     /// selection.
     Selection,
-    /// stations.
-    Stations,
 }
 
 /// WstxSettings::SettingsFailed.

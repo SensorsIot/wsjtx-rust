@@ -59,3 +59,10 @@ pub struct CompletedQSO {
     /// state.
     pub state: Option<String>,
 }
+
+/// WstxQSO::ContestSerialSent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ContestSerialSent {
+    /// serial.
+    pub serial: i64,
+}

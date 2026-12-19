@@ -69,7 +69,6 @@ impl ShackTime {
         TimeConditionValues {
             current_time: self.read_shack_time(),
             time_condition: self.time_condition,
-            clock_correction: self.clock_correction,
         }
     }
 
@@ -78,7 +77,6 @@ impl ShackTime {
         TxBeginValues {
             current_time: self.read_shack_time(),
             time_condition: self.time_condition,
-            clock_correction: self.clock_correction,
         }
     }
 

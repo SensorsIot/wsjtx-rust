@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use crate::qso::Activity;
 use crate::settings::{
     Contest, Continent, CountryFile, DisplaySettings, MostWantedList, OperatingMode,
     OperatingStrategy, WantedEntry, WantedWorked,
@@ -18,6 +17,10 @@ pub trait SettingsSeam {
     fn operating_strategies(&self) -> Vec<OperatingStrategy>;
     /// SettingsPort::contests.
     fn contests(&self) -> Vec<Contest>;
+    /// SettingsPort::selectedContest.
+    fn selected_contest(&self) -> Option<Contest>;
+    /// SettingsPort::contestSelectedAt.
+    fn contest_selected_at(&self) -> Option<String>;
     /// SettingsPort::mostWantedListInUse.
     fn most_wanted_list_in_use(&self) -> Option<MostWantedList>;
     /// SettingsPort::countryFileInUse: the same `Arc` while the file is unchanged, another
@@ -46,6 +49,10 @@ pub enum SettingsAttribute {
     OperatingStrategies,
     /// SettingsPort::contests.
     Contests,
+    /// SettingsPort::selectedContest.
+    SelectedContest,
+    /// SettingsPort::contestSelectedAt.
+    ContestSelectedAt,
     /// SettingsPort::mostWantedListInUse.
     MostWantedListInUse,
     /// SettingsPort::countryFileInUse.
@@ -96,11 +103,7 @@ pub trait WorkedBeforeSeam {
 /// The attributes of Ranking the station binds (WstxShack, the station's binds of ranking).
 pub trait StationSeam {
     /// Ranking::selectedStrategy.
-    fn selected_strategy(&self) -> Option<OperatingStrategy>;
-    /// Ranking::selectedContest.
-    fn selected_contest(&self) -> Option<Contest>;
-    /// Ranking::contestSelectedAt.
-    fn contest_selected_at(&self) -> Option<String>;
+    fn selected_strategy(&self) -> OperatingStrategy;
     /// Ranking::band.
     fn band(&self) -> Option<String>;
     /// Ranking::operatingMode.
@@ -109,8 +112,6 @@ pub trait StationSeam {
     fn auto_on(&self) -> bool;
     /// Ranking::otherCallsign.
     fn other_callsign(&self) -> Option<String>;
-    /// Ranking::activityInForce.
-    fn activity_in_force(&self) -> Activity;
 }
 
 /// The attributes of Ranking that StationSeam reads.
@@ -118,10 +119,6 @@ pub trait StationSeam {
 pub enum StationAttribute {
     /// Ranking::selectedStrategy.
     SelectedStrategy,
-    /// Ranking::selectedContest.
-    SelectedContest,
-    /// Ranking::contestSelectedAt.
-    ContestSelectedAt,
     /// Ranking::band.
     Band,
     /// Ranking::operatingMode.
@@ -130,8 +127,6 @@ pub enum StationAttribute {
     AutoOn,
     /// Ranking::otherCallsign.
     OtherCallsign,
-    /// Ranking::activityInForce.
-    ActivityInForce,
 }
 
 /// Ranking::rankedListPort (RankedListPort), connection autoRanking.

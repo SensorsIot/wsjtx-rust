@@ -80,7 +80,6 @@ impl Bench {
             TimeConditionValues {
                 current_time,
                 time_condition,
-                clock_correction,
             },
             "{what}"
         );
@@ -89,7 +88,6 @@ impl Bench {
             TxBeginValues {
                 current_time,
                 time_condition,
-                clock_correction,
             },
             "{what}"
         );

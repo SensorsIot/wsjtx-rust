@@ -365,8 +365,6 @@ pub struct MostWantedList {
     pub date: String,
     /// rows.
     pub rows: Vec<MostWantedRow>,
-    /// unmapped.
-    pub unmapped: u32,
 }
 
 /// WstxSettings::MostWantedRow.

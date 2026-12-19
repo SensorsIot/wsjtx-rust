@@ -97,8 +97,6 @@ pub struct KeptShackSettings {
     pub station_ui_places: Vec<StationUIPlace>,
     /// stationUIShown.
     pub station_ui_shown: Option<String>,
-    /// stationsPausedAtEnd.
-    pub stations_paused_at_end: bool,
     /// shackId.
     pub shack_id: String,
     /// pskSpotsRead.
@@ -169,6 +167,10 @@ pub struct KeptShackSettings {
     pub web_bind: String,
     /// webOrigin.
     pub web_origin: Option<String>,
+    /// The id of selectedContest.
+    pub selected_contest: Option<String>,
+    /// contestSelectedAt.
+    pub contest_selected_at: Option<String>,
 }
 
 /// What the small file in the program's directory says of settingsDirectory.

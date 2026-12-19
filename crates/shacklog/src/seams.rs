@@ -21,7 +21,8 @@ use crate::port::{
 
 /// ShackLog::settingsPort (~WstxSettings::SettingsPort), connection shackLogSettings. The shack
 /// log reads each value when it needs it; of their changes it is told only that of udpTargets
-/// (ShackLog::udp_targets_changed).
+/// (ShackLog::udp_targets_changed) and those of selectedContest and contestSelectedAt
+/// (ShackLog::contest_selection_changed).
 pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
@@ -33,20 +34,17 @@ pub trait SettingsSeam {
     fn tqsl_path(&self) -> Option<String>;
     /// SettingsPort::lotwStationLocation.
     fn lotw_station_location(&self) -> Option<String>;
+    /// SettingsPort::selectedContest.
+    fn selected_contest(&self) -> Option<Contest>;
+    /// SettingsPort::contestSelectedAt, YYYY-MM-DDTHH:MM:SSZ; present with selectedContest.
+    fn contest_selected_at(&self) -> Option<String>;
 }
 
 /// The attributes of ShackLog the shack binds to its stations (WstxShack::Shack, the binds of
-/// shackLog). The shack log reads them when it needs them; of their changes it is told only
-/// those of the contests' selection (ShackLog::contest_selection_changed). ShackLog::shackInService
-/// is no value here: its two turns come as ShackLog::shack_in_service_turns_true and
-/// ShackLog::shack_in_service_turns_false.
+/// shackLog). The shack log reads them when it needs them and is told no change of them.
+/// ShackLog::shackInService is no value here: its two turns come as
+/// ShackLog::shack_in_service_turns_true and ShackLog::shack_in_service_turns_false.
 pub trait ShackSeam {
-    /// ShackLog::selectedContests: the contests selected at the stations, in the order of the
-    /// stations.
-    fn selected_contests(&self) -> Vec<Contest>;
-    /// ShackLog::contestSelectedAt: the moment of each selection, YYYY-MM-DDTHH:MM:SSZ, in the
-    /// same order.
-    fn contest_selected_at(&self) -> Vec<String>;
     /// ShackLog::autoOnAtStations, in the order of the stations.
     fn auto_on_at_stations(&self) -> Vec<bool>;
 }

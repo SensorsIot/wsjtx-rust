@@ -19,7 +19,7 @@ mod record;
 mod seams;
 
 pub use limits::{log_limits, protocol_values};
-pub use neighbours::CompletedQSO;
+pub use neighbours::{CompletedQSO, ContestSerialSent};
 pub use operating_system::{
     LogFolder, OperatingSystemPassedTime, OperatingSystemTqsl, OperatingSystemUdp, UploadFolder,
 };

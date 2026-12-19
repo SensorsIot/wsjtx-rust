@@ -18,41 +18,42 @@ pub trait SettingsPortSeam {
 
 /// The attributes of ShackSettings the shack binds (WstxShack::Shack, the binds of settings).
 pub trait ShackSeam {
-    /// ShackSettings::stationsRunning.
-    fn stations_running(&self) -> bool;
     /// ShackSettings::autoOnAtStations.
     fn auto_on_at_stations(&self) -> Vec<bool>;
     /// ShackSettings::qsoActiveAtStations.
     fn qso_active_at_stations(&self) -> Vec<bool>;
+    /// ShackSettings::onAirAtStations.
+    fn on_air_at_stations(&self) -> Vec<bool>;
+    /// ShackSettings::tuneOnAtStations.
+    fn tune_on_at_stations(&self) -> Vec<bool>;
     /// ShackSettings::slicesOffered.
     fn slices_offered(&self) -> i64;
     /// ShackSettings::hamlibRigs, in Hamlib's order.
     fn hamlib_rigs(&self) -> Vec<HamlibRig>;
     /// ShackSettings::radioPlace.
     fn radio_place(&self) -> Option<RadioPlace>;
-    /// ShackSettings::contestInForce.
-    fn contest_in_force(&self) -> bool;
-    /// ShackSettings::selectedStrategies.
+    /// ShackSettings::selectedStrategies: one of each station, also while a contest is
+    /// selected.
     fn selected_strategies(&self) -> Vec<OperatingStrategy>;
 }
 
 /// The attributes of ShackSettings that ShackSeam reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackAttribute {
-    /// ShackSettings::stationsRunning.
-    StationsRunning,
     /// ShackSettings::autoOnAtStations.
     AutoOnAtStations,
     /// ShackSettings::qsoActiveAtStations.
     QsoActiveAtStations,
+    /// ShackSettings::onAirAtStations.
+    OnAirAtStations,
+    /// ShackSettings::tuneOnAtStations.
+    TuneOnAtStations,
     /// ShackSettings::slicesOffered.
     SlicesOffered,
     /// ShackSettings::hamlibRigs.
     HamlibRigs,
     /// ShackSettings::radioPlace.
     RadioPlace,
-    /// ShackSettings::contestInForce.
-    ContestInForce,
     /// ShackSettings::selectedStrategies.
     SelectedStrategies,
 }

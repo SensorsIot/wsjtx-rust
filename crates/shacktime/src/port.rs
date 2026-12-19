@@ -64,8 +64,6 @@ pub struct TimeConditionValues {
     pub current_time: CurrentTimeMs,
     /// timeCondition.
     pub time_condition: ShackTimeCondition,
-    /// clockCorrection.
-    pub clock_correction: ClockCorrectionMs,
 }
 
 /// The out attributes of WstxShackTime::TxBeginPort, from one reading.
@@ -75,8 +73,6 @@ pub struct TxBeginValues {
     pub current_time: CurrentTimeMs,
     /// timeCondition.
     pub time_condition: ShackTimeCondition,
-    /// clockCorrection.
-    pub clock_correction: ClockCorrectionMs,
 }
 
 /// WstxShackTime::ClockCorrectionRequest.
