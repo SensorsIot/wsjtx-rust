@@ -1461,8 +1461,9 @@ package WstxRadioControllerRequirements {
         }
         enum def OfferedBand {
             enum insideRadio; enum outsideRadio;
-            enum noTransmitRange {
-                doc /* The radio names no transmit range: no band is refused for it. */
+            enum noRanges {
+                doc /* The radio names neither a receive range nor a transmit range: no band is
+                       refused for it. */
             }
         }
         in source : BandSource default BandSource::chosen {
@@ -1477,7 +1478,8 @@ package WstxRadioControllerRequirements {
             ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.transmitterKeyed;
             ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.bandChoicePort.bandRefusal; }
         in offered : OfferedBand default OfferedBand::insideRadio {
-            ref :> sliceTwin.bandOffers; ref :> sliceTwin.txRanges; }
+            ref :> sliceTwin.bandOffers; ref :> sliceTwin.dialRange;
+            ref :> sliceTwin.txRanges; }
         objective { verify 'CL-008-11'; }
     }
 
