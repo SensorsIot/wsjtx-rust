@@ -21,6 +21,18 @@ wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
 wstx-ui = { path = "../ui" }
 
+# The end of the PC's session comes only by a window's messages, which std does not give
+# ('CL-005-09').
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Shutdown",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 # The BrowserPage's end of TLS in the tests, with certificates made for each run.
 [dev-dependencies]
 # The certificates and keys of the listener.

@@ -1,0 +1,238 @@
+//! Tests of the inside of `Shack`: what its loop does in one call, and how often.
+
+use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Arc;
+
+use wstx_radiocontroller::HaltCause;
+use wstx_settings::StationLetter;
+use wstx_shacklog::LogFileRead;
+use wstx_ui::ShackCloseAnswer;
+
+use super::*;
+
+/// What the fakes of the shack's parts say, and what the shack told them, in order.
+#[derive(Default)]
+struct Parts {
+    told: RefCell<Vec<String>>,
+    slices_offered: Cell<i64>,
+    link_closed: Cell<bool>,
+    all_in_shutdown: Cell<bool>,
+    saving: Cell<bool>,
+    log_file_read: Cell<Option<LogFileRead>>,
+    lotw_upload_done: Cell<bool>,
+    session_ends: Cell<bool>,
+    other_shack: Cell<bool>,
+}
+
+struct Fake(Rc<Parts>);
+
+impl Fake {
+    fn told(&self, what: impl Into<String>) {
+        self.0.told.borrow_mut().push(what.into());
+    }
+}
+
+impl RadioControllerSeam for Fake {
+    fn halt_transmitter(&mut self) {
+        self.told("haltTransmitter");
+    }
+    fn shack_ends(&mut self) {
+        self.told("radio ends");
+    }
+    fn slices_offered(&self) -> i64 {
+        self.0.slices_offered.get()
+    }
+    fn link_closed(&self) -> bool {
+        self.0.link_closed.get()
+    }
+}
+
+impl StationsSeam for Fake {
+    fn add_station(&mut self, letter: StationLetter) {
+        self.told(format!("add {letter:?}"));
+    }
+    fn end_station(&mut self, letter: StationLetter) {
+        self.told(format!("end {letter:?}"));
+    }
+    fn emergency_halt(&mut self, halt_cause: HaltCause) {
+        self.told(format!("halt {halt_cause:?}"));
+    }
+    fn shut_down_station(&mut self) {
+        self.told("shut down");
+    }
+    fn all_in_shutdown(&self) -> bool {
+        self.0.all_in_shutdown.get()
+    }
+}
+
+impl SettingsSeam for Fake {
+    fn saving(&self) -> bool {
+        self.0.saving.get()
+    }
+}
+
+impl ShackLogSeam for Fake {
+    fn log_file_read(&self) -> Option<LogFileRead> {
+        self.0.log_file_read.get()
+    }
+    fn log_file(&self) -> PathBuf {
+        PathBuf::from("wstx_log.adi")
+    }
+    fn lotw_upload_done(&self) -> bool {
+        self.0.lotw_upload_done.get()
+    }
+    fn shack_ends(&mut self) {
+        self.told("log ends");
+    }
+}
+
+impl OtherShackSeam for Fake {
+    fn claim(&mut self) -> bool {
+        !self.0.other_shack.get()
+    }
+}
+
+impl PcSessionSeam for Fake {
+    fn ends(&self) -> bool {
+        self.0.session_ends.get()
+    }
+    fn released(&mut self) {
+        self.told("released");
+    }
+}
+
+impl ReadErrorSeam for Fake {
+    fn log_file_read_error(&mut self, log_file: &Path) {
+        self.told(format!("read error {}", log_file.display()));
+    }
+}
+
+struct FakeTime(Arc<AtomicI64>);
+
+impl PassedTimeSeam for FakeTime {
+    fn read(&self) -> PassedTimeMs {
+        PassedTimeMs(self.0.load(Ordering::Relaxed))
+    }
+}
+
+fn shack(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
+    let time = Arc::new(AtomicI64::new(0));
+    let fake = || Box::new(Fake(Rc::clone(parts)));
+    let shack = Shack::new(ShackSeams {
+        radio_controller: fake(),
+        stations: fake(),
+        settings: fake(),
+        shack_log: fake(),
+        other_shack: fake(),
+        pc_session: fake(),
+        read_error: fake(),
+        passed_time: Box::new(FakeTime(Arc::clone(&time))),
+    });
+    (shack, time)
+}
+
+fn in_service(parts: &Rc<Parts>) -> (Shack, Arc<AtomicI64>) {
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    let (mut shack, time) = shack(parts);
+    assert_eq!(shack.run(), [ShackValue::ShackInService(true)]);
+    parts.told.borrow_mut().clear();
+    (shack, time)
+}
+
+#[test]
+fn a_session_end_seen_in_startup_closes_in_the_call_that_leaves_startup() {
+    let parts = Rc::new(Parts::default());
+    parts.session_ends.set(true);
+    parts.slices_offered.set(1);
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::Startup);
+    parts.log_file_read.set(Some(LogFileRead::NoLogFile));
+    assert_eq!(
+        shack.run(),
+        [
+            ShackValue::ShackInService(true),
+            ShackValue::ShackClosing(true)
+        ]
+    );
+    assert_eq!(shack.life(), ShackLife::Ending);
+    assert_eq!(
+        *parts.told.borrow(),
+        ["add A", "shut down", "haltTransmitter", "radio ends"]
+    );
+}
+
+#[test]
+fn stations_follow_the_slices_offered_up_to_six_and_the_last_letter_ends_first() {
+    let parts = Rc::new(Parts::default());
+    let (mut shack, _) = in_service(&parts);
+    parts.slices_offered.set(9);
+    shack.run();
+    parts.slices_offered.set(4);
+    shack.run();
+    shack.run();
+    assert_eq!(
+        *parts.told.borrow(),
+        ["add A", "add B", "add C", "add D", "add E", "add F", "end F", "end E"]
+    );
+}
+
+#[test]
+fn no_station_starts_before_the_start_is_sure() {
+    let parts = Rc::new(Parts::default());
+    parts.slices_offered.set(2);
+    let (mut shack, _) = shack(&parts);
+    shack.run();
+    shack.listener_refused();
+    parts.log_file_read.set(Some(LogFileRead::RecordsRead));
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::Ended);
+    assert_eq!(*parts.told.borrow(), ["released"]);
+}
+
+#[test]
+fn the_shack_finishes_at_the_close_wait_and_not_before() {
+    let parts = Rc::new(Parts::default());
+    let (mut shack, time) = in_service(&parts);
+    time.store(500, Ordering::Relaxed);
+    shack.shack_close_answer(ShackCloseAnswer);
+    assert_eq!(shack.run(), [ShackValue::ShackClosing(true)]);
+    parts.all_in_shutdown.set(true);
+    parts.lotw_upload_done.set(true);
+    time.store(2499, Ordering::Relaxed);
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::Finishing);
+    time.store(2500, Ordering::Relaxed);
+    assert_eq!(shack.run(), [ShackValue::ShackInService(false)]);
+    assert_eq!(shack.life(), ShackLife::Ended);
+    shack.run();
+    let told = parts.told.borrow();
+    assert_eq!(told.iter().filter(|what| *what == "released").count(), 1);
+    assert_eq!(told.iter().filter(|what| *what == "log ends").count(), 1);
+}
+
+#[test]
+fn another_shack_ends_the_start_in_new_and_a_read_error_is_told_once() {
+    let parts = Rc::new(Parts::default());
+    parts.other_shack.set(true);
+    let (other, _) = shack(&parts);
+    assert_eq!(other.life(), ShackLife::Ended);
+    assert_eq!(other.start_refusal(), Some(ShackStartRefusal::OtherShack));
+
+    let parts = Rc::new(Parts::default());
+    parts.log_file_read.set(Some(LogFileRead::ReadError));
+    let (mut unusable, _) = shack(&parts);
+    unusable.run();
+    unusable.run();
+    assert_eq!(
+        unusable.start_refusal(),
+        Some(ShackStartRefusal::ShackLogUnusable)
+    );
+    assert_eq!(
+        *parts.told.borrow(),
+        ["read error wstx_log.adi", "released"]
+    );
+}

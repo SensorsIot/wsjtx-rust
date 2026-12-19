@@ -59,7 +59,7 @@
 //!   it: the HaltTransmitters it has given and the HaltCauseSeen it has taken. One that still waits
 //!   for the shack's thread reaches the new station as an EmergencyHalt, and so is counted once.
 
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 
 use wstx_bandpicture::{DecodesCleared, StationDecode};
 use wstx_qso::{Message, SetTxOffset, TransmissionStarted};
@@ -108,31 +108,38 @@ pub trait ThreadPaceSeam: Send + Sync {
 /// waiting for the owner.
 #[derive(Debug)]
 pub struct Published<T> {
-    _value: Arc<RwLock<Arc<T>>>,
+    value: Arc<RwLock<Arc<T>>>,
 }
 
 impl<T> Clone for Published<T> {
     fn clone(&self) -> Self {
         Self {
-            _value: Arc::clone(&self._value),
+            value: Arc::clone(&self.value),
         }
     }
 }
 
+// The lock is held only to copy or replace the Arc, so a poisoned one still holds a whole value.
 impl<T> Published<T> {
     /// The value as it is at first.
     pub fn new(value: T) -> Self {
-        todo!()
+        Self {
+            value: Arc::new(RwLock::new(Arc::new(value))),
+        }
     }
 
     /// The value as last published.
     pub fn read(&self) -> Arc<T> {
-        todo!()
+        Arc::clone(&self.value.read().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Publishes the value. The owner then sends its readers the event of the change.
     pub fn publish(&self, value: T) {
-        todo!()
+        let value = Arc::new(value);
+        let mut held = self.value.write().unwrap_or_else(PoisonError::into_inner);
+        let before = std::mem::replace(&mut *held, value);
+        drop(held);
+        drop(before);
     }
 }
 

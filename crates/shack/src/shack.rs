@@ -11,6 +11,8 @@ use wstx_settings::StationLetter;
 use wstx_shacklog::LogFileRead;
 use wstx_ui::ShackCloseAnswer;
 
+use crate::limits::shack_end_limits;
+
 /// The CodeSeams of WstxShack::Shack, filled by the entry point.
 pub struct ShackSeams {
     /// Shack::radioHaltPort and what the shack reads of and orders Shack::radioController.
@@ -149,51 +151,176 @@ pub enum ShackValue {
     ShackInService(bool),
 }
 
+/// The letters of the stations, in the order of the slices.
+pub(crate) const STATION_LETTERS: [StationLetter; 6] = [
+    StationLetter::A,
+    StationLetter::B,
+    StationLetter::C,
+    StationLetter::D,
+    StationLetter::E,
+    StationLetter::F,
+];
+
 /// WstxShack::Shack.
 pub struct Shack {
-    _seams: ShackSeams,
+    seams: ShackSeams,
+    life: ShackLife,
+    start_refusal: Option<ShackStartRefusal>,
+    /// How many stations it has: those of the first letters.
+    stations: usize,
+    /// The passed time of its order to the radio controller to end.
+    ends_since: PassedTimeMs,
+    /// The values that changed since the last `run` gave them.
+    changed: Vec<ShackValue>,
 }
 
 impl Shack {
     /// WstxShack::Shack at the start of the program: it claims the PC, and is in startup, or ended
     /// where another shack runs.
-    pub fn new(seams: ShackSeams) -> Self {
-        todo!()
+    pub fn new(mut seams: ShackSeams) -> Self {
+        let claimed = seams.other_shack.claim();
+        let mut shack = Self {
+            seams,
+            life: ShackLife::Startup,
+            start_refusal: None,
+            stations: 0,
+            ends_since: PassedTimeMs(0),
+            changed: Vec::new(),
+        };
+        if !claimed {
+            shack.refuse_start(ShackStartRefusal::OtherShack);
+        }
+        shack
     }
 
     /// Takes the changes of what it reads and the passed time; to be called at each of them and at
     /// most 100 ms apart. It gives the values that changed, for whoever reads them.
     pub fn run(&mut self) -> Vec<ShackValue> {
-        todo!()
+        if self.life == ShackLife::Startup {
+            self.run_startup();
+        }
+        if self.life == ShackLife::InService {
+            self.follow_slices();
+            if self.seams.pc_session.ends() {
+                self.close();
+            }
+        }
+        if self.life == ShackLife::Ending && self.seams.stations.all_in_shutdown() {
+            self.seams.shack_log.shack_ends();
+            self.life = ShackLife::Finishing;
+        }
+        if self.life == ShackLife::Finishing && self.all_finished() {
+            self.changed.push(ShackValue::ShackInService(false));
+            self.end();
+        }
+        std::mem::take(&mut self.changed)
     }
 
     /// The operator link cannot listen ('CL-003-07').
     pub fn listener_refused(&mut self) {
-        todo!()
+        if self.life == ShackLife::Startup {
+            self.refuse_start(ShackStartRefusal::ListenerRefused);
+        }
     }
 
     /// HaltRequestPort::emergencyHaltRequest, from the ShackUI or a StationUI.
     pub fn emergency_halt_request(&mut self) {
-        todo!()
+        if self.halts() {
+            self.seams.radio_controller.halt_transmitter();
+            self.seams.stations.emergency_halt(HaltCause::OperatorAsked);
+        }
     }
 
     /// RadioHaltPort::haltCauseSeen.
     pub fn halt_cause_seen(&mut self, halt_cause: HaltCause) {
-        todo!()
+        if self.halts() {
+            self.seams.stations.emergency_halt(halt_cause);
+        }
     }
 
     /// ShackLifePort::shackCloseAnswer: the closing is confirmed.
-    pub fn shack_close_answer(&mut self, shack_close_answer: ShackCloseAnswer) {
-        todo!()
+    pub fn shack_close_answer(&mut self, _shack_close_answer: ShackCloseAnswer) {
+        if self.life == ShackLife::InService {
+            self.close();
+        }
     }
 
     /// life.
     pub fn life(&self) -> ShackLife {
-        todo!()
+        self.life
     }
 
     /// startRefusal.
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
-        todo!()
+        self.start_refusal
+    }
+
+    fn halts(&self) -> bool {
+        matches!(self.life, ShackLife::Startup | ShackLife::InService)
+    }
+
+    fn run_startup(&mut self) {
+        match self.seams.shack_log.log_file_read() {
+            None => {}
+            Some(LogFileRead::RecordsRead | LogFileRead::NoLogFile) => {
+                self.life = ShackLife::InService;
+                self.changed.push(ShackValue::ShackInService(true));
+            }
+            Some(LogFileRead::ReadError) => {
+                let log_file = self.seams.shack_log.log_file();
+                self.seams.read_error.log_file_read_error(&log_file);
+                self.refuse_start(ShackStartRefusal::ShackLogUnusable);
+            }
+        }
+    }
+
+    /// stationsAsSlices. The stations start only here, once nothing can refuse the start any more.
+    fn follow_slices(&mut self) {
+        let offered = usize::try_from(self.seams.radio_controller.slices_offered())
+            .unwrap_or(0)
+            .min(STATION_LETTERS.len());
+        while self.stations < offered {
+            self.seams
+                .stations
+                .add_station(STATION_LETTERS[self.stations]);
+            self.stations += 1;
+        }
+        while self.stations > offered {
+            self.stations -= 1;
+            self.seams
+                .stations
+                .end_station(STATION_LETTERS[self.stations]);
+        }
+    }
+
+    /// The entry into `ending`.
+    fn close(&mut self) {
+        self.life = ShackLife::Ending;
+        self.changed.push(ShackValue::ShackClosing(true));
+        self.seams.stations.shut_down_station();
+        self.seams.radio_controller.halt_transmitter();
+        self.seams.radio_controller.shack_ends();
+        self.ends_since = self.seams.passed_time.read();
+    }
+
+    fn all_finished(&self) -> bool {
+        let close_wait_over =
+            self.seams.passed_time.read().0 - self.ends_since.0 >= shack_end_limits::CLOSE_WAIT_MS;
+        (self.seams.radio_controller.link_closed() || close_wait_over)
+            && !self.seams.settings.saving()
+            && self.seams.shack_log.lotw_upload_done()
+    }
+
+    fn refuse_start(&mut self, start_refusal: ShackStartRefusal) {
+        self.start_refusal = Some(start_refusal);
+        self.end();
+    }
+
+    fn end(&mut self) {
+        self.life = ShackLife::Ended;
+        self.seams.pc_session.released();
     }
 }
+
+#[cfg(test)]
+mod tests;

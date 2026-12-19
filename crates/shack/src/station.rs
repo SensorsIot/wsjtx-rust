@@ -8,7 +8,8 @@
 use wstx_radiocontroller::HaltCause;
 use wstx_receive::PeriodParity;
 use wstx_settings::{
-    Activity, Contest, OperatingMode, OperatingStrategy, StationLetter, StationRecord,
+    builtin_operating_strategies, Activity, Contest, OperatingMode, OperatingStrategy,
+    StationLetter, StationRecord, WhatRuns,
 };
 use wstx_ui::{
     OffReason, OperatingModeRefused, SetAuto, SetLogFields, SetOperatingMode, SetOperatingStrategy,
@@ -144,31 +145,163 @@ pub enum StationLife {
     Shutdown,
 }
 
+/// The offset a station starts with when it has no record.
+const FIRST_OFFSET_HZ: i64 = 1500;
+
 /// WstxShack::OwnStation.
 pub struct OwnStation {
-    _seams: StationSeams,
+    seams: StationSeams,
+    letter: StationLetter,
+    life: StationLife,
+    own: Own,
+    /// The band of the record: the one the slice twin last gave, before the first the kept one. So
+    /// a record sent while there is no band keeps the band it has.
+    record_band: Option<String>,
+    transmit_allowed: bool,
+    /// The contest's activity while one is selected for the shack.
+    contest_activity: Option<Activity>,
+    /// What the readers were last told.
+    told: Told,
+    /// The record as last sent, or as taken up.
+    sent: StationRecord,
+}
+
+/// What the station owns but its life.
+struct Own {
+    operating_mode: OperatingMode,
+    band: Option<String>,
+    selected_strategy: OperatingStrategy,
+    special_activity: Activity,
+    qso_exchange: Option<String>,
+    tx_power: Option<String>,
+    propagation_mode: Option<String>,
+    auto_on: bool,
+    off_reason: Option<OffReason>,
+    emergency_halt_cause: Option<HaltCause>,
+    own_parity: PeriodParity,
+    last_transmission_start_ms: Option<i64>,
+    previous_rr73_ms: Option<i64>,
+    fox_verified_minute_ms: Option<i64>,
+}
+
+/// Every value of StationValue, as the readers know it.
+#[derive(Clone, PartialEq)]
+struct Told {
+    operating_mode: OperatingMode,
+    band: Option<String>,
+    selected_strategy: OperatingStrategy,
+    special_activity: Activity,
+    qso_exchange: Option<String>,
+    tx_power: Option<String>,
+    propagation_mode: Option<String>,
+    activity_in_force: Activity,
+    auto_on: bool,
+    off_reason: Option<OffReason>,
+    emergency_halt_cause: Option<HaltCause>,
+    transmit_condition: TransmitCondition,
+    own_parity: PeriodParity,
+    last_transmission_start_ms: Option<i64>,
+    previous_rr73_ms: Option<i64>,
+    fox_verified_minute_ms: Option<i64>,
+    in_shutdown: bool,
 }
 
 impl OwnStation {
     /// WstxShack::OwnStation at the shack's start: it takes up the record of its letter.
     pub fn new(letter: StationLetter, seams: StationSeams) -> Self {
-        todo!()
+        let strategies = seams.settings.operating_strategies();
+        let kept = seams
+            .settings
+            .station_record(letter)
+            .unwrap_or_else(|| first_record(letter, &strategies));
+        let own = Own {
+            operating_mode: kept.operating_mode,
+            band: None,
+            selected_strategy: strategy_named(&strategies, &kept.selected_strategy.name)
+                .unwrap_or_else(|| default_strategy(&strategies)),
+            special_activity: kept.special_activity,
+            qso_exchange: kept.qso_exchange,
+            tx_power: kept.tx_power.filter(|_| seams.settings.retain_tx_power()),
+            propagation_mode: kept
+                .propagation_mode
+                .filter(|_| seams.settings.retain_propagation_mode()),
+            auto_on: false,
+            off_reason: None,
+            emergency_halt_cause: None,
+            own_parity: PeriodParity::Odd,
+            last_transmission_start_ms: None,
+            previous_rr73_ms: None,
+            fox_verified_minute_ms: None,
+        };
+        let contest_activity = contest_activity(&seams);
+        let told = told(&own, contest_activity, false, false, StationLife::Startup);
+        let mut station = Self {
+            letter,
+            life: StationLife::Startup,
+            sent: first_record(letter, &strategies),
+            own,
+            record_band: kept.band,
+            transmit_allowed: false,
+            contest_activity,
+            told,
+            seams,
+        };
+        station.sent = station.record();
+        station.told = station.values();
+        station
     }
 
     /// Takes the changes of receive, transmit and the QSO that move its life and its record. To be
     /// called after each call of one of them, and at each change of the values of transmit.
     pub fn run(&mut self) {
-        todo!()
+        loop {
+            let slice_live = self.seams.receive.slice_live();
+            match self.life {
+                StationLife::Startup if slice_live => self.life = StationLife::Receive,
+                StationLife::Receive | StationLife::Transmit if !slice_live => {
+                    self.halt_transmit();
+                    self.seams.qso.halt_qso();
+                    self.life = StationLife::Startup;
+                }
+                StationLife::Receive
+                    if self.seams.qso.qso_active() || self.seams.transmit.tune_on() =>
+                {
+                    self.life = StationLife::Transmit;
+                    self.own.emergency_halt_cause = None;
+                    self.transmit_allowed = true;
+                    self.seams.readers.transmit_allowed(true);
+                }
+                StationLife::Transmit
+                    if !(self.seams.qso.qso_active()
+                        || self.seams.transmit.tune_on()
+                        || self.seams.transmit.on_air()) =>
+                {
+                    self.life = StationLife::Receive;
+                    self.halt_transmit();
+                }
+                _ => break,
+            }
+        }
+        self.tell();
     }
 
     /// SettingsPort::operatingStrategies or SettingsPort::selectedContest has changed.
     pub fn settings_changed(&mut self) {
-        todo!()
+        let strategies = self.seams.settings.operating_strategies();
+        if let Some(strategy) = strategy_named(&strategies, &self.own.selected_strategy.name) {
+            self.own.selected_strategy = strategy;
+        }
+        self.contest_activity = contest_activity(&self.seams);
+        self.tell();
     }
 
     /// SlicePort::band, as the slice twin gives it.
     pub fn band_changed(&mut self, band: Option<String>) {
-        todo!()
+        if band.is_some() {
+            self.record_band.clone_from(&band);
+        }
+        self.own.band = band;
+        self.tell();
     }
 
     /// OperatingModePort::setOperatingMode.
@@ -176,7 +309,15 @@ impl OwnStation {
         &mut self,
         set_operating_mode: SetOperatingMode,
     ) -> Result<(), OperatingModeRefused> {
-        todo!()
+        if self.in_shutdown() || set_operating_mode.operating_mode == self.own.operating_mode {
+            return Ok(());
+        }
+        if let Some(what_runs) = self.what_runs() {
+            return Err(OperatingModeRefused { what_runs });
+        }
+        self.own.operating_mode = set_operating_mode.operating_mode;
+        self.tell();
+        Ok(())
     }
 
     /// StrategySelectionPort::setOperatingStrategy. A name no strategy of the settings has changes
@@ -185,7 +326,12 @@ impl OwnStation {
         &mut self,
         set_operating_strategy: SetOperatingStrategy,
     ) -> Result<(), StrategySelectionRefused> {
-        todo!()
+        self.take_selection(|station| {
+            let strategies = station.seams.settings.operating_strategies();
+            if let Some(strategy) = strategy_named(&strategies, &set_operating_strategy.name) {
+                station.own.selected_strategy = strategy;
+            }
+        })
     }
 
     /// StrategySelectionPort::setSpecialActivity.
@@ -193,7 +339,10 @@ impl OwnStation {
         &mut self,
         set_special_activity: SetSpecialActivity,
     ) -> Result<(), StrategySelectionRefused> {
-        todo!()
+        self.take_selection(|station| {
+            station.own.special_activity = set_special_activity.special_activity;
+            station.own.qso_exchange = set_special_activity.qso_exchange;
+        })
     }
 
     /// StrategySelectionPort::setLogFields.
@@ -201,142 +350,434 @@ impl OwnStation {
         &mut self,
         set_log_fields: SetLogFields,
     ) -> Result<(), StrategySelectionRefused> {
-        todo!()
+        self.take_selection(|station| {
+            station.own.tx_power = set_log_fields.tx_power;
+            station.own.propagation_mode = set_log_fields.propagation_mode;
+        })
     }
 
     /// AutoPort::setAuto.
     pub fn set_auto(&mut self, set_auto: SetAuto) {
-        todo!()
+        if self.in_shutdown() || set_auto.on == self.own.auto_on {
+            return;
+        }
+        self.own.auto_on = set_auto.on;
+        if set_auto.on {
+            self.own.off_reason = None;
+        } else {
+            self.own.off_reason = Some(OffReason::OffByOperator);
+            if !self.seams.qso.started() {
+                self.seams.qso.halt_qso();
+            }
+        }
+        self.tell();
     }
 
     /// EmergencyHaltPort::haltGiven.
     pub fn emergency_halt(&mut self, halt_cause: HaltCause) {
-        todo!()
+        if self.in_shutdown() {
+            return;
+        }
+        self.halt_transmit();
+        if self.life == StationLife::Transmit {
+            self.life = StationLife::Receive;
+        }
+        self.own.emergency_halt_cause = Some(halt_cause);
+        if self.own.auto_on {
+            self.own.off_reason = Some(OffReason::OffByEmergencyHalt);
+        }
+        self.own.auto_on = false;
+        self.seams.qso.halt_qso();
+        self.tell();
     }
 
     /// ShutDownStation.
     pub fn shut_down_station(&mut self) {
-        todo!()
+        if self.in_shutdown() {
+            return;
+        }
+        self.halt_transmit();
+        self.seams.qso.halt_qso();
+        self.life = StationLife::Shutdown;
+        self.tell();
     }
 
     /// The QSO sets ownParity.
     pub fn own_parity_set(&mut self, own_parity: PeriodParity) {
-        todo!()
+        self.own.own_parity = own_parity;
+        self.tell();
     }
 
     /// The QSO sets lastTransmissionStartMs.
     pub fn last_transmission_start_set(&mut self, last_transmission_start_ms: i64) {
-        todo!()
+        self.own.last_transmission_start_ms = Some(last_transmission_start_ms);
+        self.tell();
     }
 
     /// The QSO sets previousRr73Ms.
     pub fn previous_rr73_set(&mut self, previous_rr73_ms: i64) {
-        todo!()
+        self.own.previous_rr73_ms = Some(previous_rr73_ms);
+        self.tell();
     }
 
     /// The QSO sets foxVerifiedMinuteMs; absent when the Hound ends.
     pub fn fox_verified_minute_set(&mut self, fox_verified_minute_ms: Option<i64>) {
-        todo!()
+        self.own.fox_verified_minute_ms = fox_verified_minute_ms;
+        self.tell();
     }
 
     /// letter.
     pub fn letter(&self) -> StationLetter {
-        todo!()
+        self.letter
     }
 
     /// life.
     pub fn life(&self) -> StationLife {
-        todo!()
+        self.life
     }
 
     /// inShutdown.
     pub fn in_shutdown(&self) -> bool {
-        todo!()
+        self.life == StationLife::Shutdown
     }
 
     /// operatingMode.
     pub fn operating_mode(&self) -> OperatingMode {
-        todo!()
+        self.own.operating_mode
     }
 
     /// band.
     pub fn band(&self) -> Option<&str> {
-        todo!()
+        self.own.band.as_deref()
     }
 
     /// selectedStrategy, also while a contest is selected for the shack. It has the keys
     /// StationSettingsSeam::operating_strategies gives it at the same moment.
     pub fn selected_strategy(&self) -> &OperatingStrategy {
-        todo!()
+        &self.own.selected_strategy
     }
 
     /// specialActivity.
     pub fn special_activity(&self) -> Activity {
-        todo!()
+        self.own.special_activity
     }
 
     /// qsoExchange.
     pub fn qso_exchange(&self) -> Option<&str> {
-        todo!()
+        self.own.qso_exchange.as_deref()
     }
 
     /// txPower.
     pub fn tx_power(&self) -> Option<&str> {
-        todo!()
+        self.own.tx_power.as_deref()
     }
 
     /// propagationMode.
     pub fn propagation_mode(&self) -> Option<&str> {
-        todo!()
+        self.own.propagation_mode.as_deref()
     }
 
     /// activityInForce.
     pub fn activity_in_force(&self) -> Activity {
-        todo!()
+        activity_in_force(&self.own, self.contest_activity)
     }
 
     /// autoOn.
     pub fn auto_on(&self) -> bool {
-        todo!()
+        self.own.auto_on
     }
 
     /// offReason.
     pub fn off_reason(&self) -> Option<OffReason> {
-        todo!()
+        self.own.off_reason
     }
 
     /// transmitAllowed.
     pub fn transmit_allowed(&self) -> bool {
-        todo!()
+        self.transmit_allowed
     }
 
     /// emergencyHaltCause.
     pub fn emergency_halt_cause(&self) -> Option<HaltCause> {
-        todo!()
+        self.own.emergency_halt_cause
     }
 
     /// transmitCondition.
     pub fn transmit_condition(&self) -> TransmitCondition {
-        todo!()
+        transmit_condition(
+            &self.own,
+            self.transmit_allowed,
+            self.seams.receive.slice_live(),
+        )
     }
 
     /// ownParity.
     pub fn own_parity(&self) -> PeriodParity {
-        todo!()
+        self.own.own_parity
     }
 
     /// lastTransmissionStartMs.
     pub fn last_transmission_start_ms(&self) -> Option<i64> {
-        todo!()
+        self.own.last_transmission_start_ms
     }
 
     /// previousRr73Ms.
     pub fn previous_rr73_ms(&self) -> Option<i64> {
-        todo!()
+        self.own.previous_rr73_ms
     }
 
     /// foxVerifiedMinuteMs.
     pub fn fox_verified_minute_ms(&self) -> Option<i64> {
-        todo!()
+        self.own.fox_verified_minute_ms
+    }
+
+    /// A `false` of transmitAllowed goes out also after a `false`: each is a halt to transmit.
+    fn halt_transmit(&mut self) {
+        self.transmit_allowed = false;
+        self.seams.readers.transmit_allowed(false);
+    }
+
+    /// What runs and uses the operatingMode ('CL-119-09').
+    fn what_runs(&self) -> Option<WhatRuns> {
+        if self.own.auto_on {
+            Some(WhatRuns::Auto)
+        } else if self.seams.qso.qso_active() {
+            Some(WhatRuns::Qso)
+        } else if self.seams.transmit.tune_on() {
+            Some(WhatRuns::Tune)
+        } else if self.seams.transmit.on_air() {
+            Some(WhatRuns::Transmission)
+        } else {
+            None
+        }
+    }
+
+    /// Takes a choice of StrategySelectionPort, which only Auto refuses.
+    fn take_selection(
+        &mut self,
+        take: impl FnOnce(&mut Self),
+    ) -> Result<(), StrategySelectionRefused> {
+        if self.in_shutdown() {
+            return Ok(());
+        }
+        if self.own.auto_on {
+            return Err(StrategySelectionRefused {
+                what_runs: WhatRuns::Auto,
+            });
+        }
+        take(self);
+        self.tell();
+        Ok(())
+    }
+
+    fn record(&self) -> StationRecord {
+        StationRecord {
+            station_letter: letter_name(self.letter).to_owned(),
+            band: self.record_band.clone(),
+            operating_mode: self.own.operating_mode,
+            selected_strategy: self.own.selected_strategy.clone(),
+            special_activity: self.own.special_activity,
+            qso_exchange: self.own.qso_exchange.clone(),
+            rx_offset_hz: Some(self.seams.receive.rx_offset_hz()),
+            tx_offset_hz: Some(whole_hz(self.seams.transmit.tx_offset_hz())),
+            tx_power: self.own.tx_power.clone(),
+            propagation_mode: self.own.propagation_mode.clone(),
+        }
+    }
+
+    fn values(&self) -> Told {
+        told(
+            &self.own,
+            self.contest_activity,
+            self.transmit_allowed,
+            self.seams.receive.slice_live(),
+            self.life,
+        )
+    }
+
+    /// Tells the readers every value that changed, and sends the record when one of its values did.
+    fn tell(&mut self) {
+        let now = self.values();
+        let before = std::mem::replace(&mut self.told, now.clone());
+        for (changed, value) in [
+            (
+                now.operating_mode != before.operating_mode,
+                StationValue::OperatingMode,
+            ),
+            (now.band != before.band, StationValue::Band),
+            (
+                now.selected_strategy != before.selected_strategy,
+                StationValue::SelectedStrategy,
+            ),
+            (
+                now.special_activity != before.special_activity,
+                StationValue::SpecialActivity,
+            ),
+            (
+                now.qso_exchange != before.qso_exchange,
+                StationValue::QsoExchange,
+            ),
+            (now.tx_power != before.tx_power, StationValue::TxPower),
+            (
+                now.propagation_mode != before.propagation_mode,
+                StationValue::PropagationMode,
+            ),
+            (
+                now.activity_in_force != before.activity_in_force,
+                StationValue::ActivityInForce,
+            ),
+            (now.auto_on != before.auto_on, StationValue::AutoOn),
+            (now.off_reason != before.off_reason, StationValue::OffReason),
+            (
+                now.emergency_halt_cause != before.emergency_halt_cause,
+                StationValue::EmergencyHaltCause,
+            ),
+            (
+                now.transmit_condition != before.transmit_condition,
+                StationValue::TransmitCondition,
+            ),
+            (now.own_parity != before.own_parity, StationValue::OwnParity),
+            (
+                now.last_transmission_start_ms != before.last_transmission_start_ms,
+                StationValue::LastTransmissionStartMs,
+            ),
+            (
+                now.previous_rr73_ms != before.previous_rr73_ms,
+                StationValue::PreviousRr73Ms,
+            ),
+            (
+                now.fox_verified_minute_ms != before.fox_verified_minute_ms,
+                StationValue::FoxVerifiedMinuteMs,
+            ),
+        ] {
+            if changed {
+                self.seams.readers.changed(value);
+            }
+        }
+        let record = self.record();
+        if !same_record(&record, &self.sent) {
+            self.sent = record.clone();
+            self.seams.settings.update_station_record(record);
+        }
+        // Last, since the shack waits for it: the record has gone out before.
+        if now.in_shutdown != before.in_shutdown {
+            self.seams.readers.changed(StationValue::InShutdown);
+        }
     }
 }
+
+/// The name of the letter, as the record and the links write it.
+pub(crate) fn letter_name(letter: StationLetter) -> &'static str {
+    match letter {
+        StationLetter::A => "A",
+        StationLetter::B => "B",
+        StationLetter::C => "C",
+        StationLetter::D => "D",
+        StationLetter::E => "E",
+        StationLetter::F => "F",
+    }
+}
+
+/// An offset as the record keeps it.
+fn whole_hz(offset_hz: f64) -> i64 {
+    offset_hz.round() as i64
+}
+
+/// Whether nothing the station would send has changed. Its strategy counts by its name: the keys
+/// are the settings', so a change of them is none of the record.
+fn same_record(one: &StationRecord, other: &StationRecord) -> bool {
+    one.selected_strategy.name == other.selected_strategy.name
+        && StationRecord {
+            selected_strategy: other.selected_strategy.clone(),
+            ..one.clone()
+        } == *other
+}
+
+fn strategy_named(strategies: &[OperatingStrategy], name: &str) -> Option<OperatingStrategy> {
+    strategies
+        .iter()
+        .find(|strategy| strategy.name == name)
+        .cloned()
+}
+
+fn default_strategy(strategies: &[OperatingStrategy]) -> OperatingStrategy {
+    strategy_named(strategies, builtin_operating_strategies::DEFAULT_NAME)
+        .unwrap_or_else(|| builtin_operating_strategies().remove(0))
+}
+
+/// What a station starts with where the settings keep no record of its letter ('CL-045-01').
+fn first_record(letter: StationLetter, strategies: &[OperatingStrategy]) -> StationRecord {
+    StationRecord {
+        station_letter: letter_name(letter).to_owned(),
+        band: None,
+        operating_mode: OperatingMode::Ft8,
+        selected_strategy: default_strategy(strategies),
+        special_activity: Activity::None,
+        qso_exchange: None,
+        rx_offset_hz: Some(FIRST_OFFSET_HZ),
+        tx_offset_hz: Some(FIRST_OFFSET_HZ),
+        tx_power: None,
+        propagation_mode: None,
+    }
+}
+
+fn contest_activity(seams: &StationSeams) -> Option<Activity> {
+    seams
+        .settings
+        .selected_contest()
+        .map(|contest| contest.contest_special_activity)
+}
+
+/// activityGiven.
+fn activity_in_force(own: &Own, contest_activity: Option<Activity>) -> Activity {
+    match contest_activity.unwrap_or(own.special_activity) {
+        Activity::Hound if own.operating_mode == OperatingMode::Ft4 => Activity::None,
+        activity => activity,
+    }
+}
+
+/// transmitConditionGiven.
+fn transmit_condition(own: &Own, transmit_allowed: bool, slice_live: bool) -> TransmitCondition {
+    if transmit_allowed && own.auto_on {
+        TransmitCondition::OnAuto
+    } else if transmit_allowed {
+        TransmitCondition::On
+    } else if own.emergency_halt_cause.is_some() {
+        TransmitCondition::Halted
+    } else if !slice_live {
+        TransmitCondition::SliceNotLive
+    } else {
+        TransmitCondition::Off
+    }
+}
+
+fn told(
+    own: &Own,
+    contest_activity: Option<Activity>,
+    transmit_allowed: bool,
+    slice_live: bool,
+    life: StationLife,
+) -> Told {
+    Told {
+        operating_mode: own.operating_mode,
+        band: own.band.clone(),
+        selected_strategy: own.selected_strategy.clone(),
+        special_activity: own.special_activity,
+        qso_exchange: own.qso_exchange.clone(),
+        tx_power: own.tx_power.clone(),
+        propagation_mode: own.propagation_mode.clone(),
+        activity_in_force: activity_in_force(own, contest_activity),
+        auto_on: own.auto_on,
+        off_reason: own.off_reason,
+        emergency_halt_cause: own.emergency_halt_cause,
+        transmit_condition: transmit_condition(own, transmit_allowed, slice_live),
+        own_parity: own.own_parity,
+        last_transmission_start_ms: own.last_transmission_start_ms,
+        previous_rr73_ms: own.previous_rr73_ms,
+        fox_verified_minute_ms: own.fox_verified_minute_ms,
+        in_shutdown: life == StationLife::Shutdown,
+    }
+}
+
+#[cfg(test)]
+mod tests;
