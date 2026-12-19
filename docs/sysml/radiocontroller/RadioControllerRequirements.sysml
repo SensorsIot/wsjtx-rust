@@ -1219,7 +1219,7 @@ package WstxRadioControllerRequirements {
         doc /* For a radio through CAT, the receiveAudio connection MUST open the input
              AudioEndpoint the settings name (inputAudioEndpoint of its slice twin), by its id and
              by nothing else, and give its buffers to the slice twin as AudioPackets until the
-             AudioEndpoint is lost or closed, the stations pause or the shack ends.
+             AudioEndpoint is lost or closed, the stations pause or the shack ends (inputLimits).
              The answer to an opening comes when the AudioEndpoint has opened or has failed to
              open, however long that takes. An opened AudioEndpoint gives its format: a rate of
              44100 or 48000 Hz, one or two channels.
@@ -1229,8 +1229,11 @@ package WstxRadioControllerRequirements {
              while open is missing. One that gives no buffers and does not fail stays open,
              however long; its next buffer is taken when it comes.
              A lost or closed AudioEndpoint is released: no packet of it follows.
-             A buffer without frames gives no packet and marks no loss; a buffer with a sample
-             that is not a finite number is bad data and ends the stream.
+             Each buffer meets two checks in this order, and the order counts: a buffer without
+             frames, with more than InputLimits::maxNativePacketFrames frames, or without
+             samples while it is not marked silent, gives no packet, and the next packet is a
+             loss of unknown length; a buffer with a sample that is not a finite number is bad
+             data and ends the stream.
              A packet carries the samples of every channel of its frames on full scale 1; a
              packet the AudioEndpoint marks silent carries none. Its first frame is the
              AudioEndpoint's position of the buffer; its arrival time is the AudioEndpoint's
@@ -1737,23 +1740,27 @@ package WstxRadioControllerRequirements {
     requirement <'CL-044-22'> 'The serial ports of the PC' {
         subject link : WstxRadioController::CatLink;
         doc /* For each search for a radio through CAT (CL-044-15), the cat connection MUST read
-             the serial ports of the shack's PC, each with its name and number, its friendly
-             name, its USB vendor and product, its container and its
+             the serial ports of the shack's PC, each with its name and number, its device
+             instance id, its friendly name, its USB vendor and product, its container and its
              USB parent, and open none for the reading; the search asks for the radio on these
              ports only, in their order (serialPorts).
              The container and the USB parent are those RadioPlace defines; a value that cannot
-             be read is absent. A port whose name is not COMn with n from 1 to 256 is left
-             out. The ports stand in the order of their numbers. Ports that cannot be read give
-             none, so the search finds no radio. */
+             be read is absent. A port whose name the PC gives in two ways that differ,
+             whose name is not COMn with n from 1 to 256, or whose instance id is empty, is left
+             out. The ports stand in the order of their numbers; two ports with the same number
+             both stand. Ports that cannot be read give none, and portsUnreadable is true. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-044-025'> 'The serial ports read, none opened' {
         subject link : WstxRadioController::CatLink;
         @CaseLevel { level = 3; }
-        enum def PortLeftOut { enum noneLeftOut; enum notCOMn; }
+        enum def PortLeftOut {
+            enum noneLeftOut; enum namesDiffer; enum notCOMn; enum noInstanceId;
+        }
         in leftOut : PortLeftOut default PortLeftOut::noneLeftOut { ref :> link.serialPorts; }
-        in unreadable : Boolean default false { ref :> link.serialPorts; }
+        in sameNumber : Boolean default false { ref :> link.serialPorts; }
+        in unreadable : Boolean default false { ref :> link.portsUnreadable; }
         objective { verify 'CL-044-22'; }
     }
 
@@ -1766,7 +1773,8 @@ package WstxRadioControllerRequirements {
              (CL-044-07).
              radioPlace is the RadioPlace of that port: its container and its USB parent, with
              the model found (radioFound). It is absent while the last search found no radio
-             through CAT on a serial port, also for a FlexRadio. */
+             through CAT on a serial port, also for a FlexRadio, and while the serial ports
+             cannot be read. */
         require 'CL-044-22' { in :>> link = link; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1775,9 +1783,12 @@ package WstxRadioControllerRequirements {
         subject link : WstxRadioController::CatLink;
         in ref radioController : WstxRadioController::RadioController;
         @CaseLevel { level = 1; }
-        enum def RadioOnPort { enum foundOnPort; enum notFound; enum flexRadio; }
+        enum def RadioOnPort {
+            enum foundOnPort; enum notFound; enum flexRadio; enum portsUnreadable;
+        }
         in radioOnPort : RadioOnPort default RadioOnPort::foundOnPort {
-            ref :> radioController.radioPlace; ref :> link.serialPorts; }
+            ref :> radioController.radioPlace; ref :> link.serialPorts;
+            ref :> link.portsUnreadable; }
         objective { verify 'CL-044-24'; }
     }
 
@@ -1798,8 +1809,8 @@ package WstxRadioControllerRequirements {
              the gap out; the next block gives their number (AudioBlock::gapSamples).
              The frames of a packet marked silent stand as zeros in their place.
              A loss of unknown length is, in this order, and the first that applies names it: a
-             loss met before the packet (a packet the slice twin could not take within
-             queueMs), a packet without an arrival time, a packet whose first
+             loss met before the packet (a packet the slice twin could not take within queueMs, a
+             buffer dropped (CL-008-14)), a packet without an arrival time, a packet whose first
              frame lies before the one expected, a packet marked as a discontinuity whose arrival
              time is more than glitchToleranceMs from the time expected, the arrival time of the
              packet before plus that packet's length. The last two cannot both apply: the mark
