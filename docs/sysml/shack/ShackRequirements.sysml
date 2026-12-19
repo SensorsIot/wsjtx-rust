@@ -508,11 +508,13 @@ package WstxShackRequirements {
              them and after them its RankedList; and for each station the latest rows of Rx
              Frequency, decoded messages and own transmissions, at most
              RxFrequencyRows::atOpening, oldest first, each decoded message with its
-             RankedMessage. From then on it is given each change of a value and each event as it
-             comes, an event by itself and never its list again, at the pace of SocketProtocol.
-             Of the events the UIs were given the operator link holds those a BrowserPage is
-             given at its socket's opening, and nothing beyond them; they are gone when the
-             program ends.
+             RankedMessage. Each of these events is given once and stands once in the value of
+             its name: a RankedMessage that has gone with its period does not go again with its
+             row of Rx Frequency; source and messageNumber join the two. From then on the
+             BrowserPage is given each change of a value and each event as it comes, an event by
+             itself and never its list again, at the pace of SocketProtocol. Of the events the
+             UIs were given the operator link holds those a BrowserPage is given at its socket's
+             opening, and nothing beyond them; they are gone when the program ends.
              The message numbers begin anew with each NewSource of a station's receive, which is
              not carried itself: the link counts the station's sources, 1 the first since the
              shack's start, and gives this count as source with each decoded message,
