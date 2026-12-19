@@ -194,8 +194,9 @@ package WstxRadioControllerRequirements {
              It gives every rig the Hamlib it links registers, with its manufacturer, model name
              and whether its port type is serial, in the order Hamlib registers them
              (hamlibRigs).
-             dialRange is that of the radio found last; until one is found in the shack's run it
-             holds every dial frequency, so that no band is outsideRadio ('CL-008-11'). */
+             dialRange runs from the lowest to the highest end of the ranges the radio found last
+             gives; until one is found in the shack's run it holds every dial frequency, so that
+             no band is outsideRadio ('CL-008-11'). */
         @DiffersFromSource {
             what = "WSJT-X opens the rig the operator chose, on the port, at the rate and with "
                 + "the other serial settings he chose (Configuration.ui), and finds no radio by "
@@ -253,7 +254,8 @@ package WstxRadioControllerRequirements {
              be the desired ones, else the setting ends with readbackMismatch; one of these
              readings the radio refuses ends it with rejected, one it does not answer with
              indeterminate. When none was set, the readings are the confirmation.
-             Keying the transmitter is no setting of a value (CL-008-09). */
+             The output power is read and set as 'CL-008-17' gives it. Keying the transmitter is
+             no setting of a value (CL-008-09). */
         require 'CL-008-05' { in :>> radioController = radioController; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -442,8 +444,10 @@ package WstxRadioControllerRequirements {
              gives (meters).
              A reading that falls due while the radio may not be keyed (CL-008-09) is not made,
              and changes nothing.
-             The meters are read in the order alc, poPct, swrTimesTen (MeterReadings), each in
-             its unit as the cat connection gives it from the radio's count. A meter the radio
+             The meters are read in the order alc, poPct, swrTimesTen (MeterReadings). The ALC, the
+             output power and the output power set are Hamlib's level times 100, the SWR Hamlib's
+             times 10, each rounded to the nearest whole number; an output power is set as its
+             percent divided by 100. A meter the radio
              refuses to give is absent from the reading, and the reading goes on: a refusal is no
              failure of the reading.
              A key or a release that comes during a reading ends it as failed
@@ -1004,7 +1008,20 @@ package WstxRadioControllerRequirements {
         enum def LevelChangeAt {
             enum whileIdle; enum duringTransmission; enum duringTuneTone; enum afterFinding;
         }
-        enum def CeilingEnd { enum ceilingKept; enum outputPower; enum levelFound; enum otherBand; }
+        enum def CeilingEnd {
+            enum ceilingKept;
+            enum outputPower { doc /* its run: driveReading raiseThenAboveLimit */ }
+            enum levelFound { doc /* its run: driveReading raiseThenAboveLimit */ }
+            enum otherBand { doc /* its run: driveReading raiseThenAboveLimit */ }
+        }
+        enum def PowerEntry {
+            enum entryThere;
+            enum noEntry { doc /* its run: driveReading alcZeroPoLow */ }
+        }
+        enum def TuneLevelMemory {
+            enum notRemembered;
+            enum remembered { doc /* its run: levelChangeAt duringTuneTone */ }
+        }
         enum def DriveReading {
             enum driveWithin; enum alcAboveLimit; enum alcZeroPoLow; enum raiseThenAboveLimit;
             enum alcAbsent; enum whileFinding;
@@ -1019,7 +1036,8 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.transmitterStatusPort.setTxPower; }
         in driveReading : DriveReading default DriveReading::driveWithin {
             ref :> transmitterTwin.meters; }
-        in powerGiven : Boolean default true { ref :> transmitterTwin.txPowers; }
+        in powerEntry : PowerEntry default PowerEntry::entryThere {
+            ref :> transmitterTwin.txPowers; }
         in txLevelRemembered : Boolean default false {
             ref :> transmitterTwin.rememberTxLevel; ref :> transmitterTwin.keptTxLevels;
             ref :> transmitterTwin.keptTxPowers; ref :> transmitterTwin.commonTxLevel; }
@@ -1027,7 +1045,7 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.keptCommonTxLevel; ref :> transmitterTwin.keptTxLevels; }
         assert constraint entryNeedsRemembering {
             bandEntry != BandEntry::withEntry or txLevelRemembered }
-        in tuneLevelRemembered : Boolean default false {
+        in tuneLevelMemory : TuneLevelMemory default TuneLevelMemory::notRemembered {
             ref :> transmitterTwin.rememberTuneLevel; ref :> transmitterTwin.tuneLevels;
             ref :> transmitterTwin.keptTuneLevels; ref :> transmitterTwin.toneLevel; }
         in ceilingEnd : CeilingEnd default CeilingEnd::ceilingKept {
@@ -1035,7 +1053,8 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.currentSlice; }
         assert constraint ceilingNeedsCorrection {
             ceilingEnd == CeilingEnd::ceilingKept
-                or (powerGiven and bandEntry != BandEntry::bandNotKnown) }
+                or (powerEntry == PowerEntry::entryThere
+                    and bandEntry != BandEntry::bandNotKnown) }
         assert constraint findingNeedsAutomatic {
             levelChangeAt != LevelChangeAt::afterFinding
                 or bandEntry != BandEntry::bandNotKnown }
@@ -1177,11 +1196,16 @@ package WstxRadioControllerRequirements {
             enum ownAudio; enum afterItsAudio; enum laterTransmission; enum whileTonePlays;
         }
         enum def BetweenReadings { enum noneBetween; enum toneBetween; enum bandChangeBetween; }
+        enum def PowerEntry {
+            enum entryThere;
+            enum noEntry { doc /* its run: watchReading poAtLow */ }
+        }
         in watchReading : WatchReading default WatchReading::readingClean {
             ref :> transmitterTwin.meters; }
         in startTime : StartTime default StartTime::onTime {
             ref :> transmitterTwin.transmissionAudioPort.waveform; }
-        in powerGiven : Boolean default true { ref :> transmitterTwin.txPowers; }
+        in powerEntry : PowerEntry default PowerEntry::entryThere {
+            ref :> transmitterTwin.txPowers; }
         in readingAt : ReadingAt default ReadingAt::ownAudio {
             ref :> transmitterTwin.meters;
             ref :> transmitterTwin.transmitterSlicePort.releaseTransmitter; }
@@ -1700,9 +1724,8 @@ package WstxRadioControllerRequirements {
              own, and bring each slice of the shack to what its slice twin keeps, until the
              session is ready or the attempt ends with its failure (lastSessionEnd).
              The steps follow in this order, and the order counts. A refused command ends the
-             attempt with radioRefused where no other failure is named, and its code is
-             reported; an answer, a greeting or an awaited status that does not come within
-             stepSeconds ends it with timeout.
+             attempt with radioRefused where no other failure is named; an answer, a greeting or
+             an awaited status that does not come within stepSeconds ends it with timeout.
              1. With flexRadioAddress the radio at that address is chosen at once. Without it
              the cat connection listens for announcements for listenSeconds at
              flexDiscoveryAddress, or on every address of the PC at the source's port, and
@@ -1790,16 +1813,15 @@ package WstxRadioControllerRequirements {
         doc /* On each dial frequency or RadioMode a slice twin sets on a FlexRadio (CL-044-10),
              and at each setup (CL-013-02 step 11), the cat connection MUST bring the slice to it
              and confirm it only when the radio's own status of that slice shows it.
-             While the session is ready the mode and the frequency as the radio last reported
-             them are compared with SliceMode::sliceMode and the frequency asked; only what
-             differs is written, and the slices' status is asked again after a write. The setting
-             is confirmed when a status of the slice shows the frequency with sliceMode within
-             stepSeconds; with nothing to write at once. A slice changed by another client is
-             set back so.
-             The answer is the first that applies, and the order counts: refused while the
-             session is not ready or another tuning of that slice is open; then rejected when the
-             radio refuses a command, timeout when no such status comes in time, or lost when
-             the session ends. After rejected and timeout the session stays ready. */
+             The mode and the frequency as the radio last reported them are compared with
+             SliceMode::sliceMode and the frequency asked; only what differs is written, and the
+             slices' status is asked again after a write. The setting is confirmed when a status
+             of the slice shows the frequency with sliceMode within stepSeconds; with nothing to
+             write at once. A slice changed by another client is set back so.
+             A setting that fails ends as 'CL-044-09' says: with rejected when the radio refuses a
+             command, and with readbackMismatch when no such status comes within stepSeconds; the
+             session stays ready after both. The end of the session is a link that goes missing
+             (CL-008-04), and no fault. In a setup each of the three ends the attempt. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1810,9 +1832,15 @@ package WstxRadioControllerRequirements {
             enum otherFrequency; enum sameFrequency; enum otherSliceMode;
             enum otherSliceModeSameFrequency; enum changedByOtherClient;
         }
+        enum def TuningEnd {
+            enum confirmed; enum rejected; enum noStatusInTime; enum sessionEnds;
+        }
         in slice : SliceBefore default SliceBefore::otherFrequency {
             ref :> link.radio.slices.dialFrequencyReported;
             ref :> link.radio.slices.radioModeReported; }
+        in tuningEnd : TuningEnd default TuningEnd::confirmed {
+            ref :> link.radio.slices.dialFrequencySet;
+            ref :> link.radio.slices.dialFrequencyReported; }
         objective { verify 'CL-013-07'; }
     }
 
