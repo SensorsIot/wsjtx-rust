@@ -3,28 +3,9 @@
 use crate::flows::AnswerItem;
 use wstx_ranking::DXpeditionAddressee;
 
-/// WstxUI::StartStations.
+/// WstxUI::ShackCloseAnswer: the closing is confirmed. The page asks, and gives nothing at a No.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct StartStations;
-
-/// WstxUI::PauseStations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PauseStations;
-
-/// WstxUI::ShackCloseRequest.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ShackCloseRequest;
-
-/// WstxUI::ShackCloseQuestion.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ShackCloseQuestion;
-
-/// WstxUI::ShackCloseAnswer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ShackCloseAnswer {
-    /// confirmed.
-    pub confirmed: bool,
-}
+pub struct ShackCloseAnswer;
 
 /// WstxUI::EmergencyHaltRequest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

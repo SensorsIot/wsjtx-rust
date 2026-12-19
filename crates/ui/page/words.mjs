@@ -34,10 +34,6 @@ export const RX_TX_STRIP = Object.freeze({ STEP_HZ: 1, SHIFT_STEP_HZ: 10 });
 export const ERROR_ENTRIES = Object.freeze({
   link_lost: { severity: "error", text: "No link to the shack · reconnecting" },
   shack_updated: { severity: "warn", text: "Shack updated · reload" },
-  data_not_understood: {
-    severity: "error",
-    text: "Shack data not understood (<item>) · reload",
-  },
   emergency_halt: {
     severity: "error",
     text: "Emergency halt · <cause in words> · <what clears it>",
@@ -63,7 +59,6 @@ export const ERROR_ENTRIES = Object.freeze({
     text: "Log file error · not logged: <stationLetter> <call> <qsoDate> <timeOn>",
   },
   audio_not_ready: { severity: "error", text: "No slice audio · <condition in words>" },
-  audio_drift: { severity: "warn", text: "Audio clock drifts · times may be off" },
   external_log_failed: {
     severity: "warn",
     text: "External log not reached · <address> · <condition in words>",
@@ -73,6 +68,18 @@ export const ERROR_ENTRIES = Object.freeze({
     text:
       "Not uploaded to LoTW · <notSent> QSOs · <cause in words, with the exit code> · " +
       "they go at the next closing",
+  },
+  settings_directory_missing: {
+    severity: "error",
+    text: "Settings directory missing · <path> · no change is kept",
+  },
+  saved_not_usable: {
+    severity: "warn",
+    text: "Saved data not usable · <parts in words> · first values in use",
+  },
+  strategy_renamed: {
+    severity: "warn",
+    text: "Operating strategy <savedName> is now <readName>",
   },
 });
 

@@ -5,7 +5,7 @@
 //! A UI judges nothing: an act reaches its owner as it came, and the owner's answer goes back as it
 //! came. A call returns at once and waits for no owner.
 
-use crate::flows::{ShackAct, ShackItem, ShackValue, StationAct, StationItem, StationValue};
+use crate::flows::{ShackAct, ShackValue, StationAct, StationItem, StationValue};
 use crate::port::{ActAnswer, ActId, RankedMessageRef};
 use wstx_ranking::RankedMessage;
 
@@ -14,7 +14,7 @@ pub struct ShackUISeams {
     /// The owners of what the acts change.
     pub owners: Box<dyn ShackOwnersSeam>,
     /// ShackUI::uiPort.
-    pub links: Box<dyn LinksSeam<ShackValue, ShackItem>>,
+    pub links: Box<dyn LinksSeam<ShackValue>>,
 }
 
 /// The owners behind the ports of WstxUI::ShackUI: the shack, the transmitter twin, the radio
@@ -29,7 +29,7 @@ pub struct StationUISeams {
     /// The owners of what the acts change.
     pub owners: Box<dyn StationOwnersSeam>,
     /// StationUI::uiPort.
-    pub links: Box<dyn LinksSeam<StationValue, SourcedItem>>,
+    pub links: Box<dyn StationLinksSeam>,
 }
 
 /// An item of a StationUI as it crosses the links.
@@ -50,13 +50,17 @@ pub trait StationOwnersSeam {
 }
 
 /// WstxUI::UIPort, its out features, towards the operator link and the agent link.
-pub trait LinksSeam<V, I> {
+pub trait LinksSeam<V> {
     /// shownValue: an owner gave the value.
     fn shown_value(&mut self, value: &V);
-    /// shownValue: an owner gave the item.
-    fn shown_item(&mut self, item: &I);
     /// actAnswer.
     fn act_answer(&mut self, id: ActId, answer: ActAnswer);
+}
+
+/// WstxUI::UIPort of a StationUI, which alone shows items too.
+pub trait StationLinksSeam: LinksSeam<StationValue> {
+    /// shownValue: an owner gave the item.
+    fn shown_item(&mut self, item: &SourcedItem);
 }
 
 /// WstxUI::ShackUI.
@@ -75,11 +79,6 @@ impl ShackUI {
         todo!()
     }
 
-    /// An owner gives an item that answers no act.
-    pub fn item(&mut self, item: ShackItem) {
-        todo!()
-    }
-
     /// UIPort::act.
     pub fn act(&mut self, id: ActId, act: ShackAct) {
         todo!()
@@ -91,9 +90,8 @@ impl ShackUI {
     }
 
     /// What a BrowserPage is given at its socket's opening ('CL-003-08'): the values given so far,
-    /// each as last given, in the order of the list; and each ShackCloseQuestion and
-    /// SliceLostQuestion not answered yet, in the order they came.
-    pub fn shown(&self) -> (Vec<&ShackValue>, Vec<&ShackItem>) {
+    /// each as last given, in the order of the list.
+    pub fn shown(&self) -> Vec<&ShackValue> {
         todo!()
     }
 }

@@ -17,13 +17,11 @@ pub struct OperatingModeRefused {
     pub what_runs: WhatRuns,
 }
 
-/// WstxSettings::SetStrategyOrContest.
+/// WstxSettings::SetOperatingStrategy.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct SetStrategyOrContest {
+pub struct SetOperatingStrategy {
     /// name.
-    pub name: Option<String>,
-    /// contestId.
-    pub contest_id: Option<String>,
+    pub name: String,
 }
 
 /// WstxSettings::SetSpecialActivity.
@@ -49,11 +47,4 @@ pub struct SetLogFields {
 pub struct StrategySelectionRefused {
     /// whatRuns.
     pub what_runs: WhatRuns,
-}
-
-/// WstxSettings::SelectionEnd.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SelectionEnd {
-    /// contestLeftOut.
-    ContestLeftOut,
 }

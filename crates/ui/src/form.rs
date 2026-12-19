@@ -6,8 +6,7 @@
 //! wstx_settings::ToJson and wstx_settings::FromJson give it.
 
 use crate::flows::{
-    AnswerItem, ShackAct, ShackActName, ShackItem, ShackValue, StationAct, StationActName,
-    StationValue,
+    AnswerItem, ShackAct, ShackActName, ShackValue, StationAct, StationActName, StationValue,
 };
 use crate::part::SourcedItem;
 use wstx_settings::{FaultyField, Json, StationLetter};
@@ -51,13 +50,6 @@ impl ShackValue {
 impl StationValue {
     /// The value; `null` where it is absent, so that a page drops the one it had.
     pub fn json(&self) -> Json {
-        todo!()
-    }
-}
-
-impl ShackItem {
-    /// The features of the item.
-    pub fn json(&self) -> Features {
         todo!()
     }
 }

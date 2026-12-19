@@ -8,27 +8,27 @@
 //!
 //! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
-//! the ten values no UI shows (shackId, stationsPausedAtEnd, keptTxLevels, keptTuneLevels,
-//! keptTxPowers, keptCommonTxLevel, stationRecords, clockCorrection, meterReadFailed and
-//! alcKnown); NewSource, which the count `source` stands for (SourcedItem); and WantedWorked,
-//! which is ranking's.
+//! the six values no UI shows (shackId, keptTxLevels, keptTuneLevels, keptTxPowers,
+//! keptCommonTxLevel and stationRecords); NewSource, which the count `source` stands for
+//! (SourcedItem); WantedWorked, which is ranking's; and SelectContest at the ShackUI, since only a
+//! StationUI gives it ('CL-005-07').
 
 use crate::neighbours::{
-    OperatingModeRefused, SelectionEnd, SetLogFields, SetOperatingMode, SetSpecialActivity,
-    SetStrategyOrContest, StrategySelectionRefused,
+    OperatingModeRefused, SetLogFields, SetOperatingMode, SetOperatingStrategy, SetSpecialActivity,
+    StrategySelectionRefused,
 };
 use crate::port::{
-    EmergencyHaltRequest, MostWantedListDate, OffReason, PauseStations, SetAuto, ShackCloseAnswer,
-    ShackCloseQuestion, ShackCloseRequest, StartStations, StationChosen, TransmitCondition,
+    EmergencyHaltRequest, MostWantedListDate, OffReason, SetAuto, ShackCloseAnswer, StationChosen,
+    TransmitCondition,
 };
 use wstx_auto::{LeaveCount, Leaving, RetryPause, WaitReason};
 use wstx_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
 use wstx_manualselector::{NotForStation, WaitingStart};
 use wstx_qso::{FoxVerificationResult, HaltQSO, Message, SetTxOffset, StartCQ, TxChoice};
 use wstx_radiocontroller::{
-    AudioCondition, AudioWarning, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode,
-    LevelResult, LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel, SetTxPower,
-    SliceLostAnswer, SliceLostQuestion,
+    AudioCondition, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode, LevelResult,
+    LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel, SetTxPower,
+    SliceLostAnswer,
 };
 use wstx_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
@@ -41,10 +41,10 @@ use wstx_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
     Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry, DisplaySettings,
     ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice, RenamedStrategy,
-    ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart, SettingsFailed,
-    SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationUIPlace, UDPTarget,
-    UpdateCountryFile, UpdateEntry, UpdateMostWanted, UseShippedContests, WantedEntry,
-    WorkingFrequency,
+    ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart, SelectContest,
+    SelectionEnd, SettingsFailed, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
+    StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
+    UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wstx_shacklog::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
@@ -119,9 +119,6 @@ flows! {
     /// The names of ShackAct.
     ShackActName {
         emergency_halt_request => EmergencyHaltRequest(EmergencyHaltRequest),
-        start_stations => StartStations(StartStations),
-        pause_stations => PauseStations(PauseStations),
-        shack_close_request => ShackCloseRequest(ShackCloseRequest),
         shack_close_answer => ShackCloseAnswer(ShackCloseAnswer),
         set_tx_level => SetTxLevel(SetTxLevel),
         set_tx_power => SetTxPower(SetTxPower),
@@ -156,7 +153,7 @@ flows! {
         set_tx_offset => SetTxOffset(SetTxOffset),
         halt_qso => HaltQso(HaltQSO),
         set_operating_mode => SetOperatingMode(SetOperatingMode),
-        set_strategy_or_contest => SetStrategyOrContest(SetStrategyOrContest),
+        set_operating_strategy => SetOperatingStrategy(SetOperatingStrategy),
         set_special_activity => SetSpecialActivity(SetSpecialActivity),
         set_log_fields => SetLogFields(SetLogFields),
         set_tune => SetTune(SetTune),
@@ -166,6 +163,7 @@ flows! {
         set_auto => SetAuto(SetAuto),
         log_again => LogAgain(LogAgain),
         save_shack => SaveShack(SaveShack),
+        select_contest => SelectContest(SelectContest),
         choose_band => ChooseBand(ChooseBand),
     }
 }
@@ -176,7 +174,6 @@ flows! {
     ShackValue,
     /// The names of ShackValue.
     ShackValueName {
-        stations_running => StationsRunning(bool),
         shack_closing => ShackClosing(bool),
         tx_levels => TxLevels(Vec<BandLevel>),
         common_tx_level => CommonTxLevel(i64),
@@ -192,8 +189,10 @@ flows! {
         retry_after_ms => RetryAfterMs(Option<i64>),
         radio_found => RadioFound(Option<RadioChoice>),
         radio_differs => RadioDiffers(bool),
+        no_radio => NoRadio(bool),
         slices_offered => SlicesOffered(i64),
         attached_letters => AttachedLetters(Vec<String>),
+        slices_lost => SlicesLost(Vec<StationLetter>),
         current_time_ms => CurrentTimeMs(CurrentTimeMs),
         time_condition => TimeCondition(ShackTimeCondition),
         lotw_upload_failure => LotwUploadFailure(Option<LoTWUploadFailure>),
@@ -203,6 +202,9 @@ flows! {
         grid_locator => GridLocator(String),
         operating_strategies => OperatingStrategies(Vec<OperatingStrategy>),
         contests => Contests(Vec<Contest>),
+        selected_contest => SelectedContest(Box<Option<Contest>>),
+        contest_selected_at => ContestSelectedAt(Option<String>),
+        selection_end => SelectionEnd(Option<SelectionEnd>),
         working_frequencies => WorkingFrequencies(Vec<WorkingFrequency>),
         call_first => CallFirst(bool),
         hold_tx => HoldTx(bool),
@@ -281,10 +283,7 @@ flows! {
         fox_verification_result => FoxVerificationResult(Vec<FoxVerificationResult>),
         message_to_send => MessageToSend(Option<String>),
         waiting_start => WaitingStart(Option<WaitingStart>),
-        selected_strategy => SelectedStrategy(Box<Option<OperatingStrategy>>),
-        selected_contest => SelectedContest(Box<Option<Contest>>),
-        contest_selected_at => ContestSelectedAt(Option<String>),
-        selection_end => SelectionEnd(Option<SelectionEnd>),
+        selected_strategy => SelectedStrategy(Box<OperatingStrategy>),
         special_activity => SpecialActivity(Activity),
         qso_exchange => QsoExchange(Option<String>),
         tx_power => TxPower(Option<String>),
@@ -321,22 +320,12 @@ flows! {
         band_offers => BandOffers(Vec<BandOffer>),
         radio_abilities => RadioAbilities(Vec<RadioAbility>),
         audio_condition => AudioCondition(AudioCondition),
-        audio_warning => AudioWarning(Option<AudioWarning>),
     }
 }
 
 flows! {
-    /// An item a port of the ShackUI takes from its owner that answers no act.
-    ShackItem,
-    /// The names of ShackItem.
-    ShackItemName {
-        shack_close_question => ShackCloseQuestion(ShackCloseQuestion),
-        slice_lost_question => SliceLostQuestion(SliceLostQuestion),
-    }
-}
-
-flows! {
-    /// An item a port of a part of a StationUI takes from its owner that answers no act.
+    /// An item a port of a part of a StationUI takes from its owner that answers no act. The
+    /// ShackUI takes none.
     StationItem,
     /// The names of StationItem.
     StationItemName {
@@ -395,7 +384,7 @@ impl StationActName {
     /// The limit of the act's body.
     pub const fn body_limit(self) -> BodyLimit {
         match self {
-            Self::SaveShack => BodyLimit::Settings,
+            Self::SaveShack | Self::SelectContest => BodyLimit::Settings,
             _ => BodyLimit::Control,
         }
     }

@@ -14,8 +14,7 @@
  *   ranked_messages stand for those of `messages`, but carry their own rank, result_kind, grey, why
  *   and contest_result, and one that names no other station its decoded_message too
  * @property {object[]} rx_frequency the rows of Rx Frequency, oldest first, each a decoded message
- *   as in `messages` or a sent_message
- * @property {object[]} questions the questions of the ShackUI not answered yet */
+ *   as in `messages` or a sent_message */
 
 /** Opens the socket and keeps it open ('CL-003-04').
  * @param {object} with_

@@ -7,7 +7,7 @@ use std::path::Path;
 
 use wstx_settings::Json;
 use wstx_ui::{
-    AnswerItemName, ShackActName, ShackItemName, ShackValueName, StationActName, StationItemName,
+    AnswerItemName, ShackActName, ShackValueName, StationActName, StationItemName,
     StationValueName, INDEX, PAGE_FILES,
 };
 
@@ -156,12 +156,13 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
 
     // CL-003-08: no act, the values not carried as values, and an item not carried itself. Each
     // stands at a port; an exception without its feature fails here.
-    assert!(shack.acts.remove("wanted_worked"));
+    for name in ["wanted_worked", "select_contest"] {
+        assert!(shack.acts.remove(name), "{name}");
+    }
     for name in [
         "country_file_in_use",
         "radio_list",
         "shack_id",
-        "stations_paused_at_end",
         "kept_tx_levels",
         "kept_tune_levels",
         "kept_tx_powers",
@@ -170,13 +171,10 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
     ] {
         assert!(settings.remove(name), "{name}");
     }
-    for name in ["clock_correction", "meter_read_failed", "alc_known"] {
-        assert!(shack.values.remove(name), "{name}");
-    }
     assert!(station.items.remove("new_source"));
     let settings_acts = &features(&model, "port def SettingsPort");
     for (words, name, _) in settings_acts {
-        if words == "in item" && name != "saveShack" {
+        if words == "in item" && !["saveShack", "selectContest"].contains(&name.as_str()) {
             station.acts.remove(&snake_case(name));
         }
     }
@@ -198,10 +196,9 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
         set(StationValueName::ALL.iter().map(|name| name.as_str())),
         station.values
     );
-    let items = ShackItemName::ALL
+    let items = StationItemName::ALL
         .iter()
         .map(|name| name.as_str())
-        .chain(StationItemName::ALL.iter().map(|name| name.as_str()))
         .chain(AnswerItemName::ALL.iter().map(|name| name.as_str()));
     shack.items.extend(station.items);
     assert_eq!(set(items), shack.items);
