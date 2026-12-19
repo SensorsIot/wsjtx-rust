@@ -448,7 +448,9 @@ package WstxRadioControllerRequirements {
              station with atHalt true has come, which the station's own halt always gives
              ('CL-009-16'), so that a request under way when the halt comes keys nothing; one with
              atHalt false releases as ever and ends no refusal. A station started anew is not held
-             back.
+             back, nor is any station by a halt that came before the stations have first run in
+             the shack's run (stationsRunning has not yet been true): nothing can be under way
+             then, since no slice is live and there is no radio link.
              While the radio controller is closing (CL-008-04) no key command goes out. The
              exchange in work when the closing begins, whatever it belongs to, runs to its own
              bounds (CL-008-06); its outcome counts for nothing, and no further step of its key,
@@ -525,6 +527,12 @@ package WstxRadioControllerRequirements {
                        atHalt false and a request of the station: the request is refused, nothing is
                        keyed, and its request after the ReleaseTransmitter with atHalt true is
                        approved; its run: switchEvent haltTransmitter. */
+            }
+            enum beforeFirstRun {
+                doc /* The twin sees a cause before the stations have first run: after their start a
+                       station's request for a Tune is not refused for that halt, but goes to its
+                       Tune check and is approved when that passes; its run: switchEvent
+                       haltTransmitter. */
             }
             enum whileKeyInWork {
                 doc /* The radio has not yet answered the key when the closing begins: the key's
