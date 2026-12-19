@@ -38,15 +38,18 @@ package WstxRadioControllerRequirements {
              refuses the transmitter (radioNotReady, CL-009-09), and every twin keeps its desired
              values and sets them when the link is back (CL-044-10). An error of the link that
              trying again cannot cure is a fault (linkError, CL-009-09).
-             A link that cannot be closed is left alone: the radio controller is unclosed,
-             makes no attempt for the rest of the shack's run, and only a new start of the
-             program ends it (linkUnclosed, CL-009-09).
+             The next attempt begins only when the link before it is closed. A close that has
+             ended has closed the link, whatever Hamlib returned. A link whose close has not ended
+             linkTimes::connectMaxMs after it was asked for cannot be closed and is left alone:
+             the radio controller is unclosed, makes no attempt for the rest of the shack's run,
+             and only a new start of the program ends it (linkUnclosed, CL-009-09).
              While the link is there the radio controller reads once in each linkTimes::pollMs
              the dial frequency and the RadioMode of each slice and whether the radio transmits;
-             every other value its twins keep once in each period (CL-044-10); while the radio
-             may be keyed nothing but the meters ('CL-008-17'). Nothing else waits for these
-             readings. What the radio controller sends to the radio by itself are these
-             readings, the settings back of CL-044-10 and the releases of CL-008-09.
+             every other value its twins keep once in each period (CL-044-10); each of them where
+             the radio can be asked for it (CL-008-06); while the radio may be keyed nothing but
+             the meters ('CL-008-17'). Nothing else waits for these readings. What the radio
+             controller sends to the radio by itself are these readings, the settings back of
+             CL-044-10 and the releases of CL-008-09.
              The shack's slices are the slices attached to its stations, and no other: a slice
              SmartSDR or another client holds is never attached, changed or closed (CL-013-04).
              The radio controller keeps as many of them open as the slice count (sliceCount of
@@ -102,6 +105,10 @@ package WstxRadioControllerRequirements {
         enum def LinkEvent {
             enum noEvent; enum attemptFails; enum linkMissing; enum linkError; enum linkUnclosed;
             enum stationsPaused; enum shackEnds;
+            enum closeReturnsError {
+                doc /* The link goes missing, its close ends and Hamlib returns an error from it:
+                       the link is closed, and the next attempt follows; its run: radioKind cat. */
+            }
         }
         enum def EventMoment { enum linked; enum connecting; enum waiting; }
         enum def SliceEvent {
@@ -194,9 +201,16 @@ package WstxRadioControllerRequirements {
              It gives every rig the Hamlib it links registers, with its manufacturer, model name
              and whether its port type is serial, in the order Hamlib registers them
              (hamlibRigs).
-             dialRange runs from the lowest to the highest end of the ranges the radio found last
-             gives; until one is found in the shack's run it holds every dial frequency, so that
-             no band is outsideRadio ('CL-008-11'). */
+             The abilities of a radio through CAT are those Hamlib has for the model of the radio
+             found (abilities); dataRadioMode is one of them only where both the modes of its
+             ranges and its filters name the USB data mode, so that no radio is set to a RadioMode
+             it refuses. Its ranges are those of both of Hamlib's lists for the model, each range
+             once.
+             dialRange runs from the lowest to the highest end of the receive ranges the radio
+             found last names; until one is found in the shack's run, and for a radio that names
+             none, it holds every dial frequency, so that no band is outsideRadio for it
+             ('CL-008-11'). A radio that names no transmit range gives no txRanges, and no band is
+             refused for it. */
         @DiffersFromSource {
             what = "WSJT-X opens the rig the operator chose, on the port, at the rate and with "
                 + "the other serial settings he chose (Configuration.ui), and finds no radio by "
@@ -259,7 +273,8 @@ package WstxRadioControllerRequirements {
              these steps. When one of them was set, both are read once more at the end and must
              be the desired ones, each made again as in step 5, else the setting ends with
              readbackMismatch; one of these readings the radio refuses ends it with rejected, one
-             it does not answer with indeterminate. When none was set, the readings are the confirmation.
+             it does not answer with indeterminate. When none was set, the readings are the
+             confirmation.
              The output power is read and set as 'CL-008-17' gives it. Keying the transmitter is
              no setting of a value (CL-008-09). */
         require 'CL-008-05' { in :>> radioController = radioController; }
@@ -607,11 +622,11 @@ package WstxRadioControllerRequirements {
              radio cannot transmit for a station, show why, and keep each fault until a Tune check
              clears it (radioNotReady).
              The radio cannot transmit for any station while one of these applies, each named by
-             RadioNotReady: linkMissing while the link is missing or not yet there, its first
-             reading of whether the radio transmits is not made, or a release of its first
-             reading is not confirmed (CL-008-04, CL-008-09); cannotKey while the radio cannot
-             be keyed over its link (abilities); and while a fault of the transmitter or of the
-             link lasts: keyNotConfirmed, linkError, linkUnclosed, and valueNotSetBack of the
+             RadioNotReady: linkMissing while the link is missing or not yet there, or the radio
+             does not yet count as released on it, by the first reading of whether it transmits or
+             by the confirmed release that stands for that reading or follows it (CL-008-04,
+             CL-008-09); cannotKey while the radio cannot be keyed over its link (abilities); and
+             while a fault of the transmitter or of the link lasts: keyNotConfirmed, linkError, linkUnclosed, and valueNotSetBack of the
              transmitter twin. valueNotSetBack of a slice twin refuses the transmitter to that
              slice's station only. For a station the radio so cannot transmit for, the twin refuses
              each request for a message with radioNotReady, leaves a request for a Tune or a level
@@ -625,9 +640,8 @@ package WstxRadioControllerRequirements {
              radio controller reports the cause to the shack (HaltCauseSeen): radioDiffers for
              valueNotSetBack, radioError for the others ('CL-008-20').
              While the radio controller is closing (CL-008-04) a key, a release, a reading or a
-             setting that fails begins no fault and is no cause: the first reading of the next
-             link releases a radio still keyed (CL-008-09), and its first poll sets back what
-             differs (CL-044-10).
+             setting that fails begins no fault and is no cause: the next link releases a radio
+             still keyed (CL-008-09), and its first poll sets back what differs (CL-044-10).
              A fault lasts until a Tune check clears it (CL-009-11), also when its cause is gone;
              linkUnclosed lasts until a new start of the program. A new link made after the
              operator changes in the settings how the radio is reached (the AudioEndpoints, the
@@ -1422,7 +1436,12 @@ package WstxRadioControllerRequirements {
             enum notRefused; enum autoOn; enum qsoActive; enum onAir; enum noWorkingFrequency;
             enum outsideRadio;
         }
-        enum def OfferedBand { enum insideRadio; enum outsideRadio; }
+        enum def OfferedBand {
+            enum insideRadio; enum outsideRadio;
+            enum noTransmitRange {
+                doc /* The radio names no transmit range: no band is refused for it. */
+            }
+        }
         in source : BandSource default BandSource::chosen {
             ref :> sliceTwin.stationRecords; ref :> sliceTwin.actualDialFrequency;
             ref :> sliceTwin.band; }
@@ -1434,7 +1453,8 @@ package WstxRadioControllerRequirements {
         in refusal : ChoiceRefusal default ChoiceRefusal::notRefused {
             ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.transmitterKeyed;
             ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.bandChoicePort.bandRefusal; }
-        in offered : OfferedBand default OfferedBand::insideRadio { ref :> sliceTwin.bandOffers; }
+        in offered : OfferedBand default OfferedBand::insideRadio {
+            ref :> sliceTwin.bandOffers; ref :> sliceTwin.txRanges; }
         objective { verify 'CL-008-11'; }
     }
 
