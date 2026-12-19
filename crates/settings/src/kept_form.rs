@@ -1,4 +1,5 @@
-//! WstxSettings::SettingsFiles: each kept part as the text of its file, and back.
+//! WstxSettings::SettingsFiles: each kept part as the text of its file, and back; and the form of
+//! each value in these files, for whoever else gives or takes the values of the settings as JSON.
 
 use crate::audio::{AudioDirection, NamedAudioEndpoint};
 use crate::contest::{
@@ -54,15 +55,16 @@ pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<KeptPart> {
     if kind == KeptPartKind::CountryFile {
         return Some(KeptPart::CountryFile(text));
     }
-    let mut members = members_of(&text)?;
-    Some(match kind {
+    part_with(kind, members_of(&text)?).ok()
+}
+
+fn part_with(
+    kind: KeptPartKind,
+    mut members: Vec<(String, Json)>,
+) -> Result<KeptPart, FaultyField> {
+    Ok(match kind {
         KeptPartKind::ShackSettings => {
-            // The two settings that are never taken from the first start.
-            for name in ["shack_id", "revision"] {
-                members.iter().find(|(n, _)| n == name)?;
-            }
-            let kept = Form::from_json(Json::Object(members))?;
-            KeptPart::ShackSettings(Box::new(kept))
+            KeptPart::ShackSettings(Box::new(FromJson::read(Json::Object(members))?))
         }
         KeptPartKind::MostWantedList => {
             let rows: Vec<MostWantedRow> = take(&mut members, "rows")?;
@@ -84,7 +86,8 @@ pub(crate) fn part_of(kind: KeptPartKind, bytes: Vec<u8>) -> Option<KeptPart> {
         KeptPartKind::AudioLastNames => {
             KeptPart::AudioLastNames(take(&mut members, "audio_last_names")?)
         }
-        KeptPartKind::CountryFile => return None,
+        // Its file is no JSON.
+        KeptPartKind::CountryFile => return Err(FaultyField::default()),
     })
 }
 
@@ -105,28 +108,72 @@ pub(crate) fn directory_text(directory: &str) -> String {
 
 /// The directory the small file's bytes name; `None` where they are not of its form.
 pub(crate) fn directory_of(bytes: Vec<u8>) -> Option<String> {
-    take(
-        &mut members_of(&String::from_utf8(bytes).ok()?)?,
-        "settings_directory",
-    )
+    let mut members = members_of(&String::from_utf8(bytes).ok()?)?;
+    take(&mut members, "settings_directory").ok()
 }
 
-/// A value as JSON, and read back from it.
-pub(crate) trait Form: ToJson + Sized {
-    /// The value; `None` where the JSON is not of its form.
-    fn from_json(json: Json) -> Option<Self>;
+/// Where a JSON value is not of the form asked for.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FaultyField {
+    /// The path from the value read down to the faulty one: the names of the members as the JSON
+    /// has them, joined by ".", with the place of an item of a list in brackets, counted from 1
+    /// (`working_frequencies[2].band`, `[3]`). A member that is missing is named, and of a name
+    /// twice in one object the second. Empty: the value read itself.
+    pub path: String,
+}
+
+impl FaultyField {
+    /// The same field seen from the object that has the value read as its member `name`.
+    pub fn in_member(self, name: &str) -> FaultyField {
+        self.below(name)
+    }
+
+    /// The same field seen from the list that has the value read at `index`, counted from 0.
+    pub fn in_list(self, index: usize) -> FaultyField {
+        self.below(&format!("[{}]", index + 1))
+    }
+
+    fn below(self, step: &str) -> FaultyField {
+        let joint = match self.path.chars().next() {
+            None | Some('[') => "",
+            Some(_) => ".",
+        };
+        FaultyField {
+            path: format!("{step}{joint}{}", self.path),
+        }
+    }
+}
+
+/// A value read from the JSON the files of the settings keep it in (WstxSettings::SettingsFiles).
+/// Only the form is checked; the rules of the values are those of a request to the settings.
+pub trait FromJson: Sized {
+    /// The value; where the JSON is not of its form or an object in it has one name twice, the
+    /// first such field. A member the form does not name is passed over. A value of
+    /// DisplaySettings or KeptShackSettings without a member has its value of the first start.
+    fn from_json(json: Json) -> Result<Self, FaultyField> {
+        match json.name_twice() {
+            Some(twice) => Err(twice),
+            None => Self::read(json),
+        }
+    }
+
+    /// `from_json` for JSON in which no object has one name twice.
+    fn read(json: Json) -> Result<Self, FaultyField>;
+
     /// The value of a feature without a member, where its absence is of the form.
     fn absent() -> Option<Self> {
         None
     }
 }
 
-/// The half of Form that writes.
-pub(crate) trait ToJson {
-    /// The value as JSON; `None` for an absent value, which has no member.
+/// A value written as the JSON the files of the settings keep it in (WstxSettings::SettingsFiles).
+pub trait ToJson {
+    /// The value as the member of an object; `None` for an absent value, which has no member.
     fn member(&self) -> Option<Json> {
         Some(self.to_json())
     }
+
+    /// The value as JSON.
     fn to_json(&self) -> Json;
 }
 
@@ -137,11 +184,23 @@ fn object(members: &[(&str, &dyn ToJson)]) -> String {
     Json::Object(members.collect()).text()
 }
 
-/// Takes the member of a name out of an object's members; `None` where it is not of its form.
-pub(crate) fn take<T: Form>(members: &mut Vec<(String, Json)>, name: &str) -> Option<T> {
-    match take_json(members, name) {
-        Some(json) => T::from_json(json),
-        None => T::absent(),
+/// Takes the member of a name out of an object's members.
+pub(crate) fn take<T: FromJson>(
+    members: &mut Vec<(String, Json)>,
+    name: &str,
+) -> Result<T, FaultyField> {
+    let value = match take_json(members, name) {
+        Some(json) => T::read(json),
+        None => T::absent().ok_or_else(FaultyField::default),
+    };
+    value.map_err(|faulty| faulty.in_member(name))
+}
+
+/// The members of an object.
+pub(crate) fn object_of(json: Json) -> Result<Vec<(String, Json)>, FaultyField> {
+    match json {
+        Json::Object(members) => Ok(members),
+        _ => Err(FaultyField::default()),
     }
 }
 
@@ -156,11 +215,11 @@ impl ToJson for String {
     }
 }
 
-impl Form for String {
-    fn from_json(json: Json) -> Option<Self> {
+impl FromJson for String {
+    fn read(json: Json) -> Result<Self, FaultyField> {
         match json {
-            Json::String(text) => Some(text),
-            _ => None,
+            Json::String(text) => Ok(text),
+            _ => Err(FaultyField::default()),
         }
     }
 }
@@ -171,11 +230,11 @@ impl ToJson for bool {
     }
 }
 
-impl Form for bool {
-    fn from_json(json: Json) -> Option<Self> {
+impl FromJson for bool {
+    fn read(json: Json) -> Result<Self, FaultyField> {
         match json {
-            Json::Bool(value) => Some(value),
-            _ => None,
+            Json::Bool(value) => Ok(value),
+            _ => Err(FaultyField::default()),
         }
     }
 }
@@ -186,12 +245,13 @@ impl ToJson for i64 {
     }
 }
 
-impl Form for i64 {
-    fn from_json(json: Json) -> Option<Self> {
-        match json {
+impl FromJson for i64 {
+    fn read(json: Json) -> Result<Self, FaultyField> {
+        let value = match json {
             Json::Number(number) => number.parse().ok(),
             _ => None,
-        }
+        };
+        value.ok_or_else(FaultyField::default)
     }
 }
 
@@ -201,12 +261,13 @@ impl ToJson for f64 {
     }
 }
 
-impl Form for f64 {
-    fn from_json(json: Json) -> Option<Self> {
-        match json {
+impl FromJson for f64 {
+    fn read(json: Json) -> Result<Self, FaultyField> {
+        let value = match json {
             Json::Number(number) => number.parse().ok().filter(|n: &f64| n.is_finite()),
             _ => None,
-        }
+        };
+        value.ok_or_else(FaultyField::default)
     }
 }
 
@@ -216,12 +277,15 @@ impl<T: ToJson> ToJson for Vec<T> {
     }
 }
 
-impl<T: Form> Form for Vec<T> {
-    fn from_json(json: Json) -> Option<Self> {
-        match json {
-            Json::Array(items) => items.into_iter().map(T::from_json).collect(),
-            _ => None,
-        }
+impl<T: FromJson> FromJson for Vec<T> {
+    fn read(json: Json) -> Result<Self, FaultyField> {
+        let Json::Array(items) = json else {
+            return Err(FaultyField::default());
+        };
+        let items = items.into_iter().enumerate();
+        items
+            .map(|(at, item)| T::read(item).map_err(|faulty| faulty.in_list(at)))
+            .collect()
     }
 }
 
@@ -234,9 +298,9 @@ impl<T: ToJson> ToJson for Option<T> {
     }
 }
 
-impl<T: Form> Form for Option<T> {
-    fn from_json(json: Json) -> Option<Self> {
-        T::from_json(json).map(Some)
+impl<T: FromJson> FromJson for Option<T> {
+    fn read(json: Json) -> Result<Self, FaultyField> {
+        T::read(json).map(Some)
     }
     fn absent() -> Option<Self> {
         Some(None)
@@ -253,35 +317,37 @@ macro_rules! member_name {
 }
 
 /// The form of a struct: an object with a member for each field, by the field's name or the one
-/// given for it. With `else $first`, a field without a member has its value in `$first`.
+/// given for it. With `else $first`, a field without a member has its value in `$first`, but not
+/// one named after `except`.
 macro_rules! record {
     ($type:ident { $($field:ident $(as $name:literal)?),* $(,)? }) => {
         record!(@write $type { $($field $($name)?),* });
 
-        impl Form for $type {
-            fn from_json(json: Json) -> Option<Self> {
-                let Json::Object(mut members) = json else {
-                    return None;
-                };
-                Some($type {
+        impl FromJson for $type {
+            fn read(json: Json) -> Result<Self, FaultyField> {
+                let mut members = object_of(json)?;
+                Ok($type {
                     $($field: take(&mut members, member_name!($field $($name)?))?),*
                 })
             }
         }
     };
-    ($type:ident { $($field:ident),* $(,)? } else $first:expr) => {
+    ($type:ident { $($field:ident),* $(,)? } else $first:expr $(, except $($always:ident),*)?) => {
         record!(@write $type { $($field),* });
 
-        impl Form for $type {
-            fn from_json(json: Json) -> Option<Self> {
-                let Json::Object(mut members) = json else {
-                    return None;
-                };
+        impl FromJson for $type {
+            fn read(json: Json) -> Result<Self, FaultyField> {
+                let mut members = object_of(json)?;
                 let first: $type = $first;
-                Some($type {
-                    $($field: match take_json(&mut members, stringify!($field)) {
-                        Some(json) => Form::from_json(json)?,
-                        None => first.$field,
+                let always: &[&str] = &[$($(stringify!($always)),*)?];
+                Ok($type {
+                    $($field: {
+                        let name = stringify!($field);
+                        if always.contains(&name) || members.iter().any(|(n, _)| n == name) {
+                            take(&mut members, name)?
+                        } else {
+                            first.$field
+                        }
                     }),*
                 })
             }
@@ -316,13 +382,14 @@ impl ToJson for MostWantedRow {
     }
 }
 
-impl Form for MostWantedRow {
-    fn from_json(json: Json) -> Option<Self> {
-        let Json::Object(mut members) = json else {
-            return None;
+impl FromJson for MostWantedRow {
+    fn read(json: Json) -> Result<Self, FaultyField> {
+        let mut members = object_of(json)?;
+        let mut number = |name| {
+            whole(&take::<String>(&mut members, name)?)
+                .ok_or_else(|| FaultyField::default().in_member(name))
         };
-        let mut number = |name| whole(&take::<String>(&mut members, name)?);
-        Some(MostWantedRow {
+        Ok(MostWantedRow {
             most_wanted_rank: number("most_wanted_rank")?,
             adif_number: number("adif_number")?,
         })
@@ -340,11 +407,12 @@ macro_rules! choice {
             }
         }
 
-        impl Form for $type {
-            fn from_json(json: Json) -> Option<Self> {
+        impl FromJson for $type {
+            fn read(json: Json) -> Result<Self, FaultyField> {
                 [$($type::$value),*]
                     .into_iter()
                     .find(|value| value.to_json() == json)
+                    .ok_or_else(FaultyField::default)
             }
         }
     };
@@ -419,7 +487,7 @@ record!(KeptShackSettings {
     lotw_station_location,
     web_bind,
     web_origin,
-} else Store::first_shack_settings());
+} else Store::first_shack_settings(), except shack_id, revision);
 record!(StationRecord {
     station_letter,
     band,

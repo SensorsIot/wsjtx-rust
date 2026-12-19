@@ -1,37 +1,64 @@
-//! JSON text read and written, as far as the settings need it: the body of Club Log's answer, the
-//! table DXCCEntityNumbers and the settings' files.
+//! JSON text read and written: the body of Club Log's answer, the table DXCCEntityNumbers, the
+//! settings' files, and the values of the settings wherever they are given in the form of these
+//! files.
 
 use std::collections::HashSet;
 
+use crate::kept_form::FaultyField;
+
 /// A JSON value; an object keeps its members in their order, a repeated name among them.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Json {
+pub enum Json {
+    /// null.
     Null,
+    /// true or false.
     Bool(bool),
     /// A number as it is written.
     Number(String),
+    /// A text.
     String(String),
+    /// A list, in its order.
     Array(Vec<Json>),
+    /// The members of an object.
     Object(Vec<(String, Json)>),
 }
 
 impl Json {
+    /// The value of a whole JSON text; `None` where the text is not JSON, or nests deeper than
+    /// 64 lists and objects.
+    pub fn parse(text: &str) -> Option<Json> {
+        parse(text)
+    }
+
     /// Whether no object in the value has one name twice.
     pub(crate) fn names_once(&self) -> bool {
+        self.name_twice().is_none()
+    }
+
+    /// The first member whose name its object has already.
+    pub(crate) fn name_twice(&self) -> Option<FaultyField> {
         match self {
-            Json::Array(items) => items.iter().all(Json::names_once),
+            Json::Array(items) => items
+                .iter()
+                .enumerate()
+                .find_map(|(at, item)| Some(item.name_twice()?.in_list(at))),
             Json::Object(members) => {
                 let mut names = HashSet::new();
-                members
-                    .iter()
-                    .all(|(name, value)| names.insert(name) && value.names_once())
+                members.iter().find_map(|(name, value)| {
+                    let within = if names.insert(name) {
+                        value.name_twice()?
+                    } else {
+                        FaultyField::default()
+                    };
+                    Some(within.in_member(name))
+                })
             }
-            _ => true,
+            _ => None,
         }
     }
 
     /// The value as JSON text.
-    pub(crate) fn text(&self) -> String {
+    pub fn text(&self) -> String {
         let mut out = String::new();
         self.write(&mut out);
         out

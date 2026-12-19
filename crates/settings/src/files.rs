@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use crate::json::{self, Json};
-use crate::kept_form::{self, member_name, record, take, Form, ToJson};
+use crate::kept_form::{self, member_name, object_of, record, take, FaultyField, FromJson, ToJson};
 use crate::rules;
 use crate::seams::StorageSeam;
 use crate::storage::{
@@ -257,7 +257,7 @@ impl Files {
             let Json::Object(mut members) = json::parse(std::str::from_utf8(&bytes).ok()?)? else {
                 return None;
             };
-            take(&mut members, "changes")
+            take(&mut members, "changes").ok()
         }))
     }
 
