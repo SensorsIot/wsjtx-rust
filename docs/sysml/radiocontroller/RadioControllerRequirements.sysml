@@ -628,9 +628,10 @@ package WstxRadioControllerRequirements {
              CL-008-09); cannotKey while the radio cannot be keyed over its link (abilities); and
              while a fault of the transmitter or of the link lasts: keyNotConfirmed, linkError,
              linkUnclosed, and valueNotSetBack of the transmitter twin. valueNotSetBack of a
-             slice twin refuses the transmitter to that slice's station only. For a station the radio so cannot transmit for, the twin refuses
-             each request for a message with radioNotReady, leaves a request for a Tune or a level
-             finding to its Tune check (CL-009-11), and takes back an approval that holds.
+             slice twin refuses the transmitter to that slice's station only. For a station the
+             radio so cannot transmit for, the twin refuses each request for a message with
+             radioNotReady, leaves a request for a Tune or a level finding to its Tune check
+             (CL-009-11), and takes back an approval that holds.
              The faults: keyNotConfirmed, a key or a release not confirmed (CL-008-09,
              'CL-008-13'); valueNotSetBack, a value a twin cannot set back (CL-044-10); linkError,
              an error of the link that trying again cannot cure, as its connection names it:
