@@ -387,10 +387,13 @@ package WstxRadioControllerRequirements {
              ('CL-009-16'), so that a request under way when the halt comes keys nothing; one with
              atHalt false releases as ever and ends no refusal. A station started anew is not held
              back.
-             While the radio controller is closing (CL-008-04) no key command goes out. The twin
-             sends one release to a radio that may be keyed, whose two steps end within
-             keyingLimits::closingReleaseMaxMs, and the close follows whatever its outcome, after
-             the setting back of a shifted dial ('CL-008-13').
+             While the radio controller is closing (CL-008-04) no key command goes out. A key, a
+             release, a reading of the meters or the setting back of a shifted dial in work ends
+             at the latest keyingLimits::closingReleaseMaxMs after the closing began. Then the
+             twin sends one release to a radio that may be keyed, and sets a dial still shifted
+             back once the radio is released ('CL-008-13'), each within a further
+             closingReleaseMaxMs. The close of the slices and of the link follows whatever the
+             outcomes, at most three times closingReleaseMaxMs after the closing began.
              A link that goes missing is closed without a release: a radio keyed then stays keyed
              until the next link releases it or the radio's own timer ends its transmission. */
         require 'CL-008-13' { in :>> transmitterTwin = transmitterTwin; }
@@ -425,6 +428,11 @@ package WstxRadioControllerRequirements {
                        atHalt false and a request of the station: the request is refused, nothing is
                        keyed, and its request after the ReleaseTransmitter with atHalt true is
                        approved; its run: switchEvent haltTransmitter. */
+            }
+            enum whileKeyInWork {
+                doc /* The radio has not yet answered the key when the closing begins: the key ends
+                       within closingReleaseMaxMs, one release follows within a further one, and
+                       the link closes; its run: switchEvent shackEnds. */
             }
         }
         in switchEvent : SwitchEvent default SwitchEvent::keyAndRelease {
@@ -491,9 +499,9 @@ package WstxRadioControllerRequirements {
              and sets nothing of its slice, and its actualDialFrequency keeps the dial from
              before.
              While the radio controller is closing (CL-008-04) the dial is set back before the
-             link closes, within a further keyingLimits::closingReleaseMaxMs. Where the radio
-             does not answer by then, or the link goes missing while the dial is shifted, the
-             first poll of the next link sets it back (CL-044-10). */
+             link closes, within its bound there (CL-008-09). Where the release is not confirmed
+             or the radio does not answer by then, or the link goes missing while the dial is
+             shifted, the first poll of the next link sets it back (CL-044-10). */
         require 'CL-009-07' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Settings > Radio, Split Operation; "
@@ -1884,13 +1892,13 @@ package WstxRadioControllerRequirements {
              refused for it. The cat connection repeats no exchange, and has Hamlib repeat none.
              An exchange ends at the first of: the radio's answer; the radio's refusal
              (rejected); an answer the cat connection cannot follow (protocol); no answer within
-             the time Hamlib gives the radio's model, and for a key, a release, a meter read or
-             the setting back of a shifted dial in closing at the latest at its bound
-             (keyingLimits::switchMaxMs, keyingLimits::closingReleaseMaxMs,
-             txLevel::meterReadMaxMs) (timeout), which nothing that arrives meanwhile extends; the
-             link asked to close (cancelled), but for a key, a release, a meter read and that
-             setting back, which run to their end (CL-008-09, CL-008-13, CL-008-17). No two of
-             them end one exchange.
+             the time Hamlib gives the radio's model, and at the latest at its bound for a key and
+             a release (keyingLimits::switchMaxMs), for a meter read (txLevel::meterReadMaxMs),
+             and in closing for these and the setting back of a shifted dial
+             (keyingLimits::closingReleaseMaxMs) (timeout), which nothing that arrives meanwhile
+             extends; the beginning of closing (cancelled), but for a key, a release, a meter read
+             and that setting back, which run to their end (CL-008-09, CL-008-13, CL-008-17). No
+             two of them end one exchange.
              Whether an exchange that fails ends the link is one rule for every exchange, by what
              it belongs to and how it ended; a link so ended is a radio link that goes missing
              (CL-008-04):
@@ -1906,7 +1914,9 @@ package WstxRadioControllerRequirements {
              radio not found on that port at that rate, and the attempt or the search goes on;
              the port is closed when its asking ends without the radio.
              A serial port that fails ends the link whatever exchange is in work, and is closed.
-             cancelled comes only in closing (CL-008-04) and ends nothing more. */
+             In closing (CL-008-04) the end of an exchange ends nothing more, but where the serial
+             port fails: the release and the setting back still follow (CL-008-09). cancelled
+             comes only there. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
