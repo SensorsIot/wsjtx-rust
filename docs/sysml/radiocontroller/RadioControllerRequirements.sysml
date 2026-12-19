@@ -105,6 +105,10 @@ package WstxRadioControllerRequirements {
         enum def SearchOutcome {
             enum namedFound; enum noneNamedFound; enum otherFound; enum namedNotFound;
             enum noneNamedNoneFound;
+            enum namedFoundAtLowerRate {
+                doc /* The radio named answers only at a serial rate below the highest its model
+                       allows; its run: radioKind cat. */
+            }
         }
         enum def SearchAt { enum stationsStart; enum radioSaved; enum savedWhilePaused; }
         in linkEvent : LinkEvent default LinkEvent::noEvent {
@@ -131,7 +135,7 @@ package WstxRadioControllerRequirements {
         in searchOutcome : SearchOutcome default SearchOutcome::namedFound {
             ref :> radioController.radioFound; ref :> radioController.radioDiffers;
             ref :> radioController.noRadio; ref :> radioController.slicesOffered;
-            ref :> radioController.settingsPort.saveShack; }
+            ref :> radioController.dialRange; ref :> radioController.settingsPort.saveShack; }
         in searchAt : SearchAt default SearchAt::stationsStart {
             ref :> radioController.stationsRunning; ref :> radioController.settingsPort.radio; }
         objective { verify 'CL-008-04'; verify 'CL-044-15'; }
@@ -149,8 +153,14 @@ package WstxRadioControllerRequirements {
              nothing and makes no radio link.
              A FlexRadio is found as the first step of a session finds it (CL-013-02), with the
              model its announcement or its info gives. A radio through CAT is found when it
-             answers the cat connection as the model the settings name; while none is named, no
-             radio through CAT is found.
+             answers the cat connection as the model the settings name: Hamlib opens the serial
+             port with that model, and the radio then reports a dial frequency. While none is
+             named, no radio through CAT is found.
+             On each serial port the search asks at those of the serial rates 115200, 57600,
+             38400, 19200, 9600, 4800, 2400 and 1200 that lie within the range Hamlib gives the
+             model, from the highest down, until the radio answers; the radio link uses the port
+             and the rate at which it answered. Every other serial setting is Hamlib's for the
+             model.
              radioFound is the radio the last search found, absent while it found none. Then:
              - none named and one found: the radio controller asks the settings to name it
              (SaveShack of radio, a part's own request, 'CL-005-07');
@@ -164,11 +174,15 @@ package WstxRadioControllerRequirements {
              the slices it offers. The shack has as many stations.
              It gives every rig the Hamlib it links registers, with its manufacturer, model name
              and whether its port type is serial, in the order Hamlib registers them
-             (hamlibRigs). */
+             (hamlibRigs).
+             dialRange is that of the radio found last; until one is found in the shack's run it
+             holds every dial frequency, so that no band is outsideRadio ('CL-008-11'). */
         @DiffersFromSource {
-            what = "WSJT-X opens the rig the operator chose and finds no radio by itself; the "
-                + "radio controller finds the radio, names it while none is named, and warns "
-                + "when the one found is another ('CL-044-15').";
+            what = "WSJT-X opens the rig the operator chose, on the port, at the rate and with "
+                + "the other serial settings he chose (Configuration.ui), and finds no radio by "
+                + "itself; the radio controller finds the radio with its port and its rate, takes "
+                + "every other serial setting from Hamlib, names the radio while none is named, "
+                + "and warns when the one found is another ('CL-044-15').";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -414,7 +428,8 @@ package WstxRadioControllerRequirements {
              With rig the radio's second VFO is set to the dial frequency the slice twin last
              confirmed plus shiftHz; with fakeIt the dial is set to that frequency. Each is read
              back (CL-044-09); one that is not confirmed is a key that fails (CL-008-09): no key
-             command and no release go.
+             command and no release go. With its frequency the second VFO gets the slice twin's
+             desiredRadioMode; a refusal of it is a shift not confirmed, and it is not read back.
              With fakeIt, after the confirmed release of that key, the dial is set back to the
              slice twin's desired dial frequency and read back.
              Between the shift and its setting back the slice twin of that slice reads and sets
@@ -422,7 +437,8 @@ package WstxRadioControllerRequirements {
         require 'CL-009-07' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Settings > Radio, Split Operation; "
-                + "MainWindow::setXIT";
+                + "MainWindow::setXIT; HamlibTransceiver::do_tx_frequency "
+                + "(rig_set_split_freq_mode)";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -484,7 +500,11 @@ package WstxRadioControllerRequirements {
             enum noFault; enum attemptFailed; enum linkMissing; enum keyNotConfirmed;
             enum valueNotSetBack; enum linkError; enum linkUnclosed;
         }
-        enum def ClearedBy { enum notCleared; enum tuneCheck; enum newLinkAfterChange; }
+        enum def ClearedBy {
+            enum notCleared;
+            enum tuneCheck { doc /* its run: fault keyNotConfirmed */ }
+            enum newLinkAfterChange { doc /* its run: fault linkError */ }
+        }
         enum def FaultOf { enum transmitterOrLink; enum askingStation; enum otherStation; }
         in fault : Fault default Fault::noFault {
             ref :> transmitterTwin.radioNotReady;
@@ -1288,8 +1308,8 @@ package WstxRadioControllerRequirements {
              samples while it is not marked silent, gives no packet, and the next packet is a
              loss of unknown length; a buffer with a sample that is not a finite number is bad
              data and ends the stream.
-             A packet carries the samples of every channel of its frames on full scale 1; a
-             packet the AudioEndpoint marks silent carries none. Its first frame is the
+             A packet carries the samples of every channel of its frames on full scale 1, a zero
+             for each when the AudioEndpoint marks it silent. Its first frame is the
              AudioEndpoint's position of the buffer; its arrival time is the AudioEndpoint's
              time of it, put on the time of day the shack time gives the slice twin, the shack's
              end of this connection (sliceTwinTimePort), absent where the AudioEndpoint marks
@@ -1744,13 +1764,15 @@ package WstxRadioControllerRequirements {
              radio's answer to it, and send the radio nothing but the exchanges of the radio
              controller's twins and of its search (CL-044-15).
              A command that comes while an exchange is in work waits for its end and is not
-             refused for it. The cat connection repeats no exchange by itself.
+             refused for it. The cat connection repeats no exchange, and has Hamlib repeat none.
              An exchange ends at the first of: the radio's answer; the radio's refusal
              (rejected); an answer the cat connection cannot follow (protocol); no answer within
-             the time Hamlib gives the radio's model (timeout), which nothing that arrives
-             meanwhile extends; the link asked to close (cancelled), but for a key, a release and
-             a meter read, which run to their end (CL-008-09, CL-008-17). No two of them end one
-             exchange.
+             the time Hamlib gives the radio's model, and for a key, a release or a meter read at
+             the latest at its bound (keyingLimits::switchMaxMs,
+             keyingLimits::closingReleaseMaxMs, txLevel::meterReadMaxMs) (timeout), which nothing
+             that arrives meanwhile extends; the link asked to close (cancelled), but for a key, a
+             release and a meter read, which run to their end (CL-008-09, CL-008-17). No two of
+             them end one exchange.
              Whether an exchange that fails ends the link is one rule for every exchange, by what
              it belongs to and how it ended; a link so ended is a radio link that goes missing
              (CL-008-04):
@@ -1763,7 +1785,8 @@ package WstxRadioControllerRequirements {
              - a meter read that fails leaves it as it is (CL-008-17);
              - an exchange on a serial port the search opens only to ask for the radio
              (CL-044-15) has no link to end: a refusal, no answer and protocol leave the radio not
-             found on that port, and the search goes on; the port is closed when its asking ends.
+             found on that port at that rate, and the search goes on; the port is closed when its
+             asking ends.
              A serial port that fails ends the link whatever exchange is in work, and is closed.
              cancelled comes only in closing (CL-008-04) and ends nothing more. */
         @BuildStatus { build = BuildProgress::planned; }
@@ -1777,8 +1800,11 @@ package WstxRadioControllerRequirements {
             enum poll; enum change; enum keyOrRelease; enum meterRead; enum search;
         }
         enum def ExchangeEnd {
-            enum answered; enum rejected; enum protocol; enum timeout; enum cancelled;
-            enum portFailed;
+            enum answered; enum rejected; enum protocol;
+            enum timeout {
+                doc /* its runs: owner poll, and owner keyOrRelease, and owner meterRead */
+            }
+            enum cancelled; enum portFailed;
         }
         in waits : Boolean default false { ref :> link.radio.slices.dialFrequencySet; }
         in owner : ExchangeOwner default ExchangeOwner::poll {
