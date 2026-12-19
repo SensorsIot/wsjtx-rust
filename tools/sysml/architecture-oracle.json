@@ -300,6 +300,7 @@
     ],
     "ShackEnvironment.shack.stations.qso": [
       ["completedQSOPort.stationLetter", "stationLetter"],
+      ["haltQSOPort.messageToSend", "messageToSend"],
       ["messageToSendPort.messageToSend", "messageToSend"],
       ["messageToSendPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["messageToSendPort.ownParity", "ownParity"],
@@ -346,6 +347,7 @@
     ],
     "ShackEnvironment.shack.stations.ui": [
       ["bandActivity.displaySettings", "controls.settingsPort.displaySettings"],
+      ["controls.activityInForce", "bandActivity.activityInForce"],
       ["rxFrequency.displaySettings", "controls.settingsPort.displaySettings"],
       ["waterfall.displaySettings", "controls.settingsPort.displaySettings"]
     ]

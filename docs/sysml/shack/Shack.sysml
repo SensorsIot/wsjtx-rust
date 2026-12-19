@@ -287,7 +287,7 @@ package WstxShack {
         connection autoSettings connect [1] settings.settingsPort
             to [0..6] stations.auto.settingsPort {
             doc /* The settings give every station's Auto the operating strategies and contests it
-                   works by, and the shack's callsign. */
+                   works by, and the shack's callsign and grid locator. */
         }
         connection workedBefore connect [1] shackLog.workedBeforePort
             to [1..6] stations.ranking.workedBeforePort {
@@ -1186,7 +1186,8 @@ package WstxShack {
                    asks the station for another. It flows both ways. */
         }
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [0..1] qso.haltQSOPort {
-            doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO. */
+            doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
+                   the controls its message to send. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {

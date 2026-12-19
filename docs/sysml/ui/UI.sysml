@@ -71,6 +71,7 @@ package WstxUI {
         part waterfall : Waterfall;
         part controls : Controls;
         attribute screenLayout : ScreenLayout;
+        bind controls.activityInForce = bandActivity.activityInForce;
         bind bandActivity.displaySettings = controls.settingsPort.displaySettings;
         bind rxFrequency.displaySettings = controls.settingsPort.displaySettings;
         bind waterfall.displaySettings = controls.settingsPort.displaySettings;
@@ -125,6 +126,7 @@ package WstxUI {
         port bandChoicePort : ~BandChoicePort;
         attribute emergencyHaltCause : HaltCause[0..1];
         attribute sliceLive : Boolean;
+        attribute activityInForce : Activity;
         attribute stationLetter : String;
         attribute onAir : Boolean;
         attribute houndVerified : Boolean;

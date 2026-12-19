@@ -84,7 +84,7 @@ package WstxAuto {
     enum def WaitReason {
         doc /* The context reasons, in their order. */
         enum noReceive;
-        enum callsignNotStandard;
+        enum callsignOrGridUnusable;
         enum activitySet;
         enum offBand;
         enum noQSOExchange;

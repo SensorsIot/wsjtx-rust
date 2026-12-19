@@ -1163,6 +1163,8 @@ package WstxRadioControllerRequirements {
              each once, in the order of their first working frequency, each with outsideRadio
              true where that dial frequency would be refused outsideRadio; it follows each change
              of the working frequencies, of the OperatingMode and of the radio's ranges.
+             An edit of the working frequencies moves no dial: it counts at the next ChooseBand,
+             change of the OperatingMode or start of the stations.
              The slice twin gives the controls the band, the dial frequency its slice actually
              has, bandRefusal, bandOffers and what the radio can do over its link
              (radioAbilities, the radio controller's abilities) (bandChoicePort); it gives the
@@ -1188,7 +1190,13 @@ package WstxRadioControllerRequirements {
             enum chosen; enum kept; enum noRecord; enum keptWithoutFrequency; enum noneOffered;
             enum dialChangedAtRadio;
         }
-        enum def ChoiceTrigger { enum chooseBand; enum operatingModeChanged; }
+        enum def ChoiceTrigger {
+            enum chooseBand; enum operatingModeChanged;
+            enum workingFrequenciesEdited {
+                doc /* The working frequency of the station's band is edited: bandOffers follows at
+                       once, and desiredDialFrequency stays until the band is chosen again. */
+            }
+        }
         enum def ChosenAt { enum linkPresent; enum linkMissing; }
         enum def ChoiceRefusal {
             enum notRefused; enum autoOn; enum qsoActive; enum onAir; enum noWorkingFrequency;
@@ -1200,7 +1208,7 @@ package WstxRadioControllerRequirements {
             ref :> sliceTwin.band; }
         in trigger : ChoiceTrigger default ChoiceTrigger::chooseBand {
             ref :> sliceTwin.bandChoicePort.chooseBand;
-            ref :> sliceTwin.stationPort.operatingMode; }
+            ref :> sliceTwin.stationPort.operatingMode; ref :> sliceTwin.workingFrequencies; }
         in chosenAt : ChosenAt default ChosenAt::linkPresent {
             ref :> sliceTwin.desiredDialFrequency; }
         in refusal : ChoiceRefusal default ChoiceRefusal::notRefused {

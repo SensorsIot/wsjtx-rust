@@ -331,10 +331,11 @@ package WstxShackRequirements {
              start of the program.
              What always passes: Halt QSO, Emergency halt, a Tune switched off, Auto switched off,
              Pause stations, the closing of the program, every read and every export; the fetch of
-             the country file and of the most-wanted list, a change of the wanted list and of the
-             working frequencies, and an edit of the values of an operating strategy, a selected
-             one among them, or of a contest's keys ('CL-216-01'), each applied at once: they hurt
-             nothing that runs, and the next period uses them; and a part's own request, which is
+             the country file and of the most-wanted list, a change of the wanted list, and an
+             edit of the values of an operating strategy, a selected one among them, or of a
+             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
+             the next period uses them; a change of the working frequencies, which moves no dial
+             ('CL-008-11'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {

@@ -58,6 +58,7 @@ package WstxQSO {
         attribute qsoExchangeSent : QSOExchange[0..1];
         attribute qsoExchangeRcvd : QSOExchange[0..1];
         attribute messageToSend : String[0..1];
+        bind haltQSOPort.messageToSend = messageToSend;
         bind messageToSendPort.messageToSend = messageToSend;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
 
@@ -540,8 +541,10 @@ package WstxQSO {
     }
 
     port def HaltQSOPort {
-        doc /* Written from the controls' side: the halt goes out. The QSO uses the conjugate. */
+        doc /* Written from the controls' side: the halt goes out, the message to send comes in. The
+               QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
+        in attribute messageToSend : String[0..1];
     }
 
     item def HaltQSO;

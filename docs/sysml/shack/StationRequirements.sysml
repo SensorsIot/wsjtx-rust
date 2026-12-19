@@ -12,8 +12,8 @@ package WstxStationRequirements {
              The station owns specialActivity and the qsoExchange that goes with it: none at the
              first start, and at the shack's start what its StationRecord keeps ('CL-045-01').
              The controls read both and ask the station for another (SetSpecialActivity), which
-             the station takes at once, and updates its StationRecord, unless 'CL-119-09'
-             refuses it.
+             the station takes at once, also while it has selectedContest, and updates its
+             StationRecord, unless 'CL-119-09' refuses it.
              While the station has selectedContest, activityInForce is the contest's activity,
              and none for a contest without one; otherwise it is specialActivity. Under fieldDay
              and rtty the QSO exchange is always the station's qsoExchange, also under a
@@ -31,10 +31,15 @@ package WstxStationRequirements {
         @CaseLevel { level = 1; }
         enum def ActivitySource {
             enum configActivity; enum contestActivity; enum contestWithoutActivity;
+            enum exchangeChangedUnderContest {
+                doc /* Under a contest with fieldDay a SetSpecialActivity brings another
+                       qsoExchange: the station has it at once, and activityInForce and the
+                       selection stay. */
+            }
         }
         in source : ActivitySource default ActivitySource::configActivity {
             ref :> station.activityInForce; ref :> station.selectedContest;
-            ref :> station.specialActivity;
+            ref :> station.specialActivity; ref :> station.qsoExchange;
             ref :> station.strategySelectionPort.setSpecialActivity; }
         in houndMode : OperatingMode default OperatingMode::ft8 { ref :> station.operatingMode; }
         objective { verify 'CL-024-06'; }

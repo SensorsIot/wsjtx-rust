@@ -11,7 +11,7 @@ package WstxAutoRequirements {
              empty, under every operating strategy and every contest, work on a QSO or a CQ in
              progress, and start anew at each change of the selection while it is on.
              Auto exists while autoOn is true. It saves nothing: the retry pauses, the station
-             left out after an end by another, the station left last, the paused calls, the CQ
+             left out at the next pick (CL-039-05), the station left last, the paused calls, the CQ
              counts (the lists of the CQ wait and the CQs without an answer) and the CQ pause are
              its memory, and at its start there is no retry pause, no station left out, no
              station left, no paused call, no CQ pause, and both CQ counts are 0.
@@ -101,11 +101,12 @@ package WstxAutoRequirements {
              brings what it needs. A QSO is in progress while startPort.qsoActive is true with an
              otherCallsign, a CQ while it is true without one.
              A RankedMessage can be called when it has a rank, its station is not in its retry
-             pause on the station's band and OperatingMode (CL-097-04), and it is not the station
-             left out after an end by another, at the first pick after that end. Of the ranking
-             results of one callsign the first in the list counts. Auto keeps no list of the
-             stations it worked: ranking gives a worked station no rank, by the worked line of
-             'CL-097-02' and the duplicate QSO of 'CL-063-04'.
+             pause on the station's band and OperatingMode (CL-097-04), and, at the first pick
+             after a QSO ended, logged or ended by another, it is not that QSO's other station:
+             he is left out there. Of the ranking results of one callsign the first in the list
+             counts. Auto keeps no list of the stations it worked: ranking gives a worked station
+             no rank, by the worked line of 'CL-097-02' and the duplicate QSO of 'CL-063-04', but
+             a wanted one ('CL-124-02').
              At a list it takes while waiting without a context reason, Auto calls the first
              RankedMessage that can be called: it sets the Tx offset by the Tx offset choice
              (CL-039-09) and gives CallStation with that result's decoded message (startPort).
@@ -115,10 +116,12 @@ package WstxAutoRequirements {
              while no QSO is active, after the QSOEnded of the one before ('CL-111-02'), and from
              a CQ a CallStation at once (CL-097-08).
              The context reasons (WaitReason), in this order: noReceive while receive is not
-             ready (freeSlotsPort.receiveReady false, 'CL-006-02'); callsignNotStandard while the
-             shack's callsign (settingsPort.callsign) is no standard callsign; activitySet while
-             activityInForce is not none and no contest is selected; offBand from a list with
-             RankedList::offBand true to one with it false; noQSOExchange as CL-098-08 gives it.
+             ready (freeSlotsPort.receiveReady false, 'CL-006-02'); callsignOrGridUnusable while
+             the shack's callsign (settingsPort.callsign) is no standard callsign, or the shack
+             has no grid locator (settingsPort.gridLocator) or, under euVHF, none of the length
+             'CL-010-12' needs; activitySet while activityInForce is not none and no contest is
+             selected; offBand from a list with RankedList::offBand true to one with it false;
+             noQSOExchange as CL-098-08 gives it.
              While one applies Auto starts nothing and counts nothing for the CQ. waitReason names
              the first that applies, in this order, and is absent with none; the order counts,
              and every two neighbouring reasons can both apply.
@@ -134,9 +137,9 @@ package WstxAutoRequirements {
              retry pause from it.
              An end by another is a QSOEnded with wasLogged false that follows no HaltQSO of Auto:
              the operator's Halt QSO, which passes while Auto is on ('CL-011-04'). Auto stays on.
-             That QSO's other station is left out at the next pick only, with no retry pause;
-             with nothing else that can be called there, that list counts for the CQ wait as one
-             with nothing to call. What an end by another does to a CQ is CL-097-08's. */
+             The station left out gets no retry pause; with nothing else that can be called
+             there, that list counts for the CQ wait as one with nothing to call. What an end by
+             another does to a CQ is CL-097-08's. */
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
@@ -147,16 +150,26 @@ package WstxAutoRequirements {
         subject auto : WstxAuto::Auto;
         @CaseLevel { level = 1; }
         enum def PickList {
-            enum firstCallable; enum firstInRetryPause; enum sameCallsignTwice; enum noneCallable;
-            enum firstStartsNothing; enum incompleteList;
+            enum firstCallable; enum firstInRetryPause;
+            enum firstOfEndedQSO {
+                doc /* The first station of the list, a wanted one, is the other station of the QSO
+                       logged last: Auto calls the next one at this list, and the first again at a
+                       later one; its run: pickBefore completionAfterList. */
+            }
+            enum sameCallsignTwice; enum noneCallable; enum firstStartsNothing;
+            enum incompleteList;
         }
         enum def PickBefore {
             enum noEndBefore; enum completionBeforeList; enum completionAfterList;
             enum completionByOwnTransmission; enum endByAnotherBefore;
         }
         enum def PickReason {
-            enum noContextReason; enum noReceive; enum callsignNotStandard; enum activitySet;
-            enum offBand;
+            enum noContextReason; enum noReceive; enum callsignNotStandard;
+            enum gridTooShort {
+                doc /* Under a contest with euVHF the shack's grid locator has 4 characters: the
+                       reason is callsignOrGridUnusable. */
+            }
+            enum activitySet; enum offBand;
         }
         in pickList : PickList default PickList::firstCallable {
             ref :> auto.rankedListPort.rankedList; ref :> auto.retryPauses;
@@ -165,8 +178,8 @@ package WstxAutoRequirements {
             ref :> auto.startPort.qsoEnded; ref :> auto.rankedListPort.rankedList; }
         in contextReason : PickReason default PickReason::noContextReason {
             ref :> auto.freeSlotsPort.receiveReady; ref :> auto.settingsPort.callsign;
-            ref :> auto.activityInForce; ref :> auto.selectedContest;
-            ref :> auto.rankedListPort.rankedList; }
+            ref :> auto.settingsPort.gridLocator; ref :> auto.activityInForce;
+            ref :> auto.selectedContest; ref :> auto.rankedListPort.rankedList; }
         objective { verify 'CL-039-05'; }
     }
 
@@ -363,8 +376,8 @@ package WstxAutoRequirements {
              The count is 0 at Auto's start, at a change of the selection (CL-039-22) and whenever
              the QSO or the CQ in progress ends while Auto stays on; the first list Auto takes as
              waiting after the end counts as the first, also the list at which the end came (a
-             leaving: the RankedList at which CL-097-04 left the station) and the list of the next
-             pick after an end by another with nothing else to call.
+             leaving: the RankedList at which CL-097-04 left the station) and a list with nothing
+             to call but the station left out (CL-039-05).
              During the CQ, at each list of the parity opposite ownParity, Auto calls the first
              RankedMessage that can be called, as CL-039-05 calls it, with the Tx offset the Tx
              offset choice keeps for a call from the CQ; a station answering the CQ is one of
