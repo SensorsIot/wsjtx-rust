@@ -29,6 +29,8 @@ pub trait SettingsSeam {
     fn repetition_limit(&self) -> i64;
     /// SettingsPort::foxVerificationURL.
     fn fox_verification_url(&self) -> String;
+    /// SettingsPort::selectedContest.
+    fn selected_contest(&self) -> Option<Contest>;
 }
 
 /// The attributes of SettingsSeam whose changes the QSO is told. It reads the others when it needs
@@ -46,8 +48,6 @@ pub trait StationSeam {
     fn operating_mode(&self) -> OperatingMode;
     /// QSO::activityInForce.
     fn activity_in_force(&self) -> Activity;
-    /// QSO::selectedContest.
-    fn selected_contest(&self) -> Option<Contest>;
     /// QSO::qsoExchange.
     fn qso_exchange(&self) -> Option<String>;
     /// QSO::autoOn.

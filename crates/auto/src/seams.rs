@@ -38,16 +38,21 @@ pub trait SettingsSeam {
     fn operating_strategies(&self) -> Vec<OperatingStrategy>;
     /// SettingsPort::contests.
     fn contests(&self) -> Vec<Contest>;
+    /// SettingsPort::selectedContest, with the keys `contests` gives it at the same moment.
+    fn selected_contest(&self) -> Option<Contest>;
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
     /// SettingsPort::gridLocator; empty: the shack has none.
     fn grid_locator(&self) -> String;
 }
 
-/// The attributes of SettingsSeam whose changes Auto is told, for waitReason. It reads the others
-/// when it takes a list.
+/// The attributes of SettingsSeam whose changes Auto is told. It reads the others when it takes a
+/// list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SettingsAttribute {
+    /// SettingsPort::selectedContest. Only another contest, or none, starts Auto anew; changed keys
+    /// of the same one count from the next list ('CL-039-22').
+    SelectedContest,
     /// SettingsPort::callsign.
     Callsign,
     /// SettingsPort::gridLocator.
@@ -74,9 +79,7 @@ pub trait TransmitSeam {
 /// The attributes of Auto the station binds (WstxShack, the station's binds of auto).
 pub trait StationSeam {
     /// Auto::selectedStrategy.
-    fn selected_strategy(&self) -> Option<OperatingStrategy>;
-    /// Auto::selectedContest.
-    fn selected_contest(&self) -> Option<Contest>;
+    fn selected_strategy(&self) -> OperatingStrategy;
     /// Auto::operatingMode.
     fn operating_mode(&self) -> OperatingMode;
     /// Auto::band.
@@ -103,8 +106,6 @@ pub trait StationSeam {
 pub enum StationAttribute {
     /// Auto::selectedStrategy.
     SelectedStrategy,
-    /// Auto::selectedContest.
-    SelectedContest,
     /// Auto::activityInForce.
     ActivityInForce,
     /// Auto::qsoExchange.

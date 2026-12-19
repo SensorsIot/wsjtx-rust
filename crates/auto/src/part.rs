@@ -51,14 +51,16 @@ impl Auto {
         todo!()
     }
 
-    /// An attribute of SettingsSeam has changed.
+    /// An attribute of SettingsSeam has changed. A change of the selected contest can change
+    /// attributes of StationSeam too: each is told once all of them, at both seams, have their new
+    /// values.
     pub fn settings_changed(&mut self, attribute: SettingsAttribute) {
         let _ = attribute;
         todo!()
     }
 
-    /// An attribute of StationSeam has changed. Where a change of the selection changes several,
-    /// each is told once all of them have their new values.
+    /// An attribute of StationSeam has changed. Where several change together, each is told once
+    /// all of them have their new values.
     pub fn station_changed(&mut self, attribute: StationAttribute) {
         let _ = attribute;
         todo!()
