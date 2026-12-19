@@ -447,7 +447,9 @@ package WstxRadioControllerRequirements {
              While the radio controller is closing (CL-008-04) no key command goes out. The
              exchange in work when the closing begins, whatever it belongs to, runs to its own
              bounds (CL-008-06); its outcome counts for nothing, and no further step of its key,
-             release, reading or setting follows.
+             release, reading or setting follows, nor of an attempt or of its search. At the
+             shack's end no further step of any search follows; a search at a change of the
+             settings still runs while the stations are paused (CL-044-15).
              Before a link is closed, in closing and when it goes missing alike, the twin sends
              one release to a radio that may be keyed, as soon as Hamlib's call before it has
              returned (CL-008-06) and within keyingLimits::closingReleaseMaxMs; no reading
