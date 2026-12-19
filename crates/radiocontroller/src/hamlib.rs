@@ -130,10 +130,10 @@ pub enum HamlibAnswer {
 pub enum ExchangeFailure {
     /// The radio or Hamlib refused this command or value: RIG_ERJCTED, RIG_EINVAL, RIG_ELIMIT,
     /// RIG_EDOM, RIG_EVFO, RIG_ENTARGET, and for a reading RIG_ETRUNC. A command that returns
-    /// RIG_ETRUNC was carried out with a shortened value and ends with Done.
+    /// RIG_ETRUNC was carried out with a shortened value and ends with Done; Open is neither.
     Rejected,
     /// The radio's answer was not understood, and every code no other failure names: RIG_EPROTO,
-    /// RIG_BUSERROR, RIG_EINTERNAL and the rest.
+    /// RIG_BUSERROR, RIG_EINTERNAL, for Open RIG_ETRUNC, and the rest.
     Protocol,
     /// One of the two times of the exchange has passed: RIG_ETIMEOUT, or `exchange_max_ms`.
     Timeout,
