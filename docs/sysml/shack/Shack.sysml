@@ -575,7 +575,10 @@ package WstxShack {
         part shack : Shack;
         part operator : Operator[0..1];
         part agent : ShackAgent[0..1];
-        assert constraint operatorOrAgent { size(operator) + size(agent) == 1 }
+        assert constraint operatorOrAgent {
+            doc /* How the shack is used; the shack does not check it ('CL-012-02'). */
+            size(operator) + size(agent) == 1
+        }
         part pcClock : PCClock;
         part pcAudio : PCAudio;
         part radio : Radio;
@@ -774,11 +777,11 @@ package WstxShack {
     attribute def ToolResult {
         doc /* The result of a tools/call: v, the constant 1; the tool's name; the HTTP status the
                operator link gives the same answer (StatusRule); and the answer, the value read or
-               the refusal, as one JSON value. */
+               the refusal, as any JSON value. */
         attribute v : Integer = 1;
         attribute tool : String;
         attribute status : Integer;
-        attribute result : String;
+        attribute result;
     }
 
     attribute def AnswerHeaders {

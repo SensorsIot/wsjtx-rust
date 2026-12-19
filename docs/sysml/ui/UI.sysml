@@ -42,10 +42,11 @@ package WstxUI {
                what it acts on, and the owner's answer goes out. The operator and the agent use
                the conjugate. */
         out attribute shownValue[0..*] {
-            doc /* A value the UI shows, as its owner gives it. */
+            doc /* A value the UI shows, as its owner gives it, by its name of 'CL-003-08'. */
         }
         in item act {
-            doc /* An act of the operator, which the UI gives its owner as a request. */
+            doc /* An act of the operator, by its name of 'CL-003-08', which the UI gives its owner
+                   as a request. */
         }
         out item actAnswer {
             doc /* The owner's answer to an act: taken, or refused with its reason. */
