@@ -238,9 +238,16 @@ impl Settings {
     }
 }
 
-/// The settings as each part reads them.
+/// The settings as each part reads them. No test changes the country file.
 #[derive(Clone)]
-struct SettingsPort(Rc<Settings>);
+struct SettingsPort(Rc<Settings>, Arc<rk::settings::CountryFile>);
+
+impl SettingsPort {
+    fn new(settings: Rc<Settings>) -> SettingsPort {
+        let country_file = settings.values(|v| v.country_file_in_use.clone()).to();
+        SettingsPort(settings, Arc::new(country_file))
+    }
+}
 
 impl rx::SettingsSeam for SettingsPort {
     fn callsign(&self) -> String {
@@ -300,8 +307,8 @@ impl rk::SettingsSeam for SettingsPort {
     fn most_wanted_list_in_use(&self) -> Option<rk::settings::MostWantedList> {
         self.0.values(|v| v.most_wanted_list_in_use.clone()).to()
     }
-    fn country_file_in_use(&self) -> rk::settings::CountryFile {
-        self.0.values(|v| v.country_file_in_use.clone()).to()
+    fn country_file_in_use(&self) -> Arc<rk::settings::CountryFile> {
+        self.1.clone()
     }
     fn wanted_list(&self) -> Vec<rk::settings::WantedEntry> {
         self.0.values(|v| v.wanted_list.clone()).to()
@@ -617,11 +624,12 @@ impl rk::BandPictureSeam for BandPictureOfRanking {
 }
 
 /// The shack log without a record.
-struct EmptyLog;
+#[derive(Default)]
+struct EmptyLog(Arc<Vec<rk::shack_log::ShackLogRecord>>);
 
 impl rk::WorkedBeforeSeam for EmptyLog {
-    fn records(&self) -> Vec<rk::shack_log::ShackLogRecord> {
-        Vec::new()
+    fn records(&self) -> Arc<Vec<rk::shack_log::ShackLogRecord>> {
+        self.0.clone()
     }
 }
 
@@ -686,7 +694,7 @@ impl Parts {
             st::SettingChange::ReceptionReportsSent(reports_sent),
         ];
         let settings = Settings::start(clock.clone(), values);
-        let port = SettingsPort(settings.clone());
+        let port = SettingsPort::new(settings.clone());
         let station = Rc::new(RefCell::new(Station {
             band: Some(BAND.into()),
             ready: Cell::new(false),
@@ -723,7 +731,7 @@ impl Parts {
         let ranking = rk::Ranking::new(rk::RankingSeams {
             settings: Box::new(port.clone()),
             band_picture: Box::new(BandPictureOfRanking(band_picture.clone())),
-            worked_before: Box::new(EmptyLog),
+            worked_before: Box::<EmptyLog>::default(),
             station: Box::new(StationOfRanking {
                 station: station.clone(),
                 world: world.clone(),
@@ -899,7 +907,7 @@ impl Shack {
                     part: shack_time.clone(),
                     world: world.clone(),
                 });
-                seams.settings = Box::new(SettingsPort(parts.settings.clone()));
+                seams.settings = Box::new(SettingsPort::new(parts.settings.clone()));
                 seams.band_picture = Box::new(ToBandPicture {
                     world: world.clone(),
                     items: parts.items.clone(),

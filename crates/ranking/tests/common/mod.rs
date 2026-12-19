@@ -8,8 +8,10 @@
 #![allow(dead_code)]
 
 use std::cell::RefCell;
+use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use wstx_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FieldDayFields,
@@ -96,6 +98,36 @@ pub fn new_things(things: &[WorkedBeforeThing]) -> String {
 // ---------------------------------------------------------------------------------------------
 // The TestFakes.
 
+/// A value a fake gives by the same `Arc` while the test leaves it alone. Changing it while
+/// ranking holds that `Arc` makes another.
+#[derive(Debug, Clone)]
+pub struct Shared<T>(Arc<T>);
+
+impl<T> Shared<T> {
+    pub fn arc(&self) -> Arc<T> {
+        self.0.clone()
+    }
+}
+
+impl<T> From<T> for Shared<T> {
+    fn from(value: T) -> Self {
+        Shared(Arc::new(value))
+    }
+}
+
+impl<T> Deref for Shared<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: Clone> DerefMut for Shared<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
 /// The values of SettingsPort, and the WantedWorked the settings received.
 #[derive(Debug, Clone)]
 pub struct SettingsState {
@@ -104,7 +136,7 @@ pub struct SettingsState {
     pub operating_strategies: Vec<OperatingStrategy>,
     pub contests: Vec<Contest>,
     pub most_wanted_list_in_use: Option<MostWantedList>,
-    pub country_file_in_use: CountryFile,
+    pub country_file_in_use: Shared<CountryFile>,
     pub wanted_list: Vec<WantedEntry>,
     pub shack_continent: Option<Continent>,
     pub cq_words: Vec<String>,
@@ -130,8 +162,8 @@ impl SettingsSeam for FakeSettings {
     fn most_wanted_list_in_use(&self) -> Option<MostWantedList> {
         self.0.borrow().most_wanted_list_in_use.clone()
     }
-    fn country_file_in_use(&self) -> CountryFile {
-        self.0.borrow().country_file_in_use.clone()
+    fn country_file_in_use(&self) -> Arc<CountryFile> {
+        self.0.borrow().country_file_in_use.arc()
     }
     fn wanted_list(&self) -> Vec<WantedEntry> {
         self.0.borrow().wanted_list.clone()
@@ -179,14 +211,14 @@ impl BandPictureSeam for FakeBandPicture {
 /// The attributes of WorkedBeforePort.
 #[derive(Debug, Clone)]
 pub struct LogState {
-    pub records: Vec<ShackLogRecord>,
+    pub records: Shared<Vec<ShackLogRecord>>,
 }
 
 pub struct FakeWorkedBefore(pub Rc<RefCell<LogState>>);
 
 impl WorkedBeforeSeam for FakeWorkedBefore {
-    fn records(&self) -> Vec<ShackLogRecord> {
-        self.0.borrow().records.clone()
+    fn records(&self) -> Arc<Vec<ShackLogRecord>> {
+        self.0.borrow().records.arc()
     }
 }
 
@@ -374,7 +406,7 @@ impl Bench {
             operating_strategies: strategies,
             contests: setup.contest.iter().cloned().collect(),
             most_wanted_list_in_use: setup.most_wanted.clone(),
-            country_file_in_use: setup.country_file.clone(),
+            country_file_in_use: setup.country_file.clone().into(),
             wanted_list: setup.wanted.clone(),
             shack_continent: setup.shack_continent,
             cq_words: setup.cq_words.clone(),
@@ -388,7 +420,7 @@ impl Bench {
             sending_psk_spots: Vec::new(),
         }));
         let log = Rc::new(RefCell::new(LogState {
-            records: setup.records.clone(),
+            records: setup.records.clone().into(),
         }));
         let (selected_strategy, contest_selected_at) = match &setup.contest {
             Some(_) => (None, Some(setup.contest_selected_at.clone())),

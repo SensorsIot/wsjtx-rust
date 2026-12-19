@@ -304,6 +304,18 @@ fn changed_records_change_the_worked_set() {
     assert_new(only(&lists[1]));
 }
 
+// Factor: setsChange=recordsChanged, read by the shack log after ranking's start
+// Proves: TC-011-003-E
+#[test]
+fn records_changed_without_a_report_count_at_the_next_evaluation() {
+    let mut setup = base();
+    let record = setup.records.remove(0);
+    let mut bench = Bench::start(setup);
+    assert_new(only(&bench.period(vec![cq("JA1XYZ", Some("PM95"))])));
+    bench.log.borrow_mut().records.push(record);
+    assert_worked(only(&bench.period(vec![cq("JA1XYZ", Some("PM95"))])));
+}
+
 // Factor: setsChange=countryFileChanged
 // Proves: TC-011-003-P
 #[test]

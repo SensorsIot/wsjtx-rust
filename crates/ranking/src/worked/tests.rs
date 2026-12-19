@@ -1,7 +1,9 @@
+use std::sync::Arc;
+
 use super::*;
 use crate::settings::CountryFile;
 
-fn record(call: &str, date: &str, band: Option<&str>, mode: &str) -> ShackLogRecord {
+pub(crate) fn record(call: &str, date: &str, band: Option<&str>, mode: &str) -> ShackLogRecord {
     ShackLogRecord {
         call: call.to_string(),
         gridsquare: Some("FN42".to_string()),
@@ -69,7 +71,7 @@ fn dates_and_moments() {
 
 #[test]
 fn a_record_counts_ever_on_its_band_and_in_its_mode() {
-    let file = empty_file();
+    let file = Arc::new(empty_file());
     let index = CountryIndex::new(&file);
     let records = [record("k1abc", "20261214", Some("20M"), "FT8")];
     let set = WorkedSet::new(&records, &index, None, 0);
@@ -110,7 +112,7 @@ fn a_record_counts_ever_on_its_band_and_in_its_mode() {
 
 #[test]
 fn the_submode_is_the_mode_and_a_confirmation_counts() {
-    let file = empty_file();
+    let file = Arc::new(empty_file());
     let index = CountryIndex::new(&file);
     let mut r = record("K1ABC", "20261214", Some("20m"), "MFSK");
     r.submode = Some("FT4".to_string());
@@ -148,7 +150,7 @@ fn a_submode_counts_only_under_mode_mfsk() {
 
 #[test]
 fn a_window_takes_its_records_and_the_state_takes_every_record() {
-    let file = empty_file();
+    let file = Arc::new(empty_file());
     let index = CountryIndex::new(&file);
     let mut old = record("K1ABC", "20260101", Some("20m"), "FT8");
     old.state = Some("ma".to_string());
@@ -185,7 +187,7 @@ fn a_window_takes_its_records_and_the_state_takes_every_record() {
 
 #[test]
 fn the_state_of_the_latest_record_a_confirmed_one_first() {
-    let file = empty_file();
+    let file = Arc::new(empty_file());
     let index = CountryIndex::new(&file);
     let mut a = record("K1ABC", "20261201", None, "FT8");
     a.state = Some("MA".to_string());
@@ -200,7 +202,7 @@ fn the_state_of_the_latest_record_a_confirmed_one_first() {
 
 #[test]
 fn a_record_without_a_grid_marks_its_callsign() {
-    let file = empty_file();
+    let file = Arc::new(empty_file());
     let index = CountryIndex::new(&file);
     let mut r = record("K1ABC", "20261201", None, "FT8");
     r.gridsquare = None;

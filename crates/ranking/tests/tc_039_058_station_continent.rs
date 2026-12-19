@@ -82,7 +82,7 @@ fn changed_country_file_changes_the_derived_continent_not_the_set_one() {
         let mut moved = entity("Switzerland");
         moved.continent = Continent::Af;
         file.entries.push(entry("HB", moved));
-        s.country_file_in_use = file;
+        *s.country_file_in_use = file;
     });
     assert_eq!(bench.ranking.own_continent(), Some(Continent::Oc));
     assert_eq!(bench.ranking.derived_continent(), Some(Continent::Af));

@@ -1,7 +1,7 @@
 //! The count of the selected contest ('CL-063-09') and what a QSO with a station would
 //! bring by it ('CL-063-04').
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::geo::{angle_deg, distance_km, grid4, square_centre};
 use crate::settings::{Contest, CountedModes, DuplicateQSORule, MultiplierRule, PointsRule};
@@ -26,10 +26,9 @@ pub(crate) enum ModeClass {
     Digital,
 }
 
-/// One QSO the count holds.
+/// One QSO the count holds, of its callsign.
 #[derive(Debug, Clone)]
 struct Counted {
-    call: String,
     band: String,
     class: ModeClass,
     grid: Option<String>,
@@ -41,7 +40,8 @@ pub(crate) struct Count {
     duplicate_rule: DuplicateQSORule,
     multiplier_rule: MultiplierRule,
     points_rule: PointsRule,
-    counted: Vec<Counted>,
+    /// The QSOs counted of each callsign.
+    counted: HashMap<String, Vec<Counted>>,
     multipliers: HashSet<String>,
     pub tally: ContestTally,
 }
@@ -83,7 +83,7 @@ impl Count {
             duplicate_rule: contest.duplicate_qso_rule,
             multiplier_rule: contest.multiplier_rule,
             points_rule: contest.points_rule,
-            counted: Vec::new(),
+            counted: HashMap::new(),
             multipliers: HashSet::new(),
             tally: ContestTally {
                 qsos: 0,
@@ -115,12 +115,11 @@ impl Count {
                 .unwrap_or(0);
             count.tally.qsos += 1;
             count.tally.points += u64::from(points);
-            count.counted.push(Counted {
-                call,
-                band,
-                class,
-                grid,
-            });
+            count
+                .counted
+                .entry(call)
+                .or_default()
+                .push(Counted { band, class, grid });
         }
         count.tally.multipliers = u32::try_from(count.multipliers.len()).unwrap_or(u32::MAX);
         count.tally.score = match count.multiplier_rule {
@@ -141,22 +140,17 @@ impl Count {
         class: ModeClass,
         grid: Option<&str>,
     ) -> bool {
-        let same_band = |c: &&Counted| c.call == call && c.band == band;
+        let Some(counted) = self.counted.get(call) else {
+            return false;
+        };
+        let mut on_band = counted.iter().filter(|c| c.band == band);
         match self.duplicate_rule {
-            DuplicateQSORule::PerCallsign => self.counted.iter().any(|c| c.call == call),
-            DuplicateQSORule::PerBand => self.counted.iter().any(|c| same_band(&c)),
-            DuplicateQSORule::PerBandClassMode => self
-                .counted
-                .iter()
-                .filter(same_band)
-                .any(|c| c.class == class),
+            DuplicateQSORule::PerCallsign => true,
+            DuplicateQSORule::PerBand => on_band.next().is_some(),
+            DuplicateQSORule::PerBandClassMode => on_band.any(|c| c.class == class),
             DuplicateQSORule::PerBandGrid => match grid {
-                None => self.counted.iter().any(|c| same_band(&c)),
-                Some(g) => self
-                    .counted
-                    .iter()
-                    .filter(same_band)
-                    .any(|c| c.grid.as_deref().map_or(true, |cg| cg == g)),
+                None => on_band.next().is_some(),
+                Some(g) => on_band.any(|c| c.grid.as_deref().map_or(true, |cg| cg == g)),
             },
         }
     }
@@ -264,4 +258,4 @@ fn counted_mode(modes: CountedModes, record: &ShackLogRecord) -> bool {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

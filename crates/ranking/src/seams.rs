@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::qso::Activity;
 use crate::settings::{
     Contest, Continent, CountryFile, DisplaySettings, MostWantedList, OperatingMode,
@@ -18,8 +20,9 @@ pub trait SettingsSeam {
     fn contests(&self) -> Vec<Contest>;
     /// SettingsPort::mostWantedListInUse.
     fn most_wanted_list_in_use(&self) -> Option<MostWantedList>;
-    /// SettingsPort::countryFileInUse.
-    fn country_file_in_use(&self) -> CountryFile;
+    /// SettingsPort::countryFileInUse: the same `Arc` while the file is unchanged, another
+    /// after each change. Ranking tells a change by it, and keeps what it forms of the file.
+    fn country_file_in_use(&self) -> Arc<CountryFile>;
     /// SettingsPort::wantedList.
     fn wanted_list(&self) -> Vec<WantedEntry>;
     /// SettingsPort::shackContinent.
@@ -84,8 +87,10 @@ pub enum BandPictureAttribute {
 
 /// Ranking::workedBeforePort (~WstxShackLog::WorkedBeforePort).
 pub trait WorkedBeforeSeam {
-    /// WorkedBeforePort::records.
-    fn records(&self) -> Vec<ShackLogRecord>;
+    /// WorkedBeforePort::records: the same `Arc` while the records are unchanged, another after
+    /// each change, also one not reported. Ranking tells a change by it, and keeps what it
+    /// forms of the records.
+    fn records(&self) -> Arc<Vec<ShackLogRecord>>;
 }
 
 /// The attributes of Ranking the station binds (WstxShack, the station's binds of ranking).

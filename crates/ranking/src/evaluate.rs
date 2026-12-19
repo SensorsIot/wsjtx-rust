@@ -9,20 +9,20 @@ use crate::callsign::{
     entry_matches, is_exact, named_entry, passes_guard, prefix_key, views, View,
 };
 use crate::contest::{Count, ModeClass};
-use crate::country::{position, CountryIndex};
+use crate::country::position;
 use crate::geo::{azimuth_deg, distance_km, locator_centre, square_centre, whole_km, whole_miles};
+use crate::sets::Sets;
 use crate::settings::{
-    Contest, Continent, CountryFile, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind,
-    MostWantedList, OperatingMode, OperatingStrategy, QSOValueCriterion, RankingKeys, RegionKind,
-    WantedEntry, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
+    Contest, Continent, DXCCEntity, DXCCEntityEntry, DXCCEntityEntryKind, MostWantedList,
+    OperatingMode, OperatingStrategy, QSOValueCriterion, RankingKeys, RegionKind, WantedEntry,
+    WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
 };
-use crate::shack_log::ShackLogRecord;
 use crate::types::{
     ContestRankingResult, ContestTally, DXpeditionAddressee, DisplayedDXCCEntity, GridDistance,
     Highlight, NotWorkedBeforeFlag, OperatingModeNames, QSOValueOrder, RankedMessage,
     RankingResultKind, WhyText, WorkedBeforeResult, WorkedBeforeThingNames,
 };
-use crate::worked::{record_start_ms, Key, WorkedSet};
+use crate::worked::{Key, WorkedSet};
 
 /// The DXCCEntities whose stations have a US state ('CL-097-02'), as the CountryFile names
 /// them.
@@ -47,19 +47,16 @@ impl Selection {
     }
 }
 
-/// What ranking reads for an evaluation.
+/// What ranking reads for an evaluation, beside the CountryFile and the shack log's records.
 #[derive(Debug, Clone)]
 pub(crate) struct Inputs {
     pub my_call: String,
     pub my_grid: String,
-    pub country: CountryFile,
     pub band: Option<String>,
     pub mode: OperatingMode,
     pub selection: Option<Selection>,
     pub ignore: Vec<String>,
     pub wanted: Vec<WantedEntry>,
-    /// The shack log's records.
-    pub records: Vec<ShackLogRecord>,
     pub heard_by: Vec<String>,
     pub psk_spots_in_use: bool,
     pub cq_words: Vec<String>,
@@ -148,56 +145,33 @@ struct Item {
 /// An evaluation at one moment, with what it read then.
 pub(crate) struct Evaluation<'a> {
     inputs: &'a Inputs,
-    country: CountryIndex<'a>,
+    sets: &'a Sets,
     band: Option<String>,
     shack_centre: Option<crate::geo::Point>,
     /// The worked set of the window of the selected strategy.
-    window_set: Option<WorkedSet>,
+    window_set: &'a WorkedSet,
     /// The worked set of every record of the shack log.
-    all_set: WorkedSet,
+    all_set: &'a WorkedSet,
     /// The count of the selected contest; absent without one.
-    count: Option<Count>,
+    count: Option<&'a Count>,
 }
 
 impl<'a> Evaluation<'a> {
-    /// An evaluation whose moment is the start of the period `period_start_ms`.
-    pub(crate) fn new(inputs: &'a Inputs, period_start_ms: i64) -> Self {
-        let country = CountryIndex::new(&inputs.country);
+    /// An evaluation with the sets as renewed for these inputs.
+    pub(crate) fn new(inputs: &'a Inputs, sets: &'a Sets) -> Self {
         let band = inputs
             .band
             .as_deref()
             .map(|b| b.trim().to_ascii_lowercase())
             .filter(|b| !b.is_empty());
-        let records = &inputs.records;
-        let all_set = WorkedSet::new(records, &country, None, period_start_ms);
-        let window_set = match &inputs.selection {
-            Some(Selection::Strategy(s)) => s
-                .ranking_keys
-                .worked_since
-                .as_ref()
-                .map(|w| WorkedSet::new(records, &country, Some(w), period_start_ms)),
-            _ => None,
-        };
-        let count = match &inputs.selection {
-            Some(Selection::Contest {
-                contest,
-                selected_at,
-            }) => Some(Count::new(
-                records,
-                contest,
-                selected_at.as_deref(),
-                &inputs.my_grid,
-            )),
-            _ => None,
-        };
         Self {
             inputs,
             band,
             shack_centre: locator_centre(&inputs.my_grid),
-            country,
-            window_set,
-            all_set,
-            count,
+            sets,
+            window_set: sets.window(),
+            all_set: sets.all(),
+            count: sets.count(),
         }
     }
 
@@ -243,7 +217,7 @@ impl<'a> Evaluation<'a> {
         Evaluated {
             entries,
             off_band: self.off_band(),
-            tally: self.count.as_ref().map(|c| c.tally),
+            tally: self.count.map(|c| c.tally),
         }
     }
 
@@ -285,9 +259,9 @@ impl<'a> Evaluation<'a> {
         let my_call = &self.inputs.my_call;
         let station = view.other.as_deref().map(|call| Station {
             call,
-            entity: self.country.entity_of(call),
+            entity: self.sets.country().entity_of(call),
         });
-        let outcome = match (&station, &self.inputs.selection, &self.count) {
+        let outcome = match (&station, &self.inputs.selection, self.count) {
             (None, _, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
             (Some(st), Some(Selection::Strategy(s)), _) => {
                 self.strategy(&s.ranking_keys, view, st, message, messages)
@@ -395,7 +369,7 @@ impl<'a> Evaluation<'a> {
                 why.to_string()
             }
         };
-        let set = self.window_set.as_ref().unwrap_or(&self.all_set);
+        let set = self.window_set;
         if self.band.is_some()
             && set.result(call, self.band.as_deref(), self.inputs.mode)
                 == WorkedBeforeResult::WorkedThisBandAndOperatingMode
@@ -628,11 +602,7 @@ impl<'a> Evaluation<'a> {
             return None;
         }
         let wanted = self.inputs.wanted.iter().filter(|entry| {
-            entry_matches(&entry.pattern, call)
-                && !self.inputs.records.iter().any(|r| {
-                    r.call.trim().eq_ignore_ascii_case(call)
-                        && record_start_ms(r).is_some_and(|s| s >= entry.added_utc_ms)
-                })
+            entry_matches(&entry.pattern, call) && !self.sets.worked_since(call, entry.added_utc_ms)
         });
         let entry = named_entry(wanted.map(|e| e.pattern.as_str()), call)?;
         Some(format!("{}{entry}{}", WhyText::WANTED_TEXT, WhyText::CLOSE))
@@ -780,7 +750,7 @@ impl<'a> Evaluation<'a> {
         let basis = keys
             .worked_before_basis
             .unwrap_or(WorkedBeforeBasis::NotWorked);
-        let set = self.window_set.as_ref().unwrap_or(&self.all_set);
+        let set = self.window_set;
         let not_new =
             |thing, scope| i64::from(!self.not_worked_before(set, thing, view, st, scope, basis));
         use QSOValueCriterion as C;
@@ -866,7 +836,7 @@ impl<'a> Evaluation<'a> {
             });
         }
         if let Some(st) = station {
-            let set = &self.all_set;
+            let set = self.all_set;
             use NotWorkedBeforeFlag as F;
             use WorkedBeforeThing as T;
             let pairs = [

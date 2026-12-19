@@ -19,7 +19,7 @@ const CQ: &str = "CQ JA2ABC PM96";
 /// The shack log's records, read by Ranking as the entry point hands them on.
 fn hand_on(log: &mut support::Bench, ranking: &mut common::Bench) {
     let records = log.records();
-    ranking.log(|l| l.records = records);
+    ranking.log(|l| *l.records = records);
 }
 
 fn rank_cq(ranking: &mut common::Bench) -> RankedMessage {
