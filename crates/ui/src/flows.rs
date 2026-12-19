@@ -8,10 +8,10 @@
 //!
 //! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
-//! the twelve values no UI shows (shackId, stationsPausedAtEnd, keptTxLevels, keptTuneLevels,
-//! keptTxPowers, keptCommonTxLevel, stationRecords, derivedContinent, clockCorrection,
-//! meterReadFailed, alcKnown and pausedCalls); NewSource, which the count `source` stands for
-//! (SourcedItem); and WantedWorked, which is ranking's.
+//! the ten values no UI shows (shackId, stationsPausedAtEnd, keptTxLevels, keptTuneLevels,
+//! keptTxPowers, keptCommonTxLevel, stationRecords, clockCorrection, meterReadFailed and
+//! alcKnown); NewSource, which the count `source` stands for (SourcedItem); and WantedWorked,
+//! which is ranking's.
 
 use crate::neighbours::{
     OperatingModeRefused, SelectionEnd, SetLogFields, SetOperatingMode, SetSpecialActivity,

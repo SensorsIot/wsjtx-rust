@@ -173,9 +173,6 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
     for name in ["clock_correction", "meter_read_failed", "alc_known"] {
         assert!(shack.values.remove(name), "{name}");
     }
-    for name in ["derived_continent", "paused_calls"] {
-        assert!(station.values.remove(name), "{name}");
-    }
     assert!(station.items.remove("new_source"));
     let settings_acts = &features(&model, "port def SettingsPort");
     for (words, name, _) in settings_acts {
