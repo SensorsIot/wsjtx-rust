@@ -733,6 +733,20 @@ name = "wstx-settings"
 version = "0.1.0"
 
 [[package]]
+name = "wstx-shack"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "wstx-bandpicture",
+ "wstx-ranking",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacklog",
+ "wstx-shacktime",
+ "wstx-ui",
+]
+
+[[package]]
 name = "wstx-shacklog"
 version = "0.1.0"
 dependencies = [
@@ -756,6 +770,19 @@ dependencies = [
  "wstx-qso",
  "wstx-receive",
  "wstx-settings",
+ "wstx-shacktime",
+]
+
+[[package]]
+name = "wstx-ui"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "wstx-bandpicture",
+ "wstx-ranking",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacklog",
  "wstx-shacktime",
 ]
 

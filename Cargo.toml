@@ -8,9 +8,11 @@ members = [
     "crates/ranking",
     "crates/receive",
     "crates/settings",
+    "crates/shack",
     "crates/shacklog",
     "crates/shacktime",
     "crates/transmit",
+    "crates/ui",
 ]
 resolver = "2"
 

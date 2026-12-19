@@ -1,0 +1,18 @@
+[package]
+name = "wstx-shack"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The JSON of the socket, of the requests and of the agent's tools.
+serde_json = "1"
+# The parts the shack is made of.
+wstx-bandpicture = { path = "../bandpicture" }
+wstx-ranking = { path = "../ranking" }
+wstx-receive = { path = "../receive" }
+wstx-settings = { path = "../settings" }
+wstx-shacklog = { path = "../shacklog" }
+wstx-shacktime = { path = "../shacktime" }
+wstx-ui = { path = "../ui" }
