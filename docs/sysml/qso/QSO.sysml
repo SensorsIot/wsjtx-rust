@@ -62,6 +62,9 @@ package WstxQSO {
         bind haltQSOPort.messageToSend = messageToSend;
         bind messageToSendPort.messageToSend = messageToSend;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
+        attribute repetitionLimitReached : Boolean {
+            doc /* The repetition limit has halted the sending ('CL-039-06'). The QSO owns it. */
+        }
 
         attribute activityInForce : Activity;
         attribute qsoExchange : String[0..1] {
@@ -335,6 +338,9 @@ package WstxQSO {
             transition signoffInRogerSignalReport first active.rogerSignalReport
                 accept SignoffReceived via decodedMessagePort
                 if activityInForce != Activity::hound then active.signoff;
+            transition houndAtRepetitionLimit first active.rogerSignalReport
+                accept when repetitionLimitReached
+                if activityInForce == Activity::hound then active.replying;
 
             transition gridInRogers first active.rogers accept GridReceived via decodedMessagePort
                 then active.signalReport;

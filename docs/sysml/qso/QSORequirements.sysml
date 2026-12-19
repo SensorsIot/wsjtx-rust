@@ -600,8 +600,8 @@ package WstxQSORequirements {
              dialogue; the next transmission of the message opens a new entry, whose count starts
              at 1. The count of the message is the count of the newest own entry when it holds
              that message and is not closed, else 0. A message of the other station begins a new
-             count only by changing the message; settings and the received message of the start
-             begin none.
+             count only by changing the message or, under the Hound, by CL-111-10; settings and
+             the received message of the start begin none.
              The transmission after the one that reaches the limit is never sent: messageToSend
              is absent from the TransmissionStarted whose count reaches the limit; that
              transmission finishes; the station's life stays as it is, and the QSO stays active,
@@ -789,8 +789,10 @@ package WstxQSORequirements {
              operatingMode long by the shack time, and the next signal report of the Fox starts
              it again. A signal report of the Fox counted after a limit moves the QSO all the same
              (CL-010-02), and messageToSend is present again.
-             When the repetition limit halts the Hound's sending (CL-039-06), the QSO goes to
-             replying at that halt. */
+             When the repetition limit halts the Hound's sending (CL-039-06) in rogerSignalReport,
+             the QSO goes to replying at that halt (houndAtRepetitionLimit); no other limit moves
+             it there. messageToSend stays absent until a signal report of the Fox is counted,
+             which begins a new count, also when its Tx3 is the one sent before. */
         require 'CL-039-06' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -799,7 +801,14 @@ package WstxQSORequirements {
         subject qso : WstxQSO::QSO;
         @CaseLevel { level = 1; }
         enum def HoundTrigger {
-            enum callingLimit; enum replyLimit; enum startDuringWait; enum repetitionLimit;
+            enum callingLimit;
+            enum replyLimit { doc /* The QSO stays in rogerSignalReport. */ }
+            enum startDuringWait;
+            enum repetitionLimit {
+                doc /* Reached with Tx3: the QSO goes to replying and sends nothing, no Tx1
+                       either, until the Fox's next signal report; that report gives the same Tx3
+                       again, counted from 1. */
+            }
             enum houndAfterStart {
                 doc /* hound becomes activityInForce during a QSO: the calling limit runs from
                        then. */
@@ -809,7 +818,8 @@ package WstxQSORequirements {
         in trigger : HoundTrigger default HoundTrigger::callingLimit {
             ref :> qso.houndLimits; ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.messageToSend; ref :> qso.shackTimePort.currentTimeMs;
-            ref :> qso.startPort.callStation; ref :> qso.activityInForce; }
+            ref :> qso.startPort.callStation; ref :> qso.activityInForce;
+            ref :> qso.repetitionLimitReached; ref :> qso.aPrioriContext; }
         objective { verify 'CL-111-10'; }
     }
 
