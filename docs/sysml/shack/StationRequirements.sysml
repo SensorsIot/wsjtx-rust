@@ -61,8 +61,8 @@ package WstxStationRequirements {
              'CL-008-20'). offReason names the cause from the off until Auto is switched on again,
              and is absent before the first off.
              Nothing else switches Auto off: no operating strategy, no contest, no end of a QSO or
-             of its sending, no refused transmission, no repetition limit, no slice gone, no Pause
-             stations ('CL-005-09'), and nobody's absence.
+             of its sending, no refused transmission, no repetition limit, no slice gone
+             ('CL-005-09'), and nobody's absence.
              At a SetAuto with on false the station gives HaltQSO to a QSO that calls CQ and to
              one that is not started (QSO::started). A started QSO runs on by the QSO's rules
              under the operator's hand: the repetition limit bounds it again ('CL-039-06'). At an

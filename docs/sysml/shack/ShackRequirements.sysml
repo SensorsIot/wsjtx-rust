@@ -19,21 +19,20 @@ package WstxShackRequirements {
              A difference the twin sets back is no cause.
              The causes a twin sees: a difference it cannot set back (radioDiffers); an error
              of the radio link that trying again cannot cure: the radio or an audio refuses the
-             format or gives bad data, a key or a release is not confirmed, or the radio link
-             cannot be closed (radioError, 'CL-009-09'); an SWR fault, which the transmitter twin
-             sees ('CL-044-14', swrFault). The twin that sees a cause halts the transmitter at
-             once, without waiting for the shack, and the radio controller reports the cause
-             (HaltCauseSeen).
-             A radio link that goes missing, the control link or an audio, is by itself no cause
-             and halts nothing; a release not confirmed before its close is one ('CL-008-09'). The
-             radio controller makes the link anew by itself, with a growing wait and without end
-             ('CL-008-04'); meanwhile the transmitter twin refuses the
+             format, or a key or a release is not confirmed (radioError, 'CL-009-09'); an SWR
+             fault, which the transmitter twin sees ('CL-044-14', swrFault). The twin that sees a
+             cause halts the transmitter at once, without waiting for the shack, and the radio
+             controller reports the cause (HaltCauseSeen).
+             A radio link that goes missing, the control link or an audio, also one that does not
+             close, is by itself no cause and halts nothing; a release not confirmed before its
+             close is one ('CL-008-09'). The radio controller makes the link anew by itself, with a
+             growing wait and without end ('CL-008-04'); meanwhile the transmitter twin refuses the
              transmitter (radioNotReady), which the ShackUI shows, and when the link is back the
              stations carry on by themselves.
              At the operator's request (EmergencyHaltRequest, with the cause operatorAsked) the
              shack first tells the radio controller to halt the transmitter (HaltTransmitter).
-             With each request and with each cause reported, while the stations run and while they
-             are paused, the shack gives every station one EmergencyHalt with its cause. A station
+             With each request and with each cause reported, from its startup on until it closes,
+             the shack gives every station one EmergencyHalt with its cause. A station
              takes it at once, in startup, in receive and in transmit, and waits for no
              transmission, no decoding and no display. A station in transmit is in receive from
              then; a station in startup or in receive stays there. Each gives its transmit
@@ -44,31 +43,21 @@ package WstxShackRequirements {
              logged ('CL-011-04').
              It keeps the cause (emergencyHaltCause), which its controls show, until its life
              is transmit again.
-             In the shack's startup a HaltCauseSeen and an EmergencyHaltRequest change nothing,
-             and the stations are given no EmergencyHalt (life). No station runs then, no slice is
-             live and there is no radio link, so the shack has nothing on the air; a start of a
-             QSO or a Tune given then is not taken and does not wait ('CL-111-02', 'CL-111-06'),
-             and nothing keys the radio before the startup is over. No halt so asked or caused
-             holds a station back after the startup ('CL-008-09'). An Auto switched on before
-             stays on, since no halt is given, and works once the startup is over; it keys the
-             radio only where the transmitter twin keeps no fault. A fault the twin keeps
-             (radioNotReady, 'CL-009-09') stays, shows, and refuses a message until a Tune check
-             clears it, as ever.
-             Nothing given to a station before an EmergencyHalt it is given keys the radio after
-             it. Of what was given before and is not yet carried out, what starts something is
-             dropped (a StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches
-             on, a FindLevel), and what ends something is carried out (a HaltQSO, a SetAuto with
-             on false, a SetTune that switches off). A starting act so dropped is answered as one
-             its owner has taken ('CL-003-08'), not as a refusal: that nothing came of it shows in
-             the halt, whose cause the controls show (emergencyHaltCause).
+             An act given to a station before an EmergencyHalt and not yet carried out is dropped
+             when it starts something (a StartCQ, a StationChosen, a SetAuto with on true, a
+             SetTune that switches on, a FindLevel) and carried out when it ends something, and an
+             act given after the EmergencyHalt stands and is carried out. A starting act so
+             dropped is answered as one its owner has taken ('CL-003-08'), not as a refusal: that
+             nothing came of it shows in the halt, whose cause the controls show
+             (emergencyHaltCause).
              A station transmits again by what takes its life to transmit at any time, a start of
              a QSO or a Tune switched on, given after the halt; so does a station added after it
              ('CL-005-09').
              A band or an OperatingMode the operator selects for a station is no emergency halt
              ('CL-008-07').
-             A slice that stops being live at the radio, and Pause stations, are by themselves no
-             difference and no cause: each station's life takes its slice gone (sliceLive,
-             'CL-005-09'). */
+             A slice that stops being live at the radio, and the close at a change of the radio
+             settings, are by themselves no difference and no cause: each station's life takes its
+             slice gone (sliceLive, 'CL-005-09'). */
         @DiffersFromSource {
             what = "WSJT-X's halt button halts the transmission and the tune and switches Auto "
                 + "Tx off, and keeps the DX call and the messages (MainWindow::requestTxHalt); "
@@ -79,14 +68,6 @@ package WstxShackRequirements {
             what = "WSJT-X follows a dial changed at the radio; a twin of the shack sets the "
                 + "radio back to what it keeps, and a difference it cannot set back is a cause "
                 + "of an emergency halt ('CL-008-20').";
-        }
-        @Conflict {
-            what = "after an emergency halt nothing transmits again by itself ('CL-008-20'), and "
-                + "Emergency halt always passes ('CL-119-09'); yet in the shack's startup the "
-                + "life of Shack takes no EmergencyHaltRequest and no HaltCauseSeen, so that an "
-                + "Auto the operator switched on before he asked for the halt stays on and, where "
-                + "the transmitter twin keeps no fault, keys the radio by itself after the "
-                + "startup; which of the two holds is open";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -100,13 +81,17 @@ package WstxShackRequirements {
         }
         enum def Occasion {
             enum operatorAsked; enum radioDiffers; enum radioError; enum swrFault;
-            enum differenceSetBack; enum operatorSelects; enum sliceGone; enum stationsPaused;
-            enum linkMissing;
+            enum differenceSetBack; enum operatorSelects; enum sliceGone; enum linkMissing;
+            enum linkDoesNotClose;
             enum causeInShackStartup {
-                doc /* A cause is reported in the shack's startup: no station is given a halt; after
-                       the startup a station's Tune is taken, and once its Tune check has cleared
-                       the fault a QSO the station starts transmits; its run: stationAtHalt
-                       inStartup. */
+                doc /* A cause is reported in the shack's startup: every station is given its halt
+                       and shows the cause; after the startup a station's Tune is taken, and a QSO
+                       it starts transmits; its run: stationAtHalt inStartup. */
+            }
+            enum operatorInShackStartup {
+                doc /* The operator asks in the shack's startup, with Auto on at a station: its
+                       Auto goes off, it shows the cause, and after the startup nothing transmits by
+                       itself; its run: stationAtHalt withAutoOn. */
             }
         }
         enum def DifferenceAt {
@@ -132,7 +117,7 @@ package WstxShackRequirements {
             ref :> shack.radioController.transmitterTwin.transmitterSlicePort.transmitterRefused;
             ref :> shack.stations.operatingModePort.setOperatingMode;
             ref :> shack.radioController.sliceTwins.sliceLive;
-            ref :> shack.shackLifePort.pauseStations; ref :> shack.life; }
+            ref :> shack.life; }
         in stationAtHalt : StationAtHalt default StationAtHalt::qsoInProgress {
             ref :> shack.stations.transmitAllowed; ref :> shack.stations.emergencyHaltCause; }
         in askedInOtherStation : Boolean default false {
@@ -161,10 +146,9 @@ package WstxShackRequirements {
         doc /* When the program starts, the shack MUST start its parts and its stations, as many
              as the radio offers slices, at most six, each named by its letter, A to F, unless
              another shack runs on the PC, the shack log cannot read its file or the operator link
-             cannot listen; it MUST start and pause the stations as the operator asks in the
-             ShackUI; and when the operator confirms the closing it MUST shut every station down,
-             halt the transmitter, and end only after the radio controller has closed the radio
-             link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the shack
+             cannot listen; and when the operator confirms the closing it MUST shut every station
+             down, halt the transmitter, and end only after the radio controller has closed the
+             radio link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the shack
              log has carried out all that was handed to them, and the shack log's upload to LoTW
              has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
@@ -180,7 +164,7 @@ package WstxShackRequirements {
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
              at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and
              with what its StationRecord keeps ('CL-045-01', 'CL-045-04'). When the radio
-             controller finds a radio that offers another number, which happens only while no
+             controller connects to a radio that offers another number, which happens only while no
              station is active, the stations of the letters added start as at the shack's start,
              and those whose letter it does not offer end; their StationRecords stay. No station
              is started or shut down by a slice that becomes live or is gone.
@@ -190,27 +174,19 @@ package WstxShackRequirements {
              progress is halted and not logged; it keeps everything else for the shack's run: its
              band, its OperatingMode, its operating strategy or contest, Auto's switch and its
              StationUI. When the slice of its letter is attached again, it is active again.
-             At the program's start the stations start by themselves (stationsStarted) when a
-             radio is named or found, unless the operator had paused them at the end of the last
-             run (stationsPausedAtEnd of the settings, 'CL-045-04'): then they stay paused
-             (stationsPaused) until his Start stations. While no radio is named and the radio
-             controller finds none (noRadio), the shack pauses them and the ShackUI asks the
-             operator to choose the radio.
-             At Pause stations (PauseStations via shackLifePort) every station is as one whose
-             slice is gone, and the radio controller closes the shack's slices and the radio
-             link; the values of the stations' whole run can then be changed ('CL-119-09'). At
-             Start stations (StartStations via shackLifePort) the radio controller finds the
-             radio, opens the slices up to the slice count and attaches each to the station of
-             its letter. The shack gives whether the stations run (stationsRunning), and gives the
-             settings stationsPausedAtEnd true at each Pause stations and false at each Start
-             stations (life).
-             Nothing the shack does keys the radio: not its start, Start stations, a radio link
-             that comes back or a slice attached again. A station transmits only by a QSO start
-             or a Tune (life of OwnStation).
+             From the start on the radio controller finds the radio, opens the slices up to the
+             slice count, attaches each to the station of its letter and keeps the radio link by
+             itself ('CL-008-04'). At a change of the radio settings ('CL-005-02') every station is
+             as one whose slice is gone until the radio controller has connected anew and attached
+             its slice. While no radio is named and the radio controller finds none (noRadio), the
+             stations stay in startup and the ShackUI asks the operator to choose the radio
+             ('CL-010-32').
+             Nothing the shack does keys the radio: not its start, a radio link that comes back
+             or a slice attached again. A station transmits only by a QSO start or a Tune (life of
+             OwnStation).
              The ShackUI asks the operator to confirm the closing ('CL-010-31'); the shack takes
-             only a confirmed one (ShackCloseAnswer), while the stations run and while they are
-             paused. The shack then closes: it gives every station ShutDownStation, so that every
-             transmission and Tune ends at once and every QSO in progress ends, not logged; and it
+             only a confirmed one (ShackCloseAnswer). The shack then closes: it gives every
+             station ShutDownStation, so that every transmission and Tune ends at once and every QSO in progress ends, not logged; and it
              orders the radio controller at once to halt the transmitter (HaltTransmitter) and to
              end (ShackEnds), and the radio controller releases the transmitter before it closes
              the radio link. Only once every station is in shutdown does the shack give the
@@ -218,9 +194,8 @@ package WstxShackRequirements {
              everything (saving): a CompletedQSO or a StationRecord a station hands over last is
              logged and kept before the upload to LoTW begins and before the shack ends. The shack
              gives that it closes (shackClosing) from the confirmed closing on. While the shack
-             closes, Start stations, Pause stations and the closing change nothing, and an
-             emergency halt, asked or caused, halts nothing more: the transmitter is halted
-             already (life).
+             closes, another confirmed closing changes nothing, and an emergency halt, asked or
+             caused, halts nothing more: the transmitter is halted already (life).
              The shack waits for the radio link closed (linkClosed), at most
              shackEndLimits::closeWaitMs from its order, of the time that has passed, and not at
              all where linkClosed is true already; and it waits, each with no bound of its own,
@@ -237,8 +212,7 @@ package WstxShackRequirements {
         @DiffersFromSource {
             what = "WSJT-X runs one station per program and opens its rig at its start; the shack "
                 + "has a station for each slice its radio offers, active while the slice of its "
-                + "letter is attached, and the operator starts and pauses them in the ShackUI "
-                + "('CL-005-09').";
+                + "letter is attached ('CL-005-09').";
         }
         @LeftOpen {
             what = "by which means the PC shows the log file read error, as long as the operator "
@@ -251,16 +225,17 @@ package WstxShackRequirements {
         subject shack : WstxShack::Shack;
         @CaseLevel { level = 1; }
         enum def ShackStart { enum alone; enum otherShack; enum shackLogUnusable; }
-        enum def StationsAsked {
-            enum none;
-            enum paused { doc /* The operator closes while the stations are paused. */ }
-            enum startedAgain;
-            enum startedWithOtherRadio {
-                doc /* The operator pauses the stations, names a radio that offers four slices and
-                       starts them, then one that offers one: stations C and D start, then B, C and
-                       D end, and their StationRecords stay. */
+        enum def RadioAt {
+            enum found; enum noRadio;
+            enum otherAddress {
+                doc /* The FlexRadio's own address changes: every station is in startup, then active
+                       again. */
             }
-            enum noRadio;
+            enum otherRadio {
+                doc /* The operator names a radio that offers four slices, then one that offers one:
+                       stations C and D start, then B, C and D end, and their StationRecords
+                       stay. */
+            }
         }
         enum def SliceEvent { enum noEvent; enum sliceGone; enum attachedAgain; }
         enum def CloseAnswer {
@@ -270,10 +245,9 @@ package WstxShackRequirements {
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
         in shackStart : ShackStart default ShackStart::alone {
             ref :> shack.startRefusal; ref :> shack.shackLog.logFileRead; }
-        in stationsAsked : StationsAsked default StationsAsked::none {
-            ref :> shack.shackLifePort.pauseStations; ref :> shack.shackLifePort.startStations;
-            ref :> shack.radioController.noRadio; ref :> shack.stationsRunning; }
-        in pausedAtEnd : Boolean default false { ref :> shack.settings.stationsPausedAtEnd; }
+        in radioAt : RadioAt default RadioAt::found {
+            ref :> shack.radioController.noRadio; ref :> shack.settings.settingsPort.saveShack;
+            ref :> shack.radioController.shackInService; }
         in sliceEvent : SliceEvent default SliceEvent::noEvent {
             ref :> shack.radioController.sliceTwins.attached; ref :> shack.stations; }
         in slicesOffered : Integer default 2 {
@@ -318,20 +292,17 @@ package WstxShackRequirements {
              settings, which keep it whole and durably before they answer ('CL-005-02',
              'CL-039-01'). A change the
              settings fail ('CL-005-02', 'CL-005-01') is not kept, and the state kept is the one
-             before it. Each kept value is given as 'CL-005-07' names its sender: the shack's
-             stationsPausedAtEnd, a station's StationRecord, and the slice count the radio
-             controller lowers and the levels and output powers of the transmitter twin are a
-             part's own request, which passes 'CL-119-09'; stationUIShown and stationUIPlaces come
-             as the operator's view change, which the ShackUI gives ('CL-010-30').
+             before it. Each kept value is given as 'CL-005-07' names its sender: a station's
+             StationRecord, the slice count the radio controller lowers and the levels and output
+             powers of the transmitter twin are a part's own request, which passes 'CL-119-09';
+             stationUIShown and stationUIPlaces come as the operator's view change, which the
+             ShackUI gives ('CL-010-30').
              The shack's own state is the shack's settings (ShackSettings), among them the slice
-             count, where each StationUI shows (stationUIPlaces), the StationUI the frame shows
-             (stationUIShown, 'CL-010-30') and whether the operator paused the stations
-             (stationsPausedAtEnd), which the shack gives at each Pause stations and Start
-             stations; at the program's start the stations start by themselves unless they were
-             paused at the end of the last run ('CL-005-09').
+             count, where each StationUI shows (stationUIPlaces) and the StationUI the frame shows
+             (stationUIShown, 'CL-010-30').
              Each station's state is its StationRecord, which the station keeps and takes up
-             ('CL-045-01'), its band through its slice twin ('CL-008-11'), and which the slice
-             twin gives the radio at each Start stations ('CL-005-15').
+             ('CL-045-01'), its band through its slice twin ('CL-008-11'), which gives the radio
+             the dial of that band ('CL-005-15').
              Not kept, since it would transmit by itself: Auto, off at every start
              ('CL-081-01'); a QSO in progress, which is not resumed; a Tune; a transmission.
              Taking the state up keys nothing ('CL-005-09'). */
@@ -340,8 +311,8 @@ package WstxShackRequirements {
         @DiffersFromSource {
             what = "WSJT-X keeps its band, mode and offsets for each instance when it closes and "
                 + "follows the rig's dial at its start; the shack keeps the state of the shack "
-                + "and of each station at every change, gives the radio each station's kept "
-                + "band and keeps whether the stations were paused ('CL-045-04').";
+                + "and of each station at every change and gives the radio each station's kept "
+                + "band ('CL-045-04').";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -350,13 +321,12 @@ package WstxShackRequirements {
         subject shack : WstxShack::Shack;
         @CaseLevel { level = 3; }
         enum def KeptState {
-            enum stationRecord; enum stationsPaused; enum stationUIShown; enum stationUIPlace;
-            enum sliceCount;
+            enum stationRecord; enum stationUIShown; enum stationUIPlace; enum sliceCount;
         }
         enum def AtEnd { enum idle; enum autoOn; enum qsoInProgress; enum tuneOn; enum onAir; }
         in kept : KeptState default KeptState::stationRecord {
-            ref :> shack.stations.record; ref :> shack.settings.stationsPausedAtEnd;
-            ref :> shack.settings.stationUIShown; ref :> shack.settings.stationUIPlaces;
+            ref :> shack.stations.record; ref :> shack.settings.stationUIShown;
+ ref :> shack.settings.stationUIPlaces;
             ref :> shack.settings.sliceCount; }
         in atEnd : AtEnd default AtEnd::idle {
             ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
@@ -368,9 +338,8 @@ package WstxShackRequirements {
         subject shack : WstxShack::Shack;
         doc /* The owner of a value MUST refuse a change of it that the operator or an agent asks
              for while something that uses the value runs: Auto, a QSO, from the manual selector or
-             from Auto, a transmission, a Tune, a station's selection, a contest selected at a
-             station, for the contest file, and for the values of the stations' whole run the
-             running stations (stationsRunning). A refused change takes nothing half-way and
+             from Auto, a transmission, a Tune, a station's selection, and a contest selected at a
+             station, for the contest file. A refused change takes nothing half-way and
              changes nothing, and its refusal names what runs, which the UI shows. The refusal of
              the waterfall's request for an Rx or Tx offset is told by no item, since the StationUI
              gives no such request while Auto is on ('CL-010-16').
@@ -393,15 +362,16 @@ package WstxShackRequirements {
              each such value: a station's selection uses its operating strategy or contest, so a
              selected strategy is neither deleted nor renamed (inUse with selection, 'CL-039-01')
              and the contest file is not replaced while a contest is selected at any station
-             (contestInForce, 'CL-098-02', 'CL-005-18'); the stations' run uses the values of their
-             whole run ('CL-005-02'), refused while the stations run, and the ShackUI says to
-             pause the stations to change them; the callsign is refused while any station has Auto
-             on or a QSO active.
+             (contestInForce, 'CL-098-02', 'CL-005-18'); the radio settings ('CL-005-02') are
+             refused while at any station Auto is on, a QSO is active, a transmission is on the air
+             or a Tune, a level finding among them, runs, since each of them ends when the radio
+             controller connects anew ('CL-008-04'); the callsign is refused while any station has
+             Auto on or a QSO active.
              A Tune that switches on is refused while its station's QSO is active (qsoActive).
              The settings directory is never refused: a change of it takes effect at the next
              start of the program.
              What always passes: Halt QSO, Emergency halt, a Tune switched off, Auto switched off,
-             Pause stations, the closing of the program, every read and every export; the fetch of
+             the closing of the program, every read and every export; the fetch of
              the country file and of the most-wanted list, a change of the wanted list, and an
              edit of the values of an operating strategy, a selected one among them, or of a
              contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
@@ -429,13 +399,15 @@ package WstxShackRequirements {
             enum stationValue; enum stationBand; enum sharedValue;
             enum selectedStrategy { doc /* its run: whatRuns selection */ }
             enum contestFile { doc /* its run: whatRuns selection */ }
-            enum wholeRunValue { doc /* its run: whatRuns stations */ }
+            enum radioSetting {
+                doc /* its runs: runsAt otherStationOnly with each of whatRuns auto, qso,
+                       transmission and tune */
+            }
             enum settingsDirectory; enum alwaysPasses;
         }
         enum def RunningNow {
             enum auto; enum qso; enum transmission; enum tune;
             enum selection { doc /* its run: valueKind selectedStrategy */ }
-            enum stations { doc /* its run: valueKind wholeRunValue */ }
         }
         enum def RunsAt { enum thisStation; enum otherStationOnly; }
         in requestKind : RequestKind default RequestKind::changes {
@@ -456,7 +428,7 @@ package WstxShackRequirements {
             ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
             ref :> shack.stations.transmit.onAir; ref :> shack.stations.transmit.tuneOn;
             ref :> shack.settings.selectedStrategies; ref :> shack.settings.contestInForce;
-            ref :> shack.stationsRunning; }
+            ref :> shack.settings.onAirAtStations; ref :> shack.settings.tuneOnAtStations; }
         in runsAt : RunsAt default RunsAt::thisStation { ref :> shack.stations; }
         objective { verify 'CL-119-09'; }
     }
@@ -567,8 +539,8 @@ package WstxShackRequirements {
              socket's opening, in their order; it is empty while there is none. The settings are
              values of the ShackUI alone, and a StationUI shows them from there. These values are
              the exception to what is said of values here: countryFileInUse is not carried, and
-             countryFileStatus tells of it; shackId, stationsPausedAtEnd, keptTxLevels,
-             keptTuneLevels, keptTxPowers, keptCommonTxLevel and stationRecords are not carried,
+             countryFileStatus tells of it; shackId, keptTxLevels, keptTuneLevels,
+             keptTxPowers, keptCommonTxLevel and stationRecords are not carried,
              since no UI shows them;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
              named above. These are no acts: WantedWorked, which is ranking's, and at a StationUI

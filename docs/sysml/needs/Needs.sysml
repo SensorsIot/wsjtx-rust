@@ -29,11 +29,10 @@ package WstxNeeds {
              is halted and not logged, and its transmission and its Tune, which end at once; when
              the slice of its letter is attached again it is active again. A station without its
              slice changes nothing in another station.
-             The operator starts and pauses the stations in the ShackUI (Start stations, Pause
-             stations); the stations start by themselves at the program's start while a radio is
-             named or found, unless he had paused them at the end of the last run
-             ('CL-045-04'). The shack ends when the operator confirms its closing in the ShackUI;
-             every station is then shut down.
+             The stations start by themselves at the program's start, and the radio is connected,
+             and connected anew after a change of the radio settings, without an act of the
+             operator ('CL-008-04'). The shack ends when the operator confirms its closing in the
+             ShackUI; every station is then shut down.
              A second start of the program on the same PC ends at once (otherShack); the shack
              that runs goes on. */
         require WstxShackRequirements::'CL-005-09' { in :>> shack = shack; }
@@ -54,8 +53,11 @@ package WstxNeeds {
         @CaseLevel { level = 4; }
         enum def RadioSlices { enum oneSliceByCAT; enum twoSlices; enum fourSlices; }
         enum def StationEvent {
-            enum none; enum sliceGone; enum attachedAgain; enum stationsPaused;
-            enum stationsStartedAgain; enum shackClosed;
+            enum none; enum sliceGone; enum attachedAgain; enum shackClosed;
+            enum radioSettingsChanged {
+                doc /* The radio settings change while nothing runs: every slice is gone, the radio
+                       is found and connected, and the stations are active again. */
+            }
         }
         in slices : RadioSlices default RadioSlices::twoSlices {
             ref :> shack.radioController.slicesOffered; ref :> shack.stations; }
@@ -63,7 +65,7 @@ package WstxNeeds {
             ref :> shack.settings.sliceCount; }
         in stationEvent : StationEvent default StationEvent::none {
             ref :> shack.radioController.sliceTwins.attached;
-            ref :> shack.shackLifePort.pauseStations; ref :> shack.shackLifePort.startStations;
+            ref :> shack.settings.settingsPort.saveShack;
             ref :> shack.shackLifePort.shackCloseAnswer; }
         in secondProgramStart : Boolean default false { ref :> shack.startRefusal; }
         objective { verify 'FR-022'; }
@@ -85,14 +87,14 @@ package WstxNeeds {
              'CL-006-09'); a period decoded too late ('CL-007-14'); why a transmission or a Tune
              did not start ('CL-111-01'); the cause of the last emergency halt
              (emergencyHaltCause, 'CL-008-20').
-             A radio link that goes missing halts nothing by itself: the radio controller makes it
-             anew by itself without end ('CL-008-04'), the transmitter twin refuses meanwhile, and
-             the stations carry on by themselves when it is back. A fault at the radio that its twin
+             A radio link that goes missing, also one that does not close, halts nothing by
+             itself: the radio controller makes it anew by itself without end ('CL-008-04'), the
+             transmitter twin refuses meanwhile, and the stations carry on by themselves when it
+             is back. A fault at the radio that its twin
              cannot clear, and an SWR fault, are causes of the emergency halt of every station
              ('CL-008-20'); after it only a new start or a Tune transmits again. A fault lasts
              until a Tune check clears it ('CL-009-09'), an SWR fault until a Tune runs clean
-             ('CL-044-21'), and a radio link that could not be closed until a new start of the
-             program. Receive goes on through all of it.
+             ('CL-044-21'). Receive goes on through all of it.
              While the shack time is not synchronized no transmission starts ('CL-009-02'); one
              under way runs to its end. */
         require WstxShackRequirements::'CL-008-20' { in :>> shack = shack; }
@@ -120,7 +122,12 @@ package WstxNeeds {
         enum def Problem {
             enum sliceNotLive; enum radioDiffers; enum linkMissing; enum receiveNotReady;
             enum decodedLate; enum shackTimeNotSynchronized; enum levelWarning;
-            enum faultAtRadio; enum linkUnclosed;
+            enum faultAtRadio;
+            enum linkDoesNotClose {
+                doc /* The radio link goes missing and does not close: each station's QSO in
+                       progress ends, no emergency halt comes, Auto stays as it was, and the radio
+                       not ready shows until a new link is there. */
+            }
         }
         enum def ProblemAt { enum receiving; enum transmitting; }
         in problem : Problem default Problem::linkMissing {
@@ -197,10 +204,9 @@ package WstxNeeds {
              agentShack, agentStations). Either the operator or one agent works the shack at a
              time (operatorOrAgent), which the shack does not check ('CL-012-02').
              The shack's own acts, the slice count, the shack's settings, the transmitter's
-             values, the radio found and the slices, Start stations and Pause stations, the
-             emergency halt and the closing, are reached in the ShackUI (shackSettingsUI,
-             transmitterStatus, radioControllerUI, haltRequest, shackLife); each station is worked
-             in its StationUI, which the ShackUI places as a tab or as its own window, and from
+             values, the radio found and the slices, the emergency halt and the closing, are
+             reached in the ShackUI (shackSettingsUI, transmitterStatus, radioControllerUI,
+             haltRequest, shackLife); each station is worked in its StationUI, which the ShackUI places as a tab or as its own window, and from
              which the emergency halt is reached too (stationHaltRequest). The UIs reach the
              operator over the operator link, carried by HTTP to each BrowserPage, which is given
              every change at once and polls nothing ('CL-003-08'), and the agent over the agent
@@ -388,16 +394,17 @@ package WstxNeeds {
              propagation mode among them); a StationUI changes no setting of the shack but the
              waterfall's adjustments, Zero, Gain, Speed and its height, which change the shack's
              display settings for every StationUI (settingsUI).
-             A change that would hurt what runs is refused and takes no effect ('CL-119-09'); a
-             value of the stations' whole run, changed while the stations are paused, takes effect
-             at the next Start stations. An edited working frequency moves no dial until the next
-             choice of a band, change of the OperatingMode or Start stations ('CL-008-11'). A
-             change of the settings directory takes effect at the next start of the program.
+             A change that would hurt what runs is refused and takes no effect ('CL-119-09'). At
+             a change of the radio settings ('CL-005-02') the radio controller connects anew by
+             itself ('CL-008-04'). An edited working frequency moves no dial until the next
+             choice of a band, change of the OperatingMode or change of the radio settings
+             ('CL-008-11'). A change of the settings directory takes effect at the next start of
+             the program.
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): a station starts with the band,
              OperatingMode, selection, special activity and offsets its StationRecord keeps
              ('CL-045-01'), and its slice twin gives the radio the dial of that band and
-             OperatingMode at each Start stations ('CL-005-15'). A selection holds also while the
+             OperatingMode ('CL-005-15'). A selection holds also while the
              station's slice is gone. */
         require WstxSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WstxSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
@@ -427,7 +434,7 @@ package WstxNeeds {
         @CaseLevel { level = 3; }
         enum def Change {
             enum bandOrOperatingMode; enum setting; enum strategyOrContest; enum specialActivity;
-            enum fileTaken; enum wholeRunValue; enum nextStart;
+            enum fileTaken; enum radioSetting; enum nextStart;
         }
         in change : Change default Change::bandOrOperatingMode {
             ref :> shack.stations.operatingModePort.setOperatingMode;
@@ -439,7 +446,7 @@ package WstxNeeds {
             ref :> shack.settings.settingsPort.updateCountryFile;
             ref :> shack.settings.radio; }
         in refused : Boolean default false {
-            ref :> shack.stations.autoOn; ref :> shack.stationsRunning; }
+            ref :> shack.stations.autoOn; }
         objective { verify 'FR-033'; }
     }
 

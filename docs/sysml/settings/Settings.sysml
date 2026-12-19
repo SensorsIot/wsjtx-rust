@@ -79,10 +79,6 @@ package WstxSettings {
             doc /* The radio of the shack, chosen by the operator from the list as in WSJT-X's
                    Settings, Radio, or the radio found while none was named; absent at first. */
         }
-        attribute stationsRunning : Boolean {
-            doc /* The stations run, as the shack gives it; while true a change of a value of the
-                   stations' whole run is refused ('CL-119-09'). */
-        }
         attribute autoOnAtStations : Boolean[0..6] {
             doc /* Whether Auto is on, of each station; while one is on a change of a value its
                    Auto uses is refused ('CL-119-09'). The stations own it; the shack binds the
@@ -92,6 +88,16 @@ package WstxSettings {
             doc /* Whether the QSO is active, of each station; while one is active a change of a
                    value it uses is refused ('CL-119-09'). The stations' QSOs own it; the shack
                    binds the settings to it. */
+        }
+        attribute onAirAtStations : Boolean[0..6] {
+            doc /* Whether a transmission is on the air, of each station; while one is, a change of
+                   the radio settings is refused ('CL-119-09'). The stations' transmits own it; the
+                   shack binds the settings to it. */
+        }
+        attribute tuneOnAtStations : Boolean[0..6] {
+            doc /* Whether a Tune, a level finding among them, is on, of each station; while one
+                   is, a change of the radio settings is refused ('CL-119-09'). The stations'
+                   transmits own it; the shack binds the settings to it. */
         }
         attribute slicesOffered : Integer {
             doc /* The slices the radio offers, as the radio controller gives it, at most six
@@ -166,12 +172,6 @@ package WstxSettings {
         attribute stationUIShown : String[0..1] {
             doc /* The letter of the StationUI the ShackUI's frame shows, kept at each tab chosen
                    ('CL-010-30'); absent at first. Absent, or a letter A to F. */
-        }
-        attribute stationsPausedAtEnd : Boolean default false {
-            doc /* The operator has paused the stations: true from his Pause stations, false from
-                   his Start stations, kept at each such change, so that the next start of the
-                   program finds whether they were paused at the end of the last run ('CL-005-09');
-                   false at first. */
         }
         attribute shackId : String {
             doc /* The shack's own id: seven lower-case hexadecimal digits drawn at random at each
@@ -500,7 +500,6 @@ package WstxSettings {
         bind settingsPort.guiClient = guiClient;
         bind settingsPort.stationUIPlaces = stationUIPlaces;
         bind settingsPort.stationUIShown = stationUIShown;
-        bind settingsPort.stationsPausedAtEnd = stationsPausedAtEnd;
         bind settingsPort.settingsDirectory = settingsDirectory;
         bind settingsPort.runDirectory = runDirectory;
         bind settingsPort.displaySettings = displaySettings;
@@ -614,7 +613,6 @@ package WstxSettings {
         out attribute guiClient : String[0..1];
         out attribute stationUIPlaces : StationUIPlace[0..6];
         out attribute stationUIShown : String[0..1];
-        out attribute stationsPausedAtEnd : Boolean;
         out attribute settingsDirectory : String[0..1];
         out attribute runDirectory : RunDirectory;
         out attribute displaySettings : DisplaySettings;
@@ -745,9 +743,6 @@ package WstxSettings {
     }
     attribute def StationUIShownChange :> SettingChange {
         attribute stationUIShown : String[0..1];
-    }
-    attribute def StationsPausedAtEndChange :> SettingChange {
-        attribute stationsPausedAtEnd : Boolean;
     }
     attribute def SettingsDirectoryChange :> SettingChange {
         attribute settingsDirectory : String[0..1];
@@ -964,10 +959,6 @@ package WstxSettings {
         enum selection {
             doc /* A station has the operating strategy selected: it is neither deleted nor
                    renamed. */
-        }
-        enum stations {
-            doc /* The stations run: a change of a value of their whole run is refused while
-                   the stations run. */
         }
     }
 

@@ -848,8 +848,7 @@ package WstxUIRequirements {
              member of a collection (an entry of the wanted list, a working frequency) is created,
              changed or deleted by its own request. A refusal shows its reason at the field it
              names; a change refused while something that uses its value runs ('CL-119-09') says
-             what runs, and for a value of the stations' whole run 'Pause the stations to change
-             this'. A value shows as changed once the settings give it.
+             what runs. A value shows as changed once the settings give it.
              While a typed change has not been given, a close or a reload of the window brings
              the browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
@@ -928,7 +927,6 @@ package WstxUIRequirements {
             enum updateMember { doc /* its run: section radio */ }
             enum deleteMember { doc /* its run: section wantedAndContests */ }
             enum refused; enum refusedWhileUsed;
-            enum refusedWhileRunning { doc /* its run: section radio */ }
             enum settingsDirectory { doc /* its run: section files */ }
             enum typedNotGiven;
         }
@@ -943,8 +941,7 @@ package WstxUIRequirements {
         in section : SectionTried default SectionTried::shack {
             ref :> shackUI.settingsPort; }
         in change : ChangeKind default ChangeKind::saveShack {
-            ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused;
-            ref :> shackUI.shackLifePort.stationsRunning; }
+            ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused; }
         in levelMode : LevelModeShown default LevelModeShown::automatic {
             ref :> shackUI.transmitterStatusPort.levelMode; }
         in logFile : LogFileUse default LogFileUse::'none' { ref :> shackUI.logFilePort; }
@@ -1024,8 +1021,8 @@ package WstxUIRequirements {
              is not shown, and its place stays kept.
              The ShackUI places the StationUIs and gives them nothing; each StationUI speaks to its
              owners itself.
-             The bar holds, left to right: Start stations or Pause stations, the slice count, the
-             shack time, the transmitter's meters (CL-010-31), Settings (CL-227-01), Emergency
+             The bar holds, left to right: the slice count, the shack time, the transmitter's
+             meters (CL-010-31), Settings (CL-227-01), Emergency
              halt (CL-037-03) and the closing (CL-010-31). */
         require 'CL-010-31' { in :>> shackUI = shackUI; }
         require 'CL-037-03' { in :>> shackUI = shackUI; }
@@ -1064,19 +1061,15 @@ package WstxUIRequirements {
 
     requirement <'CL-010-31'> 'The shack\'s own controls' {
         subject shackUI : WstxUI::ShackUI;
-        doc /* The ShackUI MUST offer on its bar Start stations, Pause stations, the slice count and
-             the closing, show there the shack time and the transmitter's meters, and list the
-             shack's problems below it.
-             Start stations, shown while the stations do not run (shackLifePort::stationsRunning),
-             gives the shack StartStations; Pause stations, shown while they run, gives
-             PauseStations; neither asks first. While the stations do not run the bar shows
-             'Stations paused'. The closing asks on that page alone, in one line: 'Close the
-             program? Every station shuts down.', with Yes and No; Yes gives the shack the
-             ShackCloseAnswer, No closes the question and gives nothing.
+        doc /* The ShackUI MUST offer on its bar the slice count and the closing, show there the
+             shack time and the transmitter's meters, and list the shack's problems below it.
+             The closing asks on that page alone, in one line: 'Close the program? Every station
+             shuts down.', with Yes and No; Yes gives the shack the ShackCloseAnswer, No closes
+             the question and gives nothing.
              While the shack log's read has not ended (logFilePort::logFileRead absent) the bar
              shows 'Starting', and while the shack closes (shackLifePort::shackClosing) 'Closing',
-             and in both neither Start stations, Pause stations, the closing nor 'Stations
-             paused'; while the shack closes no page shows the closing's question.
+             and in both not the closing; while the shack closes no page shows the closing's
+             question.
              The slice count, shown only while the radio offers more than one slice
              (radioControllerPort::slicesOffered), offers 1 to slicesOffered and shows the setting
              sliceCount; a choice gives the settings a SaveShack of sliceCount.
@@ -1107,7 +1100,6 @@ package WstxUIRequirements {
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
         subject shackUI : WstxUI::ShackUI;
         @CaseLevel { level = 3; }
-        enum def StationsAct { enum 'none'; enum start; enum pause; }
         enum def Closing { enum 'none'; enum confirmed; enum notConfirmed; }
         enum def ProblemShown {
             enum 'none'; enum radioNotReady; enum shackTimeOff; enum otherRadioFound;
@@ -1129,9 +1121,6 @@ package WstxUIRequirements {
             enum opensRadio { doc /* its run: problem radioNotReady */ }
             enum doesNothing { doc /* its run: problem savedNotUsable */ }
         }
-        in stations : StationsAct default StationsAct::'none' {
-            ref :> shackUI.shackLifePort.startStations; ref :> shackUI.shackLifePort.pauseStations;
-            ref :> shackUI.shackLifePort.stationsRunning; }
         in slicesOffered : Integer default 1 {
             ref :> shackUI.radioControllerPort.slicesOffered;
             ref :> shackUI.settingsPort.sliceCount; }
@@ -1164,8 +1153,8 @@ package WstxUIRequirements {
              While radioControllerPort::noRadio is true, and so not before the first search for
              the radio has ended, the ShackUI opens Settings at radio with 'Choose the radio'. The
              radio is chosen from the list of radios, Hamlib's rigs and the FlexRadio models, each
-             with the slices it offers; a choice gives the settings a SaveShack of radio, and
-             Start stations then starts the stations with it.
+             with the slices it offers; a choice gives the settings a SaveShack of radio, and the
+             radio controller connects to it by itself ('CL-008-04').
              While the radio found differs from the one named (radioDiffers), otherRadioFound
              stands below the bar (CL-010-31); the setting stays as it is.
              For each letter of a slice lost and not answered, as the radio controller gives them
@@ -1193,9 +1182,10 @@ package WstxUIRequirements {
         }
         in radio : RadioState default RadioState::named {
             ref :> shackUI.settingsPort.radio; ref :> shackUI.radioControllerPort.radioFound;
-            ref :> shackUI.radioControllerPort.radioDiffers; }
+            ref :> shackUI.radioControllerPort.radioDiffers;
+            ref :> shackUI.radioControllerPort.noRadio; }
         in sliceLost : SliceLost default SliceLost::'none' {
-            ref :> shackUI.radioControllerPort.sliceLostQuestion;
+            ref :> shackUI.radioControllerPort.slicesLost;
             ref :> shackUI.radioControllerPort.sliceLostAnswer; }
         objective { verify 'CL-010-32'; }
     }

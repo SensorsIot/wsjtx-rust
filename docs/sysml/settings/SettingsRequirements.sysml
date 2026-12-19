@@ -296,9 +296,9 @@ package WstxSettingsRequirements {
              agent's SaveShack over shackSettingsUI but a view change; present on a part's own,
              on a view change or on one over settingsUI ('CL-005-07'); changes, empty;
              a change of a value while something that uses it runs (autoOnAtStations,
-             qsoActiveAtStations, stationsRunning), as 'CL-119-09' refuses it and names what
-             runs: of the values the change names that are refused so, the first in the order of
-             the values of ShackSettings decides, and of what runs for that value the first in
+             qsoActiveAtStations, onAirAtStations, tuneOnAtStations), as 'CL-119-09' refuses it
+             and names what runs: of the values the change names that are refused so, the first in
+             the order of the values of ShackSettings decides, and of what runs for that value the first in
              the order of WhatRuns names it (SettingsRefused::whatRuns), so a callsign changed
              while Auto is on at one station and a QSO is active at another names auto;
              invalidSettings, named by its value (SettingsRefused::field); revisionConflict
@@ -314,10 +314,12 @@ package WstxSettingsRequirements {
              change names, in the order of the values of ShackSettings, those of displaySettings
              at its place in the order of DisplaySettings. A value the change does not name is
              not checked.
-             The values of the stations' whole run are radio, flexRadioAddress,
-             flexDiscoveryAddress, flexRegisterPort and guiClient: while the stations run, a
-             change of one of them is refused by 'CL-119-09'. A part's own request passes it
-             ('CL-005-07').
+             The radio settings are radio, flexRadioAddress, flexDiscoveryAddress,
+             flexRegisterPort and guiClient: a change of one of them that the operator or an
+             agent asks for is refused by 'CL-119-09' while at any station Auto is on, the QSO is
+             active, a transmission is on the air or a Tune is on; once it is taken, the radio
+             controller connects anew by itself ('CL-008-04'). A part's own request passes
+             'CL-119-09' ('CL-005-07').
              A change that none refuses and that cannot be kept fails with storageUnavailable
              and changes nothing.
              A change that is not refused is kept whole, durably and in one step, and only then
@@ -327,9 +329,8 @@ package WstxSettingsRequirements {
              one taken last stands. From a request until it is kept, refused or failed, saving is
              true; the shack waits for it at its end ('CL-005-09').
              A change of settingsDirectory is kept in the small file in the program's directory
-             and takes effect at the next start of the program ('CL-005-01'), also while the
-             stations run. A SaveShack that names it is kept whole in one step: the other values
-             it names in the settings where they are kept now, the small file, and, where the
+             and takes effect at the next start of the program ('CL-005-01'). A SaveShack that
+             names it is kept whole in one step: the other values it names in the settings where they are kept now, the small file, and, where the
              new directory, for a change to absent the program's directory, holds no settings
              (SettingsFiles), the settings as they are after this change written there,
              audioLastNames with them, and a ContestFile among them only where the operator's is
@@ -450,8 +451,7 @@ package WstxSettingsRequirements {
              and of keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the
              transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords,
              its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
-             shackOwnSettings the shack's own SaveShack of stationsPausedAtEnd ('CL-045-04');
-             over qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
+             qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
              shackLogSettings none, since they flow one way. A part's own request carries no
              revision, passes 'CL-119-09', and counts as one change of the settings, but for two:
              a station's update of its StationRecord counts as none, so that no change the

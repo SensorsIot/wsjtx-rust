@@ -53,9 +53,9 @@ Shack:
   for: "The operator works several bands at once from one PC with one identity and one log;
     what all stations share stands once in the shack, so no station can differ from another on
     it."
-  limits: "One runs on a PC; a second start ends at once. It owns its own life: it starts and
-    pauses its stations as the operator asks and ends at the closing, once the radio link is
-    closed and all is kept. It and each station keep their state at every change and reopen
+  limits: "One runs on a PC; a second start ends at once. It owns its own life: its stations
+    start with it by themselves, and it ends at the closing, once the radio link is closed and
+    all is kept. It and each station keep their state at every change and reopen
     with it, but nothing that would transmit by itself. It owns the one emergency halt and
     refuses through each owner a change that would hurt what runs. No supervisor controls it;
     stations meet only in its parts."
@@ -71,8 +71,8 @@ shackInService:
     ended."
   for: "A part that acts only for a shack that started without a refusal begins and ends with it,
     and a start that ends refused gives it nothing to do."
-  limits: "The shack stays in service while its stations are paused and through its closing. The
-    shack's run is longer: it holds the start too."
+  limits: "The shack stays in service through its closing. The shack's run is longer: it holds the
+    start too."
   not: [life]
   replaces: ["the shack runs (in the narrow sense, from the end of a start without a refusal; the
     words keep their wide sense, the whole run)"]
@@ -161,8 +161,8 @@ ShackUI:
     controls."
   for: "What the shack owns once is worked in one place, and the stations' UIs stay free of it."
   limits: "Its controls: the slice count, the radio and the shack's settings, the transmitter's
-    levels and power, the shack time, the shack log's files, Start stations and Pause stations,
-    the emergency halt and the closing; it shows the radio's warning and asks about a slice lost.
+    levels and power, the shack time, the shack log's files, the emergency halt and the closing;
+    it shows the radio's warning, and asks for the radio and about a slice lost.
     It places each StationUI as a tab or, detached, as its own window, and has no connection to
     them; tab A is always there."
   specializes: [UI]
@@ -258,10 +258,10 @@ RadioController:
     operator."
   limits: "It is connected to the radio as a whole by the cat connection, which says how it is
     reached. A missing radio link halts nothing by itself and is made anew without end; meanwhile
-    the transmitter is refused. While the stations run it finds the radio and keeps the shack's
-    slices at the slice count, each attached to the station of its letter; a slice lost from
-    outside is opened again only when the operator says so. It reports each cause of an emergency
-    halt its twins see and halts the transmitter at the shack's order."
+    the transmitter is refused. While the shack is in service it finds the radio and keeps the
+    shack's slices at the slice count, each attached to the station of its letter; a slice lost
+    from outside is opened again only when the operator says so. It reports each cause of an
+    emergency halt its twins see and halts the transmitter at the shack's order."
   specializes: [twin]
   has: [SliceTwin, TransmitterTwin]
   not: [Radio]
@@ -344,8 +344,9 @@ radio link:
   for: "The shack reaches its radio by itself and goes on when the radio comes back, without the
     operator."
   limits: "The radio controller alone makes, keeps and closes it. One that goes missing is made
-    anew without end and halts nothing by itself; meanwhile the transmitter is refused. An error
-    that trying again cannot cure, and one that cannot be closed, is a cause of the emergency halt.
+    anew without end and halts nothing by itself; meanwhile the transmitter is refused. One that
+    does not close is a missing link too. An error that trying again cannot cure is a cause of the
+    emergency halt.
     How each is carried, over CAT or the FlexRadioAPI, a SoundDevice or DAX, stands on its
     connection."
   not: [Radio, RadioController]
@@ -400,8 +401,8 @@ ShackSettings:
     run to the next in the settingsDirectory, at each change. Every other part reads a setting,
     may ask for a change as an event, and keeps no copy. It also keeps the MostWantedList, the
     CountryFile, the transmitter twin's levels and powers, each station's StationRecord, the
-    contests, the StationUI shown and whether the stations were paused. A value kept for another
-    owner stays that owner's while the shack runs: no copy."
+    contests and the StationUI shown. A value kept for another owner stays that owner's while the
+    shack runs: no copy."
   has: [setting]
   replaces: [config, profile (as the settings)]
   also: the settings
@@ -522,8 +523,8 @@ QSO:
   for: "The messages go back and forth by themselves, whoever started it, so the operator and
     Auto only choose whom to call."
   limits: "One per station at a time; a CQ alone is no QSO and is never logged. It ends completed
-    and logged at once, or unlogged by Halt QSO or the emergency halt; its slice gone, Pause
-    stations and the shack's end halt it as Halt QSO does. Nothing else ends it. It completes as
+    and logged at once, or unlogged by Halt QSO or the emergency halt; its slice gone and
+    the shack's end halt it as Halt QSO does. Nothing else ends it. It completes as
     in WSJT-X: its own RR73 or 73 sent, the other's 73 received after its RRR, or as a Hound the
     Fox's RR73; reports exchanged alone complete nothing."
   has: [messageToSend, reply rule]
@@ -1487,8 +1488,7 @@ RadioChoice:
     the radio found is another."
   limits: "The operator chooses it from the list; while none is named the radio found is written
     in. A radio found that differs is warned of in the ShackUI and the choice stays; the slices
-    offered then come from the radio connected. It is changed only while the stations are
-    paused."
+    offered then come from the radio connected. It is one of the radio settings."
   source: "WSJT-X (Settings, Radio: Rig)"
 
 life:
@@ -1497,8 +1497,8 @@ life:
   for: "Every whole owns its own behaviour, so no supervisor or manager part controls the parts
     of another."
   limits: "A life decides whether, never when: when to act belongs to the part that does the
-    work. The shack's life starts, runs and ends the shack, starts and pauses its stations and
-    takes the emergency halt; a station's says whether it may transmit. A halt is no state
+    work. The shack's life starts, runs and ends the shack and takes the emergency halt; a
+    station's says whether it may transmit. A halt is no state
     of its own: it leads back."
   source: "ours"
 
@@ -1683,7 +1683,7 @@ Tune check:
   for: "The operator clears a fault of the radio by pressing Tune, and no tone goes out through a
     radio in an unknown state."
   limits: "It keys nothing and judges neither the SWR nor the audio drive. It clears a fault it
-    finds gone; a link that could not be closed it does not clear."
+    finds gone."
   not: [Tune]
   source: "ours: WSJT-X's Tune keys without a check"
 
@@ -1750,29 +1750,17 @@ closing:
   not: [EmergencyHalt, HaltQSO]
   source: "WSJT-X (closing its main window); ours asks to confirm"
 
-Start stations:
-  group: act
-  is: "The operator's request in the ShackUI that the stations run: the radio is found and the
-    shack's slices are opened and attached."
-  for: "Values the stations use for their whole run are changed without a new start of the
-    program."
-  limits: "The shack owns it. At the program's start the stations start by themselves while a
-    radio is named, unless the operator had paused them at the end of the last run; with none
-    named and none found they stay paused. Each slice twin gives the radio the dial of its
-    station's kept band and OperatingMode."
-  not: [Pause stations]
+radio settings:
+  group: value
+  is: "The settings that say which radio the shack uses and how it is reached: the RadioChoice,
+    the FlexRadio's own address, discovery address and registration port, and the GUI client."
+  for: "The radio is changed in the running program, and the radio controller connects anew by
+    itself."
+  limits: "A change is refused while at any station Auto is on, a QSO is active, a transmission is
+    on the air or a Tune runs. The slice receiver is none of them."
+  specializes: [setting]
+  not: [RadioController]
   source: "ours: WSJT-X reopens the rig when its settings change"
-
-Pause stations:
-  group: act
-  is: "The operator's request in the ShackUI that the stations pause: each is as one whose slice
-    is gone, and the radio controller closes the shack's slices and the radio link."
-  for: "The radio and the other values of the stations' whole run can be changed."
-  limits: "The shack owns it. Each station keeps everything but its QSO in progress, which is
-    halted and not logged. The settings keep it: the stations stay paused at the next start of
-    the program until Start stations."
-  not: [Start stations, closing, EmergencyHalt]
-  source: "ours"
 
 Log again:
   group: act

@@ -30,10 +30,10 @@ package WstxRadioController {
             doc /* One slice twin for each station, with the station's letter. */
         }
         port radioControllerPort : RadioControllerPort;
-        attribute stationsRunning : Boolean {
-            doc /* The stations run, as the shack gives it: only then the radio controller keeps
-                   the radio link and the shack's slices open; it searches for the radio also while
-                   they pause ('CL-044-15'). */
+        attribute shackInService : Boolean {
+            doc /* The shack is in service, as the shack gives it: from then on the radio
+                   controller finds the radio and keeps the radio link and the shack's slices by
+                   itself ('CL-008-04'). */
         }
         attribute radioFound : RadioChoice[0..1] {
             doc /* The radio the last search found; absent while it found none. The radio
@@ -44,8 +44,13 @@ package WstxRadioController {
                    controller owns it; the ShackUI warns while it is true. */
         }
         attribute noRadio : Boolean {
-            doc /* No radio is named and the search found none; the shack pauses the stations. The
-                   radio controller owns it. */
+            doc /* No radio is named and the last search found none: no attempt at the radio link is
+                   made, and the ShackUI asks for the radio. The radio controller owns it. */
+        }
+        attribute slicesLost : String[0..6] {
+            doc /* The letters of the shack's slices that were closed outside it, perhaps by
+                   SmartSDR, and that the operator has not answered yet ('CL-008-04'). The radio
+                   controller owns it; the ShackUI asks for each. */
         }
         attribute slicesOffered : Integer {
             doc /* The slices the radio offers, at most six counted: of the radio connected, else
@@ -65,6 +70,8 @@ package WstxRadioController {
         bind radioControllerPort.radioFound = radioFound;
         bind radioControllerPort.radioDiffers = radioDiffers;
         bind radioControllerPort.slicesOffered = slicesOffered;
+        bind radioControllerPort.noRadio = noRadio;
+        bind radioControllerPort.slicesLost = slicesLost;
         attribute attachedLetters : String[0..6] {
             doc /* The letters of the stations whose slice is attached and live. The radio
                    controller owns it. */
@@ -83,17 +90,19 @@ package WstxRadioController {
                    waiting; absent otherwise. The radio controller owns it. */
         }
         attribute linkClosed : Boolean {
-            doc /* No radio link is open: true from the end of a link's close until the next
-                   attempt, and false for a link given up as unclosed ('CL-008-04'). The radio
-                   controller owns it; the shack waits for it at its end. */
+            doc /* No radio link is open: true before the first attempt and from the end of a link's
+                   close until the next attempt; a close that has not ended leaves it false
+                   ('CL-008-04'). The radio controller owns it; the shack waits for it at its
+                   end. */
         }
         attribute abilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the cat connection reports it for the
                    radio found. The radio controller owns it. */
             @BuildStatus { build = BuildProgress::planned; }
         }
-        attribute dialRange : FrequencyRange {
-            doc /* The dial frequencies the radio can be set to. The radio controller owns it. */
+        attribute dialRange : FrequencyRange[0..1] {
+            doc /* The dial frequencies the radio can be set to; absent until a radio found names
+                   receive ranges ('CL-044-15'). The radio controller owns it. */
             @BuildStatus { build = BuildProgress::planned; }
         }
         attribute txRanges : FrequencyRange[0..*] {
@@ -119,7 +128,12 @@ package WstxRadioController {
         bind transmitterTwin.keptCommonTxLevel = settingsPort.keptCommonTxLevel;
 
         exhibit state life {
-            entry; then connecting;
+            entry; then idle;
+            state idle {
+                doc /* No attempt at the radio link is made: the shack is not in service yet, the
+                       search at its start or after a change of the radio settings is in work, or no
+                       radio is named and none found (noRadio). */
+            }
             state connecting {
                 doc /* One attempt at the radio link is in work. */
             }
@@ -129,14 +143,10 @@ package WstxRadioController {
             state waiting {
                 doc /* The radio link is missing; the next attempt follows after retryAfterMs. */
             }
-            state unclosed {
-                doc /* A radio link that could not be closed: no attempt follows for the rest of the
-                       shack's run. */
-            }
             state closing {
-                doc /* At Pause stations and at the shack's end: the transmitter is released, the
-                       shack's slices are closed, then the radio link, and no attempt follows until
-                       the stations start again. */
+                doc /* At a change of the radio settings and at the shack's end: the transmitter is
+                       released, the shack's slices are closed, then the radio link. After a change
+                       the search and an attempt follow, at the shack's end nothing. */
             }
         }
     }
@@ -157,7 +167,8 @@ package WstxRadioController {
         }
         attribute sliceLive : Boolean {
             doc /* A slice of the shack with the slice twin's letter is attached and the radio has
-                   it. */
+                   it; false from when a radio link that does not close counts as missing until a
+                   new link is there ('CL-008-04'). */
             @BuildStatus { build = BuildProgress::planned; }
         }
         bind sliceAudioPort.sliceLive = sliceLive;
@@ -187,9 +198,9 @@ package WstxRadioController {
         attribute radioAbilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the radio controller gives it. */
         }
-        attribute dialRange : FrequencyRange {
-            doc /* The dial frequencies the radio can be set to, as the radio controller gives it.
-                   */
+        attribute dialRange : FrequencyRange[0..1] {
+            doc /* The dial frequencies the radio can be set to, as the radio controller gives it;
+                   while it is absent no band is outsideRadio for it ('CL-008-11'). */
         }
         attribute txRanges : FrequencyRange[0..*] {
             doc /* The ranges the radio may transmit in, as the radio controller gives them. */
@@ -219,9 +230,9 @@ package WstxRadioController {
                    set it back; until a Tune check clears it. The slice twin owns it. */
         }
         attribute transmitterKeyed : Boolean {
-            doc /* The transmitter belongs to this slice and the radio may be keyed; false once the
-                   radio link is closed or given up as unclosed ('CL-008-09'). The transmitter twin
-                   sets it. */
+            doc /* The transmitter belongs to this slice and the radio may be keyed; false once a
+                   radio link has been closed or the next attempt begins ('CL-008-09'). The
+                   transmitter twin sets it. */
         }
         attribute inputAudioEndpoint : String[0..1] {
             doc /* The id of the input AudioEndpoint the settings name for a radio through CAT;
@@ -406,10 +417,9 @@ package WstxRadioController {
                    back is no cause. */
         }
         enum radioError {
-            doc /* An error of the radio link that trying again cannot cure: the radio or an audio
-                   refuses the format or gives bad data, a key or a release is not confirmed, or the
-                   radio link cannot be closed. A radio link that goes missing is by itself no
-                   cause. */
+            doc /* An error of the radio link that trying again cannot cure, as the radio or an
+                   audio that refuses the format, or a key or a release that is not confirmed. A
+                   radio link that goes missing or does not close is by itself no cause. */
         }
         enum swrFault;
     }
@@ -444,29 +454,24 @@ package WstxRadioController {
 
     port def RadioControllerPort {
         doc /* Written from the radio controller's side: the radio found, whether it differs from
-               the one named, the slices offered, the letters of the stations whose slice is
-               attached and live, and the question about a slice lost go out; the operator's
-               answer comes in. The ShackUI uses the conjugate. */
+               the one named, whether there is none, the slices offered, the letters of the
+               stations whose slice is attached and live, and those of the slices lost and not
+               answered go out; the operator's answer comes in. The ShackUI uses the conjugate.
+               */
         out attribute radioFound : RadioChoice[0..1];
         out attribute radioDiffers : Boolean;
         out attribute slicesOffered : Integer;
         out attribute attachedLetters : String[0..6];
-        out item sliceLostQuestion : SliceLostQuestion {
-            doc /* A slice of the shack was closed outside it: open a new one? */
-        }
+        out attribute noRadio : Boolean;
+        out attribute slicesLost : String[0..6];
         in item sliceLostAnswer : SliceLostAnswer {
-            doc /* The operator's yes or no. */
+            doc /* The operator's yes or no to a new slice for one lost. */
         }
-    }
-
-    item def SliceLostQuestion {
-        doc /* A slice of the shack was closed outside it, perhaps by SmartSDR: the radio controller
-               asks whether to open a new slice, and opens none before the answer. */
-        attribute letter : String;
     }
 
     item def SliceLostAnswer {
-        doc /* Yes opens a new slice; no asks the settings to lower the slice count by one. */
+        doc /* The operator's answer for the slice of that letter in slicesLost: yes opens a new
+               slice; no asks the settings to lower the slice count by one. */
         attribute letter : String;
         attribute openNew : Boolean;
     }
@@ -749,10 +754,6 @@ package WstxRadioController {
         enum linkError {
             doc /* An error of the radio link that trying again cannot cure. */
         }
-        enum linkUnclosed {
-            doc /* A radio link that could not be closed; only a new start of the program ends it.
-                   */
-        }
     }
 
     enum def RadioAbility {
@@ -790,7 +791,7 @@ package WstxRadioController {
         doc /* switchMaxMs bounds a key or a release with its readings, and the readbacks of a value
                set. switchSettleMs is the wait before each reading of a key or a release and before
                a readback is made again. closingReleaseMaxMs bounds the release before the radio
-               link is closed and, in closing at Pause stations and at the shack's end, then the
+               link is closed and, while the radio controller is closing, then the
                setting back of a shifted dial, each, and in these and in the close of the link each
                answer of the radio, where the time Hamlib gives the model is longer ('CL-008-06',
                'CL-008-09', 'CL-008-13', 'CL-044-09'). */
@@ -809,12 +810,13 @@ package WstxRadioController {
         doc /* Written from the radio's side: what the radio is and can do, its slices, the slice
                that has the transmitter, whether it transmits, its VOX, its output power and its
                meters go out; the values the twins set, the slices the radio controller opens and
-               closes, the key and its release come in. The radio controller uses the conjugate. */
-        out attribute model : String {
+               closes, the key and its release come in. A value the radio has not reported or does
+               not have is absent. The radio controller uses the conjugate. */
+        out attribute model : String[0..1] {
             doc /* The radio's model, as the radio announces or answers it. */
         }
         out attribute abilities : RadioAbility[0..*];
-        out attribute dialRange : FrequencyRange;
+        out attribute dialRange : FrequencyRange[0..1];
         out attribute txRanges : FrequencyRange[0..*];
         port slices : CatSlicePort[1..*];
         in attribute transmitterSliceSet : String[0..1] {
@@ -823,12 +825,12 @@ package WstxRadioController {
         out attribute transmitterSliceReported : String[0..1] {
             doc /* The letter of the slice that has the transmitter; absent while none has it. */
         }
-        out attribute transmitting : Boolean;
+        out attribute transmitting : Boolean[0..1];
         in attribute voxSet : Boolean;
-        out attribute voxReported : Boolean;
+        out attribute voxReported : Boolean[0..1];
         in attribute powerPctSet : Integer[0..1];
-        out attribute powerPctReported : Integer;
-        out attribute meters : MeterReadings;
+        out attribute powerPctReported : Integer[0..1];
+        out attribute meters : MeterReadings[0..1];
         in item openSlice : OpenSlice;
         in item closeSlice : CloseSlice;
         in item key : KeyRadio;
@@ -837,14 +839,14 @@ package WstxRadioController {
 
     port def CatSlicePort {
         doc /* One slice of the radio at its CatPort, written from the radio's side: its letter and
-               what it has go out; what the twins set comes in. */
+               what it has go out, a value not reported absent; what the twins set comes in. */
         out attribute letter : String;
         in attribute dialFrequencySet : FrequencyValue[0..1];
-        out attribute dialFrequencyReported : FrequencyValue;
+        out attribute dialFrequencyReported : FrequencyValue[0..1];
         in attribute radioModeSet : RadioMode;
-        out attribute radioModeReported : RadioMode;
+        out attribute radioModeReported : RadioMode[0..1];
         in attribute splitSet : Boolean;
-        out attribute splitReported : Boolean;
+        out attribute splitReported : Boolean[0..1];
         in attribute secondVFOSet : FrequencyValue[0..1] {
             doc /* The frequency of the slice's second VFO in a split operation. */
         }

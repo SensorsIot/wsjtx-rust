@@ -210,8 +210,7 @@ package WstxTransmitRequirements {
              transmitter back (transmitAllowed).
              A halt is each transmitAllowed false that its station gives it, also when it was
              false already. The station gives one, in whichever state its life is, at an emergency
-             halt ('CL-008-20'), when its slice stops being live, at Pause stations and when the
-             shack ends.
+             halt ('CL-008-20'), when its slice stops being live and when the shack ends.
              At a halt transmit halts the audio (HaltAudio) and gives the transmitter back
              (ReleaseTransmitter with atHalt true, which every other one has false) whatever it
              holds, also when it holds nothing: the release that ended the last transmission or

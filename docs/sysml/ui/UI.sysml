@@ -138,29 +138,12 @@ package WstxUI {
     }
 
     port def ShackLifePort {
-        doc /* Written from the ShackUI's side: Start stations, Pause stations and the confirmed
-               closing go out; whether the stations run and whether the shack closes come in. The
-               shack uses the conjugate. */
-        out item startStations : StartStations {
-            doc /* The operator's request to start the stations. */
-        }
-        out item pauseStations : PauseStations {
-            doc /* The operator's request to pause the stations. */
-        }
-        in attribute stationsRunning : Boolean;
+        doc /* Written from the ShackUI's side: the confirmed closing goes out; whether the shack
+               closes comes in. The shack uses the conjugate. */
         in attribute shackClosing : Boolean;
         out item shackCloseAnswer : ShackCloseAnswer {
             doc /* The operator's confirmed closing. */
         }
-    }
-
-    item def StartStations {
-        doc /* The operator starts the stations in the ShackUI. */
-    }
-
-    item def PauseStations {
-        doc /* The operator pauses the stations in the ShackUI: each station is as one whose slice
-               is gone, and the radio controller closes the shack's slices and the radio link. */
     }
 
     item def ShackCloseAnswer {

@@ -2,6 +2,7 @@ package WstxShack {
     doc /* The shack, its stations, and the shack's environment. */
     private import ScalarValues::*;
     private import SequenceFunctions::size;
+    private import ControlFunctions::forAll;
     private import WstxMarks::*;
     private import WstxRadio::Radio;
     private import WstxBandPicture::BandPicture;
@@ -24,8 +25,6 @@ package WstxShack {
     private import WstxUI::StationUI;
     private import WstxUI::ShackUI;
     private import WstxUI::ShackLifePort;
-    private import WstxUI::StartStations;
-    private import WstxUI::PauseStations;
     private import WstxUI::ShackCloseAnswer;
     private import WstxUI::HaltRequestPort;
     private import WstxUI::EmergencyHaltRequest;
@@ -44,8 +43,6 @@ package WstxShack {
     private import WstxShackLog::LogFileRead;
     private import WstxSettings::ShackSettings;
     private import WstxSettings::SettingsPort;
-    private import WstxSettings::SaveShack;
-    private import WstxSettings::StationsPausedAtEndChange;
     private import WstxSettings::OperatingMode;
     private import WstxSettings::OperatingModePort;
     private import WstxSettings::SetOperatingMode;
@@ -96,28 +93,21 @@ package WstxShack {
         port radioHaltPort : ~RadioHaltPort;
         port emergencyHaltPort : EmergencyHaltPort;
         port shackLifePort : ~ShackLifePort;
-        port ownSettingsPort : ~SettingsPort {
-            doc /* The shack's own requests to its settings: only its SaveShack of
-                   stationsPausedAtEnd ('CL-005-07'). */
-        }
-        attribute stationsRunning : Boolean default false {
-            doc /* The stations run: the shack's life is in stationsStarted. The shack owns it; the
-                   radio controller and the ShackUI read it. */
-        }
-        bind shackLifePort.stationsRunning = stationsRunning;
         attribute shackClosing : Boolean default false {
             doc /* The operator has confirmed the closing: false before, true from the entry into
                    ending on. The shack owns it; the ShackUI reads it. */
         }
         bind shackLifePort.shackClosing = shackClosing;
         attribute shackInService : Boolean default false {
-            doc /* The shack owns it; the shack log is bound to it ('CL-005-09'). */
+            doc /* The shack owns it; the shack log and the radio controller are bound to it
+                   ('CL-005-09'). */
         }
         bind shackLog.shackInService = shackInService;
-        bind radioController.stationsRunning = stationsRunning;
-        bind settings.stationsRunning = stationsRunning;
+        bind radioController.shackInService = shackInService;
         bind settings.autoOnAtStations = stations.autoOn;
         bind settings.qsoActiveAtStations = stations.qso.aPrioriContext.qsoActive;
+        bind settings.onAirAtStations = stations.transmit.onAir;
+        bind settings.tuneOnAtStations = stations.transmit.tuneOn;
         bind settings.slicesOffered = radioController.slicesOffered;
         bind settings.hamlibRigs = radioController.hamlibRigs;
         bind settings.radioPlace = radioController.radioPlace;
@@ -190,26 +180,17 @@ package WstxShack {
             to [1..6] stations.emergencyHaltPort {
             doc /* The shack gives every station the emergency halt with its HaltCause. */
         }
-        connection shackOwnSettings connect [1] settings.settingsPort to [1] ownSettingsPort {
-            doc /* The shack's own request: its SaveShack of stationsPausedAtEnd, true at Pause
-                   stations and false at Start stations, without expectedRevision, a part's own
-                   request ('CL-005-07', 'CL-045-04'); and the settings' answer to it. Of the
-                   requests only this one goes over it; the settings' values stand at it as on
-                   every SettingsPort, and the shack reads none of them there. It flows both
-                   ways. */
-        }
         connection radioControllerUI connect [1] radioController.radioControllerPort
             to [1] shackUI.radioControllerPort {
             doc /* The radio controller gives the ShackUI the radio found and whether it differs
-                   from the one the settings name, the slices the radio offers, the letter of each
-                   slice attached and whether it is live, and its question when a slice of the
-                   shack was closed outside it; the ShackUI gives the operator's answer. It flows
-                   both ways. */
+                   from the one the settings name, whether there is no radio, the slices the radio
+                   offers, the letter of each slice attached and whether it is live, and the
+                   letters of the slices closed outside the shack; the ShackUI gives the operator's
+                   answer about one of these. It flows both ways. */
         }
         connection shackLife connect [1] shackUI.shackLifePort to [1] shackLifePort {
-            doc /* The operator's Start stations, Pause stations and confirmed closing of the
-                   program in the ShackUI ask the shack for them; the shack gives whether the
-                   stations run and whether it closes. It flows both ways. */
+            doc /* The operator's confirmed closing of the program in the ShackUI asks the shack
+                   for it; the shack gives whether it closes. It flows both ways. */
         }
         connection bandChoice connect [1] stations.ui.controls.bandChoicePort
             to [1] radioController.sliceTwins.bandChoicePort {
@@ -383,8 +364,8 @@ package WstxShack {
         exhibit state life {
             doc /* A PortSignal in a state that has no transition for it changes nothing.
                    The end of the PC's session, a logoff or a shutdown of the PC, is a confirmed
-                   closing in stationsStarted and in stationsPaused; one that comes in startup is
-                   taken as soon as startup is left. */
+                   closing in inService; one that comes in startup is taken as soon as startup is
+                   left. */
             @DiffersFromSource {
                 what = "WSJT-X closes at once when its window is closed "
                     + "(MainWindow::closeEvent); the ShackUI asks the operator to confirm first "
@@ -396,49 +377,37 @@ package WstxShack {
                        another shack runs on the PC ('CL-005-09'). The shack and its stations take
                        up the state they kept ('CL-045-04'). */
             }
-            state stationsStarted {
-                doc /* The stations run: the radio controller finds the radio and keeps the shack's
-                       slices at the slice count, each attached to the station of its letter. */
-                entry assign stationsRunning := true;
-                exit assign stationsRunning := false;
-            }
-            state stationsPaused {
-                doc /* The stations are paused: the radio controller has closed the shack's slices
-                       and the radio link, and the values of the stations' whole run can be
-                       changed ('CL-119-09'). */
+            state inService {
+                doc /* The shack works with its stations: the radio controller finds the radio and
+                       keeps the radio link and the shack's slices, each attached to the station of
+                       its letter. */
             }
             state ending {
                 doc /* The closing is confirmed. The stations' shutdown, the transmitter's halt and
-                       the radio controller's ShackEnds wait for nothing. The shack log and the
-                       settings get their ShackEnds, and the shack reads that the settings have
-                       kept everything (saving), only once every station is in shutdown, so that
-                       what a station hands over last is logged and kept. The shack waits for the
-                       radio link closed, at most shackEndLimits::closeWaitMs, for the settings to
-                       keep all that was handed to them, and for the shack log to carry out all
-                       that was handed to it and end its upload to LoTW (lotwUploadDone). */
+                       the radio controller's ShackEnds wait for nothing. The shack waits until
+                       every station is in shutdown, so that what a station hands over last is
+                       logged and kept. */
                 entry action {
                     assign shackClosing := true;
                     send new ShutDownStation() to stations;
                     send new HaltTransmitter() via radioHaltPort;
                     send new ShackEnds() to radioController;
-                    send new ShackEnds() to shackLog;
-                    send new ShackEnds() to settings;
                 }
+            }
+            state finishing {
+                doc /* Every station is in shutdown, and the shack log and the settings have their
+                       ShackEnds. The shack waits for the radio link closed, at most
+                       shackEndLimits::closeWaitMs, for the settings to keep all that was handed to
+                       them (saving), and for the shack log to carry out all that was handed to it
+                       and end its upload to LoTW (lotwUploadDone). */
             }
             state ended;
 
             transition started first startup
                 accept when size(startRefusal) == 0 and size(shackLog.logFileRead) == 1
                     and shackLog.logFileRead != LogFileRead::readError
-                    and not settings.stationsPausedAtEnd
                 do action { assign shackInService := true; }
-                then stationsStarted;
-            transition startedPaused first startup
-                accept when size(startRefusal) == 0 and size(shackLog.logFileRead) == 1
-                    and shackLog.logFileRead != LogFileRead::readError
-                    and settings.stationsPausedAtEnd
-                do action { assign shackInService := true; }
-                then stationsPaused;
+                then inService;
             transition startRefused first startup
                 accept when size(startRefusal) == 1
                 then ended;
@@ -447,60 +416,41 @@ package WstxShack {
                     and shackLog.logFileRead == LogFileRead::readError
                 do action { assign startRefusal := ShackStartRefusal::shackLogUnusable; }
                 then ended;
-            transition haltAsked first stationsStarted
+            transition haltAskedInStartup first startup
                 accept EmergencyHaltRequest via haltRequestPort
                 do action {
                     send new HaltTransmitter() via radioHaltPort;
                     send new EmergencyHalt(haltCause = HaltCause::operatorAsked)
                         via emergencyHaltPort;
                 }
-                then stationsStarted;
-            transition causeSeen first stationsStarted
+                then startup;
+            transition causeSeenInStartup first startup
                 accept seen : HaltCauseSeen via radioHaltPort
                 do send new EmergencyHalt(haltCause = seen.haltCause) via emergencyHaltPort
-                then stationsStarted;
-            transition haltAskedPaused first stationsPaused
+                then startup;
+            transition haltAsked first inService
                 accept EmergencyHaltRequest via haltRequestPort
                 do action {
                     send new HaltTransmitter() via radioHaltPort;
                     send new EmergencyHalt(haltCause = HaltCause::operatorAsked)
                         via emergencyHaltPort;
                 }
-                then stationsPaused;
-            transition causeSeenPaused first stationsPaused
+                then inService;
+            transition causeSeen first inService
                 accept seen : HaltCauseSeen via radioHaltPort
                 do send new EmergencyHalt(haltCause = seen.haltCause) via emergencyHaltPort
-                then stationsPaused;
-            transition pauseAsked first stationsStarted
-                accept PauseStations via shackLifePort
-                do action pauseKept {
-                    doc /* The shack gives the settings a SaveShack of stationsPausedAtEnd true
-                           over shackOwnSettings, a part's own request ('CL-005-07',
-                           'CL-045-04'). */
-                    send new SaveShack(changes = new StationsPausedAtEndChange(
-                        stationsPausedAtEnd = true)) via ownSettingsPort;
-                }
-                then stationsPaused;
-            transition noRadio first stationsStarted
-                accept when radioController.noRadio
-                then stationsPaused;
-            transition startAsked first stationsPaused
-                accept StartStations via shackLifePort
-                do action startKept {
-                    doc /* The shack gives the settings a SaveShack of stationsPausedAtEnd false
-                           over shackOwnSettings, a part's own request ('CL-005-07',
-                           'CL-045-04'). */
-                    send new SaveShack(changes = new StationsPausedAtEndChange(
-                        stationsPausedAtEnd = false)) via ownSettingsPort;
-                }
-                then stationsStarted;
-            transition closeConfirmed first stationsStarted
+                then inService;
+            transition closeConfirmed first inService
                 accept ShackCloseAnswer via shackLifePort
                 then ending;
-            transition closeConfirmedPaused first stationsPaused
-                accept ShackCloseAnswer via shackLifePort
-                then ending;
-            transition shackEnded first ending
+            transition stationsShutDown first ending
+                accept when stations->forAll { in station : OwnStation; station.inShutdown }
+                do action {
+                    send new ShackEnds() to shackLog;
+                    send new ShackEnds() to settings;
+                }
+                then finishing;
+            transition shackEnded first finishing
                 accept when (radioController.linkClosed or closeWaitOver)
                     and not settings.saving and shackLog.lotwUploadDone
                 do action { assign shackInService := false; }
@@ -575,8 +525,8 @@ package WstxShack {
         connection operatorShack : OperatorLink connect [0..1] operator.uiPort
             to [1] shack.shackUI.uiPort {
             doc /* The operator works the shack's own acts through the ShackUI: the slice count,
-                   the shack's settings, the transmitter, Start and Pause stations, the emergency
-                   halt and the closing. It flows both ways. */
+                   the shack's settings, the transmitter, the emergency halt and the closing. It
+                   flows both ways. */
         }
         connection operatorStations : OperatorLink connect [0..1] operator.uiPort
             to [*] shack.stations.ui.uiPort {
@@ -1016,6 +966,10 @@ package WstxShack {
         attribute transmitAllowed : Boolean;
         bind receive.transmitAllowed = transmitAllowed;
         bind transmit.transmitAllowed = transmitAllowed;
+        attribute inShutdown : Boolean default false {
+            doc /* The station's life is in shutdown, its QSO in progress halted and its
+                   transmission ended. The station owns it; the shack reads it at its end. */
+        }
         port emergencyHaltPort : ~EmergencyHaltPort;
         attribute emergencyHaltCause : HaltCause[0..1] {
             doc /* The cause of the station's last emergency halt; absent before the first and from
@@ -1238,6 +1192,7 @@ package WstxShack {
             state shutdown {
                 doc /* The station has no way out of shutdown: it stays here until the shack ends
                        ('CL-005-09'). */
+                entry assign inShutdown := true;
             }
 
             transition startupDone first startup
