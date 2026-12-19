@@ -161,7 +161,7 @@ structs! { s, k;
         move_every_not_heard, move_every_no_reports, cq_when_idle, cq_wait_periods, retry_minutes,
         cq_quiet_periods, cq_calls,
     }
-    MostWantedList { date, rows, unmapped }
+    MostWantedList { date, rows }
     MostWantedRow { most_wanted_rank, adif_number }
     CountryFile { dxcc_entities, entries }
     CountryFileEntry {

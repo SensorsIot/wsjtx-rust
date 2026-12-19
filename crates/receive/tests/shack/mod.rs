@@ -97,18 +97,20 @@ impl st::ShackTimeSeam for SettingsClock {
     }
 }
 
-/// The shack as the settings see it: its stations paused until the operator's values stand.
-#[derive(Clone, Default)]
-struct ShackOfSettings(Rc<Cell<bool>>);
+/// The shack as the settings see it: nothing runs at its station.
+struct ShackOfSettings;
 
 impl st::ShackSeam for ShackOfSettings {
-    fn stations_running(&self) -> bool {
-        self.0.get()
-    }
     fn auto_on_at_stations(&self) -> Vec<bool> {
         vec![false]
     }
     fn qso_active_at_stations(&self) -> Vec<bool> {
+        vec![false]
+    }
+    fn on_air_at_stations(&self) -> Vec<bool> {
+        vec![false]
+    }
+    fn tune_on_at_stations(&self) -> Vec<bool> {
         vec![false]
     }
     fn slices_offered(&self) -> i64 {
@@ -119,9 +121,6 @@ impl st::ShackSeam for ShackOfSettings {
     }
     fn radio_place(&self) -> Option<st::RadioPlace> {
         None
-    }
-    fn contest_in_force(&self) -> bool {
-        false
     }
     fn selected_strategies(&self) -> Vec<st::OperatingStrategy> {
         Vec::new()
@@ -177,13 +176,12 @@ struct Settings {
 }
 
 impl Settings {
-    /// The first start of the shack; then the operator gives his values and starts the stations.
+    /// The first start of the shack; then the operator gives his values.
     fn start(clock: Clock, values: Vec<st::SettingChange>) -> Rc<Settings> {
         let (files, outside) = (Files::default(), Outside::default());
-        let shack = ShackOfSettings::default();
         let part = st::ShackSettings::new(st::SettingsSeams {
             settings_port: Box::new(outside.clone()),
-            shack: Box::new(shack.clone()),
+            shack: Box::new(ShackOfSettings),
             shack_time: Box::new(SettingsClock(clock)),
             pc_audio: Box::new(outside.clone()),
             most_wanted_list: Box::new(outside.clone()),
@@ -206,10 +204,6 @@ impl Settings {
         });
         drop(part);
         settings.save(values);
-        shack.0.set(true);
-        let mut part = settings.part.borrow_mut();
-        part.shack_changed(st::ShackAttribute::StationsRunning);
-        drop(part);
         settings
     }
 
@@ -304,6 +298,12 @@ impl rk::SettingsSeam for SettingsPort {
     }
     fn contests(&self) -> Vec<rk::settings::Contest> {
         self.0.values(|v| v.contests.clone()).to()
+    }
+    fn selected_contest(&self) -> Option<rk::settings::Contest> {
+        self.0.values(|v| v.selected_contest.clone()).to()
+    }
+    fn contest_selected_at(&self) -> Option<String> {
+        self.0.values(|v| v.contest_selected_at.clone())
     }
     fn most_wanted_list_in_use(&self) -> Option<rk::settings::MostWantedList> {
         self.0.values(|v| v.most_wanted_list_in_use.clone()).to()
@@ -671,15 +671,9 @@ struct StationOfRanking {
 }
 
 impl rk::StationSeam for StationOfRanking {
-    fn selected_strategy(&self) -> Option<rk::settings::OperatingStrategy> {
+    fn selected_strategy(&self) -> rk::settings::OperatingStrategy {
         let settings = &self.settings.0;
-        Some(settings.values(|v| v.operating_strategies[0].clone()).to())
-    }
-    fn selected_contest(&self) -> Option<rk::settings::Contest> {
-        None
-    }
-    fn contest_selected_at(&self) -> Option<String> {
-        None
+        settings.values(|v| v.operating_strategies[0].clone()).to()
     }
     fn band(&self) -> Option<String> {
         self.station.borrow().band.clone()
@@ -692,9 +686,6 @@ impl rk::StationSeam for StationOfRanking {
     }
     fn other_callsign(&self) -> Option<String> {
         self.world.borrow().context.other_callsign.clone()
-    }
-    fn activity_in_force(&self) -> rk::qso::Activity {
-        self.world.borrow().activity.to()
     }
 }
 
@@ -963,7 +954,9 @@ impl Shack {
 
     /// The condition and the clock correction as the ShackUI shows them.
     pub fn time_condition(&self) -> (sh::ShackTimeCondition, i64) {
-        let values = self.shack_time.at(|part| part.read_time_condition());
-        (values.time_condition, values.clock_correction.0)
+        self.shack_time.at(|part| {
+            let correction = part.read_receive_shack_time().clock_correction;
+            (part.read_time_condition().time_condition, correction.0)
+        })
     }
 }
