@@ -52,9 +52,10 @@ package WstxRadioControllerRequirements {
              link whose close has not ended by then is a missing link like any other: the
              attempts go on with their growing waits, one that cannot open the radio because an
              earlier call has not returned fails like any other, and neither a fault nor a halt
-             begins. From then until a new link is there sliceLive is false at every slice twin,
-             so that each station's QSO in progress ends as at a slice gone ('CL-005-09') and
-             Auto stays as it was; with the new link the slices are live again.
+             begins. From then until a new link is there sliceLive is false at every slice twin
+             and no slice audio is given (audioReady false, CL-008-08), so that each station's
+             QSO in progress ends as at a slice gone ('CL-005-09') and Auto stays as it was; with
+             the new link the slices are live again.
              linkClosed is true exactly while no link is open: before the first attempt, and from
              the end of a close, also that of a link that went missing and of an attempt that
              failed, until the next attempt. While a close has not ended it is false.
@@ -123,9 +124,10 @@ package WstxRadioControllerRequirements {
             enum closeDoesNotEnd {
                 doc /* The link goes missing and its close does not end: after connectMaxMs the
                        attempts go on with their growing waits and fail while Hamlib's call has not
-                       returned, sliceLive is false and no fault begins; once the call has returned
-                       an attempt makes the link, and the slice is live again; its run: radioKind
-                       cat. */
+                       returned, sliceLive is false, the slice twin gives no audio (audioReady
+                       false), also with the AudioEndpoint open, and no fault begins; once the call
+                       has returned an attempt makes the link, and the slice is live again; its
+                       run: radioKind cat. */
             }
             enum closeReturnsError {
                 doc /* The link goes missing, its close ends and Hamlib returns an error from it:
@@ -186,7 +188,8 @@ package WstxRadioControllerRequirements {
         }
         in linkEvent : LinkEvent default LinkEvent::noEvent {
             ref :> radioController.life; ref :> radioController.retryAfterMs;
-            ref :> radioController.linkClosed; ref :> radioController.sliceTwins.sliceLive; }
+            ref :> radioController.linkClosed; ref :> radioController.sliceTwins.sliceLive;
+            ref :> radioController.sliceTwins.sliceAudioPort.audioReady; }
         in moment : EventMoment default EventMoment::linked { ref :> radioController.life; }
         in checkWhileWaiting : Boolean default false {
             ref :> radioController.transmitterTwin.transmitterSlicePort.requestTransmitter; }
@@ -966,9 +969,9 @@ package WstxRadioControllerRequirements {
                 + "over the cat and transmitAudio connections ('CL-013-09'); meanwhile the "
                 + "transmitter twin reaches no FlexRadio's transmitter: the cat connection "
                 + "reports no keyOverLink among the abilities of a FlexRadio, and by that alone "
-                + "('CL-009-09') the twin refuses each request for the transmitter with "
-                + "radioNotReady (cannotKey), and a Tune check fails at its first step "
-                + "('TC-009-011'); the twin has no rule of its own for a FlexRadio; "
+                + "('CL-009-09') the twin, while the link is there, refuses each request for the "
+                + "transmitter with radioNotReady (cannotKey), and a Tune check fails at its "
+                + "first step ('TC-009-011'); the twin has no rule of its own for a FlexRadio; "
                 + "'TC-009-018' waits for this";
         }
         @BuildStatus { build = BuildProgress::planned; }
@@ -1738,13 +1741,20 @@ package WstxRadioControllerRequirements {
         in ref sliceTwin : WstxRadioController::SliceTwin;
         @CaseLevel { level = 3; }
         enum def SampleEncoding { enum float32; enum pcm16; enum pcm24; enum pcm32; }
-        enum def BuffersGiven { enum steady; enum paused; }
+        enum def BuffersGiven {
+            enum steady;
+            enum paused {
+                doc /* No buffer comes for a while: the AudioEndpoint stays open, audioCondition
+                       stays audioRunning, and the next buffer is taken. */
+            }
+        }
         enum def CloseAt { enum noClose; enum whileOpening; enum whileOpen; }
         in encoding : SampleEncoding default SampleEncoding::float32 { ref :> link; }
         in markedSilent : Boolean default false { ref :> link.slice.audioPacket.silent; }
         in timestampError : Boolean default false { ref :> link.slice.audioPacket.arrivalTimeMs; }
         in discontinuity : Boolean default false { ref :> link.slice.audioPacket.discontinuity; }
-        in buffers : BuffersGiven default BuffersGiven::steady { ref :> link.slice.audioPacket; }
+        in buffers : BuffersGiven default BuffersGiven::steady {
+            ref :> link.slice.audioPacket; ref :> sliceTwin.audioCondition; }
         in closeAt : CloseAt default CloseAt::noClose {
             ref :> sliceTwin.inputAudioEndpoint; }
         assert constraint noBufferBeforeOpen {
@@ -1759,8 +1769,9 @@ package WstxRadioControllerRequirements {
              connection MUST keep the audio of its slice coming to the slice twin: on a radio
              through CAT from the input AudioEndpoint the settings name (CL-008-14), on a
              FlexRadio from the slice's DAX receive stream (CL-013-06); the slice twin gives at
-             every moment whether audio comes and why not (audioCondition,
-             SliceAudioPort::audioReady).
+             every moment the condition of its AudioEndpoint or stream (audioCondition), and
+             gives receive audio exactly while that is audioRunning and the slice is live
+             (SliceAudioPort::audioReady, sliceLive).
              An input AudioEndpoint that is missing, at its opening or while it runs, is opened
              again by itself after the wait of reopenWait, without end (audioMissing); it halts
              nothing.
@@ -1778,13 +1789,14 @@ package WstxRadioControllerRequirements {
              slice's stream (CL-013-01); no AudioEndpoint is taken.
              audioCondition is at every moment the first of these that applies: noAudioEndpoint
              while the settings name a radio through CAT and no input AudioEndpoint; audioRefused
-             from a refusal of the format until the AudioEndpoint is opened again or the radio
-             settings change; audioOpening while an opening is under way; audioRunning while the
-             input AudioEndpoint is open, also when it gives no buffers (CL-008-14), or while the
-             FlexRadio's session gives the slice's stream; audioMissing at every other moment: in
-             the wait between two openings, before the shack is in service, while noRadio is
-             true, while the radio controller is closing, on a FlexRadio without a session, and
-             for a slice without a DAX channel (CL-013-02, step 8).
+             from a refusal of the format until the radio settings change or the AudioEndpoint's
+             next opening begins; audioOpening from when an opening begins and while it is under
+             way; audioRunning while the input AudioEndpoint is open, also when it gives no
+             buffers (CL-008-14), or while the FlexRadio's session gives the slice's stream;
+             audioMissing at every other moment: in the wait between two openings, before the
+             shack is in service, while noRadio is true, while the radio controller is closing,
+             on a FlexRadio without a session, and for a slice without a DAX channel (CL-013-02,
+             step 8).
              No part switches the audio on or off: it follows from the settings and from the
              carrier. */
         require 'CL-008-14' { in :>> link = link; }
@@ -2200,9 +2212,9 @@ package WstxRadioControllerRequirements {
                 + "the transmitter reaches it, and how the radio is released at every end of a "
                 + "session and of the shack; meanwhile the cat connection keys nothing "
                 + "(CL-013-05) and reports no keyOverLink among the abilities of a FlexRadio, "
-                + "and by that alone (CL-009-09) the transmitter twin refuses each request with "
-                + "cannotKey and the Tune check fails at its first step (CL-009-12); "
-                + "'TC-013-001' waits for this";
+                + "and by that alone (CL-009-09) the transmitter twin, while the link is there, "
+                + "refuses each request with cannotKey and the Tune check fails at its first "
+                + "step (CL-009-12); 'TC-013-001' waits for this";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -2422,17 +2434,17 @@ package WstxRadioControllerRequirements {
 
     requirement <'CL-008-02'> 'The slice audio' {
         subject sliceTwin : WstxRadioController::SliceTwin;
-        doc /* While the slice audio comes (audioRunning), the slice twin MUST give its station's
+        doc /* While audioReady is true (CL-008-08), the slice twin MUST give its station's
              receive the slice audio as AudioBlocks (SliceAudioPort::audioBlock): one mono stream
              at CaptureStream::rateHz, channel 0 of the AudioPackets, in which every loss is
              marked and no sample is made up but the zeros of frames given as silent.
              The AudioPackets are those of the receiveAudio connection, from the input
              AudioEndpoint (CL-008-14) or from the slice's DAX receive stream (CL-013-06). The
              slice audio does not depend on how the packets cut the frames.
-             The first block after the audio starts to come, and the first after a loss of
+             The first block after audioReady becomes true, and the first after a loss of
              unknown length, is a new start (AudioBlock::newStart); the samples of the old start
              that receive has not taken are dropped. A block has at most blockSamplesMax
-             samples; none is given while the audio does not come.
+             samples; none is given while audioReady is false.
              A gap of known length (a first frame beyond the one expected) leaves the frames of
              the gap out; the next block gives their number (AudioBlock::gapSamples).
              The frames of a packet marked silent stand as zeros in their place.
