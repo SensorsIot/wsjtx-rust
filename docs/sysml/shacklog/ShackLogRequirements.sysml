@@ -61,7 +61,7 @@ package WstxShackLogRequirements {
                 + "the rule of 'CL-010-21': every station of the shack logs to that one shack "
                 + "log.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-019'> 'The Cabrillo file of a contest\'s QSOs' {

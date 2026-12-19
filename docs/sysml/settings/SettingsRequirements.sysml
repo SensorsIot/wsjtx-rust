@@ -440,7 +440,7 @@ package WstxSettingsRequirements {
                 + "once, since the shack may end however it ends ('CL-005-02').";
         }
         @CoderChoice { what = "audioLastNames written to a new settingsDirectory"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-001'> 'A change of the settings' {
@@ -567,7 +567,7 @@ package WstxSettingsRequirements {
              counted alike, each collection by its own revision (strategiesRevision,
              wantedListRevision, 'CL-039-01'); the working frequencies and the kept contest keys
              count with the settings. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
@@ -731,7 +731,7 @@ package WstxSettingsRequirements {
              is kept, there is nothing to take away, and the request is taken, but in a run with a
              missing directory ('CL-005-01').
              The later of two requests stands: the ContestFile has no revision. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-022-013'>
