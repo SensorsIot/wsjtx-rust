@@ -1902,18 +1902,35 @@ package WstxRadioControllerRequirements {
              time, each one command of the radio controller to the radio through Hamlib and the
              radio's answer to it, and send the radio nothing but the exchanges of the radio
              controller's twins, of its attempts (CL-008-04) and of its search (CL-044-15).
+             Every exchange but one that is unavailable goes out to the radio, and its answer is
+             what the radio gives to it after the command went out, never a value Hamlib kept from
+             before or assumes.
              A command that comes while an exchange is in work waits for its end and is not
              refused for it. The cat connection repeats no exchange, and has Hamlib repeat none.
-             An exchange ends at the first of: the radio's answer; the radio's refusal
-             (rejected); an answer the cat connection cannot follow (protocol); no answer within
-             its bound (timeout). No two of them end one exchange.
-             The bound is the time Hamlib gives the radio's model, and at the latest
-             keyingLimits::switchMaxMs for a key and a release, txLevel::meterReadMaxMs for a
-             meter read, what is left of linkTimes::connectMaxMs for an exchange of an attempt
-             (CL-008-04), and keyingLimits::closingReleaseMaxMs for the release and the setting
-             back of a shifted dial that CL-008-09 makes in closing. An exchange keeps the bound
-             it was begun with: nothing that arrives meanwhile extends or shortens it, the
-             beginning of closing neither.
+             An exchange ends at the first of: the radio's answer; the refusal of this command or
+             value by the radio or by Hamlib (rejected); an answer the cat connection cannot
+             follow, and every error that has no other end here (protocol); one of its two bounds
+             (timeout); Hamlib has no way to ask the radio's model for this value, or to set it on
+             it (unavailable). No two of them end one exchange.
+             An exchange that is unavailable sends the radio nothing. It is no failure: it ends no
+             link and is no fault; the value is not read again on this link or, where it cannot be
+             set, not kept on it (CL-044-10). For a key, a release and the shift before a key
+             (CL-008-13) a command that is unavailable counts as rejected. A dial frequency that
+             is unavailable leaves the radio not found.
+             The two bounds, of which the first to come ends the exchange: the radio has not
+             answered one of its commands within the time Hamlib gives the radio's model; and the
+             exchange has not ended by its latest end, which is
+             - for a key or a release with its readings what is left of keyingLimits::switchMaxMs;
+             - for a meter read what is left of txLevel::meterReadMaxMs;
+             - for an exchange of an attempt (CL-008-04) what is left of linkTimes::connectMaxMs;
+             - for the release and for the setting back of a shifted dial that CL-008-09 makes
+             before a link is closed keyingLimits::closingReleaseMaxMs, each;
+             - for every other one linkTimes::connectMaxMs.
+             An exchange keeps the bounds it was begun with: nothing that arrives meanwhile
+             extends or shortens them, the beginning of closing neither.
+             Hamlib's call can return after the exchange has ended: what it then returns counts
+             for nothing, the next exchange goes out to the radio only when the call has returned,
+             and its bounds count from then.
              An exchange in work when the closing begins, whatever it belongs to, still lasts
              until the first of these ends, and the next exchange begins only then. Its outcome
              counts for nothing: it has ended with cancelled, in place of that end.
@@ -1922,16 +1939,18 @@ package WstxRadioControllerRequirements {
              (CL-008-04):
              - a change (CL-044-09: a setting back, a new desired value, the shift before a key of
              CL-008-13), a key and a release (CL-008-09): rejected and readbackMismatch leave the
-             link as it is; every other end ends it, also a refused reading that CL-044-09 or
+             link as it is; every other failure ends it, also a refused reading that CL-044-09 or
              CL-008-09 makes indeterminate;
              - a reading of a poll (CL-008-04) that fails ends it, whatever its end, a refusal
              too;
              - a meter read that fails leaves it as it is (CL-008-17);
              - an exchange on a serial port an attempt (CL-008-04) or the search (CL-044-15) opens
              to ask for the radio has no link to end: a refusal, no answer and protocol leave the
-             radio not found on that port at that rate, and the attempt or the search goes on;
-             the port is closed when its asking ends without the radio.
-             A serial port that fails ends the link whatever exchange is in work, and is closed.
+             radio not found on that port at that rate, a serial port that fails leaves it not
+             found on that port, and the attempt or the search goes on with the next; the port is
+             closed when its asking ends without the radio.
+             A serial port that fails ends a link whatever exchange is in work, and is closed. One
+             that cannot be opened, also because another program has it, is one that fails.
              In closing (CL-008-04) the end of an exchange ends nothing more: the release and the
              setting back still follow (CL-008-09). Only a serial port that fails, also under the
              exchange in work, ends the link there too. cancelled comes only in closing. */
@@ -1954,7 +1973,20 @@ package WstxRadioControllerRequirements {
                 doc /* its runs: owner poll, and owner keyOrRelease, and owner meterRead, and owner
                        attempt */
             }
-            enum cancelled; enum portFailed;
+            enum callReturnsLate {
+                doc /* Hamlib's call returns an answer after the exchange has ended with timeout: it
+                       counts for nothing, and the command that waits goes out only then; its run:
+                       waits true. */
+            }
+            enum unavailable {
+                doc /* Hamlib has no way to ask the radio's model for a value of the poll: nothing
+                       goes to the radio, the link stays, and the value is not read again. */
+            }
+            enum cancelled;
+            enum portFailed {
+                doc /* In the search the next serial port is asked; its runs: owner poll, and owner
+                       search. */
+            }
         }
         in waits : Boolean default false { ref :> link.radio.slices.dialFrequencySet; }
         in owner : ExchangeOwner default ExchangeOwner::poll {
@@ -1964,6 +1996,36 @@ package WstxRadioControllerRequirements {
             ref :> link.radio.model; ref :> radioController.linkTimes; }
         in ending : ExchangeEnd default ExchangeEnd::answered {
             ref :> radioController.life; ref :> radioController.retryAfterMs; }
+        objective { verify 'CL-008-06'; }
+    }
+
+    verification <'TC-009-019'> 'The exchanges through Hamlib with the radio' {
+        subject link : WstxRadioController::CatLink;
+        @CaseLevel { level = 3; }
+        enum def ExchangeKind {
+            enum poll; enum setting; enum keyAndRelease; enum meterRead; enum search;
+        }
+        enum def RadioDoes {
+            enum answers;
+            enum keyNotCarriedOut {
+                doc /* The radio takes the key command and does not transmit: it is read as not
+                       transmitting, also directly after the command; its run: exchange
+                       keyAndRelease. */
+            }
+            enum dialChangedAtRadio {
+                doc /* The dial is changed at the radio directly after a reading: the next reading
+                       has the new one. */
+            }
+            enum noAnswer { doc /* The exchange ends with timeout. */ }
+        }
+        in exchange : ExchangeKind default ExchangeKind::poll {
+            ref :> link.radio.slices.dialFrequencyReported;
+            ref :> link.radio.slices.dialFrequencySet;
+            ref :> link.radio.key; ref :> link.radio.release;
+            ref :> link.radio.meters;
+            ref :> link.radio.model; }
+        in radioDoes : RadioDoes default RadioDoes::answers {
+            ref :> link.radio.transmitting; ref :> link.radio.slices.dialFrequencyReported; }
         objective { verify 'CL-008-06'; }
     }
 
