@@ -154,11 +154,28 @@ fn the_lists_hold_what_the_ports_of_the_uis_carry() {
     let station_parts = ["BandActivity", "RxFrequency", "Waterfall", "Controls"];
     let mut station = crossing(&model, &station_parts, &mut settings);
 
-    // CL-003-08: no act, two values not pushed, and an item not carried itself. Each stands at a
-    // port; an exception without its feature fails here.
+    // CL-003-08: no act, the values not carried as values, and an item not carried itself. Each
+    // stands at a port; an exception without its feature fails here.
     assert!(shack.acts.remove("wanted_worked"));
-    assert!(settings.remove("country_file_in_use"));
-    assert!(settings.remove("radio_list"));
+    for name in [
+        "country_file_in_use",
+        "radio_list",
+        "shack_id",
+        "stations_paused_at_end",
+        "kept_tx_levels",
+        "kept_tune_levels",
+        "kept_tx_powers",
+        "kept_common_tx_level",
+        "station_records",
+    ] {
+        assert!(settings.remove(name), "{name}");
+    }
+    for name in ["clock_correction", "meter_read_failed", "alc_known"] {
+        assert!(shack.values.remove(name), "{name}");
+    }
+    for name in ["derived_continent", "paused_calls"] {
+        assert!(station.values.remove(name), "{name}");
+    }
     assert!(station.items.remove("new_source"));
     let settings_acts = &features(&model, "port def SettingsPort");
     for (words, name, _) in settings_acts {

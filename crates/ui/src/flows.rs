@@ -8,8 +8,10 @@
 //!
 //! What the ports carry and the lists leave out ('CL-003-08'): countryFileInUse, of which
 //! countryFileStatus tells; radioList, which goes only as the answer to `GET /shack/radio_list`;
-//! NewSource, which the count `source` stands for (SourcedItem); and WantedWorked, which is
-//! ranking's.
+//! the twelve values no UI shows (shackId, stationsPausedAtEnd, keptTxLevels, keptTuneLevels,
+//! keptTxPowers, keptCommonTxLevel, stationRecords, derivedContinent, clockCorrection,
+//! meterReadFailed, alcKnown and pausedCalls); NewSource, which the count `source` stands for
+//! (SourcedItem); and WantedWorked, which is ranking's.
 
 use crate::neighbours::{
     OperatingModeRefused, SelectionEnd, SetLogFields, SetOperatingMode, SetSpecialActivity,
@@ -24,9 +26,9 @@ use wstx_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
 use wstx_manualselector::{NotForStation, WaitingStart};
 use wstx_qso::{FoxVerificationResult, HaltQSO, Message, SetTxOffset, StartCQ, TxChoice};
 use wstx_radiocontroller::{
-    ALCKnown, AudioCondition, AudioWarning, BandOffer, BandRefusal, ChooseBand, HaltCause,
-    LevelMode, LevelResult, LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel,
-    SetTxPower, SliceLostAnswer, SliceLostQuestion,
+    AudioCondition, AudioWarning, BandOffer, BandRefusal, ChooseBand, HaltCause, LevelMode,
+    LevelResult, LevelWarning, MeterReadings, RadioAbility, RadioNotReady, SetTxLevel, SetTxPower,
+    SliceLostAnswer, SliceLostQuestion,
 };
 use wstx_ranking::{
     ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
@@ -40,8 +42,8 @@ use wstx_settings::{
     Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry, DisplaySettings,
     ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice, RenamedStrategy,
     ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart, SettingsFailed,
-    SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationRecord, StationUIPlace,
-    UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted, UseShippedContests, WantedEntry,
+    SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationUIPlace, UDPTarget,
+    UpdateCountryFile, UpdateEntry, UpdateMostWanted, UseShippedContests, WantedEntry,
     WorkingFrequency,
 };
 use wstx_shacklog::{
@@ -49,7 +51,7 @@ use wstx_shacklog::{
     ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogImport, LogQSO,
     QSOKept, UDPTargetCondition,
 };
-use wstx_shacktime::{ClockCorrectionMs, CurrentTimeMs, ShackTimeCondition};
+use wstx_shacktime::{CurrentTimeMs, ShackTimeCondition};
 use wstx_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
 
 /// Which of WstxShack::LinkLimits holds for the body of an act.
@@ -182,11 +184,9 @@ flows! {
         tune_levels => TuneLevels(Vec<BandLevel>),
         tx_powers => TxPowers(Vec<BandPower>),
         level_mode => LevelMode(LevelMode),
-        alc_known => AlcKnown(ALCKnown),
         finding => Finding(bool),
         result => Result(Option<LevelResult>),
         meters => Meters(Option<MeterReadings>),
-        meter_read_failed => MeterReadFailed(bool),
         warnings => Warnings(Vec<LevelWarning>),
         radio_not_ready => RadioNotReady(Vec<RadioNotReady>),
         retry_after_ms => RetryAfterMs(Option<i64>),
@@ -196,7 +196,6 @@ flows! {
         attached_letters => AttachedLetters(Vec<String>),
         current_time_ms => CurrentTimeMs(CurrentTimeMs),
         time_condition => TimeCondition(ShackTimeCondition),
-        clock_correction => ClockCorrection(ClockCorrectionMs),
         lotw_upload_failure => LotwUploadFailure(Option<LoTWUploadFailure>),
         log_file_read => LogFileRead(Option<LogFileRead>),
         not_logged_qs_os => NotLoggedQsos(Vec<LogQSO>),
@@ -215,10 +214,6 @@ flows! {
         split => Split(SplitOperation),
         remember_tx_level => RememberTxLevel(bool),
         remember_tune_level => RememberTuneLevel(bool),
-        kept_tx_levels => KeptTxLevels(Vec<BandLevel>),
-        kept_tune_levels => KeptTuneLevels(Vec<BandLevel>),
-        kept_tx_powers => KeptTxPowers(Vec<BandPower>),
-        kept_common_tx_level => KeptCommonTxLevel(i64),
         most_wanted_list_in_use => MostWantedListInUse(Option<MostWantedListDate>),
         wanted_list => WantedList(Vec<WantedEntry>),
         shack_continent => ShackContinent(Option<Continent>),
@@ -229,19 +224,16 @@ flows! {
         retain_qso_comment => RetainQsoComment(bool),
         retain_tx_power => RetainTxPower(bool),
         retain_propagation_mode => RetainPropagationMode(bool),
-        station_records => StationRecords(Vec<StationRecord>),
         radio => Radio(Option<RadioChoice>),
         slice_count => SliceCount(i64),
         gui_client => GuiClient(Option<String>),
         station_ui_places => StationUIPlaces(Vec<StationUIPlace>),
         station_ui_shown => StationUIShown(Option<String>),
-        stations_paused_at_end => StationsPausedAtEnd(bool),
         settings_directory => SettingsDirectory(Option<String>),
         run_directory => RunDirectory(RunDirectory),
         display_settings => DisplaySettings(DisplaySettings),
         psk_spots_read => PskSpotsRead(bool),
         psk_spots_used => PskSpotsUsed(bool),
-        shack_id => ShackId(String),
         psk_spots_broker => PskSpotsBroker(Option<String>),
         reception_reports_sent => ReceptionReportsSent(bool),
         revision => Revision(i64),
@@ -270,6 +262,8 @@ flows! {
     /// A value of a StationUI: an attribute a port of one of its parts takes from its owner, or
     /// one the station binds. A value two parts read has one row, since it has one owner. The
     /// settings have none here: they are the shack's, and every StationUI reads them there.
+    /// `fox_verification_result` has every result of the periods Band Activity shows, in the order
+    /// they came ('CL-057-03'), and is empty where there is none.
     StationValue,
     /// The names of StationValue.
     StationValueName {
@@ -284,7 +278,7 @@ flows! {
         slice_live => SliceLive(bool),
         on_air => OnAir(bool),
         hound_verified => HoundVerified(bool),
-        fox_verification_result => FoxVerificationResult(Option<FoxVerificationResult>),
+        fox_verification_result => FoxVerificationResult(Vec<FoxVerificationResult>),
         message_to_send => MessageToSend(Option<String>),
         waiting_start => WaitingStart(Option<WaitingStart>),
         selected_strategy => SelectedStrategy(Box<Option<OperatingStrategy>>),
@@ -297,7 +291,6 @@ flows! {
         propagation_mode => PropagationMode(Option<String>),
         ignore_list => IgnoreList(Vec<String>),
         own_continent => OwnContinent(Option<Continent>),
-        derived_continent => DerivedContinent(Option<Continent>),
         operator_alert_history => OperatorAlertHistory(Vec<OperatorAlertEntry>),
         heard_by => HeardBy(Vec<String>),
         heard_by_count => HeardByCount(usize),
@@ -320,7 +313,6 @@ flows! {
         left => Left(Option<Leaving>),
         retry_pauses => RetryPauses(Vec<RetryPause>),
         leave_count => LeaveCount(Option<LeaveCount>),
-        paused_calls => PausedCalls(Option<i64>),
         cq_pause_left => CqPauseLeft(Option<i64>),
         tx_choice => TxChoice(Option<TxChoice>),
         udp_conditions => UdpConditions(Vec<UDPTargetCondition>),
