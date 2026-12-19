@@ -16,7 +16,7 @@ fn country_file() -> Arc<CountryFile> {
     })
 }
 
-/// K1ABC at 12:00:00 on 2026-12-13 and on 2026-12-14.
+/// K1ABC at 12:00:00 on the day before the selection and an hour after it.
 fn records() -> Vec<ShackLogRecord> {
     ["20261213", "20261214"]
         .map(|date| {
