@@ -19,7 +19,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/project/docs/4-coordinator.project.md sha256=280672ffe3e32a4c0ba24ce97803c9591baa8362f4791d75d939ceae502286c8 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=5b9fd8787a689e945814e95b020fe350d5498cbe19617e9adb29ce1d42d7dcf7 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=87a5d4bd7de40e9582ef6317a2eb0038ab115079b9cf776d7a2ad277cdf68c03 -->
-<!-- source harness/project/config.yaml sha256=fe27b5d99189b5e39fb89a68a96110137f27e7b15c04bad684b044f87935e3ad -->
+<!-- source harness/project/config.yaml sha256=f6d8bc133f910561c43c9ba2b93f077f38287e8bc1794e424b11c95e39e1ae49 -->
 
 # coordinator
 
@@ -920,4 +920,4 @@ factor  (modelling)
   is: One thing that a VerificationCase changes from run to run. It has a set of values, and one of them is the base value - the most common one in use.
   for: The runs of a VerificationCase follow from its factors and are not listed - one run with every base value, and one run for each other value of each factor.
 
-<!-- harness-forwarder-v1 sha256=d5068f1d740bfbff899e33e78add3d2537517de89c9ba462ec85646a52a96220 -->
+<!-- harness-forwarder-v1 sha256=e30782da003ee6c245ef7781b21f835d8dccb9d9c2e7be4fa3ea21b8503011ba -->

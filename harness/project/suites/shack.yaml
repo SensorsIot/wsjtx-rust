@@ -7,6 +7,7 @@
   - crates/shack/
   - crates/auto/
   - crates/bandpicture/
+  - crates/hamlib/
   - crates/manualselector/
   - crates/qso/
   - crates/radiocontroller/
@@ -24,6 +25,7 @@
   - crates/shack/
   - crates/auto/
   - crates/bandpicture/
+  - crates/hamlib/
   - crates/manualselector/
   - crates/qso/
   - crates/radiocontroller/

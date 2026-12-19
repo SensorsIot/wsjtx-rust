@@ -30,7 +30,7 @@ parts:
   receive: [docs/sysml/receive/, crates/receive/]
   bandpicture: [docs/sysml/bandpicture/, crates/bandpicture/]
   transmit: [docs/sysml/transmit/, crates/transmit/]
-  radiocontroller: [docs/sysml/radiocontroller/, crates/radiocontroller/]
+  radiocontroller: [docs/sysml/radiocontroller/, crates/radiocontroller/, crates/hamlib/]
   shacksettings: [docs/sysml/settings/, crates/settings/]
   shacklog: [docs/sysml/shacklog/, crates/shacklog/]
   qso: [docs/sysml/qso/, crates/qso/]
