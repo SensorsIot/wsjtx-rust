@@ -81,8 +81,8 @@ package WstxSettings {
         }
         attribute autoOnAtStations : Boolean[0..6] {
             doc /* Whether Auto is on, of each station; while one is on a change of a value its
-                   Auto uses is refused ('CL-119-09'). The stations own it; the shack binds the
-                   settings to it. */
+                   Auto uses is refused, a SelectContest among them ('CL-119-09'). The stations own
+                   it; the shack binds the settings to it. */
         }
         attribute qsoActiveAtStations : Boolean[0..6] {
             doc /* Whether the QSO is active, of each station; while one is active a change of a
@@ -254,15 +254,24 @@ package WstxSettings {
         attribute builtinOperatingStrategies : BuiltinOperatingStrategies;
         attribute contestTable : ContestTable;
         attribute strategyLimits : StrategyLimits;
-        attribute contestInForce : Boolean {
-            doc /* A contest is selected at a station, as the shack gives it; while true a
-                   ReplaceContestFile is refused ('CL-005-18'). The shack owns it; the shack binds
-                   the settings to it. */
+        attribute selectedContest : Contest[0..1] {
+            doc /* The contest of contests selected for the shack and all its stations, as
+                   contests holds it now; absent while none is ('CL-063-10'). While one is selected
+                   a ReplaceContestFile is refused ('CL-005-18'). */
+        }
+        attribute contestSelectedAt : String[0..1] {
+            doc /* The moment selectedContest was selected, in UTC by the shack time, written
+                   YYYY-MM-DDTHH:MM:SSZ. */
+        }
+        assert constraint contestMoment { size(contestSelectedAt) == size(selectedContest) }
+        attribute selectionEnd : SelectionEnd[0..1] {
+            doc /* What ended the last selection of a contest without a request; absent from the
+                   next selection on. Not kept. */
         }
         attribute selectedStrategies : OperatingStrategy[0..6] {
-            doc /* The operating strategies selected at the stations; while one is selected it is
-                   neither deleted nor renamed ('CL-119-09'). The stations own them; the shack
-                   binds the settings to them. */
+            doc /* The operating strategy selected at each station, also while a contest is
+                   selected; a selected one is neither deleted nor renamed ('CL-119-09'). The
+                   stations own them; the shack binds the settings to them. */
         }
         attribute mostWantedListInUse : MostWantedList[0..1] {
             doc /* Club Log's MostWantedList as the settings keep it; absent until one came. */
@@ -525,6 +534,9 @@ package WstxSettings {
         bind settingsPort.gridLocator = gridLocator;
         bind settingsPort.operatingStrategies = operatingStrategies;
         bind settingsPort.contests = contests;
+        bind settingsPort.selectedContest = selectedContest;
+        bind settingsPort.contestSelectedAt = contestSelectedAt;
+        bind settingsPort.selectionEnd = selectionEnd;
         bind settingsPort.workingFrequencies = workingFrequencies;
         bind settingsPort.callFirst = callFirst;
         bind settingsPort.holdTx = holdTx;
@@ -580,6 +592,9 @@ package WstxSettings {
         out attribute gridLocator : String;
         out attribute operatingStrategies : OperatingStrategy[*] ordered;
         out attribute contests : Contest[*] ordered;
+        out attribute selectedContest : Contest[0..1];
+        out attribute contestSelectedAt : String[0..1];
+        out attribute selectionEnd : SelectionEnd[0..1];
         out attribute workingFrequencies : WorkingFrequency[*] ordered;
         out attribute callFirst : Boolean;
         out attribute holdTx : Boolean;
@@ -655,6 +670,7 @@ package WstxSettings {
         in item resetFrequencies : ResetFrequencies;
         in item replaceContestFile : ReplaceContestFile;
         in item useShippedContests : UseShippedContests;
+        in item selectContest : SelectContest;
         in item updateMostWanted : UpdateMostWanted;
         in item updateCountryFile : UpdateCountryFile;
         out item settingsTaken : SettingsTaken;
@@ -896,6 +912,14 @@ package WstxSettings {
         doc /* Go back to the ContestFile the shack ships ('CL-005-18'). */
     }
 
+    item def SelectContest :> SettingsRequest {
+        doc /* Select a contest for the shack and all its stations at once, or end the selected
+               one ('CL-063-10'). The operator's or an agent's, from a station's controls. */
+        attribute contestId : String[0..1] {
+            doc /* The id of a contest of contests; absent: end the contest. */
+        }
+    }
+
     item def UpdateMostWanted :> SettingsRequest {
         doc /* Fetch the MostWantedList anew from Club Log ('CL-039-30'). */
     }
@@ -965,7 +989,7 @@ package WstxSettings {
     enum def SettingsRefusal {
         doc /* Why the settings refuse a request: a value outside its rule; made from another
                revision; a key the collection has; a key it lacks; a full collection; a
-               contest selected at a station. */
+               contest selected, for another ContestFile; something that uses the value runs. */
         enum invalidSettings;
         enum revisionConflict;
         enum entryExists;
@@ -1022,8 +1046,8 @@ package WstxSettings {
                byte. Every other file is one JSON object in UTF-8 with these members:
                shackSettings: each value of ShackSettings that a SaveShack can name
                (SettingChange) but settingsDirectory, displaySettings whole as one member; and
-               stationRecords, shackId, revision, contestKeys, workingFrequencies, webBind and
-               webOrigin;
+               stationRecords, shackId, revision, contestKeys, workingFrequencies, webBind,
+               webOrigin, selectedContest, as the contest's id alone, and contestSelectedAt;
                operatingStrategies: operatingStrategies, of them only the saved ones
                ('CL-005-01'), and strategiesRevision;
                wantedList: wantedList and wantedListRevision;
@@ -1050,7 +1074,8 @@ package WstxSettings {
                setting that the file of shackSettings lacks, a value of displaySettings among
                them, counts as never kept by itself ('CL-005-01'), so that an update of the
                program that adds, drops or renames a setting leaves every other setting as kept;
-               without shackId or revision the file is not of its form.
+               a StationRecord without its selectedStrategy has Default; without shackId or
+               revision the file is not of its form.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames and
                a part kept aside do not count.
@@ -2185,11 +2210,9 @@ package WstxSettings {
     attribute def StationRecord {
         doc /* What the settings keep for one station under its letter from one run to the next:
                its whole state but what would transmit by itself ('CL-045-04'): its band, its
-               OperatingMode, its selected strategy or contest with the moment of the contest's
-               selection,
-               its special activity and QSO exchange, its Rx offset, its Tx offset, its Tx power
-               and its propagation mode. The station and its slice twin own these values while
-               the shack runs; the record is no copy. */
+               OperatingMode, its operating strategy, its special activity and QSO exchange, its
+               Rx offset, its Tx offset, its Tx power and its propagation mode. The station and its
+               slice twin own these values while the shack runs; the record is no copy. */
         attribute stationLetter : String {
             doc /* A to F; the key of the record. */
         }
@@ -2197,17 +2220,9 @@ package WstxSettings {
             doc /* Absent, or a band name of ADIF 3.1.8 in lower case. */
         }
         attribute operatingMode : OperatingMode;
-        attribute selectedStrategy : OperatingStrategy[0..1] {
+        attribute selectedStrategy : OperatingStrategy {
             doc /* Held to the rules of OperatingStrategy; not checked against
                    operatingStrategies, since the record is the station's ('CL-045-04'). */
-        }
-        attribute selectedContest : Contest[0..1] {
-            doc /* Not present together with selectedStrategy. Held to the rules of Contest; not
-                   checked against contests, as selectedStrategy. */
-        }
-        attribute contestSelectedAt : String[0..1] {
-            doc /* Present exactly when selectedContest is, written YYYY-MM-DDTHH:MM:SSZ, as the
-                   station's contestSelectedAt. */
         }
         attribute specialActivity : Activity;
         attribute qsoExchange : String[0..1] {
@@ -2361,19 +2376,16 @@ package WstxSettings {
     }
 
     port def StrategySelectionPort {
-        doc /* Written from the station's side: its selected operating strategy or contest, its
-               special activity, its QSO exchange, its Tx power, its propagation mode and a refusal
-               go out; a request for another comes in. The controls use the conjugate. */
-        out attribute selectedStrategy : OperatingStrategy[0..1];
-        out attribute selectedContest : Contest[0..1];
-        out attribute contestSelectedAt : String[0..1];
-        out attribute selectionEnd : SelectionEnd[0..1];
+        doc /* Written from the station's side: its operating strategy, its special activity, its
+               QSO exchange, its Tx power, its propagation mode and a refusal go out; a request for
+               another comes in. The controls use the conjugate. */
+        out attribute selectedStrategy : OperatingStrategy;
         out attribute specialActivity : Activity;
         out attribute qsoExchange : String[0..1];
         out attribute txPower : String[0..1];
         out attribute propagationMode : String[0..1];
-        in item setStrategyOrContest : SetStrategyOrContest {
-            doc /* A request for another operating strategy or contest. */
+        in item setOperatingStrategy : SetOperatingStrategy {
+            doc /* A request for another operating strategy. */
         }
         in item setSpecialActivity : SetSpecialActivity {
             doc /* A request for another special activity and QSO exchange. */
@@ -2387,8 +2399,8 @@ package WstxSettings {
     }
 
     item def StrategySelectionRefused {
-        doc /* The station refused another operating strategy or contest, special activity or
-               log fields because something that uses them runs. */
+        doc /* The station refused another operating strategy, special activity or log fields
+               because something that uses them runs. */
         attribute whatRuns : WhatRuns;
     }
 
@@ -2399,16 +2411,16 @@ package WstxSettings {
         attribute propagationMode : String[0..1];
     }
 
-    item def SetStrategyOrContest {
-        doc /* The operator's request to the station for another operating strategy, by its name,
-               or a contest, by its id. */
-        attribute name : String[0..1];
-        attribute contestId : String[0..1];
+    item def SetOperatingStrategy {
+        doc /* The operator's request to the station for another operating strategy. */
+        attribute name : String {
+            doc /* The name of the strategy. */
+        }
     }
 
     enum def SelectionEnd {
-        doc /* What ended a station's selection without a request: the ContestFile in use left
-               its contest out. */
+        doc /* What ended the selection of a contest without a request: the ContestFile in use
+               leaves the contest out. */
         enum contestLeftOut;
     }
 

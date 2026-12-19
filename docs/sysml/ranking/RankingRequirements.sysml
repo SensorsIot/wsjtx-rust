@@ -15,9 +15,10 @@ package WstxRankingRequirements {
     requirement <'CL-039-02'> 'The decoded messages of a period ranked' {
         subject ranking : WstxRanking::Ranking;
         doc /* While the station is active, ranking MUST keep the decoded messages of each period
-             ranked under the selected operating strategy or contest, one RankedMessage for each
-             decoded message and two for a DXpedition message, given as one RankedList for the
-             period.
+             ranked under the contest selected for the shack (settingsPort.selectedContest) while
+             there is one, else under the station's operating strategy (selectedStrategy), one
+             RankedMessage for each decoded message and two for a DXpedition message, given as one
+             RankedList for the period. That contest or strategy is here the selection.
              Every decoded message has a RankedMessage, whatever its family; one that names an
              other station is ranked, one that names none has no rank and the why
              WhyText::noOtherStation. The other station of a
@@ -48,9 +49,9 @@ package WstxRankingRequirements {
              When a worked set changes (CL-010-13) ranking evaluates the latest
              PeriodDecoded again, with what it reads then, and gives its RankedList again; after
              such a drop that RankedList names the PeriodDecoded and holds no RankedMessage.
-             Under a selected operating strategy the RankedMessages are found by CL-097-02 and
+             Under an operating strategy the RankedMessages are found by CL-097-02 and
              ordered by CL-097-03; under a selected contest both by CL-063-04. The keys are the
-             rankingKeys of the selected strategy or contest as the settings hold them
+             rankingKeys of the selection as the settings hold them
              (settingsPort.operatingStrategies, settingsPort.contests); a changed key counts from
              the next evaluation.
              RankedList::offBand is true while the rankingKeys have bands and the station's band
@@ -112,7 +113,7 @@ package WstxRankingRequirements {
         enum def Meanwhile {
             enum nothingMeanwhile;
             enum keysChanged {
-                doc /* A key of the selected strategy or contest changed in the settings; its
+                doc /* A key of the selection changed in the settings; its
                        runs: selectionKind strategySelected, and contestSelected with a second
                        contest in the settings. */
             }
@@ -120,7 +121,7 @@ package WstxRankingRequirements {
         in trigger : EvaluationTrigger default EvaluationTrigger::periodDecodedGiven {
             ref :> ranking.bandPicturePort.periodDecoded; ref :> ranking.workedBeforePort.records; }
         in selectionKind : SelectionKind default SelectionKind::strategySelected {
-            ref :> ranking.selectedStrategy; ref :> ranking.selectedContest; }
+            ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.selectedContest; }
         in stationBand : StationBand default StationBand::onBands {
             ref :> ranking.band; ref :> ranking.settingsPort.operatingStrategies;
             ref :> ranking.settingsPort.contests; }
@@ -446,7 +447,7 @@ package WstxRankingRequirements {
         in cqDirectiveCarried : CQDirectiveCarried default CQDirectiveCarried::noDirective {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.cqWords;
             ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests;
-            ref :> ranking.selectedContest; }
+            ref :> ranking.settingsPort.selectedContest; }
         in stationContinent : StationContinent default StationContinent::continentKnown {
             ref :> ranking.settingsPort.shackContinent; ref :> ranking.settingsPort.callsign; }
         in otherStationContinent : OtherStationContinent default OtherStationContinent::differs {
@@ -716,8 +717,8 @@ package WstxRankingRequirements {
         in setsChange : ChangeTrigger default ChangeTrigger::setsKept {
             ref :> ranking.workedBeforePort.records; ref :> ranking.settingsPort.countryFileInUse;
             ref :> ranking.bandPicturePort.periodDecoded;
-            ref :> ranking.selectedStrategy; ref :> ranking.selectedContest;
-            ref :> ranking.contestSelectedAt; }
+            ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.selectedContest;
+            ref :> ranking.settingsPort.contestSelectedAt; }
         objective { verify 'CL-010-13'; }
     }
 
@@ -873,7 +874,8 @@ package WstxRankingRequirements {
             ref :> ranking.workedBeforePort.records; }
         in wantedLog : WantedLog default WantedLog::notLogged {
             ref :> ranking.workedBeforePort.records; }
-        in wantedUnderContest : Boolean default false { ref :> ranking.selectedContest; }
+        in wantedUnderContest : Boolean default false {
+            ref :> ranking.settingsPort.selectedContest; }
         objective { verify 'CL-124-02'; }
     }
 
@@ -942,15 +944,15 @@ package WstxRankingRequirements {
              (otherCallsign, as ranking reads it when the message comes), nor while an entry of
              the ignore list matches its callsign (CL-042-09); each other decoded message that
              calls the station rings, whatever rang before it.
-             Every other decoded message causes an OperatorAlert only with a rank. Under a
-             selected operating strategy it causes one when its RankedMessage has a rank and is a
-             candidate or of the kind wanted (CL-124-02); under a selected contest when it has a
-             rank and is of the kind wanted, or is a candidate with a rank and
+             Every other decoded message causes an OperatorAlert only with a rank. Under an
+             operating strategy it causes one when its RankedMessage has a rank and is a candidate
+             or of the kind wanted (CL-124-02); under a selected contest when it has a rank and is
+             of the kind wanted, or is a candidate with a rank and
              ContestRankingResult::newMultiplier. An ignored station, a grey CQ and a decoded
              message without a rank cause none.
-             While the selected strategy or contest has no operatorAlertSound (Off) the
-             OperatorAlerts of these other decoded messages are recorded all the same, without a
-             sound, and are not heard; a ring keeps its sound.
+             While the selection has no operatorAlertSound (Off) the OperatorAlerts of these other
+             decoded messages are recorded all the same, without a sound, and are not heard; a
+             ring keeps its sound.
              A candidate causes no OperatorAlert when one was recorded for the same callsign on
              the same station band, an unknown band counting as a band of its own, when the start
              of this decoded message's period minus the start of the period of that OperatorAlert's
@@ -963,7 +965,7 @@ package WstxRankingRequirements {
              rankingLimits::operatorAlertHistoryMax kept, one more drops the oldest. An
              entry carries its id (1 for the first since the shack's start, one higher for
              each), the start of the message's period, the callsign, the message's text, the name
-             of the selected strategy or contest, the station's band (absent while unknown), the
+             of the selection, the station's band (absent while unknown), the
              OperatingMode, callsOwnStation, the SNR, the name of the DXCCEntity (absent without
              one) and the sound (absent while Off).
              ClearOperatorAlerts (via rankingPort) empties the history; it does not change which
@@ -1012,7 +1014,7 @@ package WstxRankingRequirements {
             }
         }
         in alertSelection : AlertSelection default AlertSelection::strategyWithSound {
-            ref :> ranking.selectedStrategy; ref :> ranking.selectedContest;
+            ref :> ranking.selectedStrategy; ref :> ranking.settingsPort.selectedContest;
             ref :> ranking.settingsPort.operatingStrategies; ref :> ranking.settingsPort.contests; }
         in alertResult : AlertCase default AlertCase::candidate {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.otherCallsign;
@@ -1046,8 +1048,9 @@ package WstxRankingRequirements {
              logged under the contest since its selection counted by the rules of the contest,
              each station once as its DuplicateQSORule says, and tell the QSOs, the Multipliers,
              the points and the score (ContestTally).
-             The contest is the selected one, a Contest of the settings (settingsPort.contests),
-             since the moment the station selected it (contestSelectedAt).
+             The contest is the one selected for the shack (settingsPort.selectedContest), since
+             the one moment of its selection (settingsPort.contestSelectedAt), so that the tally is
+             the same at every station.
              A record of the shack log (CL-010-13) is counted when its 'contest_id' is the one
              the contest's QSOs are logged with ('CL-085-02'), its start ('qso_date' and
              'time_on') lies at or after that moment, whichever station logged
@@ -1113,7 +1116,8 @@ package WstxRankingRequirements {
         in contestCountedModes : CountedModes default CountedModes::ft8FT4 {
             ref :> ranking.settingsPort.contests; }
         in contestRecord : ContestRecord default ContestRecord::sinceSelection {
-            ref :> ranking.workedBeforePort.records; ref :> ranking.contestSelectedAt; }
+            ref :> ranking.workedBeforePort.records;
+            ref :> ranking.settingsPort.contestSelectedAt; }
         objective { verify 'CL-063-09'; }
     }
 

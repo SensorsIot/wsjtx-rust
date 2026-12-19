@@ -8,7 +8,6 @@ package WstxAuto {
     private import WstxQSO::QSO::Activity;
     private import WstxSettings::SettingsPort;
     private import WstxSettings::OperatingStrategy;
-    private import WstxSettings::Contest;
     private import WstxSettings::OperatingMode;
     private import WstxReceive::FreeSlotsPort;
     private import WstxTransmit::TxOffsetPort;
@@ -22,8 +21,7 @@ package WstxAuto {
         port rankedListPort : ~RankedListPort;
         port autoStatusPort : AutoStatusPort;
 
-        attribute selectedStrategy : OperatingStrategy[0..1];
-        attribute selectedContest : Contest[0..1];
+        attribute selectedStrategy : OperatingStrategy;
         attribute operatingMode : OperatingMode;
         attribute band : String[0..1];
         attribute activityInForce : Activity;

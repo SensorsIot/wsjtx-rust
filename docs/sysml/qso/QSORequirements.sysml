@@ -459,10 +459,10 @@ package WstxQSORequirements {
              'rst_sent' and 'rst_rcvd', and 'state' of a received state or province; euVHF gives
              the four serial digits as stx and srx and the RS as 'rst_sent' and 'rst_rcvd'; naVHF,
              wwDigi and arrlDigi give the QSO with the grid locator and without signal reports.
-             'contest_id' is, while a contest is selected (selectedContest), its adifContestId,
-             else its id, by which a contest's QSOs are known ('CL-063-09', 'CL-010-21'); without
-             one it is ARRL-FIELD-DAY under fieldDay, and absent under every other
-             activityInForce.
+             'contest_id' is, while a contest is selected (settingsPort.selectedContest), its
+             adifContestId, else its id, by which a contest's QSOs are known ('CL-063-09',
+             'CL-010-21'); without a contest it is ARRL-FIELD-DAY under fieldDay, and absent
+             under every other activityInForce.
              The times: the start is the period of the first transmitted Tx2, else one period
              before the first transmitted Tx3, else the period of the first transmitted message,
              else the QSO's start; the end is the moment the QSO completes, and not before the
@@ -518,7 +518,8 @@ package WstxQSORequirements {
         in logFieldsSet : Boolean default true {
             ref :> qso.settingsPort.operatorCallsign; ref :> qso.settingsPort.qsoComment;
             ref :> qso.txPower; ref :> qso.propagationMode; }
-        in contestSelected : Boolean default false { ref :> qso.selectedContest; }
+        in contestSelected : Boolean default false {
+            ref :> qso.settingsPort.selectedContest; }
         objective { verify 'CL-085-02'; }
     }
 

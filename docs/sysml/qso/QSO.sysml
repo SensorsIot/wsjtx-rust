@@ -12,8 +12,6 @@ package WstxQSO {
     private import WstxBandPicture::OtherStation;
     private import WstxBandPicture::DecodedMessagePort;
     private import WstxSettings::OperatingMode;
-    private import WstxSettings::OperatingStrategy;
-    private import WstxSettings::Contest;
     private import WstxReceive::QSOReceivePort;
     private import WstxReceive::SetRxOffset;
     private import WstxReceive::APrioriContext;
@@ -38,8 +36,6 @@ package WstxQSO {
         bind completedQSOPort.stationLetter = stationLetter;
         attribute txPower : String[0..1];
         attribute propagationMode : String[0..1];
-        attribute selectedStrategy : OperatingStrategy[0..1];
-        attribute selectedContest : Contest[0..1];
         attribute ownParity : PeriodParity;
         bind messageToSendPort.ownParity = ownParity;
         attribute lastTransmissionStartMs : Integer[0..1];

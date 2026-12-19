@@ -53,10 +53,8 @@ package WstxShack {
     private import WstxSettings::SettingsCollection;
     private import WstxSettings::StationRecord;
     private import WstxSettings::OperatingStrategy;
-    private import WstxSettings::Contest;
     private import WstxSettings::StrategySelectionPort;
-    private import WstxSettings::SelectionEnd;
-    private import WstxSettings::SetStrategyOrContest;
+    private import WstxSettings::SetOperatingStrategy;
     private import WstxSettings::SetSpecialActivity;
     private import WstxSettings::SetLogFields;
     private import WstxQSO::HaltQSO;
@@ -120,19 +118,8 @@ package WstxShack {
             doc /* shackEndLimits::closeWaitMs have passed since the shack gave the radio controller
                    ShackEnds, of the time that has passed. The shack owns it. */
         }
-        attribute contestInForce : Boolean {
-            doc /* A station of the shack has a selected contest. The shack owns it; the settings
-                   are bound to it. */
-        }
-        assert constraint contestInForceGiven {
-            contestInForce == (size(stations.selectedContest) > 0)
-        }
-        bind settings.contestInForce = contestInForce;
         bind settings.selectedStrategies = stations.selectedStrategy;
         bind stations.operatingStrategies = settings.operatingStrategies;
-        bind stations.contests = settings.contests;
-        bind shackLog.selectedContests = stations.selectedContest;
-        bind shackLog.contestSelectedAt = stations.contestSelectedAt;
         bind shackLog.autoOnAtStations = stations.autoOn;
         connection sliceAudio connect [1] radioController.sliceTwins.sliceAudioPort
             to [1] stations.receive.sliceAudioPort {
@@ -227,11 +214,11 @@ package WstxShack {
         }
         connection stationSettings connect [1] settings.settingsPort
             to [1..6] stations.settingsPort {
-            doc /* The settings give each station the StationRecord they keep under its letter and
-                   the retain switches; the station updates its StationRecord at each change of a
-                   value the record keeps. Each station's request comes over its own end of the
-                   connection, so the settings know the station it came from ('CL-039-01'). It
-                   flows both ways. */
+            doc /* The settings give each station the StationRecord they keep under its letter, the
+                   retain switches and the contest selected for the shack; the station updates its
+                   StationRecord at each change of a value the record keeps. Each station's request
+                   comes over its own end of the connection, so the settings know the station it
+                   came from ('CL-039-01'). It flows both ways. */
         }
         connection radioControllerSettings connect [1] settings.settingsPort
             to [1] radioController.settingsPort {
@@ -250,21 +237,22 @@ package WstxShack {
             to [1..6] stations.qso.settingsPort {
             doc /* The settings give every station's QSO the settings it needs: the callsign, the
                    grid locator, the operator's callsign, the QSO comment, Call 1st, Hold Tx, the
-                   repetition limit and the Fox verifier's address. It flows one way: the QSO sends
-                   the settings no request. */
+                   repetition limit, the Fox verifier's address and the contest selected. It flows
+                   one way: the QSO sends the settings no request. */
         }
         connection rankingSettings connect [1] settings.settingsPort
             to [1..6] stations.ranking.settingsPort {
             doc /* The settings give every station's ranking the operating strategies, the contests,
-                   the MostWantedList, the CountryFile, the wantedList, the shack's continent,
-                   its CQ words, its callsign, its grid locator and the display settings
-                   (distanceInMiles); ranking reports each worked exact entry of the wanted list.
-                   It flows both ways. */
+                   the one selected with the moment of its selection, the MostWantedList, the
+                   CountryFile, the wantedList, the shack's continent, its CQ words, its callsign,
+                   its grid locator and the display settings (distanceInMiles); ranking reports
+                   each worked exact entry of the wanted list. It flows both ways. */
         }
         connection autoSettings connect [1] settings.settingsPort
             to [0..6] stations.auto.settingsPort {
-            doc /* The settings give every station's Auto the operating strategies and contests it
-                   works by, and the shack's callsign and grid locator. */
+            doc /* The settings give every station's Auto the operating strategies, the contests
+                   and the one selected, by which it works, and the shack's callsign and grid
+                   locator. */
         }
         connection workedBefore connect [1] shackLog.workedBeforePort
             to [1..6] stations.ranking.workedBeforePort {
@@ -273,8 +261,8 @@ package WstxShack {
         }
         connection shackLogSettings connect [1] settings.settingsPort to [1] shackLog.settingsPort {
             doc /* The settings give the shack log the run's directory (runDirectory), the shack's
-                   callsign, the Cabrillo header, the UDPTargets, the TQSL path and the LoTW station
-                   location. */
+                   callsign, the contest selected with the moment of its selection, the Cabrillo
+                   header, the UDPTargets, the TQSL path and the LoTW station location. */
         }
         connection logFiles connect [1] shackUI.logFilePort to [1] shackLog.logFilePort {
             doc /* The operator's Export Cabrillo in the ShackUI asks the shack log for the
@@ -287,7 +275,8 @@ package WstxShack {
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
             doc /* The shack time gives the settings the shack time, by which they date the
-                   MostWantedList they take. */
+                   MostWantedList they take, each entry of the wanted list and the selection of a
+                   contest. */
         }
         connection logRecords connect [1..6] stations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
@@ -340,13 +329,14 @@ package WstxShack {
         connection settingsUI connect [1] settings.settingsPort
             to [1..6] stations.ui.controls.settingsPort {
             doc /* The settings give each station's controls the settings its views need: the
-                   display settings, the operating strategies and the contests of the file in use,
-                   in its order. What goes back over it is exactly the waterfall's adjustments,
-                   Zero, Gain, Speed and its height, each a SaveShack of its one display value, a
-                   view change without a revision ('CL-005-07'), and the settings answer that they
-                   took, refused or failed it; the station's own Tx power and propagation mode, the
-                   only values its drawer changes, go to the station (strategySelection). It flows
-                   both ways. */
+                   display settings, the operating strategies, the contests of the file in use, in
+                   its order, and the one selected with its moment or why it ended. What goes back
+                   over it is exactly the choice of the shack's contest (SelectContest) and the
+                   waterfall's adjustments, Zero, Gain, Speed and its height, each a SaveShack of
+                   its one display value, a view change; neither carries a revision ('CL-005-07'),
+                   and the settings answer that they took, refused or failed it; the station's own
+                   Tx power and propagation mode, the only values its drawer changes, go to the
+                   station (strategySelection). It flows both ways. */
         }
         connection shackSettingsUI connect [1] settings.settingsPort
             to [1] shackUI.settingsPort {
@@ -828,8 +818,6 @@ package WstxShack {
         bind record.band = band;
         bind record.operatingMode = operatingMode;
         bind record.selectedStrategy = selectedStrategy;
-        bind record.selectedContest = selectedContest;
-        bind record.contestSelectedAt = contestSelectedAt;
         bind record.specialActivity = specialActivity;
         bind record.qsoExchange = qsoExchange;
         bind record.rxOffset = receive.rxOffset;
@@ -845,34 +833,16 @@ package WstxShack {
         bind receive.operatingMode = operatingMode;
         bind transmit.operatingMode = operatingMode;
         bind qso.operatingMode = operatingMode;
-        attribute selectedStrategy : OperatingStrategy[0..1];
-        attribute selectedContest : Contest[0..1];
-        assert constraint strategyOrContest { size(selectedStrategy) + size(selectedContest) == 1 }
-        attribute contestSelectedAt : String[0..1] {
-            doc /* The moment the selected contest was selected, in UTC by the shack time
-                   (receive.receiveShackTimePort), written YYYY-MM-DDTHH:MM:SSZ; absent without a
-                   selected contest. The station owns it; ranking and the shack log are bound to
-                   it. */
-        }
-        assert constraint contestMoment { size(contestSelectedAt) == size(selectedContest) }
-        attribute selectionEnd : SelectionEnd[0..1] {
-            doc /* What ended the last selection without a request; absent from the next
-                   selection. The station owns it. */
+        attribute selectedStrategy : OperatingStrategy {
+            doc /* The station's operating strategy ('CL-063-03'), in force while no contest is
+                   selected for the shack (settingsPort.selectedContest). The station owns it;
+                   ranking and Auto are bound to it. */
         }
         attribute operatingStrategies : OperatingStrategy[*] ordered;
-        attribute contests : Contest[*] ordered;
         port strategySelectionPort : StrategySelectionPort;
         bind strategySelectionPort.selectedStrategy = selectedStrategy;
-        bind strategySelectionPort.selectedContest = selectedContest;
-        bind strategySelectionPort.contestSelectedAt = contestSelectedAt;
-        bind strategySelectionPort.selectionEnd = selectionEnd;
         bind ranking.selectedStrategy = selectedStrategy;
-        bind ranking.selectedContest = selectedContest;
-        bind ranking.contestSelectedAt = contestSelectedAt;
-        bind qso.selectedStrategy = selectedStrategy;
-        bind qso.selectedContest = selectedContest;
         bind auto.selectedStrategy = selectedStrategy;
-        bind auto.selectedContest = selectedContest;
         attribute band : String[0..1] {
             doc /* The band its slice twin gives ('CL-008-11'); absent while there is none. The
                    slice twin owns it; ranking and Auto are bound to it. */
@@ -953,10 +923,10 @@ package WstxShack {
         bind ui.controls.stationLetter = letter;
         attribute activityInForce : Activity;
         assert constraint activityGiven {
-            activityInForce == (if size(selectedContest) == 1
+            activityInForce == (if size(settingsPort.selectedContest) == 1
                 ? (if operatingMode == OperatingMode::ft4
-                    and selectedContest.contestSpecialActivity == Activity::hound
-                    ? Activity::none else selectedContest.contestSpecialActivity)
+                    and settingsPort.selectedContest.contestSpecialActivity == Activity::hound
+                    ? Activity::none else settingsPort.selectedContest.contestSpecialActivity)
                 else if operatingMode == OperatingMode::ft4 and specialActivity == Activity::hound
                 ? Activity::none else specialActivity)
         }
@@ -1076,10 +1046,10 @@ package WstxShack {
         }
         connection strategySelection connect [1] ui.controls.strategySelectionPort
             to [1] strategySelectionPort {
-            doc /* The station gives its controls its selected strategy or contest, its special
-                   activity, its QSO exchange, its Tx power and its propagation mode; the
-                   operator's choice there asks the station for another, and the station says
-                   what runs when it refuses one. It flows both ways. */
+            doc /* The station gives its controls its operating strategy, its special activity, its
+                   QSO exchange, its Tx power and its propagation mode; the operator's choice there
+                   asks the station for another, and the station says what runs when it refuses one.
+                   It flows both ways. */
         }
         connection manualChoice connect [1] ui.bandActivity.manualChoicePort
             to [0..1] manualSelector.manualChoicePort {
@@ -1297,10 +1267,10 @@ package WstxShack {
                             if not qso.started { send new HaltQSO() to qso; }
                         }
                         then taking;
-                    transition selectionSet first taking
-                        accept SetStrategyOrContest via strategySelectionPort
+                    transition strategySet first taking
+                        accept SetOperatingStrategy via strategySelectionPort
                         if not autoOn
-                        do action selectionTaken {
+                        do action strategyTaken {
                             doc /* The station carries it out as 'CL-063-03' says. */
                         }
                         then taking;
@@ -1322,8 +1292,8 @@ package WstxShack {
                                    (UpdateEntry via settingsPort, 'CL-045-01'). */
                         }
                         then taking;
-                    transition selectionRefused first taking
-                        accept SetStrategyOrContest via strategySelectionPort
+                    transition strategyRefused first taking
+                        accept SetOperatingStrategy via strategySelectionPort
                         if autoOn
                         do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
                             via strategySelectionPort

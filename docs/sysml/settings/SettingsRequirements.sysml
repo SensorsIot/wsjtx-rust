@@ -31,8 +31,9 @@ package WstxSettingsRequirements {
              a DeleteEntry of contestKeys, which takes the kept keys away ('CL-039-01'); a contest
              without kept keys has the keys it ships with (contestTable).
              A change of a built-in's values or of a contest's keys, and its Factory reset, leave
-             every station's selection as it is ('CL-063-03'); ranking and Auto read the new
-             values over settingsPort at once.
+             every station's selected strategy ('CL-063-03') and the selected contest
+             ('CL-063-10') selected; ranking and Auto read the new values over settingsPort at
+             once.
              A strategy the operator created has no shipped values and no Factory reset. */
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -64,25 +65,22 @@ package WstxSettingsRequirements {
              stays his also when its contests are those of the shipped file, and stays in use
              after an update.
              A ContestFile the operator puts in place of the one in use is taken as 'CL-005-18'
-             says, unless 'CL-119-09' refuses it. A saved ContestFile that cannot be used changes
-             the file in use also while a contest is selected, as a UseShippedContests does
-             ('CL-005-18').
+             says, unless 'CL-119-09' refuses it.
              A change of the file in use applies at once: contests holds its contests, each with
              the keys the settings keep for its id (contestKeys), else with the keys it ships with
              ('CL-216-01').
-             When a new file in use lacks the selected contest of a station, that station's
-             selection ends with contestLeftOut ('CL-063-03').
+             A file in use that lacks the contest selected for the shack ends its selection
+             ('CL-063-10').
              The keys the operator gave a contest are kept by its id while the file in use lacks
              the contest, and are that contest's again once a file in use holds it.
              Ranking reads every contest of the file in use, by which it counts and ranks under a
              contest and judges a contest's own CQ word ('CL-063-09', 'CL-063-04', 'CL-039-03');
-             the station takes the selected contest's contestSpecialActivity ('CL-024-06'); Auto
-             reads the selected contest's autoKeys ('CL-039-22').
+             each station takes the selected contest's contestSpecialActivity ('CL-024-06'), and
+             its Auto reads that contest's autoKeys ('CL-039-22').
              The settings give every contest of the file in use, in the file's order, to each
-             station's controls (contests via settingsPort), with no time of a contest
-             ('CL-063-03'). Every contest is offered to every station,
-             whatever its place or the class of its entry. The offer follows every change of the
-             contests. */
+             station's controls (contests via settingsPort), with no time of a contest. Every
+             contest is offered at every station, whatever its place or the class of its entry.
+             The offer follows every change of the contests. */
         require 'CL-216-01' { in :>> settings = settings; }
         require 'CL-005-18' { in :>> settings = settings; }
         @BuildStatus { build = BuildProgress::built; }
@@ -109,6 +107,83 @@ package WstxSettingsRequirements {
             ref :> settings.settingsPort.replaceContestFile;
             ref :> settings.settingsPort.useShippedContests; ref :> settings.contests; }
         objective { verify 'CL-098-02'; }
+    }
+
+    requirement <'CL-063-10'> 'The contest selected for the shack' {
+        subject settings : WstxSettings::ShackSettings;
+        doc /* When the operator or an agent asks for it (SelectContest over settingsUI), the
+             settings MUST select one contest of the ContestFile in use for the shack and all its
+             stations at once, with the moment of the selection, or end the selected one, keep
+             that from one run of the shack to the next and answer, or refuse or fail the request
+             and change nothing (selectedContest, contestSelectedAt).
+             At most one contest is selected for the shack. While one is, every station works by
+             it; once it ends, each works by its own operating strategy again ('CL-063-03'). When
+             a contest runs is the operator's to know: he selects it when he works it, and ends it
+             or selects another when he is done.
+             The first that applies decides, in this order, and the order counts: the refusal
+             inUse with auto while Auto is on at any station (autoOnAtStations, 'CL-119-09'); the
+             refusal entryUnknown for a contestId that no contest of contests has; the failure
+             storageUnavailable where the request cannot be kept, as in every run with a missing
+             directory ('CL-005-01'). Every two neighbouring reasons can both apply.
+             A request none of these meets is taken. One that names the contest already selected,
+             or names none while none is selected, changes nothing. A contest selected by one gets
+             as its contestSelectedAt the shack time at which the settings take the request
+             (shackTimePort), to the second, also when it was selected before, so that its count,
+             its Cabrillo file and the contest serial begin anew ('CL-063-09', 'CL-010-21',
+             'CL-085-03'); selectionEnd is absent from then. The request carries no revision and
+             leaves revision as it is ('CL-005-07').
+             Without a request the selection ends when the ContestFile in use lacks the contest: at
+             a UseShippedContests ('CL-005-18'), also while Auto is on, and at the shack's start
+             when the file then in use lacks the contest kept. No contest is selected then, and
+             selectionEnd is contestLeftOut. That end is kept as one asked for is; one the settings
+             cannot keep at the start holds for the run.
+             At the shack's start the settings take up the contest kept, with its moment: this is
+             no new selection. */
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-063-014'> 'The contest of the shack selected, ended and taken up' {
+        subject settings : WstxSettings::ShackSettings;
+        @CaseLevel { level = 1; }
+        enum def ContestEvent {
+            enum selected;
+            enum sameAgain {
+                doc /* The contest already selected is named again: taken, its moment stays. */
+            }
+            enum selectedAfterItsEnd {
+                doc /* A contest selected, ended and selected later: it has the later moment. */
+            }
+            enum ended;
+            enum leftOut {
+                doc /* A UseShippedContests while a contest only the operator's file holds is
+                       selected. */
+            }
+            enum leftOutAtStart {
+                doc /* The kept ContestFile cannot be used at the start, and the shipped one lacks
+                       the contest kept. */
+            }
+            enum takenUpAtStart;
+        }
+        enum def SelectAnswer {
+            enum taken;
+            enum autoAtOtherStation {
+                doc /* Refused with inUse and auto, an unknown contestId among them: Auto is on
+                       at a station other than the one the request comes from. */
+            }
+            enum unknownId;
+            enum notKept;
+        }
+        in contestEvent : ContestEvent default ContestEvent::selected {
+            ref :> settings.settingsPort.selectContest; ref :> settings.selectedContest;
+            ref :> settings.contestSelectedAt; ref :> settings.selectionEnd;
+            ref :> settings.settingsPort.useShippedContests; ref :> settings.unusableSaved;
+            ref :> settings.shackTimePort.currentTimeMs; ref :> settings.revision; }
+        in answer : SelectAnswer default SelectAnswer::taken {
+            ref :> settings.autoOnAtStations; ref :> settings.contests;
+            ref :> settings.settingsPort.settingsTaken;
+            ref :> settings.settingsPort.settingsRefused;
+            ref :> settings.settingsPort.settingsFailed; }
+        objective { verify 'CL-063-10'; }
     }
 
     requirement <'CL-005-01'> 'The settings of one run of the shack' {
@@ -439,8 +514,8 @@ package WstxSettingsRequirements {
              change taken counts for every station of the shack at once, and no part keeps a
              copy (revision).
              revision counts the changes taken: 0 while the settings were never kept, one higher
-             with each change, kept with them; a view change and a station's update of its
-             StationRecord leave it as it is (below).
+             with each change, kept with them; a view change, a SelectContest and a station's
+             update of its StationRecord leave it as it is (below).
              The connection a request comes over decides who sends it. The operator's and an
              agent's requests are exactly those over settingsUI and shackSettingsUI: an agent
              works through the ShackUI and the StationUIs (AgentLink), so no other connection
@@ -460,9 +535,10 @@ package WstxSettingsRequirements {
              ranking's WantedWorked counts as one change of the wanted list.
              A request its connection does not carry is refused before every other check, with
              invalidSettings ('CL-005-02', 'CL-039-01'): a request over a part's own connection
-             that is not of its list, one over settingsUI that is not of settingsUI's (below), and
-             a WantedWorked over another connection than rankingSettings, since a WantedWorked is
-             only ranking's. Its field: for a SaveShack, the first name of its changes that the
+             that is not of its list, one over settingsUI that is not of settingsUI's (below),
+             a SelectContest over another connection than settingsUI, and a WantedWorked over
+             another connection than rankingSettings, since a WantedWorked is only ranking's. Its
+             field: for a SaveShack, the first name of its changes that the
              list of its connection lacks, changes when it names none; for an entry request
              (CreateEntry, UpdateEntry, DeleteEntry), collection; for a request of any other kind,
              none.
@@ -475,11 +551,12 @@ package WstxSettingsRequirements {
              revision as it is; one that carries expectedRevision is refused with invalidSettings,
              field expectedRevision ('CL-005-02'); otherwise it is checked, kept and answered as
              every SaveShack.
-             settingsUI carries only the waterfall's adjustments: a SaveShack over it carries no
-             expectedRevision, whatever it names, and names only displaySettings.zeroDb,
-             displaySettings.gainDb, displaySettings.speed and displaySettings.signalHeightPx, so
-             it is a view change. A SaveShack over it naming another value, and a request of
-             another kind over it, are requests its connection does not carry (above).
+             settingsUI carries only the waterfall's adjustments and the choice of the contest
+             (SelectContest, 'CL-063-10'). A SaveShack over it carries no expectedRevision,
+             whatever it names, and names only displaySettings.zeroDb, displaySettings.gainDb,
+             displaySettings.speed and displaySettings.signalHeightPx, so it is a view change. A
+             SaveShack over it naming another value, and a request of another kind over it, are
+             requests its connection does not carry (above).
              Every other SaveShack of the operator or an agent, and each CreateEntry,
              UpdateEntry, DeleteEntry and ResetFrequencies of theirs, carries the revision it was
              made from (expectedRevision) and counts as one change; when that revision differs
@@ -637,8 +714,8 @@ package WstxSettingsRequirements {
              ContestFile it ships and answer, or fail and change nothing; the ContestFile kept is
              kept from one run of the shack to the next ('CL-098-02').
              The contests of a ReplaceContestFile are those of his file, in its order. The first
-             that applies refuses it, in this order, and the order counts: contestInForce, the
-             refusal of 'CL-119-09' for the ContestFile; invalidSettings, with the first value
+             that applies refuses it, in this order, and the order counts: contestInForce, while a
+             contest is selected ('CL-119-09'); invalidSettings, with the first value
              outside its rule (SettingsRefused::field): a value of a Contest outside the rule of
              its definition, or an id, or a name letter case aside, that a contest before it has.
              Every two neighbouring reasons can both apply, and the first decides.
@@ -646,12 +723,13 @@ package WstxSettingsRequirements {
              kept fails with storageUnavailable.
              A UseShippedContests, carried out also while a contest is selected, takes the kept
              ContestFile away, durably and in one step, and only then is answered; from then on
-             the part contestFile counts as never kept ('CL-005-01'). A kept ContestFile that
-             could not be used is kept aside under another name instead ('CL-005-01'), and
-             nothing is kept in its place. One that cannot be taken away, or cannot be kept aside,
-             fails the request with storageUnavailable. While no ContestFile is kept, there is
-             nothing to take away, and the request is taken, but in a run with a missing directory
-             ('CL-005-01').
+             the part contestFile counts as never kept ('CL-005-01'). Where the shipped file lacks
+             the selected contest, the same step keeps that its selection ended ('CL-063-10'). A
+             kept ContestFile that could not be used is kept aside under another name instead
+             ('CL-005-01'), and nothing is kept in its place. One that cannot be taken away, or
+             cannot be kept aside, fails the request with storageUnavailable. While no ContestFile
+             is kept, there is nothing to take away, and the request is taken, but in a run with a
+             missing directory ('CL-005-01').
              The later of two requests stands: the ContestFile has no revision. */
         @BuildStatus { build = BuildProgress::built; }
     }

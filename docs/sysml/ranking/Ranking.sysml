@@ -4,7 +4,6 @@ package WstxRanking {
     private import WstxMarks::*;
     private import WstxSettings::SettingsPort;
     private import WstxSettings::OperatingStrategy;
-    private import WstxSettings::Contest;
     private import WstxSettings::OperatingMode;
     private import WstxSettings::Continent;
     private import WstxSettings::OperatorAlertSound;
@@ -32,9 +31,7 @@ package WstxRanking {
         port rankingPort : RankingPort;
         port rxFrequencyRankingPort : RankedMessagePort;
 
-        attribute selectedStrategy : OperatingStrategy[0..1];
-        attribute selectedContest : Contest[0..1];
-        attribute contestSelectedAt : String[0..1];
+        attribute selectedStrategy : OperatingStrategy;
         attribute band : String[0..1];
         attribute operatingMode : OperatingMode;
         attribute autoOn : Boolean;
@@ -95,7 +92,8 @@ package WstxRanking {
         ref item periodDecoded : PeriodDecoded;
         item rankedMessages : RankedMessage[0..*] ordered;
         attribute offBand : Boolean {
-            doc /* The station is off the bands of the selection ('CL-039-02'). */
+            doc /* The station is off the bands of the contest selected, else of its operating
+                   strategy ('CL-039-02'). */
         }
         attribute tally : ContestTally[0..1] {
             doc /* The contest's count; absent without one. */
@@ -294,7 +292,7 @@ package WstxRanking {
         attribute callsign : String;
         attribute messageText : String;
         attribute selectionName : String {
-            doc /* The name of the selected operating strategy or contest. */
+            doc /* The name of the contest selected, else of the station's operating strategy. */
         }
         attribute band : String[0..1];
         attribute operatingMode : OperatingMode;

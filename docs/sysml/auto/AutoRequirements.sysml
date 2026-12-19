@@ -16,26 +16,28 @@ package WstxAutoRequirements {
              and at its start there is no retry pause, no station left out, no station left, no CQ
              pause, and both CQ counts are 0.
              Default is an operating strategy like every other, with its own leave mode: Auto
-             works by the autoKeys of the selected strategy or contest as the settings hold them
-             (settingsPort.operatingStrategies, settingsPort.contests), whichever it is. Under a
-             contest Auto works by the contest's keys, and whether the contest's rules allow
-             automatic operation is the operator's to decide.
+             works by the autoKeys of the contest selected for the shack
+             (settingsPort.selectedContest) while there is one, else of the station's operating
+             strategy (selectedStrategy), as the settings hold them
+             (settingsPort.operatingStrategies, settingsPort.contests). That contest or strategy
+             is here the selection. Whether a contest's rules allow automatic operation is the
+             operator's to decide.
              Auto changes no setting ('CL-081-01'). What the QSO leaves undone while autoOn is
              true ('CL-010-01', 'CL-010-11', 'CL-039-06') leaves to Auto which station that calls
              the station is answered (CL-097-08), where the Tx offset stays (CL-039-09) and when
              what goes unanswered ends (CL-097-04, CL-097-08).
              A QSO or a CQ in progress when Auto starts stays: from then on Auto works it as the
              QSO or CQ in progress (CL-097-04, CL-097-08).
-             A change of the selection while Auto is on (selectedStrategy or selectedContest
-             names another strategy or contest) starts Auto anew without the station switching it
-             off: Auto gives HaltQSO for the CQ and for a QSO that is
-             not started (QSO::started), a started QSO goes on and Auto works it by the new keys,
-             and the memory is empty as at its start: no retry pause, no station left out or
-             left, no count of the QSO, both CQ counts 0 and no CQ pause. A QSO that is not
-             started at the change was Auto's choice by the keys before it, and goes.
+             A change of the selection while Auto is on starts Auto anew without the station
+             switching it off: Auto gives HaltQSO for the CQ and for a QSO that is not started
+             (QSO::started), a started QSO goes on and Auto works it by the new keys, and the
+             memory is empty as at its start: no retry pause, no station left out or left, no
+             count of the QSO, both CQ counts 0 and no CQ pause. A QSO that is not started at the
+             change was Auto's choice by the keys before it, and goes.
              A changed key of the same strategy or contest counts from the next list Auto takes.
-             The selection changes while Auto is on only when the settings end it
-             ('CL-063-03'): the station takes no SetStrategyOrContest then ('CL-119-09').
+             The selection changes while Auto is on only when a ContestFile in use leaves the
+             selected contest out ('CL-063-10'): a SelectContest and a SetOperatingStrategy are
+             refused then ('CL-119-09').
              Auto reads no shack time: each moment it measures is the periodStartMs of a list it
              took. */
         require 'CL-097-04' { in :>> auto = auto; }
@@ -51,7 +53,7 @@ package WstxAutoRequirements {
         enum def SwitchHolding { enum noQSO; enum notStarted; enum startedQSO; }
         in autoBefore : SwitchBefore default SwitchBefore::firstStart { ref :> auto.retryPauses; }
         in trigger : SwitchTrigger default SwitchTrigger::autoSwitchedOn {
-            ref :> auto.selectedStrategy; ref :> auto.selectedContest;
+            ref :> auto.selectedStrategy; ref :> auto.settingsPort.selectedContest;
             ref :> auto.settingsPort.operatingStrategies; }
         in holding : SwitchHolding default SwitchHolding::noQSO {
             ref :> auto.startPort.qsoActive; ref :> auto.startPort.started; }
@@ -176,7 +178,7 @@ package WstxAutoRequirements {
         in contextReason : PickReason default PickReason::noContextReason {
             ref :> auto.freeSlotsPort.receiveReady; ref :> auto.settingsPort.callsign;
             ref :> auto.settingsPort.gridLocator; ref :> auto.activityInForce;
-            ref :> auto.selectedContest; ref :> auto.rankedListPort.rankedList; }
+            ref :> auto.settingsPort.selectedContest; ref :> auto.rankedListPort.rankedList; }
         objective { verify 'CL-039-05'; }
     }
 
@@ -201,17 +203,16 @@ package WstxAutoRequirements {
         in exchangeCase : ExchangeCase default ExchangeCase::exchangeAbsent {
             ref :> auto.activityInForce; ref :> auto.qsoExchange; }
         in duringCQ : Boolean default false { ref :> auto.startPort.qsoActive; }
-        in contestSelected : Boolean default true { ref :> auto.selectedContest; }
+        in contestSelected : Boolean default true { ref :> auto.settingsPort.selectedContest; }
         objective { verify 'CL-098-08'; }
     }
 
     requirement <'CL-097-04'> 'Auto leaves a station by the operating strategy\'s LeaveMode' {
         subject auto : WstxAuto::Auto;
         doc /* While it is on, Auto MUST leave an other station that does not answer by the
-             LeaveMode of the selected operating strategy or contest alone, call him again on that
-             band and in that OperatingMode only after his retry pause, give HaltQSO for the QSO
-             in progress only where its rules say, and show how far that QSO is from being left
-             (leaveCount).
+             LeaveMode of the selection ('CL-039-22') alone, call him again on that band and in
+             that OperatingMode only after his retry pause, give HaltQSO for the QSO in progress
+             only where its rules say, and show how far that QSO is from being left (leaveCount).
              The QSO is the one in progress (CL-039-05), whoever started it, and the other station
              is its otherCallsign; the QSO says whether it is started (startPort, QSO::started).
              For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, for
@@ -308,7 +309,7 @@ package WstxAutoRequirements {
             ref :> auto.rankedListPort.rankedList; ref :> auto.startPort.busyWith; }
         in origin : QSOOrigin default QSOOrigin::calledByAuto {
             ref :> auto.startPort.qsoActive; ref :> auto.startPort.messageToSend;
-            ref :> auto.selectedStrategy; ref :> auto.selectedContest; }
+            ref :> auto.selectedStrategy; ref :> auto.settingsPort.selectedContest; }
         in ending : QSOEnd default QSOEnd::noHaltQSO {
             ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady;
             ref :> auto.startPort.messageToSend; ref :> auto.band; }
@@ -316,7 +317,7 @@ package WstxAutoRequirements {
             ref :> auto.rankedListPort.rankedList; }
         in retry : Retry default Retry::withinPause {
             ref :> auto.rankedListPort.rankedList; ref :> auto.band; ref :> auto.operatingMode;
-            ref :> auto.retryPauses; ref :> auto.selectedStrategy; }
+            ref :> auto.retryPauses; ref :> auto.settingsPort.selectedContest; }
         objective { verify 'CL-097-04'; }
     }
 
@@ -422,8 +423,7 @@ package WstxAutoRequirements {
             ref :> auto.startPort.startCQ; ref :> auto.startPort.qsoActive;
             ref :> auto.startPort.messageToSend; }
         in countStart : CountStart default CountStart::afterAutoStart {
-            ref :> auto.startPort.qsoEnded; ref :> auto.selectedStrategy;
-            ref :> auto.selectedContest; }
+            ref :> auto.startPort.qsoEnded; ref :> auto.settingsPort.selectedContest; }
         in waitList : WaitList default WaitList::nothingCallable {
             ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady; }
         in duringCQ : DuringCq default DuringCq::cqGoesOn {
@@ -467,7 +467,8 @@ package WstxAutoRequirements {
         in pauseList : PauseList default PauseList::nothingCallable {
             ref :> auto.rankedListPort.rankedList; ref :> auto.freeSlotsPort.receiveReady; }
         in pauseEnd : PauseEnd default PauseEnd::pauseRunsOut {
-            ref :> auto.cqPauseLeft; ref :> auto.startPort.startCQ; ref :> auto.selectedStrategy; }
+            ref :> auto.cqPauseLeft; ref :> auto.startPort.startCQ;
+            ref :> auto.settingsPort.selectedContest; }
         objective { verify 'CL-097-11'; }
     }
 

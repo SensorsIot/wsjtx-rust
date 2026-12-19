@@ -328,8 +328,9 @@ package WstxNeeds {
         subject environment : WstxShack::ShackEnvironment;
         doc /* When the operator switches Auto on at a station, under any operating strategy or
              contest, the shack MUST have that station call the stations ranking puts first, or
-             call CQ, one QSO after another, and leave a station by the selected strategy's or
-             contest's rules, until the operator switches Auto off or an emergency halt does.
+             call CQ, one QSO after another, and leave a station by the rules of the contest
+             selected for the shack, else of the station's operating strategy, until the operator
+             switches Auto off or an emergency halt does.
              Auto gives each start as the manual selector would, only after the QSO before has
              ended ('CL-039-05', 'CL-097-08', 'CL-097-11'); it leaves a station by Halt QSO
              ('CL-097-04', 'CL-097-06'); it chooses the Tx offset among the free slots
@@ -373,27 +374,28 @@ package WstxNeeds {
             ref :> environment.shack.stations.auto.startPort; }
         in selectedKind : SelectedKind default SelectedKind::aStrategy {
             ref :> environment.shack.stations.selectedStrategy;
-            ref :> environment.shack.stations.selectedContest; }
+            ref :> environment.shack.settings.selectedContest; }
         objective { verify 'FR-032'; }
     }
 
     requirement <'FR-033'> 'A setting or a selection taking effect' {
         subject shack : WstxShack::Shack;
-        doc /* When the operator changes a setting, or selects for a station a band, an
-             OperatingMode, an operating strategy or contest or a special activity, or the
-             settings take a newer CountryFile or MostWantedList ('CL-055-06', 'CL-039-30'),
-             every part MUST work with the change from then on: at every station for a setting,
-             at that station for a selection.
+        doc /* When the operator changes a setting or selects a contest, or selects for a station a
+             band, an OperatingMode, an operating strategy or a special activity, or the settings
+             take a newer CountryFile or MostWantedList ('CL-055-06', 'CL-039-30'), every part
+             MUST work with the change from then on: at every station for a setting or a contest,
+             at that station for a station's selection.
              It holds because each value has one owner, which every reader reads and of which no
-             reader keeps a copy: the settings own every setting and keep it from one run to the
-             next ('CL-005-07'); the station owns its OperatingMode, its selected strategy or
-             contest and its special activity ('CL-008-07', 'CL-063-03', 'CL-024-06'); the slice
-             twin owns the station's band ('CL-008-11'). The operator asks each owner, for the
-             shack in the ShackUI (shackSettingsUI) and for a station in its StationUI
-             (modeChoice, bandChoice, strategySelection, the station's own Tx power and
-             propagation mode among them); a StationUI changes no setting of the shack but the
-             waterfall's adjustments, Zero, Gain, Speed and its height, which change the shack's
-             display settings for every StationUI (settingsUI).
+             reader keeps a copy: the settings own every setting and the contest selected for the
+             shack and keep them from one run to the next ('CL-005-07', 'CL-063-10'); the station
+             owns its OperatingMode, its operating strategy and its special activity
+             ('CL-008-07', 'CL-063-03', 'CL-024-06'); the slice twin owns the station's band
+             ('CL-008-11'). The operator asks each owner, for the shack in the ShackUI
+             (shackSettingsUI) and for a station in its StationUI (modeChoice, bandChoice,
+             strategySelection, the station's own Tx power and propagation mode among them); a
+             StationUI changes nothing of the shack but the contest and the waterfall's
+             adjustments, Zero, Gain, Speed and its height, which change the shack's display
+             settings for every StationUI (settingsUI).
              A change that would hurt what runs is refused and takes no effect ('CL-119-09'). At
              a change of the radio settings ('CL-005-02') the radio controller connects anew by
              itself ('CL-008-04'). An edited working frequency moves no dial until the next
@@ -401,11 +403,11 @@ package WstxNeeds {
              ('CL-008-11'). A change of the settings directory takes effect at the next start of
              the program.
              The shack and each station keep their state at every change and take it up at the
-             next start of the program ('CL-045-04'): a station starts with the band,
-             OperatingMode, selection, special activity and offsets its StationRecord keeps
-             ('CL-045-01'), and its slice twin gives the radio the dial of that band and
-             OperatingMode ('CL-005-15'). A selection holds also while the
-             station's slice is gone. */
+             next start of the program ('CL-045-04'): the settings with the contest selected, and
+             a station with the band, OperatingMode, operating strategy, special activity and
+             offsets its StationRecord keeps ('CL-045-01'), and its slice twin gives the radio the
+             dial of that band and OperatingMode ('CL-005-15'). A station's selections hold also
+             while its slice is gone. */
         require WstxSettingsRequirements::'CL-005-07' { in :>> settings = shack.settings; }
         require WstxSettingsRequirements::'CL-055-06' { in :>> settings = shack.settings; }
         require WstxSettingsRequirements::'CL-039-30' { in :>> settings = shack.settings; }
@@ -422,6 +424,7 @@ package WstxNeeds {
         require WstxShackRequirements::'CL-005-19' { in :>> shack = shack; }
         require WstxSettingsRequirements::'CL-005-01' { in :>> settings = shack.settings; }
         require WstxSettingsRequirements::'CL-098-02' { in :>> settings = shack.settings; }
+        require WstxSettingsRequirements::'CL-063-10' { in :>> settings = shack.settings; }
         require WstxUIRequirements::'CL-111-09' { in :>> controls = shack.stations.ui.controls; }
         require WstxUIRequirements::'CL-227-02' { in :>> controls = shack.stations.ui.controls; }
         require WstxUIRequirements::'CL-227-01' { in :>> shackUI = shack.shackUI; }
@@ -433,15 +436,20 @@ package WstxNeeds {
         subject shack : WstxShack::Shack;
         @CaseLevel { level = 3; }
         enum def Change {
-            enum bandOrOperatingMode; enum setting; enum strategyOrContest; enum specialActivity;
-            enum fileTaken; enum radioSetting; enum nextStart;
+            enum bandOrOperatingMode; enum setting; enum operatingStrategy;
+            enum contest {
+                doc /* A contest selected in one station's controls is in force at every
+                       station. */
+            }
+            enum specialActivity; enum fileTaken; enum radioSetting; enum nextStart;
         }
         in change : Change default Change::bandOrOperatingMode {
             ref :> shack.stations.operatingModePort.setOperatingMode;
             ref :> shack.radioController.sliceTwins.bandChoicePort.chooseBand;
             ref :> shack.settings.settingsPort.saveShack;
             ref :> shack.settings.stationRecords;
-            ref :> shack.stations.strategySelectionPort.setStrategyOrContest;
+            ref :> shack.stations.strategySelectionPort.setOperatingStrategy;
+            ref :> shack.settings.settingsPort.selectContest;
             ref :> shack.stations.strategySelectionPort.setSpecialActivity;
             ref :> shack.settings.settingsPort.updateCountryFile;
             ref :> shack.settings.radio; }

@@ -6,7 +6,6 @@ package WstxShackLog {
     private import WstxQSO::CompletedQSOPort;
     private import WstxQSO::CompletedQSO;
     private import WstxSettings::SettingsPort;
-    private import WstxSettings::Contest;
     private import WstxShackTime::ShackTimePort;
     private import WstxCarriers::UDP;
     private import WstxCarriers::TQSL;
@@ -61,18 +60,10 @@ package WstxShackLog {
             doc /* The last record each station's QSO handed in this run and the shack log kept,
                    at most one for a station's letter ('CL-112-05'). The shack log owns it. */
         }
-        attribute selectedContests : Contest[0..6] {
-            doc /* The contests selected at the stations, in the order of the stations. The
-                   stations own them; the shack binds the shack log to them. */
-        }
-        attribute contestSelectedAt : String[0..6] {
-            doc /* The moment each of these contests was selected at its station, in the same
-                   order. The stations own them; the shack binds the shack log to them. */
-        }
         attribute contestSelections : ContestSelection[0..*] {
-            doc /* For each contest ever selected at a station, where its Cabrillo file starts
-                   ('CL-010-21'). The shack log owns it and keeps it from one run to the next with
-                   its records. */
+            doc /* For each contest ever selected, where its Cabrillo file starts ('CL-010-21').
+                   The shack log owns it and keeps it from one run to the next with its
+                   records. */
         }
         attribute autoOnAtStations : Boolean[0..6] {
             doc /* Whether Auto is on, of each station ('CL-010-18'). The stations own it; the
@@ -436,7 +427,7 @@ package WstxShackLog {
     }
 
     item def CabrilloRefused {
-        doc /* An ExportCabrillo refused: its contest was never selected at a station. */
+        doc /* An ExportCabrillo refused: its contest was never selected. */
         ref item exportCabrillo : ExportCabrillo;
     }
 

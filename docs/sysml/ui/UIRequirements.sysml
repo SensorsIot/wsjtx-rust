@@ -451,23 +451,28 @@ package WstxUIRequirements {
 
     requirement <'CL-039-04'> 'The operating strategy line above Band Activity' {
         subject ui : WstxUI::StationUI;
-        doc /* The StationUI MUST offer the selection of the operating strategy or contest in the
-             controls, and above Band Activity the ignore list, the OperatorAlerts and, under a
-             contest, its tally.
+        doc /* The StationUI MUST offer the selection of the station's operating strategy and of the
+             shack's contest in the controls, and above Band Activity the ignore list, the
+             OperatorAlerts and, under a contest, its tally.
              The selector offers the operating strategies of the settings, Default first, and the
              contests of the file in use (settingsPort::contests), each by its name, grouped
-             'Strategy' and 'Contest', and shows the station's selectedStrategy or selectedContest;
-             a choice gives the station a SetStrategyOrContest and restarts nothing.
+             'Strategy' and 'Contest', and shows the contest selected for the shack
+             (settingsPort::selectedContest), else the station's selectedStrategy. A contest chosen
+             gives the settings a SelectContest with its id. A strategy chosen while a contest is
+             selected gives the settings first a SelectContest without an id and, once that is
+             taken, the station a SetOperatingStrategy; where it is refused or fails, the station
+             gets none. Without a contest a strategy chosen gives the station a
+             SetOperatingStrategy alone.
              'Ignored' above Band Activity opens the ignore list over the screen: its entries, a
              callsign or a pattern each, as ranking gives them, in their order; an entry added
              gives an IgnoreCommand with ignore true, one removed with ignore false, Clear a
              ClearIgnoreList; a refusal shows its reason. An entry is also added from a row
              (CL-037-05).
              'Alerts' beside it opens the OperatorAlerts (CL-042-07).
-             Under a contest the line shows the contest, the moment it was selected
-             (contestSelectedAt) and the tally of the latest RankedList: QSOs, multipliers and
-             score. While the station gives a selectionEnd (strategySelectionPort), it shows
-             'Contest ended · not in the contest file'.
+             Under a contest the line shows, at every station, the contest, the moment it was
+             selected (settingsPort::contestSelectedAt) and the tally of the latest RankedList:
+             QSOs, multipliers and score. While the settings give a selectionEnd, it shows
+             'Contest ended · not in the contest file' at every station.
              While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
         require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
@@ -477,15 +482,27 @@ package WstxUIRequirements {
     verification <'TC-039-006'> 'The operating strategy line' {
         subject ui : WstxUI::StationUI;
         @CaseLevel { level = 3; }
-        enum def SelectionKind { enum operatingStrategy; enum contest; enum contestEnded; }
+        enum def SelectionKind {
+            enum operatingStrategy; enum contest; enum contestEnded;
+            enum strategyAfterContest {
+                doc /* A strategy chosen while a contest is selected: the SelectContest without an
+                       id first, the SetOperatingStrategy once it is taken. */
+            }
+            enum strategyAfterContestRefused {
+                doc /* As before, and the settings refuse the SelectContest: no
+                       SetOperatingStrategy, and the refusal shows. */
+            }
+        }
         enum def IgnoreChange { enum 'none'; enum added; enum removed; enum cleared;
             enum refused; }
         enum def RankedGiven { enum given; enum notYet { doc /* its run: selection contest */ } }
         in selection : SelectionKind default SelectionKind::operatingStrategy {
             ref :> ui.controls.strategySelectionPort.selectedStrategy;
-            ref :> ui.controls.strategySelectionPort.selectedContest;
-            ref :> ui.controls.strategySelectionPort.contestSelectedAt;
-            ref :> ui.controls.strategySelectionPort.selectionEnd;
+            ref :> ui.controls.strategySelectionPort.setOperatingStrategy;
+            ref :> ui.controls.settingsPort.selectContest;
+            ref :> ui.controls.settingsPort.selectedContest;
+            ref :> ui.controls.settingsPort.contestSelectedAt;
+            ref :> ui.controls.settingsPort.selectionEnd;
             ref :> ui.controls.settingsPort.contests; }
         in ranked : RankedGiven default RankedGiven::given {
             ref :> ui.bandActivity.rankingPort.rankedList; }
@@ -811,10 +828,10 @@ package WstxUIRequirements {
              and Hound, with the QSO exchange beside it for Field Day and RTTY Roundup; a choice
              gives the station a SetSpecialActivity. It shows specialActivity and qsoExchange as
              the station gives them.
-             While a contest is selected the choice of the activity is disabled, titled 'The
-             contest's activity is in force', and shows activityInForce. Under fieldDay and rtty
-             the QSO exchange stays beside it and changeable: a change gives a
-             SetSpecialActivity with specialActivity unchanged. */
+             While a contest is selected (settingsPort::selectedContest) the choice of the activity
+             is disabled, titled 'The contest's activity is in force', and shows activityInForce.
+             Under fieldDay and rtty the QSO exchange stays beside it and changeable: a change
+             gives a SetSpecialActivity with specialActivity unchanged. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -832,7 +849,7 @@ package WstxUIRequirements {
         in activity : ActivityTried default ActivityTried::'none' {
             ref :> stationControls.strategySelectionPort.setSpecialActivity;
             ref :> stationControls.activityInForce;
-            ref :> stationControls.strategySelectionPort.selectedContest; }
+            ref :> stationControls.settingsPort.selectedContest; }
         objective { verify 'CL-111-09'; }
     }
 

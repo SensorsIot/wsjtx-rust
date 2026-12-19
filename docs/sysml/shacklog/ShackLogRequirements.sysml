@@ -10,14 +10,13 @@ package WstxShackLogRequirements {
              Cabrillo file, as WSJT-X's Export Cabrillo writes it, with the header the shack's
              settings keep, and answer with the file (CabrilloFile), or refuse the request
              (CabrilloRefused); also after the operator has selected something else.
-             The shack log keeps for each contest ever selected at a station where its file
-             starts (contestSelections): at a selection of the contest at a station
-             (selectedContests, contestSelectedAt) while no other station has it selected, that
-             selection's moment, with the 'contest_id' its QSOs are logged with ('CL-085-02'), in
-             place of the one before; a selection while another station has it selected changes
-             nothing, so that the stations that work one contest share one file. A station that
-             takes up its selection at the shack's start makes no selection ('CL-045-01'). The
-             shack log keeps contestSelections from one run to the next with its records.
+             The shack log keeps for each contest ever selected where its file starts
+             (contestSelections): at each selection of the contest for the shack
+             (settingsPort.selectedContest, settingsPort.contestSelectedAt), that selection's
+             moment, with the 'contest_id' its QSOs are logged with ('CL-085-02'), in place of the
+             one before. The contest the settings take up at the shack's start is no selection
+             ('CL-063-10'). The shack log keeps contestSelections from one run to the next with
+             its records.
              The request is refused only when the contest of ExportCabrillo::contestId has no entry
              in contestSelections. A refused request changes nothing.
              The QSOs are the records whose 'contest_id' is the entry's loggedContestId and whose
@@ -73,14 +72,14 @@ package WstxShackLogRequirements {
             enum withoutQSOExchange;
         }
         enum def CabrilloWindow {
-            enum selectedNow; enum selectedBefore; enum selectedAgain; enum joinedAtSecondStation;
-            enum keptOverRestart;
+            enum selectedNow; enum selectedBefore; enum selectedAgain; enum keptOverRestart;
         }
         enum def CabrilloAnswer { enum fileGiven; enum contestNeverSelected; }
         in cabrilloQSO : CabrilloQSO default CabrilloQSO::hfSinceSelection {
             ref :> shackLog.workedBeforePort.records; ref :> shackLog.contestSelections; }
         in cabrilloWindow : CabrilloWindow default CabrilloWindow::selectedNow {
-            ref :> shackLog.selectedContests; ref :> shackLog.contestSelectedAt;
+            ref :> shackLog.settingsPort.selectedContest;
+            ref :> shackLog.settingsPort.contestSelectedAt;
             ref :> shackLog.contestSelections; }
         in headerSet : Boolean default true { ref :> shackLog.settingsPort.cabrilloHeader; }
         in cabrilloAnswer : CabrilloAnswer default CabrilloAnswer::fileGiven {
@@ -189,8 +188,8 @@ package WstxShackLogRequirements {
         in logUse : LogUse default LogUse::readByRanking {
             ref :> shackLog.workedBeforePort.records; ref :> shackLog.logFilePort.exportLog;
             ref :> shackLog.completedQSOPort.completedQSO;
-            ref :> shackLog.logFilePort.logImport; ref :> shackLog.selectedContests;
-            ref :> shackLog.contestSelectedAt; ref :> shackLog.contestSelections; }
+            ref :> shackLog.logFilePort.logImport; ref :> shackLog.settingsPort.selectedContest;
+            ref :> shackLog.settingsPort.contestSelectedAt; ref :> shackLog.contestSelections; }
         in keptAtStart : KeptAtStart default KeptAtStart::present {
             ref :> shackLog.records; ref :> shackLog.logFileRead;
             ref :> shackLog.settingsPort.runDirectory; }
@@ -456,10 +455,9 @@ package WstxShackLogRequirements {
              QSO is halted later. A CompletedQSO counts nothing. A serial that cannot be stored
              refuses and delays no transmission ('CL-010-23').
              The shack log keeps it with contestSelections ('CL-010-23'). At the shack's start it
-             is the one kept, and 1 while none is kept or no station has a contest selected. A
-             selection of a contest at a station while no station has one selected sets it to 1.
-             Every other selection, a station joining a contest another station has selected
-             among them, leaves it as it is. */
+             is the one kept, and 1 while none is kept or no contest is selected. Each selection
+             of a contest for the shack ('CL-063-10') sets it to 1; the end of a selection leaves
+             it as it is. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
@@ -490,22 +488,17 @@ package WstxShackLogRequirements {
                 doc /* The shack starts with a contest selected and a log file that keeps no
                        nextContestSerial: it is 1. */
             }
-            enum firstSelection {
-                doc /* After the serial 1 sent has made nextContestSerial 2, the contest is
-                       deselected, so that no station has one, and a contest selected at a station
-                       sets nextContestSerial back to 1; its run: serialGiven sent. */
-            }
-            enum joinedSelection {
-                doc /* After the serial 1 sent has made nextContestSerial 2, a station selects a
-                       contest another station has selected: nextContestSerial stays 2; its run:
-                       serialGiven sent. */
+            enum nextSelection {
+                doc /* After the serial 1 sent has made nextContestSerial 2, another contest is
+                       selected: nextContestSerial is 1 again; its run: serialGiven sent. */
             }
         }
         in serialGiven : SerialGiven default SerialGiven::noneSent {
             ref :> shackLog.completedQSOPort.contestSerialSent;
             ref :> shackLog.completedQSOPort.completedQSO; }
         in selectionMoment : SelectionMoment default SelectionMoment::noContestSelected {
-            ref :> shackLog.selectedContests; ref :> shackLog.contestSelections; }
+            ref :> shackLog.settingsPort.selectedContest;
+            ref :> shackLog.settingsPort.contestSelectedAt; ref :> shackLog.contestSelections; }
         objective { verify 'CL-085-03'; }
     }
 

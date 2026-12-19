@@ -81,8 +81,8 @@ shackInService:
 OwnStation:
   group: thing
   is: "One station of the shack, named by its letter: what works the slice of that letter,
-    with its own band, OperatingMode, band picture, QSO, Rx and Tx offsets, own parity and choice of
-    strategy or contest."
+    with its own band, OperatingMode, band picture, QSO, Rx and Tx offsets, own parity and operating
+    strategy."
   for: "Each band the operator works is worked as by its own WSJT-X, independent of the others
     but for the one transmitter and what the shack shares; whatever one station alone uses
     stands in it, never in the shack."
@@ -118,10 +118,10 @@ Operator:
     StationUI of each station."
   for: "Every choice of operating is his: what he must see is shown to him, and what he does
     is a request to the part that owns it."
-  limits: "He alone chooses a station's band, OperatingMode, strategy or contest and special
-    activity, sets the settings and switches Auto on and off; Auto takes none of these from him.
-    Either he or one agent works the shack at a time. A change he makes at the radio itself is
-    set back by its twin."
+  limits: "He alone chooses a station's band, OperatingMode, strategy and special activity,
+    selects the shack's contest, sets the settings and switches Auto on and off; Auto takes none
+    of these from him. Either he or one agent works the shack at a time. A change he makes at the
+    radio itself is set back by its twin."
   not: [ShackAgent, Auto]
   replaces: [user (as the person at the shack)]
   source: "amateur radio usage"
@@ -175,8 +175,9 @@ StationUI:
     waterfall and the controls."
   for: "Each station is worked as its own WSJT-X, side by side with the others."
   limits: "One for each station, shown while the station is active, as a tab of the ShackUI or
-    detached as its own window. It speaks to its owners directly. Its tab shows the station's
-    letter, band and state as the station gives them."
+    detached as its own window. It speaks to its owners directly, also for the shack's contest,
+    which the operator selects in any of them. Its tab shows the station's letter, band and state
+    as the station gives them."
   specializes: [UI]
   has: [BandActivity, RxFrequency, Waterfall, Controls]
   not: [ShackUI]
@@ -401,8 +402,8 @@ ShackSettings:
     run to the next in the settingsDirectory, at each change. Every other part reads a setting,
     may ask for a change as an event, and keeps no copy. It also keeps the MostWantedList, the
     CountryFile, the transmitter twin's levels and powers, each station's StationRecord, the
-    contests and the StationUI shown. A value kept for another owner stays that owner's while the
-    shack runs: no copy."
+    contests, the one selected and the StationUI shown. A value kept for another owner stays that
+    owner's while the shack runs: no copy."
   has: [setting]
   replaces: [config, profile (as the settings)]
   also: the settings
@@ -424,11 +425,12 @@ StationRecord:
   is: "What the settings keep for one station under its letter from one run to the next: its
     whole state but what would transmit by itself."
   for: "A station reopens as it was."
-  limits: "It keeps the band, OperatingMode, selection, special activity and QSO exchange, Rx and
-    Tx offsets, Tx power and propagation mode; not Auto, a QSO in progress or Tune. The station
-    and its slice twin own the values while the shack runs; the station updates the record at
-    each change; it is no copy. The Tx power and the propagation mode are taken up only while
-    their retain is on; without a record WSJT-X's first-start values."
+  limits: "It keeps the band, OperatingMode, operating strategy, special activity and QSO
+    exchange, Rx and Tx offsets, Tx power and propagation mode; not Auto, a QSO in progress, Tune
+    or the contest, which the settings own. The station and its slice twin own the values while
+    the shack runs; the station updates the record at each change; it is no copy. The Tx power
+    and the propagation mode are taken up only while their retain is on; without a record
+    WSJT-X's first-start values."
   not: [OwnStation]
   source: "WSJT-X (each instance's settings file)"
 
@@ -462,11 +464,11 @@ ShackLog:
   for: "No completed QSO is logged twice, whichever station worked it, and ranking learns from
     one place what is WorkedBefore."
   limits: "It alone creates, changes and deletes its records. It takes each completed QSO once, at
-    its completion, without a confirmation of the operator. A QSO whose write to its file fails
-    is not logged, and the ShackUI shows it. It passes each QSO logged on to the external log at
-    once, with each station's status and decoded messages, uploads it to LoTW at the shack's end
-    through TQSL, and writes a contest's CabrilloFile when the operator asks. A foreign log comes
-    in only by a log import."
+    its completion, unconfirmed by the operator. A QSO whose write fails is not logged, and the
+    ShackUI shows it. It passes each QSO logged to the external log at once, with the
+    stations' status and decoded messages, uploads it to LoTW at the shack's end, and writes a
+    contest's CabrilloFile when asked. It keeps the contest serial and where each contest's file
+    starts, anew at each selection. A foreign log comes in only by log import."
   not: [ExternalLog]
   replaces: [logbook (as the shack's own)]
   source: "WSJT-X (its log); ours differs: WSJT-X logs when the operator confirms Log QSO"
@@ -535,7 +537,7 @@ QSO:
 Ranking:
   group: thing
   is: "The part of a station that orders the messages it receives in each period by their worth
-    for a QSO, as the station's selected strategy or contest says."
+    for a QSO, as the contest selected for the shack says, else the station's strategy."
   for: "One judgement of whom to call serves the operator in Band Activity and Auto alike; under
     Auto it chooses whom to answer."
   limits: "It only advises: it starts no QSO and transmits nothing. It ranks every sender with a
@@ -1235,7 +1237,8 @@ OperatingStrategy:
   for: "The operator says once what he is after, and ranking and Auto follow it."
   limits: "It carries the keys ranking ranks by, the keys Auto works by and the sound of its
     OperatorAlerts. The settings keep the strategies, the same for every station; a built-in can
-    be changed in place and set back. Each station selects one, or a contest instead."
+    be changed in place and set back. Each station has one selected, in force while no contest
+    is selected for the shack."
   source: "ours: WSJT-X has no such rules"
 
 Contest:
@@ -1243,11 +1246,11 @@ Contest:
   is: "An event with its own rules for the QSO exchange, the duplicate QSO and the score, as its
     official rules give them."
   for: "Ranking and the QSO work a contest by its own rules."
-  limits: "The settings keep the contests of one ContestFile in use; a station selects one
-    in the place of a strategy while the operator works it: when a contest runs is his to know,
-    and the shack keeps no times of it. Each carries its own ranking and Auto keys, changed in
-    place and set back as a built-in strategy is; no strategy names a contest. Auto runs under a
-    contest too: keeping its rules on automation is the operator's."
+  limits: "The settings keep the contests of one ContestFile in use; the operator selects one for
+    the shack and all its stations while he works it: when a contest runs is his to know, and the
+    shack keeps no times of it. Each carries its own ranking and Auto keys, changed in place and
+    set back as a built-in strategy is; no strategy names a contest. Auto runs under a contest
+    too: keeping its rules on automation is the operator's."
   source: "amateur radio usage (each contest's rules)"
 
 ContestFile:
@@ -1263,21 +1266,23 @@ ContestFile:
 
 selectedStrategy:
   group: value
-  is: "The operating strategy a station works by, while it has selected one and no contest."
-  for: "Ranking and the QSO of one station follow one choice."
-  limits: "The station owns it; exactly one of it and selectedContest is present. Ranking and the
-    QSO are bound to it; the operator asks for another in the controls."
+  is: "The operating strategy of a station, by which it works while no contest is selected."
+  for: "Ranking and Auto of one station follow one choice, and each station may have its own."
+  limits: "The station owns it, always exactly one, and its StationRecord keeps it, also while a
+    contest is selected. Ranking and Auto are bound to it; the operator asks for another in the
+    controls."
   not: [selectedContest]
   source: "ours"
 
 selectedContest:
   group: value
-  is: "The contest a station works by, while it has selected one in the place of a strategy."
-  for: "Ranking and the QSO of one station follow one choice."
-  limits: "The station owns it with the moment it was selected; ranking and the QSO are bound
-    to it; the operator asks for another in the controls. Its activity becomes the activity in
-    force. The contest's QSOs are those logged under it since that moment: a new selection
-    of the same contest starts a fresh count, a new start of the shack does not."
+  is: "The one contest the shack and all its stations work by, while the operator has selected
+    one."
+  for: "The stations of one shack work one contest with one log, one count and one serial."
+  limits: "The settings own it with the moment it was selected, and keep it from one run to the
+    next; the operator asks for another, or ends it, in any station's controls. Its activity
+    becomes the activity in force of every station. The contest's QSOs are those logged under it
+    since that moment: a new selection starts a fresh count, a new start of the shack does not."
   not: [selectedStrategy]
   source: "ours"
 
@@ -1302,8 +1307,8 @@ specialActivity:
 
 activityInForce:
   group: value
-  is: "The special activity a station works under: its selected contest's, else its special
-    activity."
+  is: "The special activity a station works under: that of the contest selected for the shack, else
+    its own special activity."
   for: "Receive and the QSO work under one activity, also without a QSO."
   limits: "The station owns it; the QSO and receive are bound to it. A change counts at once,
     also for the messages of an active QSO."
@@ -1335,7 +1340,7 @@ repetitionLimit:
   for: "A station that does not answer is not called for ever while the operator works by
     hand, and no emergency halt is needed for it."
   limits: "One for the shack, for every QSO while Auto is off, also while it calls CQ. Under
-    Auto it does not apply: the leave rule of the selected strategy or contest ends an
+    Auto it does not apply: the leave rule of the contest or strategy in force ends an
     unanswered QSO, and Auto ends its CQ by its own count. Reaching it halts the sending, not
     the QSO: a message of the other station after it starts the sending again."
   source: "ours: WSJT-X halts after a time without the operator (its Tx watchdog)"

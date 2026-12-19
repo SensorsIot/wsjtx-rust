@@ -172,7 +172,7 @@ package WstxShackRequirements {
              (sliceLive); otherwise it is in startup, and its parts work only while it is active.
              When its slice is gone, its transmission and its Tune end at once and its QSO in
              progress is halted and not logged; it keeps everything else for the shack's run: its
-             band, its OperatingMode, its operating strategy or contest, Auto's switch and its
+             band, its OperatingMode, its operating strategy, Auto's switch and its
              StationUI. When the slice of its letter is attached again, it is active again.
              From the start on the radio controller finds the radio, opens the slices up to the
              slice count, attaches each to the station of its letter and keeps the radio link by
@@ -299,8 +299,9 @@ package WstxShackRequirements {
              stationUIShown and stationUIPlaces come as the operator's view change, which the
              ShackUI gives ('CL-010-30').
              The shack's own state is the shack's settings (ShackSettings), among them the slice
-             count, where each StationUI shows (stationUIPlaces) and the StationUI the frame shows
-             (stationUIShown, 'CL-010-30').
+             count, the contest selected with the moment of its selection ('CL-063-10'), where each
+             StationUI shows (stationUIPlaces) and the StationUI the frame shows (stationUIShown,
+             'CL-010-30').
              Each station's state is its StationRecord, which the station keeps and takes up
              ('CL-045-01'), its band through its slice twin ('CL-008-11'), which gives the radio
              the dial of that band ('CL-005-15').
@@ -323,12 +324,15 @@ package WstxShackRequirements {
         @CaseLevel { level = 3; }
         enum def KeptState {
             enum stationRecord; enum stationUIShown; enum stationUIPlace; enum sliceCount;
+            enum selectedContest {
+                doc /* The contest is selected at every station again, with the moment it had. */
+            }
         }
         enum def AtEnd { enum idle; enum autoOn; enum qsoInProgress; enum tuneOn; enum onAir; }
         in kept : KeptState default KeptState::stationRecord {
             ref :> shack.stations.record; ref :> shack.settings.stationUIShown;
- ref :> shack.settings.stationUIPlaces;
-            ref :> shack.settings.sliceCount; }
+            ref :> shack.settings.stationUIPlaces; ref :> shack.settings.sliceCount;
+            ref :> shack.settings.selectedContest; ref :> shack.settings.contestSelectedAt; }
         in atEnd : AtEnd default AtEnd::idle {
             ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
             ref :> shack.stations.transmit.tuneOn; ref :> shack.stations.transmit.onAir; }
@@ -339,18 +343,18 @@ package WstxShackRequirements {
         subject shack : WstxShack::Shack;
         doc /* The owner of a value MUST refuse a change of it that the operator or an agent asks
              for while something that uses the value runs: Auto, a QSO, from the manual selector or
-             from Auto, a transmission, a Tune, a station's selection, and a contest selected at a
-             station, for the contest file. A refused change takes nothing half-way and
-             changes nothing, so that a transmission on the air runs on, and its refusal names
-             what runs, which the UI shows. The refusal of
-             the waterfall's request for an Rx or Tx offset is told by no item, since the StationUI
-             gives no such request while Auto is on ('CL-010-16').
+             from Auto, a transmission, a Tune, a station that has an operating strategy selected,
+             and a contest selected, for the contest file. A refused change takes nothing half-way
+             and changes nothing, so that a transmission on the air runs on, and its refusal names
+             what runs, which the UI shows. The refusal of the waterfall's request for an Rx or Tx
+             offset is told by no item, since the StationUI gives no such request while Auto is on
+             ('CL-010-16').
              The rule stands here once; each owner applies it to its own values, and its rules
              point here.
              What uses a value is decided value by value:
              Auto uses every value of its station that the operator can change, so while Auto is
              on at a station (autoOn) the station refuses a SetOperatingMode ('CL-008-07'), a
-             SetStrategyOrContest ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
+             SetOperatingStrategy ('CL-063-03'), a SetSpecialActivity ('CL-024-06') and a
              SetLogFields; transmit a Tune that switches on and a level finding ('CL-111-06'),
              and the waterfall's request for a Tx offset; receive the waterfall's request for an
              Rx offset; ranking a change of its ignore list and the clearing of its alerts
@@ -361,10 +365,11 @@ package WstxShackRequirements {
              active (qsoActive), transmission or Tune; what runs at another station refuses
              neither.
              A value the stations share is refused while it is used at any station. What uses
-             each such value: a station's selection uses its operating strategy or contest, so a
-             selected strategy is neither deleted nor renamed (inUse with selection, 'CL-039-01')
-             and the contest file is not replaced while a contest is selected at any station
-             (contestInForce, 'CL-098-02', 'CL-005-18'); the radio settings ('CL-005-02') are
+             each such value: Auto uses the contest selected for the shack, so no contest is
+             selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
+             operating strategy, so a selected strategy is neither deleted nor renamed (inUse with
+             selection, 'CL-039-01'); a selected contest uses the contest file, which is not
+             replaced while one is selected ('CL-005-18'); the radio settings ('CL-005-02') are
              refused while at any station Auto is on, a QSO is active, a transmission is on the air
              or a Tune, a level finding among them, runs, since each of them ends when the radio
              controller connects anew ('CL-008-04'); the callsign is refused while any station has
@@ -400,7 +405,10 @@ package WstxShackRequirements {
         enum def ValueKind {
             enum stationValue; enum stationBand; enum sharedValue;
             enum selectedStrategy { doc /* its run: whatRuns selection */ }
-            enum contestFile { doc /* its run: whatRuns selection */ }
+            enum contestFile {
+                doc /* Refused while a contest is selected; its run: whatRuns contest */
+            }
+            enum selectedContest { doc /* its run: runsAt otherStationOnly */ }
             enum radioSetting {
                 doc /* its runs: runsAt otherStationOnly with each of whatRuns auto, qso,
                        transmission and tune */
@@ -410,11 +418,12 @@ package WstxShackRequirements {
         enum def RunningNow {
             enum auto; enum qso; enum transmission; enum tune;
             enum selection { doc /* its run: valueKind selectedStrategy */ }
+            enum contest { doc /* its run: valueKind contestFile */ }
         }
         enum def RunsAt { enum thisStation; enum otherStationOnly; }
         in requestKind : RequestKind default RequestKind::changes {
             ref :> shack.stations.operatingModePort.setOperatingMode;
-            ref :> shack.stations.strategySelectionPort.setStrategyOrContest;
+            ref :> shack.stations.strategySelectionPort.setOperatingStrategy;
             ref :> shack.stations.ui.controls.haltQSOPort;
             ref :> shack.radioController.transmitterTwin; }
         in valueKind : ValueKind default ValueKind::stationValue {
@@ -424,12 +433,13 @@ package WstxShackRequirements {
             ref :> shack.settings.radio; ref :> shack.settings.settingsPort.updateEntry;
             ref :> shack.settings.settingsPort.deleteEntry;
             ref :> shack.settings.settingsPort.replaceContestFile;
+            ref :> shack.settings.settingsPort.selectContest;
             ref :> shack.settings.settingsPort.updateCountryFile;
             ref :> shack.settings.settingsPort.updateMostWanted; }
         in whatRuns : RunningNow default RunningNow::auto {
             ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
             ref :> shack.stations.transmit.onAir; ref :> shack.stations.transmit.tuneOn;
-            ref :> shack.settings.selectedStrategies; ref :> shack.settings.contestInForce;
+            ref :> shack.settings.selectedStrategies; ref :> shack.settings.selectedContest;
             ref :> shack.settings.onAirAtStations; ref :> shack.settings.tuneOnAtStations; }
         in runsAt : RunsAt default RunsAt::thisStation { ref :> shack.stations; }
         objective { verify 'CL-119-09'; }
@@ -545,8 +555,9 @@ package WstxShackRequirements {
              keptTxPowers, keptCommonTxLevel and stationRecords are not carried,
              since no UI shows them;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
-             named above. These are no acts: WantedWorked, which is ranking's, and at a StationUI
-             every request to the settings but SaveShack ('CL-005-07').
+             named above. These are no acts: WantedWorked, which is ranking's; at the ShackUI
+             SelectContest; and at a StationUI every request to the settings but SaveShack and
+             SelectContest ('CL-005-07').
              An act is a POST to /shack/<name> for the ShackUI and to /stations/<letter>/<name>
              for a StationUI. Its body is one JSON object: v, the constant 1, and the item's
              features, named and written as SettingsFiles writes them. A LogImport goes in parts,
