@@ -85,9 +85,9 @@ package WstxNeeds {
              'CL-006-09'); a period decoded too late ('CL-007-14'); why a transmission or a Tune
              did not start ('CL-111-01'); the cause of the last emergency halt
              (emergencyHaltCause, 'CL-008-20').
-             A radio link that goes missing halts nothing: the radio controller makes it anew by
-             itself without end ('CL-008-04'), the transmitter twin refuses meanwhile, and the
-             stations carry on by themselves when it is back. A fault at the radio that its twin
+             A radio link that goes missing halts nothing by itself: the radio controller makes it
+             anew by itself without end ('CL-008-04'), the transmitter twin refuses meanwhile, and
+             the stations carry on by themselves when it is back. A fault at the radio that its twin
              cannot clear, and an SWR fault, are causes of the emergency halt of every station
              ('CL-008-20'); after it only a new start or a Tune transmits again. A fault lasts
              until a Tune check clears it ('CL-009-09'), an SWR fault until a Tune runs clean

@@ -257,9 +257,9 @@ RadioController:
     touches it, a change at the radio cannot pass unnoticed and the shack can operate without the
     operator."
   limits: "It is connected to the radio as a whole by the cat connection, which says how it is
-    reached. A radio link that goes missing it makes anew without end, halting nothing; meanwhile
-    the transmitter is refused. While the stations run it finds the radio and keeps the shack's
-    slices at the slice count, each attached to the station of its letter; a slice lost from
+    reached. A radio link that goes missing halts nothing by itself: it makes it anew without end;
+    meanwhile the transmitter is refused. While the stations run it finds the radio and keeps the
+    shack's slices at the slice count, each attached to the station of its letter; a slice lost from
     outside is opened again only when the operator says so. It reports each cause of an emergency
     halt its twins see and halts the transmitter at the shack's order."
   specializes: [twin]
@@ -344,8 +344,8 @@ radio link:
   for: "The shack reaches its radio by itself and goes on when the radio comes back, without the
     operator."
   limits: "The radio controller alone makes, keeps and closes it. One that goes missing is made
-    anew without end and halts nothing; meanwhile the transmitter is refused. An error that
-    trying again cannot cure, and one that cannot be closed, is a cause of the emergency halt.
+    anew without end and halts nothing by itself; meanwhile the transmitter is refused. An error
+    that trying again cannot cure, and one that cannot be closed, is a cause of the emergency halt.
     How each is carried, over CAT or the FlexRadioAPI, a SoundDevice or DAX, stands on its
     connection."
   not: [Radio, RadioController]
@@ -1567,9 +1567,9 @@ HaltCause:
     radio link that trying again cannot cure."
   for: "The operator learns why everything halted and what clears it."
   limits: "Any fault the radio reports is a cause once its twin cannot clear it, whatever it is
-    called. No cause: a difference a twin sets back, a radio link that goes missing, a slice
-    that is gone, a band or OperatingMode the operator selects. Each station keeps the cause of
-    its last halt until its life is transmit again, and its controls show it."
+    called. No cause by itself: a difference a twin sets back, a radio link that goes missing, a
+    slice that is gone, a band or OperatingMode the operator selects. Each station keeps the cause
+    of its last halt until its life is transmit again, and its controls show it."
   source: "ours"
 
 TransmissionRefusal:

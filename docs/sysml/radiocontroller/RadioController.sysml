@@ -83,9 +83,9 @@ package WstxRadioController {
                    waiting; absent otherwise. The radio controller owns it. */
         }
         attribute linkClosed : Boolean {
-            doc /* No radio link is open: the radio controller has closed it at the shack's end, or
-                   it is missing. The radio controller owns it; the shack waits for it at its end.
-                   */
+            doc /* No radio link is open: true from the end of a link's close until the next
+                   attempt, and false for a link given up as unclosed ('CL-008-04'). The radio
+                   controller owns it; the shack waits for it at its end. */
         }
         attribute abilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the cat connection reports it for the
@@ -219,8 +219,9 @@ package WstxRadioController {
                    set it back; until a Tune check clears it. The slice twin owns it. */
         }
         attribute transmitterKeyed : Boolean {
-            doc /* The transmitter belongs to this slice and the radio may be keyed. The
-                   transmitter twin sets it. */
+            doc /* The transmitter belongs to this slice and the radio may be keyed; false once the
+                   radio link is closed or given up as unclosed ('CL-008-09'). The transmitter twin
+                   sets it. */
         }
         attribute inputAudioEndpoint : String[0..1] {
             doc /* The id of the input AudioEndpoint the settings name for a radio through CAT;
@@ -413,7 +414,8 @@ package WstxRadioController {
         enum radioError {
             doc /* An error of the radio link that trying again cannot cure: the radio or an audio
                    refuses the format or gives bad data, a key or a release is not confirmed, or the
-                   radio link cannot be closed. A radio link that goes missing is no cause. */
+                   radio link cannot be closed. A radio link that goes missing is by itself no
+                   cause. */
         }
         enum swrFault;
     }
