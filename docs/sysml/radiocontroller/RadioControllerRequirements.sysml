@@ -452,10 +452,10 @@ package WstxRadioControllerRequirements {
              While the radio controller is closing (CL-008-04) no key command goes out. The
              exchange in work when the closing begins, whatever it belongs to, runs to its own
              bounds (CL-008-06); its outcome counts for nothing, and no further step of its key,
-             release, reading or setting follows, nor of an attempt or of its search. A search at
-             a change of the settings still runs while the stations are paused (CL-044-15), and
-             the outcome of its exchange in work counts; at the shack's end no further step of
-             any search follows.
+             release, reading or setting follows, nor of an attempt or of its search. Every search
+             that no attempt makes, at a start of the stations as at a change of the settings,
+             runs on at Pause stations (CL-044-15), and the outcome of its exchange in work
+             counts; at the shack's end every search ends, and no further step of it follows.
              Before a link is closed, in closing and when it goes missing alike, the twin sends
              one release to a radio that may be keyed, as soon as Hamlib's call before it has
              returned (CL-008-06) and within keyingLimits::closingReleaseMaxMs; no reading
@@ -2031,11 +2031,13 @@ package WstxRadioControllerRequirements {
              - for the release and for the setting back of a shifted dial that CL-008-09 makes
              before a link is closed keyingLimits::closingReleaseMaxMs, each;
              - for every other one linkTimes::connectMaxMs.
-             For the close of a link, and for the release and the setting back of a shifted dial
-             before it, each answer of the radio has keyingLimits::closingReleaseMaxMs in place
-             of the time Hamlib gives the model, where Hamlib's is longer. An answer that does
-             not come to the close within it ends the close, and the link is closed all the same
-             (CL-008-04); the latest end of the close is linkTimes::connectMaxMs.
+             For every close of a serial port, that of a link and that where an attempt or a
+             search found no radio alike, and for the release and the setting back of a shifted
+             dial before the close of a link, each answer of the radio has
+             keyingLimits::closingReleaseMaxMs in place of the time Hamlib gives the model, where
+             Hamlib's is longer. An answer that does not come to the close within it ends the
+             close, and the port, with its link, is closed all the same (CL-008-04); the latest
+             end of the close is linkTimes::connectMaxMs.
              An exchange keeps the bounds it was begun with: nothing that arrives meanwhile
              extends or shortens them, the beginning of closing neither.
              Hamlib's call can return after the exchange has ended: what it then returns counts
@@ -2043,9 +2045,9 @@ package WstxRadioControllerRequirements {
              and its bounds count from then.
              An exchange in work when the closing begins, whatever it belongs to, still lasts
              until the first of these ends, and the next exchange begins only then. Its outcome
-             counts for nothing: it has ended with cancelled, in place of that end. Only one of a
-             search that runs on while the stations are paused (CL-044-15) keeps its end, and its
-             outcome counts.
+             counts for nothing: it has ended with cancelled, in place of that end. Only at
+             Pause stations one of a search that no attempt makes, which runs on (CL-008-09,
+             CL-044-15), keeps its end, and its outcome counts.
              Whether an exchange that fails ends the link is one rule for every exchange, by what
              it belongs to and how it ended; a link so ended is a radio link that goes missing
              (CL-008-04):
@@ -2128,7 +2130,11 @@ package WstxRadioControllerRequirements {
                 doc /* The dial is changed at the radio directly after a reading: the next reading
                        has the new one. */
             }
-            enum noAnswer { doc /* The exchange ends with timeout. */ }
+            enum noAnswer {
+                doc /* The exchange ends with timeout; the link is then closed within
+                       linkTimes::connectMaxMs and no fault begins, also where the time Hamlib gives
+                       the model is above half of it. */
+            }
         }
         in exchange : ExchangeKind default ExchangeKind::poll {
             ref :> link.radio.slices.dialFrequencyReported;
