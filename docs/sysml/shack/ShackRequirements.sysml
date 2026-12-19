@@ -412,19 +412,18 @@ package WstxShackRequirements {
              otherwise (resourceUnavailable). Every two neighbouring checks can both
              apply, and the first decides. A refused listener ends the shack's start
              (listenerRefused), and the code of its check is written to the standard error.
-             It speaks HTTP/1.1, and over TLS offers HTTP/2 and HTTP/1.1 by ALPN; TLS is 1.3 or
-             1.2. Listening, it writes to the standard output 'WSTX address ' with its scheme,
-             :// and its address and port, then 'WSTX listening ' with the origin. Every answer
-             carries AnswerHeaders.
+             It speaks HTTP/1.1, over TLS too; TLS is 1.3 or 1.2. Listening, it writes to the
+             standard output 'WSTX address ' with its scheme, :// and its address and port, then
+             'WSTX listening ' with the origin. Every answer carries AnswerHeaders.
              When the shack has ended every request that waits or is not answered, every socket
              and every connection ends without an answer and without a close message. */
         @FollowsSource {
-            reference = "RFC 9110; RFC 9112; RFC 9113; RFC 7301; RFC 8446; RFC 5246; RFC 7468; "
-                + "RFC 5280; RFC 5958, RFC 8017, RFC 5915";
+            reference = "RFC 9110; RFC 9112; RFC 8446; RFC 5246; RFC 7468; RFC 5280; RFC 5958, "
+                + "RFC 8017, RFC 5915";
         }
         @LeftOpen {
-            what = "HTTP/2 over plain TCP, and the largest request target and header section "
-                + "the listener takes, as the HTTP library gives them";
+            what = "the largest request target and header section the listener takes, as the "
+                + "HTTP library gives them";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -557,14 +556,14 @@ package WstxShackRequirements {
         doc /* Until the shack has ended, the operator link MUST serve the BrowserPage, its files
              and its manifest, so that a browser loads it from the shack's address and installs it
              as an app, with nothing else to install.
-             The GET of / gives the BrowserPage, the GET of each script's and style's name that
-             file; each is checked as CL-003-08 checks. They are built into the program and hold
-             no value of a station. The BrowserPage carries its build as data-build of its body
-             (ClientBuild); the station.status the socket sends at its opening carries the
-             program's (SocketProtocol); equal builds mean
-             the BrowserPage is the one served. Every answer to the GET of / carries one header
-             x-wstx-source-commit (SourceCommit). The manifest names the shack, has the origin
-             as start and scope and the display standalone. */
+             The GET of / gives the BrowserPage, the GET of each script's, style's and icon's name
+             that file; each is checked as CL-003-08 checks. They are built into the program and
+             hold no value of a station. The BrowserPage carries its build as data-build of its
+             body (ClientBuild); the station.status the socket sends at its opening carries the
+             program's (SocketProtocol); equal builds mean the BrowserPage is the one served.
+             Every answer to the GET of / carries one header x-wstx-source-commit (SourceCommit).
+             The manifest names the shack and its icons, has the origin as start and scope and
+             the display standalone. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
