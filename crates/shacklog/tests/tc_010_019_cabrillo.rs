@@ -1,7 +1,7 @@
 //! TC-010-019 'The Cabrillo file of a contest's QSOs' ('CL-010-21').
 //!
 //! Base run: cabrilloQSO hfSinceSelection, cabrilloWindow selectedNow, headerSet true,
-//! cabrilloAnswer fileGiven: a contest selected at station A, QSOs of it on 20m since, the
+//! cabrilloAnswer fileGiven: a contest selected for the shack, QSOs of it on 20m since, the
 //! Cabrillo file asked for.
 
 mod support;
@@ -86,10 +86,10 @@ fn digi_qso(n: u32) -> CompletedQSO {
     contest_qso(n, LOGGED_ID, &n.to_string(), &(n + 10).to_string())
 }
 
-/// A started shack log with digi selected at station A at SELECTED.
+/// A started shack log with digi selected for the shack at SELECTED.
 fn selected() -> Bench {
     let mut b = Bench::started();
-    b.select(vec![(digi(), SELECTED)]);
+    b.select(Some((digi(), SELECTED)));
     b
 }
 
@@ -132,7 +132,7 @@ fn qso_started_before_the_selection_is_left_out() {
     let mut b = Bench::started();
     let before = digi_qso(1);
     kept(&mut b, std::slice::from_ref(&before));
-    b.select(vec![(digi(), T0 + 2 * MINUTE_MS)]);
+    b.select(Some((digi(), T0 + 2 * MINUTE_MS)));
     let since = digi_qso(2);
     kept(&mut b, std::slice::from_ref(&since));
     assert_eq!(
@@ -181,7 +181,7 @@ fn file_is_given_also_after_the_operator_has_selected_something_else() {
     let mut b = selected();
     let q = digi_qso(1);
     kept(&mut b, std::slice::from_ref(&q));
-    b.select(vec![(contest("CQWWDIGI", None), T0 + 30 * MINUTE_MS)]);
+    b.select(Some((contest("CQWWDIGI", None), T0 + 30 * MINUTE_MS)));
     assert_eq!(
         file_of(&mut b, &digi().id),
         cabrillo_text(&full_header(), &[line(&q)])
@@ -195,8 +195,8 @@ fn selection_again_starts_the_file_anew() {
     let mut b = selected();
     let first = digi_qso(1);
     kept(&mut b, std::slice::from_ref(&first));
-    b.select(vec![]);
-    b.select(vec![(digi(), T0 + 2 * MINUTE_MS)]);
+    b.select(None);
+    b.select(Some((digi(), T0 + 2 * MINUTE_MS)));
     let second = digi_qso(3);
     kept(&mut b, std::slice::from_ref(&second));
     assert_eq!(
@@ -205,20 +205,18 @@ fn selection_again_starts_the_file_anew() {
     );
 }
 
-// Factor: cabrilloWindow=joinedAtSecondStation
-// Proves: TC-010-019-P
+// Proves: TC-010-019-E
 #[test]
-fn second_station_joining_the_contest_shares_its_file() {
+fn file_holds_the_qsos_of_every_station_of_the_shack() {
     let mut b = selected();
-    b.shack.0.borrow_mut().auto_on = vec![false, false];
-    let first = digi_qso(1);
-    kept(&mut b, std::slice::from_ref(&first));
-    b.select(vec![(digi(), SELECTED), (digi(), T0 + 5 * MINUTE_MS)]);
-    let second = digi_qso(6);
-    b.complete("B", second.clone());
+    b.stations(&["A", "B"]);
+    let qsos = [digi_qso(1), digi_qso(2), digi_qso(3)];
+    for (letter, q) in ["A", "B", "A"].iter().zip(&qsos) {
+        b.complete(letter, q.clone());
+    }
     assert_eq!(
         file_of(&mut b, &digi().id),
-        cabrillo_text(&full_header(), &[line(&first), line(&second)])
+        cabrillo_text(&full_header(), &qsos.each_ref().map(line))
     );
 }
 
@@ -230,7 +228,7 @@ fn selection_is_kept_from_one_run_to_the_next() {
     let before = digi_qso(1);
     kept(&mut b, std::slice::from_ref(&before));
     let at = T0 + 2 * MINUTE_MS;
-    b.select(vec![(digi(), at)]);
+    b.select(Some((digi(), at)));
     let since = digi_qso(3);
     kept(&mut b, std::slice::from_ref(&since));
     b.restart();
@@ -295,7 +293,7 @@ fn qso_starting_at_the_selection_counts_one_second_before_does_not() {
         ..digi_qso(2)
     };
     kept(&mut b, &[before, on.clone()]);
-    b.select(vec![(digi(), at)]);
+    b.select(Some((digi(), at)));
     assert_eq!(
         file_of(&mut b, &digi().id),
         cabrillo_text(&full_header(), &[line(&on)])
@@ -408,7 +406,7 @@ fn header_and_own_callsign_are_those_the_settings_hold_when_the_request_comes() 
 fn contest_without_an_adif_contest_id_takes_its_qsos_by_its_id() {
     let mut b = Bench::started();
     let plain = contest("NAQPRTTY", None);
-    b.select(vec![(plain.clone(), SELECTED)]);
+    b.select(Some((plain.clone(), SELECTED)));
     let q = contest_qso(1, "NAQPRTTY", "1", "2");
     kept(&mut b, &[q.clone(), digi_qso(2)]);
     assert_eq!(

@@ -1,7 +1,7 @@
 //! TC-022-003 'One run of the shack for its settings' ('CL-005-01'): a run whose settings
 //! directory, named by the small file, was missing at the start; and TC-022-013 for the
-//! UseShippedContests of such a run ('CL-005-18'). The product's own FileStorage keeps in a folder
-//! of the test's own.
+//! UseShippedContests of such a run ('CL-005-18'), TC-063-014 for its SelectContest
+//! ('CL-063-10'). The product's own FileStorage keeps in a folder of the test's own.
 
 mod common;
 
@@ -289,6 +289,20 @@ fn part_s_own_request_fails_while_missing_and_once_back() {
 #[test]
 fn return_to_the_shipped_contests_fails_while_missing_and_once_back() {
     assert_each_fails(&[("UseShippedContests", |bench, _| bench.use_shipped())]);
+}
+
+// Factor: answer=notKept, in a run with a missing directory
+// Proves: TC-063-014-N
+#[test]
+fn choice_of_a_contest_fails_while_missing_and_once_back_also_the_end_of_none() {
+    assert_each_fails(&[
+        ("a contest", |bench, _| {
+            bench.select_contest(Some(&contest_table()[0].id))
+        }),
+        ("none while none is selected", |bench, _| {
+            bench.select_contest(None)
+        }),
+    ]);
 }
 
 // Factor: directoryNamed=namedAndMissing, changedAfter=otherWhileMissing, a collection's request

@@ -8,7 +8,7 @@ mod support;
 
 use support::adif::*;
 use support::*;
-use wstx_settings::SettingChange;
+use wstx_settings::{contest_table, SettingChange};
 use wstx_shacklog::*;
 
 fn bench() -> Bench {
@@ -40,7 +40,7 @@ fn adif_file_holds_every_record_dated_by_the_shack_time_and_changes_nothing() {
 // Factor: form=cabrillo
 // Proves: TC-000-010-P
 #[test]
-fn cabrillo_file_has_the_header_and_the_callsign_the_settings_hold() {
+fn cabrillo_file_has_the_contest_the_header_and_the_callsign_the_settings_hold() {
     let mut b = bench();
     let mut header = full_header();
     header.club = Some("Real Settings Club".into());
@@ -48,15 +48,25 @@ fn cabrillo_file_has_the_header_and_the_callsign_the_settings_hold() {
         SettingChange::Callsign("HB9XYZ".into()),
         SettingChange::CabrilloHeader(Box::new(header.clone())),
     ]);
-    let digi = contest("ARRLDIGI", Some("ARRL-DIGI"));
-    b.select(vec![(digi.clone(), T0)]);
-    let q = contest_qso(1, "ARRL-DIGI", "1", "11");
-    b.complete("A", q.clone());
+    let contest = contest_table()[0].clone();
+    let logged_id = contest
+        .adif_contest_id
+        .clone()
+        .unwrap_or(contest.id.clone());
+    // The settings give the selection its moment by the real shack time, 120 minutes after T0.
+    assert_eq!(b.clock.0.get(), T0 + 120 * MINUTE_MS);
+    b.real_settings().select_contest(&contest.id);
+    b.log().contest_selection_changed();
+    let before = contest_qso(119, &logged_id, "1", "10");
+    let q = contest_qso(121, &logged_id, "1", "11");
+    for qso in [&before, &q] {
+        b.complete("A", qso.clone());
+    }
     let writes = b.store.writes();
 
     b.ui.take();
     b.log().export_cabrillo(ExportCabrillo {
-        contest_id: digi.id.clone(),
+        contest_id: contest.id.clone(),
     });
     let line = cabrillo_line(
         "14075",

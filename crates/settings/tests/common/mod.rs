@@ -741,6 +741,14 @@ impl Bench {
             SettingsRequest::UseShippedContests(UseShippedContests),
         )
     }
+
+    /// The operator's SelectContest at station A; None ends the selection.
+    pub fn select_contest(&mut self, id: Option<&str>) -> SettingsAnswer {
+        self.ask(
+            SettingsConnection::SettingsUI(StationLetter::A),
+            select_contest(id),
+        )
+    }
 }
 
 impl Default for Bench {
@@ -901,6 +909,12 @@ pub fn delete(collection: SettingsCollection, rev: Option<i64>, key: &str) -> Se
         collection,
         expected_revision: rev,
         key: key.into(),
+    })
+}
+
+pub fn select_contest(id: Option<&str>) -> SettingsRequest {
+    SettingsRequest::SelectContest(SelectContest {
+        contest_id: id.map(String::from),
     })
 }
 

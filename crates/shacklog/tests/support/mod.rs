@@ -1043,15 +1043,19 @@ impl Bench {
         self.log().udp_targets_changed();
     }
 
-    /// The shack's contest changes: the first of `contests`, none when it is empty.
-    pub fn select(&mut self, contests: Vec<(Contest, i64)>) {
+    /// The shack's contest is selected at this moment, or its selection ends.
+    pub fn select(&mut self, selection: Option<(Contest, i64)>) {
         {
             let mut settings = self.settings.0.borrow_mut();
-            let first = contests.into_iter().next();
-            settings.contest_selected_at = first.as_ref().map(|(_, at)| selected_at(*at));
-            settings.selected_contest = first.map(|(c, _)| c);
+            settings.contest_selected_at = selection.as_ref().map(|(_, at)| selected_at(*at));
+            settings.selected_contest = selection.map(|(c, _)| c);
         }
         self.log().contest_selection_changed();
+    }
+
+    /// A message that carries this contest serial is on the air for the first time.
+    pub fn serial_sent(&mut self, serial: i64) {
+        self.log().contest_serial_sent(ContestSerialSent { serial });
     }
 }
 

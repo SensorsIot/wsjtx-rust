@@ -137,10 +137,10 @@ fn cq_dx_while_the_stations_continent_is_unknown_names_this_station() {
     assert_grey(&r, &grey_why("DX", WhyText::THIS_STATION));
 }
 
-// Factor: cqDirectiveCarried=a contest's word under an operating strategy
+// Factor: cqDirectiveCarried=a contest's word and a special activity's under an operating strategy
 // Proves: TC-039-002-N
 #[test]
-fn under_a_strategy_a_contests_word_and_the_special_activity_add_no_cq_word() {
+fn under_a_strategy_a_contests_word_and_a_special_activitys_word_leave_the_station_out() {
     // A contest held by the settings but not selected.
     let mut bench = Bench::new();
     bench.settings(SettingsAttribute::Contests, |s| {

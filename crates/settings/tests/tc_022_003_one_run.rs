@@ -145,7 +145,9 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
         &v.tqsl_path,
         &v.lotw_station_location,
         &v.web_origin,
+        &v.contest_selected_at,
     ];
+    assert!(v.selected_contest.is_none() && v.selection_end.is_none());
     assert!(absent.iter().all(|a| a.is_none()), "{absent:?}");
     assert!(v.radio.is_none() && v.shack_continent.is_none() && v.flex_register_port.is_none());
     assert!(

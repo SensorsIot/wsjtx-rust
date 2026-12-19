@@ -135,7 +135,7 @@ fn log_import_adds_its_records_and_confirmations_and_both_are_kept() {
 fn selection_changed_is_kept_with_the_records() {
     let q = contest_qso(2, TEST_CONTEST, "1", "2");
     let mut b = Bench::keeping(std::slice::from_ref(&q));
-    b.select(vec![(contest(TEST_CONTEST, None), T0)]);
+    b.select(Some((contest(TEST_CONTEST, None), T0)));
     no_selection_at_the_next_start(&b);
     b.restart();
 
@@ -156,7 +156,7 @@ fn selection_whose_write_fails_holds_for_the_run_and_is_kept_with_the_next_write
         let mut b = Bench::keeping(&[qso(1)]);
         b.store.answers(StoreAnswer::Failed);
         b.ui.take();
-        b.select(vec![(contest(TEST_CONTEST, None), T0)]);
+        b.select(Some((contest(TEST_CONTEST, None), T0)));
         b.store.answers(StoreAnswer::Product);
         let writes = b.store.writes();
         b.wait(2 * FILE_WAIT_MS);
@@ -330,7 +330,7 @@ fn what_is_asked_during_the_read_is_answered_without_a_qso_that_came_before_it()
     let read = contest_qso(1, TEST_CONTEST, "1", "5");
     let completed = contest_qso(2, TEST_CONTEST, "2", "6");
     let mut b = Bench::keeping(std::slice::from_ref(&read));
-    b.select(vec![(contest(TEST_CONTEST, None), T0)]);
+    b.select(Some((contest(TEST_CONTEST, None), T0)));
     b.stop();
     b.store.answers(StoreAnswer::Locked);
     b.start();

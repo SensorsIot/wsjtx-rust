@@ -527,7 +527,8 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             "multicast_ttl":3,"multicast_interface":"192.168.1.2"}},
             {{"address":"::1","port":0,"enabled":true,"messages":[],"multicast_ttl":1}}],
         "tqsl_path":"C:\\TQSL\\tqsl.exe","lotw_station_location":"Home",
-        "web_bind":"[::1]:8081","web_origin":"https://shack.example:8443"}}"#,
+        "web_bind":"[::1]:8081","web_origin":"https://shack.example:8443",
+        "selected_contest":"contest_1","contest_selected_at":"2026-12-14T11:30:00Z"}}"#,
         any = quoted(ANY_TEXT),
         messages = array(&MESSAGES),
         cabrillo = cabrillo.join(","),
@@ -687,8 +688,8 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         lotw_station_location: some("Home"),
         web_bind: "[::1]:8081".into(),
         web_origin: some("https://shack.example:8443"),
-        selected_contest: None,
-        contest_selected_at: None,
+        selected_contest: some("contest_1"),
+        contest_selected_at: some("2026-12-14T11:30:00Z"),
     };
     (text, value)
 }
@@ -793,6 +794,9 @@ fn files_of_the_form_are_taken_whole_with_every_literal() {
     }
 }
 
+/// The members of the contest selected, present together ('contestMoment').
+const CONTEST_MEMBERS: [&str; 2] = ["selected_contest", "contest_selected_at"];
+
 /// Changes every part of a start over the files of `write_files(directory, i)`: each file then
 /// holds the members of the form and no other, and the next start takes them.
 fn change_every_part(mut bench: Bench, directory: &Path, i: usize) {
@@ -832,6 +836,14 @@ fn change_every_part(mut bench: Bench, directory: &Path, i: usize) {
     let reply = most_wanted_json(&[(1, 344), (3, 246)]);
     assert_taken(&bench.fetch_most_wanted(Some(200), Some(reply.as_bytes())));
     assert_eq!(read_json(directory, MOST_WANTED_LIST), most_wanted);
+
+    // The contest file is replaced while no contest is selected; an absent value has no member.
+    let mut shack = shack;
+    for member in CONTEST_MEMBERS {
+        shack.members().remove(member).expect("a member");
+    }
+    assert_taken(&bench.select_contest(None));
+    assert_eq!(read_json(directory, SHACK_SETTINGS), shack);
 
     let file = expected(CONTEST_FILE, &[]);
     assert_taken(&bench.replace_contests(contests().1));
@@ -935,50 +947,73 @@ fn setting_the_file_lacks_has_its_first_value_and_the_others_stay() {
     let mut first = first_start_json();
     let mut full = Json::read(&shack_settings(0).0);
     let display = "display_settings";
-    let mut rows: Vec<Vec<String>> = Vec::new();
+    // The object, and the members of it the file lacks.
+    let mut rows: Vec<(&[&str], Vec<String>)> = Vec::new();
     for member in full.members().keys() {
-        if member != "shack_id" && member != "revision" {
-            rows.push(vec![member.clone()]);
+        let member = member.as_str();
+        if !["shack_id", "revision"].contains(&member) && !CONTEST_MEMBERS.contains(&member) {
+            rows.push((&[], vec![member.into()]));
         }
     }
+    rows.push((&[], texts(&CONTEST_MEMBERS)));
     for member in full.at(&[display]).members().keys() {
-        rows.push(vec![display.into(), member.clone()]);
+        rows.push((&["display_settings"], vec![member.clone()]));
     }
     assert!(rows.len() > 60, "every setting: {}", rows.len());
-    for row in rows {
-        let path: Vec<&str> = row.iter().map(String::as_str).collect();
-        let (member, above) = path.split_last().unwrap();
+    for (above, lacks) in rows {
         let folder = TestFolder::new();
         write_files(folder.path(), 0);
         let mut lacking = full.clone();
-        lacking.at(above).members().remove(*member);
+        for member in &lacks {
+            lacking.at(above).members().remove(member);
+        }
         fs::write(folder.join(SHACK_SETTINGS), lacking.write()).unwrap();
 
         let mut bench = start(folder.path());
-        assert_eq!(bench.values().unusable_saved, vec![], "{path:?}");
+        assert_eq!(bench.values().unusable_saved, vec![], "{lacks:?}");
         // A change to the value it has writes the whole part as it was taken.
         let hold_tx = bench.values().hold_tx;
         assert_taken(&bench.save(vec![SettingChange::HoldTx(hold_tx)]));
 
         let mut expected = lacking;
-        if let Some(value) = first.at(above).members().get(*member) {
-            let value = value.clone();
-            expected
-                .at(above)
-                .members()
-                .insert(member.to_string(), value);
-        }
-        if *member == "retain_qso_comment" {
-            // Off at first, and then the comment is not taken.
-            expected.members().remove("qso_comment");
+        for member in &lacks {
+            if let Some(value) = first.at(above).members().get(member) {
+                let value = value.clone();
+                expected.at(above).members().insert(member.clone(), value);
+            }
+            if member == "retain_qso_comment" {
+                // Off at first, and then the comment is not taken.
+                expected.members().remove("qso_comment");
+            }
         }
         *expected.at(&["revision"]) = Json::Number("42".into());
         assert_eq!(
             read_json(folder.path(), SHACK_SETTINGS),
             expected,
-            "{path:?}"
+            "{lacks:?}"
         );
     }
+}
+
+// Factor: unusablePart=noPart, a StationRecord without its selectedStrategy
+// Proves: TC-022-003-E
+#[test]
+fn station_record_without_its_strategy_has_default_and_stays_otherwise() {
+    let folder = TestFolder::new();
+    write_files(folder.path(), 0);
+    let (text, mut shack) = shack_settings(0);
+    let mut json = Json::read(&text);
+    let Json::Array(records) = json.at(&["station_records"]) else {
+        panic!("an array")
+    };
+    records[0].members().remove("selected_strategy").unwrap();
+    fs::write(folder.join(SHACK_SETTINGS), json.write()).unwrap();
+
+    let v = start(folder.path()).values();
+    assert_eq!(v.unusable_saved, vec![]);
+    shack.station_records[0].selected_strategy =
+        builtin(builtin_operating_strategies::DEFAULT_NAME);
+    assert_eq!(v.station_records, shack.station_records);
 }
 
 /// How a file is made one that is not of its form.
@@ -1060,6 +1095,17 @@ fn file_not_of_its_form_cannot_be_used_and_is_named() {
             Part::ShackSettings,
             SHACK_SETTINGS,
             Value(&["split"], "\"fakeIt\""),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            // The contest's id alone is kept.
+            Value(&["selected_contest"], "{\"id\":\"contest_1\"}"),
+        ),
+        (
+            Part::ShackSettings,
+            SHACK_SETTINGS,
+            Value(&["contest_selected_at"], "\"2026-12-14 11:30:00\""),
         ),
         (
             Part::OperatingStrategies,
