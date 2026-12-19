@@ -471,11 +471,13 @@ package WstxShackRequirements {
              features, named and written as SettingsFiles writes them. It is answered with status
              200 by v and the features of the item with which the owner answers, its ref item left
              out, or by v alone where the owner gives none. A refusal or a failure carries its
-             code, the field where it has one, and its message (CL-003-12).
+             code, the field where it has one, and its message (CL-003-12). One whose item has
+             neither a code nor a reason has as its code the item's name with a small first letter
+             (operatingModeRefused), and carries the item's features as an answer does.
              At the opening of its socket a BrowserPage is given every value whole and the
              messages the band picture keeps, in the order of their numbers; from then on each
-             change and each message the band picture takes as it comes. An integer of the link is
-             from 0 to maxCount. */
+             change and each message the band picture takes as it comes. A count or an id of the
+             link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
         require 'CL-003-13' { in :>> link = link; }
         require 'CL-003-07' { in :>> link = link; }
