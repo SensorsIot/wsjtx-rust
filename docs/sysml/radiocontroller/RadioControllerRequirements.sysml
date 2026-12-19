@@ -651,25 +651,28 @@ package WstxRadioControllerRequirements {
              wait in the order they asked, refuse every other request at once, and move the
              transmitter to a slice only while the radio is confirmed released
              (CatPort::transmitterSliceSet).
-             The transmitter stays with the station last approved for a message from then on while
-             its transmitterNeed is forQSO, also between its transmissions and while it listens.
-             The radio is released after each transmission all the same (CL-008-09).
+             The transmitter stays with the station last approved for a message while its
+             transmitterNeed is forQSO, also between its transmissions and while it listens, and
+             is free between them while it is forCQ. The radio is released after each
+             transmission all the same (CL-008-09).
              A station whose request for a message was refused with otherStationTransmits waits,
              in the order of its first such refusal, until it is approved or its transmitterNeed
              is absent.
-             A CQ gives the transmitter up at the end of its transmission when another station
-             waits; one answered before is a QSO and keeps it. A QSO begun after one that ended
-             is a new need and takes its turn. A Tune and a level finding hold nothing after
-             their end and wait nowhere. While no other station waits nothing changes hands.
+             So a CQ answered before another station is approved is a QSO that keeps the
+             transmitter, and the stations that wait keep their places; one answered later waits
+             like any other. A QSO begun after one that ended is a new need and takes its turn. A
+             Tune and a level finding hold nothing after their end and wait nowhere. While no
+             other station waits nothing changes hands.
              A request for the transmitter (RequestTransmitter) is refused, and nothing but the
              waiting changes, with the first of these that applies, in this order, and the order
              counts: otherStationTransmits while another station's approval holds or its Tune
-             check runs, the transmitter stays with another station, or another station waits
-             before it; radioNotReady while the radio cannot transmit for the station
-             (CL-009-09), for a Tune or a level finding when its Tune check fails (CL-009-11);
-             swrFaultLasts for a message while an SWR fault lasts ('CL-044-14'); for a level
-             finding the refusals of 'CL-044-23' after these. Every two neighbouring refusals can
-             both apply, and the first decides.
+             check runs, the transmitter stays with another station, or, while it stays with none,
+             another station waits before it, as each one that waits does before one that does
+             not; radioNotReady while the radio cannot transmit for the station (CL-009-09), for
+             a Tune or a level finding when its Tune check fails (CL-009-11); swrFaultLasts for a
+             message while an SWR fault lasts ('CL-044-14'); for a level finding the refusals of
+             'CL-044-23' after these. Every two neighbouring refusals can both apply, and the
+             first decides.
              A refused station asks again in its next own period.
              A request for a message that is not refused is approved at once (approved) with the
              shift of its split operation (shiftHz, 'CL-009-07'); one for a Tune or a
@@ -704,8 +707,14 @@ package WstxRadioControllerRequirements {
                        and is approved; a new QSO of the first is refused until then. */
             }
             enum afterUnansweredCQ {
-                doc /* Refused during the first station's CQ, the second is approved after that
-                       transmission; the CQ, answered only then, is refused. */
+                doc /* Refused during the first station's CQ, the second waits: the CQ's own next
+                       request is refused and the second is approved; the CQ, answered only now,
+                       is refused and waits. */
+            }
+            enum afterAnsweredCQ {
+                doc /* Refused during the first station's CQ, the second asks again after the CQ is
+                       answered: it is refused, the first is approved, and the second is approved
+                       after the end of that QSO. */
             }
             enum twoWaiting {
                 doc /* Two stations are refused during the first one's QSO: after its end the one
