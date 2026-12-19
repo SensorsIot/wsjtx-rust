@@ -214,10 +214,6 @@ package WstxRadioController {
             doc /* Whether the radio last reported the slice in split; absent until then. The slice
                    twin owns it. */
         }
-        attribute unconfirmed : RadioValue[0..*] {
-            doc /* The reported values of the slice that may have ceased to be true since the
-                   radio reported them. The slice twin owns it. */
-        }
         attribute valueNotSetBack : Boolean {
             doc /* A value of the slice differs from its desired one and the slice twin could not
                    set it back; until a Tune check clears it. The slice twin owns it. */
@@ -333,10 +329,6 @@ package WstxRadioController {
         attribute actualPowerPct : Integer[0..1] {
             doc /* The output power the radio last reported; absent until then. The transmitter
                    twin owns it. */
-        }
-        attribute unconfirmed : RadioValue[0..*] {
-            doc /* The reported values of the transmitter that may have ceased to be true since
-                   the radio reported them. The transmitter twin owns it. */
         }
         attribute radioNotReady : RadioNotReady[0..*] {
             doc /* Every reason that applies why the radio cannot transmit. The transmitter twin

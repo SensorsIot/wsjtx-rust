@@ -176,18 +176,10 @@ package WstxRadioControllerRequirements {
     requirement <'CL-008-05'> 'Only what the radio answered' {
         subject radioController : WstxRadioController::RadioController;
         doc /* While the shack runs, each twin of the radio controller MUST report of the radio only
-             what the radio itself has reported, keep it apart from the desired value, and mark a
-             reported value unconfirmed from the moment it may cease to be true until the radio
-             reports it again (unconfirmed).
+             what the radio itself has reported, and keep it apart from the desired value.
              A reported value is set by the radio's report of that value and by nothing else: a
              desired value, a setting asked for and the radio's acknowledgement of a setting set
              none. The report of one value leaves the others as they are.
-             A reported value becomes unconfirmed and keeps its value: from the moment a setting
-             of it is begun until the radio reports it again (CL-044-09); whether the radio
-             transmits from the moment a key or a release is begun (CL-008-09); and every
-             reported value from the moment the link goes missing or the radio controller is
-             closing (CL-008-04). A report that comes after the link is asked to close sets the
-             value and leaves it unconfirmed.
              A new link starts with the dial frequency the radio reported as its first reported
              value and every other one absent. */
         @BuildStatus { build = BuildProgress::planned; }
@@ -196,12 +188,10 @@ package WstxRadioControllerRequirements {
     verification <'TC-009-006'> 'Values only from the radio\'s answers' {
         subject radioController : WstxRadioController::RadioController;
         @CaseLevel { level = 1; }
-        enum def ReportEvent { enum reported; enum settingBegun; enum closing; enum lateReport; }
+        enum def ReportEvent { enum reported; enum settingBegun; }
         in reportEvent : ReportEvent default ReportEvent::reported {
             ref :> radioController.sliceTwins.actualDialFrequency;
-            ref :> radioController.sliceTwins.unconfirmed;
-            ref :> radioController.transmitterTwin.transmitting;
-            ref :> radioController.transmitterTwin.unconfirmed; }
+            ref :> radioController.transmitterTwin.transmitting; }
         objective { verify 'CL-008-05'; }
     }
 
@@ -334,9 +324,9 @@ package WstxRadioControllerRequirements {
              command, which the radio must take; then the reading whether the radio transmits,
              which confirms the key or the release when the radio reports what was asked. Both
              steps end within keyingLimits::switchMaxMs. A command the radio refuses fails with
-             rejected; a reading that reports the other state fails with readbackMismatch; no
-             answer and a refused reading leave it unconfirmed (indeterminate). A command that
-             failed is not followed by a reading.
+             rejected; a reading that reports the other state fails with readbackMismatch; with no
+             answer or a refused reading the key or the release ends with indeterminate. A
+             command that failed is not followed by a reading.
              A key or a release not confirmed is the fault keyNotConfirmed (CL-009-09): the twin
              takes its approval back (TransmitterRefused with radioNotReady) and releases. One
              that fails with rejected or readbackMismatch leaves the link there; one that fails
