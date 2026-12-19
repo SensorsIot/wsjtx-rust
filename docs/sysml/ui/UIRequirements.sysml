@@ -1299,23 +1299,30 @@ package WstxUIRequirements {
         subject waterfall : WstxUI::Waterfall;
         doc /* The waterfall MUST colour each level by one fixed mapping of level to colour, as
              WSJT-X's Wide Graph.
-             The black of the scale lies at displayLevels::referenceDbfs minus the setting zeroDb
-             (WSJT-X's Zero), in dBFS, so that a higher Zero brightens; a level L of a row is
-             L - 120 dBFS ('CL-006-03'), so black is the level 35 at Zero 0 and 30 at Zero 5. The
-             scale spans the setting gainDb (WSJT-X's Gain). No level follows the signal over
-             time, and a new source changes none. Below the scale is dark, above it the strongest
-             colour, a gap grey. The spectrum line's scale runs from the scale's black to full
-             scale. The setting speed, in steps of displayLevels::speedStep, sets the time scale.
+             For a row that came while the setting flatten is on, whose noise lies near the level 0
+             ('CL-006-03'), the black of the scale is the level 0 minus the setting zeroDb
+             (WSJT-X's Zero). For one that came while it is off, black lies at
+             displayLevels::referenceDbfs minus zeroDb, in dBFS; a level L is L - 120 dBFS, so
+             that black is the level 35 at Zero 0 and 30 at Zero 5. A higher Zero brightens, and a
+             row keeps its kind when flatten is switched. The scale spans the setting gainDb
+             (WSJT-X's Gain), in dB. No level follows the signal over time, and a new source
+             changes none. Below the scale is dark, above it the strongest colour, a gap grey. The
+             spectrum line's scale runs from the same black to the level 120. The setting speed,
+             in steps of displayLevels::speedStep, sets the time scale.
              Zero, Gain and Speed sit in a corner of the waterfall with their values, as in
              WSJT-X, Flatten and the spectrum line in the ShackUI's settings; each choice at the
              waterfall gives the settings a SaveShack of that one value (displaySettings.zeroDb,
              gainDb or speed), a view change without a revision (CL-005-07), one value for every
              StationUI, and applies once they give it; every row is coloured again at a change of
-             Zero or Gain. The rows come flattened from receive while Flatten is on
-             ('CL-006-03'). */
+             Zero or Gain. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the Wide Graph (Zero, Gain; "
                 + "CPlotter::draw of widgets/plotter.cpp)";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X's Gain multiplies the levels (gain = fac*pow(10.0, "
+                + "0.015*m_plotGain)), so a higher Gain brightens; the waterfall's Gain is the "
+                + "span of the scale in dB, so a higher Gain gives weaker colours ('CL-054-02').";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -1326,6 +1333,7 @@ package WstxUIRequirements {
         in zero : Integer default 0 { ref :> waterfall.displaySettings; }
         in gain : Integer default 50 { ref :> waterfall.displaySettings; }
         in speed : Real default 1.0 { ref :> waterfall.displaySettings; }
+        in flatten : Boolean default true { ref :> waterfall.displaySettings; }
         objective { verify 'CL-054-02'; }
     }
 
