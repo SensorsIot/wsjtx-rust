@@ -1,7 +1,7 @@
 //! WstxShackLog::ShackLog: the part, its CodeSeams filled, the items it takes and the values it
 //! gives.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -77,7 +77,7 @@ enum Change {
     Import(LogImport),
     Selections(Vec<ContestSelection>),
     /// TQSL took the upload of the records of these 'app_wstxrust_contact_id'.
-    UploadTaken(Vec<String>),
+    UploadTaken(HashSet<String>),
     UploadFailed(LoTWUploadCause),
 }
 
@@ -104,7 +104,7 @@ enum Upload {
         process: Box<dyn TqslProcess>,
         file: PathBuf,
         started: PassedTimeMs,
-        contact_ids: Vec<String>,
+        contact_ids: HashSet<String>,
     },
     Ended,
 }
@@ -856,7 +856,7 @@ impl ShackLog {
             self.lotw_upload_done = true;
             return;
         };
-        let contact_ids: Vec<String> = not_sent
+        let contact_ids: HashSet<String> = not_sent
             .iter()
             .map(|r| r.app_wstxrust_contact_id.clone())
             .collect();
