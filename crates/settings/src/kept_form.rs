@@ -8,15 +8,15 @@ use crate::contest::{
 };
 use crate::defaults;
 use crate::json::{self, Json};
-use crate::most_wanted::{unmapped, whole, MostWantedList, MostWantedRow};
+use crate::most_wanted::{whole, MostWantedList, MostWantedRow};
 use crate::neighbours::{Activity, BandLevel, BandPower, SplitOperation};
 use crate::storage::{KeptPart, KeptPartKind, KeptShackSettings};
 use crate::store::Store;
 use crate::strategy::{
-    AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind, DXCCEntityList, LeaveMode,
-    OperatingStrategy, OperatingStrategyBands, OperatorAlertSound, QSOValueCriterion, RankingKeys,
-    RegionKind, USStateFilter, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
-    WorkedSince,
+    builtin_operating_strategies, AutoKeys, CQDirectiveList, DXCCEntityEntry, DXCCEntityEntryKind,
+    DXCCEntityList, LeaveMode, OperatingStrategy, OperatingStrategyBands, OperatorAlertSound,
+    QSOValueCriterion, RankingKeys, RegionKind, USStateFilter, WindowKind, WorkedBeforeBasis,
+    WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 use crate::values::{
     CabrilloHeader, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice, RadioKind,
@@ -66,14 +66,10 @@ fn part_with(
         KeptPartKind::ShackSettings => {
             KeptPart::ShackSettings(Box::new(FromJson::read(Json::Object(members))?))
         }
-        KeptPartKind::MostWantedList => {
-            let rows: Vec<MostWantedRow> = take(&mut members, "rows")?;
-            KeptPart::MostWantedList(MostWantedList {
-                date: take(&mut members, "date")?,
-                unmapped: unmapped(&rows),
-                rows,
-            })
-        }
+        KeptPartKind::MostWantedList => KeptPart::MostWantedList(MostWantedList {
+            rows: take(&mut members, "rows")?,
+            date: take(&mut members, "date")?,
+        }),
         KeptPartKind::OperatingStrategies => KeptPart::OperatingStrategies {
             strategies: take(&mut members, "operating_strategies")?,
             strategies_revision: take(&mut members, "strategies_revision")?,
@@ -149,7 +145,8 @@ impl FaultyField {
 pub trait FromJson: Sized {
     /// The value; where the JSON is not of its form or an object in it has one name twice, the
     /// first such field. A member the form does not name is passed over. A value of
-    /// DisplaySettings or KeptShackSettings without a member has its value of the first start.
+    /// DisplaySettings or KeptShackSettings without a member has its value of the first start,
+    /// and a StationRecord without selected_strategy has the operating strategy Default.
     fn from_json(json: Json) -> Result<Self, FaultyField> {
         match json.name_twice() {
             Some(twice) => Err(twice),
@@ -451,7 +448,6 @@ record!(KeptShackSettings {
     gui_client,
     station_ui_places,
     station_ui_shown,
-    stations_paused_at_end,
     shack_id,
     psk_spots_read,
     psk_spots_used,
@@ -487,21 +483,41 @@ record!(KeptShackSettings {
     lotw_station_location,
     web_bind,
     web_origin,
+    selected_contest,
+    contest_selected_at,
 } else Store::first_shack_settings(), except shack_id, revision);
-record!(StationRecord {
+record!(@write StationRecord {
     station_letter,
     band,
     operating_mode,
     selected_strategy,
-    selected_contest,
-    contest_selected_at,
     special_activity,
     qso_exchange,
-    rx_offset_hz as "rx_offset",
-    tx_offset_hz as "tx_offset",
+    rx_offset_hz "rx_offset",
+    tx_offset_hz "tx_offset",
     tx_power,
-    propagation_mode,
+    propagation_mode
 });
+
+impl FromJson for StationRecord {
+    fn read(json: Json) -> Result<Self, FaultyField> {
+        let mut members = object_of(json)?;
+        let selected: Option<OperatingStrategy> = take(&mut members, "selected_strategy")?;
+        Ok(StationRecord {
+            station_letter: take(&mut members, "station_letter")?,
+            band: take(&mut members, "band")?,
+            operating_mode: take(&mut members, "operating_mode")?,
+            selected_strategy: selected.unwrap_or_else(|| builtin_operating_strategies().remove(0)),
+            special_activity: take(&mut members, "special_activity")?,
+            qso_exchange: take(&mut members, "qso_exchange")?,
+            rx_offset_hz: take(&mut members, "rx_offset")?,
+            tx_offset_hz: take(&mut members, "tx_offset")?,
+            tx_power: take(&mut members, "tx_power")?,
+            propagation_mode: take(&mut members, "propagation_mode")?,
+        })
+    }
+}
+
 record!(DisplaySettings {
     theme,
     waterfall_rows,

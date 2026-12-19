@@ -281,12 +281,6 @@ fn part_s_own_request_fails_while_missing_and_once_back() {
             let connection = SettingsConnection::RadioControllerSettings;
             bench.ask(connection, save(None, vec![held]))
         }),
-        ("the shack's", |bench, _| {
-            let paused = !bench.values().stations_paused_at_end;
-            let change = SettingChange::StationsPausedAtEnd(paused);
-            let connection = SettingsConnection::ShackOwnSettings;
-            bench.ask(connection, save(None, vec![change]))
-        }),
     ]);
 }
 

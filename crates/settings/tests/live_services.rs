@@ -66,7 +66,6 @@ fn most_wanted_list_is_fetched_from_club_log_and_taken() {
         .windows(2)
         .all(|w| w[0].most_wanted_rank < w[1].most_wanted_rank));
     assert_eq!(list.date, T0_DATE);
-    assert!(list.unmapped < list.rows.len() as i64);
 }
 
 // Proves: TC-055-009-P

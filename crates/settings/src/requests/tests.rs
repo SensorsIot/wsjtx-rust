@@ -7,17 +7,14 @@ use crate::values::{OperatingMode, StationLetter, WorkingFrequency};
 
 #[derive(Default)]
 struct Shack {
-    running: bool,
     auto_on: bool,
     qso_active: bool,
-    contest: bool,
+    on_air: bool,
+    tune_on: bool,
     selected: Vec<OperatingStrategy>,
 }
 
 impl ShackSeam for Shack {
-    fn stations_running(&self) -> bool {
-        self.running
-    }
     fn auto_on_at_stations(&self) -> Vec<bool> {
         vec![false, self.auto_on]
     }
@@ -33,8 +30,11 @@ impl ShackSeam for Shack {
     fn radio_place(&self) -> Option<RadioPlace> {
         None
     }
-    fn contest_in_force(&self) -> bool {
-        self.contest
+    fn on_air_at_stations(&self) -> Vec<bool> {
+        vec![false, self.on_air]
+    }
+    fn tune_on_at_stations(&self) -> Vec<bool> {
+        vec![self.tune_on]
     }
     fn selected_strategies(&self) -> Vec<OperatingStrategy> {
         self.selected.clone()
@@ -200,7 +200,7 @@ fn what_runs_is_named_for_the_first_value_in_the_order_of_shack_settings() {
     let both = Shack {
         auto_on: true,
         qso_active: true,
-        running: true,
+        on_air: true,
         ..Shack::default()
     };
     let radio_first = vec![
@@ -211,7 +211,7 @@ fn what_runs_is_named_for_the_first_value_in_the_order_of_shack_settings() {
     assert_eq!(r.unwrap_err(), in_use(WhatRuns::Auto));
     let qso_only = Shack {
         qso_active: true,
-        running: true,
+        on_air: true,
         ..Shack::default()
     };
     let gui_first = vec![
@@ -220,17 +220,28 @@ fn what_runs_is_named_for_the_first_value_in_the_order_of_shack_settings() {
     ];
     let r = judge(&s, &qso_only, UI, save(Some(0), gui_first));
     assert_eq!(r.unwrap_err(), in_use(WhatRuns::Qso));
-    let stations_only = Shack {
-        running: true,
-        ..Shack::default()
+    let flex_first = || {
+        vec![
+            SettingChange::FlexRegisterPort(None),
+            SettingChange::Callsign("HB9BLA".into()),
+            SettingChange::Radio(None),
+        ]
     };
-    let flex_first = vec![
-        SettingChange::FlexRegisterPort(None),
-        SettingChange::Callsign("HB9BLA".into()),
-        SettingChange::Radio(None),
-    ];
-    let r = judge(&s, &stations_only, UI, save(Some(0), flex_first));
-    assert_eq!(r.unwrap_err(), in_use(WhatRuns::Stations));
+    for (on_air, tune_on, what) in [
+        (true, true, WhatRuns::Transmission),
+        (false, true, WhatRuns::Tune),
+    ] {
+        let sending = Shack {
+            on_air,
+            tune_on,
+            ..Shack::default()
+        };
+        let r = judge(&s, &sending, UI, save(Some(0), flex_first()));
+        assert_eq!(r.unwrap_err(), in_use(what));
+        let callsign = vec![SettingChange::Callsign("HB9BLA".into())];
+        assert!(judge(&s, &sending, UI, save(Some(0), callsign)).is_ok());
+    }
+    assert!(judge(&s, &Shack::default(), UI, save(Some(0), flex_first())).is_ok());
 }
 
 #[test]
@@ -315,7 +326,7 @@ fn a_view_change_carries_no_revision_and_counts_none() {
 fn a_parts_own_save_passes_what_runs_and_names_its_list_only() {
     let s = store();
     let shack = Shack {
-        running: true,
+        on_air: true,
         ..Shack::default()
     };
     let rc = SettingsConnection::RadioControllerSettings;
@@ -341,7 +352,7 @@ fn a_parts_own_save_passes_what_runs_and_names_its_list_only() {
         UI,
         save(Some(0), vec![SettingChange::Radio(None)]),
     );
-    assert_eq!(r.unwrap_err().what_runs, Some(WhatRuns::Stations));
+    assert_eq!(r.unwrap_err().what_runs, Some(WhatRuns::Transmission));
     let r = judge(
         &s,
         &Shack::default(),
@@ -530,9 +541,7 @@ fn a_station_updates_its_own_record_only_without_a_revision() {
         station_letter: "B".into(),
         band: Some("20m".into()),
         operating_mode: OperatingMode::Ft8,
-        selected_strategy: None,
-        selected_contest: None,
-        contest_selected_at: None,
+        selected_strategy: strategy("Mine"),
         special_activity: crate::neighbours::Activity::None,
         qso_exchange: None,
         rx_offset_hz: None,
@@ -651,13 +660,91 @@ fn the_wanted_list_takes_the_shack_time_and_ranking_takes_entries_off() {
     assert_eq!(gone.values.wanted_list_revision, 2);
 }
 
+const STATION_UI: SettingsConnection = SettingsConnection::SettingsUI(StationLetter::A);
+
+fn select(id: Option<&str>) -> SettingsRequest {
+    SettingsRequest::SelectContest(SelectContest {
+        contest_id: id.map(Into::into),
+    })
+}
+
+#[test]
+fn a_contest_is_selected_changed_and_ended_for_the_shack() {
+    let s = store();
+    let shack = Shack::default();
+    let selected = judge(&s, &shack, STATION_UI, select(Some("ww_digi"))).unwrap();
+    let v = &selected.values;
+    assert_eq!(v.selected_contest.as_ref(), Some(&v.contests[0]));
+    assert_eq!(
+        v.contest_selected_at.as_deref(),
+        Some("1970-01-01T00:00:01Z")
+    );
+    assert_eq!(v.revision, 0);
+
+    let later = Context {
+        store: &selected,
+        shack: &shack,
+        now_ms: 9_000,
+    };
+    let Ok(Action::Keep { after, parts, .. }) =
+        decide(&later, STATION_UI, &select(Some("ww_digi")))
+    else {
+        panic!("taken");
+    };
+    assert_eq!(after.values, selected.values, "the moment stays");
+    assert!(parts.is_empty());
+
+    let other = selected.values.contests[1].id.clone();
+    let Ok(Action::Keep { after, parts, .. }) = decide(&later, STATION_UI, &select(Some(&other)))
+    else {
+        panic!("taken");
+    };
+    assert_eq!(parts, [KeptPartKind::ShackSettings]);
+    assert_eq!(after.values.selected_contest.as_ref().unwrap().id, other);
+    assert_eq!(
+        after.values.contest_selected_at.as_deref(),
+        Some("1970-01-01T00:00:09Z")
+    );
+
+    let ended = judge(&selected, &shack, STATION_UI, select(None)).unwrap();
+    assert_eq!(ended.values, s.values);
+}
+
+#[test]
+fn a_selection_is_refused_by_the_first_reason_in_order() {
+    let s = store();
+    let auto = Shack {
+        auto_on: true,
+        ..Shack::default()
+    };
+    for connection in [UI, SettingsConnection::RadioControllerSettings] {
+        let r = judge(&s, &auto, connection, select(Some("none")));
+        assert_eq!(
+            r.unwrap_err(),
+            refusal(SettingsRefusal::InvalidSettings, None)
+        );
+    }
+    for id in [Some("none"), Some("ww_digi"), None] {
+        let r = judge(&s, &auto, STATION_UI, select(id)).unwrap_err();
+        assert_eq!(
+            (r.reason, r.field, r.what_runs),
+            (SettingsRefusal::InUse, None, Some(WhatRuns::Auto))
+        );
+    }
+    let busy = Shack {
+        qso_active: true,
+        on_air: true,
+        ..Shack::default()
+    };
+    let r = judge(&s, &busy, STATION_UI, select(Some("none")));
+    assert_eq!(r.unwrap_err(), refusal(SettingsRefusal::EntryUnknown, None));
+    assert!(judge(&s, &busy, STATION_UI, select(Some("ww_digi"))).is_ok());
+}
+
 #[test]
 fn contest_keys_are_kept_by_id_and_the_file_refused_while_a_contest_runs() {
     let s = store();
-    let shack = Shack {
-        contest: true,
-        ..Shack::default()
-    };
+    let shack = Shack::default();
     let mut keys = crate::contest::ContestKeys {
         ranking_keys: crate::contest::contest_table()[0].ranking_keys.clone(),
         auto_keys: crate::contest::contest_table()[0].auto_keys,
@@ -685,7 +772,8 @@ fn contest_keys_are_kept_by_id_and_the_file_refused_while_a_contest_runs() {
     let replace = SettingsRequest::ReplaceContestFile(ReplaceContestFile {
         contests: Vec::new(),
     });
-    let r = judge(&after, &shack, UI, replace.clone());
+    let running = judge(&after, &shack, STATION_UI, select(Some("ww_digi"))).unwrap();
+    let r = judge(&running, &shack, UI, replace.clone());
     assert_eq!(
         r.unwrap_err(),
         refusal(SettingsRefusal::ContestInForce, None)

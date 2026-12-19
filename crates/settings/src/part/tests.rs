@@ -5,9 +5,11 @@ use super::*;
 use crate::audio::RadioPlace;
 use crate::country::AnswerBody;
 use crate::neighbours::HamlibRig;
-use crate::port::{SaveShack, SettingChange, UpdateCountryFile, UpdateMostWanted};
+use crate::port::{
+    SaveShack, SelectContest, SelectionEnd, SettingChange, UpdateCountryFile, UpdateMostWanted,
+};
 use crate::strategy::OperatingStrategy;
-use crate::values::SavedPart;
+use crate::values::{SavedPart, StationLetter};
 
 /// What the part sent through its seams, and what the fakes give it.
 #[derive(Default)]
@@ -33,9 +35,6 @@ impl SettingsPortSeam for Fake {
     }
 }
 impl ShackSeam for Fake {
-    fn stations_running(&self) -> bool {
-        false
-    }
     fn auto_on_at_stations(&self) -> Vec<bool> {
         Vec::new()
     }
@@ -51,8 +50,11 @@ impl ShackSeam for Fake {
     fn radio_place(&self) -> Option<RadioPlace> {
         self.0.borrow().radio_place.clone()
     }
-    fn contest_in_force(&self) -> bool {
-        false
+    fn on_air_at_stations(&self) -> Vec<bool> {
+        Vec::new()
+    }
+    fn tune_on_at_stations(&self) -> Vec<bool> {
+        Vec::new()
     }
     fn selected_strategies(&self) -> Vec<OperatingStrategy> {
         Vec::new()
@@ -289,6 +291,11 @@ fn with_the_directory_missing_only_a_change_of_the_directory_alone_is_kept() {
         assert!(matches!(&world.borrow().answers.last().unwrap().1,
             SettingsAnswer::Failed(f) if f.reason == SettingsFailure::StorageUnavailable));
     }
+    for contest_id in [None, Some("ww_digi".into())] {
+        settings.request(STATION_UI, select(contest_id));
+        assert!(matches!(&world.borrow().answers.last().unwrap().1,
+            SettingsAnswer::Failed(f) if f.reason == SettingsFailure::StorageUnavailable));
+    }
     assert!(world.borrow().keeps.is_empty());
     assert!(!settings.saving());
     settings.request(UI, save(vec![to_other()]));
@@ -436,6 +443,119 @@ fn the_shipped_contests_take_the_operators_file_away_or_aside() {
     }
 }
 
+const STATION_UI: SettingsConnection = SettingsConnection::SettingsUI(StationLetter::A);
+
+fn select(contest_id: Option<String>) -> SettingsRequest {
+    SettingsRequest::SelectContest(SelectContest { contest_id })
+}
+
+/// shackSettings as a run left them that had selected this contest.
+fn with_selected(id: &str) -> (KeptPartKind, KeptRead) {
+    let mut kept = Store::first_shack_settings();
+    kept.shack_id = "0abcdef".into();
+    kept.selected_contest = Some(id.into());
+    kept.contest_selected_at = Some("2026-12-15T00:00:00Z".into());
+    let kept = KeptPart::ShackSettings(Box::new(kept));
+    (KeptPartKind::ShackSettings, KeptRead::Read(kept))
+}
+
+fn kept_selection(step: &KeepStep) -> Vec<Option<String>> {
+    let KeepStep::Parts { parts, .. } = step else {
+        panic!("{step:?}");
+    };
+    let selection = |part: &KeptPart| match part {
+        KeptPart::ShackSettings(k) => Some(k.selected_contest.clone()),
+        _ => None,
+    };
+    parts.iter().filter_map(selection).collect()
+}
+
+#[test]
+fn a_selected_contest_is_there_again_after_a_start() {
+    let (settings, world) = start(World {
+        kept: vec![with_selected("ww_digi")],
+        ..World::default()
+    });
+    let values = settings.values();
+    assert_eq!(values.selected_contest.as_ref().unwrap().id, "ww_digi");
+    assert_eq!(
+        values.contest_selected_at.as_deref(),
+        Some("2026-12-15T00:00:00Z")
+    );
+    assert_eq!(values.selection_end, None);
+    assert!(world.borrow().keeps.is_empty());
+}
+
+#[test]
+fn a_contest_left_out_at_the_start_ends_the_selection_and_the_end_is_kept() {
+    for outcome in [KeepOutcome::Kept, KeepOutcome::Failed] {
+        let (mut settings, world) = start(World {
+            kept: vec![with_selected("gone")],
+            ..World::default()
+        });
+        assert_eq!(settings.values().selected_contest, None);
+        assert_eq!(settings.values().contest_selected_at, None);
+        let left_out = Some(SelectionEnd::ContestLeftOut);
+        assert_eq!(settings.values().selection_end, left_out);
+        assert_eq!(world.borrow().keeps.len(), 1);
+        assert_eq!(kept_selection(&world.borrow().keeps[0].1), [None]);
+        read_endpoints(&mut settings, &world, Vec::new());
+        assert!(settings.saving());
+        settings.kept(last_keeping(&world), outcome);
+        assert!(!settings.saving());
+        assert_eq!(settings.values().selection_end, left_out);
+        assert!(world.borrow().answers.is_empty());
+    }
+}
+
+#[test]
+fn a_selection_is_kept_before_it_stands_and_the_same_again_keeps_nothing() {
+    let (mut settings, world) = start(World::default());
+    read_endpoints(&mut settings, &world, Vec::new());
+    settings.request(STATION_UI, select(Some("ww_digi".into())));
+    assert_eq!(settings.values().selected_contest, None);
+    assert_eq!(
+        kept_selection(&world.borrow().keeps[0].1),
+        [Some("ww_digi".into())]
+    );
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    assert!(settings.values().selected_contest.is_some());
+    settings.request(STATION_UI, select(Some("ww_digi".into())));
+    assert_eq!(world.borrow().keeps.len(), 1);
+    let world = world.borrow();
+    assert_eq!(world.answers.len(), 2);
+    let taken =
+        |(_, a): &(SettingsConnection, SettingsAnswer)| matches!(a, SettingsAnswer::Taken(_));
+    assert!(world.answers.iter().all(taken));
+}
+
+#[test]
+fn shipped_contests_without_the_selected_one_end_its_selection_in_one_step() {
+    use crate::port::UseShippedContests;
+    let mut his = crate::contest::contest_table().remove(0);
+    his.id = "his_own".into();
+    his.name = "His own".into();
+    let file = KeptRead::Read(KeptPart::ContestFile(vec![his]));
+    let (mut settings, world) = start(World {
+        kept: vec![(KeptPartKind::ContestFile, file), with_selected("his_own")],
+        ..World::default()
+    });
+    read_endpoints(&mut settings, &world, Vec::new());
+    assert!(settings.values().selected_contest.is_some());
+    settings.request(UI, SettingsRequest::UseShippedContests(UseShippedContests));
+    assert_eq!(world.borrow().keeps.len(), 1);
+    let step = world.borrow().keeps[0].1.clone();
+    assert!(matches!(&step, KeepStep::Parts { removed, .. }
+        if removed == &[KeptPartKind::ContestFile]));
+    assert_eq!(kept_selection(&step), [None]);
+    settings.kept(last_keeping(&world), KeepOutcome::Kept);
+    assert_eq!(settings.values().selected_contest, None);
+    assert_eq!(
+        settings.values().selection_end,
+        Some(SelectionEnd::ContestLeftOut)
+    );
+}
+
 #[test]
 fn a_names_keeping_and_a_requests_keeping_are_open_together() {
     let (mut settings, world) = start(World::default());
@@ -497,10 +617,7 @@ fn a_most_wanted_fetch_takes_only_the_open_querys_download() {
     });
     settings.kept(last_keeping(&world), KeepOutcome::Kept);
     let list = settings.values().most_wanted_list_in_use.clone().unwrap();
-    assert_eq!(
-        (list.date.as_str(), list.rows.len(), list.unmapped),
-        ("2027-01-01", 1, 0)
-    );
+    assert_eq!((list.date.as_str(), list.rows.len()), ("2027-01-01", 1));
     settings.request(UI, SettingsRequest::UpdateMostWanted(UpdateMostWanted));
     let timer = world.borrow().timers.last().unwrap().0;
     settings.timer_elapsed(timer);

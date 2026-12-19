@@ -7,10 +7,10 @@ use crate::audio::{AudioDirection, NamedAudioEndpoint};
 use crate::contest::{contest_table, with_kept_keys, Contest, KeptContestKeys};
 use crate::country::{bundled_country_file, read_country_file, status_of, CountryFileSource};
 use crate::defaults;
-use crate::most_wanted::kept_list;
+use crate::most_wanted::kept_list_ok;
 use crate::neighbours::HamlibRig;
 use crate::part::ShackSettings;
-use crate::port::SettingsValues;
+use crate::port::{SelectionEnd, SettingsValues};
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::storage::{KeptPart, KeptPartKind, KeptRead, KeptShackSettings};
 use crate::strategy::{builtin_operating_strategies, strategy_limits, OperatingStrategy};
@@ -27,6 +27,8 @@ pub(crate) struct Store {
     pub(crate) own_strategies: Vec<OperatingStrategy>,
     /// The operator's ContestFile in use; absent: the shipped one.
     pub(crate) contest_file: Option<Vec<Contest>>,
+    /// The id of selectedContest.
+    pub(crate) selected_contest: Option<String>,
     /// The text of the CountryFile fetched and kept; absent: the bundled one is in use.
     pub(crate) country_text: Option<String>,
 }
@@ -41,6 +43,9 @@ impl Store {
             grid_locator: ShackSettings::GRID_LOCATOR.to_owned(),
             operating_strategies: Vec::new(),
             contests: Vec::new(),
+            selected_contest: None,
+            contest_selected_at: None,
+            selection_end: None,
             working_frequencies: defaults::working_frequencies(),
             call_first: ShackSettings::CALL_FIRST,
             hold_tx: ShackSettings::HOLD_TX,
@@ -74,7 +79,6 @@ impl Store {
             gui_client: None,
             station_ui_places: Vec::new(),
             station_ui_shown: None,
-            stations_paused_at_end: ShackSettings::STATIONS_PAUSED_AT_END,
             settings_directory: None,
             // ShackSettings::new sets the run's.
             run_directory: RunDirectory {
@@ -113,13 +117,15 @@ impl Store {
             builtin_changes: Vec::new(),
             own_strategies: Vec::new(),
             contest_file: None,
+            selected_contest: None,
             country_text: None,
         };
         store.derive();
         store
     }
 
-    /// operatingStrategies and contests made anew from what they are made of.
+    /// operatingStrategies, contests and selectedContest made anew from what they are made of; a
+    /// selected contest the file in use lacks is no longer selected ('CL-063-10').
     pub(crate) fn derive(&mut self) {
         let mut strategies: Vec<OperatingStrategy> = builtin_operating_strategies()
             .into_iter()
@@ -138,6 +144,14 @@ impl Store {
             .iter()
             .map(|c| with_kept_keys(c, &self.contest_keys))
             .collect();
+        let selected = self.selected_contest.as_ref();
+        self.values.selected_contest =
+            selected.and_then(|id| self.values.contests.iter().find(|c| c.id == *id).cloned());
+        if selected.is_some() && self.values.selected_contest.is_none() {
+            self.selected_contest = None;
+            self.values.contest_selected_at = None;
+            self.values.selection_end = Some(SelectionEnd::ContestLeftOut);
+        }
     }
 
     /// The contests of the ContestFile in use, without kept keys.
@@ -217,7 +231,6 @@ impl Store {
             gui_client: v.gui_client,
             station_ui_places: v.station_ui_places,
             station_ui_shown: v.station_ui_shown,
-            stations_paused_at_end: v.stations_paused_at_end,
             shack_id: v.shack_id,
             psk_spots_read: v.psk_spots_read,
             psk_spots_used: v.psk_spots_used,
@@ -253,6 +266,8 @@ impl Store {
             lotw_station_location: v.lotw_station_location,
             web_bind: v.web_bind,
             web_origin: v.web_origin,
+            selected_contest: self.selected_contest.clone(),
+            contest_selected_at: v.contest_selected_at,
         }
     }
 
@@ -277,7 +292,6 @@ impl Store {
         v.gui_client = k.gui_client;
         v.station_ui_places = k.station_ui_places;
         v.station_ui_shown = k.station_ui_shown;
-        v.stations_paused_at_end = k.stations_paused_at_end;
         v.shack_id = k.shack_id;
         v.psk_spots_read = k.psk_spots_read;
         v.psk_spots_used = k.psk_spots_used;
@@ -313,6 +327,8 @@ impl Store {
         v.lotw_station_location = k.lotw_station_location;
         v.web_bind = k.web_bind;
         v.web_origin = k.web_origin;
+        self.selected_contest = k.selected_contest;
+        v.contest_selected_at = k.contest_selected_at;
     }
 }
 
@@ -392,8 +408,8 @@ pub(crate) fn start(
     }
     match read(KeptPartKind::MostWantedList) {
         KeptRead::Absent => {}
-        KeptRead::Read(KeptPart::MostWantedList(list)) if kept_list(&list).is_some() => {
-            store.values.most_wanted_list_in_use = kept_list(&list);
+        KeptRead::Read(KeptPart::MostWantedList(list)) if kept_list_ok(&list) => {
+            store.values.most_wanted_list_in_use = Some(list);
         }
         _ => unusable.push(KeptPartKind::MostWantedList),
     }
@@ -620,7 +636,13 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
     rule(
         k.web_origin.as_deref().map_or(true, rules::web_origin_ok),
         || "webOrigin".into(),
-    )
+    )?;
+    let moment_ok = match (&k.selected_contest, &k.contest_selected_at) {
+        (Some(_), Some(at)) => rules::moment_ok(at),
+        (None, None) => true,
+        _ => false,
+    };
+    rule(moment_ok, || "contestSelectedAt".into())
 }
 
 #[cfg(test)]

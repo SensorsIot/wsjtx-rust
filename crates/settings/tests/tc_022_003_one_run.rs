@@ -70,10 +70,6 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
         ShackSettings::RETAIN_PROPAGATION_MODE
     );
     assert_eq!(v.slice_count, ShackSettings::SLICE_COUNT);
-    assert_eq!(
-        v.stations_paused_at_end,
-        ShackSettings::STATIONS_PAUSED_AT_END
-    );
     assert_eq!(v.psk_spots_read, ShackSettings::PSK_SPOTS_READ);
     assert_eq!(v.psk_spots_used, ShackSettings::PSK_SPOTS_USED);
     assert_eq!(

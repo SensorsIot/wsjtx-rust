@@ -1246,88 +1246,45 @@ fn working_frequency_takes_the_limits_of_each_band_and_refuses_the_next_hz() {
 #[test]
 fn station_record_takes_its_rule_at_each_edge() {
     type Change = fn(&mut StationRecord);
-    let select_contest: Change = |r| {
-        r.selected_contest = Some(own_contest("alpha_test", "Alpha Test"));
-        r.contest_selected_at = Some("2026-12-14T12:00:00Z".into());
-    };
-    let rows: [(&str, bool, Change, Option<&str>); 16] = [
-        ("rxOffset 0", false, |r| r.rx_offset_hz = Some(0), None),
+    let rows: [(&str, Change, Option<&str>); 10] = [
+        ("rxOffset 0", |r| r.rx_offset_hz = Some(0), None),
         (
             "rxOffset -1",
-            false,
             |r| r.rx_offset_hz = Some(-1),
             Some("rxOffset"),
         ),
-        ("rxOffset absent", false, |r| r.rx_offset_hz = None, None),
-        ("txOffset 0", false, |r| r.tx_offset_hz = Some(0), None),
+        ("rxOffset absent", |r| r.rx_offset_hz = None, None),
+        ("txOffset 0", |r| r.tx_offset_hz = Some(0), None),
         (
             "txOffset -1",
-            false,
             |r| r.tx_offset_hz = Some(-1),
             Some("txOffset"),
         ),
-        ("txOffset absent", false, |r| r.tx_offset_hz = None, None),
-        ("band absent", false, |r| r.band = None, None),
+        ("txOffset absent", |r| r.tx_offset_hz = None, None),
+        ("band absent", |r| r.band = None, None),
         (
             "band in capitals",
-            false,
             |r| r.band = Some("20M".into()),
             Some("band"),
         ),
         (
             "a strategy of its rules, off the operator's list",
-            false,
-            |r| r.selected_strategy = Some(own_strategy("Mine")),
+            |r| r.selected_strategy = own_strategy("Mine"),
             None,
         ),
         (
             "a strategy with cqCalls 100",
-            false,
             |r| {
                 let mut strategy = own_strategy("Mine");
                 strategy.auto_keys.cq_calls = 100;
-                r.selected_strategy = Some(strategy);
+                r.selected_strategy = strategy;
             },
             Some("selectedStrategy.autoKeys.cqCalls"),
         ),
-        ("a contest with its moment", true, |_| (), None),
-        (
-            "a contest with a bad id",
-            true,
-            |r| r.selected_contest = Some(own_contest("Alpha-Test", "Alpha Test")),
-            Some("selectedContest.id"),
-        ),
-        (
-            "a contest together with a strategy",
-            true,
-            |r| r.selected_strategy = Some(own_strategy("Mine")),
-            Some("selectedContest"),
-        ),
-        (
-            "a contest without its moment",
-            true,
-            |r| r.contest_selected_at = None,
-            Some("contestSelectedAt"),
-        ),
-        (
-            "a moment without a contest",
-            true,
-            |r| r.selected_contest = None,
-            Some("contestSelectedAt"),
-        ),
-        (
-            "a moment without its T and Z",
-            true,
-            |r| r.contest_selected_at = Some("2026-12-14 12:00:00".into()),
-            Some("contestSelectedAt"),
-        ),
     ];
     let mut bench = Bench::new();
-    for (row, with_contest, change, field) in rows {
+    for (row, change, field) in rows {
         let mut r = record("A");
-        if with_contest {
-            select_contest(&mut r);
-        }
         change(&mut r);
         let before = bench.values();
         let answer = bench.ask(station(A), update_record(None, "A", r.clone()));

@@ -1,13 +1,15 @@
 //! Each request of settingsPort: what refuses it, in the order its rule gives, and the change
-//! it makes ('CL-005-02', 'CL-005-07', 'CL-039-01', 'CL-005-18').
+//! it makes ('CL-005-02', 'CL-005-07', 'CL-039-01', 'CL-005-18', 'CL-063-10').
 
 use std::collections::HashSet;
 
 use crate::contest::KeptContestKeys;
 use crate::defaults;
+use crate::most_wanted::utc_moment;
 use crate::port::{
-    CreateEntry, DeleteEntry, DisplaySettingChange, SaveShack, SettingChange, SettingsCollection,
-    SettingsConnection, SettingsRefusal, SettingsRequest, UpdateEntry, WantedWorked, WhatRuns,
+    CreateEntry, DeleteEntry, DisplaySettingChange, SaveShack, SelectContest, SettingChange,
+    SettingsCollection, SettingsConnection, SettingsRefusal, SettingsRequest, UpdateEntry,
+    WantedWorked, WhatRuns,
 };
 use crate::rules::{self, builtin_name_of, rule, Check};
 use crate::seams::ShackSeam;
@@ -55,7 +57,7 @@ fn invalid_at(check: Check) -> Result<(), Refusal> {
 /// What a request not refused does.
 #[derive(Debug)]
 pub(crate) enum Action {
-    /// The settings as `after` holds them, kept part by part; with `directory` the small file
+    /// The settings as `after` holds them, the parts that changed kept; with `directory` the small file
     /// names that settingsDirectory too.
     Keep {
         after: Box<Store>,
@@ -111,7 +113,7 @@ pub(crate) fn decide(
         }
         SettingsRequest::ReplaceContestFile(replace) => {
             operator_connection(connection)?;
-            if ctx.shack.contest_in_force() {
+            if ctx.store.selected_contest.is_some() {
                 return Err(refused(SettingsRefusal::ContestInForce));
             }
             invalid_at(rules::contest_file(&replace.contests, "contests"))?;
@@ -125,9 +127,55 @@ pub(crate) fn decide(
             let mut after = ctx.store.clone();
             after.contest_file = None;
             after.derive();
-            Ok(keep(after, KeptPartKind::ContestFile))
+            let mut parts = vec![KeptPartKind::ContestFile];
+            if after.selected_contest != ctx.store.selected_contest {
+                parts.push(KeptPartKind::ShackSettings);
+            }
+            Ok(Action::Keep {
+                after: Box::new(after),
+                parts,
+                directory: None,
+            })
         }
+        SettingsRequest::SelectContest(select) => select_contest(ctx, connection, select),
     }
+}
+
+/// The contest of the shack selected or ended ('CL-063-10'); a request that changes nothing keeps
+/// no part.
+fn select_contest(
+    ctx: &Context<'_>,
+    connection: SettingsConnection,
+    select: &SelectContest,
+) -> Result<Action, Refusal> {
+    if !matches!(connection, SettingsConnection::SettingsUI(_)) {
+        return Err(invalid(None));
+    }
+    if any(ctx.shack.auto_on_at_stations()) {
+        return Err(in_use(WhatRuns::Auto));
+    }
+    let store = ctx.store;
+    let id = &select.contest_id;
+    let known = |id: &String| store.values.contests.iter().any(|c| c.id == *id);
+    if !id.as_ref().map_or(true, known) {
+        return Err(refused(SettingsRefusal::EntryUnknown));
+    }
+    let mut after = store.clone();
+    if *id == store.selected_contest {
+        return Ok(Action::Keep {
+            after: Box::new(after),
+            parts: Vec::new(),
+            directory: None,
+        });
+    }
+    after.selected_contest = id.clone();
+    after.values.contest_selected_at = id.as_ref().map(|_| utc_moment(ctx.now_ms));
+    after.values.selection_end = None;
+    Ok(keep(after, KeptPartKind::ShackSettings))
+}
+
+fn any(at_stations: Vec<bool>) -> bool {
+    at_stations.into_iter().any(|on| on)
 }
 
 /// A request of a kind only the operator's and an agent's ShackUI carries.
@@ -179,7 +227,6 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::GuiClient(_) => "guiClient",
         C::StationUIPlaces(_) => "stationUIPlaces",
         C::StationUIShown(_) => "stationUIShown",
-        C::StationsPausedAtEnd(_) => "stationsPausedAtEnd",
         C::SettingsDirectory(_) => "settingsDirectory",
         C::PskSpotsRead(_) => "pskSpotsRead",
         C::PskSpotsUsed(_) => "pskSpotsUsed",
@@ -270,37 +317,36 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::GuiClient(_) => 11,
         C::StationUIPlaces(_) => 12,
         C::StationUIShown(_) => 13,
-        C::StationsPausedAtEnd(_) => 14,
-        C::SettingsDirectory(_) => 15,
-        C::PskSpotsRead(_) => 16,
-        C::PskSpotsUsed(_) => 17,
-        C::PskSpotsBroker(_) => 18,
-        C::ReceptionReportsSent(_) => 19,
-        C::ShackContinent(_) => 20,
-        C::CqWords(_) => 21,
-        C::CabrilloHeader(_) => 22,
-        C::CallFirst(_) => 23,
-        C::HoldTx(_) => 24,
-        C::RepetitionLimit(_) => 25,
-        C::FoxVerificationUrl(_) => 26,
-        C::EnableAp(_) => 27,
-        C::DecodeDepth(_) => 28,
-        C::SuperFoxTolerance(_) => 29,
-        C::Split(_) => 30,
-        C::RememberTxLevel(_) => 31,
-        C::RememberTuneLevel(_) => 32,
-        C::KeptTxLevels(_) => 33,
-        C::KeptTuneLevels(_) => 34,
-        C::KeptTxPowers(_) => 35,
-        C::KeptCommonTxLevel(_) => 36,
-        C::InputAudioEndpoint(_) => 37,
-        C::OutputAudioEndpoint(_) => 38,
-        C::FlexRadioAddress(_) => 39,
-        C::FlexDiscoveryAddress(_) => 40,
-        C::FlexRegisterPort(_) => 41,
-        C::UdpTargets(_) => 42,
-        C::TqslPath(_) => 43,
-        C::LotwStationLocation(_) => 44,
+        C::SettingsDirectory(_) => 14,
+        C::PskSpotsRead(_) => 15,
+        C::PskSpotsUsed(_) => 16,
+        C::PskSpotsBroker(_) => 17,
+        C::ReceptionReportsSent(_) => 18,
+        C::ShackContinent(_) => 19,
+        C::CqWords(_) => 20,
+        C::CabrilloHeader(_) => 21,
+        C::CallFirst(_) => 22,
+        C::HoldTx(_) => 23,
+        C::RepetitionLimit(_) => 24,
+        C::FoxVerificationUrl(_) => 25,
+        C::EnableAp(_) => 26,
+        C::DecodeDepth(_) => 27,
+        C::SuperFoxTolerance(_) => 28,
+        C::Split(_) => 29,
+        C::RememberTxLevel(_) => 30,
+        C::RememberTuneLevel(_) => 31,
+        C::KeptTxLevels(_) => 32,
+        C::KeptTuneLevels(_) => 33,
+        C::KeptTxPowers(_) => 34,
+        C::KeptCommonTxLevel(_) => 35,
+        C::InputAudioEndpoint(_) => 36,
+        C::OutputAudioEndpoint(_) => 37,
+        C::FlexRadioAddress(_) => 38,
+        C::FlexDiscoveryAddress(_) => 39,
+        C::FlexRegisterPort(_) => 40,
+        C::UdpTargets(_) => 41,
+        C::TqslPath(_) => 42,
+        C::LotwStationLocation(_) => 43,
     };
     (major, 0)
 }
@@ -336,7 +382,6 @@ fn carries(connection: SettingsConnection, change: &SettingChange) -> bool {
                 | C::KeptTxPowers(_)
                 | C::KeptCommonTxLevel(_)
         ),
-        SettingsConnection::ShackOwnSettings => matches!(change, C::StationsPausedAtEnd(_)),
         _ => false,
     }
 }
@@ -406,21 +451,30 @@ fn save_shack(
 
 /// What runs that uses the value of a change ('CL-119-09').
 fn runs_for(shack: &dyn ShackSeam, change: &SettingChange) -> Option<WhatRuns> {
-    match change {
-        SettingChange::Callsign(_) => {
-            if shack.auto_on_at_stations().into_iter().any(|on| on) {
-                Some(WhatRuns::Auto)
-            } else if shack.qso_active_at_stations().into_iter().any(|on| on) {
-                Some(WhatRuns::Qso)
-            } else {
-                None
-            }
+    let auto_or_qso = || {
+        if any(shack.auto_on_at_stations()) {
+            Some(WhatRuns::Auto)
+        } else if any(shack.qso_active_at_stations()) {
+            Some(WhatRuns::Qso)
+        } else {
+            None
         }
+    };
+    match change {
+        SettingChange::Callsign(_) => auto_or_qso(),
         SettingChange::Radio(_)
         | SettingChange::FlexRadioAddress(_)
         | SettingChange::FlexDiscoveryAddress(_)
         | SettingChange::FlexRegisterPort(_)
-        | SettingChange::GuiClient(_) => shack.stations_running().then_some(WhatRuns::Stations),
+        | SettingChange::GuiClient(_) => auto_or_qso().or_else(|| {
+            if any(shack.on_air_at_stations()) {
+                Some(WhatRuns::Transmission)
+            } else if any(shack.tune_on_at_stations()) {
+                Some(WhatRuns::Tune)
+            } else {
+                None
+            }
+        }),
         _ => None,
     }
 }
@@ -473,7 +527,6 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::RetainQsoComment(_)
         | C::RetainTxPower(_)
         | C::RetainPropagationMode(_)
-        | C::StationsPausedAtEnd(_)
         | C::PskSpotsRead(_)
         | C::PskSpotsUsed(_)
         | C::ReceptionReportsSent(_)
@@ -524,7 +577,6 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::GuiClient(x) => v.gui_client = x,
         C::StationUIPlaces(x) => v.station_ui_places = x,
         C::StationUIShown(x) => v.station_ui_shown = x,
-        C::StationsPausedAtEnd(x) => v.stations_paused_at_end = x,
         C::SettingsDirectory(x) => v.settings_directory = x,
         C::PskSpotsRead(x) => v.psk_spots_read = x,
         C::PskSpotsUsed(x) => v.psk_spots_used = x,

@@ -189,8 +189,8 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
         ..Setup::default()
     };
     let mut bench = Bench::with(setup);
-    bench.shack(ShackAttribute::StationsRunning, |s| {
-        s.stations_running = true
+    bench.shack(ShackAttribute::OnAirAtStations, |s| {
+        s.on_air_at_stations = vec![true]
     });
     let rev = bench.values().revision;
     let rc = C::RadioControllerSettings;
@@ -209,10 +209,6 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
         (rc, vec![SettingChange::KeptTuneLevels(vec![level])]),
         (rc, vec![SettingChange::KeptTxPowers(vec![power])]),
         (rc, vec![SettingChange::KeptCommonTxLevel(-6)]),
-        (
-            C::ShackOwnSettings,
-            vec![SettingChange::StationsPausedAtEnd(true)],
-        ),
     ];
     let n = own.len() as i64;
     for (connection, changes) in own {
@@ -229,7 +225,6 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
         "passes the refusal while the stations run"
     );
     assert_eq!((v.slice_count, v.kept_common_tx_level), (2, -6));
-    assert!(v.stations_paused_at_end);
     assert_eq!(v.revision, rev + n, "each counts as one change");
 }
 
@@ -317,18 +312,10 @@ fn parts_own_request_with_a_revision_is_refused_by_its_form() {
 fn request_its_connection_does_not_carry_is_refused_with_its_field() {
     let mut bench = Bench::new();
     let callsign = || save(None, vec![SettingChange::Callsign("HB9BLA".into())]);
-    let paused_then_callsign = save(
-        None,
-        vec![
-            SettingChange::StationsPausedAtEnd(true),
-            SettingChange::Callsign("HB9BLA".into()),
-        ],
-    );
     let entry = || create_wanted(None, "K1ABC");
     let fetch = || SettingsRequest::UpdateMostWanted(UpdateMostWanted);
     let rows: Vec<(SettingsConnection, SettingsRequest, Option<&str>)> = vec![
         (C::RadioControllerSettings, callsign(), Some("callsign")),
-        (C::ShackOwnSettings, paused_then_callsign, Some("callsign")),
         (
             C::RadioControllerSettings,
             save(None, vec![]),

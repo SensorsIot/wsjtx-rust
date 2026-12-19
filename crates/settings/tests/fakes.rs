@@ -230,9 +230,9 @@ fn cty_writes_entity_lines_with_their_entries() {
 fn shack_and_clock_fakes_give_what_the_test_sets() {
     let shack = Rc::new(RefCell::new(ShackState::default()));
     let fake = FakeShack(shack.clone());
-    shack.borrow_mut().stations_running = true;
+    shack.borrow_mut().on_air_at_stations = vec![true];
     shack.borrow_mut().slices_offered = 4;
-    assert!(fake.stations_running());
+    assert_eq!(fake.on_air_at_stations(), [true]);
     assert_eq!(fake.slices_offered(), 4);
     let clock = Rc::new(RefCell::new(T0));
     let c = FakeClock(clock.clone());

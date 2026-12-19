@@ -413,15 +413,13 @@ fn working_frequencies_lie_within_their_band() {
 }
 
 #[test]
-fn a_station_record_holds_its_letter_and_one_selection() {
+fn a_station_record_holds_its_letter_and_its_strategy() {
     let mut record = StationRecord {
         station_letter: "B".into(),
         band: Some("20m".into()),
         operating_mode: OperatingMode::Ft8,
-        selected_strategy: None,
-        selected_contest: Some(contest_table().remove(0)),
-        contest_selected_at: Some("2026-06-27T18:00:00Z".into()),
-        special_activity: crate::neighbours::Activity::WwDigi,
+        selected_strategy: builtin_operating_strategies().remove(0),
+        special_activity: crate::neighbours::Activity::None,
         qso_exchange: None,
         rx_offset_hz: Some(1500),
         tx_offset_hz: None,
@@ -433,15 +431,10 @@ fn a_station_record_holds_its_letter_and_one_selection() {
         station_record(&record, "", Some("A")),
         Err("stationLetter".into())
     );
-    record.contest_selected_at = None;
+    record.selected_strategy.auto_keys.cq_calls = 0;
     assert_eq!(
         station_record(&record, "", Some("B")),
-        Err("contestSelectedAt".into())
-    );
-    record.selected_strategy = Some(builtin_operating_strategies().remove(0));
-    assert_eq!(
-        station_record(&record, "", Some("B")),
-        Err("selectedContest".into())
+        Err("selectedStrategy.autoKeys.cqCalls".into())
     );
 }
 

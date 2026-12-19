@@ -52,26 +52,26 @@ impl SettingsPortSeam for FakePort {
 /// The attributes of ShackSettings the shack binds.
 #[derive(Debug, Clone)]
 pub struct ShackState {
-    pub stations_running: bool,
     pub auto_on_at_stations: Vec<bool>,
     pub qso_active_at_stations: Vec<bool>,
     pub slices_offered: i64,
     pub hamlib_rigs: Vec<HamlibRig>,
     pub radio_place: Option<RadioPlace>,
-    pub contest_in_force: bool,
+    pub on_air_at_stations: Vec<bool>,
+    pub tune_on_at_stations: Vec<bool>,
     pub selected_strategies: Vec<OperatingStrategy>,
 }
 
 impl Default for ShackState {
     fn default() -> Self {
         ShackState {
-            stations_running: false,
             auto_on_at_stations: vec![false],
             qso_active_at_stations: vec![false],
             slices_offered: 1,
             hamlib_rigs: vec![rig("Icom", "IC-7300", true)],
             radio_place: None,
-            contest_in_force: false,
+            on_air_at_stations: vec![false],
+            tune_on_at_stations: vec![false],
             selected_strategies: Vec::new(),
         }
     }
@@ -80,9 +80,6 @@ impl Default for ShackState {
 pub struct FakeShack(pub Rc<RefCell<ShackState>>);
 
 impl ShackSeam for FakeShack {
-    fn stations_running(&self) -> bool {
-        self.0.borrow().stations_running
-    }
     fn auto_on_at_stations(&self) -> Vec<bool> {
         self.0.borrow().auto_on_at_stations.clone()
     }
@@ -98,8 +95,11 @@ impl ShackSeam for FakeShack {
     fn radio_place(&self) -> Option<RadioPlace> {
         self.0.borrow().radio_place.clone()
     }
-    fn contest_in_force(&self) -> bool {
-        self.0.borrow().contest_in_force
+    fn on_air_at_stations(&self) -> Vec<bool> {
+        self.0.borrow().on_air_at_stations.clone()
+    }
+    fn tune_on_at_stations(&self) -> Vec<bool> {
+        self.0.borrow().tune_on_at_stations.clone()
     }
     fn selected_strategies(&self) -> Vec<OperatingStrategy> {
         self.0.borrow().selected_strategies.clone()
@@ -1005,9 +1005,7 @@ pub fn record(letter: &str) -> StationRecord {
         station_letter: letter.into(),
         band: Some("20m".into()),
         operating_mode: OperatingMode::Ft8,
-        selected_strategy: None,
-        selected_contest: None,
-        contest_selected_at: None,
+        selected_strategy: builtin_operating_strategies().remove(0),
         special_activity: Activity::None,
         qso_exchange: None,
         rx_offset_hz: Some(1500),
@@ -1217,7 +1215,8 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         gui_client: v.gui_client.clone(),
         station_ui_places: v.station_ui_places.clone(),
         station_ui_shown: v.station_ui_shown.clone(),
-        stations_paused_at_end: v.stations_paused_at_end,
+        selected_contest: v.selected_contest.as_ref().map(|c| c.id.clone()),
+        contest_selected_at: v.contest_selected_at.clone(),
         shack_id: v.shack_id.clone(),
         psk_spots_read: v.psk_spots_read,
         psk_spots_used: v.psk_spots_used,
