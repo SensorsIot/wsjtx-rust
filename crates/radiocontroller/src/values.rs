@@ -279,7 +279,9 @@ pub struct SliceTwinValues {
     pub actual_split: Option<bool>,
     /// valueNotSetBack.
     pub value_not_set_back: bool,
-    /// transmitterKeyed.
+    /// transmitterKeyed: the transmitter belongs to this slice and the radio may be keyed. It is
+    /// false once the link is closed or given up as unclosed, also where the radio has not taken
+    /// the release and may still transmit ('CL-008-09').
     pub transmitter_keyed: bool,
     /// audioCondition.
     pub audio_condition: AudioCondition,

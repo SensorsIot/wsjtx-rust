@@ -66,6 +66,8 @@ pub mod link_times {
 pub mod keying_limits {
     /// switchMaxMs.
     pub const SWITCH_MAX_MS: i64 = 1000;
+    /// switchSettleMs.
+    pub const SWITCH_SETTLE_MS: i64 = 100;
     /// closingReleaseMaxMs.
     pub const CLOSING_RELEASE_MAX_MS: i64 = 250;
 }

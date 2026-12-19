@@ -89,7 +89,8 @@ impl RadioController {
     }
 
     /// The shack ends: the radio controller goes to closing. It goes on being run until
-    /// `link_closed` is true.
+    /// `link_closed` is true or the shack's own bound has passed ('CL-005-09'): a link given up as
+    /// unclosed never becomes closed.
     pub fn shack_ends(&mut self) {
         todo!()
     }
@@ -215,7 +216,9 @@ impl RadioController {
         todo!()
     }
 
-    /// RadioController::linkClosed.
+    /// RadioController::linkClosed: true exactly while no link is open, from the end of a close,
+    /// also that of a link that went missing and of an attempt that failed, until the next
+    /// attempt. It is false for a link given up as unclosed ('CL-008-04').
     pub fn link_closed(&self) -> bool {
         todo!()
     }
@@ -225,14 +228,16 @@ impl RadioController {
         todo!()
     }
 
-    /// RadioController::dialRange, from the lowest to the highest end of the ranges the radio found
-    /// last gives. None means every dial frequency: no radio has been found in this run of the
-    /// shack, and no band is outsideRadio ('CL-044-15').
+    /// RadioController::dialRange, from the lowest to the highest end of the receive ranges the
+    /// radio found last names. None means every dial frequency, so that no band is outsideRadio for
+    /// it: no radio has been found in this run of the shack, or the one found names no receive
+    /// range ('CL-044-15').
     pub fn dial_range(&self) -> Option<FrequencyRange> {
         todo!()
     }
 
-    /// RadioController::txRanges.
+    /// RadioController::txRanges. Empty where the radio names none, and then no band is refused for
+    /// it ('CL-044-15').
     pub fn tx_ranges(&self) -> &[FrequencyRange] {
         todo!()
     }

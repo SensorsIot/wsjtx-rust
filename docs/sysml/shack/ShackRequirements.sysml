@@ -24,9 +24,10 @@ package WstxShackRequirements {
              sees ('CL-044-14', swrFault). The twin that sees a cause halts the transmitter at
              once, without waiting for the shack, and the radio controller reports the cause
              (HaltCauseSeen).
-             A radio link that goes missing, the control link or an audio, is no cause and
-             halts nothing: the radio controller makes it anew by itself, with a growing wait
-             and without end ('CL-008-04'); meanwhile the transmitter twin refuses the
+             A radio link that goes missing, the control link or an audio, is by itself no cause
+             and halts nothing; a release not confirmed before its close is one ('CL-008-09'). The
+             radio controller makes the link anew by itself, with a growing wait and without end
+             ('CL-008-04'); meanwhile the transmitter twin refuses the
              transmitter (radioNotReady), which the ShackUI shows, and when the link is back the
              stations carry on by themselves.
              At the operator's request (EmergencyHaltRequest, with the cause operatorAsked) the
@@ -65,8 +66,9 @@ package WstxShackRequirements {
              ('CL-005-09').
              A band or an OperatingMode the operator selects for a station is no emergency halt
              ('CL-008-07').
-             A slice that stops being live at the radio, and Pause stations, are no difference
-             and no cause: each station's life takes its slice gone (sliceLive, 'CL-005-09'). */
+             A slice that stops being live at the radio, and Pause stations, are by themselves no
+             difference and no cause: each station's life takes its slice gone (sliceLive,
+             'CL-005-09'). */
         @DiffersFromSource {
             what = "WSJT-X's halt button halts the transmission and the tune and switches Auto "
                 + "Tx off, and keeps the DX call and the messages (MainWindow::requestTxHalt); "
@@ -221,10 +223,10 @@ package WstxShackRequirements {
              already (life).
              The shack waits for the radio link closed (linkClosed), at most
              shackEndLimits::closeWaitMs from its order, of the time that has passed, and not at
-             all while it is missing; and it waits, each with no bound of its own, until the
-             settings have kept every change asked of them and the shack log's upload to LoTW has
-             ended (lotwUploadDone), which begins only after all that was handed to the shack log
-             has been carried out ('CL-010-33').
+             all where linkClosed is true already; and it waits, each with no bound of its own,
+             until the settings have kept every change asked of them and the shack log's upload to
+             LoTW has ended (lotwUploadDone), which begins only after all that was handed to the
+             shack log has been carried out ('CL-010-33').
              Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
              confirmed closing (life), asks no question and waits the same. */

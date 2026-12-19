@@ -35,7 +35,7 @@ pub use flex_radio::{
     OperatingSystemFlexRadio,
 };
 pub use hamlib::{
-    ExchangeFailure, HamlibAnswer, HamlibExchange, HamlibSeam, Meter, RegisteredRig,
+    ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, Meter, RegisteredRig,
     RigCapabilities, RigModel,
 };
 pub use limits::{
