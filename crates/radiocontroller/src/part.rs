@@ -89,7 +89,8 @@ impl RadioController {
     }
 
     /// The shack ends: the radio controller goes to closing. It goes on being run until
-    /// `link_closed` is true.
+    /// `link_closed` is true or the shack's own bound has passed ('CL-005-09'): a link given up as
+    /// unclosed never becomes closed.
     pub fn shack_ends(&mut self) {
         todo!()
     }
@@ -215,7 +216,9 @@ impl RadioController {
         todo!()
     }
 
-    /// RadioController::linkClosed.
+    /// RadioController::linkClosed: true exactly while no link is open, from the end of a close,
+    /// also that of a link that went missing and of an attempt that failed, until the next
+    /// attempt. It is false for a link given up as unclosed ('CL-008-04').
     pub fn link_closed(&self) -> bool {
         todo!()
     }
