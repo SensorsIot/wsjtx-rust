@@ -9,6 +9,7 @@
 #![allow(unused_variables)]
 
 mod agent_link;
+mod convert;
 mod limits;
 mod log_import;
 // Windows tells the end of its session, and shuts a file to other processes, by its own calls.
