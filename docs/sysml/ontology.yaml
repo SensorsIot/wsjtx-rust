@@ -134,7 +134,7 @@ ShackAgent:
   limits: "It may do what the operator may and nothing more; it asks the same owners and gets
     the same refusals. It stands outside the shack and reaches it by MCP with the shack's address
     alone, as a browser does; no credential is asked. Either the operator or one agent works the
-    shack at a time."
+    shack at a time; the shack does not check this."
   not: [Operator, Auto]
   source: "ours: WSJT-X has no such access"
 
@@ -188,9 +188,9 @@ BandActivity:
     treats them: ranked, with their tip, colours and alerts."
   for: "The operator sees whom to call and why by the same judgement Auto follows."
   limits: "It shows the RankedMessages ranking gives of the band picture's messages and computes no
-    order, colour or alert itself. The operator changes the ignoreList here. A single click gives
-    the row's callsign as the DX call; a double-click calls its station. Neither click ends a QSO
-    in progress."
+    order, colour or alert itself. The operator changes the ignoreList here. A click gives the
+    row's callsign as the DX call; a double-click calls its station and gives the DX call too.
+    Neither ends a QSO in progress."
   not: [RxFrequency, BandPicture]
   source: "WSJT-X (Band Activity)"
 
@@ -1554,7 +1554,7 @@ messageToSend:
 
 DX call:
   group: value
-  is: "The callsign the operator single-clicks in Band Activity, which the shack log passes to
+  is: "The callsign of a row the operator clicks in Band Activity, which the shack log passes to
     the external log for display."
   for: "The external log shows the station the operator looks at."
   limits: "It changes no QSO and no transmission."

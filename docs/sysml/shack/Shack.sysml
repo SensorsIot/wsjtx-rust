@@ -327,7 +327,7 @@ package WstxShack {
         }
         connection dxCall connect [1..6] stations.ui.bandActivity.dxCallPort
             to [1] shackLog.dxCallPort {
-            doc /* A single click in a station's Band Activity gives the clicked callsign to the
+            doc /* A click in a station's Band Activity gives the clicked callsign to the
                    shack log as the station's DX call, with its letter, which the shack log passes
                    on to the external log. */
         }

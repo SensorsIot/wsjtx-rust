@@ -415,8 +415,8 @@ package WstxUIRequirements {
         }
         @DiffersFromSource {
             what = "WSJT-X's double-click calls at once and ends the QSO in progress, and its "
-                + "single click gives nothing; here a double-click waits for the QSO's end and a "
-                + "single click gives the DX call, the rule of 'CL-037-05'.";
+                + "single click gives nothing; here a double-click waits for the QSO's end and "
+                + "every click gives the DX call, the rule of 'CL-037-05'.";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
