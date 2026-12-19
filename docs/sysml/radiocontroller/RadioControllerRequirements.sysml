@@ -107,7 +107,8 @@ package WstxRadioControllerRequirements {
             enum stationsPaused; enum shackEnds;
             enum closeReturnsError {
                 doc /* The link goes missing, its close ends and Hamlib returns an error from it:
-                       the link is closed, and the next attempt follows; its run: radioKind cat. */
+                       the link is closed, no fault begins, and the next attempt follows; its run:
+                       radioKind cat. */
             }
         }
         enum def EventMoment { enum linked; enum connecting; enum waiting; }
@@ -2025,6 +2026,11 @@ package WstxRadioControllerRequirements {
              - for the release and for the setting back of a shifted dial that CL-008-09 makes
              before a link is closed keyingLimits::closingReleaseMaxMs, each;
              - for every other one linkTimes::connectMaxMs.
+             For the close of a link, and for the release and the setting back of a shifted dial
+             before it, each answer of the radio has keyingLimits::closingReleaseMaxMs in place
+             of the time Hamlib gives the model, where Hamlib's is longer. An answer that does
+             not come to the close within it ends the close, and the link is closed all the same
+             (CL-008-04); the latest end of the close is linkTimes::connectMaxMs.
              An exchange keeps the bounds it was begun with: nothing that arrives meanwhile
              extends or shortens them, the beginning of closing neither.
              Hamlib's call can return after the exchange has ended: what it then returns counts

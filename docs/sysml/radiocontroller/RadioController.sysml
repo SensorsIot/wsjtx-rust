@@ -806,7 +806,9 @@ package WstxRadioController {
                set. switchSettleMs is the wait before each reading of a key or a release and before
                a readback is made again. closingReleaseMaxMs bounds the release before the radio
                link is closed and, in closing at Pause stations and at the shack's end, then the
-               setting back of a shifted dial, each ('CL-008-09', 'CL-008-13', 'CL-044-09'). */
+               setting back of a shifted dial, each, and in these and in the close of the link each
+               answer of the radio, where the time Hamlib gives the model is longer ('CL-008-06',
+               'CL-008-09', 'CL-008-13', 'CL-044-09'). */
         attribute switchMaxMs : Integer = 1000;
         attribute switchSettleMs : Integer = 100 {
             @FollowsSource {
