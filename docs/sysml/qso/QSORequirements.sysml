@@ -863,15 +863,22 @@ package WstxQSORequirements {
              request of its own, over HTTPS, and its answer comes on it; several may be open.
              A FoxVerificationAnswer carries its query, the HTTP status and the first 1024 bytes
              of the body. One with a status from 200 to 299 whose body ends with ' VERIFIED'
-             gives verified, one whose body ends with ' INVALID' gives invalid:
-             foxVerificationResult is that result with the Fox's callsign, the period start of the
-             code's message and its offset (750 Hz for a SuperFox, else the frequency of the
-             code's message, rounded). Every other answer, an error of
-             the connection, a certificate that fails the check and no answer within
+             gives verified, one whose body ends with ' INVALID' gives invalid: each such answer
+             adds one result to foxVerificationResult, in the order the answers come, with the
+             Fox's callsign, the period start of the code's message and its offset (750 Hz for a
+             SuperFox, else the frequency of the code's message, rounded). Every other answer, an
+             error of the connection, a certificate that fails the check and no answer within
              foxVerificationLimits::answerMaxMs change nothing and are shown nowhere.
-             At each verified answer the QSO sets foxVerifiedMinuteMs to the start of the UTC
-             minute of the shack time it came in; the station keeps it from one QSO to the next,
-             absent at the shack's start and from when the Hound ends (CL-024-04).
+             The QSO keeps the results of the latest period of each parity that has one, the
+             period being that of the code's message: a result of a later period takes the place
+             of those of the earlier one of its parity, an answer for an earlier period than the
+             one kept of its parity adds nothing, and the results of one period all stay. The end
+             of a QSO takes none away: the QSO that follows has them. There is none at the
+             shack's start.
+             At each verified answer, also one that adds no result, the QSO sets
+             foxVerifiedMinuteMs to the start of the UTC minute of the shack time it came in; the
+             station keeps it from one QSO to the next, absent at the shack's start and from when
+             the Hound ends (CL-024-04).
              houndVerified is true while the shack time is in that minute or the next one: from
              a verified answer until the first whole UTC minute before which no verified answer
              came in the minute. */
@@ -911,6 +918,22 @@ package WstxQSORequirements {
         enum def ServiceAnswer { enum verified; enum invalid; enum nothingShown; }
         enum def CheckActivity { enum hound; enum notHound; }
         enum def SinceVerified { enum withinMinute; enum minutePassed; }
+        enum def ResultKept {
+            enum none;
+            enum ofOtherParity { doc /* Both results are kept. */ }
+            enum ofSamePeriod { doc /* Both are kept, in the order the answers came. */ }
+            enum ofEarlierPeriod {
+                doc /* The result kept is of an earlier period of the same parity: the new one takes
+                       its place. */
+            }
+            enum ofLaterPeriod {
+                doc /* The answer is for an earlier period of the same parity than the result kept:
+                       it adds nothing, and houndVerified and foxVerifiedMinuteMs follow it. */
+            }
+            enum qsoEndsAfter {
+                doc /* The QSO ends after the result: the QSO that follows has it. */
+            }
+        }
         in form : CodeForm default CodeForm::superFox {
             ref :> qso.decodedMessagePort.decodedMessage; }
         in serviceAnswer : ServiceAnswer default ServiceAnswer::verified {
@@ -919,6 +942,9 @@ package WstxQSORequirements {
         in since : SinceVerified default SinceVerified::withinMinute {
             ref :> qso.houndVerified; ref :> qso.foxVerifiedMinuteMs;
             ref :> qso.shackTimePort.currentTimeMs; }
+        in resultKept : ResultKept default ResultKept::none {
+            doc /* The result the QSO keeps when the answer comes. */
+            ref :> qso.foxVerificationResult; ref :> qso.startPort.qsoEnded; }
         objective { verify 'CL-024-07'; }
     }
 }

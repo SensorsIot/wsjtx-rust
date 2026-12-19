@@ -81,7 +81,7 @@ package WstxQSO {
                    an own transmission ('CL-050-06'). The QSO owns it. */
         }
         attribute busyWith : String[0..1];
-        attribute foxVerificationResult : FoxVerificationResult[0..1];
+        attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
         attribute houndVerified : Boolean;
         attribute signalReportRange : SignalReportRange;
         attribute dialogueLimits : DialogueLimits;
