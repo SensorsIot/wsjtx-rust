@@ -559,8 +559,9 @@ package WstxRadioControllerRequirements {
              be keyed over its link (abilities); and while a fault of the transmitter or of the
              link lasts: keyNotConfirmed, linkError, linkUnclosed, and valueNotSetBack of the
              transmitter twin. valueNotSetBack of a slice twin refuses the transmitter to that
-             slice's station only. The twin refuses each such request for the transmitter with
-             radioNotReady, and takes back an approval that holds.
+             slice's station only. For a station the radio so cannot transmit for, the twin refuses
+             each request for a message with radioNotReady, leaves a request for a Tune or a level
+             finding to its Tune check (CL-009-11), and takes back an approval that holds.
              The faults: keyNotConfirmed, a key or a release not confirmed (CL-008-09,
              'CL-008-13'); valueNotSetBack, a value a twin cannot set back (CL-044-10); linkError,
              an error of the link that trying again cannot cure, as its connection names it:
@@ -803,11 +804,11 @@ package WstxRadioControllerRequirements {
              counts: otherStationTransmits while another station's approval holds or its Tune
              check runs, the transmitter stays with another station, or, while it stays with none,
              another station waits before it, as each one that waits does before one that does
-             not; radioNotReady while a halt holds the station back (CL-008-09) or the radio
-             cannot transmit for it (CL-009-09), and for a Tune or a level finding when its Tune
-             check fails (CL-009-11); swrFaultLasts for a message while an SWR fault lasts
-             ('CL-044-14'); for a level finding the refusals of 'CL-044-23' after these. Every two
-             neighbouring refusals can both apply, and the first decides.
+             not; radioNotReady while a halt holds the station back (CL-008-09), for a message
+             while the radio cannot transmit for it (CL-009-09), and for a Tune or a level finding
+             when its Tune check fails (CL-009-11); swrFaultLasts for a message while an SWR fault
+             lasts ('CL-044-14'); for a level finding the refusals of 'CL-044-23' after these.
+             Every two neighbouring refusals can both apply, and the first decides.
              A refused station asks again in its next own period.
              A request for a message that is not refused is approved at once (approved) with the
              shift of its split operation (shiftHz, 'CL-009-07'); one for a Tune or a
