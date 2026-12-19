@@ -11,8 +11,9 @@
 //! - the path of the agent link's MCPEndpoint.
 //!
 //! Of the checks of 'CL-003-08' the link makes all but one itself. The letter in a body against the
-//! letter of its route is wstx_ui::StationAct::read's (`invalidRequest`, field `station_letter`);
-//! the letter of a station that is not there is UisSeam::has_station's (`notFound`). Whether the
+//! letter of its route and both values of a SetLogFields are wstx_ui::StationAct::read's
+//! (`invalidRequest`, with the field); the letter of a station that is not there, in a route and in
+//! a ClientMessage of the socket, is UisSeam::has_station's (`notFound`). Whether the
 //! RankedMessage of a StationChosen is still there, the station says
 //! (wstx_ui::ActAnswer::NotFound, `notFound`).
 //!
