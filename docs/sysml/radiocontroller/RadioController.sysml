@@ -801,9 +801,10 @@ package WstxRadioController {
     }
 
     attribute def KeyingLimits {
-        doc /* The bounds of a key or a release, and, before the radio link is closed at Pause
-               stations and at the shack's end, of what is in work, then of the release and then of
-               the setting back of a shifted dial, each ('CL-008-09', 'CL-008-13'). */
+        doc /* switchMaxMs bounds a key or a release. closingReleaseMaxMs bounds, in closing at
+               Pause stations and at the shack's end, the release and then the setting back of a
+               shifted dial, each, after the exchange in work has ended ('CL-008-09',
+               'CL-008-13'). */
         attribute switchMaxMs : Integer = 1000;
         attribute closingReleaseMaxMs : Integer = 250;
     }
