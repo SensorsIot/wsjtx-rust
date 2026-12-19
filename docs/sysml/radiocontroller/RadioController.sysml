@@ -480,21 +480,21 @@ package WstxRadioController {
     enum def AudioCondition {
         doc /* Whether a slice twin's slice audio comes, and why not ('CL-008-08'). */
         enum audioRunning {
-            doc /* The slice audio comes. */
+            doc /* Its input AudioEndpoint is open, also when it gives no buffers, or the
+                   FlexRadio's session gives its stream. */
         }
         enum audioOpening {
             doc /* Its input AudioEndpoint or its DAX receive stream is being opened. */
         }
         enum audioMissing {
-            doc /* No audio comes, and none of the others applies: its input AudioEndpoint or its
-                   DAX receive stream is missing and waits to be opened again by itself, or there
-                   is nothing to open yet, as before the shack is in service, without a radio,
-                   while the radio controller is closing, without a session or without a DAX
-                   channel ('CL-008-08'). */
+            doc /* None of the others applies: its input AudioEndpoint or its DAX receive stream is
+                   missing and waits to be opened again by itself, or there is nothing to open yet,
+                   as before the shack is in service, without a radio, while the radio controller is
+                   closing, without a session or without a DAX channel ('CL-008-08'). */
         }
         enum audioRefused {
-            doc /* Its input AudioEndpoint refused the format, a fault until a Tune check or a
-                   change of the settings. */
+            doc /* Its input AudioEndpoint refused the format, and since then it was not opened
+                   again and the radio settings did not change. */
         }
         enum noAudioEndpoint {
             doc /* On a radio through CAT the settings name no input AudioEndpoint. */
@@ -747,7 +747,7 @@ package WstxRadioController {
                    is not done. */
         }
         enum cannotKey {
-            doc /* The radio cannot be keyed over its link. */
+            doc /* The radio link is there, and the radio cannot be keyed over it. */
         }
         enum keyNotConfirmed {
             doc /* A key or a release was not confirmed. */
