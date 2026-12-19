@@ -422,7 +422,7 @@ StationRecord:
   group: value
   is: "What the settings keep for one station under its letter from one run to the next: its
     whole state but what would transmit by itself."
-  for: "A station reopens as it was, also after a crash or a loss of power."
+  for: "A station reopens as it was."
   limits: "It keeps the band, OperatingMode, selection, special activity and QSO exchange, Rx and
     Tx offsets, Tx power and propagation mode; not Auto, a QSO in progress or Tune. The station
     and its slice twin own the values while the shack runs; the station updates the record at

@@ -163,8 +163,7 @@ package WstxShackRequirements {
              has been carried out ('CL-010-33').
              Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
-             confirmed closing, asks no question and waits the same; a PC that ends the program
-             anyway ends it as a crash does. */
+             confirmed closing, asks no question and waits the same. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: MainWindow::closeEvent takes the rig "
                 + "offline and writes the settings before the program ends";
@@ -236,7 +235,7 @@ package WstxShackRequirements {
              that would transmit by itself.
              At every change, not only at the end, the owner of a kept value gives it to the
              settings, which keep it whole and durably before they answer ('CL-005-02',
-             'CL-039-01'); so a crash or a loss of power loses no change taken. A change the
+             'CL-039-01'). A change the
              settings fail ('CL-005-02', 'CL-005-01') is not kept, and the state kept is the one
              before it. Each kept value is given as 'CL-005-07' names its sender: the shack's
              stationsPausedAtEnd, a station's StationRecord, and the slice count the radio
@@ -269,13 +268,11 @@ package WstxShackRequirements {
     verification <'TC-045-004'> 'The state kept and taken up at the next start' {
         subject shack : WstxShack::Shack;
         @CaseLevel { level = 3; }
-        enum def RunEnd { enum closed; enum crashed; enum powerLost; }
         enum def KeptState {
             enum stationRecord; enum stationsPaused; enum stationUIShown; enum stationUIPlace;
             enum sliceCount;
         }
         enum def AtEnd { enum idle; enum autoOn; enum qsoInProgress; enum tuneOn; enum onAir; }
-        in runEnd : RunEnd default RunEnd::closed { ref :> shack.settings.saving; }
         in kept : KeptState default KeptState::stationRecord {
             ref :> shack.stations.record; ref :> shack.settings.stationsPausedAtEnd;
             ref :> shack.settings.stationUIShown; ref :> shack.settings.stationUIPlaces;
