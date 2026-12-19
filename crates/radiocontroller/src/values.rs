@@ -194,8 +194,6 @@ pub enum RadioNotReady {
     ValueNotSetBack,
     /// linkError.
     LinkError,
-    /// linkUnclosed.
-    LinkUnclosed,
 }
 
 /// WstxRadioController::RadioAbility.
@@ -259,7 +257,8 @@ pub struct SliceTwinValues {
     pub letter: StationLetter,
     /// attached.
     pub attached: bool,
-    /// sliceLive.
+    /// sliceLive: false from when a link that does not close counts as missing until a new link is
+    /// there; a link that otherwise goes missing leaves it as it was ('CL-008-04').
     pub slice_live: bool,
     /// band.
     pub band: Option<String>,
@@ -280,8 +279,8 @@ pub struct SliceTwinValues {
     /// valueNotSetBack.
     pub value_not_set_back: bool,
     /// transmitterKeyed: the transmitter belongs to this slice and the radio may be keyed. It is
-    /// false once the link is closed or given up as unclosed, also where the radio has not taken
-    /// the release and may still transmit ('CL-008-09').
+    /// false once a link has been closed or the next attempt begins, also where the radio has not
+    /// taken the release and may still transmit ('CL-008-09').
     pub transmitter_keyed: bool,
     /// audioCondition.
     pub audio_condition: AudioCondition,

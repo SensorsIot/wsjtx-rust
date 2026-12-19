@@ -56,7 +56,8 @@ impl RadioController {
     pub const RUN_INTERVAL_MS: u64 = 10;
 
     /// WstxRadioController::RadioController at the shack's start, with the settings of that moment.
-    /// The stations do not run until `stations_running_changed` says so.
+    /// It searches for no radio and makes no radio link until `shack_in_service_changed` gives true
+    /// ('CL-008-04').
     pub fn new(seams: RadioControllerSeams, settings: RadioControllerSettings) -> Self {
         let _ = (seams, settings);
         todo!()
@@ -69,29 +70,32 @@ impl RadioController {
     }
 
     /// The settings have changed, or an AudioEndpoint was named again with the same id, which has
-    /// it opened anew ('CL-008-08', 'CL-009-14').
+    /// it opened anew ('CL-008-08', 'CL-009-14'). Once the shack is in service, a change of a radio
+    /// setting (radio, flex_radio_address, flex_discovery_address, flex_register_port, gui_client;
+    /// 'CL-005-02') closes the radio link and connects anew; the radio controller's own naming of
+    /// the radio it found is no such change ('CL-008-04').
     pub fn settings_changed(&mut self, settings: RadioControllerSettings) {
         let _ = settings;
         todo!()
     }
 
-    /// A change of RadioController::stationsRunning.
-    pub fn stations_running_changed(&mut self, stations_running: bool) {
-        let _ = stations_running;
+    /// A change of RadioController::shackInService.
+    pub fn shack_in_service_changed(&mut self, shack_in_service: bool) {
+        let _ = shack_in_service;
         todo!()
     }
 
     /// RadioHaltPort::haltTransmitter. After it each station's requests are refused until its
-    /// `release_transmitter` with `at_halt` true; one that comes before the stations have first run
-    /// begins no refusals ('CL-008-09').
+    /// `release_transmitter` with `at_halt` true, also after a halt that comes before the shack is
+    /// in service ('CL-008-09').
     pub fn halt_transmitter(&mut self, halt_transmitter: HaltTransmitter) {
         let _ = halt_transmitter;
         todo!()
     }
 
     /// The shack ends: the radio controller goes to closing. It goes on being run until
-    /// `link_closed` is true or the shack's own bound has passed ('CL-005-09'): a link given up as
-    /// unclosed never becomes closed.
+    /// `link_closed` is true or the shack's own bound has passed ('CL-005-09'): a close may not
+    /// end.
     pub fn shack_ends(&mut self) {
         todo!()
     }
@@ -217,9 +221,9 @@ impl RadioController {
         todo!()
     }
 
-    /// RadioController::linkClosed: true exactly while no link is open, from the end of a close,
-    /// also that of a link that went missing and of an attempt that failed, until the next
-    /// attempt. It is false for a link given up as unclosed ('CL-008-04').
+    /// RadioController::linkClosed: true exactly while no link is open, before the first attempt
+    /// and from the end of a close, also that of a link that went missing and of an attempt that
+    /// failed, until the next attempt. It is false while a close has not ended ('CL-008-04').
     pub fn link_closed(&self) -> bool {
         todo!()
     }
@@ -230,9 +234,8 @@ impl RadioController {
     }
 
     /// RadioController::dialRange, from the lowest to the highest end of the receive ranges the
-    /// radio found last names. None means every dial frequency, so that no band is outsideRadio for
-    /// it: no radio has been found in this run of the shack, or the one found names no receive
-    /// range ('CL-044-15').
+    /// radio found last names. None until a radio is found in this run of the shack, and for one
+    /// that names no receive range; no band is then outsideRadio for it ('CL-044-15').
     pub fn dial_range(&self) -> Option<FrequencyRange> {
         todo!()
     }
