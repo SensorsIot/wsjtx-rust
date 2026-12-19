@@ -225,14 +225,16 @@ impl RadioController {
         todo!()
     }
 
-    /// RadioController::dialRange, from the lowest to the highest end of the ranges the radio found
-    /// last gives. None means every dial frequency: no radio has been found in this run of the
-    /// shack, and no band is outsideRadio ('CL-044-15').
+    /// RadioController::dialRange, from the lowest to the highest end of the receive ranges the
+    /// radio found last names. None means every dial frequency, so that no band is outsideRadio for
+    /// it: no radio has been found in this run of the shack, or the one found names no receive
+    /// range ('CL-044-15').
     pub fn dial_range(&self) -> Option<FrequencyRange> {
         todo!()
     }
 
-    /// RadioController::txRanges.
+    /// RadioController::txRanges. Empty where the radio names none, and then no band is refused for
+    /// it ('CL-044-15').
     pub fn tx_ranges(&self) -> &[FrequencyRange] {
         todo!()
     }
