@@ -876,7 +876,7 @@ package WstxShackRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-051-006'> 'A new build of the BrowserPage taken up' {
+    verification <'TC-051-006'> 'Another build seen, with and without an act in work' {
         subject link : WstxShack::OperatorLink;
         @CaseLevel { level = 3; }
         enum def BuildSeen { enum own; enum other; enum otherReloaded; }
