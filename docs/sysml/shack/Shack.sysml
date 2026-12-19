@@ -991,7 +991,7 @@ package WstxShack {
                    decimal of at most 16 characters; absent until the operator sets it, and at the
                    station's start the one its StationRecord keeps while retainTxPower is on. The
                    station owns it and takes his SetLogFields at once, unless 'CL-119-09' refuses
-                   it or a value lies outside its rule; the QSO is bound to it. */
+                   it; the QSO is bound to it. */
         }
         attribute propagationMode : String[0..1] {
             doc /* The station's propagation mode, which its QSOs are logged with: a value of the
@@ -1364,8 +1364,8 @@ package WstxShack {
                 accept SetLogFields via strategySelectionPort
                 if not autoOn
                 do action logFieldsTaken {
-                    doc /* The station takes the values within their rules and updates its
-                           StationRecord (UpdateEntry via settingsPort, 'CL-045-01'). */
+                    doc /* The station takes both values and updates its StationRecord (UpdateEntry
+                           via settingsPort, 'CL-045-01'). */
                 }
                 then startup;
             transition selectionRefusedInStartup first startup
@@ -1424,8 +1424,8 @@ package WstxShack {
                 accept SetLogFields via strategySelectionPort
                 if not autoOn
                 do action logFieldsTaken {
-                    doc /* The station takes the values within their rules and updates its
-                           StationRecord (UpdateEntry via settingsPort, 'CL-045-01'). */
+                    doc /* The station takes both values and updates its StationRecord (UpdateEntry
+                           via settingsPort, 'CL-045-01'). */
                 }
                 then receive;
             transition selectionRefusedInReceive first receive
@@ -1484,8 +1484,8 @@ package WstxShack {
                 accept SetLogFields via strategySelectionPort
                 if not autoOn
                 do action logFieldsTaken {
-                    doc /* The station takes the values within their rules and updates its
-                           StationRecord (UpdateEntry via settingsPort, 'CL-045-01'). */
+                    doc /* The station takes both values and updates its StationRecord (UpdateEntry
+                           via settingsPort, 'CL-045-01'). */
                 }
                 then transmit;
             transition selectionRefusedInTransmit first transmit

@@ -509,7 +509,9 @@ package WstxShackRequirements {
              5. the form: a key not percent-encoded UTF-8, a query not of its form, a GET with a
              body, a body not of the JSON form (invalidRequest; v an integer other than 1:
              unsupportedVersion), a body whose stationLetter is not the letter of its route
-             (invalidRequest with the field station_letter); 6. the checks of a log_import
+             (invalidRequest with the field station_letter), a SetLogFields with a value outside
+             the rule of the station's txPower or propagationMode (invalidRequest with its field);
+             6. the checks of a log_import
              (CL-003-13); 7. the station's letter, of no station of the shack, and a StationChosen
              whose RankedMessage is of an earlier source or of a decoded message the band picture
              does not keep ('CL-008-03') (notFound). Steps 6 and 7 cannot both apply. Every other
@@ -537,7 +539,9 @@ package WstxShackRequirements {
              each a log_import, whose body, answer and status are those of CL-003-13. Every other
              act is answered with status 200 by v and the features of the answer, its ref item
              left out, or by v alone where the owner gives none: the owner has the request, and
-             what became of it shows in the values he gives (bandRefusal, refusal).
+             what became of it shows in the values he gives (bandRefusal, refusal). By v alone are
+             answered too a StationChosen and a StartCQ while Auto is on; they change nothing,
+             since the manual selector is not there ('CL-119-09').
              A refusal or a failure carries its code, the field where it has one, and its message
              (CL-003-12). One whose item has neither a code nor a reason has as its code the
              item's name with a small first letter (operatingModeRefused), and carries the item's
