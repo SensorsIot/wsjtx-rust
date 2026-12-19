@@ -204,7 +204,9 @@ package WstxQSO {
 
         exhibit state life {
             entry; then starting;
-            state starting;
+            state starting {
+                doc /* No QSO is active; the next start begins one ('CL-111-02'). */
+            }
             state active {
                 state calling;
                 state replying;
@@ -219,6 +221,9 @@ package WstxQSO {
             state halted {
                 entry send new QSOEnded(wasLogged = false) via startPort;
             }
+
+            transition nextAfterLogged first logged then starting;
+            transition nextAfterHalted first halted then starting;
 
             transition cqStarted first starting accept StartCQ via startPort then active.calling;
             transition stationCalled first starting accept cs : CallStation via startPort

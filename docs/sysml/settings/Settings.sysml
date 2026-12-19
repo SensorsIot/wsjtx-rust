@@ -236,12 +236,12 @@ package WstxSettings {
             doc /* The saved operating strategies read under another name at this start, until
                    the next change of the strategies ('CL-005-01'). */
         }
-        attribute operatingStrategies : OperatingStrategy[*] {
+        attribute operatingStrategies : OperatingStrategy[*] ordered {
             doc /* Every built-in operating strategy, Default first, in their order, changed or
                    not, and after them the operator's own, at most
                    strategyLimits::operatingStrategiesMax of his own. */
         }
-        attribute contests : Contest[*] {
+        attribute contests : Contest[*] ordered {
             doc /* The contests of the ContestFile in use, in its order, each with the keys the
                    settings keep for its id (contestKeys), else with the keys it ships with
                    ('CL-098-02'). */
@@ -293,7 +293,7 @@ package WstxSettings {
                    empty at first. */
         }
         attribute cabrilloHeader : CabrilloHeader;
-        attribute workingFrequencies : WorkingFrequency[*] {
+        attribute workingFrequencies : WorkingFrequency[*] ordered {
             doc /* WSJT-X's default working frequencies at the first start and after a
                    ResetFrequencies ('CL-039-01'): every FT8 and every FT4 row, of every region,
                    the DXpedition rows among them. */
@@ -578,9 +578,9 @@ package WstxSettings {
                the operator's or an agent's ('CL-005-07'). */
         out attribute callsign : String;
         out attribute gridLocator : String;
-        out attribute operatingStrategies : OperatingStrategy[*];
-        out attribute contests : Contest[*];
-        out attribute workingFrequencies : WorkingFrequency[*];
+        out attribute operatingStrategies : OperatingStrategy[*] ordered;
+        out attribute contests : Contest[*] ordered;
+        out attribute workingFrequencies : WorkingFrequency[*] ordered;
         out attribute callFirst : Boolean;
         out attribute holdTx : Boolean;
         out attribute repetitionLimit : Integer;

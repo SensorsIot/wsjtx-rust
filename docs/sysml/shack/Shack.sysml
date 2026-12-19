@@ -247,7 +247,7 @@ package WstxShack {
                    both ways. */
         }
         connection qsoSettings connect [1] settings.settingsPort
-            to [0..6] stations.qso.settingsPort {
+            to [1..6] stations.qso.settingsPort {
             doc /* The settings give every station's QSO the settings it needs: the callsign, the
                    grid locator, the operator's callsign, the QSO comment, Call 1st, Hold Tx, the
                    repetition limit and the Fox verifier's address. It flows one way: the QSO sends
@@ -289,7 +289,7 @@ package WstxShack {
             doc /* The shack time gives the settings the shack time, by which they date the
                    MostWantedList they take. */
         }
-        connection logRecords connect [0..6] stations.qso.completedQSOPort
+        connection logRecords connect [1..6] stations.qso.completedQSOPort
             to [1] shackLog.completedQSOPort {
             doc /* A station's QSO hands the shack log its CompletedQSO at its completion, with its
                    station's letter, and so is logged; the shack log gives every QSO the contest
@@ -316,7 +316,7 @@ package WstxShack {
                    station's status; the shack log passes them on to the external log. */
         }
         connection qsoShackTime connect [1] shackTime.shackTimePort
-            to [0..6] stations.qso.shackTimePort {
+            to [1..6] stations.qso.shackTimePort {
             doc /* The shack time gives each station's QSO the shack time, for the Hound's limits,
                    the TU window and the times of its record. */
         }
@@ -858,8 +858,8 @@ package WstxShack {
             doc /* What ended the last selection without a request; absent from the next
                    selection. The station owns it. */
         }
-        attribute operatingStrategies : OperatingStrategy[*];
-        attribute contests : Contest[*];
+        attribute operatingStrategies : OperatingStrategy[*] ordered;
+        attribute contests : Contest[*] ordered;
         port strategySelectionPort : StrategySelectionPort;
         bind strategySelectionPort.selectedStrategy = selectedStrategy;
         bind strategySelectionPort.selectedContest = selectedContest;
@@ -1028,7 +1028,10 @@ package WstxShack {
         bind receive.latestStartPct = transmit.latestStartPct;
         part receive : Receive;
         part bandPicture : BandPicture;
-        part qso : QSO[0..1];
+        part qso : QSO {
+            doc /* The station's QSO part, there from the station's start on. A QSO begins with the
+                   start that calls another station or with a CQ ('CL-111-02'). */
+        }
         part transmit : Transmit;
         part auto : Auto[0..1];
         part ranking : Ranking;
@@ -1041,7 +1044,7 @@ package WstxShack {
                    each new source, and tells it whether receive is ready. */
         }
         connection qsoBandPicture connect [1] bandPicture.decodedMessagePort
-            to [0..1] qso.decodedMessagePort {
+            to [1] qso.decodedMessagePort {
             doc /* The band picture gives the QSO each decoded message as it takes it, from which
                    the QSO counts its other station's messages. */
         }
@@ -1058,7 +1061,7 @@ package WstxShack {
             doc /* Transmit gives Auto the Tx offset; Auto asks transmit for a new one among the
                    free slots. It flows both ways. */
         }
-        connection qsoReceive connect [0..1] qso.qsoReceivePort to [1] receive.qsoReceivePort {
+        connection qsoReceive connect [1] qso.qsoReceivePort to [1] receive.qsoReceivePort {
             doc /* The QSO asks receive to move the Rx offset to the station it calls, and gives
                    receive's decoder its a-priori context; receive gives the QSO the Rx offset,
                    whether the slice is live, the dial frequency it actually has and the free slots.
@@ -1124,7 +1127,7 @@ package WstxShack {
             doc /* The station gives its controls its OperatingMode; the operator's choice there
                    asks the station for another. It flows both ways. */
         }
-        connection qsoHalt connect [1] ui.controls.haltQSOPort to [0..1] qso.haltQSOPort {
+        connection qsoHalt connect [1] ui.controls.haltQSOPort to [1] qso.haltQSOPort {
             doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
                    the controls its message to send. It flows both ways. */
         }
@@ -1145,7 +1148,7 @@ package WstxShack {
                    why a transmission or a Tune did not start and the part of the current period
                    gone by. It flows both ways. */
         }
-        connection qsoTransmit connect [0..1] qso.messageToSendPort
+        connection qsoTransmit connect [1] qso.messageToSendPort
             to [1] transmit.messageToSendPort {
             doc /* The QSO gives transmit the message to send, its other station, its own parity and
                    requests for a new Tx offset; transmit gives the QSO the Tx offset and the start
@@ -1160,34 +1163,183 @@ package WstxShack {
         connection autoRanking connect [1] ranking.rankedListPort to [0..1] auto.rankedListPort {
             doc /* Ranking gives Auto the RankedList of each period. */
         }
-        connection autoStart connect [0..1] auto.startPort to [0..1] qso.startPort {
+        connection autoStart connect [0..1] auto.startPort to [1] qso.startPort {
             doc /* Auto gives the QSO each start, a call or CQ, and HaltQSO when it leaves a
                    station; the QSO gives Auto whether it is active and whether it is started, its
                    other station, its message to send, whom that station is busy with, his QSO
                    exchange and its end. It flows both ways. */
         }
-        connection manualStart connect [0..1] manualSelector.startPort to [0..1] qso.startPort {
+        connection manualStart connect [0..1] manualSelector.startPort to [1] qso.startPort {
             doc /* The manual selector gives the QSO each start the operator asks for; the QSO gives
                    it whether it is active, its other station and its end, at which a start that
                    waited is given. It flows both ways. */
         }
 
         exhibit state life {
-            entry; then startup;
-            state startup;
-            state receive {
-                doc /* The station receives and may not transmit; its life comes here from startup
-                       when its slice is live and gives audio, and back here at an emergency halt
-                       and when nothing is left to transmit. */
-            }
-            state transmit {
-                doc /* The station may transmit, from a QSO start or a Tune switched on; its part
-                       transmit decides when it sends. */
-                entry action {
-                    assign transmitAllowed := true;
-                    assign emergencyHaltCause := null;
+            entry; then running;
+            state running parallel {
+                doc /* Two things at once: what the station may do with its slice (operating), and
+                       the operator's requests it takes or refuses (requests). A request leaves
+                       operating as it is, so a transmission on the air runs on. */
+                state operating {
+                    entry; then startup;
+                    state startup {
+                        doc /* The station's slice is not live. */
+                    }
+                    state receive {
+                        doc /* The station receives and may not transmit; its life comes here from
+                               startup when its slice is live, and back here at an emergency halt
+                               and when nothing is left to transmit. */
+                    }
+                    state transmit {
+                        doc /* The station may transmit, from a QSO start or a Tune switched on; its
+                               part transmit decides when it sends. */
+                        entry action {
+                            assign transmitAllowed := true;
+                            assign emergencyHaltCause := null;
+                        }
+                        exit assign transmitAllowed := false;
+                    }
+
+                    transition startupDone first startup
+                        accept when OwnStation::receive.sliceAudioPort.sliceLive
+                        then receive;
+                    transition qsoStarted first receive
+                        accept when qso.aPrioriContext.qsoActive then transmit;
+                    transition tuneSwitchedOn first receive
+                        accept when OwnStation::transmit.tuneOn then transmit;
+                    transition nothingToTransmit first transmit
+                        accept when not (qso.aPrioriContext.qsoActive
+                            or OwnStation::transmit.tuneOn or OwnStation::transmit.onAir)
+                        then receive;
+                    transition haltedInTransmit first transmit
+                        accept halt : EmergencyHalt via emergencyHaltPort
+                        do action haltTaken {
+                            doc /* Every starting act given before the halt and not yet carried out
+                                   is dropped, as 'CL-008-20' names them; so in receive and in
+                                   startup. */
+                            assign emergencyHaltCause := halt.haltCause;
+                            if autoOn { assign offReason := OffReason::offByEmergencyHalt; }
+                            assign autoOn := false;
+                            send new HaltQSO() to qso;
+                        }
+                        then receive;
+                    transition haltedInReceive first receive
+                        accept halt : EmergencyHalt via emergencyHaltPort
+                        do action haltTaken {
+                            assign emergencyHaltCause := halt.haltCause;
+                            if autoOn { assign offReason := OffReason::offByEmergencyHalt; }
+                            assign autoOn := false;
+                            send new HaltQSO() to qso;
+                        }
+                        then receive;
+                    transition haltedInStartup first startup
+                        accept halt : EmergencyHalt via emergencyHaltPort
+                        do action haltTaken {
+                            assign emergencyHaltCause := halt.haltCause;
+                            if autoOn { assign offReason := OffReason::offByEmergencyHalt; }
+                            assign autoOn := false;
+                            send new HaltQSO() to qso;
+                        }
+                        then startup;
+                    transition sliceGoneInReceive first receive
+                        accept when not OwnStation::receive.sliceAudioPort.sliceLive
+                        then startup;
+                    transition sliceGoneInTransmit first transmit
+                        accept when not OwnStation::receive.sliceAudioPort.sliceLive
+                        do send new HaltQSO() to qso
+                        then startup;
                 }
-                exit assign transmitAllowed := false;
+                state requests {
+                    entry; then taking;
+                    state taking {
+                        doc /* The station takes or refuses each request as it comes, whatever
+                               operating is in. */
+                    }
+
+                    transition modeSet first taking
+                        accept set : SetOperatingMode via operatingModePort
+                        if set.operatingMode != operatingMode
+                            and not (autoOn or qso.aPrioriContext.qsoActive
+                                or OwnStation::transmit.tuneOn or OwnStation::transmit.onAir)
+                        do action {
+                            assign operatingMode := set.operatingMode;
+                            send new UpdateEntry(collection = SettingsCollection::stationRecords,
+                                key = letter, stationRecord = record) via settingsPort;
+                        }
+                        then taking;
+                    transition modeRefused first taking
+                        accept set : SetOperatingMode via operatingModePort
+                        if set.operatingMode != operatingMode
+                            and (autoOn or qso.aPrioriContext.qsoActive
+                                or OwnStation::transmit.tuneOn or OwnStation::transmit.onAir)
+                        do send new OperatingModeRefused(whatRuns = if autoOn ? WhatRuns::auto
+                            else if qso.aPrioriContext.qsoActive ? WhatRuns::qso
+                            else if OwnStation::transmit.tuneOn ? WhatRuns::tune
+                            else WhatRuns::transmission)
+                            via operatingModePort
+                        then taking;
+                    transition autoSwitchedOn first taking
+                        accept set : SetAuto via autoPort
+                        if set.on and not autoOn
+                        do action {
+                            assign autoOn := true;
+                            assign offReason := null;
+                        }
+                        then taking;
+                    transition autoSwitchedOff first taking
+                        accept set : SetAuto via autoPort
+                        if not set.on and autoOn
+                        do action {
+                            assign autoOn := false;
+                            assign offReason := OffReason::offByOperator;
+                            if not qso.started { send new HaltQSO() to qso; }
+                        }
+                        then taking;
+                    transition selectionSet first taking
+                        accept SetStrategyOrContest via strategySelectionPort
+                        if not autoOn
+                        do action selectionTaken {
+                            doc /* The station carries it out as 'CL-063-03' says. */
+                        }
+                        then taking;
+                    transition activitySet first taking
+                        accept set : SetSpecialActivity via strategySelectionPort
+                        if not autoOn
+                        do action {
+                            assign specialActivity := set.specialActivity;
+                            assign qsoExchange := set.qsoExchange;
+                            send new UpdateEntry(collection = SettingsCollection::stationRecords,
+                                key = letter, stationRecord = record) via settingsPort;
+                        }
+                        then taking;
+                    transition logFieldsSet first taking
+                        accept SetLogFields via strategySelectionPort
+                        if not autoOn
+                        do action logFieldsTaken {
+                            doc /* The station takes both values and updates its StationRecord
+                                   (UpdateEntry via settingsPort, 'CL-045-01'). */
+                        }
+                        then taking;
+                    transition selectionRefused first taking
+                        accept SetStrategyOrContest via strategySelectionPort
+                        if autoOn
+                        do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
+                            via strategySelectionPort
+                        then taking;
+                    transition activityRefused first taking
+                        accept SetSpecialActivity via strategySelectionPort
+                        if autoOn
+                        do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
+                            via strategySelectionPort
+                        then taking;
+                    transition logFieldsRefused first taking
+                        accept SetLogFields via strategySelectionPort
+                        if autoOn
+                        do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
+                            via strategySelectionPort
+                        then taking;
+                }
             }
             state shutdown {
                 doc /* The station has no way out of shutdown: it stays here until the shack ends
@@ -1195,274 +1347,7 @@ package WstxShack {
                 entry assign inShutdown := true;
             }
 
-            transition startupDone first startup
-                accept when OwnStation::receive.sliceAudioPort.sliceLive
-                    and OwnStation::receive.receiveReady
-                then receive;
-            transition qsoStarted first receive
-                accept when qso.aPrioriContext.qsoActive then transmit;
-            transition tuneSwitchedOn first receive
-                accept when OwnStation::transmit.tuneOn then transmit;
-            transition nothingToTransmit first transmit
-                accept when not (qso.aPrioriContext.qsoActive or OwnStation::transmit.tuneOn
-                    or OwnStation::transmit.onAir)
-                then receive;
-            transition emergencyHalted first transmit
-                accept halt : EmergencyHalt via emergencyHaltPort
-                do action {
-                    assign emergencyHaltCause := halt.haltCause;
-                    if autoOn { assign offReason := OffReason::offByEmergencyHalt; }
-                    assign autoOn := false;
-                    send new HaltQSO() to qso;
-                }
-                then receive;
-            transition haltedInReceive first receive
-                accept halt : EmergencyHalt via emergencyHaltPort
-                do action {
-                    assign emergencyHaltCause := halt.haltCause;
-                    if autoOn { assign offReason := OffReason::offByEmergencyHalt; }
-                    assign autoOn := false;
-                }
-                then receive;
-            transition haltedInStartup first startup
-                accept halt : EmergencyHalt via emergencyHaltPort
-                do action {
-                    assign emergencyHaltCause := halt.haltCause;
-                    if autoOn { assign offReason := OffReason::offByEmergencyHalt; }
-                    assign autoOn := false;
-                }
-                then startup;
-            transition modeSetInStartup first startup
-                accept set : SetOperatingMode via operatingModePort
-                if not autoOn and set.operatingMode != operatingMode
-                do action {
-                    assign operatingMode := set.operatingMode;
-                    send new UpdateEntry(collection = SettingsCollection::stationRecords,
-                        key = letter, stationRecord = record) via settingsPort;
-                }
-                then startup;
-            transition modeRefusedUnderAuto first startup
-                accept set : SetOperatingMode via operatingModePort
-                if autoOn and set.operatingMode != operatingMode
-                do send new OperatingModeRefused(whatRuns = WhatRuns::auto) via operatingModePort
-                then startup;
-            transition modeRefusedInReceive first receive
-                accept set : SetOperatingMode via operatingModePort
-                if autoOn and set.operatingMode != operatingMode
-                do send new OperatingModeRefused(whatRuns = WhatRuns::auto) via operatingModePort
-                then receive;
-            transition modeRefusedInTransmit first transmit
-                accept set : SetOperatingMode via operatingModePort
-                if set.operatingMode != operatingMode
-                do send new OperatingModeRefused(whatRuns = if autoOn ? WhatRuns::auto
-                    else if qso.aPrioriContext.qsoActive ? WhatRuns::qso
-                    else if OwnStation::transmit.tuneOn ? WhatRuns::tune
-                    else WhatRuns::transmission)
-                    via operatingModePort
-                then transmit;
-            transition modeSetInReceive first receive
-                accept set : SetOperatingMode via operatingModePort
-                if not autoOn and set.operatingMode != operatingMode
-                do action {
-                    assign operatingMode := set.operatingMode;
-                    send new UpdateEntry(collection = SettingsCollection::stationRecords,
-                        key = letter, stationRecord = record) via settingsPort;
-                }
-                then receive;
-            transition sliceGoneInReceive first receive
-                accept when not OwnStation::receive.sliceAudioPort.sliceLive
-                then startup;
-            transition sliceGoneInTransmit first transmit
-                accept when not OwnStation::receive.sliceAudioPort.sliceLive
-                do send new HaltQSO() to qso
-                then startup;
-            transition autoOnInStartup first startup
-                accept set : SetAuto via autoPort
-                if set.on and not autoOn
-                do action {
-                    assign autoOn := true;
-                    assign offReason := null;
-                }
-                then startup;
-            transition autoOffInStartup first startup
-                accept set : SetAuto via autoPort
-                if not set.on and autoOn
-                do action {
-                    assign autoOn := false;
-                    assign offReason := OffReason::offByOperator;
-                    if not qso.started { send new HaltQSO() to qso; }
-                }
-                then startup;
-            transition selectionSetInStartup first startup
-                accept SetStrategyOrContest via strategySelectionPort
-                if not autoOn
-                do action selectionTaken {
-                    doc /* The station carries it out as 'CL-063-03' says. */
-                }
-                then startup;
-            transition activitySetInStartup first startup
-                accept set : SetSpecialActivity via strategySelectionPort
-                if not autoOn
-                do action {
-                    assign specialActivity := set.specialActivity;
-                    assign qsoExchange := set.qsoExchange;
-                    send new UpdateEntry(collection = SettingsCollection::stationRecords,
-                        key = letter, stationRecord = record) via settingsPort;
-                }
-                then startup;
-            transition logFieldsSetInStartup first startup
-                accept SetLogFields via strategySelectionPort
-                if not autoOn
-                do action logFieldsTaken {
-                    doc /* The station takes both values and updates its StationRecord (UpdateEntry
-                           via settingsPort, 'CL-045-01'). */
-                }
-                then startup;
-            transition selectionRefusedInStartup first startup
-                accept SetStrategyOrContest via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then startup;
-            transition activityRefusedInStartup first startup
-                accept SetSpecialActivity via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then startup;
-            transition logFieldsRefusedInStartup first startup
-                accept SetLogFields via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then startup;
-            transition autoOnInReceive first receive
-                accept set : SetAuto via autoPort
-                if set.on and not autoOn
-                do action {
-                    assign autoOn := true;
-                    assign offReason := null;
-                }
-                then receive;
-            transition autoOffInReceive first receive
-                accept set : SetAuto via autoPort
-                if not set.on and autoOn
-                do action {
-                    assign autoOn := false;
-                    assign offReason := OffReason::offByOperator;
-                    if not qso.started { send new HaltQSO() to qso; }
-                }
-                then receive;
-            transition selectionSetInReceive first receive
-                accept SetStrategyOrContest via strategySelectionPort
-                if not autoOn
-                do action selectionTaken {
-                    doc /* The station carries it out as 'CL-063-03' says. */
-                }
-                then receive;
-            transition activitySetInReceive first receive
-                accept set : SetSpecialActivity via strategySelectionPort
-                if not autoOn
-                do action {
-                    assign specialActivity := set.specialActivity;
-                    assign qsoExchange := set.qsoExchange;
-                    send new UpdateEntry(collection = SettingsCollection::stationRecords,
-                        key = letter, stationRecord = record) via settingsPort;
-                }
-                then receive;
-            transition logFieldsSetInReceive first receive
-                accept SetLogFields via strategySelectionPort
-                if not autoOn
-                do action logFieldsTaken {
-                    doc /* The station takes both values and updates its StationRecord (UpdateEntry
-                           via settingsPort, 'CL-045-01'). */
-                }
-                then receive;
-            transition selectionRefusedInReceive first receive
-                accept SetStrategyOrContest via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then receive;
-            transition activityRefusedInReceive first receive
-                accept SetSpecialActivity via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then receive;
-            transition logFieldsRefusedInReceive first receive
-                accept SetLogFields via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then receive;
-            transition autoOnInTransmit first transmit
-                accept set : SetAuto via autoPort
-                if set.on and not autoOn
-                do action {
-                    assign autoOn := true;
-                    assign offReason := null;
-                }
-                then transmit;
-            transition autoOffInTransmit first transmit
-                accept set : SetAuto via autoPort
-                if not set.on and autoOn
-                do action {
-                    assign autoOn := false;
-                    assign offReason := OffReason::offByOperator;
-                    if not qso.started { send new HaltQSO() to qso; }
-                }
-                then transmit;
-            transition selectionSetInTransmit first transmit
-                accept SetStrategyOrContest via strategySelectionPort
-                if not autoOn
-                do action selectionTaken {
-                    doc /* The station carries it out as 'CL-063-03' says. */
-                }
-                then transmit;
-            transition activitySetInTransmit first transmit
-                accept set : SetSpecialActivity via strategySelectionPort
-                if not autoOn
-                do action {
-                    assign specialActivity := set.specialActivity;
-                    assign qsoExchange := set.qsoExchange;
-                    send new UpdateEntry(collection = SettingsCollection::stationRecords,
-                        key = letter, stationRecord = record) via settingsPort;
-                }
-                then transmit;
-            transition logFieldsSetInTransmit first transmit
-                accept SetLogFields via strategySelectionPort
-                if not autoOn
-                do action logFieldsTaken {
-                    doc /* The station takes both values and updates its StationRecord (UpdateEntry
-                           via settingsPort, 'CL-045-01'). */
-                }
-                then transmit;
-            transition selectionRefusedInTransmit first transmit
-                accept SetStrategyOrContest via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then transmit;
-            transition activityRefusedInTransmit first transmit
-                accept SetSpecialActivity via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then transmit;
-            transition logFieldsRefusedInTransmit first transmit
-                accept SetLogFields via strategySelectionPort
-                if autoOn
-                do send new StrategySelectionRefused(whatRuns = WhatRuns::auto)
-                    via strategySelectionPort
-                then transmit;
-            transition shutDownInStartup first startup
-                accept ShutDownStation
-                then shutdown;
-            transition shutDownInReceive first receive
-                accept ShutDownStation
-                then shutdown;
-            transition shutDownInTransmit first transmit
+            transition shutDown first running
                 accept ShutDownStation
                 do send new HaltQSO() to qso
                 then shutdown;

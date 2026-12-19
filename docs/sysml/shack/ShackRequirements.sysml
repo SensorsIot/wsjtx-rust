@@ -189,10 +189,11 @@ package WstxShackRequirements {
              station ShutDownStation, so that every transmission and Tune ends at once and every
              QSO in progress ends, not logged; and it orders the radio controller at once to halt
              the transmitter (HaltTransmitter) and to end (ShackEnds), and the radio controller
-             releases the transmitter before it closes the radio link. Only once every station is in shutdown does the shack give the
-             settings and the shack log their ShackEnds and read that the settings have kept
-             everything (saving): a CompletedQSO or a StationRecord a station hands over last is
-             logged and kept before the upload to LoTW begins and before the shack ends. The shack
+             releases the transmitter before it closes the radio link. Only once every station is
+             in shutdown does the shack give the settings and the shack log their ShackEnds and
+             read that the settings have kept everything (saving): a CompletedQSO or a
+             StationRecord a station hands over last is logged and kept before the upload to LoTW
+             begins and before the shack ends. The shack
              gives that it closes (shackClosing) from the confirmed closing on. While the shack
              closes, another confirmed closing changes nothing, and an emergency halt, asked or
              caused, halts nothing more: the transmitter is halted already (life).
@@ -340,7 +341,8 @@ package WstxShackRequirements {
              for while something that uses the value runs: Auto, a QSO, from the manual selector or
              from Auto, a transmission, a Tune, a station's selection, and a contest selected at a
              station, for the contest file. A refused change takes nothing half-way and
-             changes nothing, and its refusal names what runs, which the UI shows. The refusal of
+             changes nothing, so that a transmission on the air runs on, and its refusal names
+             what runs, which the UI shows. The refusal of
              the waterfall's request for an Rx or Tx offset is told by no item, since the StationUI
              gives no such request while Auto is on ('CL-010-16').
              The rule stands here once; each owner applies it to its own values, and its rules

@@ -156,7 +156,8 @@ package WstxStationRequirements {
         doc /* When the operator asks the station for another OperatingMode (SetOperatingMode via
              operatingModePort), the station MUST make it its operatingMode at once and update
              its StationRecord ('CL-045-01'), unless 'CL-119-09' refuses it.
-             A SetOperatingMode that names the operatingMode the station has changes nothing. A
+             A SetOperatingMode that names the operatingMode the station has changes nothing. One
+             taken or refused leaves transmitAllowed and emergencyHaltCause as they are (life). A
              change counts at once for receive, transmit and the QSO, which are bound to
              operatingMode: receive begins a new source. The slice twin reads operatingMode
              (slicePort) and keeps the slice at the working frequency of the new mode on the
@@ -186,7 +187,8 @@ package WstxStationRequirements {
             ref :> station.slicePort.qsoActive; ref :> station.band; }
         in atSelection : AtSelection default AtSelection::qsoInProgress {
             ref :> station.qso.aPrioriContext; ref :> station.transmit.onAir;
-            ref :> station.transmit.tuneOn; }
+            ref :> station.transmit.tuneOn; ref :> station.transmitAllowed;
+            ref :> station.emergencyHaltCause; }
         in autoOn : Boolean default false { ref :> station.autoOn; }
         objective { verify 'CL-008-07'; }
     }

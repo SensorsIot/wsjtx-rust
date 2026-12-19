@@ -362,9 +362,10 @@ package WstxQSORequirements {
              end unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO. HaltQSO in
              starting changes nothing. On entering logged or halted the QSO sends QSOEnded to
              the selector the station has then, Auto or the manual selector, with wasLogged true
-             from logged and false from halted. A QSO logged or halted is followed at once by a
-             new one in starting, before its QSOEnded reaches the selector, so that the selector
-             can give the next start.
+             from logged and false from halted. From logged and from halted its life goes to
+             starting at once, before its QSOEnded reaches the selector, so that the selector can
+             give the next start; it has then nothing of the QSO that ended but its
+             foxVerificationResult ('CL-024-07').
              The repetition limit (CL-039-06) ends nothing: an active QSO keeps its state, its
              other station, its messages and its dialogue. */
         require 'CL-010-03' { in :>> qso = qso; }

@@ -521,7 +521,7 @@
     "ShackEnvironment.shack.stations.bandPicture": {"population": "1..1", "type": "WstxBandPicture::BandPicture"},
     "ShackEnvironment.shack.stations.bandPicture.otherStations": {"population": "0..*", "type": "WstxBandPicture::OtherStation"},
     "ShackEnvironment.shack.stations.manualSelector": {"population": "0..1", "type": "WstxManualSelector::ManualSelector"},
-    "ShackEnvironment.shack.stations.qso": {"population": "0..1", "type": "WstxQSO::QSO"},
+    "ShackEnvironment.shack.stations.qso": {"population": "1..1","type": "WstxQSO::QSO"},
     "ShackEnvironment.shack.stations.qso.otherStation": {"population": "0..1", "type": "WstxBandPicture::OtherStation"},
     "ShackEnvironment.shack.stations.ranking": {"population": "1..1", "type": "WstxRanking::Ranking"},
     "ShackEnvironment.shack.stations.receive": {"population": "1..1", "type": "WstxReceive::Receive"},

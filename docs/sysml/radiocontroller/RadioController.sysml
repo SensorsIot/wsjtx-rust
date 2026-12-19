@@ -175,7 +175,7 @@ package WstxRadioController {
         attribute split : SplitOperation {
             @BuildStatus { build = BuildProgress::planned; }
         }
-        attribute workingFrequencies : WorkingFrequency[*];
+        attribute workingFrequencies : WorkingFrequency[*] ordered;
         attribute stationRecords : StationRecord[0..6] {
             doc /* The StationRecords the settings keep, as the radio controller gives them; the
                    slice twin takes the band of its station's record at the shack's start

@@ -299,9 +299,9 @@ package WstxSettingsRequirements {
              qsoActiveAtStations, onAirAtStations, tuneOnAtStations), as 'CL-119-09' refuses it
              and names what runs: of the values the change names that are refused so, the first in
              the order of the values of ShackSettings decides, and of what runs for that value
-             the first in the order of WhatRuns names it (SettingsRefused::whatRuns), so a callsign
-             changed
-             while Auto is on at one station and a QSO is active at another names auto;
+             the first in the order of WhatRuns names it (SettingsRefused::whatRuns), so a
+             callsign changed while Auto is on at one station and a QSO is active at another names
+             auto;
              invalidSettings, named by its value (SettingsRefused::field); revisionConflict
              ('CL-005-07').
              Every two neighbouring reasons can both apply, and the first decides.
