@@ -213,9 +213,9 @@ package WstxTransmitRequirements {
              halt ('CL-008-20'), when its slice stops being live, at Pause stations and when the
              shack ends.
              At a halt transmit halts the audio (HaltAudio) and gives the transmitter back
-             (ReleaseTransmitter) whatever it holds, also when it holds nothing: the release that
-             ended the last transmission or tone may not be confirmed, and transmit does not know
-             whether the radio is keyed.
+             (ReleaseTransmitter with atHalt true, which every other one has false) whatever it
+             holds, also when it holds nothing: the release that ended the last transmission or
+             tone may not be confirmed, and transmit does not know whether the radio is keyed.
              A halt ends the transmission under way (CL-009-03) and a tune, its check and its wait
              for transmitAllowed included (CL-111-06); it gives the QSO nothing.
              A halt is taken at every moment and in every state of the life; it waits for no step
@@ -288,7 +288,9 @@ package WstxTransmitRequirements {
         in refusedAt : RefusedAt default RefusedAt::duringAudio {
             ref :> transmit.transmitterSlicePort.transmitterRefused;
             ref :> transmit.txBeginPort.timeCondition; }
-        in haltAt : HaltAt default HaltAt::noHalt { ref :> transmit.transmitAllowed; }
+        in haltAt : HaltAt default HaltAt::noHalt {
+            ref :> transmit.transmitAllowed;
+            ref :> transmit.transmitterSlicePort.releaseTransmitter; }
         in audioEnd : AudioEnd default AudioEnd::endedInTime {
             ref :> transmit.transmissionAudioPort.audioEnded; }
         in messageAt : MessageAt default MessageAt::presentBeforePeriod {

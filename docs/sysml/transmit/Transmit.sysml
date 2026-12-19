@@ -160,6 +160,9 @@ package WstxTransmit {
 
     item def ReleaseTransmitter {
         doc /* A station gives the transmitter back; the transmitter twin releases the radio. */
+        attribute atHalt : Boolean {
+            doc /* Transmit gives it at a halt ('CL-009-16'). */
+        }
     }
 
     item def TransmitterRefused {

@@ -382,9 +382,11 @@ package WstxRadioControllerRequirements {
              'CL-044-14'). At a halt the twin takes every approval back and ends a Tune check that
              runs (TransmitterRefused with radioNotReady, at an SWR fault with swrFaultLasts), and
              releases the radio at once, whether or not it may be keyed. From then on it refuses
-             each request of a station with radioNotReady until that station's ReleaseTransmitter
-             has come, which the station's own halt always gives ('CL-009-16'), so that a request
-             under way when the halt comes keys nothing; a station started anew is not held back.
+             each request of a station with radioNotReady until a ReleaseTransmitter of that
+             station with atHalt true has come, which the station's own halt always gives
+             ('CL-009-16'), so that a request under way when the halt comes keys nothing; one with
+             atHalt false releases as ever and ends no refusal. A station started anew is not held
+             back.
              While the radio controller is closing (CL-008-04) no key command goes out. The twin
              sends one release to a radio that may be keyed, whose two steps end within
              keyingLimits::closingReleaseMaxMs, and the close follows whatever its outcome, after
@@ -419,9 +421,10 @@ package WstxRadioControllerRequirements {
             enum duringTuneCheck { doc /* its run: switchEvent haltTransmitter */ }
             enum beforeKeyOut { doc /* its run: switchEvent haltTransmitter */ }
             enum requestBeforeItsRelease {
-                doc /* A station asks after the halt and before its ReleaseTransmitter: it is
-                       refused, nothing is keyed, and its request after that release is approved;
-                       its run: switchEvent haltTransmitter. */
+                doc /* Between the halt and the station's own halt come a ReleaseTransmitter with
+                       atHalt false and a request of the station: the request is refused, nothing is
+                       keyed, and its request after the ReleaseTransmitter with atHalt true is
+                       approved; its run: switchEvent haltTransmitter. */
             }
         }
         in switchEvent : SwitchEvent default SwitchEvent::keyAndRelease {
