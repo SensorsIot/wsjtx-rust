@@ -8,14 +8,14 @@ use wstx_transmit::{
 };
 
 use crate::audio::{AudioInputSeam, AudioOutputSeam};
-use crate::flex_radio::FlexRadioSeam;
+use crate::flex_session::FlexSessionSeam;
 use crate::hamlib::HamlibSeam;
 use crate::port::{ChooseBand, HaltTransmitter, SetTxLevel, SetTxPower, SliceLostAnswer};
 use crate::seams::{ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam};
 use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
 use crate::values::{
-    FrequencyRange, RadioAbility, RadioControllerSettings, SliceTwinValues, StationValues,
-    TransmitterTwinValues,
+    FrequencyRange, NamedAudioEndpoints, RadioAbility, RadioControllerSettings, SliceTwinValues,
+    StationValues, TransmitterTwinValues,
 };
 
 /// The ports of WstxRadioController::RadioController, filled by the entry point.
@@ -40,8 +40,9 @@ pub struct RadioControllerSeams {
     pub audio_input: Box<dyn AudioInputSeam>,
     /// The PC's output AudioEndpoints; in the product WindowsAudio.
     pub audio_output: Box<dyn AudioOutputSeam>,
-    /// The network towards a FlexRadio; in the product OperatingSystemFlexRadio.
-    pub flex_radio: Box<dyn FlexRadioSeam>,
+    /// CatLink and SliceAudioLink of a FlexRadio; in the product FlexSession over
+    /// OperatingSystemFlexRadio.
+    pub flex_session: Box<dyn FlexSessionSeam>,
 }
 
 /// WstxRadioController::RadioController, with its slice twins and its transmitter twin.
@@ -65,13 +66,23 @@ impl RadioController {
         todo!()
     }
 
-    /// The settings have changed, or an AudioEndpoint was named again with the same id, which has
-    /// it opened anew ('CL-008-08', 'CL-009-14'). Once the shack is in service, a change of a radio
-    /// setting (radio, flex_radio_address, flex_discovery_address, flex_register_port, gui_client;
-    /// 'CL-005-02') closes the radio link and connects anew; the radio controller's own naming of
-    /// the radio it found is no such change ('CL-008-04').
-    pub fn settings_changed(&mut self, settings: RadioControllerSettings) {
-        let _ = settings;
+    /// The settings have changed, or a setting was named again with the value it has.
+    ///
+    /// `named` is true for each AudioEndpoint the SaveShack taken names, also with the same id. One
+    /// so named whose format was refused is opened again; one that is open with that id stays as it
+    /// is ('CL-008-08', 'CL-009-14'). Without its flag, equal values change nothing.
+    ///
+    /// Once the shack is in service, a change of a radio setting (radio, flex_radio_address,
+    /// flex_discovery_address, flex_register_port, gui_client; 'CL-005-02') closes the radio link
+    /// and connects anew, and a refused AudioEndpoint is opened again with it. A radio setting with
+    /// the value it has connects nothing anew, and the radio controller's own naming of the radio
+    /// it found is no such change ('CL-008-04').
+    pub fn settings_changed(
+        &mut self,
+        settings: RadioControllerSettings,
+        named: NamedAudioEndpoints,
+    ) {
+        let _ = (settings, named);
         todo!()
     }
 

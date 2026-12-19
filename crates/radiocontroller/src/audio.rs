@@ -1,8 +1,11 @@
 //! The CodeSeams to the AudioEndpoints of the PC: the carriers of SliceAudioLink and
 //! TransmitterAudioLink on a radio through CAT.
 //!
-//! The fillers give what the PC gives, unjudged; the check of the format is the part's. Each
-//! stream runs on a thread of its own and no operation waits. A stream ends when it is dropped.
+//! The fillers give and take bytes in the AudioEndpoint's own format, unjudged; the check of the
+//! format and the encoding of the samples are the part's. Each stream runs on a thread of its own
+//! and no operation waits. A stream ends when it is dropped.
+
+use wstx_shacktime::TimeOfDayMs;
 
 /// How a sample is written in a native buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -49,6 +52,34 @@ pub struct NativeBuffer {
     pub discontinuity: bool,
 }
 
+/// WstxRadioController::AudioPacket.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioPacket {
+    /// samples: those of every channel of a frame, then those of the next frame, on full scale 1;
+    /// zeros when it is silent.
+    pub samples: Vec<f32>,
+    /// firstFrame.
+    pub first_frame: u64,
+    /// arrivalTimeMs.
+    pub arrival_time_ms: Option<f64>,
+    /// silent.
+    pub silent: bool,
+    /// discontinuity.
+    pub discontinuity: bool,
+}
+
+/// The AudioPacket of a buffer of an open input AudioEndpoint, whose format was accepted
+/// ('CL-008-14'); none for a buffer without frames. `now` is the time of day of the call that gave
+/// the buffer.
+pub fn audio_packet(
+    format: NativeFormat,
+    buffer: &NativeBuffer,
+    now: TimeOfDayMs,
+) -> Option<AudioPacket> {
+    let _ = (format, buffer, now);
+    todo!()
+}
+
 /// What happened at an input AudioEndpoint.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioInputEvent {
@@ -56,6 +87,9 @@ pub enum AudioInputEvent {
     Opened(NativeFormat),
     /// One buffer.
     Buffer(NativeBuffer),
+    /// Buffers were dropped because no call took them within captureStream::QUEUE_MS. It stands in
+    /// their place, before the next buffer.
+    BuffersLost,
     /// It is missing or gone, or it is in use elsewhere; the stream has ended.
     Missing,
     /// It refused the format; the stream has ended.
@@ -97,9 +131,10 @@ pub trait AudioOutputSeam {
 pub trait AudioOutputStream {
     /// How it stands.
     fn state(&mut self) -> AudioOutputState;
-    /// WstxRadioController::AudioFrames: the samples, mono on full scale 1, follow what was written
-    /// before; each goes to every channel.
-    fn write(&mut self, samples: &[f32]);
+    /// WstxRadioController::AudioFrames as the AudioEndpoint takes them: the bytes of whole frames
+    /// in the format `state` gave with Open. They follow what was written before. The radio
+    /// controller writes only while it is open.
+    fn write(&mut self, data: &[u8]);
     /// The count of the frames written that have been played.
     fn frames_played(&mut self) -> u64;
     /// Drops what is written and not yet played, so that the audio ends now.

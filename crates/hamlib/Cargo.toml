@@ -1,0 +1,19 @@
+[package]
+name = "wstx-hamlib"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# HamlibSeam, which this crate fills, and the types that cross it.
+wstx-radiocontroller = { path = "../radiocontroller" }
+
+[dev-dependencies]
+# The tests with a simulator drive the real RadioController over this crate; its operations, its
+# seams and the real Transmit take the types of these.
+wstx-qso = { path = "../qso" }
+wstx-receive = { path = "../receive" }
+wstx-settings = { path = "../settings" }
+wstx-shacktime = { path = "../shacktime" }
+wstx-transmit = { path = "../transmit" }

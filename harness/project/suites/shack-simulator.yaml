@@ -1,0 +1,43 @@
+- suite: shack-simulator
+  reservations: simulator
+  run: cargo test --locked -p wstx-shack -- --ignored --show-output --test-threads=1
+  filter: >-
+    python harness/project/tools/filter_run.py shack-simulator {filter}
+    @libtest cargo test --locked -p wstx-shack -- --ignored --show-output --test-threads=1
+  paths:
+  - crates/shack/
+  - crates/auto/
+  - crates/bandpicture/
+  - crates/hamlib/
+  - crates/manualselector/
+  - crates/qso/
+  - crates/radiocontroller/
+  - crates/ranking/
+  - crates/receive/
+  - crates/settings/
+  - crates/shacklog/
+  - crates/shacktime/
+  - crates/transmit/
+  - crates/ui/
+  - docs/sysml/
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/shack/
+  - crates/auto/
+  - crates/bandpicture/
+  - crates/hamlib/
+  - crates/manualselector/
+  - crates/qso/
+  - crates/radiocontroller/
+  - crates/ranking/
+  - crates/receive/
+  - crates/settings/
+  - crates/shacklog/
+  - crates/shacktime/
+  - crates/transmit/
+  - crates/ui/
+  - docs/sysml/
+  - Cargo.toml
+  - Cargo.lock
+  needs: "Rust (cargo) with the MSVC tools on the Windows PC; the IC-7300 simulator on COM5 of the com0com pair COM4/COM5 at 115200 baud, the FT-8 Band Simulator and the virtual audio cables, prepared as each test says. The tests that carry #[ignore] in crates/shack and no others, with the whole program. The product gets a list of serial ports that holds COM4 alone; no real radio is reached."

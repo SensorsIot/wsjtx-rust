@@ -18,6 +18,7 @@
 
 mod audio;
 mod flex_radio;
+mod flex_session;
 mod hamlib;
 mod limits;
 mod part;
@@ -27,12 +28,17 @@ mod serial_ports;
 mod values;
 
 pub use audio::{
-    AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
-    AudioOutputStream, NativeBuffer, NativeFormat, SampleEncoding, WindowsAudio,
+    audio_packet, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
+    AudioOutputState, AudioOutputStream, AudioPacket, NativeBuffer, NativeFormat, SampleEncoding,
+    WindowsAudio,
 };
 pub use flex_radio::{
     ConnectionState, Datagram, FlexRadioConnection, FlexRadioDatagrams, FlexRadioSeam, LinkFailed,
     OperatingSystemFlexRadio,
+};
+pub use flex_session::{
+    FlexCommand, FlexCommandFailure, FlexPlace, FlexReport, FlexSession, FlexSessionSeam,
+    FlexSetup, SessionEnd,
 };
 pub use hamlib::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, Meter, RegisteredRig,
@@ -50,12 +56,12 @@ pub use seams::{
     ReceiveSeam, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, TransmitSeam,
 };
 pub use serial_ports::{
-    SerialPortEntry, SerialPortsSeam, SerialPortsUnreadable, WindowsSerialPorts,
+    PcSerialPort, SerialPortEntry, SerialPortsSeam, SerialPortsUnreadable, WindowsSerialPorts,
 };
 pub use values::{
     ALCKnown, AudioCondition, BandOffer, BandRefusal, FrequencyRange, LevelMode, LevelResult,
-    LevelWarning, MeterReadings, RadioAbility, RadioControllerSettings, RadioMode, RadioNotReady,
-    Sideband, SliceTwinValues, StationValues, TransmitterTwinValues,
+    LevelWarning, MeterReadings, NamedAudioEndpoints, RadioAbility, RadioControllerSettings,
+    RadioMode, RadioNotReady, Sideband, SliceTwinValues, StationValues, TransmitterTwinValues,
 };
 
 // The types of the built crates that stand for definitions of WstxRadioController.

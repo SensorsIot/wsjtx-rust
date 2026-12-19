@@ -66,8 +66,12 @@ pub enum HamlibExchange {
     SetSecondVfoRadioMode(RadioMode),
     /// `rig_get_ptt`. An answer that is none of Hamlib's PTT constants fails with Protocol.
     ReadTransmitting,
-    /// `rig_set_ptt`: RIG_PTT_ON_DATA where the PTT type is RIG_PTT_RIG_MICDATA, else RIG_PTT_ON.
-    Key,
+    /// `rig_set_ptt`, on.
+    Key {
+        /// RIG_PTT_ON_DATA, the key of the data input, else RIG_PTT_ON. The part gives true exactly
+        /// where `RigCapabilities::ptt_mic_and_data` is true ('CL-008-09').
+        data_input: bool,
+    },
     /// `rig_set_ptt`, off.
     Release,
     /// `rig_get_func` of RIG_FUNC_VOX.
@@ -93,18 +97,22 @@ pub enum Meter {
     Swr,
 }
 
-/// What a rig can do, as Hamlib's capabilities of the open rig say it ('CL-044-15').
+/// What a rig can do, as Hamlib's capabilities of the open rig say it, unjudged: the part makes
+/// dataRadioMode and the ranges of them ('CL-044-15').
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RigCapabilities {
-    /// What the rig can do; DataRadioMode only where the modes of both its ranges and its filters
-    /// name the USB data mode.
+    /// What the rig can do, without DataRadioMode.
     pub abilities: Vec<RadioAbility>,
-    /// The ranges the rig receives in, of both of Hamlib's lists, each once; empty where it names
-    /// none.
-    pub rx_ranges: Vec<FrequencyRange>,
-    /// The ranges the rig may transmit in, of both of Hamlib's lists, each once; empty where it
-    /// names none.
-    pub tx_ranges: Vec<FrequencyRange>,
+    /// The modes of its ranges name the USB data mode.
+    pub data_mode_in_ranges: bool,
+    /// The modes of its filters name the USB data mode.
+    pub data_mode_in_filters: bool,
+    /// The ranges the rig receives in, as each of Hamlib's two lists names them.
+    pub rx_range_lists: [Vec<FrequencyRange>; 2],
+    /// The ranges the rig may transmit in, as each of Hamlib's two lists names them.
+    pub tx_range_lists: [Vec<FrequencyRange>; 2],
+    /// Its PTT type is RIG_PTT_RIG_MICDATA: Hamlib keys the microphone and the data input.
+    pub ptt_mic_and_data: bool,
 }
 
 /// The answer of an exchange that succeeded.

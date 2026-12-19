@@ -19,6 +19,24 @@ pub struct SerialPortEntry {
     pub usb_parent: Option<String>,
 }
 
+/// One serial port as the PC names it, whatever its name: the part leaves out those that are not
+/// COMn, numbers the others and puts them in order ('CL-044-22').
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PcSerialPort {
+    /// Its name.
+    pub name: String,
+    /// SerialPortEntry::friendlyName.
+    pub friendly_name: Option<String>,
+    /// SerialPortEntry::usbVendor.
+    pub usb_vendor: Option<String>,
+    /// SerialPortEntry::usbProduct.
+    pub usb_product: Option<String>,
+    /// SerialPortEntry::container.
+    pub container: Option<String>,
+    /// SerialPortEntry::usbParent.
+    pub usb_parent: Option<String>,
+}
+
 /// The serial ports could not be read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SerialPortsUnreadable;
@@ -27,8 +45,8 @@ pub struct SerialPortsUnreadable;
 pub trait SerialPortsSeam {
     /// Begins a reading. The radio controller begins one only when the one before has ended.
     fn begin_reading(&mut self);
-    /// The end of the reading begun, given once; none while it runs.
-    fn reading(&mut self) -> Option<Result<Vec<SerialPortEntry>, SerialPortsUnreadable>>;
+    /// The end of the reading begun, given once; none while it runs. The ports come in any order.
+    fn reading(&mut self) -> Option<Result<Vec<PcSerialPort>, SerialPortsUnreadable>>;
 }
 
 /// The filler of SerialPortsSeam on a Windows PC.
@@ -47,7 +65,7 @@ impl SerialPortsSeam for WindowsSerialPorts {
         todo!()
     }
 
-    fn reading(&mut self) -> Option<Result<Vec<SerialPortEntry>, SerialPortsUnreadable>> {
+    fn reading(&mut self) -> Option<Result<Vec<PcSerialPort>, SerialPortsUnreadable>> {
         todo!()
     }
 }

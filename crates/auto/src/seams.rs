@@ -78,7 +78,8 @@ pub trait TransmitSeam {
 
 /// The attributes of Auto the station binds (WstxShack, the station's binds of auto).
 pub trait StationSeam {
-    /// Auto::selectedStrategy.
+    /// Auto::selectedStrategy, with the keys SettingsSeam::operating_strategies gives it at the same
+    /// moment.
     fn selected_strategy(&self) -> OperatingStrategy;
     /// Auto::operatingMode.
     fn operating_mode(&self) -> OperatingMode;
@@ -104,7 +105,8 @@ pub trait StationSeam {
 /// list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StationAttribute {
-    /// Auto::selectedStrategy.
+    /// Auto::selectedStrategy. Only another strategy starts Auto anew; changed keys of the same one
+    /// count from the next list ('CL-039-22').
     SelectedStrategy,
     /// Auto::activityInForce.
     ActivityInForce,
