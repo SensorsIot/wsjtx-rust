@@ -29,11 +29,11 @@ hooks:
 <!-- source harness/general/core/roles/reviewer.yaml sha256=46d359bc56ec3ac6c31a8b6cfe5335c4cd36c3b8ba548dbf4b4c2ee772565558 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=50ebb60141f85383a5ea2f8381b8a97acad24832de29919224d35630e2aab6f1 -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
-<!-- source harness/general/core/ontology.yaml sha256=18b4271fa89e7013b5d402f0d4b60bf05d6efb4c1142a83a46ff219f8e97edb8 -->
+<!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
 <!-- source harness/general/core/skills/conformance-review/SKILL.md sha256=6290e86cf12a6657eefdb972d818d7fe7bff7be9241294af8fdbc3eb9200201c -->
 <!-- source harness/general/core/skills/sysml-reading/SKILL.md sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
 <!-- source harness/general/core/skills/coding/SKILL.md sha256=3c31cbbd5b37fe074418e427c8048811c92c3507fc94b7b1104593072dfa3972 -->
-<!-- source harness/general/core/skills/test-writing/SKILL.md sha256=f373989406bd779ce7ea5290d4690dafeabf1ba89d68c5f6507eda61c8f4a057 -->
+<!-- source harness/general/core/skills/test-writing/SKILL.md sha256=7e7537bd9e534cca703b9167df6468e946f93382fbb1966517fffe4f73a0df0c -->
 <!-- source harness/project/docs/Skills.md sha256=fa352f80153469e19eea615b72f41fb3f749fc333946e9c1b0fa7060362de7f6 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=468cfd07a16e876f45af211d877944feb2d91d1354b9d362ebf3f75f057573f9 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
@@ -420,7 +420,7 @@ FactoryBoard  (tools)
   is: The page that shows the RoutePosition of every open ProductChangeRequest.
 TestFake  (tests)
   is: Code inside a test that stands in for a part of the product, or for the reports of an OutsideThing to its TwinPart, and is put in at a CodeSeam.
-  for: A part is tested alone wherever that suits the test's purpose - at once, on any machine, while the real part is not yet available, or in situations it gives only rarely.
+  for: A part is tested at once and on any machine, without the OutsideThing, while the real neighbour is not yet available, and in situations that one cannot be made to show.
   not: simulator
 simulator  (tests)
   is: A program or a device that stands in for an OutsideThing in a test and is joined to the product through that OutsideThing's own interface.
@@ -654,4 +654,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `.git/migration-data/recordings/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=5bdc03ad893aa6c3c850bd7cec6cc4ca12af7e09f9da198602bdb9446803772c -->
+<!-- harness-agent-v1 sha256=38dd3d35431ac00d3d860b86e1e202302ce2af99fc3e0087dba3736d18c057dd -->

@@ -9,7 +9,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/roles/coordinator.yaml sha256=80267d2c6a3be92b6099985c4bfa428f97eb678a1cc0e43006001a181bd63881 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=50ebb60141f85383a5ea2f8381b8a97acad24832de29919224d35630e2aab6f1 -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
-<!-- source harness/general/core/ontology.yaml sha256=18b4271fa89e7013b5d402f0d4b60bf05d6efb4c1142a83a46ff219f8e97edb8 -->
+<!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
 <!-- source harness/project/docs/Skills.md sha256=fa352f80153469e19eea615b72f41fb3f749fc333946e9c1b0fa7060362de7f6 -->
 <!-- source harness/general/core/docs/1-principal.md sha256=d41d9db91cb018fe41e5a27f16d30733aa1e60a823ad5a1b41395e6082e9cfa6 -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
@@ -18,7 +18,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=280672ffe3e32a4c0ba24ce97803c9591baa8362f4791d75d939ceae502286c8 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=5b9fd8787a689e945814e95b020fe350d5498cbe19617e9adb29ce1d42d7dcf7 -->
-<!-- source harness/general/core/docs/3-improvement.md sha256=08ddede58560ffebe7b3774066dcfdd0e080c53fa2cc243f5c32e2a598942a68 -->
+<!-- source harness/general/core/docs/3-improvement.md sha256=87a5d4bd7de40e9582ef6317a2eb0038ab115079b9cf776d7a2ad277cdf68c03 -->
 <!-- source harness/project/config.yaml sha256=4ba0da932406f00993dcf0b2f0c427f6f85f95fc21e06d95d8f71799a8e4b762 -->
 
 # coordinator
@@ -437,7 +437,7 @@ LanguagePacks and RoleFiles. Leave only a pointer when material moves.
 ## 3.1
 
 The improver inspects and advises, writing only proposals. Inspect on coordinator request
-for a problem or after a first-version part, and every 10 closed ProductChangeRequests
+for a problem or after a first-version group, and every 10 closed ProductChangeRequests
 (interval set under 4.2).
 
 ## 3.2
@@ -770,7 +770,7 @@ FactoryBoard  (tools)
   is: The page that shows the RoutePosition of every open ProductChangeRequest.
 TestFake  (tests)
   is: Code inside a test that stands in for a part of the product, or for the reports of an OutsideThing to its TwinPart, and is put in at a CodeSeam.
-  for: A part is tested alone wherever that suits the test's purpose - at once, on any machine, while the real part is not yet available, or in situations it gives only rarely.
+  for: A part is tested at once and on any machine, without the OutsideThing, while the real neighbour is not yet available, and in situations that one cannot be made to show.
   not: simulator
 simulator  (tests)
   is: A program or a device that stands in for an OutsideThing in a test and is joined to the product through that OutsideThing's own interface.
@@ -920,4 +920,4 @@ factor  (modelling)
   is: One thing that a VerificationCase changes from run to run. It has a set of values, and one of them is the base value - the most common one in use.
   for: The runs of a VerificationCase follow from its factors and are not listed - one run with every base value, and one run for each other value of each factor.
 
-<!-- harness-forwarder-v1 sha256=7ff89b2730405b0418d89190638a4dbb4aa90043b42163fb028ceac787c549c5 -->
+<!-- harness-forwarder-v1 sha256=3293fda13dac871627ea5aa7426536f87639091351da460f2869a136ddf31205 -->
