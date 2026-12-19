@@ -77,7 +77,7 @@ package WstxRadioControllerRequirements {
              A link that goes missing loses no slice by itself: when it is back, the shack's
              slices the radio still has are attached again by their letters (CL-013-02).
              At Pause stations and at the shack's end (ShackEnds) the radio controller is
-             closing: the transmitter twin releases a radio that may be keyed (CL-008-09) and sets
+             closing: the transmitter twin releases the radio as CL-008-09 says and sets
              a shifted dial back ('CL-008-13'), the shack's slices are closed, then the link
              (linkClosed), and no attempt follows until the stations start again. The shack waits
              for it at its end within its own bound and ends then whatever the radio does

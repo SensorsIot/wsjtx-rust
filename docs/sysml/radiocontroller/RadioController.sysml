@@ -374,7 +374,8 @@ package WstxRadioController {
                 doc /* The radio is confirmed keyed by the transmitter twin. */
             }
             state switching {
-                doc /* A key or a release is begun and not yet confirmed: the radio may be keyed. */
+                doc /* A key or a release is begun and not yet confirmed; whether the radio may be
+                       keyed says 'CL-008-09'. */
             }
         }
     }
