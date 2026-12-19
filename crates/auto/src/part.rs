@@ -51,11 +51,6 @@ impl Auto {
         todo!()
     }
 
-    /// StartPort::messageToSend has changed, which puts the paused calls back to 0 ('CL-097-06').
-    pub fn message_to_send_changed(&mut self) {
-        todo!()
-    }
-
     /// An attribute of SettingsSeam has changed.
     pub fn settings_changed(&mut self, attribute: SettingsAttribute) {
         let _ = attribute;
@@ -86,11 +81,6 @@ impl Auto {
 
     /// Auto::leaveCount.
     pub fn leave_count(&self) -> Option<LeaveCount> {
-        todo!()
-    }
-
-    /// Auto::pausedCalls.
-    pub fn paused_calls(&self) -> Option<i64> {
         todo!()
     }
 
