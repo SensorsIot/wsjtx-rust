@@ -129,7 +129,8 @@ pub enum HamlibAnswer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExchangeFailure {
     /// The radio or Hamlib refused this command or value: RIG_ERJCTED, RIG_EINVAL, RIG_ELIMIT,
-    /// RIG_EDOM, RIG_EVFO, RIG_ENTARGET, RIG_ETRUNC.
+    /// RIG_EDOM, RIG_EVFO, RIG_ENTARGET, and for a reading RIG_ETRUNC. A command that returns
+    /// RIG_ETRUNC was carried out with a shortened value and ends with Done.
     Rejected,
     /// The radio's answer was not understood, and every code no other failure names: RIG_EPROTO,
     /// RIG_BUSERROR, RIG_EINTERNAL and the rest.
@@ -147,7 +148,10 @@ pub enum ExchangeFailure {
 /// The two times of an exchange; nothing that arrives while it runs changes them ('CL-008-06').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ExchangeTimes {
-    /// The longest wait for each single answer of the radio: Hamlib's `timeout`.
+    /// The longest wait for each single answer of the radio, given to Hamlib as its `timeout`: the
+    /// model's own time (`RegisteredRig::timeout_ms`), at most `exchange_max_ms`. For a Close, and
+    /// for the release and the setting back of the dial before the close of a link, it is also at
+    /// most closingReleaseMaxMs.
     pub answer_max_ms: i64,
     /// The latest end of the whole exchange, counted from `begin`.
     pub exchange_max_ms: i64,
