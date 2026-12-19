@@ -44,21 +44,22 @@ package WstxShackRequirements {
              It keeps the cause (emergencyHaltCause), which its controls show, until its life
              is transmit again.
              In the shack's startup a HaltCauseSeen and an EmergencyHaltRequest change nothing,
-             and the stations are given no EmergencyHalt (life). That is enough: no station runs
-             then, no slice is live and there is no radio link, so nothing can be on the air; a
-             start of a QSO or a Tune given then is not taken and does not wait ('CL-111-02',
-             'CL-111-06'), and nothing keys the radio before the startup is over. Such a cause
+             and the stations are given no EmergencyHalt (life). No station runs then, no slice is
+             live and there is no radio link, so the shack has nothing on the air; a start of a
+             QSO or a Tune given then is not taken and does not wait ('CL-111-02', 'CL-111-06'),
+             and nothing keys the radio before the startup is over. Such a cause
              takes nothing from a station: once the startup is over, each can transmit by a start
-             or a Tune given after it, as if there had been none; for the transmitter twin each is
-             a station started anew ('CL-008-09'). What the twin itself holds against
+             or a Tune given after it, as if there had been none; the transmitter twin holds no
+             station back for it ('CL-008-09'). An Auto switched on before stays on, since no halt
+             is given, and works once the startup is over. What the twin itself holds against
              transmitting, a fault it keeps (radioNotReady, 'CL-009-09'), stays and shows as ever.
-             Nothing given to a station before an emergency halt keys the radio after it. Of what
-             was given before and is not yet carried out, what starts something is dropped (a
-             StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on, a
-             FindLevel), and what ends something is carried out (a HaltQSO, a SetAuto with on
-             false, a SetTune that switches off). A starting act so dropped is answered as one its
-             owner has taken ('CL-003-08'), not as a refusal: that nothing came of it shows in the
-             halt, whose cause the controls show (emergencyHaltCause).
+             Nothing given to a station before an EmergencyHalt it is given keys the radio after
+             it. Of what was given before and is not yet carried out, what starts something is
+             dropped (a StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches
+             on, a FindLevel), and what ends something is carried out (a HaltQSO, a SetAuto with
+             on false, a SetTune that switches off). A starting act so dropped is answered as one
+             its owner has taken ('CL-003-08'), not as a refusal: that nothing came of it shows in
+             the halt, whose cause the controls show (emergencyHaltCause).
              A station transmits again by what takes its life to transmit at any time, a start of
              a QSO or a Tune switched on, given after the halt; so does a station added after it
              ('CL-005-09').
@@ -76,6 +77,13 @@ package WstxShackRequirements {
             what = "WSJT-X follows a dial changed at the radio; a twin of the shack sets the "
                 + "radio back to what it keeps, and a difference it cannot set back is a cause "
                 + "of an emergency halt ('CL-008-20').";
+        }
+        @Conflict {
+            what = "after an emergency halt nothing transmits again by itself ('CL-008-20'), and "
+                + "Emergency halt always passes ('CL-119-09'); yet in the shack's startup the "
+                + "life of Shack takes no EmergencyHaltRequest and no HaltCauseSeen, so that an "
+                + "Auto the operator switched on before he asked for the halt stays on and keys "
+                + "the radio by itself after the startup; which of the two holds is open";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -136,7 +144,8 @@ package WstxShackRequirements {
             ref :> shack.stations.transmit.tunePort.findLevel;
             ref :> shack.stations.manualSelector.manualCQPort.startCQ;
             ref :> shack.stations.manualSelector.manualChoicePort.stationChosen;
-            ref :> shack.stations.autoPort.setAuto; }
+            ref :> shack.stations.autoPort.setAuto;
+            ref :> shack.stations.ui.uiPort.actAnswer; }
         in stationAdded : Boolean default false {
             doc /* A station is added after the halt and starts a QSO. */
             ref :> shack.stations; ref :> shack.radioController.slicesOffered; }
