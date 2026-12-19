@@ -1024,19 +1024,19 @@ package WstxUIRequirements {
         doc /* The ShackUI MUST offer on its bar Start stations, Pause stations, the slice count and
              the closing, show there the shack time and the transmitter's meters, and list the
              shack's problems below it.
-             Start stations, shown while the stations do not run (shackLifePort::stationsRunning)
-             and the shack does not close (shackLifePort::shackClosing), gives the shack
-             StartStations; Pause stations, shown while they run, gives PauseStations; neither
-             asks first. While the stations do not run and the shack does not close the bar shows
-             'Stations paused'. While the shack closes the bar shows 'Closing' and neither Start
-             stations, Pause stations, the closing nor its question.
+             Start stations, shown while the stations do not run (shackLifePort::stationsRunning),
+             gives the shack StartStations; Pause stations, shown while they run, gives
+             PauseStations; neither asks first. While the stations do not run the bar shows
+             'Stations paused'. The closing asks on that page alone, in one line: 'Close the
+             program? Every station shuts down.', with Yes and No; Yes gives the shack the
+             ShackCloseAnswer, No closes the question and gives nothing.
+             While the shack log's read has not ended (logFilePort::logFileRead absent) the bar
+             shows 'Starting', and while the shack closes (shackLifePort::shackClosing) 'Closing',
+             and in both neither Start stations, Pause stations, the closing nor 'Stations
+             paused'; while the shack closes no page shows the closing's question.
              The slice count, shown only while the radio offers more than one slice
              (radioControllerPort::slicesOffered), offers 1 to slicesOffered and shows the setting
              sliceCount; a choice gives the settings a SaveShack of sliceCount.
-             The closing, shown while the shack does not close, gives the shack a
-             ShackCloseRequest and shows its question
-             (ShackCloseQuestion) with Yes and No, whose press gives the answer
-             (ShackCloseAnswer).
              The shack time shows as UTC, HH:MM:SS (timeConditionPort::currentTimeMs).
              The meters show as the transmitter twin gives them (transmitterStatusPort::meters):
              the SWR with one decimal (swrTimesTen), in the colour CL-010-16 maps to it, the ALC
@@ -1074,10 +1074,8 @@ package WstxUIRequirements {
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
         enum def BarLine {
             enum 'none';
-            enum closing {
-                doc /* The shack closes: the bar shows 'Closing' and neither Start stations, Pause
-                       stations nor the closing. */
-            }
+            enum closing { doc /* The shack closes while the page's question stands. */ }
+            enum starting { doc /* The shack log's read has not ended. */ }
         }
         in stations : StationsAct default StationsAct::'none' {
             ref :> shackUI.shackLifePort.startStations; ref :> shackUI.shackLifePort.pauseStations;
@@ -1086,8 +1084,6 @@ package WstxUIRequirements {
             ref :> shackUI.radioControllerPort.slicesOffered;
             ref :> shackUI.settingsPort.sliceCount; }
         in closing : Closing default Closing::'none' {
-            ref :> shackUI.shackLifePort.shackCloseRequest;
-            ref :> shackUI.shackLifePort.shackCloseQuestion;
             ref :> shackUI.shackLifePort.shackCloseAnswer; }
         in problem : ProblemShown default ProblemShown::'none' {
             ref :> shackUI.transmitterStatusPort.radioNotReady;
@@ -1098,7 +1094,7 @@ package WstxUIRequirements {
             ref :> shackUI.logFilePort.lotwUploadFailure;
             ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs; }
         in barLine : BarLine default BarLine::'none' {
-            ref :> shackUI.shackLifePort.shackClosing; }
+            ref :> shackUI.shackLifePort.shackClosing; ref :> shackUI.logFilePort.logFileRead; }
         in swr : SwrShown default SwrShown::normal {
             ref :> shackUI.transmitterStatusPort.meters;
             ref :> shackUI.transmitterStatusPort.warnings; }
@@ -1111,12 +1107,11 @@ package WstxUIRequirements {
         doc /* The ShackUI MUST ask the operator for the radio while none is named and none is
              found, warn while the radio found is another than the one named, and ask him whether
              to open a new slice for each slice of the shack lost from outside it.
-             While the settings name no radio (settingsPort::radio) and the radio controller has
-             found none (radioControllerPort::radioFound), the stations not running, the ShackUI
-             opens Settings at radio with 'Choose the radio'. The radio is chosen from the list of
-             radios, Hamlib's rigs and the FlexRadio models, each with the slices it offers; a
-             choice gives the settings a SaveShack of radio, and Start stations then starts the
-             stations with it.
+             While radioControllerPort::noRadio is true, and so not before the first search for
+             the radio has ended, the ShackUI opens Settings at radio with 'Choose the radio'. The
+             radio is chosen from the list of radios, Hamlib's rigs and the FlexRadio models, each
+             with the slices it offers; a choice gives the settings a SaveShack of radio, and
+             Start stations then starts the stations with it.
              While the radio found differs from the one named (radioDiffers), otherRadioFound
              stands below the bar (CL-010-31); the setting stays as it is.
              At each question of the radio controller about a slice lost (sliceLostQuestion) the
@@ -1134,7 +1129,10 @@ package WstxUIRequirements {
     verification <'TC-010-023'> 'The radio chosen, a radio that differs and a slice lost' {
         subject shackUI : WstxUI::ShackUI;
         @CaseLevel { level = 3; }
-        enum def RadioState { enum named; enum noneNamedNoneFound; enum chosen; enum differs; }
+        enum def RadioState {
+            enum named; enum noneNamedNoneFound; enum chosen; enum differs;
+            enum searchNotEnded { doc /* None is named and the first search has not ended. */ }
+        }
         enum def SliceLost { enum 'none'; enum answeredYes; enum answeredNo; enum two; }
         in radio : RadioState default RadioState::named {
             ref :> shackUI.settingsPort.radio; ref :> shackUI.radioControllerPort.radioFound;

@@ -177,16 +177,20 @@ package WstxShackRequirements {
              Nothing the shack does keys the radio: not its start, Start stations, a radio link
              that comes back or a slice attached again. A station transmits only by a QSO start
              or a Tune (life of OwnStation).
-             The operator closes the program in the ShackUI, while the stations run and while
-             they are paused; the shack asks him there to confirm (ShackCloseQuestion). On no
-             nothing changes. On yes the shack closes: it gives every station ShutDownStation, so
-             that every transmission and Tune ends at once and every QSO in progress ends, not
-             logged; it orders the radio controller to halt the transmitter (HaltTransmitter) and
-             to end (ShackEnds), and the radio controller releases the transmitter before it
-             closes the radio link. The shack gives that it closes (shackClosing) from the
-             confirmed closing on. While the shack closes, Start stations, Pause stations, the
-             closing and an answer to its question change nothing, and an emergency halt, asked
-             or caused, halts nothing more: the transmitter is halted already (life).
+             The ShackUI asks the operator to confirm the closing ('CL-010-31'); the shack takes
+             only a confirmed one (ShackCloseAnswer), while the stations run and while they are
+             paused. The shack then closes: it gives every station ShutDownStation, so that every
+             transmission and Tune ends at once and every QSO in progress ends, not logged; and it
+             orders the radio controller at once to halt the transmitter (HaltTransmitter) and to
+             end (ShackEnds), and the radio controller releases the transmitter before it closes
+             the radio link. Only once every station is in shutdown does the shack give the
+             settings and the shack log their ShackEnds and read that the settings have kept
+             everything (saving): a CompletedQSO or a StationRecord a station hands over last is
+             logged and kept before the upload to LoTW begins and before the shack ends. The shack
+             gives that it closes (shackClosing) from the confirmed closing on. While the shack
+             closes, Start stations, Pause stations and the closing change nothing, and an
+             emergency halt, asked or caused, halts nothing more: the transmitter is halted
+             already (life).
              The shack waits for the radio link closed (linkClosed), at most
              shackEndLimits::closeWaitMs from its order, of the time that has passed, and not at
              all while it is missing; and it waits, each with no bound of its own, until the
@@ -195,7 +199,7 @@ package WstxShackRequirements {
              has been carried out ('CL-010-33').
              Meanwhile the ShackUI shows the closing as 'CL-010-31' says. Then the shack ends.
              The PC's own end of the program, at a logoff or a shutdown of the PC, is a
-             confirmed closing, asks no question and waits the same. */
+             confirmed closing (life), asks no question and waits the same. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: MainWindow::closeEvent takes the rig "
                 + "offline and writes the settings before the program ends";
@@ -227,7 +231,10 @@ package WstxShackRequirements {
             enum noRadio;
         }
         enum def SliceEvent { enum noEvent; enum sliceGone; enum attachedAgain; }
-        enum def CloseAnswer { enum confirmed; enum refused; enum pcEnds; }
+        enum def CloseAnswer {
+            enum confirmed; enum pcEnds;
+            enum pcEndsInStartup { doc /* The end of the PC's session comes in startup. */ }
+        }
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
         in shackStart : ShackStart default ShackStart::alone {
             ref :> shack.startRefusal; ref :> shack.shackLog.logFileRead; }
@@ -242,11 +249,15 @@ package WstxShackRequirements {
         in closeAnswer : CloseAnswer default CloseAnswer::confirmed {
             ref :> shack.shackLifePort.shackCloseAnswer; }
         in closedWhilePaused : Boolean default false {
-            ref :> shack.shackLifePort.shackCloseRequest; ref :> shack.stationsRunning; }
+            ref :> shack.shackLifePort.shackCloseAnswer; ref :> shack.stationsRunning; }
         in linkAtEnd : LinkAtEnd default LinkAtEnd::closesInTime {
             ref :> shack.radioController.linkClosed; ref :> shack.shackEndLimits; }
         in lotwUploading : Boolean default false { ref :> shack.shackLog.lotwUploadDone; }
         in settingsSaving : Boolean default false { ref :> shack.settings.saving; }
+        in handedOverLast : Boolean default false {
+            doc /* A station hands over a CompletedQSO and a changed StationRecord as it shuts down.
+                   */
+            ref :> shack.shackLog.completedQSOPort.completedQSO; ref :> shack.stations.record; }
         objective { verify 'CL-005-09'; }
     }
 

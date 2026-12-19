@@ -26,8 +26,6 @@ package WstxShack {
     private import WstxUI::ShackLifePort;
     private import WstxUI::StartStations;
     private import WstxUI::PauseStations;
-    private import WstxUI::ShackCloseRequest;
-    private import WstxUI::ShackCloseQuestion;
     private import WstxUI::ShackCloseAnswer;
     private import WstxUI::HaltRequestPort;
     private import WstxUI::EmergencyHaltRequest;
@@ -209,10 +207,9 @@ package WstxShack {
                    both ways. */
         }
         connection shackLife connect [1] shackUI.shackLifePort to [1] shackLifePort {
-            doc /* The operator's Start stations, Pause stations and closing of the program in the
-                   ShackUI ask the shack for them; the shack gives whether the stations run, asks
-                   him there to confirm the closing, and the ShackUI gives his answer. It flows
-                   both ways. */
+            doc /* The operator's Start stations, Pause stations and confirmed closing of the
+                   program in the ShackUI ask the shack for them; the shack gives whether the
+                   stations run and whether it closes. It flows both ways. */
         }
         connection bandChoice connect [1] stations.ui.controls.bandChoicePort
             to [1] radioController.sliceTwins.bandChoicePort {
@@ -385,11 +382,14 @@ package WstxShack {
         }
 
         exhibit state life {
-            doc /* A PortSignal in a state that has no transition for it changes nothing. */
+            doc /* A PortSignal in a state that has no transition for it changes nothing.
+                   The end of the PC's session, a logoff or a shutdown of the PC, is a confirmed
+                   closing in stationsStarted and in stationsPaused; one that comes in startup is
+                   taken as soon as startup is left. */
             @DiffersFromSource {
                 what = "WSJT-X closes at once when its window is closed "
-                    + "(MainWindow::closeEvent); the shack asks the operator to confirm first, "
-                    + "since its close shuts down every station (life).";
+                    + "(MainWindow::closeEvent); the ShackUI asks the operator to confirm first "
+                    + "('CL-010-31'), since the closing shuts down every station (life).";
             }
             entry; then startup;
             state startup {
@@ -409,10 +409,14 @@ package WstxShack {
                        changed ('CL-119-09'). */
             }
             state ending {
-                doc /* The operator has confirmed the closing: the shack waits for the radio link
-                       closed, at most shackEndLimits::closeWaitMs, for the settings to keep all
-                       that was handed to them, and for the shack log to carry out all that was
-                       handed to it and end its upload to LoTW (lotwUploadDone). */
+                doc /* The closing is confirmed. The stations' shutdown, the transmitter's halt and
+                       the radio controller's ShackEnds wait for nothing. The shack log and the
+                       settings get their ShackEnds, and the shack reads that the settings have
+                       kept everything (saving), only once every station is in shutdown, so that
+                       what a station hands over last is logged and kept. The shack waits for the
+                       radio link closed, at most shackEndLimits::closeWaitMs, for the settings to
+                       keep all that was handed to them, and for the shack log to carry out all
+                       that was handed to it and end its upload to LoTW (lotwUploadDone). */
                 entry action {
                     assign shackClosing := true;
                     send new ShutDownStation() to stations;
@@ -491,30 +495,12 @@ package WstxShack {
                         stationsPausedAtEnd = false)) via ownSettingsPort;
                 }
                 then stationsStarted;
-            transition closeAsked first stationsStarted
-                accept ShackCloseRequest via shackLifePort
-                do send new ShackCloseQuestion() via shackLifePort
-                then stationsStarted;
             transition closeConfirmed first stationsStarted
-                accept answer : ShackCloseAnswer via shackLifePort
-                if answer.confirmed
+                accept ShackCloseAnswer via shackLifePort
                 then ending;
-            transition closeRefused first stationsStarted
-                accept answer : ShackCloseAnswer via shackLifePort
-                if not answer.confirmed
-                then stationsStarted;
-            transition closeAskedPaused first stationsPaused
-                accept ShackCloseRequest via shackLifePort
-                do send new ShackCloseQuestion() via shackLifePort
-                then stationsPaused;
             transition closeConfirmedPaused first stationsPaused
-                accept answer : ShackCloseAnswer via shackLifePort
-                if answer.confirmed
+                accept ShackCloseAnswer via shackLifePort
                 then ending;
-            transition closeRefusedPaused first stationsPaused
-                accept answer : ShackCloseAnswer via shackLifePort
-                if not answer.confirmed
-                then stationsPaused;
             transition shackEnded first ending
                 accept when (radioController.linkClosed or closeWaitOver)
                     and not settings.saving and shackLog.lotwUploadDone
@@ -524,18 +510,17 @@ package WstxShack {
     }
 
     item def ShutDownStation {
-        doc /* The shack's order to every station to shut down when the operator has confirmed the
-               closing: its transmission and its Tune end at once and its QSO in progress is halted
-               and not logged; each stays in shutdown until the shack ends, and the ShackUI shows
-               the closing ('CL-010-31'). */
+        doc /* The shack's order to every station to shut down, given at the confirmed closing: its
+               transmission and its Tune end at once and its QSO in progress is halted and not
+               logged; each stays in shutdown until the shack ends, and the ShackUI shows the
+               closing ('CL-010-31'). */
     }
 
     item def ShackEnds {
-        doc /* The shack's order to a part of it to end, given when the operator has confirmed the
-               closing: the radio controller releases the transmitter, closes the shack's slices
-               and the radio link; the settings keep all that was handed to them; the shack log
-               carries out all that was handed to it and then uploads its records not yet sent to
-               LoTW. */
+        doc /* The shack's order to a part of it to end, given in its state ending: the radio
+               controller releases the transmitter, closes the shack's slices and the radio link;
+               the settings keep all that was handed to them; the shack log carries out all that
+               was handed to it and then uploads its records not yet sent to LoTW. */
     }
 
     attribute def ShackEndLimits {

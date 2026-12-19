@@ -138,9 +138,9 @@ package WstxUI {
     }
 
     port def ShackLifePort {
-        doc /* Written from the ShackUI's side: Start stations, Pause stations, the request to close
-               and the answer go out; whether the stations run, whether the shack closes and the
-               question come in. The shack uses the conjugate. */
+        doc /* Written from the ShackUI's side: Start stations, Pause stations and the confirmed
+               closing go out; whether the stations run and whether the shack closes come in. The
+               shack uses the conjugate. */
         out item startStations : StartStations {
             doc /* The operator's request to start the stations. */
         }
@@ -149,14 +149,8 @@ package WstxUI {
         }
         in attribute stationsRunning : Boolean;
         in attribute shackClosing : Boolean;
-        out item shackCloseRequest : ShackCloseRequest {
-            doc /* The operator's request to close the program. */
-        }
-        in item shackCloseQuestion : ShackCloseQuestion {
-            doc /* The shack's question whether the program shall close. */
-        }
         out item shackCloseAnswer : ShackCloseAnswer {
-            doc /* The operator's yes or no to the question. */
+            doc /* The operator's confirmed closing. */
         }
     }
 
@@ -169,19 +163,9 @@ package WstxUI {
                is gone, and the radio controller closes the shack's slices and the radio link. */
     }
 
-    item def ShackCloseRequest {
-        doc /* The operator closes the program in the ShackUI. */
-    }
-
-    item def ShackCloseQuestion {
-        doc /* The shack asks the operator in the ShackUI to confirm the closing, with yes and no.
-               */
-    }
-
     item def ShackCloseAnswer {
-        doc /* The operator's answer: on yes every station shuts down and then the shack ends; on no
-               nothing changes. */
-        attribute confirmed : Boolean;
+        doc /* The operator has closed the program in the ShackUI and has said yes to the page's
+               question ('CL-010-31'); it is given only on yes. */
     }
 
     port def HaltRequestPort {

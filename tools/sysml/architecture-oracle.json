@@ -497,7 +497,7 @@
     "WstxTransmit::TxOffsetPort": {"items": {"setTxOffset": ["in", "WstxTransmit::SetTxOffset"]}},
     "WstxUI::AutoPort": {"items": {"setAuto": ["in", "WstxUI::SetAuto"]}},
     "WstxUI::HaltRequestPort": {"items": {"emergencyHaltRequest": ["out", "WstxUI::EmergencyHaltRequest"]}},
-    "WstxUI::ShackLifePort": {"items": {"pauseStations": ["out", "WstxUI::PauseStations"], "shackCloseAnswer": ["out", "WstxUI::ShackCloseAnswer"], "shackCloseQuestion": ["in", "WstxUI::ShackCloseQuestion"], "shackCloseRequest": ["out", "WstxUI::ShackCloseRequest"], "startStations": ["out", "WstxUI::StartStations"]}},
+    "WstxUI::ShackLifePort": {"items": {"pauseStations": ["out", "WstxUI::PauseStations"], "shackCloseAnswer": ["out", "WstxUI::ShackCloseAnswer"],"startStations": ["out", "WstxUI::StartStations"]}},
     "WstxUI::UIPort": {"items": {"act": ["in", "Items::Item"], "actAnswer": ["out", "Items::Item"]}}
   },
   "parts": {

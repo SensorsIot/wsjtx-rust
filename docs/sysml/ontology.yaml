@@ -1744,8 +1744,8 @@ closing:
     confirms it."
   for: "The shack ends only when the operator means it, with all that was handed to the shack log
     carried out and the radio released."
-  limits: "The shack owns it: it asks him to confirm, in the ShackUI; on
-    no nothing changes. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
+  limits: "The ShackUI asks him to confirm, on the page where he closes; the shack takes the
+    confirmed closing. A logoff or a shutdown of the PC is a confirmed closing. It shuts every
     station down and halts the transmitter at once; how long the shack waits before it ends, the
     shack's life says."
   not: [EmergencyHalt, HaltQSO]
