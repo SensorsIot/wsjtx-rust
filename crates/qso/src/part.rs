@@ -134,8 +134,9 @@ impl QSO {
         todo!()
     }
 
-    /// QSO::foxVerificationResult.
-    pub fn fox_verification_result(&self) -> Option<&FoxVerificationResult> {
+    /// QSO::foxVerificationResult, in the order the answers came: the results of the latest period
+    /// of each parity that has one, also across the end of a QSO ('CL-024-07').
+    pub fn fox_verification_result(&self) -> &[FoxVerificationResult] {
         todo!()
     }
 

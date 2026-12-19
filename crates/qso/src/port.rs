@@ -97,7 +97,7 @@ pub enum FoxCheckResult {
     Invalid,
 }
 
-/// QSO::foxVerificationResult with what 'CL-024-07' says it is of.
+/// One result of QSO::foxVerificationResult with what 'CL-024-07' says it is of.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FoxVerificationResult {
     /// What the Fox verifier said.
