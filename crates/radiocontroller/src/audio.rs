@@ -134,6 +134,10 @@ pub trait AudioOutputStream {
     /// WstxRadioController::AudioFrames as the AudioEndpoint takes them: the bytes of whole frames
     /// in the format `state` gave with Open. They follow what was written before. The radio
     /// controller writes only while it is open.
+    ///
+    /// Float32 takes a sample as it is, on full scale 1. For Pcm16, Pcm24 and Pcm32 the sample is
+    /// multiplied by 2^15, 2^23 or 2^31, rounded to the nearest integer, a half away from zero, and
+    /// limited to the integers of the encoding: 1 gives the highest, -1 the lowest.
     fn write(&mut self, data: &[u8]);
     /// The count of the frames written that have been played.
     fn frames_played(&mut self) -> u64;

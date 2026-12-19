@@ -130,7 +130,8 @@ impl ShackProgram {
     }
 
     /// Waits until the shack has ended and every thread of it has, and what they held of the PC is
-    /// given back. A failure where the start was refused.
+    /// given back. A call of Hamlib that has not returned is not waited for, nor is what it holds
+    /// ('CL-005-09'). A failure where the start was refused.
     pub fn wait(self) -> ExitCode {
         todo!()
     }

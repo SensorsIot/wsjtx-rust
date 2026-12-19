@@ -137,8 +137,8 @@ pub enum HamlibAnswer {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExchangeFailure {
     /// The radio or Hamlib refused this command or value: RIG_ERJCTED, RIG_EINVAL, RIG_ELIMIT,
-    /// RIG_EDOM, RIG_EVFO, RIG_ENTARGET, and for a reading RIG_ETRUNC. A command that returns
-    /// RIG_ETRUNC was carried out with a shortened value and ends with Done; Open is neither.
+    /// RIG_EDOM, RIG_EVFO, RIG_ENTARGET, and for a reading RIG_ETRUNC. Every exchange but a
+    /// reading and Open ends with Done at RIG_ETRUNC: it was carried out.
     Rejected,
     /// The radio's answer was not understood, and every code no other failure names: RIG_EPROTO,
     /// RIG_BUSERROR, RIG_EINTERNAL, for Open RIG_ETRUNC, and the rest.

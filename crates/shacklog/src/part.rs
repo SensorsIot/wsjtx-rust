@@ -362,8 +362,8 @@ impl ShackLog {
         });
     }
 
-    /// WstxShack::ShackEnds, which the shack gives once, at the confirmed closing. It changes
-    /// nothing on the links.
+    /// WstxShack::ShackEnds, which the shack gives once, after the confirmed closing, as soon as
+    /// every station is in shutdown ('CL-005-09'). It changes nothing on the links.
     pub fn shack_ends(&mut self) {
         self.operation(|log, _| log.after_read(|log| log.shack_ended = true));
     }

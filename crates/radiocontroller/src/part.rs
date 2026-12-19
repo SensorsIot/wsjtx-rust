@@ -158,13 +158,15 @@ impl RadioController {
         todo!()
     }
 
-    /// TransmissionAudioPort::waveform.
+    /// TransmissionAudioPort::waveform. On a FlexRadio it is dropped while 'CL-013-09' is
+    /// NotStated: no AudioStarted, no AudioEnded, and the approval stays.
     pub fn waveform(&mut self, letter: StationLetter, waveform: Waveform) {
         let _ = (letter, waveform);
         todo!()
     }
 
-    /// TransmissionAudioPort::tone.
+    /// TransmissionAudioPort::tone. On a FlexRadio it is dropped while 'CL-013-09' is NotStated: no
+    /// AudioStarted, no AudioEnded, and the approval stays.
     pub fn tone(&mut self, letter: StationLetter, tone: Tone) {
         let _ = (letter, tone);
         todo!()

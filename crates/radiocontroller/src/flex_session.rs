@@ -56,8 +56,9 @@ pub enum FlexCommand {
     /// The dial frequency and the RadioMode of the slice, asked now. Both come as reports before
     /// the command's end.
     ReadSlice(char),
-    /// CatSlicePort::dialFrequencySet and radioModeSet. The end confirms it by the radio's own
-    /// status of the slice ('CL-013-07').
+    /// CatSlicePort::dialFrequencySet and radioModeSet. The part gives it only where `ReadSlice`
+    /// showed a difference ('CL-044-09'). The end confirms it by the radio's own status of the
+    /// slice ('CL-013-07').
     TuneSlice {
         /// The slice.
         letter: char,
