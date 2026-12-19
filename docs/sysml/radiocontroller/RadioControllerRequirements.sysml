@@ -23,8 +23,8 @@ package WstxRadioControllerRequirements {
              An attempt on a radio through CAT asks first at the serial port and the serial rate
              at which the radio the settings name has last answered in this run of the shack.
              Where there is none yet, and where the radio does not answer there, the attempt
-             makes the search of CL-044-15, once; the search at a start of the stations is that
-             of its attempt.
+             makes the search of CL-044-15, once; the attempt at a start of the stations follows
+             a search and makes none.
              After a failed attempt and after a link that went missing the radio controller is
              waiting: the next attempt follows linkTimes::firstRetrySeconds after the first
              failure in a row, and after each further one twice the wait before, up to
@@ -166,6 +166,9 @@ package WstxRadioControllerRequirements {
              (radioFound, radioDiffers, noRadio, slicesOffered).
              The search runs also while the stations are paused; it opens no slice, keys
              nothing and makes no radio link.
+             The search an attempt makes asks only for the radio the settings name, on the serial
+             ports; one that does not find it never counts as the last search, and what an
+             earlier one found stays.
              A FlexRadio is found as the first step of a session finds it (CL-013-02), with the
              model its announcement or its info gives. A radio through CAT is found when it
              answers the cat connection as the model the settings name: Hamlib opens the serial
