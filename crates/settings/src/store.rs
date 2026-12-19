@@ -125,7 +125,7 @@ impl Store {
     }
 
     /// operatingStrategies, contests and selectedContest made anew from what they are made of; a
-    /// selected contest the file in use lacks is no longer selected ('CL-063-10').
+    /// selected contest the file in use lacks is deselected ('CL-063-10').
     pub(crate) fn derive(&mut self) {
         let mut strategies: Vec<OperatingStrategy> = builtin_operating_strategies()
             .into_iter()

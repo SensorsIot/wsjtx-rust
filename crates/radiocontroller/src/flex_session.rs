@@ -123,7 +123,7 @@ pub enum FlexReport {
     SliceThere(char),
     /// The slice opened by `OpenSlice`, by the letter the radio gave it.
     SliceOpened(char),
-    /// The radio no longer has this slice, the shack's or another client's.
+    /// This slice, the shack's or another client's, is closed on the radio.
     SliceGone(char),
     /// Steps 1 to 6 of the attempt are done, and the session takes commands.
     SessionOpened {

@@ -521,7 +521,7 @@ fn radio_setting_is_refused_also_with_its_value_while_anything_runs_at_any_stati
                 assert_eq!(bench.values(), before, "{change:?}");
             }
         }
-        // Nothing runs any more.
+        // Nothing runs at any station.
         runs_at(&mut bench, what, vec![false, false]);
         for change in radio_settings() {
             assert_row(
