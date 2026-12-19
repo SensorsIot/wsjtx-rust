@@ -886,8 +886,8 @@ contest serial:
   is: "The serial number a station sends in the QSO exchange of a contest; one sequence for the
     shack."
   for: "Every QSO of one contest log has its own serial, whichever station worked it."
-  limits: "The shack log owns it and counts it with each QSO it takes that carries a contest's QSO
-    exchange ('stx_string'); the QSO reads it."
+  limits: "The shack log owns it; the QSO reads it. It counts as used once it is on the air, also
+    when its QSO is halted later; a repeat carries the same one."
   source: "amateur radio usage; WSJT-X (the serial of its EU VHF and RTTY Roundup messages)"
 
 ADIF:

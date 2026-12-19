@@ -451,10 +451,10 @@ package WstxShackLogRequirements {
         doc /* The shack log MUST keep the contest serial the shack transmits next, one for the
              shack and all its stations, and give it to every station's QSO (nextContestSerial via
              completedQSOPort).
-             It counts up by one with each CompletedQSO taken that carries an 'stx_string', also
-             one not logged. A CompletedQSO whose 'app_wstxrust_contact_id' is that of a record,
-             or of a CompletedQSO still waiting to be written, counts nothing; one handed again
-             after its first met a write error counts again.
+             At each ContestSerialSent the shack log makes it one higher than the serial sent,
+             unless it is higher already: a serial is used once it is on the air, also when its
+             QSO is halted later. A CompletedQSO counts nothing. A serial that cannot be stored
+             refuses and delays no transmission ('CL-010-23').
              The shack log keeps it with contestSelections ('CL-010-23'). At the shack's start it
              is the one kept, and 1 while none is kept or no station has a contest selected. A
              selection of a contest at a station while no station has one selected sets it to 1.
@@ -466,30 +466,43 @@ package WstxShackLogRequirements {
     verification <'TC-085-007'> 'The contest serial counted' {
         subject shackLog : WstxShackLog::ShackLog;
         @CaseLevel { level = 1; }
-        enum def SerialActivity { enum withoutExchange; enum withExchange; }
+        enum def SerialGiven {
+            enum noneSent {
+                doc /* A CompletedQSO with a QSO exchange comes and no ContestSerialSent:
+                       nextContestSerial stays. */
+            }
+            enum sent;
+            enum sentBelowNext {
+                doc /* The serial sent is lower than nextContestSerial less one: it stays. */
+            }
+            enum sentNotStored {
+                doc /* The write meets a write error: nextContestSerial is one higher for the run
+                       and is kept with the next write that succeeds. */
+            }
+        }
         enum def SelectionMoment {
             enum noContestSelected;
             enum selectedAtStart {
                 doc /* The shack starts again with the contest still selected: nextContestSerial
-                       is the one it had, also after a QSO that was not logged. */
+                       is the one it had, also after a QSO halted once its serial was sent. */
             }
             enum noneKeptAtStart {
                 doc /* The shack starts with a contest selected and a log file that keeps no
                        nextContestSerial: it is 1. */
             }
             enum firstSelection {
-                doc /* After a QSO with a contest's QSO exchange has made nextContestSerial 2, the
-                       contest is deselected, so that no station has one, and a contest selected
-                       at a station sets nextContestSerial back to 1; its run: serialActivity
-                       withExchange. */
+                doc /* After the serial 1 sent has made nextContestSerial 2, the contest is
+                       deselected, so that no station has one, and a contest selected at a station
+                       sets nextContestSerial back to 1; its run: serialGiven sent. */
             }
             enum joinedSelection {
-                doc /* After a QSO with a contest's QSO exchange has made nextContestSerial 2, a
-                       station selects a contest another station has selected: nextContestSerial
-                       stays 2; its run: serialActivity withExchange. */
+                doc /* After the serial 1 sent has made nextContestSerial 2, a station selects a
+                       contest another station has selected: nextContestSerial stays 2; its run:
+                       serialGiven sent. */
             }
         }
-        in serialActivity : SerialActivity default SerialActivity::withoutExchange {
+        in serialGiven : SerialGiven default SerialGiven::noneSent {
+            ref :> shackLog.completedQSOPort.contestSerialSent;
             ref :> shackLog.completedQSOPort.completedQSO; }
         in selectionMoment : SelectionMoment default SelectionMoment::noContestSelected {
             ref :> shackLog.selectedContests; ref :> shackLog.contestSelections; }

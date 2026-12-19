@@ -498,11 +498,19 @@ package WstxQSO {
     }
 
     port def CompletedQSOPort {
-        doc /* Written from the QSO's side: the completed QSO and the letter of its station go
-               out, the contest serial next comes in. The shack log uses the conjugate. */
+        doc /* Written from the QSO's side: the completed QSO, the letter of its station and each
+               contest serial as it goes on the air go out, the contest serial next comes in. The
+               shack log uses the conjugate. */
         out item completedQSO : CompletedQSO;
+        out item contestSerialSent : ContestSerialSent;
         out attribute stationLetter : String;
         in attribute nextContestSerial : Integer;
+    }
+
+    item def ContestSerialSent {
+        doc /* A message that carries this contest serial is on the air for the first time
+               ('CL-010-12'). */
+        attribute serial : Integer;
     }
 
     item def CompletedQSO {

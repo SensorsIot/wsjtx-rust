@@ -444,7 +444,7 @@
     "WstxManualSelector::ManualCQPort": {"items": {"startCQ": ["out", "WstxQSO::StartCQ"]}},
     "WstxManualSelector::ManualChoicePort": {"items": {"notForStation": ["in", "WstxManualSelector::NotForStation"], "stationChosen": ["out", "WstxManualSelector::StationChosen"]}},
     "WstxPCClock::PCTimePort": {"items": {}},
-    "WstxQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WstxQSO::CompletedQSO"]}},
+    "WstxQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WstxQSO::CompletedQSO"], "contestSerialSent": ["out", "WstxQSO::ContestSerialSent"]}},
     "WstxQSO::FoxVerificationPort": {"items": {"answer": ["in", "WstxQSO::FoxVerificationAnswer"], "query": ["out", "WstxQSO::FoxVerificationQuery"]}},
     "WstxQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WstxQSO::HaltQSO"]}},
     "WstxQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WstxTransmit::SetTxOffset"], "transmissionStarted": ["in", "WstxQSO::TransmissionStarted"]}},

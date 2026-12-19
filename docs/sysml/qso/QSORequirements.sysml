@@ -28,11 +28,12 @@ package WstxQSORequirements {
              serial up to 2047. The contest serial is the shack log's
              (completedQSOPort.nextContestSerial, 'CL-085-03') as it stands until the
              TransmissionStarted of the first message that carries it; from then on that number
-             is the QSO's, and every repeat carries it. euVHF needs a
-             grid locator of 6 characters, a callsign of at most 11 characters and the two
-             callsigns of the QSO together at most 16. The digit n of 5n9 and of 5n is the signal
-             report plus 36, divided by 6 and cut to a whole number, at least 2 and at most 9.
-             Under fieldDay or rtty without a QSO exchange no message can be made.
+             is the QSO's, and every repeat carries it. At that TransmissionStarted the QSO gives
+             the shack log one ContestSerialSent with it (completedQSOPort), and at no repeat.
+             euVHF needs a grid locator of 6 characters, a callsign of at most 11 characters and
+             the two callsigns of the QSO together at most 16. The digit n of 5n9 and of 5n is the
+             signal report plus 36, divided by 6 and cut to a whole number, at least 2 and at most
+             9. Under fieldDay or rtty without a QSO exchange no message can be made.
              In FT4 under rtty a QSO started by CallStation within tuWindow::lastTransmissionS of
              lastTransmissionStartMs and within tuWindow::lastRr73S of previousRr73Ms, by the
              shack time, makes Tx3 "TU; " followed by its text. At each TransmissionStarted the
@@ -80,11 +81,13 @@ package WstxQSORequirements {
             enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
             enum serialChangedBeforeSent {
                 doc /* nextContestSerial changes while the message is prepared and not sent: the
-                       message carries the new one; its run: activity rttySerial. */
+                       message carries the new one, and its first transmission gives one
+                       ContestSerialSent with it; its run: activity rttySerial. */
             }
             enum serialChangedAfterSent {
-                doc /* nextContestSerial changes after the first transmission with it: every repeat
-                       carries the number sent; its run: activity rttySerial. */
+                doc /* nextContestSerial changes after the first transmission with it, which gave
+                       one ContestSerialSent: every repeat carries the number sent and gives none;
+                       its run: activity rttySerial. */
             }
             enum qsoExchangeChanged {
                 doc /* The station's qsoExchange changes during the QSO: its message carries the
@@ -108,6 +111,7 @@ package WstxQSORequirements {
             ref :> qso.settingsPort.callsign; ref :> qso.settingsPort.gridLocator;
             ref :> qso.activityInForce; ref :> qso.qsoExchange;
             ref :> qso.completedQSOPort.nextContestSerial;
+            ref :> qso.completedQSOPort.contestSerialSent;
             ref :> qso.messageToSendPort.transmissionStarted; }
         in otherStationPresent : MessageOtherStation default MessageOtherStation::present {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
