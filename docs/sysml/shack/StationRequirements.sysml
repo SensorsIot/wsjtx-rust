@@ -63,9 +63,8 @@ package WstxStationRequirements {
              of its sending, no refused transmission, no repetition limit, no slice gone, no Pause
              stations ('CL-005-09'), and nobody's absence.
              At a SetAuto with on false the station gives HaltQSO to a QSO that calls CQ and to
-             one that is not started ('CL-097-04' says when a QSO is started). A started QSO runs
-             on by the QSO's rules under the operator's hand: the repetition limit bounds it again
-             ('CL-039-06'). At an emergency halt the halt itself ends the QSO ('CL-008-20'). A
+             one that is not started (QSO::started). A started QSO runs on by the QSO's rules
+             under the operator's hand: the repetition limit bounds it again ('CL-039-06'). At an emergency halt the halt itself ends the QSO ('CL-008-20'). A
              HaltQSO lets a transmission on the air finish its period, and nothing is sent after
              it ('CL-011-04').
              Auto changes no setting, so the off gives none back: Hold Tx, Call 1st and the
@@ -83,7 +82,7 @@ package WstxStationRequirements {
         in offCause : OffCause default OffCause::bySetAutoOff {
             ref :> station.autoPort.setAuto; ref :> station.emergencyHaltPort.haltGiven; }
         in holding : OffHolding default OffHolding::notStartedQSO {
-            ref :> station.qso.dialogue; ref :> station.qso.aPrioriContext; }
+            ref :> station.qso.started; ref :> station.qso.aPrioriContext; }
         in autoSwitchOn : AutoSwitchOn default AutoSwitchOn::fromOff {
             ref :> station.autoPort.setAuto; ref :> station.autoOn; }
         objective { verify 'CL-081-01'; }

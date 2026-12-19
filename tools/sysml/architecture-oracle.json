@@ -306,11 +306,11 @@
       ["messageToSendPort.ownParity", "ownParity"],
       ["qsoReceivePort.aPrioriContext", "aPrioriContext"],
       ["startPort.busyWith", "busyWith"],
-      ["startPort.dialogue", "dialogue"],
       ["startPort.messageToSend", "messageToSend"],
       ["startPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["startPort.qsoActive", "aPrioriContext.qsoActive"],
-      ["startPort.qsoExchangeRcvd", "qsoExchangeRcvd"]
+      ["startPort.qsoExchangeRcvd", "qsoExchangeRcvd"],
+      ["startPort.started", "started"]
     ],
     "ShackEnvironment.shack.stations.ranking": [
       ["rankingPort.derivedContinent", "derivedContinent"],
@@ -453,7 +453,7 @@
     "WstxQSO::CompletedQSOPort": {"items": {"completedQSO": ["out", "WstxQSO::CompletedQSO"]}},
     "WstxQSO::FoxVerificationPort": {"items": {"answer": ["in", "WstxQSO::FoxVerificationAnswer"], "query": ["out", "WstxQSO::FoxVerificationQuery"]}},
     "WstxQSO::HaltQSOPort": {"items": {"haltQSO": ["out", "WstxQSO::HaltQSO"]}},
-    "WstxQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WstxTransmit::SetTxOffset"], "transmissionRefused": ["in", "WstxQSO::TransmissionRefused"], "transmissionStarted": ["in", "WstxQSO::TransmissionStarted"]}},
+    "WstxQSO::MessageToSendPort": {"items": {"setTxOffset": ["out", "WstxTransmit::SetTxOffset"], "transmissionStarted": ["in", "WstxQSO::TransmissionStarted"]}},
     "WstxQSO::StartPort": {"items": {"callStation": ["out", "WstxQSO::CallStation"], "haltQSO": ["out", "WstxQSO::HaltQSO"], "qsoEnded": ["in", "WstxQSO::QSOEnded"], "startCQ": ["out", "WstxQSO::StartCQ"]}},
     "WstxRadioController::AudioFramePort": {"items": {"audioFrames": ["out", "WstxRadioController::AudioFrames"]}},
     "WstxRadioController::AudioPacketPort": {"items": {"audioPacket": ["out", "WstxRadioController::AudioPacket"]}},

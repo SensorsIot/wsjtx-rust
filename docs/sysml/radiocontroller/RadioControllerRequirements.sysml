@@ -781,9 +781,9 @@ package WstxRadioControllerRequirements {
              another station waits before it, as each one that waits does before one that does
              not; radioNotReady while a halt holds the station back (CL-008-09) or the radio
              cannot transmit for it (CL-009-09), and for a Tune or a level finding when its Tune
-             check fails (CL-009-11); swrFaultLasts for a message while an SWR fault lasts ('CL-044-14'); for a level finding the refusals of
-             'CL-044-23' after these. Every two neighbouring refusals can both apply, and the
-             first decides.
+             check fails (CL-009-11); swrFaultLasts for a message while an SWR fault lasts
+             ('CL-044-14'); for a level finding the refusals of 'CL-044-23' after these. Every two
+             neighbouring refusals can both apply, and the first decides.
              A refused station asks again in its next own period.
              A request for a message that is not refused is approved at once (approved) with the
              shift of its split operation (shiftHz, 'CL-009-07'); one for a Tune or a

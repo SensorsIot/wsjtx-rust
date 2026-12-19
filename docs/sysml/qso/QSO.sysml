@@ -53,7 +53,7 @@ package WstxQSO {
         bind startPort.messageToSend = messageToSend;
         bind startPort.busyWith = busyWith;
         bind startPort.qsoExchangeRcvd = qsoExchangeRcvd;
-        bind startPort.dialogue = dialogue;
+        bind startPort.started = started;
 
         ref part otherStation : OtherStation[0..1];
         attribute qsoExchangeSent : QSOExchange[0..1];
@@ -74,7 +74,8 @@ package WstxQSO {
         attribute tx4Form : Tx4Form;
         attribute dialogue : DialogueEntry[0..*] ordered;
         attribute started : Boolean {
-            doc /* The QSO is started ('CL-097-04'). The QSO owns it. */
+            doc /* The QSO is started: its dialogue holds an entry of the other station and one of
+                   an own transmission ('CL-050-06'). The QSO owns it. */
         }
         attribute busyWith : String[0..1];
         attribute foxVerificationResult : FoxVerificationResult[0..1];
@@ -218,11 +219,12 @@ package WstxQSO {
 
             transition cqStarted first starting accept StartCQ via startPort then active.calling;
             transition stationCalled first starting accept cs : CallStation via startPort
-                if not tx1Skip and not (cs.receivedMessage istype GridReceived
-                    or cs.receivedMessage istype SignalReportReceived
-                    or cs.receivedMessage istype RogerSignalReportReceived
-                    or cs.receivedMessage istype RogersReceived
-                    or cs.receivedMessage istype SignoffReceived)
+                if not tx1Skip and not (cs.receivedMessage istype SignalReportReceived)
+                    and (activityInForce == Activity::hound
+                        or not (cs.receivedMessage istype GridReceived
+                            or cs.receivedMessage istype RogerSignalReportReceived
+                            or cs.receivedMessage istype RogersReceived
+                            or cs.receivedMessage istype SignoffReceived))
                 do send new SetRxOffset() via qsoReceivePort then active.replying;
             transition stationCalledSkippingTx1 first starting accept cs : CallStation via startPort
                 if tx1Skip and not (cs.receivedMessage istype GridReceived
@@ -232,18 +234,20 @@ package WstxQSO {
                     or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.signalReport;
             transition stationCalledWithGrid first starting accept cs : CallStation via startPort
-                if cs.receivedMessage istype GridReceived
+                if activityInForce != Activity::hound and cs.receivedMessage istype GridReceived
                 do send new SetRxOffset() via qsoReceivePort then active.signalReport;
             transition stationCalledWithReport first starting accept cs : CallStation via startPort
                 if cs.receivedMessage istype SignalReportReceived
                 do send new SetRxOffset() via qsoReceivePort then active.rogerSignalReport;
             transition stationCalledWithRogerReport first starting accept cs : CallStation
                 via startPort
-                if cs.receivedMessage istype RogerSignalReportReceived
+                if activityInForce != Activity::hound
+                    and cs.receivedMessage istype RogerSignalReportReceived
                 do send new SetRxOffset() via qsoReceivePort then active.rogers;
             transition stationCalledWithRogers first starting accept cs : CallStation via startPort
-                if cs.receivedMessage istype RogersReceived or cs.receivedMessage istype
-                    SignoffReceived
+                if activityInForce != Activity::hound
+                    and (cs.receivedMessage istype RogersReceived
+                        or cs.receivedMessage istype SignoffReceived)
                 do send new SetRxOffset() via qsoReceivePort then active.signoff;
 
             transition cqCall first active.calling accept cs : CallStation via startPort
@@ -283,68 +287,71 @@ package WstxQSO {
                 if notEmpty(messageToSend) and settingsPort.callFirst and not autoOn
                 then active.rogerSignalReport;
 
+            transition cqEndedByHound first active.calling
+                accept when activityInForce == Activity::hound then halted;
+            transition houndInSignalReport first active.signalReport
+                accept when activityInForce == Activity::hound then active.replying;
+            transition houndInRogers first active.rogers
+                accept when activityInForce == Activity::hound then active.replying;
+            transition houndInSignoff first active.signoff
+                accept when activityInForce == Activity::hound then active.replying;
+
             transition gridInReplying first active.replying accept GridReceived
                 via decodedMessagePort
-                if notEmpty(messageToSend) then active.signalReport;
+                if activityInForce != Activity::hound then active.signalReport;
             transition reportReceived first active.replying accept SignalReportReceived
-                via decodedMessagePort
-                if notEmpty(messageToSend) then active.rogerSignalReport;
+                via decodedMessagePort then active.rogerSignalReport;
             transition rogerReportInReplying first active.replying
                 accept RogerSignalReportReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.rogers;
+                if activityInForce != Activity::hound then active.rogers;
             transition rogersInReplying first active.replying accept RogersReceived
                 via decodedMessagePort
-                if notEmpty(messageToSend) then active.signoff;
+                if activityInForce != Activity::hound then active.signoff;
+            transition foxRogersInReplying first active.replying accept RogersReceived
+                via decodedMessagePort
+                if activityInForce == Activity::hound
+                do send new CompletedQSO() via completedQSOPort then logged;
 
             transition reportInSignalReport first active.signalReport
-                accept SignalReportReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.rogerSignalReport;
+                accept SignalReportReceived via decodedMessagePort then active.rogerSignalReport;
             transition rogerReportReceived first active.signalReport
-                accept RogerSignalReportReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.rogers;
+                accept RogerSignalReportReceived via decodedMessagePort then active.rogers;
             transition rogersInSignalReport first active.signalReport accept RogersReceived
-                via decodedMessagePort
-                if notEmpty(messageToSend) then active.signoff;
+                via decodedMessagePort then active.signoff;
 
             transition gridInRogerSignalReport first active.rogerSignalReport
                 accept GridReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.signalReport;
+                if activityInForce != Activity::hound then active.signalReport;
             transition rogerReportInRogerSignalReport first active.rogerSignalReport
                 accept RogerSignalReportReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.rogers;
+                if activityInForce != Activity::hound then active.rogers;
             transition rogersReceived first active.rogerSignalReport accept RogersReceived
                 via decodedMessagePort
-                if notEmpty(messageToSend) and activityInForce != Activity::hound
-                then active.signoff;
+                if activityInForce != Activity::hound then active.signoff;
             transition foxRogersReceived first active.rogerSignalReport accept RogersReceived
                 via decodedMessagePort
-                if notEmpty(messageToSend) and activityInForce == Activity::hound
+                if activityInForce == Activity::hound
                 do send new CompletedQSO() via completedQSOPort then logged;
             transition signoffInRogerSignalReport first active.rogerSignalReport
                 accept SignoffReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.signoff;
+                if activityInForce != Activity::hound then active.signoff;
 
             transition gridInRogers first active.rogers accept GridReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.signalReport;
+                then active.signalReport;
             transition reportInRogers first active.rogers accept SignalReportReceived
-                via decodedMessagePort
-                if notEmpty(messageToSend) then active.rogerSignalReport;
+                via decodedMessagePort then active.rogerSignalReport;
             transition rogersInRogers first active.rogers accept RogersReceived
-                via decodedMessagePort
-                if notEmpty(messageToSend) then active.signoff;
+                via decodedMessagePort then active.signoff;
             transition loggedAtSignoffReceived first active.rogers accept SignoffReceived
                 via decodedMessagePort
-                if notEmpty(messageToSend)
                 do send new CompletedQSO() via completedQSOPort then logged;
 
             transition gridInSignoff first active.signoff accept GridReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.signalReport;
+                then active.signalReport;
             transition reportInSignoff first active.signoff accept SignalReportReceived
-                via decodedMessagePort
-                if notEmpty(messageToSend) then active.rogerSignalReport;
+                via decodedMessagePort then active.rogerSignalReport;
             transition rogerReportInSignoff first active.signoff
-                accept RogerSignalReportReceived via decodedMessagePort
-                if notEmpty(messageToSend) then active.rogers;
+                accept RogerSignalReportReceived via decodedMessagePort then active.rogers;
 
             transition loggedAfterRogers first active.rogers accept TransmissionStarted
                 via messageToSendPort
@@ -361,20 +368,20 @@ package WstxQSO {
 
     port def StartPort {
         doc /* Written from the selector's side: the start and Auto's HaltQSO go out; whether the
-               QSO is active, its other station, its message to send, whom he is busy with, his
-               QSO exchange, the dialogue and the QSO's end come back. The QSO uses the conjugate.
-               */
+               QSO is active and whether it is started, its other station, its message to send, whom
+               he is busy with, his QSO exchange and the QSO's end come back. The QSO uses the
+               conjugate. */
         out item callStation : CallStation {
             doc /* Call this station. */
         }
         out item startCQ : StartCQ;
         out item haltQSO : HaltQSO;
         in attribute qsoActive : Boolean;
+        in attribute started : Boolean;
         in attribute otherCallsign : String[0..1];
         in attribute messageToSend : String[0..1];
         in attribute busyWith : String[0..1];
         in attribute qsoExchangeRcvd : QSOExchange[0..1];
-        in attribute dialogue : QSO::DialogueEntry[0..*] ordered;
         in item qsoEnded : QSOEnded {
             doc /* The QSO ended. */
         }
@@ -418,9 +425,8 @@ package WstxQSO {
 
     port def MessageToSendPort {
         doc /* Written from the QSO's side: the message to send, the other station, the own parity
-               the message goes in and requests for a new Tx offset go out; the Tx offset, and of
-               each transmission whether it started or was refused, come back. Transmit uses the
-               conjugate. */
+               the message goes in and requests for a new Tx offset go out; the Tx offset and the
+               start of each transmission come back. Transmit uses the conjugate. */
         out attribute messageToSend : String[0..1];
         out attribute otherCallsign : String[0..1];
         out attribute ownParity : PeriodParity;
@@ -431,18 +437,11 @@ package WstxQSO {
         in item transmissionStarted : TransmissionStarted {
             doc /* A transmission of the message to send started. */
         }
-        in item transmissionRefused : TransmissionRefused {
-            doc /* A transmission of the message to send was refused. */
-        }
     }
 
     item def TransmissionStarted {
         doc /* The start of a transmission, with the message as it goes on the air. */
         item sentMessage : Message;
-    }
-
-    item def TransmissionRefused {
-        doc /* The refusal of a transmission due ('CL-009-03'). */
     }
 
     enum def PeriodParity {

@@ -29,7 +29,7 @@ package WstxAutoRequirements {
              A change of the selection while Auto is on (selectedStrategy or selectedContest
              names another strategy or contest) starts Auto anew without the station switching it
              off: Auto gives HaltQSO for the CQ and for a QSO that is
-             not started (CL-097-04), a started QSO goes on and Auto works it by the new keys,
+             not started (QSO::started), a started QSO goes on and Auto works it by the new keys,
              and the memory is empty as at its start: no retry pause, no station left out or
              left, no paused call, no count of the QSO, both CQ counts 0 and no CQ pause. A QSO
              that is not started at the change was Auto's choice by the keys before it, and goes.
@@ -54,7 +54,7 @@ package WstxAutoRequirements {
             ref :> auto.selectedStrategy; ref :> auto.selectedContest;
             ref :> auto.settingsPort.operatingStrategies; }
         in holding : SwitchHolding default SwitchHolding::noQSO {
-            ref :> auto.startPort.qsoActive; ref :> auto.startPort.dialogue; }
+            ref :> auto.startPort.qsoActive; ref :> auto.startPort.started; }
         objective { verify 'CL-039-22'; }
     }
 
@@ -216,8 +216,7 @@ package WstxAutoRequirements {
              in progress only where its rules say, and show how far that QSO is from being left
              (leaveCount).
              The QSO is the one in progress (CL-039-05), whoever started it, and the other station
-             is its otherCallsign (startPort). A QSO is started while its dialogue holds an entry
-             of the other station and an entry of an own transmission ('CL-050-06').
+             is its otherCallsign; the QSO says whether it is started (startPort, QSO::started).
              For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, for
              untilLogged the period of the first list Auto takes stands for his newest decoded
              message until a list it takes carries one of his, and no message of his is left out
