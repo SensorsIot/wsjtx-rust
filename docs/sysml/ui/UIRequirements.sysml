@@ -1333,10 +1333,17 @@ package WstxUIRequirements {
     verification <'TC-010-006'> 'Levels to colours in the waterfall' {
         subject waterfall : WstxUI::Waterfall;
         @CaseLevel { level = 3; }
+        enum def FlattenSetting {
+            enum on; enum off;
+            enum switchedOff {
+                doc /* Switched off after a row has come: rows of both kinds stand on the screen. */
+            }
+        }
         in zero : Integer default 0 { ref :> waterfall.displaySettings; }
         in gain : Integer default 50 { ref :> waterfall.displaySettings; }
         in speed : Real default 1.0 { ref :> waterfall.displaySettings; }
-        in flatten : Boolean default true { ref :> waterfall.displaySettings; }
+        in flatten : FlattenSetting default FlattenSetting::on {
+            ref :> waterfall.displaySettings; }
         objective { verify 'CL-054-02'; }
     }
 
