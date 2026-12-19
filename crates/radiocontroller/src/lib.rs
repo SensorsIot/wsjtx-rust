@@ -27,8 +27,9 @@ mod serial_ports;
 mod values;
 
 pub use audio::{
-    AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
-    AudioOutputStream, NativeBuffer, NativeFormat, SampleEncoding, WindowsAudio,
+    audio_packet, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
+    AudioOutputState, AudioOutputStream, AudioPacket, NativeBuffer, NativeFormat, SampleEncoding,
+    WindowsAudio,
 };
 pub use flex_radio::{
     ConnectionState, Datagram, FlexRadioConnection, FlexRadioDatagrams, FlexRadioSeam, LinkFailed,
@@ -50,7 +51,7 @@ pub use seams::{
     ReceiveSeam, SettingsSeam, ShackSeam, SliceAudioValues, SliceTwinTimeSeam, TransmitSeam,
 };
 pub use serial_ports::{
-    SerialPortEntry, SerialPortsSeam, SerialPortsUnreadable, WindowsSerialPorts,
+    PcSerialPort, SerialPortEntry, SerialPortsSeam, SerialPortsUnreadable, WindowsSerialPorts,
 };
 pub use values::{
     ALCKnown, AudioCondition, BandOffer, BandRefusal, FrequencyRange, LevelMode, LevelResult,
