@@ -96,12 +96,12 @@ fn keys_of_a_contest_left_out_are_kept_and_its_own_again_once_it_is_back() {
 fn shipped_file_returns_while_a_contest_is_selected() {
     let mut bench = Bench::new();
     assert_taken(&bench.replace_contests(vec![own_contest("zz_contest", "Zulu Contest")]));
-    let select = SettingsRequest::SelectContest(SelectContest {
-        contest_id: Some("zz_contest".into()),
-    });
-    assert_taken(&bench.ask(SettingsConnection::SettingsUI(StationLetter::A), select));
+    assert_taken(&bench.select_contest(Some("zz_contest")));
     assert_taken(&bench.use_shipped());
-    assert_eq!(bench.values().contests, contest_table());
+    let v = bench.values();
+    assert_eq!(v.contests, contest_table());
+    assert_eq!(v.selected_contest, None, "the shipped file lacks it");
+    assert_eq!(v.selection_end, Some(SelectionEnd::ContestLeftOut));
 }
 
 // Proves: TC-098-021-N

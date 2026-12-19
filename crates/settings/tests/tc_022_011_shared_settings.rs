@@ -143,9 +143,56 @@ fn waterfall_adjustment_over_settings_ui_is_a_view_change() {
     assert_eq!(bench.values().revision, rev);
 }
 
+// Proves: TC-022-011-P
+#[test]
+fn contest_chosen_over_settings_ui_leaves_the_revision() {
+    let mut bench = Bench::new();
+    let rev = bench.values().revision;
+    let contest = contest_table()[0].id.clone();
+    for id in [Some(contest.as_str()), None] {
+        assert_taken(&bench.ask(C::SettingsUI(StationLetter::B), select_contest(id)));
+        assert_eq!(bench.values().revision, rev, "{id:?}");
+    }
+    let answer = bench.ask(op(), save(Some(rev), vec![SettingChange::HoldTx(true)]));
+    assert_taken(&answer);
+}
+
 // Proves: TC-022-011-N
 #[test]
-fn settings_ui_carries_only_the_waterfall_adjustments() {
+fn contest_is_chosen_over_settings_ui_alone() {
+    let mut bench = Bench::new();
+    // While Auto is on: the connection is judged first.
+    bench.shack(ShackAttribute::AutoOnAtStations, |s| {
+        s.auto_on_at_stations = vec![true]
+    });
+    let before = bench.values();
+    for connection in [
+        C::ShackSettingsUI,
+        C::RadioControllerSettings,
+        C::StationSettings(A),
+        C::RankingSettings(A),
+        C::QsoSettings(A),
+        C::AutoSettings(A),
+        C::ReceiveSettings(A),
+        C::BandPictureSettings(A),
+        C::ShackLogSettings,
+    ] {
+        let contest = contest_table()[0].id.clone();
+        for id in [Some(contest.as_str()), None] {
+            let answer = bench.ask(connection, select_contest(id));
+            assert_eq!(
+                refusal(&answer),
+                (SettingsRefusal::InvalidSettings, None),
+                "{connection:?}"
+            );
+            assert_eq!(bench.values(), before, "{connection:?}");
+        }
+    }
+}
+
+// Proves: TC-022-011-N
+#[test]
+fn settings_ui_carries_no_request_but_the_waterfall_adjustments_and_the_choice_of_the_contest() {
     let mut bench = Bench::new();
     let rev = bench.values().revision;
     let ui = C::SettingsUI(A);
@@ -189,8 +236,18 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
         ..Setup::default()
     };
     let mut bench = Bench::with(setup);
+    // Everything runs that refuses the operator's change of the radio.
+    bench.shack(ShackAttribute::AutoOnAtStations, |s| {
+        s.auto_on_at_stations = vec![true]
+    });
+    bench.shack(ShackAttribute::QsoActiveAtStations, |s| {
+        s.qso_active_at_stations = vec![true]
+    });
     bench.shack(ShackAttribute::OnAirAtStations, |s| {
         s.on_air_at_stations = vec![true]
+    });
+    bench.shack(ShackAttribute::TuneOnAtStations, |s| {
+        s.tune_on_at_stations = vec![true]
     });
     let rev = bench.values().revision;
     let rc = C::RadioControllerSettings;
@@ -222,7 +279,7 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
     assert_eq!(
         v.radio,
         Some(cat("Icom IC-7300")),
-        "passes the refusal while the stations run"
+        "a part's own request passes the refusal inUse"
     );
     assert_eq!((v.slice_count, v.kept_common_tx_level), (2, -6));
     assert_eq!(v.revision, rev + n, "each counts as one change");

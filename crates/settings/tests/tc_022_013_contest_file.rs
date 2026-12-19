@@ -128,6 +128,32 @@ fn return_whose_keeping_aside_fails_fails_and_leaves_the_file_as_it_is() {
     assert!(bench.storage.borrow().set_aside.is_empty());
 }
 
+// Factor: request=useShipped
+// Proves: TC-022-013-E
+#[test]
+fn return_while_a_contest_is_selected_keeps_its_end_in_the_same_step_where_it_is_left_out() {
+    let mut own = file();
+    let shared = contest_table()[0].clone();
+    own.push(shared.clone());
+    for (id, left_out) in [("alpha_test", true), (shared.id.as_str(), false)] {
+        let mut bench = Bench::new();
+        assert_taken(&bench.replace_contests(own.clone()));
+        assert_taken(&bench.select_contest(Some(id)));
+        let before = bench.answer_count();
+        let steps = bench.steps().len();
+        let request = SettingsRequest::UseShippedContests(UseShippedContests);
+        bench.send(op(), request.clone());
+        assert_eq!(bench.answer_count(), before, "answered only once kept");
+        bench.finish_keepings();
+        assert_taken(&bench.answer_since(before, op(), &request));
+        assert_eq!(bench.steps().len(), steps + 1, "{id}: in one step");
+        assert_eq!(kept_file(&bench), KeptRead::Absent, "{id}");
+        let expected = (!left_out).then(|| shared.clone());
+        assert_eq!(bench.values().selected_contest, expected, "{id}");
+        assert_eq!(bench.restart().values().selected_contest, expected, "{id}");
+    }
+}
+
 // Proves: TC-022-013-E
 #[test]
 fn of_two_replacements_the_later_stands() {
@@ -142,10 +168,7 @@ fn of_two_replacements_the_later_stands() {
 #[test]
 fn replacement_while_a_contest_is_selected_is_refused() {
     let mut bench = Bench::new();
-    let select = SettingsRequest::SelectContest(SelectContest {
-        contest_id: Some(contest_table()[0].id.clone()),
-    });
-    assert_taken(&bench.ask(SettingsConnection::SettingsUI(StationLetter::A), select));
+    assert_taken(&bench.select_contest(Some(&contest_table()[0].id)));
     let r = refused(&bench.replace_contests(file()));
     assert_eq!((r.reason, r.field), (SettingsRefusal::ContestInForce, None));
     assert_eq!(bench.values().contests, contest_table());
@@ -341,10 +364,7 @@ fn list_a_contest_must_leave_empty_is_refused_by_the_lists_path() {
 #[test]
 fn contest_in_force_comes_before_an_invalid_contest() {
     let mut bench = Bench::new();
-    let select = SettingsRequest::SelectContest(SelectContest {
-        contest_id: Some(contest_table()[0].id.clone()),
-    });
-    assert_taken(&bench.ask(SettingsConnection::SettingsUI(StationLetter::A), select));
+    assert_taken(&bench.select_contest(Some(&contest_table()[0].id)));
     let mut bad = file();
     bad[0].id = "Bad-Id".into();
     assert_eq!(

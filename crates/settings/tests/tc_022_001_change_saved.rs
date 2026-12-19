@@ -389,11 +389,11 @@ fn directory_that_holds_settings_gets_nothing_and_the_other_value_stays_in_the_o
 // Factor: changedValue=directory
 // Proves: TC-022-001-E
 #[test]
-fn directory_change_is_taken_while_the_stations_run() {
+fn directory_change_is_taken_whatever_runs() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::OnAirAtStations, |s| {
-        s.on_air_at_stations = vec![true]
-    });
+    for what in WHAT_RUNS {
+        runs_at(&mut bench, what, vec![true]);
+    }
     assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(Some(
         "D:/shack".into(),
     ))]));
@@ -459,30 +459,103 @@ fn stale_revision_is_refused_with_revision_conflict() {
     assert_eq!(bench.values(), before);
 }
 
-// Proves: TC-022-001-N
-#[test]
-fn value_of_the_stations_whole_run_is_refused_while_they_run() {
-    let mut bench = Bench::new();
-    bench.shack(ShackAttribute::OnAirAtStations, |s| {
-        s.on_air_at_stations = vec![true]
-    });
-    let rows = [
+/// What runs at a station and refuses a radio setting, in the order of WhatRuns.
+const WHAT_RUNS: [WhatRuns; 4] = [
+    WhatRuns::Auto,
+    WhatRuns::Qso,
+    WhatRuns::Transmission,
+    WhatRuns::Tune,
+];
+
+/// This runs at these stations.
+fn runs_at(bench: &mut Bench, what: WhatRuns, stations: Vec<bool>) {
+    match what {
+        WhatRuns::Auto => bench.shack(ShackAttribute::AutoOnAtStations, |s| {
+            s.auto_on_at_stations = stations
+        }),
+        WhatRuns::Qso => bench.shack(ShackAttribute::QsoActiveAtStations, |s| {
+            s.qso_active_at_stations = stations
+        }),
+        WhatRuns::Transmission => bench.shack(ShackAttribute::OnAirAtStations, |s| {
+            s.on_air_at_stations = stations
+        }),
+        WhatRuns::Tune => bench.shack(ShackAttribute::TuneOnAtStations, |s| {
+            s.tune_on_at_stations = stations
+        }),
+        WhatRuns::Selection => unreachable!("a selection refuses no SaveShack"),
+    }
+}
+
+/// A change of each radio setting to a value it does not have at the first start, and to the one
+/// it has.
+fn radio_settings() -> Vec<SettingChange> {
+    vec![
+        SettingChange::Radio(Some(cat("Icom IC-7300"))),
         SettingChange::Radio(None),
         SettingChange::FlexRadioAddress(Some("192.168.1.20".into())),
+        SettingChange::FlexRadioAddress(None),
         SettingChange::FlexDiscoveryAddress(Some("192.168.1.2".into())),
+        SettingChange::FlexDiscoveryAddress(None),
         SettingChange::FlexRegisterPort(Some(4991)),
+        SettingChange::FlexRegisterPort(None),
         SettingChange::GuiClient(Some("Shack PC".into())),
-    ];
-    for change in rows {
+        SettingChange::GuiClient(None),
+    ]
+}
+
+// Proves: TC-022-001-N
+#[test]
+fn radio_setting_is_refused_also_with_its_value_while_anything_runs_at_any_station() {
+    for what in WHAT_RUNS {
+        let mut bench = Bench::new();
         let before = bench.values();
-        let r = refused(&bench.save(vec![change.clone()]));
-        assert_eq!(
-            (r.reason, r.what_runs, r.field),
-            (SettingsRefusal::InUse, Some(WhatRuns::Transmission), None),
-            "{change:?}"
-        );
-        assert_eq!(bench.values(), before);
+        for stations in [vec![true, false], vec![false, true]] {
+            runs_at(&mut bench, what, stations);
+            for change in radio_settings() {
+                let r = refused(&bench.save(vec![change.clone()]));
+                assert_eq!(
+                    (r.reason, r.what_runs, r.field),
+                    (SettingsRefusal::InUse, Some(what), None),
+                    "{change:?}"
+                );
+                assert_eq!(bench.values(), before, "{change:?}");
+            }
+        }
+        // Nothing runs any more.
+        runs_at(&mut bench, what, vec![false, false]);
+        for change in radio_settings() {
+            assert_row(
+                &bench.save(vec![change.clone()]),
+                None,
+                &format!("{change:?}"),
+            );
+        }
     }
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn of_what_runs_for_a_radio_setting_the_first_in_the_order_of_what_runs_is_named() {
+    for pair in WHAT_RUNS.windows(2) {
+        let mut bench = Bench::new();
+        // The later one at the first station.
+        runs_at(&mut bench, pair[1], vec![true, false]);
+        runs_at(&mut bench, pair[0], vec![false, true]);
+        let r = refused(&bench.save(vec![SettingChange::Radio(None)]));
+        assert_eq!(
+            (r.reason, r.what_runs),
+            (SettingsRefusal::InUse, Some(pair[0])),
+            "{pair:?}"
+        );
+    }
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn callsign_is_taken_while_a_transmission_is_on_the_air_and_a_tune_on() {
+    let mut bench = Bench::new();
+    runs_at(&mut bench, WhatRuns::Transmission, vec![true]);
+    runs_at(&mut bench, WhatRuns::Tune, vec![true]);
     assert_taken(&bench.save(vec![SettingChange::Callsign("HB9BLA".into())]));
 }
 
@@ -689,16 +762,18 @@ fn callsign_is_taken_once_auto_is_off_and_no_qso_is_active() {
 
 // Proves: TC-022-001-E
 #[test]
-fn values_other_than_the_callsign_are_taken_while_auto_is_on_and_a_qso_active() {
+fn values_but_the_callsign_and_the_radio_settings_are_taken_whatever_runs() {
     let mut bench = Bench::new();
-    auto_and_qso(&mut bench, vec![true], vec![true]);
+    for what in WHAT_RUNS {
+        runs_at(&mut bench, what, vec![true]);
+    }
     assert_taken(&bench.save(vec![
         SettingChange::GridLocator("JN47".into()),
-        SettingChange::Radio(None),
+        SettingChange::SliceCount(1),
+        SettingChange::HoldTx(true),
+        SettingChange::InputAudioEndpoint(Some("in-1".into())),
+        SettingChange::Split(SplitOperation::FakeIt),
     ]));
-    assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(Some(
-        "D:/shack".into(),
-    ))]));
 }
 
 // Proves: TC-022-001-E
