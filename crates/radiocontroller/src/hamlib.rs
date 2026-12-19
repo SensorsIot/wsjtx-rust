@@ -19,21 +19,27 @@ pub struct RegisteredRig {
     /// What RadioController::hamlibRigs says of it, from `rig_get_caps_cptr` and
     /// `rig_get_caps_int`.
     pub rig: wstx_settings::HamlibRig,
+    /// The lowest serial rate of the model, in baud: `serial_rate_min` of its `rig_caps`.
+    pub lowest_serial_rate: i64,
+    /// The highest serial rate of the model, in baud: `serial_rate_max` of its `rig_caps`.
+    pub highest_serial_rate: i64,
+    /// The time Hamlib gives the model for an answer: `timeout` of its `rig_caps`.
+    pub timeout_ms: i64,
 }
 
 /// One exchange with the radio.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HamlibExchange {
-    /// `rig_init`, `rig_set_conf` and `rig_open`: the radio of `model` on `serial_port`. Hamlib
-    /// repeats nothing by itself, waits for an answer at most `timeout_ms`, keeps no value in a
-    /// cache and does not switch the radio on.
+    /// `rig_init`, `rig_set_conf` and `rig_open`: the radio of `model` on `serial_port` at
+    /// `serial_rate`; every other serial setting is Hamlib's for the model. Hamlib repeats nothing
+    /// by itself, keeps no value in a cache and does not switch the radio on.
     Open {
         /// The rig.
         model: RigModel,
         /// The name of the serial port, COMn.
         serial_port: String,
-        /// The longest wait for one answer of the radio.
-        timeout_ms: i64,
+        /// The serial rate, in baud.
+        serial_rate: i64,
     },
     /// `rig_close` and `rig_cleanup`.
     Close,
@@ -53,8 +59,6 @@ pub enum HamlibExchange {
     ReadSecondVfo,
     /// `rig_set_split_freq`.
     SetSecondVfo(f64),
-    /// `rig_get_split_mode`.
-    ReadSecondVfoRadioMode,
     /// `rig_set_split_mode`, with the radio's own passband.
     SetSecondVfoRadioMode(RadioMode),
     /// `rig_get_ptt`.
@@ -106,7 +110,7 @@ pub enum HamlibAnswer {
     Done,
     /// Of ReadFrequency and ReadSecondVfo, in Hz.
     Frequency(f64),
-    /// Of ReadRadioMode and ReadSecondVfoRadioMode.
+    /// Of ReadRadioMode.
     RadioMode(RadioMode),
     /// Of ReadSplit, ReadTransmitting and ReadVox.
     Switch(bool),
@@ -129,12 +133,14 @@ pub enum ExchangeFailure {
 
 /// The linked Hamlib, one radio at a time. Its filler needs `unsafe` and stands in a crate of its
 /// own.
-pub trait HamlibSeam: Send {
+pub trait HamlibSeam {
     /// Every rig Hamlib registers, in its order. It opens nothing.
     fn rigs(&self) -> Vec<RegisteredRig>;
-    /// Begins an exchange. The radio controller begins one only when the one before has ended.
-    fn begin(&mut self, exchange: HamlibExchange);
-    /// The end of the exchange begun, given once; none while it runs. An exchange the radio
-    /// controller no longer waits for ends here too.
+    /// Begins an exchange. The radio controller begins one only when the one before has ended. The
+    /// exchange ends at the latest `timeout_ms` after this call, with Timeout where the radio has
+    /// not answered; nothing that arrives meanwhile extends it ('CL-008-06').
+    fn begin(&mut self, exchange: HamlibExchange, timeout_ms: i64);
+    /// The end of the exchange begun, given once; none while it runs. Every exchange begun ends
+    /// here, also one whose end changes nothing for the radio controller.
     fn ended(&mut self) -> Option<Result<HamlibAnswer, ExchangeFailure>>;
 }

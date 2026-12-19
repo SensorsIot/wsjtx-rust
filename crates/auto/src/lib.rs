@@ -1,4 +1,13 @@
 //! WstxAuto::Auto.
+//!
+//! Auto runs on its station's thread, beside the QSO. It is made on that thread and never leaves
+//! it, so none of its CodeSeams need be `Send`.
+//!
+//! - QsoSeam, ReceiveSeam and StationSeam stay on the station's thread.
+//! - TransmitSeam hands its SetTxOffset, which is `Send`, to the station's Transmit on the radio
+//!   thread, before what the QSO gives Transmit for the start that follows. Its filler puts it in
+//!   that thread's queue and does not wait.
+//! - What SettingsSeam and TransmitSeam read is the value as its owner's thread last published it.
 
 #![forbid(unsafe_code)]
 

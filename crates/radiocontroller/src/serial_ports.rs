@@ -26,7 +26,7 @@ pub struct SerialPortEntry {
 pub struct SerialPortsUnreadable;
 
 /// The list of the PC's serial ports. Reading it opens no port. No operation waits.
-pub trait SerialPortsSeam: Send {
+pub trait SerialPortsSeam {
     /// Begins a reading. The radio controller begins one only when the one before has ended.
     fn begin_reading(&mut self);
     /// The end of the reading begun, given once; none while it runs.

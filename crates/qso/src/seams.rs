@@ -1,8 +1,8 @@
 //! The CodeSeams of QSO: its ports, the attributes the station binds, and the PC's random source.
 //!
 //! The filler of a seam calls no operation of QSO while QSO calls it: an item whose reader acts
-//! on the QSO is handed on after the call. Every seam is `Send`, so that the entry point may run
-//! the QSO on any thread.
+//! on the QSO is handed on after the call. Which seam reaches another thread says the crate's
+//! doc.
 
 use wstx_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
 use wstx_settings::{Activity, Contest, OperatingMode};
@@ -12,7 +12,7 @@ use wstx_shacktime::CurrentTimeMs;
 use crate::port::{FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, SetTxOffset};
 
 /// QSO::settingsPort (~WstxSettings::SettingsPort).
-pub trait SettingsSeam: Send {
+pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
     /// SettingsPort::gridLocator; empty: the shack has none.
@@ -41,7 +41,7 @@ pub enum SettingsAttribute {
 
 /// The attributes of QSO the station binds (WstxShack, the station's binds of qso), and those of
 /// them the QSO sets. The station keeps what it is given, and the next read gives it.
-pub trait StationSeam: Send {
+pub trait StationSeam {
     /// QSO::operatingMode.
     fn operating_mode(&self) -> OperatingMode;
     /// QSO::activityInForce.
@@ -88,7 +88,7 @@ pub enum StationAttribute {
 
 /// QSO::startPort (~StartPort), its out item. It goes to the selector the station has when the
 /// item is handed on, Auto or the manual selector. The port's out attributes are values of QSO.
-pub trait SelectorSeam: Send {
+pub trait SelectorSeam {
     /// StartPort::qsoEnded. The QSO is in starting again when it gives it.
     fn qso_ended(&mut self, qso_ended: QSOEnded);
 }
@@ -96,7 +96,7 @@ pub trait SelectorSeam: Send {
 /// QSO::messageToSendPort (MessageToSendPort). Each change is given with its value and in order,
 /// so that transmit sees the end of one QSO before the next one that starts at once
 /// ('CL-009-17').
-pub trait TransmitSeam: Send {
+pub trait TransmitSeam {
     /// A change of MessageToSendPort::messageToSend or otherCallsign, with both values.
     fn message_to_send_changed(
         &mut self,
@@ -107,12 +107,13 @@ pub trait TransmitSeam: Send {
     fn own_parity_changed(&mut self, own_parity: PeriodParity);
     /// MessageToSendPort::setTxOffset.
     fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset);
-    /// MessageToSendPort::txOffset.
+    /// MessageToSendPort::txOffset, as transmit last published it: a SetTxOffset shows once
+    /// transmit has taken it.
     fn tx_offset_hz(&self) -> f64;
 }
 
 /// QSO::qsoReceivePort (~WstxReceive::QSOReceivePort).
-pub trait ReceiveSeam: Send {
+pub trait ReceiveSeam {
     /// QSOReceivePort::sliceLive.
     fn slice_live(&self) -> bool;
     /// QSOReceivePort::actualDialFrequency.
@@ -127,21 +128,22 @@ pub trait ReceiveSeam: Send {
 
 /// QSO::completedQSOPort (CompletedQSOPort), the station's own end of the connection: its filler
 /// adds the station's letter.
-pub trait ShackLogSeam: Send {
+pub trait ShackLogSeam {
     /// CompletedQSOPort::nextContestSerial.
     fn next_contest_serial(&self) -> i64;
-    /// CompletedQSOPort::completedQSO.
+    /// CompletedQSOPort::completedQSO. Its `app_wstxrust_contact_id` is the QSO's identity, a
+    /// random UUID of version 4 in lower case, a new one for each QSO ('CL-085-02').
     fn completed_qso(&mut self, completed_qso: CompletedQSO);
 }
 
 /// QSO::shackTimePort (~WstxShackTime::ShackTimePort).
-pub trait ShackTimeSeam: Send {
+pub trait ShackTimeSeam {
     /// ShackTimePort::currentTimeMs, read now.
     fn current_time(&self) -> CurrentTimeMs;
 }
 
 /// QSO::foxVerificationPort (FoxVerificationPort). FoxVerificationLink fills it.
-pub trait FoxVerificationSeam: Send {
+pub trait FoxVerificationSeam {
     /// FoxVerificationPort::query, to the address SettingsPort::foxVerificationURL gives. It does
     /// not wait for the network; several may be open.
     fn query(&mut self, url: &str, query: FoxVerificationQuery);
@@ -151,9 +153,9 @@ pub trait FoxVerificationSeam: Send {
     fn answers(&mut self) -> Vec<FoxVerificationAnswer>;
 }
 
-/// The PC's random source, from which a Hound's Tx offset and the identity of a QSO are drawn
-/// ('CL-024-04', 'CL-085-02'). OperatingSystemRandom fills it.
-pub trait RandomSeam: Send {
+/// The PC's random source, from which the QSO draws a Hound's Tx offset ('CL-024-04') and the
+/// random bits of the UUID that is its identity ('CL-085-02'). OperatingSystemRandom fills it.
+pub trait RandomSeam {
     /// A number drawn at random, every value equally likely.
     fn random_u64(&mut self) -> u64;
 }

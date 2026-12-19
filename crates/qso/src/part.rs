@@ -104,7 +104,9 @@ impl QSO {
         todo!()
     }
 
-    /// QSO::aPrioriContext; its qsoActive and otherCallsign are those of StartPort too.
+    /// QSO::aPrioriContext; its qsoActive and otherCallsign are those of StartPort too. Its step is
+    /// 0 in calling, 1 in replying, 2 in signalReport, 3 in rogerSignalReport, 4 in rogers, 5 in
+    /// signoff and in logged, else 0 ('CL-010-02').
     pub fn a_priori_context(&self) -> APrioriContext {
         todo!()
     }

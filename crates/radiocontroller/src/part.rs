@@ -1,7 +1,7 @@
 //! WstxRadioController::RadioController: the part with its twins, its CodeSeams filled, its values
 //! and the items it takes.
 
-use wstx_settings::{HamlibRig, RadioChoice, RadioPlace, SettingsAnswer, StationLetter};
+use wstx_settings::{HamlibRig, RadioChoice, RadioPlace, StationLetter};
 use wstx_transmit::{
     HaltAudio, PassedTimeSeam, ReleaseTransmitter, RequestTransmitter, Tone, TransmitterNeed,
     Waveform,
@@ -72,12 +72,6 @@ impl RadioController {
     /// it opened anew ('CL-008-08', 'CL-009-14').
     pub fn settings_changed(&mut self, settings: RadioControllerSettings) {
         let _ = settings;
-        todo!()
-    }
-
-    /// The answer to a SaveShack of the radio controller.
-    pub fn settings_answer(&mut self, settings_answer: SettingsAnswer) {
-        let _ = settings_answer;
         todo!()
     }
 
@@ -228,7 +222,9 @@ impl RadioController {
         todo!()
     }
 
-    /// RadioController::dialRange; none while no radio has given it.
+    /// RadioController::dialRange, that of the radio found last. None means every dial frequency:
+    /// no radio has been found in this run of the shack, and no band is outsideRadio
+    /// ('CL-044-15').
     pub fn dial_range(&self) -> Option<FrequencyRange> {
         todo!()
     }

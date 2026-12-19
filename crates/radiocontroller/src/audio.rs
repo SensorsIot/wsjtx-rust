@@ -43,7 +43,8 @@ pub struct NativeBuffer {
     /// How long before the call that gives it its first frame came; none where the PC marks the
     /// time as wrong.
     pub age_ms: Option<f64>,
-    /// The PC marks it as silent.
+    /// The PC marks it as silent: whatever `data` holds, its AudioPacket carries a zero for every
+    /// channel of each of its frames ('CL-008-14').
     pub silent: bool,
     /// The PC marks a break before it.
     pub discontinuity: bool,
@@ -63,13 +64,13 @@ pub enum AudioInputEvent {
 }
 
 /// The input AudioEndpoints of the PC.
-pub trait AudioInputSeam: Send {
+pub trait AudioInputSeam {
     /// Opens the AudioEndpoint of the id. How the opening went is the stream's first event.
     fn open(&mut self, audio_endpoint: &str) -> Box<dyn AudioInputStream>;
 }
 
 /// One opening of an input AudioEndpoint.
-pub trait AudioInputStream: Send {
+pub trait AudioInputStream {
     /// What happened since the last call, in order.
     fn events(&mut self) -> Vec<AudioInputEvent>;
 }
@@ -88,13 +89,13 @@ pub enum AudioOutputState {
 }
 
 /// The output AudioEndpoints of the PC.
-pub trait AudioOutputSeam: Send {
+pub trait AudioOutputSeam {
     /// Opens the AudioEndpoint of the id at `rate_hz`.
     fn open(&mut self, audio_endpoint: &str, rate_hz: u32) -> Box<dyn AudioOutputStream>;
 }
 
 /// One opening of an output AudioEndpoint.
-pub trait AudioOutputStream: Send {
+pub trait AudioOutputStream {
     /// How it stands.
     fn state(&mut self) -> AudioOutputState;
     /// WstxRadioController::AudioFrames: the samples, mono on full scale 1, follow what was written

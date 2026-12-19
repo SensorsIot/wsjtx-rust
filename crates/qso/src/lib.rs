@@ -1,4 +1,17 @@
 //! WstxQSO::QSO.
+//!
+//! The QSO runs on its station's thread, beside Receive, BandPicture, Ranking and Auto or the
+//! ManualSelector. It is made on that thread and never leaves it, so none of its CodeSeams need be
+//! `Send`.
+//!
+//! - StationSeam, SelectorSeam and ReceiveSeam stay on the station's thread.
+//! - TransmitSeam hands its items to the station's Transmit on the radio thread, in the order in
+//!   which the QSO gives them, and ShackLogSeam its CompletedQSO to the log thread. These items are
+//!   `Send`, and so is what comes back. Their fillers put an item in the other thread's queue and
+//!   do not wait.
+//! - What SettingsSeam, TransmitSeam and ShackLogSeam read is the value as its owner's thread last
+//!   published it.
+//! - ShackTimeSeam reads the ShackTime, which several threads share.
 
 #![forbid(unsafe_code)]
 

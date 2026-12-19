@@ -1,4 +1,18 @@
 //! WstxRadioController::RadioController.
+//!
+//! It runs on the radio thread, which it shares with the Transmit of every station and with
+//! nothing else, so that a key and its release wait for no decoding and no ranking. It is made on
+//! that thread and never leaves it, so none of its CodeSeams need be `Send`.
+//!
+//! - TransmitSeam stays on the radio thread.
+//! - ReceiveSeam hands its items to the station's thread, ShackSeam, ShackUISeam and SettingsSeam
+//!   theirs to the shack's. These items are `Send`, and so is what comes from those threads to the
+//!   radio controller. Their fillers put an item in the other thread's queue and do not wait.
+//! - SliceTwinTimeSeam reads the ShackTime, which several threads share.
+//! - The fillers of the seams to the PC and to the radio keep their own threads behind the seam.
+//! - The other threads read its values as the radio thread last published them.
+//!
+//! The radio thread takes a HaltTransmitter before everything else that waits for it.
 
 #![forbid(unsafe_code)]
 

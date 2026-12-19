@@ -22,7 +22,7 @@ pub struct Datagram {
 }
 
 /// The network of the PC towards a FlexRadio.
-pub trait FlexRadioSeam: Send {
+pub trait FlexRadioSeam {
     /// Opens a UDP socket at the local address, for the discovery or for the streams; port 0 lets
     /// the PC choose one.
     fn open_datagrams(
@@ -34,7 +34,7 @@ pub trait FlexRadioSeam: Send {
 }
 
 /// One UDP socket.
-pub trait FlexRadioDatagrams: Send {
+pub trait FlexRadioDatagrams {
     /// The local port it has.
     fn local_port(&self) -> u16;
     /// The datagrams received since the last call, in order.
@@ -55,7 +55,7 @@ pub enum ConnectionState {
 }
 
 /// One TCP connection.
-pub trait FlexRadioConnection: Send {
+pub trait FlexRadioConnection {
     /// How it stands.
     fn state(&mut self) -> ConnectionState;
     /// The bytes received since the last call.

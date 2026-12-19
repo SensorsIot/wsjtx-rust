@@ -1,8 +1,7 @@
 //! The CodeSeams of Auto: its ports and the attributes the station binds.
 //!
 //! The filler of a seam calls no operation of Auto while Auto calls it: a QSOEnded that a HaltQSO
-//! brings is handed on after the call. Every seam is `Send`, so that the entry point may run Auto
-//! on any thread.
+//! brings is handed on after the call. Which seam reaches another thread says the crate's doc.
 
 use wstx_qso::{DialogueEntry, HaltQSO, QSOExchange, SetTxOffset, StartCQ};
 use wstx_ranking::band_picture::DecodedMessage;
@@ -11,7 +10,7 @@ use wstx_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
 
 /// Auto::startPort (WstxQSO::StartPort). A start and a HaltQSO take effect before their call
 /// returns: the next read of the attributes says what the QSO made of them ('CL-039-05').
-pub trait QsoSeam: Send {
+pub trait QsoSeam {
     /// StartPort::callStation, its receivedMessage the decoded message of the RankedMessage
     /// chosen.
     fn call_station(&mut self, received_message: DecodedMessage);
@@ -34,7 +33,7 @@ pub trait QsoSeam: Send {
 }
 
 /// Auto::settingsPort (~WstxSettings::SettingsPort).
-pub trait SettingsSeam: Send {
+pub trait SettingsSeam {
     /// SettingsPort::operatingStrategies.
     fn operating_strategies(&self) -> Vec<OperatingStrategy>;
     /// SettingsPort::contests.
@@ -56,7 +55,7 @@ pub enum SettingsAttribute {
 }
 
 /// Auto::freeSlotsPort (~WstxReceive::FreeSlotsPort).
-pub trait ReceiveSeam: Send {
+pub trait ReceiveSeam {
     /// FreeSlotsPort::receiveReady.
     fn receive_ready(&self) -> bool;
     /// FreeSlotsPort::freeSlotStatus.
@@ -64,15 +63,16 @@ pub trait ReceiveSeam: Send {
 }
 
 /// Auto::txOffsetPort (~WstxTransmit::TxOffsetPort).
-pub trait TransmitSeam: Send {
-    /// TxOffsetPort::txOffset.
+pub trait TransmitSeam {
+    /// TxOffsetPort::txOffset, as transmit last published it: a SetTxOffset shows once transmit has
+    /// taken it.
     fn tx_offset_hz(&self) -> f64;
     /// TxOffsetPort::setTxOffset.
     fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset);
 }
 
 /// The attributes of Auto the station binds (WstxShack, the station's binds of auto).
-pub trait StationSeam: Send {
+pub trait StationSeam {
     /// Auto::selectedStrategy.
     fn selected_strategy(&self) -> Option<OperatingStrategy>;
     /// Auto::selectedContest.

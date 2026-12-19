@@ -1,11 +1,10 @@
 //! The CodeSeams of RadioController to its neighbours: the out items of its ports and the values
 //! its twins bind at theirs, and the time of day.
 //!
-//! The radio controller runs on the radio's thread, so that a key is released within its
-//! deadline whatever else runs. So no seam reads a value of a neighbour on another thread: each
-//! change comes to the radio controller with its value, in the order of the changes, and every
-//! seam is `Send`. The filler of a seam calls no operation of RadioController while
-//! RadioController calls it, and it does not wait: an item is handed on after the call.
+//! The radio controller runs on the radio thread (the crate's doc). No seam reads a value of a
+//! station, of the settings or of the shack: each change comes to the radio controller with its
+//! value, in the order of the changes. The filler of a seam calls no operation of RadioController
+//! while RadioController calls it, and it does not wait: an item is handed on after the call.
 
 use wstx_receive::AudioBlock;
 use wstx_settings::{SaveShack, StationLetter};
@@ -16,7 +15,7 @@ use crate::port::{HaltCauseSeen, SliceLostQuestion};
 
 /// The ends of TransmitterTwin::transmitterSlicePort and transmissionAudioPort at the transmit of
 /// the station `letter`.
-pub trait TransmitSeam: Send {
+pub trait TransmitSeam {
     /// A change of TransmitterSlicePort::approved or shiftHz, with both values. An approval taken
     /// back comes as `transmitter_refused` alone.
     fn approval_changed(&mut self, letter: StationLetter, approved: bool, shift_hz: i64);
@@ -44,7 +43,7 @@ pub struct SliceAudioValues {
 }
 
 /// The ends of SliceTwin::sliceAudioPort at the receive of the station `letter`.
-pub trait ReceiveSeam: Send {
+pub trait ReceiveSeam {
     /// A change of the attributes of SliceAudioPort. It comes in order with the audio blocks, so
     /// that a block is of the dial frequency given before it.
     fn slice_audio_changed(&mut self, letter: StationLetter, values: SliceAudioValues);
@@ -53,26 +52,26 @@ pub trait ReceiveSeam: Send {
 }
 
 /// RadioController::radioHaltPort (RadioHaltPort), its out item.
-pub trait ShackSeam: Send {
+pub trait ShackSeam {
     /// RadioHaltPort::haltCauseSeen.
     fn halt_cause_seen(&mut self, halt_cause_seen: HaltCauseSeen);
 }
 
 /// RadioController::radioControllerPort (RadioControllerPort), its out item.
-pub trait ShackUISeam: Send {
+pub trait ShackUISeam {
     /// RadioControllerPort::sliceLostQuestion.
     fn slice_lost_question(&mut self, slice_lost_question: SliceLostQuestion);
 }
 
-/// RadioController::settingsPort (~WstxSettings::SettingsPort), its request. The answer comes
-/// through RadioController::settings_answer.
-pub trait SettingsSeam: Send {
+/// RadioController::settingsPort (~WstxSettings::SettingsPort), its request. The radio
+/// controller takes no answer: what the settings take comes with RadioController::settings_changed.
+pub trait SettingsSeam {
     /// SettingsPort::saveShack.
     fn save_shack(&mut self, save_shack: SaveShack);
 }
 
 /// SliceTwin::sliceTwinTimePort (~WstxShackTime::SliceTwinTimePort).
-pub trait SliceTwinTimeSeam: Send {
+pub trait SliceTwinTimeSeam {
     /// SliceTwinTimePort::timeOfDayMs, read now.
     fn time_of_day(&self) -> TimeOfDayMs;
 }
