@@ -342,8 +342,8 @@ package WstxShack {
         }
         connection shackTimeUI connect [1] shackTime.timeConditionPort
             to [1] shackUI.timeConditionPort {
-            doc /* The shack time gives the ShackUI the shack time, its condition and its clock
-                   correction, to be shown. */
+            doc /* The shack time gives the ShackUI the shack time and its condition, to be shown.
+                   */
         }
         connection receiveSettings connect [1] settings.settingsPort
             to [1..6] stations.receive.settingsPort {
@@ -358,9 +358,9 @@ package WstxShack {
         }
         connection settingsUI connect [1] settings.settingsPort
             to [1..6] stations.ui.controls.settingsPort {
-            doc /* The settings give each station's controls the settings its views need: its
-                   StationRecord, the display settings, the operating strategies and the contests of
-                   the file in use, in its order. What goes back over it is exactly the waterfall's
+            doc /* The settings give each station's controls the settings its views need: the
+                   display settings, the operating strategies and the contests of the file in use,
+                   in its order. What goes back over it is exactly the waterfall's
                    adjustments, Zero, Gain, Speed and its height, each a SaveShack of its one
                    display value, a view change without a revision ('CL-005-07'), and the settings
                    answer that they took, refused or failed it;
@@ -1157,9 +1157,9 @@ package WstxShack {
         }
         connection rankingUI connect [1] ranking.rankingPort to [1] ui.bandActivity.rankingPort {
             doc /* Ranking gives Band Activity each RankedMessage, the RankedList of each period,
-                   the ignore list, the continents and the alert history; Band Activity gives
-                   ranking the changes of the ignore list and the clearing of the alerts, and gets
-                   their refusals. It flows both ways. */
+                   the ignore list, the station's continent and the alert history; Band Activity
+                   gives ranking the changes of the ignore list and the clearing of the alerts, and
+                   gets their refusals. It flows both ways. */
         }
         connection autoSwitch connect [1] ui.controls.autoPort to [1] autoPort {
             doc /* The station gives its controls whether Auto is on and why it went off; the
@@ -1168,8 +1168,8 @@ package WstxShack {
         }
         connection autoStatus connect [0..1] auto.autoStatusPort to [1] ui.controls.autoStatusPort {
             doc /* Auto gives the controls why it waits, whom it left and why, the stations in their
-                   retry pause, how far the QSO is from being left, the paused calls, the CQ pause
-                   and the Tx offset it chose. */
+                   retry pause, how far the QSO is from being left, the CQ pause and the Tx offset
+                   it chose. */
         }
         connection modeChoice connect [1] ui.controls.operatingModePort to [1] operatingModePort {
             doc /* The station gives its controls its OperatingMode; the operator's choice there

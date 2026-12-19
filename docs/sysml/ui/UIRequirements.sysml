@@ -461,7 +461,8 @@ package WstxUIRequirements {
              'Alerts' beside it opens the OperatorAlerts (CL-042-07).
              Under a contest the line shows the contest, the moment it was selected
              (contestSelectedAt) and the tally of the latest RankedList: QSOs, multipliers and
-             score.
+             score. While the station gives a selectionEnd (strategySelectionPort), it shows
+             'Contest ended · not in the contest file'.
              While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
         require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
@@ -471,13 +472,14 @@ package WstxUIRequirements {
     verification <'TC-039-006'> 'The operating strategy line' {
         subject ui : WstxUI::StationUI;
         @CaseLevel { level = 3; }
-        enum def SelectionKind { enum operatingStrategy; enum contest; }
+        enum def SelectionKind { enum operatingStrategy; enum contest; enum contestEnded; }
         enum def IgnoreChange { enum 'none'; enum added; enum removed; enum cleared;
             enum refused; }
         in selection : SelectionKind default SelectionKind::operatingStrategy {
             ref :> ui.controls.strategySelectionPort.selectedStrategy;
             ref :> ui.controls.strategySelectionPort.selectedContest;
             ref :> ui.controls.strategySelectionPort.contestSelectedAt;
+            ref :> ui.controls.strategySelectionPort.selectionEnd;
             ref :> ui.controls.settingsPort.contests; }
         in ranked : Boolean default true { ref :> ui.bandActivity.rankingPort.rankedList; }
         in ignore : IgnoreChange default IgnoreChange::'none' {
@@ -654,6 +656,18 @@ package WstxUIRequirements {
         enum lotwUploadFailed {
             doc /* logFilePort::lotwUploadFailure present; warn; 'Not uploaded to LoTW · <notSent>
                  QSOs · <cause in words, with the exit code> · they go at the next closing'. */
+        }
+        enum settingsDirectoryMissing {
+            doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
+                 · <path> · no change is kept'. */
+        }
+        enum savedNotUsable {
+            doc /* settingsPort::unusableSaved not empty and runDirectory with missing false; warn;
+                 'Saved data not usable · <parts in words> · first values in use'. */
+        }
+        enum strategyRenamed {
+            doc /* settingsPort::renamedStrategies not empty; warn; one entry for each: 'Operating
+                 strategy <savedName> is now <readName>'. */
         }
     }
 
@@ -1051,11 +1065,12 @@ package WstxUIRequirements {
              and the output power.
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh, swrFault,
-             noLogFile, logWriteError, lotwUploadFailed and the operator link's entries, whether or
-             not a station is active. A click on lotwUploadFailed opens Settings at files, one on
-             radioNotReady, otherRadioFound, alcHigh, poLow, swrHigh or swrFault opens it at
-             radio; the operator link's entries take the clicks of CL-037-02; a click on noLogFile
-             or logWriteError does nothing. */
+             noLogFile, logWriteError, lotwUploadFailed, settingsDirectoryMissing, savedNotUsable,
+             strategyRenamed and the operator link's entries, whether or not a station is active.
+             A click on lotwUploadFailed or settingsDirectoryMissing opens Settings at files, one
+             on strategyRenamed at strategies, one on radioNotReady, otherRadioFound, alcHigh,
+             poLow, swrHigh or swrFault at radio; the operator link's entries take the clicks of
+             CL-037-02; a click on noLogFile, logWriteError or savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
@@ -1078,6 +1093,7 @@ package WstxUIRequirements {
             enum alcHigh; enum poLow; enum swrHigh { doc /* its run: swr high */ }
             enum swrFault { doc /* its run: swr fault */ }
             enum noLogFile; enum logWriteError; enum lotwUploadFailed;
+            enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
         enum def BarLine {
@@ -1100,7 +1116,9 @@ package WstxUIRequirements {
             ref :> shackUI.timeConditionPort.timeCondition;
             ref :> shackUI.radioControllerPort.radioDiffers;
             ref :> shackUI.logFilePort.lotwUploadFailure;
-            ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs; }
+            ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs;
+            ref :> shackUI.settingsPort.runDirectory; ref :> shackUI.settingsPort.unusableSaved;
+            ref :> shackUI.settingsPort.renamedStrategies; }
         in barLine : BarLine default BarLine::'none' {
             ref :> shackUI.shackLifePort.shackClosing; ref :> shackUI.logFilePort.logFileRead; }
         in swr : SwrShown default SwrShown::normal {
@@ -1221,8 +1239,10 @@ package WstxUIRequirements {
              with Clear, which gives ranking a ClearOperatorAlerts.
              Each BrowserPage announces for itself; what it is given at the opening of its socket
              ('CL-003-08') is listed and not announced, a ring (CL-042-08) among it.
-             Each OperatorAlert ranking gives as new is announced: it plays its sound while the
-             setting alertSound is on and the page is shown, and gives the notification 'Alert
+             An OperatorAlert is new when it is an entry of operatorAlertHistory whose id is above
+             the highest the BrowserPage has been given on this socket; the operatorAlert of a
+             RankedMessage is read nowhere. Each new one is announced: it plays its sound while
+             the setting alertSound is on and the page is shown, and gives the notification 'Alert
              <callsign>' with '<message> · <selection>' while alertNotification is on, also while
              the page is hidden. One of a station that calls the shack is announced as CL-042-08
              says, and in no other way. */
@@ -1243,7 +1263,7 @@ package WstxUIRequirements {
         in clear : Boolean default false {
             ref :> bandActivity.rankingPort.clearOperatorAlerts; }
         in alertKind : AlertKind default AlertKind::ordinary {
-            ref :> bandActivity.rankingPort.rankedMessage; }
+            ref :> bandActivity.rankingPort.operatorAlertHistory; }
         in alertGiven : AlertGiven default AlertGiven::asNew {
             ref :> bandActivity.rankingPort.operatorAlertHistory; }
         objective { verify 'CL-042-07'; verify 'CL-042-08'; }

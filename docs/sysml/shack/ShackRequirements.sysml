@@ -527,10 +527,13 @@ package WstxShackRequirements {
              is its feature's name in snake case, as SettingsFiles writes a name. The value of an
              event's name is the list of those of its events that a BrowserPage is given at its
              socket's opening, in their order; it is empty while there is none. The settings are
-             values of the ShackUI alone, and a StationUI shows them from there. Three values are
+             values of the ShackUI alone, and a StationUI shows them from there. These values are
              the exception to what is said of values here: countryFileInUse is not carried, and
-             countryFileStatus tells of it; mostWantedListInUse goes with its date alone;
-             radioList goes only as the answer named above. These are no acts: WantedWorked,
+             countryFileStatus tells of it; shackId, stationsPausedAtEnd, keptTxLevels,
+             keptTuneLevels, keptTxPowers, keptCommonTxLevel, stationRecords, derivedContinent,
+             clockCorrection, meterReadFailed, alcKnown and pausedCalls are not carried, since no
+             UI shows them; mostWantedListInUse goes with its date alone; radioList goes only as
+             the answer named above. These are no acts: WantedWorked,
              which is ranking's, and at a StationUI every request to the settings but SaveShack
              ('CL-005-07').
              An act is a POST to /shack/<name> for the ShackUI and to /stations/<letter>/<name>
