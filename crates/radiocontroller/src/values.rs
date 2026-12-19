@@ -44,6 +44,15 @@ pub struct RadioControllerSettings {
     pub flex_register_port: Option<i64>,
 }
 
+/// The AudioEndpoints a change of the settings names, also with the id they have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct NamedAudioEndpoints {
+    /// inputAudioEndpoint is named, or set to none.
+    pub input: bool,
+    /// outputAudioEndpoint is named, or set to none.
+    pub output: bool,
+}
+
 /// The out attributes of SlicePort, but the letter, which names the station in each call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct StationValues {

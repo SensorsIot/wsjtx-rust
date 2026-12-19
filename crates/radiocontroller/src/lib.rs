@@ -55,8 +55,8 @@ pub use serial_ports::{
 };
 pub use values::{
     ALCKnown, AudioCondition, BandOffer, BandRefusal, FrequencyRange, LevelMode, LevelResult,
-    LevelWarning, MeterReadings, RadioAbility, RadioControllerSettings, RadioMode, RadioNotReady,
-    Sideband, SliceTwinValues, StationValues, TransmitterTwinValues,
+    LevelWarning, MeterReadings, NamedAudioEndpoints, RadioAbility, RadioControllerSettings,
+    RadioMode, RadioNotReady, Sideband, SliceTwinValues, StationValues, TransmitterTwinValues,
 };
 
 // The types of the built crates that stand for definitions of WstxRadioController.
