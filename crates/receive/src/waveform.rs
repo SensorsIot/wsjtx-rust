@@ -7,6 +7,7 @@ use crate::code::{Codeword, CODE_BITS};
 use crate::decoder_run::SAMPLE_RATE;
 use crate::fft::Complex;
 use crate::math::{cos_turns, erf, sin_cos_turns};
+use crate::neighbours::OperatingMode;
 
 #[cfg(test)]
 mod tests;
@@ -74,6 +75,7 @@ fn value_of(bits: &[bool]) -> usize {
 /// message beside it is decoded ('CL-007-03').
 pub struct Keying {
     samples_per_symbol: usize,
+    samples_per_second: u32,
     /// The pulse over three symbols, as a share of the tone spacing.
     pulse: Vec<f32>,
     ramp: usize,
@@ -90,6 +92,7 @@ impl Keying {
         const TABLE_ENTRIES: f32 = 65_536.0;
         Self {
             samples_per_symbol,
+            samples_per_second: SAMPLE_RATE as u32,
             pulse: pulse(samples_per_symbol, 2.0),
             ramp: samples_per_symbol / 8,
             ramp_symbols: false,
@@ -101,6 +104,7 @@ impl Keying {
     pub fn ft4(samples_per_symbol: usize) -> Self {
         Self {
             samples_per_symbol,
+            samples_per_second: SAMPLE_RATE as u32,
             pulse: pulse(samples_per_symbol, 1.0),
             ramp: samples_per_symbol,
             ramp_symbols: true,
@@ -108,8 +112,30 @@ impl Keying {
         }
     }
 
-    /// The complex waveform of the tones, its lowest tone at a frequency, where a second has
-    /// SAMPLE_RATE samples.
+    /// The keying of WSJT-X's transmitter, which takes the phase as it is in both modes.
+    pub fn transmitter(operating_mode: OperatingMode, samples_per_second: u32) -> Self {
+        // A symbol lasts 160 ms in FT8, its ramp an eighth of it, and 48 ms in FT4.
+        let (symbol_ms, ramp_ms) = match operating_mode {
+            OperatingMode::Ft8 => (160, 20),
+            OperatingMode::Ft4 => (48, 48),
+        };
+        let samples = u64::from(samples_per_second) * symbol_ms / 1000;
+        assert!(
+            samples_per_second > 0 && u64::from(samples_per_second) * ramp_ms % 1000 == 0,
+            "{operating_mode:?} has no whole number of samples at {samples_per_second} a second"
+        );
+        let keying = match operating_mode {
+            OperatingMode::Ft8 => Self::ft8(samples as usize),
+            OperatingMode::Ft4 => Self::ft4(samples as usize),
+        };
+        Self {
+            samples_per_second,
+            phase_steps: None,
+            ..keying
+        }
+    }
+
+    /// The complex waveform of the tones, its lowest tone at a frequency.
     pub fn waveform(&self, tones: &[usize], lowest_hz: f64) -> Vec<Complex> {
         let length = self.samples_per_symbol;
         let spacing = TAU / length as f32;
@@ -134,7 +160,7 @@ impl Keying {
             steps.drain(..length);
         }
 
-        let lowest = TAU * lowest_hz as f32 * (1.0 / SAMPLE_RATE as f32);
+        let lowest = TAU * lowest_hz as f32 * (1.0 / self.samples_per_second as f32);
         let mut phase = 0f32;
         let mut wave: Vec<Complex> = steps
             .into_iter()
