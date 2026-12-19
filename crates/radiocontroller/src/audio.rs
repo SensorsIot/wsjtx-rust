@@ -1,9 +1,8 @@
 //! The CodeSeams to the AudioEndpoints of the PC: the carriers of SliceAudioLink and
 //! TransmitterAudioLink on a radio through CAT.
 //!
-//! The fillers give what the PC gives, unjudged; the checks of the format and of the buffers are
-//! the part's. Each stream runs on a thread of its own and no operation waits. A stream ends when
-//! it is dropped.
+//! The fillers give what the PC gives, unjudged; the check of the format is the part's. Each
+//! stream runs on a thread of its own and no operation waits. A stream ends when it is dropped.
 
 /// How a sample is written in a native buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

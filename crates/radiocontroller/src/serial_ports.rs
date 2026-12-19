@@ -7,8 +7,6 @@ pub struct SerialPortEntry {
     pub name: String,
     /// number.
     pub number: i64,
-    /// instanceId.
-    pub instance_id: String,
     /// friendlyName.
     pub friendly_name: Option<String>,
     /// usbVendor.

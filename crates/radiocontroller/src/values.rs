@@ -70,13 +70,6 @@ pub enum AudioCondition {
     NoAudioEndpoint,
 }
 
-/// WstxRadioController::AudioWarning.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum AudioWarning {
-    /// driftHigh.
-    DriftHigh,
-}
-
 /// WstxRadioController::LevelMode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LevelMode {
@@ -224,31 +217,6 @@ pub struct FrequencyRange {
     pub high_hz: i64,
 }
 
-/// WstxRadioController::SessionEnd.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SessionEnd {
-    /// discoveryUnavailable.
-    DiscoveryUnavailable,
-    /// radioNotFound.
-    RadioNotFound,
-    /// severalRadios.
-    SeveralRadios,
-    /// capacityClients.
-    CapacityClients,
-    /// transportLost.
-    TransportLost,
-    /// incompatibleAPI.
-    IncompatibleApi,
-    /// radioRefused.
-    RadioRefused,
-    /// timeout.
-    Timeout,
-    /// protocolError.
-    ProtocolError,
-    /// resourceLost.
-    ResourceLost,
-}
-
 /// The attributes of one SliceTwin, all of one moment; SlicePort and BandChoicePort give theirs
 /// from them.
 #[derive(Debug, Clone, PartialEq)]
@@ -284,12 +252,11 @@ pub struct SliceTwinValues {
     pub transmitter_keyed: bool,
     /// audioCondition.
     pub audio_condition: AudioCondition,
-    /// audioWarning.
-    pub audio_warning: Option<AudioWarning>,
 }
 
 /// The attributes of TransmitterTwin, all of one moment; TransmitterStatusPort gives its own from
-/// them, with RadioController::retryAfterMs.
+/// them, with RadioController::retryAfterMs, and leaves out currentSlice, alcKnown, meterReadFailed,
+/// transmitting, actualVox and actualPowerPct.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransmitterTwinValues {
     /// currentSlice, by its letter.

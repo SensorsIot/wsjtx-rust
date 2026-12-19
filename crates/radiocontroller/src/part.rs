@@ -14,8 +14,8 @@ use crate::port::{ChooseBand, HaltTransmitter, SetTxLevel, SetTxPower, SliceLost
 use crate::seams::{ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam};
 use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
 use crate::values::{
-    FrequencyRange, RadioAbility, RadioControllerSettings, SessionEnd, SliceTwinValues,
-    StationValues, TransmitterTwinValues,
+    FrequencyRange, RadioAbility, RadioControllerSettings, SliceTwinValues, StationValues,
+    TransmitterTwinValues,
 };
 
 /// The ports of WstxRadioController::RadioController, filled by the entry point.
@@ -248,18 +248,8 @@ impl RadioController {
         todo!()
     }
 
-    /// CatLink::lastSessionEnd.
-    pub fn last_session_end(&self) -> Option<SessionEnd> {
-        todo!()
-    }
-
-    /// CatLink::serialPorts, in their order.
+    /// CatLink::serialPorts, in their order; empty while they could not be read ('CL-044-22').
     pub fn serial_ports(&self) -> &[SerialPortEntry] {
-        todo!()
-    }
-
-    /// CatLink::portsUnreadable.
-    pub fn ports_unreadable(&self) -> bool {
         todo!()
     }
 

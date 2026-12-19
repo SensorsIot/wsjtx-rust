@@ -142,18 +142,8 @@ pub mod capture_stream {
     pub const BLOCK_SAMPLES_MAX: usize = 240;
 }
 
-/// WstxRadioController::InputLimits.
-pub mod input_limits {
-    /// maxNativePacketFrames.
-    pub const MAX_NATIVE_PACKET_FRAMES: usize = 8192;
-}
-
 /// WstxRadioController::CaptureClock.
 pub mod capture_clock {
     /// reanchorMs.
     pub const REANCHOR_MS: i64 = 50;
-    /// rateKnownSeconds.
-    pub const RATE_KNOWN_SECONDS: i64 = 60;
-    /// driftWarnPpm.
-    pub const DRIFT_WARN_PPM: i64 = 1000;
 }
