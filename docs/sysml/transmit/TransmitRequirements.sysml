@@ -304,7 +304,7 @@ package WstxTransmitRequirements {
              'CL-044-21', 'CL-044-23').
              While the station's slice is not live (hashedCallsignsPort.sliceLive false) no
              SetTune that switches on and no FindLevel is taken and none waits; nothing changes,
-             refusal neither: the transmit line shows sliceNotLive ('CL-111-04').
+             refusal neither: the error field shows sliceNotLive ('CL-037-02').
              While it is live one is not taken, and nothing changes, with the first of these that
              applies, in this order, and the order counts: autoOn while
              Auto is on at the station, qsoActive while its QSO is active, both by 'CL-119-09';

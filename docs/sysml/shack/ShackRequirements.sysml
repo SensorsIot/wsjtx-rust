@@ -583,7 +583,9 @@ package WstxShackRequirements {
              message: one fixed text for each code, and for each reason of a code, that names the
              cause and, where the operator can do something, the next step; the BrowserPage shows
              it. Where a rule of the UI says 'in words', it is this text of the value named. */
-        @LeftOpen { what = "the wording of each message, within this rule"; }
+        @LeftOpen {
+            what = "the wording of each message that no rule of the UI gives, within this rule";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

@@ -286,14 +286,14 @@ package WstxShackLog {
     }
 
     port def DXCallPort {
-        doc /* Written from Band Activity's side: the DX call of a single click goes out. The
-               shack log uses the conjugate. */
+        doc /* Written from Band Activity's side: the DX call of a click goes out. The shack log
+               uses the conjugate. */
         out item dxCallGiven : DXCallGiven;
     }
 
     item def DXCallGiven {
-        doc /* The callsign of a row the operator single-clicked in a station's Band Activity,
-               with the station's letter. */
+        doc /* The callsign of a row the operator clicked in a station's Band Activity, with the
+               station's letter. */
         attribute stationLetter : String;
         attribute callsign : String;
     }
