@@ -238,9 +238,9 @@ pub enum StoreAnswer {
     /// As the product's LogFolder answers.
     #[default]
     Product,
-    /// Another program has the log file locked.
+    /// Another program has the log file locked, or the new file that takes its place.
     Locked,
-    /// The call fails, and the file is as before it.
+    /// The call fails and leaves the file as it is.
     Failed,
 }
 
@@ -292,11 +292,6 @@ impl StoreSeam for Store {
         self.inner.read()
     }
     fn create(&mut self, content: &[u8]) -> Result<(), StoreError> {
-        assert_ne!(
-            self.control.answer.get(),
-            StoreAnswer::Locked,
-            "inconclusive: a file that does not stand there is not locked"
-        );
         self.written()?;
         self.inner.create(content)
     }

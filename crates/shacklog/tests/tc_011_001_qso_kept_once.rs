@@ -170,15 +170,98 @@ fn qsos_that_wait_for_a_locked_file_are_kept_in_the_order_taken_each_with_its_st
 }
 
 // Factor: writing=writeError
+// Proves: TC-011-001-E
+#[test]
+fn qso_handed_again_after_its_write_error_is_kept_once_and_its_entry_stays() {
+    let mut b = Bench::started();
+    let q = contest_qso(1, "ARRL-DIGI", "1", "5");
+    b.store.answers(StoreAnswer::Failed);
+    b.complete("A", q.clone());
+    assert_eq!(b.log().not_logged_qsos(), [log_qso("A", &q)]);
+    assert!(b.kept().is_empty() && b.records().is_empty());
+
+    b.store.answers(StoreAnswer::Product);
+    b.complete("A", q.clone());
+    assert_eq!(b.kept(), [log_qso("A", &q)], "one QSOKept");
+    assert_eq!(b.records(), [record_of(&q)], "one record");
+    assert_eq!(
+        b.log().not_logged_qsos(),
+        [log_qso("A", &q)],
+        "its entry stands for the rest of the run"
+    );
+    b.restart();
+    assert_eq!(b.records(), [record_of(&q)]);
+}
+
+// Factor: writing=lockedBriefly
+// Proves: TC-011-001-E
+#[test]
+fn qso_handed_again_while_its_first_waits_adds_nothing_once_the_first_is_kept() {
+    let (before, q) = (qso(1), qso(2));
+    let mut b = Bench::keeping(std::slice::from_ref(&before));
+    b.store.answers(StoreAnswer::Locked);
+    b.complete("A", q.clone());
+    b.complete("A", q.clone());
+    b.store.answers(StoreAnswer::Product);
+    b.run();
+
+    assert_eq!(b.kept(), [log_qso("A", &q)], "one QSOKept");
+    assert_eq!(b.records(), [record_of(&before), record_of(&q)]);
+    assert!(b.log().not_logged_qsos().is_empty(), "no entry");
+}
+
+// Factor: writing=writeError
+// Proves: TC-011-001-E
+#[test]
+fn qso_handed_again_while_its_first_waits_is_written_when_the_first_meets_a_write_error() {
+    let (before, q) = (qso(1), qso(2));
+    let mut b = Bench::keeping(std::slice::from_ref(&before));
+    b.store.answers(StoreAnswer::Locked);
+    b.complete("A", q.clone());
+    b.wait(FILE_WAIT_MS - 1);
+    b.complete("A", q.clone());
+    b.wait(1);
+    assert_eq!(b.log().not_logged_qsos(), [log_qso("A", &q)], "the first");
+    assert!(b.kept().is_empty());
+    b.store.answers(StoreAnswer::Product);
+    b.run();
+
+    assert_eq!(b.kept(), [log_qso("A", &q)], "the second");
+    assert_eq!(b.records(), [record_of(&before), record_of(&q)]);
+    assert_eq!(b.log().not_logged_qsos(), [log_qso("A", &q)]);
+}
+
+// Factor: writing=lockedBriefly
+// Proves: TC-011-001-E
+#[test]
+fn first_qso_after_a_start_without_a_log_file_waits_while_the_new_file_is_locked() {
+    let mut b = Bench::started();
+    let q = qso(1);
+    b.store.answers(StoreAnswer::Locked);
+    b.complete("A", q.clone());
+    b.wait(FILE_WAIT_MS - 1);
+    assert!(b.kept().is_empty() && b.log().not_logged_qsos().is_empty());
+    b.store.answers(StoreAnswer::Product);
+    b.run();
+
+    assert_eq!(b.kept(), [log_qso("A", &q)]);
+    assert!(b.log().not_logged_qsos().is_empty());
+}
+
+// Factor: writing=writeError
 // Proves: TC-011-001-N
 #[test]
-fn log_file_that_appears_after_a_start_without_one_is_left_and_the_qso_not_logged() {
+fn log_file_that_appears_after_a_start_without_one_is_left_by_each_write_and_no_qso_logged() {
     let mut b = Bench::started();
     let appeared = b"a log file put there by the operator";
     fs::write(b.log_file(), appeared).expect("a file of the test");
-    let (lost, next) = (qso(1), qso(2));
+    let (lost, lost_too, next) = (qso(1), qso(3), qso(2));
     b.complete("A", lost.clone());
-    assert_eq!(b.log().not_logged_qsos(), [log_qso("A", &lost)]);
+    b.complete("B", lost_too.clone());
+    assert_eq!(
+        b.log().not_logged_qsos(),
+        [log_qso("A", &lost), log_qso("B", &lost_too)]
+    );
     assert!(b.kept().is_empty() && b.records().is_empty());
     assert_eq!(fs::read(b.log_file()).unwrap(), appeared, "left as it is");
 

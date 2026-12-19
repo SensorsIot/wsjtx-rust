@@ -320,27 +320,43 @@ fn log_import_while_auto_is_on_at_a_station_is_refused() {
 // Factor: autoOnAtAStation=true
 // Proves: TC-011-002-E
 #[test]
-fn log_import_behind_a_change_that_waits_for_the_file_is_judged_by_auto_too() {
-    // Auto is the same when the import comes and when its turn comes: which of the two counts is
-    // left open.
-    for auto_on in [true, false] {
+fn log_import_behind_a_change_that_waits_for_the_file_is_judged_by_auto_at_its_turn() {
+    for on_at_its_turn in [true, false] {
         let mut b = Bench::keeping(&[qso(1)]);
-        b.shack.0.borrow_mut().auto_on = vec![auto_on];
         b.store.answers(StoreAnswer::Locked);
         b.complete("A", qso(2));
+        b.shack.0.borrow_mut().auto_on = vec![!on_at_its_turn];
         let f = file(&[fields(&qso(5))]);
-        let mut answer = b.import(&f);
+        let early = b.import(&f);
+        assert!(early.is_empty(), "no answer before its turn: {early:?}");
+        b.shack.0.borrow_mut().auto_on = vec![on_at_its_turn];
         b.store.answers(StoreAnswer::Product);
         b.run();
-        answer.extend(b.ui.take());
+        let answer = b.ui.take();
 
-        if auto_on {
+        if on_at_its_turn {
             assert_eq!(answer, refused(&f, ImportRefusalReason::AutoOn));
         } else {
             assert_eq!(counts(&answer), (1, 0, 0));
         }
-        assert_eq!(b.records().len(), if auto_on { 2 } else { 3 });
+        assert_eq!(b.records().len(), if on_at_its_turn { 2 } else { 3 });
     }
+}
+
+// Proves: TC-011-002-E
+#[test]
+fn auto_that_turns_on_while_the_import_waits_to_be_written_does_not_refuse_it() {
+    let mut b = Bench::keeping(&[qso(1)]);
+    b.store.answers(StoreAnswer::Locked);
+    let answer = b.import(&file(&[fields(&qso(5))]));
+    assert!(answer.is_empty(), "no answer while it waits: {answer:?}");
+    b.shack.0.borrow_mut().auto_on = vec![true];
+    b.run();
+    b.store.answers(StoreAnswer::Product);
+    b.run();
+
+    assert_eq!(counts(&b.ui.take()), (1, 0, 0));
+    assert_eq!(b.records().len(), 2);
 }
 
 // Proves: TC-011-002-N

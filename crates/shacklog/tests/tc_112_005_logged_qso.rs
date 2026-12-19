@@ -299,6 +299,20 @@ fn qso_not_logged_and_a_record_imported_are_not_given() {
 
 // Proves: TC-112-005-E
 #[test]
+fn qso_handed_again_after_its_write_error_is_given_once_when_it_is_kept() {
+    let mut b = bench();
+    let q = qso(1);
+    b.store.answers(StoreAnswer::Failed);
+    kept(&mut b, "A", &q);
+    assert!(logged(&b).is_empty(), "not while it is not logged");
+    b.store.answers(StoreAnswer::Product);
+    kept(&mut b, "A", &q);
+    b.wait(RUN_MS);
+    assert_sent(&logged(&b), "A", &record_of(&q), "FT8", 14_075_500);
+}
+
+// Proves: TC-112-005-E
+#[test]
 fn tx_frequency_is_freq_in_hz() {
     let mut b = bench();
     let q = CompletedQSO {

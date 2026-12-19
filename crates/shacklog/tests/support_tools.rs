@@ -170,6 +170,7 @@ fn store_fake_answers_as_told_and_leaves_the_file_alone_then() {
     store.create(b"one").unwrap();
     b.store.answers(StoreAnswer::Locked);
     assert!(matches!(store.read(), Err(StoreError::Locked)));
+    assert!(matches!(store.create(b"two"), Err(StoreError::Locked)));
     assert!(matches!(store.replace(b"two"), Err(StoreError::Locked)));
     b.store.answers(StoreAnswer::Failed);
     assert!(matches!(store.read(), Err(StoreError::Failed(_))));
@@ -179,7 +180,7 @@ fn store_fake_answers_as_told_and_leaves_the_file_alone_then() {
     b.store.answers(StoreAnswer::Product);
     store.replace(b"two").unwrap();
     assert_eq!(store.read().unwrap().as_deref(), Some(b"two".as_slice()));
-    assert_eq!((b.store.calls(), b.store.writes()), (8, 5));
+    assert_eq!((b.store.calls(), b.store.writes()), (9, 6));
 }
 
 #[test]

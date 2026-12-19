@@ -323,6 +323,59 @@ fn export_asked_during_the_read_is_answered_after_it_with_the_records_read() {
     }
 }
 
+// Factor: fileLocked=withinWait, logUse=exported
+// Proves: TC-011-005-E
+#[test]
+fn what_is_asked_during_the_read_is_answered_without_a_qso_that_came_before_it() {
+    let read = contest_qso(1, TEST_CONTEST, "1", "5");
+    let completed = contest_qso(2, TEST_CONTEST, "2", "6");
+    let mut b = Bench::keeping(std::slice::from_ref(&read));
+    b.select(vec![(contest(TEST_CONTEST, None), T0)]);
+    b.stop();
+    b.store.answers(StoreAnswer::Locked);
+    b.start();
+    b.ui.take();
+    b.complete("A", completed.clone());
+    let cabrillo_request = ExportCabrillo {
+        contest_id: TEST_CONTEST.into(),
+    };
+    let again = LogAgain {
+        station_letter: "A".into(),
+    };
+    b.log().export_log(ExportLog);
+    b.log().export_cabrillo(cabrillo_request.clone());
+    b.log().log_again(again.clone());
+    assert!(b.ui.0.borrow().is_empty() && b.controls.answers.borrow().is_empty());
+    b.store.answers(StoreAnswer::Product);
+    b.run();
+
+    let at = b.clock.0.get();
+    assert_eq!(
+        b.ui.take(),
+        [
+            UiItem::Adif(ADIFFile {
+                export_log: ExportLog,
+                text: export_text(&created(at), &[record_of(&read)]),
+            }),
+            UiItem::Cabrillo(CabrilloFile {
+                export_cabrillo: cabrillo_request,
+                text: cabrillo_text(&full_header(), &[contest_line(&read)]),
+            }),
+        ],
+        "in the order asked, without the QSO handed over before"
+    );
+    assert_eq!(
+        *b.controls.answers.borrow(),
+        [LogAgainAnswer {
+            log_again: again,
+            given: false,
+        }],
+        "no record of the station is kept in this run yet"
+    );
+    assert_eq!(b.kept(), [log_qso("A", &completed)], "kept after them");
+    assert_eq!(b.records(), [record_of(&read), record_of(&completed)]);
+}
+
 // Factor: logUse=exported
 // Proves: TC-011-005-E
 #[test]
@@ -451,6 +504,123 @@ fn log_folder_answers_locked_while_another_program_holds_the_file_and_leaves_it(
         Some(b"one".as_slice()),
         "as before the writes"
     );
+    store.replace(b"two").expect("free again");
+    assert_eq!(base.files().len(), 1, "nothing but the log file stands");
+}
+
+// Factor: fileLocked=withinWait
+// Proves: TC-011-005-E
+#[cfg(windows)]
+#[test]
+fn log_file_another_program_only_has_open_is_read_and_is_locked_for_a_write() {
+    use std::os::windows::fs::OpenOptionsExt;
+    /// FILE_SHARE_READ and FILE_SHARE_WRITE of CreateFileW, without FILE_SHARE_DELETE.
+    const READ_AND_WRITTEN_NOT_REPLACED: u32 = 1 | 2;
+
+    let base = TestFolder::new();
+    let mut store = LogFolder::new(base.path().to_path_buf());
+    store.create(b"one").expect("created");
+    let open = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(READ_AND_WRITTEN_NOT_REPLACED)
+        .open(store.log_file())
+        .expect("the file opened by the test");
+    assert_eq!(store.read().unwrap().as_deref(), Some(b"one".as_slice()));
+    assert!(matches!(store.replace(b"two"), Err(StoreError::Locked)));
+    assert_eq!(store.read().unwrap().as_deref(), Some(b"one".as_slice()));
+    drop(open);
+    store.replace(b"two").expect("free again");
+}
+
+// Factor: fileLocked=withinWait
+// Proves: TC-011-005-E
+#[cfg(windows)]
+#[test]
+fn lock_of_the_content_counts_only_when_it_keeps_others_from_reading() {
+    let base = TestFolder::new();
+    let mut store = LogFolder::new(base.path().to_path_buf());
+    store.create(b"one").expect("created");
+
+    let other = fs::File::open(store.log_file()).expect("the log file");
+    other.lock().expect("the content locked by the test");
+    assert!(matches!(store.read(), Err(StoreError::Locked)));
+    assert!(matches!(store.replace(b"two"), Err(StoreError::Locked)));
+    other.unlock().expect("the test's own lock");
+
+    other.lock_shared().expect("others may read the content");
+    assert_eq!(store.read().unwrap().as_deref(), Some(b"one".as_slice()));
+    store.replace(b"two").expect("the lock counts as none");
+    assert_eq!(fs::read(store.log_file()).unwrap(), b"two");
+}
+
+/// The path of the new file that takes the log file's place in a write: it stands beside the log
+/// file only while a write runs, so writes run until it is seen.
+#[cfg(windows)]
+fn new_file_of_a_write() -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    let base = TestFolder::new();
+    let mut store = LogFolder::new(base.path().to_path_buf());
+    let log_file = store.log_file();
+    let ended = AtomicBool::new(false);
+    let name = std::thread::scope(|scope| {
+        let watch = scope.spawn(|| {
+            while !ended.load(Ordering::Relaxed) {
+                let names = fs::read_dir(base.path()).expect("the folder of the test");
+                let seen = names
+                    .filter_map(|e| e.ok())
+                    .find(|e| e.path() != log_file)
+                    .map(|e| e.file_name());
+                if seen.is_some() {
+                    return seen;
+                }
+            }
+            None
+        });
+        // A protection against hanging, far above the time one write needs.
+        let limit = Instant::now() + Duration::from_secs(60);
+        let content = vec![b'x'; 1 << 20];
+        while !watch.is_finished() && Instant::now() < limit {
+            store.replace(&content).expect("written");
+        }
+        ended.store(true, Ordering::Relaxed);
+        watch.join().expect("the watch ends")
+    });
+    name.expect("inconclusive: no new file was seen during the writes")
+        .into()
+}
+
+// Factor: fileLocked=withinWait
+// Proves: TC-011-005-E
+#[cfg(windows)]
+#[test]
+fn new_file_of_a_write_that_another_program_holds_counts_as_locked() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let name = new_file_of_a_write();
+    let base = TestFolder::new();
+    let mut store = LogFolder::new(base.path().to_path_buf());
+    let hold = || {
+        fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(base.path().join(&name))
+            .expect("the new file held by the test")
+    };
+
+    let held = hold();
+    assert!(matches!(store.create(b"one"), Err(StoreError::Locked)));
+    assert!(!store.log_file().exists());
+    drop(held);
+    store.create(b"one").expect("free again");
+
+    let held = hold();
+    assert!(matches!(store.replace(b"two"), Err(StoreError::Locked)));
+    assert_eq!(fs::read(store.log_file()).unwrap(), b"one", "left");
+    drop(held);
     store.replace(b"two").expect("free again");
     assert_eq!(base.files().len(), 1, "nothing but the log file stands");
 }
