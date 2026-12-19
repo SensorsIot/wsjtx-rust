@@ -43,8 +43,13 @@ package WstxShackRequirements {
              logged ('CL-011-04').
              It keeps the cause (emergencyHaltCause), which its controls show, until its life
              is transmit again.
-             After an emergency halt a station transmits again only by what takes its life to
-             transmit at any time: a start of a QSO or a Tune switched on.
+             Nothing given to a station before an emergency halt keys the radio after it. Of what
+             was given before and is not yet carried out, what starts something is dropped (a
+             StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on, a
+             FindLevel), and what ends something is carried out (a HaltQSO, a SetAuto with on
+             false, a SetTune that switches off). A station transmits again by what takes its life
+             to transmit at any time, a start of a QSO or a Tune switched on, given after the
+             halt; so does a station added after it ('CL-005-09').
              A band or an OperatingMode the operator selects for a station is no emergency halt
              ('CL-008-07').
              A slice that stops being live at the radio, and Pause stations, are no difference
@@ -74,8 +79,23 @@ package WstxShackRequirements {
             enum aCause; enum differenceSetBack; enum operatorSelects; enum sliceGone;
             enum stationsPaused; enum linkMissing;
         }
-        enum def DifferenceAt { enum dialFrequency; enum radioMode; enum otherValue; }
-        enum def ChangedBy { enum operatorAtRadio; enum otherProgram; }
+        enum def DifferenceAt {
+            enum dialFrequency;
+            enum radioMode { doc /* its run: haltCause radioDiffers */ }
+            enum otherValue { doc /* its run: haltCause radioDiffers */ }
+        }
+        enum def ChangedBy {
+            enum operatorAtRadio;
+            enum otherProgram { doc /* its run: haltCause radioDiffers */ }
+        }
+        enum def WaitingAct {
+            enum noAct;
+            enum tuneOn { doc /* its run: stationAtHalt inReceive */ }
+            enum findLevel { doc /* its run: stationAtHalt inReceive */ }
+            enum startCQ { doc /* its run: stationAtHalt inReceive */ }
+            enum stationChosen { doc /* its run: stationAtHalt inReceive */ }
+            enum autoOn { doc /* its run: stationAtHalt inReceive */ }
+        }
         in haltCause : HaltCause default HaltCause::operatorAsked {
             ref :> shack.haltRequestPort.emergencyHaltRequest;
             ref :> shack.radioHaltPort.haltCauseSeen; }
@@ -93,6 +113,16 @@ package WstxShackRequirements {
             ref :> shack.radioHaltPort.haltCauseSeen; }
         in changedBy : ChangedBy default ChangedBy::operatorAtRadio {
             ref :> shack.radioHaltPort.haltCauseSeen; }
+        in waitingAct : WaitingAct default WaitingAct::noAct {
+            doc /* The act given before the halt and not yet carried out when it comes. */
+            ref :> shack.stations.transmit.tunePort.setTune;
+            ref :> shack.stations.transmit.tunePort.findLevel;
+            ref :> shack.stations.manualSelector.manualCQPort.startCQ;
+            ref :> shack.stations.manualSelector.manualChoicePort.stationChosen;
+            ref :> shack.stations.autoPort.setAuto; }
+        in stationAdded : Boolean default false {
+            doc /* A station is added after the halt and starts a QSO. */
+            ref :> shack.stations; ref :> shack.radioController.slicesOffered; }
         objective { verify 'CL-008-20'; }
     }
 
