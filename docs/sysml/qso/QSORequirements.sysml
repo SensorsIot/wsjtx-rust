@@ -49,9 +49,9 @@ package WstxQSORequirements {
              them ('CL-009-10').
              A QSO whose messages cannot be made does not start (CL-010-01, CL-111-02).
              A change of activityInForce or of qsoExchange makes the messages of the active QSO
-             anew at once; where they cannot be made, the QSO keeps its messages. A change of the
-             shack's callsign or grid locator changes the messages of the next QSO; an active QSO
-             keeps its messages.
+             anew at once; where they cannot be made, the QSO keeps its messages. A halted sending
+             stays halted (CL-010-03). A change of the shack's callsign or grid locator changes
+             the messages of the next QSO; an active QSO keeps its messages.
              A new QSO's tx4Form is rrr while operatingMode is FT8 and rr73 while it is FT4. In
              FT4 Tx4 is always RR73.
              tx1Skip is true while naVHF, wwDigi, arrlDigi, fieldDay or rtty is activityInForce,
@@ -528,7 +528,11 @@ package WstxQSORequirements {
              ('CL-009-03', 'CL-111-01').
              The sending halts, and messageToSend is absent, at HaltQSO (CL-011-04), at the
              repetition limit, then a Hound's limit, and at the completion (CL-010-02). When a
-             halt and a new message come at one event, the halt is taken. */
+             halt and a new message come at one event, the halt is taken.
+             A sending that the repetition limit or a Hound's limit has halted begins again only
+             by a counted message (CL-010-02, CL-111-10) or a new start: not when the Hound ends,
+             when another activityInForce makes the message anew (CL-010-12) or when Auto is
+             switched on, which gives such a QSO HaltQSO ('CL-097-04'). */
         require 'CL-039-06' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
@@ -539,11 +543,19 @@ package WstxQSORequirements {
         subject qso : WstxQSO::QSO;
         @CaseLevel { level = 1; }
         enum def SendingEnd { enum completed; enum halt; }
-        enum def RequestChange { enum unchanged; enum changed; }
+        enum def RequestChange {
+            enum unchanged; enum changed;
+            enum changedAfterLimit {
+                doc /* The repetition limit has halted the Hound's sending; then the Hound ends,
+                       which makes the message anew, and Auto is switched on: messageToSend stays
+                       absent to the HaltQSO; its run: sendingEnd halt. */
+            }
+        }
         in sendingEnd : SendingEnd default SendingEnd::completed {
             ref :> qso.haltQSOPort.haltQSO; ref :> qso.messageToSendPort.transmissionStarted; }
         in requestChange : RequestChange default RequestChange::unchanged {
-            ref :> qso.messageToSend; }
+            ref :> qso.messageToSend; ref :> qso.repetitionLimitReached;
+            ref :> qso.activityInForce; ref :> qso.autoOn; }
         objective { verify 'CL-010-03'; }
     }
 
@@ -600,8 +612,8 @@ package WstxQSORequirements {
              dialogue; the next transmission of the message opens a new entry, whose count starts
              at 1. The count of the message is the count of the newest own entry when it holds
              that message and is not closed, else 0. A message of the other station begins a new
-             count only by changing the message or, under the Hound, by CL-111-10; settings and
-             the received message of the start begin none.
+             count only by changing the message or, after a halt of the Hound, by CL-111-10;
+             settings and the received message of the start begin none.
              The transmission after the one that reaches the limit is never sent: messageToSend
              is absent from the TransmissionStarted whose count reaches the limit; that
              transmission finishes; the station's life stays as it is, and the QSO stays active,
