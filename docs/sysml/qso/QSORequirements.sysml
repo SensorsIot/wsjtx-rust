@@ -26,7 +26,9 @@ package WstxQSORequirements {
              CQ word is TEST, Tx6 and Tx1 carry the first four grid locator characters, Tx2 is
              "<DX> <MY> 5nSSSS LOCATOR6" and Tx3 "<DX> <MY> R 5nSSSS LOCATOR6", with the contest
              serial up to 2047. The contest serial is the shack log's
-             (completedQSOPort.nextContestSerial, 'CL-085-03'). euVHF needs a
+             (completedQSOPort.nextContestSerial, 'CL-085-03') as it stands until the
+             TransmissionStarted of the first message that carries it; from then on that number
+             is the QSO's, and every repeat carries it. euVHF needs a
              grid locator of 6 characters, a callsign of at most 11 characters and the two
              callsigns of the QSO together at most 16. The digit n of 5n9 and of 5n is the signal
              report plus 36, divided by 6 and cut to a whole number, at least 2 and at most 9.
@@ -76,6 +78,14 @@ package WstxQSORequirements {
         @CaseLevel { level = 1; }
         enum def MessageChange {
             enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
+            enum serialChangedBeforeSent {
+                doc /* nextContestSerial changes while the message is prepared and not sent: the
+                       message carries the new one; its run: activity rttySerial. */
+            }
+            enum serialChangedAfterSent {
+                doc /* nextContestSerial changes after the first transmission with it: every repeat
+                       carries the number sent; its run: activity rttySerial. */
+            }
         }
         enum def MessageActivity {
             enum withoutActivity; enum gridTest; enum wwDigi; enum fieldDay; enum rttyState;
@@ -94,7 +104,8 @@ package WstxQSORequirements {
             ref :> qso.startPort.callStation; ref :> qso.settingsPort.callsign; }
         in change : MessageChange default MessageChange::noChange {
             ref :> qso.settingsPort.callsign; ref :> qso.settingsPort.gridLocator;
-            ref :> qso.activityInForce; }
+            ref :> qso.activityInForce; ref :> qso.completedQSOPort.nextContestSerial;
+            ref :> qso.messageToSendPort.transmissionStarted; }
         in otherStationPresent : MessageOtherStation default MessageOtherStation::present {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {
@@ -331,8 +342,10 @@ package WstxQSORequirements {
              It ends no transmission on the air, which runs to its
              end unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO. HaltQSO in
              starting changes nothing. On entering logged or halted the QSO sends QSOEnded to
-             the selector that started it, with wasLogged true from logged and false from
-             halted.
+             the selector the station has then, Auto or the manual selector, with wasLogged true
+             from logged and false from halted. A QSO logged or halted is followed at once by a
+             new one in starting, before its QSOEnded reaches the selector, so that the selector
+             can give the next start.
              A halt of transmitting that no HaltQSO brings (a refused transmission, the
              repetition limit of CL-039-06) ends nothing: an active QSO keeps its state, its
              other station, its messages and its dialogue. */
@@ -524,11 +537,13 @@ package WstxQSORequirements {
              its received message (CL-010-01). From the start messageToSend is present
              (CL-010-03). Nothing else makes the QSO send: no decoded message, no setting, no
              halt, no Call 1st. A StartCQ that comes while the QSO is active changes it nothing.
+             While the station's slice is not live (qsoReceivePort.sliceLive false) the QSO takes
+             no StartCQ and no CallStation, and none waits, so that nothing transmits by itself
+             when the slice returns.
              A CallStation that comes while the QSO calls CQ starts the QSO with its station in
              place of the CQ (cqCall and the five beside it, CL-010-01), with no QSOEnded. While a
              QSO with a station is active the selectors give no start, but after its QSOEnded
-             ('CL-010-29', 'CL-039-05'); a CallStation that came then would change nothing. On
-             entering logged or halted the QSO sends QSOEnded over startPort.
+             ('CL-010-29', 'CL-039-05'); a CallStation that came then would change nothing.
              Under the Hound StartCQ starts nothing: the Hound transmits no CQ. Without the
              shack's callsign or grid locator, or under fieldDay or rtty without the station's
              qsoExchange, StartCQ starts nothing.
@@ -553,6 +568,7 @@ package WstxQSORequirements {
         in before : StartBefore default StartBefore::notActive {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
             ref :> qso.startPort.qsoEnded; }
+        in sliceLive : Boolean default true { ref :> qso.qsoReceivePort.sliceLive; }
         objective { verify 'CL-111-02'; }
     }
 

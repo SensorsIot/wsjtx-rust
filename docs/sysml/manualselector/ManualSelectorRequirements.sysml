@@ -18,8 +18,9 @@ package WstxManualSelectorRequirements {
              then changes nothing. While a QSO with an other station is in progress it holds the
              start and gives it on at that QSO's QSOEnded, logged or halted by HaltQSO; of
              several that come meanwhile it holds the last. An emergency halt of the station
-             (emergencyHaltCause becomes present, 'CL-008-20') drops the start held. The manual
-             selector gives no HaltQSO.
+             (emergencyHaltCause becomes present, 'CL-008-20') drops the start held. One given on
+             while the station's slice is not live is gone ('CL-111-02'). The manual selector
+             gives no HaltQSO.
              waitingStart names the start held, a CQ or the callsign of the station to call, and
              is absent while none is held; the controls show it (manualCQPort).
              A CQ that is not for the station: a StationChosen whose RankedMessage is grey

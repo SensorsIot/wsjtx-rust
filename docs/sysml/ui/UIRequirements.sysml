@@ -717,8 +717,10 @@ package WstxUIRequirements {
 
     requirement <'CL-050-05'> 'What the station transmits next' {
         subject controls : WstxUI::Controls;
-        doc /* The controls MUST show in one fixed area the start that waits and each QSO of their
-             station logged.
+        doc /* The controls MUST show in one fixed area the QSO's message to send, the start that
+             waits and each QSO of their station logged.
+             The message to send (haltQSOPort.messageToSend) shows while it is present, with Auto
+             on or off.
              While the manual selector holds a start (waitingStart): 'After this QSO: CQ' for a
              CQ, else 'After this QSO: call <callsign>'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
@@ -735,6 +737,8 @@ package WstxUIRequirements {
             enum 'none'; enum kept;
             enum otherStation { doc /* A QSOKept of another station shows no line. */ }
         }
+        in messagePresent : Boolean default true {
+            ref :> stationControls.haltQSOPort.messageToSend; }
         in waiting : StartWaiting default StartWaiting::'none' {
             ref :> stationControls.manualCQPort.waitingStart; }
         in log : LogShown default LogShown::'none' {
@@ -747,10 +751,11 @@ package WstxUIRequirements {
         doc /* The controls MUST offer Auto as a toggle among the buttons, and show Auto's line.
              Auto on gives the station SetAuto with on true, off with on false; its title says that
              Auto off lets a QSO already started run to its end. Nothing asks first.
-             Auto's line shows, from Auto's status: on; waiting with its reason in words; the
-             station Auto calls, or 'calling CQ'; 'off · <offReason in words>' after it was on;
-             the station it last left and why; each retry pause with its end; the CQ pause with
-             its periods left; the leave count; its choice of the Tx offset. */
+             Auto's line shows, from Auto's status: on; waiting with its reason in words
+             (callsignOrGridUnusable: 'callsign or grid locator not usable'); 'off · <offReason
+             in words>' after it was on; the station it last left and why; each retry pause with
+             its end; the CQ pause with its periods left; the leave count; its choice of the Tx
+             offset. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -759,8 +764,8 @@ package WstxUIRequirements {
         @CaseLevel { level = 3; }
         enum def AutoSwitch { enum on; enum off; }
         enum def AutoLine {
-            enum waitingWithReason; enum onWithStation; enum onCallingCQ; enum offWithReason;
-            enum retryPause; enum cqPause; enum stationLeft; enum leaveCount; enum txChoice;
+            enum waitingWithReason; enum offWithReason; enum retryPause; enum cqPause;
+            enum stationLeft; enum leaveCount; enum txChoice;
         }
         in autoSwitch : AutoSwitch default AutoSwitch::on {
             ref :> stationControls.autoPort.setAuto; }
@@ -775,17 +780,28 @@ package WstxUIRequirements {
              The choice offers None, NA VHF, EU VHF, WW Digi, ARRL Digi, Field Day, RTTY Roundup
              and Hound, with the QSO exchange beside it for Field Day and RTTY Roundup; a choice
              gives the station a SetSpecialActivity. It shows specialActivity and qsoExchange as
-             the station gives them. While a contest is selected the choice is disabled, titled
-             'The contest's activity is in force'. */
+             the station gives them.
+             While a contest is selected the choice of the activity is disabled, titled 'The
+             contest's activity is in force', and shows activityInForce. Under fieldDay and rtty
+             the QSO exchange stays beside it and changeable: a change gives a
+             SetSpecialActivity with specialActivity unchanged. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
     verification <'TC-024-006'> 'The special activity chosen' {
         subject stationControls : WstxUI::Controls;
         @CaseLevel { level = 3; }
-        enum def ActivityTried { enum 'none'; enum fieldDay; enum hound; enum underContest; }
+        enum def ActivityTried {
+            enum 'none'; enum fieldDay; enum hound; enum underContest;
+            enum exchangeUnderContest {
+                doc /* Under a contest with fieldDay the operator changes the QSO exchange: the
+                       station gets a SetSpecialActivity with the new one and specialActivity
+                       unchanged. */
+            }
+        }
         in activity : ActivityTried default ActivityTried::'none' {
             ref :> stationControls.strategySelectionPort.setSpecialActivity;
+            ref :> stationControls.activityInForce;
             ref :> stationControls.strategySelectionPort.selectedContest; }
         objective { verify 'CL-111-09'; }
     }

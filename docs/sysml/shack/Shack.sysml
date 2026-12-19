@@ -85,8 +85,8 @@ package WstxShack {
 
     part def Shack {
         part stations : OwnStation[1..6] {
-            doc /* As many stations as the radio offers slices, at most six, each named by its
-                   letter, A to F; they start with the shack and live as long as it. */
+            doc /* As many stations as the radio offers slices at that moment, at most six, each
+                   named by its letter, A to F ('CL-005-09'). */
         }
         assert constraint stationsAsSlices { size(stations) == radioController.slicesOffered }
         part shackUI : ShackUI;
@@ -160,10 +160,10 @@ package WstxShack {
         }
         connection transmitterSlice connect [1..6] stations.transmit.transmitterSlicePort
             to [1] radioController.transmitterTwin.transmitterSlicePort {
-            doc /* Each station's transmit asks the transmitter twin for the transmitter, for a
-                   transmission, a Tune or a level finding, and gives it back; the transmitter twin
-                   approves, with the shift of the split operation, or refuses, and may take its
-                   approval back. It flows both ways. */
+            doc /* Each station's transmit tells the transmitter twin whether a CQ or a QSO needs
+                   the transmitter, asks for it, for a transmission, a Tune or a level finding, and
+                   gives it back; the transmitter twin approves, with the shift of the split
+                   operation, or refuses, and may take its approval back. It flows both ways. */
         }
         connection transmitterStatus
             connect [1] radioController.transmitterTwin.transmitterStatusPort
@@ -287,7 +287,7 @@ package WstxShack {
         connection autoSettings connect [1] settings.settingsPort
             to [0..6] stations.auto.settingsPort {
             doc /* The settings give every station's Auto the operating strategies and contests it
-                   works by, and the shack's callsign. */
+                   works by, and the shack's callsign and grid locator. */
         }
         connection workedBefore connect [1] shackLog.workedBeforePort
             to [1..6] stations.ranking.workedBeforePort {
@@ -1124,14 +1124,15 @@ package WstxShack {
         }
         connection qsoReceive connect [0..1] qso.qsoReceivePort to [1] receive.qsoReceivePort {
             doc /* The QSO asks receive to move the Rx offset to the station it calls, and gives
-                   receive's decoder its a-priori context; receive gives the QSO the Rx offset, the
-                   dial frequency the slice actually has and the free slots. It flows both ways. */
+                   receive's decoder its a-priori context; receive gives the QSO the Rx offset,
+                   whether the slice is live, the dial frequency it actually has and the free slots.
+                   It flows both ways. */
         }
         connection hashedCallsigns connect [1] receive.hashedCallsignsPort
             to [1] transmit.hashedCallsignsPort {
             doc /* Receive gives transmit the table of hashed callsigns, which transmit's packer
-                   checks against; transmit gives receive each text it packs, which the table learns
-                   from. It flows both ways. */
+                   checks against, and whether the slice is live; transmit gives receive each text
+                   it packs, which the table learns from. It flows both ways. */
         }
         connection strategySelection connect [1] ui.controls.strategySelectionPort
             to [1] strategySelectionPort {
@@ -1188,7 +1189,8 @@ package WstxShack {
                    asks the station for another. It flows both ways. */
         }
         connection qsoHalt connect [1] ui.controls.haltQSOPort to [0..1] qso.haltQSOPort {
-            doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO. */
+            doc /* The operator's Halt QSO in the controls gives the QSO a HaltQSO; the QSO gives
+                   the controls its message to send. It flows both ways. */
         }
         connection receiveWaterfall connect [1] receive.receiveWaterfallPort
             to [1] ui.waterfall.receiveWaterfallPort {
@@ -1209,9 +1211,9 @@ package WstxShack {
         }
         connection qsoTransmit connect [0..1] qso.messageToSendPort
             to [1] transmit.messageToSendPort {
-            doc /* The QSO gives transmit the message to send, its own parity and requests for a new
-                   Tx offset; transmit gives the QSO the Tx offset and tells it of each transmission
-                   whether it started or was refused. It flows both ways. */
+            doc /* The QSO gives transmit the message to send, its other station, its own parity and
+                   requests for a new Tx offset; transmit gives the QSO the Tx offset and tells it
+                   of each transmission whether it started or was refused. It flows both ways. */
         }
         connection rankingBandPicture connect [1] bandPicture.bandPicturePort
             to [1] ranking.bandPicturePort {

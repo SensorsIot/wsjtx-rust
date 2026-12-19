@@ -58,7 +58,9 @@ package WstxQSO {
         attribute qsoExchangeSent : QSOExchange[0..1];
         attribute qsoExchangeRcvd : QSOExchange[0..1];
         attribute messageToSend : String[0..1];
+        bind haltQSOPort.messageToSend = messageToSend;
         bind messageToSendPort.messageToSend = messageToSend;
+        bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
 
         attribute activityInForce : Activity;
         attribute qsoExchange : String[0..1] {
@@ -405,10 +407,12 @@ package WstxQSO {
     }
 
     port def MessageToSendPort {
-        doc /* Written from the QSO's side: the message to send, the own parity it goes in and
-               requests for a new Tx offset go out; the Tx offset, and of each transmission whether
-               it started or was refused, come back. Transmit uses the conjugate. */
+        doc /* Written from the QSO's side: the message to send, the other station, the own parity
+               the message goes in and requests for a new Tx offset go out; the Tx offset, and of
+               each transmission whether it started or was refused, come back. Transmit uses the
+               conjugate. */
         out attribute messageToSend : String[0..1];
+        out attribute otherCallsign : String[0..1];
         out attribute ownParity : PeriodParity;
         out item setTxOffset : SetTxOffset {
             doc /* A request of the QSO for a new Tx offset. */
@@ -537,8 +541,10 @@ package WstxQSO {
     }
 
     port def HaltQSOPort {
-        doc /* Written from the controls' side: the halt goes out. The QSO uses the conjugate. */
+        doc /* Written from the controls' side: the halt goes out, the message to send comes in. The
+               QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
+        in attribute messageToSend : String[0..1];
     }
 
     item def HaltQSO;

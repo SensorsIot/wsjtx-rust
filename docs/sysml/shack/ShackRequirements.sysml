@@ -119,9 +119,11 @@ package WstxShackRequirements {
              The stations are as many as the radio offers slices (slicesOffered,
              stationsAsSlices): 1 for a radio over CAT, 2 for a FLEX-6400, 4 for a FLEX-6600, six
              at most. Each starts with the shack, in startup, with Auto off ('CL-081-01') and
-             with what its StationRecord keeps ('CL-045-01', 'CL-045-04'), and lives as long as
-             the shack. No
-             station is started or shut down by a slice that becomes live or is gone.
+             with what its StationRecord keeps ('CL-045-01', 'CL-045-04'). When the radio
+             controller finds a radio that offers another number, which happens only while no
+             station is active, the stations of the letters added start as at the shack's start,
+             and those whose letter it does not offer end; their StationRecords stay. No station
+             is started or shut down by a slice that becomes live or is gone.
              A station is active while the slice of its letter is attached to it and live
              (sliceLive); otherwise it is in startup, and its parts work only while it is active.
              When its slice is gone, its transmission and its Tune end at once and its QSO in
@@ -185,7 +187,15 @@ package WstxShackRequirements {
         subject shack : WstxShack::Shack;
         @CaseLevel { level = 1; }
         enum def ShackStart { enum alone; enum otherShack; enum shackLogUnusable; }
-        enum def StationsAsked { enum none; enum paused; enum startedAgain; enum noRadio; }
+        enum def StationsAsked {
+            enum none; enum paused; enum startedAgain;
+            enum startedWithOtherRadio {
+                doc /* The operator pauses the stations, names a radio that offers four slices and
+                       starts them, then one that offers one: stations C and D start, then B, C and
+                       D end, and their StationRecords stay. */
+            }
+            enum noRadio;
+        }
         enum def SliceEvent { enum noEvent; enum sliceGone; enum attachedAgain; }
         enum def CloseAnswer { enum confirmed; enum refused; enum pcEnds; }
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
@@ -321,10 +331,11 @@ package WstxShackRequirements {
              start of the program.
              What always passes: Halt QSO, Emergency halt, a Tune switched off, Auto switched off,
              Pause stations, the closing of the program, every read and every export; the fetch of
-             the country file and of the most-wanted list, a change of the wanted list and of the
-             working frequencies, and an edit of the values of an operating strategy, a selected
-             one among them, or of a contest's keys ('CL-216-01'), each applied at once: they hurt
-             nothing that runs, and the next period uses them; and a part's own request, which is
+             the country file and of the most-wanted list, a change of the wanted list, and an
+             edit of the values of an operating strategy, a selected one among them, or of a
+             contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
+             the next period uses them; a change of the working frequencies, which moves no dial
+             ('CL-008-11'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {

@@ -16,8 +16,8 @@ package WstxNeeds {
     requirement <'FR-022'> 'Stations side by side on one PC' {
         subject shack : WstxShack::Shack;
         doc /* The shack MUST run a station for each slice its one radio offers, at most six,
-             side by side in one program on one PC, each named by its letter, A to F, for the
-             shack's whole run, and each active while the slice of its letter is attached.
+             side by side in one program on one PC, each named by its letter, A to F, and each
+             active while the slice of its letter is attached.
              The stations share one transmitter, one callsign, one set of settings, one shack log
              and one shack time; each has its own slice, band, OperatingMode, QSO and StationUI.
              A radio over CAT offers one slice and so has one station, station A; a FLEX-6400 has

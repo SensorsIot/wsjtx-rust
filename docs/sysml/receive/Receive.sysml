@@ -95,6 +95,7 @@ package WstxReceive {
         attribute hashedCallsignTable : HashedCallsignTable;
         bind qsoReceivePort.rxOffset = rxOffset;
         bind qsoReceivePort.actualDialFrequency = sliceAudioPort.actualDialFrequency;
+        bind qsoReceivePort.sliceLive = sliceAudioPort.sliceLive;
         bind decodingPort.receiveReady = receiveReady;
         bind receiveWaterfallPort.rxOffset = rxOffset;
         bind receiveWaterfallPort.receiveReady = receiveReady;
@@ -106,6 +107,7 @@ package WstxReceive {
         bind freeSlotsPort.receiveReady = receiveReady;
         bind qsoReceivePort.freeSlotStatus = freeSlotStatus;
         bind hashedCallsignsPort.hashedCallsignTable = hashedCallsignTable;
+        bind hashedCallsignsPort.sliceLive = sliceAudioPort.sliceLive;
 
         attribute operatingModeFigures : OperatingModeFigures;
         attribute decoderRunSchedule : DecoderRunSchedule;
@@ -145,10 +147,11 @@ package WstxReceive {
     }
 
     port def QSOReceivePort {
-        doc /* Written from receive's side: the Rx offset, the dial frequency the slice actually
-               has and the free slots go out; a request for a new Rx offset and the QSO's a-priori
-               context come in. The QSO uses the conjugate. */
+        doc /* Written from receive's side: the Rx offset, whether the slice is live, the dial
+               frequency it actually has and the free slots go out; a request for a new Rx offset
+               and the QSO's a-priori context come in. The QSO uses the conjugate. */
         out attribute rxOffset : FrequencyValue;
+        out attribute sliceLive : Boolean;
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute freeSlotStatus : FreeSlotStatus[0..1];
         in item setRxOffset : SetRxOffset {
@@ -301,9 +304,10 @@ package WstxReceive {
     }
 
     port def HashedCallsignsPort {
-        doc /* Written from receive's side: the table of hashed callsigns goes out, each text
-               transmit packs comes in. Transmit uses the conjugate. */
+        doc /* Written from receive's side: the table of hashed callsigns and whether the slice is
+               live go out, each text transmit packs comes in. Transmit uses the conjugate. */
         out attribute hashedCallsignTable : HashedCallsignTable;
+        out attribute sliceLive : Boolean;
         in item packedText : PackedText {
             doc /* A text transmit packed. */
         }
