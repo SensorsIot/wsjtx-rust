@@ -99,6 +99,7 @@ package WstxUI {
         attribute operatingMode : OperatingMode;
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
+        attribute rxFrequencyRows : RxFrequencyRows;
     }
 
     part def Waterfall {
@@ -242,6 +243,12 @@ package WstxUI {
     attribute def MessageLines {
         doc /* The time of 'CL-050-05'. */
         attribute loggedSeconds : Integer = 8;
+    }
+
+    attribute def RxFrequencyRows {
+        doc /* The most rows of Rx Frequency a BrowserPage is given when its socket opens
+               ('CL-003-08', 'CL-050-09'). */
+        attribute atOpening : Integer = 50;
     }
 
     attribute def FreeSlotMarks {

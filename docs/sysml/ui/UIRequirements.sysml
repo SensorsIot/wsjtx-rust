@@ -44,7 +44,8 @@ package WstxUIRequirements {
              ('CL-119-09') shows in words in the result line, as its owner gives it
              (bandChoicePort::bandRefusal for the band).
              Erase among the buttons empties Rx Frequency; a double-click on it empties Band
-             Activity too. Each list then shows what comes after: Rx Frequency its next rows,
+             Activity too; each in its own BrowserPage alone and until that opens a new socket
+             ('CL-003-04'). Each list then shows what comes after: Rx Frequency its next rows,
              Band Activity the next period (CL-057-03).
              A StationUI's tab label, and the title of its window when it is detached, show the
              station's letter (stationLetter), its band (bandChoicePort::band) and the text of
@@ -306,8 +307,9 @@ package WstxUIRequirements {
              below a divider with its UTC the latest period of the other parity, as ranking's
              RankedLists give them, each naming its PeriodDecoded.
              When a period of one parity comes, the older shown period of that parity goes.
-             Older periods are not shown again; after the StationUI starts, and after Erase
-             (CL-010-16), only the periods that come after show.
+             Older periods are not shown again; after Erase (CL-010-16) only the periods that
+             come after show. A BrowserPage opened later begins with the periods shown
+             ('CL-003-08').
              A change of the station's band or OperatingMode begins an empty Band Activity; a loss
              of the slice audio leaves the shown periods until the next period comes.
              For a PeriodDecoded with transmitPeriod true, Band Activity shows one row 'Tx <UTC> ·
@@ -500,6 +502,8 @@ package WstxUIRequirements {
              the band picture gives it, which receive marked for it, and each own transmission, from
              the StationUI's start or the last Erase on (CL-010-16), and select none itself; and
              show who hears the station.
+             A BrowserPage opened later begins with the latest of these rows, at most
+             rxFrequencyRows::atOpening ('CL-003-08').
              A received row has the columns UTC, dB, DT, Freq and Message of Band Activity
              (RowColumn), in the colour of the message's RankedMessage (rankingPort), without one
              while ranking gives none. While the setting txMessagesToRxFrequency is on, each
@@ -620,6 +624,10 @@ package WstxUIRequirements {
             lowered'. */ }
         enum poLow { doc /* The transmitter twin's warning; warn; 'Output power low'. */ }
         enum swrHigh { doc /* The transmitter twin's warning; warn; 'SWR high'. */ }
+        enum swrFault {
+            doc /* The transmitter twin's warning; error; 'SWR fault · no transmission until a
+                 Tune tone runs clean'. */
+        }
         enum noLogFile {
             doc /* logFilePort::logFileRead noLogFile; warn; 'No log file · the shack log started
                  empty'; it stands for the rest of the run. */
@@ -1034,12 +1042,12 @@ package WstxUIRequirements {
              the SWR with one decimal (swrTimesTen), in the colour CL-010-16 maps to it, the ALC
              and the output power.
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
-             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh,
+             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh, swrFault,
              noLogFile, logWriteError, lotwUploadFailed and the operator link's entries, whether or
              not a station is active. A click on lotwUploadFailed opens Settings at files, one on
-             radioNotReady, otherRadioFound, alcHigh, poLow or swrHigh opens it at radio; the
-             operator link's entries take the clicks of CL-037-02; a click on noLogFile or
-             logWriteError does nothing. */
+             radioNotReady, otherRadioFound, alcHigh, poLow, swrHigh or swrFault opens it at
+             radio; the operator link's entries take the clicks of CL-037-02; a click on noLogFile
+             or logWriteError does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
@@ -1059,8 +1067,9 @@ package WstxUIRequirements {
         enum def Closing { enum 'none'; enum confirmed; enum notConfirmed; }
         enum def ProblemShown {
             enum 'none'; enum radioNotReady; enum shackTimeOff; enum otherRadioFound;
-            enum alcHigh; enum poLow; enum swrHigh; enum noLogFile; enum logWriteError;
-            enum lotwUploadFailed;
+            enum alcHigh; enum poLow; enum swrHigh { doc /* its run: swr high */ }
+            enum swrFault { doc /* its run: swr fault */ }
+            enum noLogFile; enum logWriteError; enum lotwUploadFailed;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
         enum def BarLine {
