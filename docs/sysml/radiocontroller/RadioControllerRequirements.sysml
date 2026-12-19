@@ -347,21 +347,24 @@ package WstxRadioControllerRequirements {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST key the radio when it approves a request for the
              transmitter, release it when the station gives the transmitter back, when it takes
-             its approval back, at a halt and before the link is closed, confirm each
-             by the radio's own report, release every key it did not make, and keep every reading
-             and setting but that of the meters from a radio that may be keyed (keyingLimits,
-             life).
+             its approval back, at a halt and before the link is closed, confirm each by the
+             radio's own report or, on a radio that cannot be asked whether it transmits, by its
+             taking the command, release every key it did not make, and keep every reading and
+             setting but that of the meters from a radio that may be keyed (keyingLimits, life).
              A key follows an approval (CL-009-17) after at most the reading or setting in work,
              after the readbacks of a setting back that runs (CL-044-10), and after the shift of
              a split operation is set and confirmed ('CL-008-13'), whose failure is that key
              failing: no key command goes then.
              A key and a release each take two steps, in this order, and the order counts: the
-             command, which the radio must take; then the reading whether the radio transmits,
-             which confirms the key or the release when the radio reports what was asked. Both
-             steps end within keyingLimits::switchMaxMs. A command the radio refuses fails with
-             rejected; a reading that reports the other state fails with readbackMismatch; with no
-             answer or a refused reading the key or the release ends with indeterminate. A
-             command that failed is not followed by a reading.
+             command, which the radio must take; then, keyingLimits::switchSettleMs after it, the
+             reading whether the radio transmits, which confirms the key or the release when the
+             radio reports what was asked. While it reports the other state the reading is made
+             again after the same wait, until keyingLimits::switchMaxMs has passed since the
+             command was begun; only then the key or the release fails with readbackMismatch. A
+             command the radio refuses fails with rejected; with no answer or a refused reading
+             the key or the release ends with indeterminate. A command that failed is not followed
+             by a reading. Where the reading is unavailable (CL-008-06) there is no second step:
+             the command taken confirms, and transmitting stays absent (CL-008-05).
              A key or a release not confirmed is the fault keyNotConfirmed, but for one in closing
              (CL-009-09): the twin takes its approval back (TransmitterRefused with
              radioNotReady) and releases. One that fails with rejected or readbackMismatch leaves
@@ -369,7 +372,10 @@ package WstxRadioControllerRequirements {
              While the link is there and the radio transmits without the twin's key, or a release
              is not confirmed, the twin asks the radio to release, one release at a time, the
              next when the last has ended. It never keys for it. This holds from the first
-             reading of each link: a radio found transmitting is released.
+             reading of each link: a radio found transmitting is released. On a radio that cannot
+             be asked each new link begins with one release in place of the first reading, sent
+             like any other; it confirms the radio released. A radio that can neither be asked nor
+             be keyed over its link (abilities) counts as released, and nothing is sent.
              The radio may be keyed from the moment a key command is to go out until a release is
              confirmed. Meanwhile the next command to the radio is a release or a reading of the
              meters ('CL-008-17').
@@ -389,16 +395,24 @@ package WstxRadioControllerRequirements {
              back.
              While the radio controller is closing (CL-008-04) no key command goes out. The
              exchange in work when the closing begins, whatever it belongs to, runs to its own
-             bound (CL-008-06); its outcome counts for nothing, and no further step of its key,
-             release, reading or setting follows. Then the twin sends one release to a radio that
-             may be keyed, and sets a dial still shifted back once the radio is released
-             ('CL-008-13'), each within keyingLimits::closingReleaseMaxMs. The close of the slices
-             and of the link follows whatever the outcomes; with a key or a release in work that
-             is at most keyingLimits::switchMaxMs and twice closingReleaseMaxMs after the closing
-             began.
-             A link that goes missing is closed without a release: a radio keyed then stays keyed
-             until the next link releases it or the radio's own timer ends its transmission. */
+             bounds (CL-008-06); its outcome counts for nothing, and no further step of its key,
+             release, reading or setting follows.
+             Before a link is closed, in closing and when it goes missing alike, the twin sends
+             one release to a radio that may be keyed, as soon as Hamlib's call before it has
+             returned (CL-008-06) and within keyingLimits::closingReleaseMaxMs; no reading
+             follows. Only where the serial port has failed none goes out. In closing a dial still
+             shifted is set back after the release the radio has taken ('CL-008-13'), within a
+             further closingReleaseMaxMs; at a link that goes missing it is not. The close of the
+             slices and of the link follows whatever the outcomes. A radio still keyed then stays
+             keyed until the next link releases it or the radio's own timer ends its
+             transmission. */
         require 'CL-008-13' { in :>> transmitterTwin = transmitterTwin; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: HamlibTransceiver::do_ptt and "
+                + "do_poll, a PTT command without an error taken as done and the PTT read only "
+                + "where Hamlib can; TransceiverBase::shutdown, the release before every close, "
+                + "also after a failure";
+        }
         @DiffersFromSource {
             what = "WSJT-X leaves a radio that transmits without its PTT command as it is; the "
                 + "transmitter twin releases every key it did not make ('CL-008-09').";
@@ -417,9 +431,21 @@ package WstxRadioControllerRequirements {
             }
             enum haltTransmitter;
             enum stationsPaused; enum shackEnds; enum releaseWithoutLink;
+            enum confirmedLater {
+                doc /* The radio reports the state asked for only at the second reading: the key
+                       and the release are confirmed by it. */
+            }
+            enum keyNotAnswered {
+                doc /* The answer to the key does not come: one release goes out when Hamlib's call
+                       has returned, then the link is closed. */
+            }
         }
         enum def FirstReading {
             enum notTransmitting; enum transmittingWithoutKey; enum transmittingAfterLinkMissing;
+            enum cannotBeAsked {
+                doc /* The radio cannot be asked whether it transmits: one release goes out at the
+                       new link, and the key and the release are each confirmed by being taken. */
+            }
         }
         enum def HaltMoment {
             enum whileKeyed;
@@ -502,9 +528,9 @@ package WstxRadioControllerRequirements {
              and sets nothing of its slice, and its actualDialFrequency keeps the dial from
              before.
              While the radio controller is closing (CL-008-04) the dial is set back before the
-             link closes, within its bound there (CL-008-09). Where the release is not confirmed
-             or the dial not set back by then, or the link goes missing while the dial is shifted,
-             the first poll of the next link sets it back (CL-044-10). */
+             link closes, within its bound there (CL-008-09). Where the radio has not taken the
+             release or the dial is not set back by then, or the link goes missing while the dial
+             is shifted, the first poll of the next link sets it back (CL-044-10). */
         require 'CL-009-07' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Settings > Radio, Split Operation; "
@@ -635,11 +661,11 @@ package WstxRadioControllerRequirements {
              fails ends the check, and no later step is taken:
              1. without a link, also after linkError, one attempt at once: while waiting at
              once, while connecting the attempt in work, and then the first reading of whether
-             the radio transmits; while unclosed none, and the step fails. It fails too while the
-             radio cannot be keyed over its link (cannotKey, CL-009-09), and while on a radio
-             through CAT the output AudioEndpoint is not open after one attempt to open it at
-             once ('CL-009-14');
-             2. one release with its reading (CL-008-09);
+             the radio transmits or the release in its place (CL-008-09); while unclosed none, and
+             the step fails. It fails too while the radio cannot be keyed over its link
+             (cannotKey, CL-009-09), and while on a radio through CAT the output AudioEndpoint is
+             not open after one attempt to open it at once ('CL-009-14');
+             2. one release, confirmed (CL-008-09);
              3. one reading of every value the slice twin of the asking station and the
              transmitter twin keep (CL-044-10), whether the radio transmits among them; a reading
              that fails fails the step;

@@ -363,7 +363,8 @@ package WstxRadioController {
         exhibit state life {
             entry; then unread;
             state unread {
-                doc /* Whether the radio transmits is not yet read on this radio link. */
+                doc /* Whether the radio transmits is not yet read on this radio link, nor the
+                       release in place of that reading confirmed ('CL-008-09'). */
             }
             state released {
                 doc /* The radio is confirmed released. */
@@ -801,11 +802,18 @@ package WstxRadioController {
     }
 
     attribute def KeyingLimits {
-        doc /* switchMaxMs bounds a key or a release. closingReleaseMaxMs bounds, in closing at
-               Pause stations and at the shack's end, the release and then the setting back of a
-               shifted dial, each, after the exchange in work has ended ('CL-008-09',
-               'CL-008-13'). */
+        doc /* switchMaxMs bounds a key or a release with its readings. switchSettleMs is the wait
+               before each of these readings. closingReleaseMaxMs bounds the release before the
+               radio link is closed and, in closing at Pause stations and at the shack's end, then
+               the setting back of a shifted dial, each ('CL-008-09', 'CL-008-13'). */
         attribute switchMaxMs : Integer = 1000;
+        attribute switchSettleMs : Integer = 100 {
+            @FollowsSource {
+                reference = "WSJT-X at the behaviour baseline: TransceiverBase::set, 100 ms "
+                    + "after the PTT command, since some rigs take no CAT command while they "
+                    + "switch";
+            }
+        }
         attribute closingReleaseMaxMs : Integer = 250;
     }
 
