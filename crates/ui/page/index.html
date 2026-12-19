@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WSTX</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="stylesheet" href="/page.css">
+    <link rel="modulepreload" href="/link.mjs">
+    <link rel="modulepreload" href="/shack_ui.mjs">
+    <link rel="modulepreload" href="/station_ui.mjs">
+    <link rel="modulepreload" href="/waterfall.mjs">
+    <link rel="modulepreload" href="/words.mjs">
+    <script type="module" src="/page.mjs"></script>
+  </head>
+  <!-- No act stands here: the scripts build the UIs once all of them have loaded. -->
+  <body data-build="{{client_build}}"></body>
+</html>

@@ -1,0 +1,226 @@
+//! DetailTest: the lists of what crosses WstxUI::UIPort hold exactly what the ports of the UIs in
+//! the SysmlModel carry, by the naming rule of CL-003-08; and the page uses no other name.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use wstx_ui::{
+    AnswerItemName, ShackActName, ShackItemName, ShackValueName, StationActName, StationItemName,
+    StationValueName, INDEX, PAGE_FILES,
+};
+
+/// WstxSettings::SettingsFiles: "_" before each capital after a small letter or a digit, and
+/// before the last capital of a run of capitals that a small letter follows.
+fn snake_case(name: &str) -> String {
+    let letters: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    for (at, letter) in letters.iter().enumerate() {
+        let after_small = at > 0 && !letters[at - 1].is_ascii_uppercase();
+        let before_small = letters.get(at + 1).is_some_and(char::is_ascii_lowercase);
+        if letter.is_ascii_uppercase() && at > 0 && (after_small || before_small) {
+            out.push('_');
+        }
+        out.push(letter.to_ascii_lowercase());
+    }
+    out
+}
+
+/// The text of every file of the SysmlModel.
+fn model() -> Vec<String> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/sysml");
+    let mut texts = Vec::new();
+    for part in fs::read_dir(folder).unwrap() {
+        let part = part.unwrap().path();
+        if part.is_dir() {
+            for file in fs::read_dir(part).unwrap() {
+                texts.push(fs::read_to_string(file.unwrap().path()).unwrap());
+            }
+        }
+    }
+    texts
+}
+
+/// The features directly inside the definition `kind def name`: the words before the name, the
+/// name, and the type.
+fn features(model: &[String], definition: &str) -> Vec<(String, String, String)> {
+    let head = format!("{definition} {{");
+    let specialized = format!("{definition} :> ");
+    let text = model
+        .iter()
+        .find(|text| {
+            text.lines().any(|line| {
+                line.trim_start() == head || line.trim_start().starts_with(&specialized)
+            })
+        })
+        .unwrap_or_else(|| panic!("{definition} is in no file"));
+    let mut lines = text.lines().skip_while(|line| {
+        line.trim_start() != head && !line.trim_start().starts_with(&specialized)
+    });
+    let first = lines.next().unwrap();
+    let indent = first.len() - first.trim_start().len();
+    let mut found = Vec::new();
+    for line in lines {
+        let inside = line.len() - line.trim_start().len();
+        if inside == indent && line.trim() == "}" {
+            break;
+        }
+        if inside != indent + 4 {
+            continue;
+        }
+        let Some((left, right)) = line.trim().split_once(" : ") else {
+            continue;
+        };
+        let (words, name) = left.rsplit_once(' ').unwrap_or(("", left));
+        if ![
+            "port",
+            "attribute",
+            "in attribute",
+            "out attribute",
+            "in item",
+            "out item",
+        ]
+        .contains(&words)
+        {
+            continue;
+        }
+        let of = right
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '~'))
+            .next()
+            .unwrap();
+        found.push((words.to_owned(), name.to_owned(), of.to_owned()));
+    }
+    found
+}
+
+#[derive(Default)]
+struct Crossing {
+    acts: BTreeSet<String>,
+    values: BTreeSet<String>,
+    items: BTreeSet<String>,
+}
+
+/// What the ports and the bound attributes of the parts of a UI carry; the settings' values apart.
+fn crossing(model: &[String], parts: &[&str], settings_values: &mut BTreeSet<String>) -> Crossing {
+    let mut crossing = Crossing::default();
+    let constants: BTreeMap<String, ()> = model
+        .iter()
+        .flat_map(|text| text.lines())
+        .filter_map(|line| line.trim().strip_prefix("attribute def "))
+        .map(|rest| (rest.trim_end_matches(" {").to_owned(), ()))
+        .collect();
+    for part in parts {
+        for (words, name, of) in features(model, &format!("part def {part}")) {
+            if words == "attribute" {
+                if !constants.contains_key(&of) {
+                    crossing.values.insert(snake_case(&name));
+                }
+                continue;
+            }
+            let (to_ui, port) = match of.strip_prefix('~') {
+                Some(port) => ("out ", port),
+                None => ("in ", of.as_str()),
+            };
+            for (words, name, _) in features(model, &format!("port def {port}")) {
+                let name = snake_case(&name);
+                match (words.starts_with(to_ui), words.ends_with("attribute")) {
+                    (true, true) if port == "SettingsPort" => settings_values.insert(name),
+                    (true, true) => crossing.values.insert(name),
+                    (true, false) => crossing.items.insert(name),
+                    (false, _) => crossing.acts.insert(name),
+                };
+            }
+        }
+    }
+    crossing
+}
+
+fn set<'a>(names: impl Iterator<Item = &'a str>) -> BTreeSet<String> {
+    names.map(str::to_owned).collect()
+}
+
+#[test]
+fn the_lists_hold_what_the_ports_of_the_uis_carry() {
+    let model = model();
+    let mut settings = BTreeSet::new();
+    let mut shack = crossing(&model, &["ShackUI"], &mut settings);
+    let station_parts = ["BandActivity", "RxFrequency", "Waterfall", "Controls"];
+    let mut station = crossing(&model, &station_parts, &mut settings);
+
+    // CL-003-08, "These are no acts".
+    shack.acts.remove("wanted_worked");
+    shack.acts.remove("log_import");
+    let settings_acts = &features(&model, "port def SettingsPort");
+    for (words, name, _) in settings_acts {
+        if words == "in item" && name != "saveShack" {
+            station.acts.remove(&snake_case(name));
+        }
+    }
+    shack.values.extend(settings);
+
+    assert_eq!(
+        set(ShackActName::ALL.iter().map(|name| name.as_str())),
+        shack.acts
+    );
+    assert_eq!(
+        set(StationActName::ALL.iter().map(|name| name.as_str())),
+        station.acts
+    );
+    assert_eq!(
+        set(ShackValueName::ALL.iter().map(|name| name.as_str())),
+        shack.values
+    );
+    assert_eq!(
+        set(StationValueName::ALL.iter().map(|name| name.as_str())),
+        station.values
+    );
+    let items = ShackItemName::ALL
+        .iter()
+        .map(|name| name.as_str())
+        .chain(StationItemName::ALL.iter().map(|name| name.as_str()))
+        .chain(AnswerItemName::ALL.iter().map(|name| name.as_str()));
+    shack.items.extend(station.items);
+    assert_eq!(set(items), shack.items);
+}
+
+#[test]
+fn the_page_uses_only_names_of_the_lists() {
+    let acts = set(ShackActName::ALL
+        .iter()
+        .map(|name| name.as_str())
+        .chain(StationActName::ALL.iter().map(|name| name.as_str())));
+    let values = set(ShackValueName::ALL
+        .iter()
+        .map(|name| name.as_str())
+        .chain(StationValueName::ALL.iter().map(|name| name.as_str())));
+    for file in [INDEX].iter().chain(PAGE_FILES) {
+        let text = std::str::from_utf8(file.bytes).unwrap();
+        for (before, names) in [
+            ("data-act=\"", &acts),
+            (" act(\"", &acts),
+            ("data-value=\"", &values),
+            ("values.get(\"", &values),
+        ] {
+            for rest in text.split(before).skip(1) {
+                let name = rest.split('"').next().unwrap();
+                // "<name>" stands for a name where the page describes itself.
+                assert!(
+                    name == "<name>" || names.contains(name),
+                    "{}: {name}",
+                    file.name
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn every_file_of_the_page_is_built_into_the_program() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("page");
+    let on_disk = fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    let built_in = set([INDEX].iter().chain(PAGE_FILES).map(|file| file.name));
+    assert_eq!(built_in, on_disk);
+}

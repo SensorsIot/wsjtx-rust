@@ -1,0 +1,17 @@
+[package]
+name = "wstx-ui"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+# The JSON of the acts and of the values; the band picture reads its spots with it too.
+serde_json = "1"
+# The values and the items the UIs take from these parts, and the requests they give them.
+wstx-bandpicture = { path = "../bandpicture" }
+wstx-ranking = { path = "../ranking" }
+wstx-receive = { path = "../receive" }
+wstx-settings = { path = "../settings" }
+wstx-shacklog = { path = "../shacklog" }
+wstx-shacktime = { path = "../shacktime" }

@@ -1,0 +1,399 @@
+//! The one list of what crosses WstxUI::UIPort of each UI, with the name of each ('CL-003-08').
+//!
+//! Each row is one act, value or item: its name, then its type. The name is its feature's in snake
+//! case, and nothing else writes it: the routes of the operator link, the names on the socket and
+//! the enumerations of the agent link's tools come from `ALL` and `as_str` of these lists.
+//! `tests/link_names.rs` holds the lists against the ports of the SysmlModel, and the names the
+//! page uses against the lists.
+
+use crate::neighbours::{
+    ALCKnown, AudioCondition, AudioWarning, BandOffer, BandRefusal, ChooseBand, FindLevel,
+    FoxCheckResult, HaltCause, HaltQSO, LeaveCount, Leaving, LevelMode, LevelResult, LevelWarning,
+    Message, MeterReadings, NotForStation, OperatingModeRefused, RadioAbility, RadioNotReady,
+    RetryPause, SelectionEnd, SetLogFields, SetOperatingMode, SetSpecialActivity,
+    SetStrategyOrContest, SetTune, SetTxLevel, SetTxOffset, SetTxPower, SliceLostAnswer,
+    SliceLostQuestion, StartCQ, StationChosen, StrategySelectionRefused, TransmissionRefusal,
+    TransmitterRefusal, TxChoice, WaitReason, WaitingStart,
+};
+use crate::port::{
+    EmergencyHaltRequest, OffReason, PauseStations, SetAuto, ShackCloseAnswer, ShackCloseQuestion,
+    ShackCloseRequest, StartStations, TransmitCondition,
+};
+use wstx_bandpicture::{DecodedMessage, FeedCondition, OtherStationHearing};
+use wstx_ranking::{
+    ClearIgnoreList, ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankedList,
+    RankedMessage, RankingRefused,
+};
+use wstx_receive::{
+    DetailedSpectrumRow, FreeSlotStatus, LevelMark, ReceiveNotReady, SetRxOffset, SpectrumRow,
+};
+use wstx_settings::{
+    Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
+    Contest, Continent, CountryFile, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry,
+    DisplaySettings, ListAudioEndpoints, MostWantedList, OperatingMode, OperatingStrategy,
+    RadioChoice, RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack,
+    SavedPart, SettingsFailed, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
+    StationRecord, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
+    UseShippedContests, WantedEntry, WorkingFrequency,
+};
+use wstx_shacklog::{
+    ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog, ImportRefused,
+    ImportResult, LoTWUploadFailure, LogAgain, LogAgainAnswer, LogFileRead, LogQSO, QSOKept,
+    UDPTargetCondition,
+};
+use wstx_shacktime::{ClockCorrectionMs, CurrentTimeMs, ShackTimeCondition};
+
+/// Which of WstxShack::LinkLimits holds for the body of an act.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BodyLimit {
+    /// controlBytes.
+    Control,
+    /// settingsBytes: a request to the settings.
+    Settings,
+}
+
+/// Declares a list: the enum of what crosses, the enum of its names, and the way between them.
+macro_rules! flows {
+    (
+        $(#[$of_kind:meta])* $kind:ident,
+        $(#[$of_names:meta])* $names:ident {
+            $($name:ident => $variant:ident($type:ty),)+
+        }
+    ) => {
+        $(#[$of_kind])*
+        #[derive(Debug, Clone, PartialEq)]
+        pub enum $kind {
+            $(#[doc = concat!("`", stringify!($name), "`.")] $variant($type),)+
+        }
+
+        $(#[$of_names])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $names {
+            $(#[doc = concat!("`", stringify!($name), "`.")] $variant,)+
+        }
+
+        impl $kind {
+            /// The name it goes under.
+            pub const fn name(&self) -> $names {
+                match self {
+                    $(Self::$variant(_) => $names::$variant,)+
+                }
+            }
+        }
+
+        impl $names {
+            /// Every name, in the order of the list.
+            pub const ALL: &'static [$names] = &[$($names::$variant,)+];
+
+            /// The name as the links write it.
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$variant => stringify!($name),)+
+                }
+            }
+
+            /// The name a link read, matched exactly.
+            pub fn from_link(text: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|name| name.as_str() == text)
+            }
+        }
+    };
+}
+
+flows! {
+    /// An act in the ShackUI: an item a port of WstxUI::ShackUI gives its owner.
+    ShackAct,
+    /// The names of ShackAct.
+    ShackActName {
+        emergency_halt_request => EmergencyHaltRequest(EmergencyHaltRequest),
+        start_stations => StartStations(StartStations),
+        pause_stations => PauseStations(PauseStations),
+        shack_close_request => ShackCloseRequest(ShackCloseRequest),
+        shack_close_answer => ShackCloseAnswer(ShackCloseAnswer),
+        set_tx_level => SetTxLevel(SetTxLevel),
+        set_tx_power => SetTxPower(SetTxPower),
+        slice_lost_answer => SliceLostAnswer(SliceLostAnswer),
+        export_cabrillo => ExportCabrillo(ExportCabrillo),
+        export_log => ExportLog(ExportLog),
+        list_audio_endpoints => ListAudioEndpoints(ListAudioEndpoints),
+        save_shack => SaveShack(SaveShack),
+        create_entry => CreateEntry(Box<CreateEntry>),
+        update_entry => UpdateEntry(Box<UpdateEntry>),
+        delete_entry => DeleteEntry(DeleteEntry),
+        reset_frequencies => ResetFrequencies(ResetFrequencies),
+        replace_contest_file => ReplaceContestFile(ReplaceContestFile),
+        use_shipped_contests => UseShippedContests(UseShippedContests),
+        update_most_wanted => UpdateMostWanted(UpdateMostWanted),
+        update_country_file => UpdateCountryFile(UpdateCountryFile),
+    }
+}
+
+flows! {
+    /// An act in a StationUI: an item a port of one of its parts gives its owner.
+    StationAct,
+    /// The names of StationAct.
+    StationActName {
+        ignore_command => IgnoreCommand(IgnoreCommand),
+        clear_ignore_list => ClearIgnoreList(ClearIgnoreList),
+        clear_operator_alerts => ClearOperatorAlerts(ClearOperatorAlerts),
+        station_chosen => StationChosen(StationChosen),
+        dx_call_given => DxCallGiven(DXCallGiven),
+        set_rx_offset => SetRxOffset(SetRxOffset),
+        set_tx_offset => SetTxOffset(SetTxOffset),
+        halt_qso => HaltQso(HaltQSO),
+        set_operating_mode => SetOperatingMode(SetOperatingMode),
+        set_strategy_or_contest => SetStrategyOrContest(SetStrategyOrContest),
+        set_special_activity => SetSpecialActivity(SetSpecialActivity),
+        set_log_fields => SetLogFields(SetLogFields),
+        set_tune => SetTune(SetTune),
+        find_level => FindLevel(FindLevel),
+        emergency_halt_request => EmergencyHaltRequest(EmergencyHaltRequest),
+        start_cq => StartCq(StartCQ),
+        set_auto => SetAuto(SetAuto),
+        log_again => LogAgain(LogAgain),
+        save_shack => SaveShack(SaveShack),
+        choose_band => ChooseBand(ChooseBand),
+    }
+}
+
+flows! {
+    /// A value of the ShackUI: an attribute one of its ports takes from its owner. An attribute
+    /// that can be absent is given absent too; a value not given yet is none of these.
+    ShackValue,
+    /// The names of ShackValue.
+    ShackValueName {
+        stations_running => StationsRunning(bool),
+        shack_closing => ShackClosing(bool),
+        tx_levels => TxLevels(Vec<BandLevel>),
+        common_tx_level => CommonTxLevel(i64),
+        tone_level => ToneLevel(Option<i64>),
+        tune_levels => TuneLevels(Vec<BandLevel>),
+        tx_powers => TxPowers(Vec<BandPower>),
+        level_mode => LevelMode(LevelMode),
+        alc_known => AlcKnown(ALCKnown),
+        finding => Finding(bool),
+        result => Result(Option<LevelResult>),
+        meters => Meters(Option<MeterReadings>),
+        meter_read_failed => MeterReadFailed(bool),
+        warnings => Warnings(Vec<LevelWarning>),
+        radio_not_ready => RadioNotReady(Vec<RadioNotReady>),
+        retry_after_ms => RetryAfterMs(Option<i64>),
+        radio_found => RadioFound(Option<RadioChoice>),
+        radio_differs => RadioDiffers(bool),
+        slices_offered => SlicesOffered(i64),
+        attached_letters => AttachedLetters(Vec<String>),
+        current_time_ms => CurrentTimeMs(CurrentTimeMs),
+        time_condition => TimeCondition(ShackTimeCondition),
+        clock_correction => ClockCorrection(ClockCorrectionMs),
+        lotw_upload_failure => LotwUploadFailure(Option<LoTWUploadFailure>),
+        log_file_read => LogFileRead(Option<LogFileRead>),
+        not_logged_qs_os => NotLoggedQsos(Vec<LogQSO>),
+        callsign => Callsign(String),
+        grid_locator => GridLocator(String),
+        operating_strategies => OperatingStrategies(Vec<OperatingStrategy>),
+        contests => Contests(Vec<Contest>),
+        working_frequencies => WorkingFrequencies(Vec<WorkingFrequency>),
+        call_first => CallFirst(bool),
+        hold_tx => HoldTx(bool),
+        repetition_limit => RepetitionLimit(i64),
+        fox_verification_url => FoxVerificationUrl(String),
+        enable_ap => EnableAp(bool),
+        decode_depth => DecodeDepth(DecodeDepth),
+        super_fox_tolerance => SuperFoxTolerance(i64),
+        split => Split(SplitOperation),
+        remember_tx_level => RememberTxLevel(bool),
+        remember_tune_level => RememberTuneLevel(bool),
+        kept_tx_levels => KeptTxLevels(Vec<BandLevel>),
+        kept_tune_levels => KeptTuneLevels(Vec<BandLevel>),
+        kept_tx_powers => KeptTxPowers(Vec<BandPower>),
+        kept_common_tx_level => KeptCommonTxLevel(i64),
+        most_wanted_list_in_use => MostWantedListInUse(Option<MostWantedList>),
+        country_file_in_use => CountryFileInUse(CountryFile),
+        wanted_list => WantedList(Vec<WantedEntry>),
+        shack_continent => ShackContinent(Option<Continent>),
+        cq_words => CqWords(Vec<String>),
+        cabrillo_header => CabrilloHeader(Box<CabrilloHeader>),
+        operator_callsign => OperatorCallsign(Option<String>),
+        qso_comment => QsoComment(Option<String>),
+        retain_qso_comment => RetainQsoComment(bool),
+        retain_tx_power => RetainTxPower(bool),
+        retain_propagation_mode => RetainPropagationMode(bool),
+        station_records => StationRecords(Vec<StationRecord>),
+        radio => Radio(Option<RadioChoice>),
+        radio_list => RadioList(Vec<RadioChoice>),
+        slice_count => SliceCount(i64),
+        gui_client => GuiClient(Option<String>),
+        station_ui_places => StationUIPlaces(Vec<StationUIPlace>),
+        station_ui_shown => StationUIShown(Option<String>),
+        stations_paused_at_end => StationsPausedAtEnd(bool),
+        settings_directory => SettingsDirectory(Option<String>),
+        run_directory => RunDirectory(RunDirectory),
+        display_settings => DisplaySettings(DisplaySettings),
+        psk_spots_read => PskSpotsRead(bool),
+        psk_spots_used => PskSpotsUsed(bool),
+        shack_id => ShackId(String),
+        psk_spots_broker => PskSpotsBroker(Option<String>),
+        reception_reports_sent => ReceptionReportsSent(bool),
+        revision => Revision(i64),
+        strategies_revision => StrategiesRevision(i64),
+        wanted_list_revision => WantedListRevision(i64),
+        unusable_saved => UnusableSaved(Vec<SavedPart>),
+        renamed_strategies => RenamedStrategies(Vec<RenamedStrategy>),
+        most_wanted_attribution => MostWantedAttribution(String),
+        country_file_status => CountryFileStatus(CountryFileStatus),
+        input_audio_endpoint => InputAudioEndpoint(Option<String>),
+        output_audio_endpoint => OutputAudioEndpoint(Option<String>),
+        audio_endpoints => AudioEndpoints(Vec<AudioEndpointEntry>),
+        audio_endpoint_failure => AudioEndpointFailure(Option<AudioEndpointFailure>),
+        flex_radio_address => FlexRadioAddress(Option<String>),
+        flex_discovery_address => FlexDiscoveryAddress(Option<String>),
+        flex_register_port => FlexRegisterPort(Option<i64>),
+        udp_targets => UdpTargets(Vec<UDPTarget>),
+        tqsl_path => TqslPath(Option<String>),
+        lotw_station_location => LotwStationLocation(Option<String>),
+        web_bind => WebBind(String),
+        web_origin => WebOrigin(Option<String>),
+    }
+}
+
+flows! {
+    /// A value of a StationUI: an attribute a port of one of its parts takes from its owner, or
+    /// one the station binds. A value two parts read has one row, since it has one owner. The
+    /// settings have none here: they are the shack's, and every StationUI reads them there.
+    StationValue,
+    /// The names of StationValue.
+    StationValueName {
+        station_letter => StationLetter(StationLetter),
+        operating_mode => OperatingMode(OperatingMode),
+        band => Band(Option<String>),
+        activity_in_force => ActivityInForce(Activity),
+        auto_on => AutoOn(bool),
+        off_reason => OffReason(Option<OffReason>),
+        emergency_halt_cause => EmergencyHaltCause(Option<HaltCause>),
+        transmit_condition => TransmitCondition(TransmitCondition),
+        slice_live => SliceLive(bool),
+        on_air => OnAir(bool),
+        hound_verified => HoundVerified(bool),
+        fox_verification_result => FoxVerificationResult(Option<FoxCheckResult>),
+        message_to_send => MessageToSend(Option<String>),
+        waiting_start => WaitingStart(Option<WaitingStart>),
+        selected_strategy => SelectedStrategy(Box<Option<OperatingStrategy>>),
+        selected_contest => SelectedContest(Box<Option<Contest>>),
+        contest_selected_at => ContestSelectedAt(Option<String>),
+        selection_end => SelectionEnd(Option<SelectionEnd>),
+        special_activity => SpecialActivity(Activity),
+        qso_exchange => QsoExchange(Option<String>),
+        tx_power => TxPower(Option<String>),
+        propagation_mode => PropagationMode(Option<String>),
+        ignore_list => IgnoreList(Vec<String>),
+        own_continent => OwnContinent(Option<Continent>),
+        derived_continent => DerivedContinent(Option<Continent>),
+        operator_alert_history => OperatorAlertHistory(Vec<OperatorAlertEntry>),
+        heard_by => HeardBy(Vec<String>),
+        heard_by_count => HeardByCount(usize),
+        other_station_hearing => OtherStationHearing(Option<OtherStationHearing>),
+        feed_condition => FeedCondition(FeedCondition),
+        reception_report_lost => ReceptionReportLost(bool),
+        free_slot_status => FreeSlotStatus(Option<FreeSlotStatus>),
+        rx_offset => RxOffset(i64),
+        receive_level_db => ReceiveLevelDb(Option<i32>),
+        level_mark => LevelMark(Option<LevelMark>),
+        receive_ready => ReceiveReady(bool),
+        not_ready_reason => NotReadyReason(Option<ReceiveNotReady>),
+        tx_offset => TxOffset(f64),
+        tune_on => TuneOn(bool),
+        tune_remaining_seconds => TuneRemainingSeconds(i64),
+        refusal => Refusal(Option<TransmissionRefusal>),
+        transmitter_refusal => TransmitterRefusal(Option<TransmitterRefusal>),
+        period_gone_pct => PeriodGonePct(i64),
+        wait_reason => WaitReason(Option<WaitReason>),
+        left => Left(Option<Leaving>),
+        retry_pauses => RetryPauses(Vec<RetryPause>),
+        leave_count => LeaveCount(Option<LeaveCount>),
+        paused_calls => PausedCalls(Option<i64>),
+        cq_pause_left => CqPauseLeft(Option<i64>),
+        tx_choice => TxChoice(Option<TxChoice>),
+        udp_conditions => UdpConditions(Vec<UDPTargetCondition>),
+        actual_dial_frequency => ActualDialFrequency(Option<f64>),
+        band_refusal => BandRefusal(Option<BandRefusal>),
+        band_offers => BandOffers(Vec<BandOffer>),
+        radio_abilities => RadioAbilities(Vec<RadioAbility>),
+        audio_condition => AudioCondition(AudioCondition),
+        audio_warning => AudioWarning(Option<AudioWarning>),
+    }
+}
+
+flows! {
+    /// An item a port of the ShackUI takes from its owner that answers no act.
+    ShackItem,
+    /// The names of ShackItem.
+    ShackItemName {
+        shack_close_question => ShackCloseQuestion(ShackCloseQuestion),
+        slice_lost_question => SliceLostQuestion(SliceLostQuestion),
+    }
+}
+
+flows! {
+    /// An item a port of a part of a StationUI takes from its owner that answers no act.
+    StationItem,
+    /// The names of StationItem.
+    StationItemName {
+        decoded_message => DecodedMessage(Box<DecodedMessage>),
+        ranked_message => RankedMessage(Box<RankedMessage>),
+        ranked_list => RankedList(Box<RankedList>),
+        sent_message => SentMessage(Message),
+        qso_kept => QsoKept(QSOKept),
+        spectrum_row => SpectrumRow(SpectrumRow),
+        detailed_spectrum_row => DetailedSpectrumRow(Box<DetailedSpectrumRow>),
+    }
+}
+
+flows! {
+    /// An item with which an owner answers an act, of either UI.
+    AnswerItem,
+    /// The names of AnswerItem.
+    AnswerItemName {
+        settings_taken => SettingsTaken(SettingsTaken),
+        settings_refused => SettingsRefused(SettingsRefused),
+        settings_failed => SettingsFailed(SettingsFailed),
+        cabrillo_file => CabrilloFile(CabrilloFile),
+        cabrillo_refused => CabrilloRefused(CabrilloRefused),
+        adif_file => AdifFile(ADIFFile),
+        import_result => ImportResult(ImportResult),
+        import_refused => ImportRefused(ImportRefused),
+        ranking_refused => RankingRefused(RankingRefused),
+        not_for_station => NotForStation(NotForStation),
+        operating_mode_refused => OperatingModeRefused(OperatingModeRefused),
+        strategy_selection_refused => StrategySelectionRefused(StrategySelectionRefused),
+        log_again_answer => LogAgainAnswer(LogAgainAnswer),
+    }
+}
+
+impl ShackActName {
+    /// The limit of the act's body.
+    pub const fn body_limit(self) -> BodyLimit {
+        match self {
+            Self::ListAudioEndpoints
+            | Self::SaveShack
+            | Self::CreateEntry
+            | Self::UpdateEntry
+            | Self::DeleteEntry
+            | Self::ResetFrequencies
+            | Self::ReplaceContestFile
+            | Self::UseShippedContests
+            | Self::UpdateMostWanted
+            | Self::UpdateCountryFile => BodyLimit::Settings,
+            _ => BodyLimit::Control,
+        }
+    }
+}
+
+impl StationActName {
+    /// The limit of the act's body.
+    pub const fn body_limit(self) -> BodyLimit {
+        match self {
+            Self::SaveShack => BodyLimit::Settings,
+            _ => BodyLimit::Control,
+        }
+    }
+}

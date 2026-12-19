@@ -1,0 +1,6 @@
+{
+  "name": "WSTX shack",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone"
+}

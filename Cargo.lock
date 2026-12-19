@@ -693,6 +693,20 @@ name = "wstx-settings"
 version = "0.1.0"
 
 [[package]]
+name = "wstx-shack"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "wstx-bandpicture",
+ "wstx-ranking",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacklog",
+ "wstx-shacktime",
+ "wstx-ui",
+]
+
+[[package]]
 name = "wstx-shacklog"
 version = "0.1.0"
 dependencies = [
@@ -708,6 +722,19 @@ dependencies = [
 [[package]]
 name = "wstx-shacktime"
 version = "0.1.0"
+
+[[package]]
+name = "wstx-ui"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "wstx-bandpicture",
+ "wstx-ranking",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacklog",
+ "wstx-shacktime",
+]
 
 [[package]]
 name = "x509-parser"
