@@ -258,8 +258,8 @@ RadioController:
     operator."
   limits: "It is connected to the radio as a whole by the cat connection, which says how it is
     reached. A missing radio link halts nothing by itself and is made anew without end; meanwhile
-    the transmitter is refused. While the shack is in service it finds the radio and keeps the
-    shack's slices at the slice count, each attached to the station of its letter; a slice lost
+    the transmitter is refused. In a shack in service it finds the radio and keeps the shack's
+    slices at the slice count, each attached to the station of its letter; a slice lost
     from outside is opened again only when the operator says so. It reports each cause of an
     emergency halt its twins see and halts the transmitter at the shack's order."
   specializes: [twin]

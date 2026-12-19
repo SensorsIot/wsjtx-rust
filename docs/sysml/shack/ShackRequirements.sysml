@@ -149,8 +149,8 @@ package WstxShackRequirements {
              cannot listen; and when the operator confirms the closing it MUST shut every station
              down, halt the transmitter, and end only after the radio controller has closed the
              radio link, or shackEndLimits::closeWaitMs has passed, the settings have kept and the
-             shack log has carried out all that was handed to them, and the shack log's upload to LoTW
-             has ended (life).
+             shack log has carried out all that was handed to them, and the shack log's upload to
+             LoTW has ended (life).
              One shack runs on a PC: a start while another shack runs on it ends at once
              (startRefusal otherShack). The start waits until the shack log has read its file
              (logFileRead of the shack log, 'CL-010-23'). A readError ends the start
@@ -187,9 +187,9 @@ package WstxShackRequirements {
              The ShackUI asks the operator to confirm the closing ('CL-010-31'); the shack takes
              only a confirmed one (ShackCloseAnswer). The shack then closes: it gives every
              station ShutDownStation, so that every transmission and Tune ends at once and every
-             QSO in progress ends, not logged; and it orders the radio controller at once to halt the transmitter (HaltTransmitter) and to
-             end (ShackEnds), and the radio controller releases the transmitter before it closes
-             the radio link. Only once every station is in shutdown does the shack give the
+             QSO in progress ends, not logged; and it orders the radio controller at once to halt
+             the transmitter (HaltTransmitter) and to end (ShackEnds), and the radio controller
+             releases the transmitter before it closes the radio link. Only once every station is in shutdown does the shack give the
              settings and the shack log their ShackEnds and read that the settings have kept
              everything (saving): a CompletedQSO or a StationRecord a station hands over last is
              logged and kept before the upload to LoTW begins and before the shack ends. The shack

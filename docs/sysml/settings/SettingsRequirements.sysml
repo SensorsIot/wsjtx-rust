@@ -332,13 +332,13 @@ package WstxSettingsRequirements {
              A change of settingsDirectory is kept in the small file in the program's directory
              and takes effect at the next start of the program ('CL-005-01'). A SaveShack that
              names it is kept whole in one step: the other values it names in the settings where
-             they are kept now, the small file, and, where the new directory, for a change to absent the program's directory, holds no settings
-             (SettingsFiles), the settings as they are after this change written there,
-             audioLastNames with them, and a ContestFile among them only where the operator's is
-             in use ('CL-098-02'), the directory created in that step where it does not exist. All
-             of it is kept, or nothing: any error of the PC on the way, such as a directory that
-             cannot be read, created or written, fails the change with storageUnavailable, and
-             nothing changes.
+             they are kept now, the small file, and, where the new directory, for a change to
+             absent the program's directory, holds no settings (SettingsFiles), the settings as
+             they are after this change written there, audioLastNames with them, and a
+             ContestFile among them only where the operator's is in use ('CL-098-02'), the
+             directory created in that step where it does not exist. All of it is kept, or
+             nothing: any error of the PC on the way, such as a directory that cannot be read,
+             created or written, fails the change with storageUnavailable, and nothing changes.
              Where the new directory holds settings, nothing is written there, and the next start
              takes those; the other values of this change then stay in the old directory only.
              Until the next start the settings stay where they are kept.
