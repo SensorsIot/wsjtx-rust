@@ -18,8 +18,13 @@ package WstxRadioControllerRequirements {
              its connection (CatLink, SliceAudioLink, TransmitterAudioLink).
              Each time the stations start (Start stations, also at the program's start) the radio
              controller makes one attempt at once, after the search for the radio (CL-044-15).
-             An attempt ends within linkTimes::connectMaxMs; the link is there when the radio has
-             reported a dial frequency (CL-008-05).
+             An attempt ends within linkTimes::connectMaxMs, the time of a search not counted;
+             the link is there when the radio has reported a dial frequency (CL-008-05).
+             An attempt on a radio through CAT asks first at the serial port and the serial rate
+             at which the radio the settings name has last answered in this run of the shack.
+             Where there is none yet, and where the radio does not answer there, the attempt
+             makes the search of CL-044-15, once; the search at a start of the stations is that
+             of its attempt.
              After a failed attempt and after a link that went missing the radio controller is
              waiting: the next attempt follows linkTimes::firstRetrySeconds after the first
              failure in a row, and after each further one twice the wait before, up to
@@ -109,6 +114,15 @@ package WstxRadioControllerRequirements {
                 doc /* The radio named answers only at a serial rate below the highest its model
                        allows; its run: radioKind cat. */
             }
+            enum namedAnswersLater {
+                doc /* The radio named answers nowhere when the stations start and answers later:
+                       a later attempt finds it, and the link is there; its run: radioKind cat. */
+            }
+            enum namedOnOtherPort {
+                doc /* The link goes missing and the radio named answers on another serial port
+                       only: the next attempt finds it there; its run: radioKind cat, linkEvent
+                       linkMissing. */
+            }
         }
         enum def SearchAt { enum stationsStart; enum radioSaved; enum savedWhilePaused; }
         in linkEvent : LinkEvent default LinkEvent::noEvent {
@@ -143,12 +157,13 @@ package WstxRadioControllerRequirements {
 
     requirement <'CL-044-15'> 'The radio found' {
         subject radioController : WstxRadioController::RadioController;
-        doc /* Each time the stations start (Start stations, also at the program's start) and
-             after each change of the settings taken that changes a value of the stations' whole
-             run, as 'CL-005-02' lists them, the radio controller MUST find
-             where the radio is and which radio is there, name the radio found in the settings
-             while they name none, and give the ShackUI whether it differs from the one named and
-             how many slices the radio offers (radioFound, radioDiffers, noRadio, slicesOffered).
+        doc /* Each time the stations start (Start stations, also at the program's start), after
+             each change of the settings taken that changes a value of the stations' whole run,
+             as 'CL-005-02' lists them, and in each attempt on a radio through CAT that CL-008-04
+             sends to search, the radio controller MUST find where the radio is and which radio
+             is there, name the radio found in the settings while they name none, and give the
+             ShackUI whether it differs from the one named and how many slices the radio offers
+             (radioFound, radioDiffers, noRadio, slicesOffered).
              The search runs also while the stations are paused; it opens no slice, keys
              nothing and makes no radio link.
              A FlexRadio is found as the first step of a session finds it (CL-013-02), with the
@@ -428,8 +443,10 @@ package WstxRadioControllerRequirements {
              With rig the radio's second VFO is set to the dial frequency the slice twin last
              confirmed plus shiftHz; with fakeIt the dial is set to that frequency. Each is read
              back (CL-044-09); one that is not confirmed is a key that fails (CL-008-09): no key
-             command and no release go. With its frequency the second VFO gets the slice twin's
-             desiredRadioMode; a refusal of it is a shift not confirmed, and it is not read back.
+             command and no release go. Where the radio can set it over its link (dataRadioMode
+             among the abilities, 'CL-044-10'), the second VFO gets the slice twin's
+             desiredRadioMode with its frequency; a refusal of it is a shift not confirmed, and it
+             is not read back. On any other radio only the frequency is set, and the key goes on.
              With fakeIt, after the confirmed release of that key, the dial is set back to the
              slice twin's desired dial frequency and read back.
              Between the shift and its setting back the slice twin of that slice reads and sets
@@ -451,6 +468,8 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.transmitterSlicePort.shiftHz; }
         in shiftConfirmed : Boolean default true {
             ref :> transmitterTwin.transmitterSlicePort.approved; }
+        in setsDataRadioMode : Boolean default true {
+            ref :> transmitterTwin.currentSlice.radioAbilities; }
         objective { verify 'CL-008-13'; }
     }
 
@@ -547,11 +566,10 @@ package WstxRadioControllerRequirements {
              ('CL-044-21'); the key of the tone follows the approval (CL-008-09). A check that
              fails refuses it with radioNotReady. The check keys nothing, and judges neither
              the SWR nor the audio ('CL-044-14').
-             A check ends within linkTimes::connectMaxMs and the bounds of its readings and
-             settings. A ReleaseTransmitter of the asking station ends it, and nothing is
-             approved. Checks are made one at a time, in the order the requests come. A release
-             a check confirms confirms every release that waits (CL-008-09). Without a link, the
-             search for the radio (CL-044-15) runs before the attempt of step 1. */
+             A check ends within the bound of its attempt (CL-008-04) and the bounds of its
+             readings and settings. A ReleaseTransmitter of the asking station ends it, and
+             nothing is approved. Checks are made one at a time, in the order the requests come. A
+             release a check confirms confirms every release that waits (CL-008-09). */
         require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
@@ -1762,7 +1780,7 @@ package WstxRadioControllerRequirements {
         doc /* While it is carried by CAT, the cat connection MUST carry one CAT exchange at a
              time, each one command of the radio controller to the radio through Hamlib and the
              radio's answer to it, and send the radio nothing but the exchanges of the radio
-             controller's twins and of its search (CL-044-15).
+             controller's twins, of its attempts (CL-008-04) and of its search (CL-044-15).
              A command that comes while an exchange is in work waits for its end and is not
              refused for it. The cat connection repeats no exchange, and has Hamlib repeat none.
              An exchange ends at the first of: the radio's answer; the radio's refusal
@@ -1783,10 +1801,10 @@ package WstxRadioControllerRequirements {
              - a reading of a poll (CL-008-04) that fails ends it, whatever its end, a refusal
              too;
              - a meter read that fails leaves it as it is (CL-008-17);
-             - an exchange on a serial port the search opens only to ask for the radio
-             (CL-044-15) has no link to end: a refusal, no answer and protocol leave the radio not
-             found on that port at that rate, and the search goes on; the port is closed when its
-             asking ends.
+             - an exchange on a serial port an attempt (CL-008-04) or the search (CL-044-15) opens
+             to ask for the radio has no link to end: a refusal, no answer and protocol leave the
+             radio not found on that port at that rate, and the attempt or the search goes on;
+             the port is closed when its asking ends without the radio.
              A serial port that fails ends the link whatever exchange is in work, and is closed.
              cancelled comes only in closing (CL-008-04) and ends nothing more. */
         @BuildStatus { build = BuildProgress::planned; }
