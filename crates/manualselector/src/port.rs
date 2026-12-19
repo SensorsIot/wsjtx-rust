@@ -16,8 +16,6 @@ pub struct StationChosen {
 pub struct NotForStation {
     /// stationChosen.
     pub station_chosen: StationChosen,
-    /// why.
-    pub why: String,
 }
 
 /// WstxManualSelector::WaitingStart.
