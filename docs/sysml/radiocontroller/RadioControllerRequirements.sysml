@@ -234,7 +234,8 @@ package WstxRadioControllerRequirements {
         doc /* When a twin of the radio controller sets a value of the radio, to set back a
              difference or to take a new desired value (CL-044-10), it MUST read the value
              first, set it only where it differs from the desired one, and count it set only
-             when the radio reports the desired value.
+             when the radio reports the desired value or, for a value that cannot be read, takes
+             the setting.
              Each setting takes these steps, in this order; the first that ends it decides, and
              the order counts:
              1. The value is read. A reading the radio refuses ends the setting with rejected.
@@ -242,8 +243,13 @@ package WstxRadioControllerRequirements {
              3. While the radio transmits, by the transmitter twin's key or not, nothing is set:
              the setting waits until the radio is confirmed released (CL-008-09).
              4. The value is set. A refusal of the radio ends the setting with rejected.
-             5. The value is read again. Another value than the desired one ends it with
-             readbackMismatch; no answer and a refused reading end it with indeterminate.
+             5. The value is read again. A reading that shows another value than the desired one is
+             made again after keyingLimits::switchSettleMs, until keyingLimits::switchMaxMs has
+             passed since the value was set; only then it ends the setting with readbackMismatch.
+             No answer and a refused reading end it with indeterminate.
+             For a value whose reading is unavailable (CL-008-06) steps 1, 2 and 5 fall away: the
+             radio's taking the setting confirms it. It is set in the first poll of each new link,
+             at each new desired value and at a Tune check (CL-009-11), and at no other time.
              Every two neighbouring steps can both apply, and the first decides: a radio whose
              value is the desired one and that refuses its reading ends the setting with
              rejected, and nothing is set.
@@ -251,9 +257,9 @@ package WstxRadioControllerRequirements {
              set back by the next setting (CL-044-10).
              A slice twin sets the RadioMode with its data and then the dial frequency, each by
              these steps. When one of them was set, both are read once more at the end and must
-             be the desired ones, else the setting ends with readbackMismatch; one of these
-             readings the radio refuses ends it with rejected, one it does not answer with
-             indeterminate. When none was set, the readings are the confirmation.
+             be the desired ones, each made again as in step 5, else the setting ends with
+             readbackMismatch; one of these readings the radio refuses ends it with rejected, one
+             it does not answer with indeterminate. When none was set, the readings are the confirmation.
              The output power is read and set as 'CL-008-17' gives it. Keying the transmitter is
              no setting of a value (CL-008-09). */
         require 'CL-008-05' { in :>> radioController = radioController; }
@@ -264,12 +270,27 @@ package WstxRadioControllerRequirements {
         subject radioController : WstxRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def ChangedValue { enum dialFrequency; enum outputPower; }
+        enum def Readback {
+            enum showsDesired;
+            enum showsDesiredLater {
+                doc /* The first readback still shows the old value and the second the desired one:
+                       the setting is confirmed. */
+            }
+            enum unavailable {
+                doc /* The value can be set and not read: it is set in the first poll of the link
+                       and at the new desired value, each time confirmed by being taken, and at no
+                       other time; its run: changedValue outputPower. */
+            }
+        }
         in differs : Boolean default true {
             ref :> radioController.sliceTwins.actualDialFrequency;
             ref :> radioController.transmitterTwin.actualPowerPct; }
         in changedValue : ChangedValue default ChangedValue::dialFrequency {
             ref :> radioController.sliceTwins.desiredDialFrequency;
             ref :> radioController.transmitterTwin.txPowers; }
+        in readback : Readback default Readback::showsDesired {
+            ref :> radioController.sliceTwins.actualDialFrequency;
+            ref :> radioController.transmitterTwin.actualPowerPct; }
         objective { verify 'CL-044-09'; }
     }
 
@@ -282,8 +303,9 @@ package WstxRadioControllerRequirements {
              (desiredRadioMode), the dial frequency (desiredDialFrequency, CL-008-11), and split
              on while split is rig and off otherwise. The transmitter twin keeps VOX off and the
              output power of the band of the slice the transmitter belongs to ('CL-044-12'). A
-             value without a desired one, and a value the radio cannot set over its link
-             (abilities), is not kept. The radio's value is never taken as a desired value. A
+             value without a desired one, a value the radio cannot set over its link (abilities)
+             and, on this link, a value whose setting is unavailable (CL-008-06) are not kept, and
+             are no fault. The radio's value is never taken as a desired value. A
              control of the radio no twin keeps is not read, and nothing reacts to it.
              The dial frequency and the RadioMode are read in every poll (CL-008-04).
              Every other kept value is read once in each period of the OperatingMode of the
@@ -328,7 +350,13 @@ package WstxRadioControllerRequirements {
         subject radioController : WstxRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def KeepTrigger { enum newDesired; enum differenceRead; enum newLink; }
-        enum def SettingBack { enum confirmed; enum notSetBack; enum linkMissing; }
+        enum def SettingBack {
+            enum confirmed; enum notSetBack; enum linkMissing;
+            enum cannotBeSet {
+                doc /* Hamlib has no way to set the radio's VOX: it is not kept on this link, and no
+                       fault begins. */
+            }
+        }
         in bandChosen : Boolean default true {
             ref :> radioController.sliceTwins.desiredDialFrequency; }
         in trigger : KeepTrigger default KeepTrigger::newDesired {
@@ -668,9 +696,9 @@ package WstxRadioControllerRequirements {
              2. one release, confirmed (CL-008-09);
              3. one reading of every value the slice twin of the asking station and the
              transmitter twin keep (CL-044-10), whether the radio transmits among them; a reading
-             that fails fails the step;
-             4. one setting back of each such value that differs, against the desired values of
-             that moment.
+             that fails fails the step, one that is unavailable (CL-008-06) does not;
+             4. one setting back of each such value that differs, and one setting of each that
+             cannot be read (CL-044-09), against the desired values of that moment.
              Every two neighbouring steps can both fail, and the first decides. So nothing is
              read or set while the radio may be keyed.
              A fault ends when the step that checks it passes: linkError with step 1,

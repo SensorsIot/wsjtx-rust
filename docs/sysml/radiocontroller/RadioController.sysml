@@ -802,10 +802,11 @@ package WstxRadioController {
     }
 
     attribute def KeyingLimits {
-        doc /* switchMaxMs bounds a key or a release with its readings. switchSettleMs is the wait
-               before each of these readings. closingReleaseMaxMs bounds the release before the
-               radio link is closed and, in closing at Pause stations and at the shack's end, then
-               the setting back of a shifted dial, each ('CL-008-09', 'CL-008-13'). */
+        doc /* switchMaxMs bounds a key or a release with its readings, and the readbacks of a value
+               set. switchSettleMs is the wait before each reading of a key or a release and before
+               a readback is made again. closingReleaseMaxMs bounds the release before the radio
+               link is closed and, in closing at Pause stations and at the shack's end, then the
+               setting back of a shifted dial, each ('CL-008-09', 'CL-008-13', 'CL-044-09'). */
         attribute switchMaxMs : Integer = 1000;
         attribute switchSettleMs : Integer = 100 {
             @FollowsSource {
