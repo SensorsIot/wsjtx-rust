@@ -6,12 +6,10 @@
 
 use wstx_receive::{FreeSlotStatus, PeriodParity, SetRxOffset};
 use wstx_settings::{Activity, Contest, OperatingMode};
-use wstx_shacklog::CompletedQSO;
+use wstx_shacklog::{CompletedQSO, ContestSerialSent};
 use wstx_shacktime::CurrentTimeMs;
 
-use crate::port::{
-    ContestSerialSent, FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, SetTxOffset,
-};
+use crate::port::{FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, SetTxOffset};
 
 /// QSO::settingsPort (~WstxSettings::SettingsPort).
 pub trait SettingsSeam {

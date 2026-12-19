@@ -31,9 +31,8 @@ pub use limits::{
 pub use operating_system::OperatingSystemRandom;
 pub use part::{QSOSeams, QSO};
 pub use port::{
-    CallStation, ContestSerialSent, DialogueEntry, FoxCheckResult, FoxVerificationAnswer,
-    FoxVerificationQuery, FoxVerificationResult, HaltQSO, Message, QSOEnded, SetTxOffset, StartCQ,
-    TransmissionStarted,
+    CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
+    FoxVerificationResult, HaltQSO, Message, QSOEnded, SetTxOffset, StartCQ, TransmissionStarted,
 };
 pub use seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,
@@ -45,4 +44,4 @@ pub use tx_offset_choice::{tx_offset_choice, ChoicePurpose, TxChoice};
 pub use wstx_bandpicture::{QSOExchange, QSOExchangeKind};
 pub use wstx_receive::PeriodParity;
 pub use wstx_settings::Activity;
-pub use wstx_shacklog::CompletedQSO;
+pub use wstx_shacklog::{CompletedQSO, ContestSerialSent};
