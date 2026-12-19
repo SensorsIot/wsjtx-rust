@@ -11,10 +11,10 @@ package WstxAutoRequirements {
              empty, under every operating strategy and every contest, work on a QSO or a CQ in
              progress, and start anew at each change of the selection while it is on.
              Auto exists while autoOn is true. It saves nothing: the retry pauses, the station
-             left out at the next pick (CL-039-05), the station left last, the paused calls, the CQ
-             counts (the lists of the CQ wait and the CQs without an answer) and the CQ pause are
-             its memory, and at its start there is no retry pause, no station left out, no
-             station left, no paused call, no CQ pause, and both CQ counts are 0.
+             left out at the next pick (CL-039-05), the station left last, the CQ counts (the
+             lists of the CQ wait and the CQs without an answer) and the CQ pause are its memory,
+             and at its start there is no retry pause, no station left out, no station left, no CQ
+             pause, and both CQ counts are 0.
              Default is an operating strategy like every other, with its own leave mode: Auto
              works by the autoKeys of the selected strategy or contest as the settings hold them
              (settingsPort.operatingStrategies, settingsPort.contests), whichever it is. Under a
@@ -31,8 +31,8 @@ package WstxAutoRequirements {
              off: Auto gives HaltQSO for the CQ and for a QSO that is
              not started (QSO::started), a started QSO goes on and Auto works it by the new keys,
              and the memory is empty as at its start: no retry pause, no station left out or
-             left, no paused call, no count of the QSO, both CQ counts 0 and no CQ pause. A QSO
-             that is not started at the change was Auto's choice by the keys before it, and goes.
+             left, no count of the QSO, both CQ counts 0 and no CQ pause. A QSO that is not
+             started at the change was Auto's choice by the keys before it, and goes.
              A changed key of the same strategy or contest counts from the next list Auto takes.
              The selection changes while Auto is on only when the settings end it
              ('CL-063-03'): the station takes no SetStrategyOrContest then ('CL-119-09').
@@ -63,16 +63,13 @@ package WstxAutoRequirements {
         doc /* While it is on, Auto MUST keep its status as values the controls read
              (autoStatusPort), each as the rule that keeps it last set it: why it waits
              (waitReason, CL-039-05), the station it left last, the retry pauses and the leave
-             count (left, retryPauses, leaveCount, CL-097-04), the paused calls (pausedCalls,
-             CL-097-06), the lists left of the CQ pause (cqPauseLeft, CL-097-11) and the Tx offset
-             it chose last (txChoice, CL-039-09).
-             At Auto's start waitReason, left, leaveCount, pausedCalls, cqPauseLeft and txChoice
-             are absent and retryPauses is empty; a context reason that holds then is named at
-             once (CL-039-05). Whether Auto is on, and why it went off, is the station's
-             ('CL-081-01'). */
+             count (left, retryPauses, leaveCount, CL-097-04), the lists left of the CQ pause
+             (cqPauseLeft, CL-097-11) and the Tx offset it chose last (txChoice, CL-039-09).
+             At Auto's start waitReason, left, leaveCount, cqPauseLeft and txChoice are absent and
+             retryPauses is empty; a context reason that holds then is named at once (CL-039-05).
+             Whether Auto is on, and why it went off, is the station's ('CL-081-01'). */
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-097-04' { in :>> auto = auto; }
-        require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-097-11' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -84,7 +81,7 @@ package WstxAutoRequirements {
         enum def StatusTrigger { enum statusChanged; enum atAutoStart; enum atAutoStartWithReason; }
         in trigger : StatusTrigger default StatusTrigger::statusChanged {
             ref :> auto.waitReason; ref :> auto.left; ref :> auto.retryPauses;
-            ref :> auto.leaveCount; ref :> auto.pausedCalls; ref :> auto.cqPauseLeft;
+            ref :> auto.leaveCount; ref :> auto.cqPauseLeft;
             ref :> auto.txChoice; ref :> auto.freeSlotsPort.receiveReady; }
         objective { verify 'CL-039-34'; }
     }
@@ -331,11 +328,8 @@ package WstxAutoRequirements {
              The other station is busy while startPort.busyWith is present, as the QSO keeps it
              ('CL-010-28').
              An unanswered call (CL-097-04) while he is busy is a paused call: it counts nothing
-             for the LeaveMode and for the moves (CL-097-05), and pausedCalls counts it.
-             pausedCalls goes back to 0 when the QSO's messageToSend changes, at progress, when
-             the QSO ends and at a change of the selection (CL-039-22); the end of a pause
-             (busyWith absent) keeps it, and a later pause of the same message counts on. No
-             number of paused calls makes an unanswered call count again.
+             for the LeaveMode and for the moves (CL-097-05). The count of unanswered calls stands
+             meanwhile and goes on from there once he is not busy.
              His signal within the clearance of the Tx offset moves it also while he is busy
              (CL-097-05); the move when he answers another callsign is the QSO's busy move
              ('CL-010-11'). */
@@ -346,13 +340,12 @@ package WstxAutoRequirements {
         subject auto : WstxAuto::Auto;
         @CaseLevel { level = 1; }
         enum def PauseEnd {
-            enum stillBusy; enum busyEnded; enum messageToSendChanged; enum progressCame;
-            enum atQSOEnd; enum selectionChanged;
+            enum stillBusy;
+            enum busyEnded { doc /* The count goes on from where it stood. */ }
         }
         in pauseEnd : PauseEnd default PauseEnd::stillBusy {
-            ref :> auto.startPort.busyWith; ref :> auto.startPort.messageToSend;
-            ref :> auto.startPort.qsoEnded; ref :> auto.rankedListPort.rankedList;
-            ref :> auto.selectedStrategy; }
+            ref :> auto.startPort.busyWith; ref :> auto.rankedListPort.rankedList;
+            ref :> auto.leaveCount; }
         objective { verify 'CL-097-06'; }
     }
 

@@ -270,7 +270,6 @@
       ["autoStatusPort.cqPauseLeft", "cqPauseLeft"],
       ["autoStatusPort.leaveCount", "leaveCount"],
       ["autoStatusPort.left", "left"],
-      ["autoStatusPort.pausedCalls", "pausedCalls"],
       ["autoStatusPort.retryPauses", "retryPauses"],
       ["autoStatusPort.txChoice", "txChoice"],
       ["autoStatusPort.waitReason", "waitReason"]
@@ -313,7 +312,6 @@
       ["startPort.started", "started"]
     ],
     "ShackEnvironment.shack.stations.ranking": [
-      ["rankingPort.derivedContinent", "derivedContinent"],
       ["rankingPort.ignoreList", "ignoreList"],
       ["rankingPort.operatorAlertHistory", "operatorAlertHistory"],
       ["rankingPort.ownContinent", "ownContinent"]

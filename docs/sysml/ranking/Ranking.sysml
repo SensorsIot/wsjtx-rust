@@ -48,10 +48,6 @@ package WstxRanking {
         attribute ownContinent : Continent[0..1] {
             doc /* The station's continent; absent while unknown. Ranking owns it. */
         }
-        attribute derivedContinent : Continent[0..1] {
-            doc /* The continent of the DXCCEntity of the shack's callsign alone. Ranking owns
-                   it. */
-        }
         attribute operatorAlertHistory : OperatorAlertEntry[0..*] ordered {
             doc /* The latest OperatorAlerts, oldest first. Ranking owns it. */
         }
@@ -63,7 +59,6 @@ package WstxRanking {
         attribute qsoValueOrder : QSOValueOrder;
         bind rankingPort.ignoreList = ignoreList;
         bind rankingPort.ownContinent = ownContinent;
-        bind rankingPort.derivedContinent = derivedContinent;
         bind rankingPort.operatorAlertHistory = operatorAlertHistory;
     }
 
@@ -81,14 +76,13 @@ package WstxRanking {
 
     port def RankingPort {
         doc /* Written from ranking's side: each RankedMessage, the RankedList of each period, the
-               ignore list, the continents and the alert history go out; changes of the ignore
-               list and the clearing of the alerts come in, and a refusal goes out, naming the
-               request it refuses (request). Band Activity uses the conjugate. */
+               ignore list, the station's continent and the alert history go out; changes of the
+               ignore list and the clearing of the alerts come in, and a refusal goes out, naming
+               the request it refuses (request). Band Activity uses the conjugate. */
         out item rankedList : RankedList;
         out item rankedMessage : RankedMessage;
         out attribute ignoreList : String[0..*] ordered;
         out attribute ownContinent : Continent[0..1];
-        out attribute derivedContinent : Continent[0..1];
         out attribute operatorAlertHistory : OperatorAlertEntry[0..*] ordered;
         in item ignoreCommand : IgnoreCommand;
         in item clearIgnoreList : ClearIgnoreList;

@@ -462,14 +462,13 @@ package WstxRankingRequirements {
         subject ranking : WstxRanking::Ranking;
         doc /* While the station is active, ranking MUST keep the station's continent, from the
              shack's setting, else from the shack's callsign, else from the shack's grid locator
-             (ownContinent, derivedContinent).
+             (ownContinent).
              ownContinent is settingsPort.shackContinent when the operator has set one; else the
              continent of the DXCCEntity of the shack's callsign; else that of the DXCCEntity of
              the CountryFile whose position is nearest to the centre of the shack's grid locator;
-             else it is unknown. derivedContinent is the continent of the DXCCEntity of the
-             shack's callsign alone.
-             Both follow every change of the setting, of the shack's callsign and grid locator and
-             of the CountryFile; ranking gives them over rankingPort. */
+             else it is unknown.
+             It follows every change of the setting, of the shack's callsign and grid locator and
+             of the CountryFile; ranking gives it over rankingPort. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -480,7 +479,8 @@ package WstxRankingRequirements {
             enum continentSet; enum ofCallsign; enum ofGrid; enum continentUnknown;
         }
         enum def ContinentTrigger {
-            enum shackStart; enum settingChangesContinent; enum countryFileChangesContinent;
+            enum shackStart; enum settingChangesContinent;
+            enum countryFileChangesContinent { doc /* its run: continentSource ofCallsign */ }
             enum changeKeepsContinent;
         }
         in continentSource : ContinentSource default ContinentSource::continentSet {

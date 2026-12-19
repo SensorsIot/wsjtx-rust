@@ -555,12 +555,11 @@ package WstxShackRequirements {
              values of the ShackUI alone, and a StationUI shows them from there. These values are
              the exception to what is said of values here: countryFileInUse is not carried, and
              countryFileStatus tells of it; shackId, stationsPausedAtEnd, keptTxLevels,
-             keptTuneLevels, keptTxPowers, keptCommonTxLevel, stationRecords, derivedContinent,
-             clockCorrection, meterReadFailed, alcKnown and pausedCalls are not carried, since no
-             UI shows them; mostWantedListInUse goes with its date alone; radioList goes only as
-             the answer named above. These are no acts: WantedWorked,
-             which is ranking's, and at a StationUI every request to the settings but SaveShack
-             ('CL-005-07').
+             keptTuneLevels, keptTxPowers, keptCommonTxLevel, stationRecords, clockCorrection,
+             meterReadFailed and alcKnown are not carried, since no UI shows them;
+             mostWantedListInUse goes with its date alone; radioList goes only as the answer
+             named above. These are no acts: WantedWorked, which is ranking's, and at a StationUI
+             every request to the settings but SaveShack ('CL-005-07').
              An act is a POST to /shack/<name> for the ShackUI and to /stations/<letter>/<name>
              for a StationUI. Its body is one JSON object: v, the constant 1, and the item's
              features, named and written as SettingsFiles writes them. A LogImport goes in parts,

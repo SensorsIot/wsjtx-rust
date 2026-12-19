@@ -49,10 +49,6 @@ package WstxAuto {
             doc /* How far the QSO in progress is from being left; absent without one. Auto owns
                    it. */
         }
-        attribute pausedCalls : Integer[0..1] {
-            doc /* The unanswered calls not counted while the other station is busy. Auto owns
-                   it. */
-        }
         attribute cqPauseLeft : Integer[0..1] {
             doc /* The lists left of the CQ pause; absent without one. Auto owns it. */
         }
@@ -63,20 +59,18 @@ package WstxAuto {
         bind autoStatusPort.left = left;
         bind autoStatusPort.retryPauses = retryPauses;
         bind autoStatusPort.leaveCount = leaveCount;
-        bind autoStatusPort.pausedCalls = pausedCalls;
         bind autoStatusPort.cqPauseLeft = cqPauseLeft;
         bind autoStatusPort.txChoice = txChoice;
     }
 
     port def AutoStatusPort {
         doc /* Written from Auto's side: why it waits, whom it left and why, its retry pauses, how
-               far the QSO is from being left, the paused calls, the CQ pause and the Tx offset it
-               chose go out. The controls use the conjugate. */
+               far the QSO is from being left, the CQ pause and the Tx offset it chose go out. The
+               controls use the conjugate. */
         out attribute waitReason : WaitReason[0..1];
         out attribute left : Leaving[0..1];
         out attribute retryPauses : RetryPause[0..*];
         out attribute leaveCount : LeaveCount[0..1];
-        out attribute pausedCalls : Integer[0..1];
         out attribute cqPauseLeft : Integer[0..1];
         out attribute txChoice : TxChoice[0..1];
     }
