@@ -23,7 +23,7 @@ pub struct RegisteredRig {
     pub lowest_serial_rate: i64,
     /// The highest serial rate of the model, in baud: `serial_rate_max` of its `rig_caps`.
     pub highest_serial_rate: i64,
-    /// The time Hamlib gives the model for an answer: `timeout` of its `rig_caps`.
+    /// The time Hamlib gives the model for one answer: `timeout` of its `rig_caps`.
     pub timeout_ms: i64,
 }
 
@@ -31,8 +31,9 @@ pub struct RegisteredRig {
 #[derive(Debug, Clone, PartialEq)]
 pub enum HamlibExchange {
     /// `rig_init`, `rig_set_conf` and `rig_open`: the radio of `model` on `serial_port` at
-    /// `serial_rate`; every other serial setting is Hamlib's for the model. Hamlib repeats nothing
-    /// by itself, keeps no value in a cache and does not switch the radio on.
+    /// `serial_rate`; every other serial setting is Hamlib's for the model. `retry` and
+    /// `timeout_retry` are 0, so that Hamlib repeats nothing, `no_xchg` is 1, and Hamlib does not
+    /// switch the radio on.
     Open {
         /// The rig.
         model: RigModel,
@@ -41,7 +42,9 @@ pub enum HamlibExchange {
         /// The serial rate, in baud.
         serial_rate: i64,
     },
-    /// `rig_close` and `rig_cleanup`.
+    /// `rig_close` and `rig_cleanup`. It follows every Open, also one that failed, with an
+    /// `answer_max_ms` of at most closingReleaseMaxMs ('CL-008-06'). Once its call has returned
+    /// (`ready`) the port is closed, whatever its end ('CL-008-04').
     Close,
     /// `rig_get_freq` of the VFO in use.
     ReadFrequency,
@@ -61,9 +64,9 @@ pub enum HamlibExchange {
     SetSecondVfo(f64),
     /// `rig_set_split_mode`, with the radio's own passband.
     SetSecondVfoRadioMode(RadioMode),
-    /// `rig_get_ptt`.
+    /// `rig_get_ptt`. An answer that is none of Hamlib's PTT constants fails with Protocol.
     ReadTransmitting,
-    /// `rig_set_ptt`, on, with the audio of the data input.
+    /// `rig_set_ptt`: RIG_PTT_ON_DATA where the PTT type is RIG_PTT_RIG_MICDATA, else RIG_PTT_ON.
     Key,
     /// `rig_set_ptt`, off.
     Release,
@@ -90,14 +93,17 @@ pub enum Meter {
     Swr,
 }
 
-/// What a rig can do, as Hamlib's capabilities of the open rig say it.
+/// What a rig can do, as Hamlib's capabilities of the open rig say it ('CL-044-15').
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RigCapabilities {
-    /// What the rig can do.
+    /// What the rig can do; DataRadioMode only where the modes of both its ranges and its filters
+    /// name the USB data mode.
     pub abilities: Vec<RadioAbility>,
-    /// The ranges the rig receives in.
+    /// The ranges the rig receives in, of both of Hamlib's lists, each once; empty where it names
+    /// none.
     pub rx_ranges: Vec<FrequencyRange>,
-    /// The ranges the rig may transmit in.
+    /// The ranges the rig may transmit in, of both of Hamlib's lists, each once; empty where it
+    /// names none.
     pub tx_ranges: Vec<FrequencyRange>,
 }
 
@@ -119,29 +125,58 @@ pub enum HamlibAnswer {
     Level(f64),
 }
 
-/// How an exchange failed, by Hamlib's return code.
+/// How an exchange failed, by Hamlib's return code ('CL-008-06').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExchangeFailure {
-    /// The radio or Hamlib refused it: RIG_ERJCTED, RIG_EINVAL, RIG_ENAVAIL and the like.
+    /// The radio or Hamlib refused this command or value: RIG_ERJCTED, RIG_EINVAL, RIG_ELIMIT,
+    /// RIG_EDOM, RIG_EVFO, RIG_ENTARGET, RIG_ETRUNC.
     Rejected,
-    /// The radio's answer was not understood: RIG_EPROTO.
+    /// The radio's answer was not understood, and every code no other failure names: RIG_EPROTO,
+    /// RIG_BUSERROR, RIG_EINTERNAL and the rest.
     Protocol,
-    /// The radio did not answer in time: RIG_ETIMEOUT.
+    /// One of the two times of the exchange has passed: RIG_ETIMEOUT, or `exchange_max_ms`.
     Timeout,
-    /// The serial port failed or could not be opened: RIG_EIO.
+    /// The serial port failed or could not be opened: RIG_EIO, RIG_EACCESS, RIG_ECONF.
     PortFailed,
+    /// Hamlib has no way to ask the model for this value or to set it, and nothing went to the
+    /// radio: RIG_ENAVAIL, RIG_ENIMPL, RIG_EDEPRECATED, and a reading the model has no function
+    /// for.
+    Unavailable,
+}
+
+/// The two times of an exchange; nothing that arrives while it runs changes them ('CL-008-06').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ExchangeTimes {
+    /// The longest wait for each single answer of the radio: Hamlib's `timeout`.
+    pub answer_max_ms: i64,
+    /// The latest end of the whole exchange, counted from `begin`.
+    pub exchange_max_ms: i64,
 }
 
 /// The linked Hamlib, one radio at a time. Its filler needs `unsafe` and stands in a crate of its
 /// own.
+///
+/// What the filler owes beyond each operation:
+///
+/// - It sets Hamlib's cache to 0 before every call, and drops the input that waits (`rig_flush` on
+///   the port of `rig_data_pointer(rig, RIG_PTRX_RIGPORT)`) before every command.
+/// - It looks for the model's function before a reading: without one `rig_get_ptt` and
+///   `rig_get_split_vfo` return RIG_OK with an assumed value.
+/// - It takes a value only with RIG_OK: after a timeout `rig_get_freq` still writes the old one.
+/// - It reads `rig_caps` through a C shim.
+///
+/// While Hamlib believes the PTT on, it drops a setting of the mode or of the split and returns
+/// RIG_OK: Done does not say that the radio has it.
 pub trait HamlibSeam {
     /// Every rig Hamlib registers, in its order. It opens nothing.
     fn rigs(&self) -> Vec<RegisteredRig>;
-    /// Begins an exchange. The radio controller begins one only when the one before has ended. The
-    /// exchange ends at the latest `timeout_ms` after this call, with Timeout where the radio has
-    /// not answered; nothing that arrives meanwhile extends it ('CL-008-06').
-    fn begin(&mut self, exchange: HamlibExchange, timeout_ms: i64);
+    /// Begins an exchange. The radio controller calls it only while `ready` is true, so that the
+    /// times count from the moment the exchange goes out.
+    fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes);
     /// The end of the exchange begun, given once; none while it runs. Every exchange begun ends
-    /// here, also one whose end changes nothing for the radio controller.
+    /// here, also one whose end changes nothing for the radio controller. At `exchange_max_ms` it
+    /// is Timeout although Hamlib's call still runs; the call runs out and its result is dropped.
     fn ended(&mut self) -> Option<Result<HamlibAnswer, ExchangeFailure>>;
+    /// No call of Hamlib runs, and the end of the last exchange has been given.
+    fn ready(&self) -> bool;
 }
