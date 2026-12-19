@@ -3,7 +3,7 @@
 //! The filler of a seam calls no operation of Auto while Auto calls it: a QSOEnded that a HaltQSO
 //! brings is handed on after the call. Which seam reaches another thread says the crate's doc.
 
-use wstx_qso::{DialogueEntry, HaltQSO, QSOExchange, SetTxOffset, StartCQ};
+use wstx_qso::{HaltQSO, QSOExchange, SetTxOffset, StartCQ};
 use wstx_ranking::band_picture::DecodedMessage;
 use wstx_receive::{FreeSlotStatus, PeriodParity};
 use wstx_settings::{Activity, Contest, OperatingMode, OperatingStrategy};
@@ -20,6 +20,8 @@ pub trait QsoSeam {
     fn halt_qso(&mut self, halt_qso: HaltQSO);
     /// StartPort::qsoActive.
     fn qso_active(&self) -> bool;
+    /// StartPort::started.
+    fn started(&self) -> bool;
     /// StartPort::otherCallsign.
     fn other_callsign(&self) -> Option<String>;
     /// StartPort::messageToSend.
@@ -28,8 +30,6 @@ pub trait QsoSeam {
     fn busy_with(&self) -> Option<String>;
     /// StartPort::qsoExchangeRcvd.
     fn qso_exchange_rcvd(&self) -> Option<QSOExchange>;
-    /// StartPort::dialogue.
-    fn dialogue(&self) -> Vec<DialogueEntry>;
 }
 
 /// Auto::settingsPort (~WstxSettings::SettingsPort).
