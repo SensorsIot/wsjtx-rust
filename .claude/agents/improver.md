@@ -27,10 +27,10 @@ hooks:
 <!-- source harness/general/core/roles/improver.yaml sha256=4e664825167ac6f4a9a43b6029d638d6cbafea5e659f3441a74b86ec8c126bf0 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=50ebb60141f85383a5ea2f8381b8a97acad24832de29919224d35630e2aab6f1 -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
-<!-- source harness/general/core/ontology.yaml sha256=18b4271fa89e7013b5d402f0d4b60bf05d6efb4c1142a83a46ff219f8e97edb8 -->
-<!-- source harness/general/core/skills/improvement/SKILL.md sha256=6c4d9b47b70a337a20e9d67779cc8921d8b83e844d81ab980d7bb7dc3cc3e07c -->
+<!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
+<!-- source harness/general/core/skills/improvement/SKILL.md sha256=4410a6f6000d9aeda03fee4815a002974ce2c91bf506a397f3c58057ed792ad5 -->
 <!-- source harness/project/docs/Skills.md sha256=2b83d55b87b9cae85df2be10a2ca7cc3845613bbdf6823ee1180be5d4d4786ce -->
-<!-- source harness/general/core/docs/3-improvement.md sha256=08ddede58560ffebe7b3774066dcfdd0e080c53fa2cc243f5c32e2a598942a68 -->
+<!-- source harness/general/core/docs/3-improvement.md sha256=87a5d4bd7de40e9582ef6317a2eb0038ab115079b9cf776d7a2ad277cdf68c03 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=280672ffe3e32a4c0ba24ce97803c9591baa8362f4791d75d939ceae502286c8 -->
 <!-- source harness/project/config.yaml sha256=c41243ab27b872e994f8852c0cc4bd41cb43330c831ac2a5212ed155f68d9c2c -->
@@ -48,7 +48,7 @@ with gh; everything else you found stands in your answer. With no ProductChangeR
 ## 3.1 Who the improver is
 
 The improver inspects and advises, writing only proposals. Inspect on coordinator request
-for a problem or after a first-version part, and every 10 closed ProductChangeRequests
+for a problem or after a first-version group, and every 10 closed ProductChangeRequests
 (interval set under 4.2).
 
 ## 3.2 The FactoryMeasurements
@@ -493,4 +493,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 - No web query or URL holds: `DESKTOP-HB9BLA`, `HB9BLA`, `wsjtx-rust`
 
-<!-- harness-agent-v1 sha256=400bdb10909d8e3fb363dad2c7f20e6d867b4986fc1b043e353e07b5d3343be0 -->
+<!-- harness-agent-v1 sha256=a00809a9de7048a7698c22cde9a2bc9ef9360d884ee8189401501c78cab2a016 -->

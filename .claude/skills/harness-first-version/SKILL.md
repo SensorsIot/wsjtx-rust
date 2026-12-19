@@ -1,10 +1,10 @@
 ---
 name: harness-first-version
 description: Build the first version of a product's software from its SysmlModel outside
-  the factory, one part at a time. Use it after a talk of model-start, when the software
-  of a product is rebuilt from a new SysmlModel, and whenever many parts must be built
-  that only work together, such as "build the first version", "rebuild the core from
-  the model", "build the next part", "how is part X built".
+  the factory, one group of dependent parts at a time. Use it after a talk of model-start,
+  when the software of a product is rebuilt from a new SysmlModel, and whenever many
+  parts must be built that only work together, such as "build the first version",
+  "rebuild the core from the model", "build the next part", "how is part X built".
 ---
 
 Read [the canonical first-version skill](../../../harness/general/core/skills/first-version/SKILL.md) in full BEFORE following this skill.
@@ -12,7 +12,7 @@ Filesystem path relative to this entrypoint: `../../../harness/general/core/skil
 Resolve the canonical skill's own references from its source directory, not this entrypoint.
 If the source is missing, stop and report it; do not substitute another checkout.
 
-<!-- canonical-source-sha256=16943736b39df4bd2564d4f13f92293b7c04bc6ee5f7479f55023a3e07831e03 -->
+<!-- canonical-source-sha256=0ca1922e37a58880a07f176c47b6eb96ac97cf86af1ae7821f41c73022088df2 -->
 <!-- source harness/project/docs/Skills.md#first-version sha256=b3d260d6a44e03d86c899f50598f25138a70d4dfec09f24465fe68792862a253 -->
 
 ## This project
@@ -27,4 +27,4 @@ If the source is missing, stop and report it; do not substitute another checkout
 - **Step 5.** A CoderChoice the modeller writes after the build goes to the TestWriter, who adds
   its tests before the reviewer judges.
 
-<!-- harness-forwarder-v1 sha256=8b95b0a27ce4570f5f1a9115d7e59a0611ebb0919ee9e0ebd29999aded5cbaa6 -->
+<!-- harness-forwarder-v1 sha256=6be0777285eaee9d024d08587fcc3683d4887f08549fb56b87c54ada39576c14 -->

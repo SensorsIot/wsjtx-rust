@@ -27,7 +27,7 @@ hooks:
 <!-- source harness/general/core/roles/definer.yaml sha256=09710f928afcb12be64019b3912f1f1268145a5c013330a8680de735d4d136e5 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=50ebb60141f85383a5ea2f8381b8a97acad24832de29919224d35630e2aab6f1 -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
-<!-- source harness/general/core/ontology.yaml sha256=18b4271fa89e7013b5d402f0d4b60bf05d6efb4c1142a83a46ff219f8e97edb8 -->
+<!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
 <!-- source harness/general/core/skills/defining/SKILL.md sha256=13ee70c18516c135b6b6a9caa394a440ad773e98016c44de427fd4ba211a8ef1 -->
 <!-- source harness/general/core/skills/sysml-reading/SKILL.md sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
 <!-- source harness/project/docs/Skills.md sha256=2b83d55b87b9cae85df2be10a2ca7cc3845613bbdf6823ee1180be5d4d4786ce -->
@@ -394,7 +394,7 @@ FactoryBoard  (tools)
   is: The page that shows the RoutePosition of every open ProductChangeRequest.
 TestFake  (tests)
   is: Code inside a test that stands in for a part of the product, or for the reports of an OutsideThing to its TwinPart, and is put in at a CodeSeam.
-  for: A part is tested alone wherever that suits the test's purpose - at once, on any machine, while the real part is not yet available, or in situations it gives only rarely.
+  for: A part is tested at once and on any machine, without the OutsideThing, while the real neighbour is not yet available, and in situations that one cannot be made to show.
   not: simulator
 simulator  (tests)
   is: A program or a device that stands in for an OutsideThing in a test and is joined to the product through that OutsideThing's own interface.
@@ -621,4 +621,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=c39c458204723ddae08f7dfa8874b12cc8d1d7d2ef1c20488beb05bcd7c4dfe9 -->
+<!-- harness-agent-v1 sha256=4f8c154629ced5f74504cda72615ca12bc60e6d7bf000c276745b821f50ae369 -->

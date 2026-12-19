@@ -29,8 +29,8 @@ hooks:
 <!-- source harness/general/core/roles/test-writer.yaml sha256=54a318608ae9a7a09f7fc4acf122869dafc50083e2305842df4d3b547ca5bf44 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=50ebb60141f85383a5ea2f8381b8a97acad24832de29919224d35630e2aab6f1 -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
-<!-- source harness/general/core/ontology.yaml sha256=18b4271fa89e7013b5d402f0d4b60bf05d6efb4c1142a83a46ff219f8e97edb8 -->
-<!-- source harness/general/core/skills/test-writing/SKILL.md sha256=f373989406bd779ce7ea5290d4690dafeabf1ba89d68c5f6507eda61c8f4a057 -->
+<!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
+<!-- source harness/general/core/skills/test-writing/SKILL.md sha256=7e7537bd9e534cca703b9167df6468e946f93382fbb1966517fffe4f73a0df0c -->
 <!-- source harness/general/core/skills/sysml-reading/SKILL.md sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
 <!-- source harness/general/core/skills/outside-thing-testing/SKILL.md sha256=cecda90efaff4acd8b2e2dcfee6e6269965dc133ef51753d71c3987ed52f36fd -->
 <!-- source harness/project/docs/Skills.md sha256=2b83d55b87b9cae85df2be10a2ca7cc3845613bbdf6823ee1180be5d4d4786ce -->
@@ -447,7 +447,7 @@ FactoryBoard  (tools)
   is: The page that shows the RoutePosition of every open ProductChangeRequest.
 TestFake  (tests)
   is: Code inside a test that stands in for a part of the product, or for the reports of an OutsideThing to its TwinPart, and is put in at a CodeSeam.
-  for: A part is tested alone wherever that suits the test's purpose - at once, on any machine, while the real part is not yet available, or in situations it gives only rarely.
+  for: A part is tested at once and on any machine, without the OutsideThing, while the real neighbour is not yet available, and in situations that one cannot be made to show.
   not: simulator
 simulator  (tests)
   is: A program or a device that stands in for an OutsideThing in a test and is joined to the product through that OutsideThing's own interface.
@@ -652,4 +652,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/wsjtx/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `{worktree}/**`, `!{worktree}/docs/sysml/**`, `!{worktree}/tools/sysml/architecture-oracle.json`, `!{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`
 
-<!-- harness-agent-v1 sha256=cd35bc7caa59c970f090704a8c266d140005ab8177a7ab2e153d63091edfdbe3 -->
+<!-- harness-agent-v1 sha256=6353632530b36641fe2e154087dfc68289f2a4b4e6739e2c04048f499ec65042 -->

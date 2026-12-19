@@ -28,7 +28,7 @@ hooks:
 <!-- source harness/general/core/roles/tester.yaml sha256=05c877df09714bce1d8722ec2c4c07d1ba77ca512646466a3b407957ccade424 -->
 <!-- source harness/general/core/roles/sets.yaml sha256=50ebb60141f85383a5ea2f8381b8a97acad24832de29919224d35630e2aab6f1 -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
-<!-- source harness/general/core/ontology.yaml sha256=18b4271fa89e7013b5d402f0d4b60bf05d6efb4c1142a83a46ff219f8e97edb8 -->
+<!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
 <!-- source harness/general/core/skills/outside-thing-testing/SKILL.md sha256=cecda90efaff4acd8b2e2dcfee6e6269965dc133ef51753d71c3987ed52f36fd -->
 <!-- source harness/project/docs/Skills.md sha256=2b83d55b87b9cae85df2be10a2ca7cc3845613bbdf6823ee1180be5d4d4786ce -->
 <!-- source harness/general/core/docs/2-factory.md sha256=468cfd07a16e876f45af211d877944feb2d91d1354b9d362ebf3f75f057573f9 -->
@@ -427,7 +427,7 @@ FactoryBoard  (tools)
   is: The page that shows the RoutePosition of every open ProductChangeRequest.
 TestFake  (tests)
   is: Code inside a test that stands in for a part of the product, or for the reports of an OutsideThing to its TwinPart, and is put in at a CodeSeam.
-  for: A part is tested alone wherever that suits the test's purpose - at once, on any machine, while the real part is not yet available, or in situations it gives only rarely.
+  for: A part is tested at once and on any machine, without the OutsideThing, while the real neighbour is not yet available, and in situations that one cannot be made to show.
   not: simulator
 simulator  (tests)
   is: A program or a device that stands in for an OutsideThing in a test and is joined to the product through that OutsideThing's own interface.
@@ -596,4 +596,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=01c882c23a68b077edec5fd06c2dfc622d452fe20ce2feeee59e7f427a1cd101 -->
+<!-- harness-agent-v1 sha256=a5cb4068b9f148f7db4d8375a09b0d451358b83879cde8bdba225966966641f1 -->
