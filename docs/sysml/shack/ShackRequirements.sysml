@@ -543,11 +543,10 @@ package WstxShackRequirements {
              item's name with a small first letter (operatingModeRefused), and carries the item's
              features as an answer does.
              At the opening of its socket a BrowserPage is given every value whole, and so these
-             events, in this order: each ShackCloseQuestion and SliceLostQuestion not answered
-             yet; then for each station the periods Band Activity shows (CL-057-03) and the one
-             whose RankedList has not come yet, of each its RankedMessages as ranking last gave
-             them and after them its RankedList; and for each station the latest rows of Rx
-             Frequency, decoded messages and own transmissions, at most
+             events, in this order: for each station the periods Band Activity shows (CL-057-03)
+             and the one whose RankedList has not come yet, of each its RankedMessages as ranking
+             last gave them and after them its RankedList; and for each station the latest rows of
+             Rx Frequency, decoded messages and own transmissions, at most
              RxFrequencyRows::atOpening, oldest first, each decoded message with its
              RankedMessage. Each of these events is given once and stands once in the value of
              its name: a RankedMessage that has gone with its period does not go again with its
@@ -673,15 +672,17 @@ package WstxShackRequirements {
         subject link : WstxShack::OperatorLink;
         doc /* Until the shack has ended, the operator link MUST hold one socket for each
              BrowserPage that opens one, push on it every change of a value and every event
-             ('CL-003-08') as it comes, at the pace of SocketProtocol, and close a socket that is
+             ('CL-003-08') as it comes, at the pace of SocketProtocol and the rows of a station only
+             at the detail the BrowserPage has asked for that station, and close a socket that is
              silent or does not take its output, without delaying another.
              An opening is checked in this order, each answered without a body, and the first
              decides: the Origin (403), the subprotocol wstx.v1 (400), one socket beyond
              socketsMax (503). A text message is checked in this order, the first that fails
              answered as a refusal and the socket left open: not JSON (invalidJSON); not an
-             object of exactly v, type and id, id an integer from 0 to maxCount, type a string
-             (invalidRequest); v other than 1 (unsupportedVersion); a type the socket does not
-             take (unknownCommand). The first two cannot both apply; every other two neighbouring
+             object of exactly v, type, id and station, id an integer from 0 to maxCount, type and
+             station strings (invalidRequest); v other than 1 (unsupportedVersion); a type the
+             socket does not take (unknownCommand); a station that is the letter of no station of
+             the shack (notFound). The first two cannot both apply; every other two neighbouring
              checks can both apply, and the first decides.
              A socket that does not take a message within outputMs is closed; one closed for
              its silence or its output ends without a close message. No socket ends for its age.
@@ -701,6 +702,9 @@ package WstxShackRequirements {
         in change : ValueChange default ValueChange::ordinary { ref :> link.ui; }
         in slowSocket : Boolean default false { ref :> link.socketProtocol.outputMs; }
         in transmitRow : Boolean default false { ref :> link.ui; }
+        in stationNotAsked : Boolean default false {
+            doc /* The rows are of a station whose rows the socket did not ask for. */
+            ref :> link.socketProtocol; }
         objective { verify 'CL-003-02'; }
     }
 
@@ -794,7 +798,7 @@ package WstxShackRequirements {
              given its own.
              The BrowserPage opens its socket as SocketProtocol says and is connected from the
              station.status the shack sends at the opening on; it then asks again the detail of
-             the waterfall it had (spectrum.off, spectrum.thin or spectrum.detail).
+             each StationUI it shows ('CL-006-08').
              From a loss of the socket until it is connected again, every UI the BrowserPage
              shows keeps its last values and events, each marked stale, and every list of problems
              shows the entry linkLost alone (CL-037-02); the BrowserPage opens a new socket by
@@ -873,8 +877,8 @@ package WstxShackRequirements {
     requirement <'CL-103-01'> 'An app window of its own' {
         subject link : WstxShack::OperatorLink;
         doc /* The operator link MUST show the BrowserPage in an app window of its own, without
-             tabs, address bar or toolbars, and each detached StationUI ('CL-010-30') in one more
-             such window.
+             tabs, address bar or toolbars, and each window the BrowserPage opens for a detached
+             StationUI ('CL-010-30') as one more such window.
              On the shack's PC the shack opens that window at its start, once the listener
              listens ('CL-003-07'), with Microsoft Edge as an app of the shack's origin
              (msedge --app=<origin>); where Edge cannot be started it opens the origin in the

@@ -88,7 +88,7 @@ package WstxUI {
         attribute activityInForce : Activity;
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
-        attribute foxVerificationResult : FoxVerificationResult[0..1];
+        attribute foxVerificationResult : FoxVerificationResult[0..*];
     }
 
     part def RxFrequency {

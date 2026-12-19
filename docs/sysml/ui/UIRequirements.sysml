@@ -321,11 +321,10 @@ package WstxUIRequirements {
              Activity
              shows 'Decoding fell behind', until a period decoded in time comes.
              Each period stands in the order of CL-055-04.
-             While the station's activityInForce is hound, each foxVerificationResult of the QSO
-             shows as one row, Freq its
-             offset and Message '<callsign> verified' or '<callsign> invalid', last in the period
-             of its message while that period is shown; the row has no colour and takes no
-             input. */
+             While the station's activityInForce is hound, every result of foxVerificationResult
+             shows as one row, Freq its offset and Message '<callsign> verified' or '<callsign>
+             invalid', last in the period of its message while that period is shown; the row has
+             no colour and takes no input. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
@@ -343,7 +342,10 @@ package WstxUIRequirements {
         @CaseLevel { level = 3; }
         enum def NextPeriod { enum otherParity; enum sameParity; enum transmitted; enum late; }
         enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
-        enum def FoxCodeShown { enum notHound; enum verified; enum invalid; }
+        enum def FoxCodeShown {
+            enum notHound; enum verified; enum invalid;
+            enum twoResults { doc /* Two results of one period. */ }
+        }
         in next : NextPeriod default NextPeriod::otherParity {
             ref :> bandActivity.rankingPort.rankedList; }
         in erased : Boolean default false { ref :> bandActivity; }
@@ -979,11 +981,16 @@ package WstxUIRequirements {
              its station is active, tab A until then and while it names none ('CL-045-04').
              'Detach' on a tab shows its StationUI as its own window, and the tab stays, a press
              on it bringing the window to the front; 'Back to the tabs' in that window, or its
-             closing, shows it as a tab again. Each StationUI shows where stationUIPlaces says, as
-             a tab where it names none. Each detach, each return to the tabs and the end of each
-             move or resize of a detached window gives the settings a SaveShack of
-             stationUIPlaces, a view change without a revision (CL-005-07). The StationUI of a
-             station that is not active is not shown, and its place stays kept.
+             closing, shows it as a tab again. stationUIPlaces is one for the shack and says of each
+             StationUI whether it is detached, a tab where it names none; a window belongs to the
+             BrowserPage that opened it. A BrowserPage that does not have the window of a detached
+             StationUI open, also at its own start, shows the StationUI under its tab, with 'Open
+             its window', whose press opens the window at the kept place; no window opens without a
+             press. When stationUIPlaces names the StationUI a tab again, every BrowserPage closes
+             its window of it. Each detach, each return to the tabs and the end of each move or
+             resize of a detached window gives the settings a SaveShack of stationUIPlaces, a view
+             change without a revision (CL-005-07). The StationUI of a station that is not active
+             is not shown, and its place stays kept.
              The ShackUI places the StationUIs and gives them nothing; each StationUI speaks to its
              owners itself.
              The bar holds, left to right: Start stations or Pause stations, the slice count, the
@@ -1005,6 +1012,7 @@ package WstxUIRequirements {
         enum def PlaceChange {
             enum 'none'; enum detached; enum backToTabs; enum windowClosed; enum moved;
             enum keptPlace; enum notActive;
+            enum windowNotOpen { doc /* Detached, its window not open on this page. */ }
         }
         enum def HaltPlace { enum onBar; enum coveredOrScrolled; enum inQuestion; }
         enum def ShownAtStart { enum noneKept; enum keptActive; enum keptNotYetActive; }
@@ -1114,11 +1122,12 @@ package WstxUIRequirements {
              Start stations then starts the stations with it.
              While the radio found differs from the one named (radioDiffers), otherRadioFound
              stands below the bar (CL-010-31); the setting stays as it is.
-             At each question of the radio controller about a slice lost (sliceLostQuestion) the
-             ShackUI asks in one line: 'Slice <letter> was closed outside the shack, perhaps by
-             SmartSDR. Open a new slice?', with Yes and No; Yes gives the SliceLostAnswer of its
-             letter with openNew true, No with openNew false. Each question stands until it is
-             answered, one below the other. */
+             For each letter of a slice lost and not answered, as the radio controller gives them
+             (radioControllerPort::slicesLost), the ShackUI asks in one line: 'Slice <letter> was
+             closed outside the shack, perhaps by SmartSDR. Open a new slice?', with Yes and No;
+             Yes gives the SliceLostAnswer of its letter with openNew true, No with openNew false.
+             The questions stand one below the other, and each goes on every page when its letter
+             goes, whoever answered it. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Settings, Radio, Rig, the list of "
                 + "Hamlib's rigs";
@@ -1133,7 +1142,9 @@ package WstxUIRequirements {
             enum named; enum noneNamedNoneFound; enum chosen; enum differs;
             enum searchNotEnded { doc /* None is named and the first search has not ended. */ }
         }
-        enum def SliceLost { enum 'none'; enum answeredYes; enum answeredNo; enum two; }
+        enum def SliceLost {
+            enum 'none'; enum answeredYes; enum answeredNo; enum two; enum answeredOnOtherPage;
+        }
         in radio : RadioState default RadioState::named {
             ref :> shackUI.settingsPort.radio; ref :> shackUI.radioControllerPort.radioFound;
             ref :> shackUI.radioControllerPort.radioDiffers; }
@@ -1265,11 +1276,15 @@ package WstxUIRequirements {
              SaveShack and those of CL-054-02 over the controls' settingsPort (settingsUI); their
              refusal shows in the result line (CL-010-16).
              It shows the rows of the setting waterfallRows: detailed the detailed rows, thin the
-             spectrum rows, off none. A row is drawn as receive gives it, each level in its own
-             cell, without smoothing, older rows moving down at the time scale of CL-054-02. A row
-             receive did not give in its time is a grey gap, and only such a row. A thin line
-             without text crosses the waterfall at the start of each period. Rows are drawn in the
-             order of their samples.
+             spectrum rows, off none. The BrowserPage asks the shack for the rows of each
+             StationUI it shows by spectrum.detail while the setting is detailed, by spectrum.thin
+             while it is thin and by spectrum.off while it is off (SocketProtocol), at each change
+             of the setting or of the StationUIs it shows, and by spectrum.off for one it shows no
+             longer.
+             A row is drawn as receive gives it, each level in its own cell, without smoothing,
+             older rows moving down at the time scale of CL-054-02. A row receive did not give in
+             its time is a grey gap, and only such a row. A thin line without text crosses the
+             waterfall at the start of each period. Rows are drawn in the order of their samples.
              Each run of rows with transmitPeriod true is one thin dark red band in the place of
              its time; the ruler of seconds stays true beyond the band; in every theme the
              waterfall keeps its dark ground and the band its dark red.
