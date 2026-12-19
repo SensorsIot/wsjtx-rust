@@ -1998,9 +1998,6 @@ package WstxSettings {
             doc /* In the order of their rank, from the lowest; no rank twice and no ADIF number
                    twice. */
         }
-        attribute unmapped : Integer {
-            doc /* The rows whose ADIF number no name of DXCCEntityNumbers carries. */
-        }
     }
 
     attribute def MostWantedRow {

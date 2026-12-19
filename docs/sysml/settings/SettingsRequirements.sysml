@@ -925,9 +925,8 @@ package WstxSettingsRequirements {
              taken, YYYY-MM-DD, each number as text, and is the list in use from then on; one
              that cannot be kept fails with storageUnavailable. A failed fetch leaves the kept
              list as it is. A kept list not of this form counts as none ('CL-005-01').
-             MostWantedList::unmapped counts the rows whose ADIF number no name of
-             DXCCEntityNumbers carries. The ShackUI shows the list with mostWantedAttribution,
-             with a list and without one. */
+             The ShackUI shows the list with mostWantedAttribution, with a list and without
+             one. */
         @FollowsSource {
             reference = "The Club Log service, mostwanted.php with api=1: a JSON object from rank "
                 + "to ADIF DXCC number";

@@ -96,7 +96,6 @@ package WstxUI {
         port rankingPort : ~RankedMessagePort;
         port sentMessagePort : ~SentMessagePort;
         port manualChoicePort : ManualChoicePort;
-        attribute operatingMode : OperatingMode;
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
         attribute rxFrequencyRows : RxFrequencyRows;

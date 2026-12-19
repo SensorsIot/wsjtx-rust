@@ -39,7 +39,6 @@ package WstxShackTime {
         bind timeConditionPort.currentTimeMs = currentTimeMs;
         bind txBeginPort.currentTimeMs = currentTimeMs;
         bind txBeginPort.timeCondition = timeCondition;
-        bind txBeginPort.clockCorrection = clockCorrection;
 
         exhibit state life {
             doc /* The condition of the shack time. A BandTiming without a transition leaves the
@@ -96,11 +95,10 @@ package WstxShackTime {
     }
 
     port def TxBeginPort {
-        doc /* Written from the shack time's side: the current time, its condition and the clock
-               correction go out. Transmit uses the conjugate. */
+        doc /* Written from the shack time's side: the current time and its condition go out.
+               Transmit uses the conjugate. */
         out attribute currentTimeMs : Integer;
         out attribute timeCondition : ShackTimeCondition;
-        out attribute clockCorrection : Integer;
     }
 
     item def ClockCorrectionRequest {

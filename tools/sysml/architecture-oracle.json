@@ -149,7 +149,6 @@
       ["sliceTwinTimePort.timeOfDayMs", "timeOfDayMs"],
       ["timeConditionPort.currentTimeMs", "currentTimeMs"],
       ["timeConditionPort.timeCondition", "timeCondition"],
-      ["txBeginPort.clockCorrection", "clockCorrection"],
       ["txBeginPort.currentTimeMs", "currentTimeMs"],
       ["txBeginPort.timeCondition", "timeCondition"]
     ],
@@ -196,7 +195,6 @@
       ["qso.qsoExchange", "qsoExchange"],
       ["qso.stationLetter", "letter"],
       ["qso.txPower", "txPower"],
-      ["ranking.activityInForce", "activityInForce"],
       ["ranking.autoOn", "autoOn"],
       ["ranking.band", "band"],
       ["ranking.operatingMode", "operatingMode"],
@@ -247,7 +245,6 @@
       ["ui.controls.stationLetter", "letter"],
       ["ui.controls.transmitCondition", "transmitCondition"],
       ["ui.rxFrequency.autoOn", "autoOn"],
-      ["ui.rxFrequency.operatingMode", "operatingMode"],
       ["ui.waterfall.autoOn", "autoOn"],
       ["ui.waterfall.band", "band"],
       ["ui.waterfall.operatingMode", "operatingMode"]

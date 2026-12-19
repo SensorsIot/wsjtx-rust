@@ -201,9 +201,8 @@ package WstxShack {
         }
         connection txBegin connect [1] shackTime.txBeginPort
             to [1..6] stations.transmit.txBeginPort {
-            doc /* The shack time gives each station's transmit the shack time, its condition and
-                   its clock correction, by which transmit finds its periods and the start of each
-                   transmission. */
+            doc /* The shack time gives each station's transmit the shack time and its condition, by
+                   which transmit finds its periods and the start of each transmission. */
         }
         connection stationMode connect [1] stations.slicePort
             to [1] radioController.sliceTwins.stationPort {
@@ -931,7 +930,6 @@ package WstxShack {
                 ? Activity::none else specialActivity)
         }
         bind qso.activityInForce = activityInForce;
-        bind ranking.activityInForce = activityInForce;
         bind receive.activityInForce = activityInForce;
         bind auto.activityInForce = activityInForce;
         attribute transmitAllowed : Boolean;
@@ -989,7 +987,6 @@ package WstxShack {
         bind ui.bandActivity.activityInForce = activityInForce;
         bind ui.bandActivity.autoOn = autoOn;
         bind ui.bandActivity.foxVerificationResult = qso.foxVerificationResult;
-        bind ui.rxFrequency.operatingMode = operatingMode;
         bind ui.rxFrequency.autoOn = autoOn;
         bind ui.waterfall.operatingMode = operatingMode;
         bind ui.waterfall.band = band;

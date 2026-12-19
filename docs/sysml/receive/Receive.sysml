@@ -264,8 +264,6 @@ package WstxReceive {
 
     attribute def FreeSlotStatus {
         doc /* The free slots of one build and the judgement of every grid offset. */
-        attribute operatingMode : OperatingMode;
-        attribute judgedParity : PeriodParity;
         attribute slots : FreeSlot[*] ordered;
         attribute gridOffsets : FreeSlotGridOffset[*] ordered;
     }

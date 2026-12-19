@@ -11,7 +11,6 @@ package WstxRanking {
     private import WstxBandPicture::DecodedMessage;
     private import WstxReceive::PeriodDecoded;
     private import WstxShackLog::WorkedBeforePort;
-    private import WstxQSO::QSO::Activity;
 
     part def Ranking {
         @ImplementedIn {
@@ -36,7 +35,6 @@ package WstxRanking {
         attribute operatingMode : OperatingMode;
         attribute autoOn : Boolean;
         attribute otherCallsign : String[0..1];
-        attribute activityInForce : Activity;
 
         attribute ignoreList : String[0..*] ordered {
             doc /* The entries of the stations ranking gives no rank, in the order they were put
