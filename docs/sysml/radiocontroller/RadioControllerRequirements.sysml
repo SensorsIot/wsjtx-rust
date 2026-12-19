@@ -280,7 +280,9 @@ package WstxRadioControllerRequirements {
              No answer and a refused reading end it with indeterminate.
              For a value whose reading is unavailable (CL-008-06) steps 1, 2 and 5 fall away: the
              radio's taking the setting confirms it. It is set in the first poll of each new link,
-             at each new desired value and at a Tune check (CL-009-11), and at no other time.
+             at each new desired value and at a Tune check (CL-009-11), and at no other time; when
+             the second VFO is set, and how a shifted dial is set back in closing, stands in
+             'CL-008-13'.
              Every two neighbouring steps can both apply, and the first decides: a radio whose
              value is the desired one and that refuses its reading ends the setting with
              rejected, and nothing is set.
@@ -334,11 +336,14 @@ package WstxRadioControllerRequirements {
              A slice twin keeps of its slice: the RadioMode with its data that FT8 and FT4 need
              (desiredRadioMode), the dial frequency (desiredDialFrequency, CL-008-11), and split
              on while split is rig and off otherwise. The transmitter twin keeps VOX off and the
-             output power of the band of the slice the transmitter belongs to ('CL-044-12'). A
-             value without a desired one, a value the radio cannot set over its link (abilities)
-             and, on this link, a value whose setting is unavailable (CL-008-06) are not kept, and
-             are no fault. The radio's value is never taken as a desired value. A
-             control of the radio no twin keeps is not read, and nothing reacts to it.
+             output power of the band of the slice the transmitter belongs to ('CL-044-12').
+             A value without a desired one is not kept. A value the radio cannot set, by its
+             abilities over its link (abilities) or because its setting is unavailable on this
+             link (CL-008-06), is not kept either, and is no fault, where it is the RadioMode,
+             VOX, the output power or split off; a setting of the dial frequency or of split on
+             that the radio cannot make so counts as rejected. The radio's value is never taken
+             as a desired value. A control of the radio no twin keeps is not read, and nothing
+             reacts to it.
              The dial frequency and the RadioMode are read in every poll (CL-008-04).
              Every other kept value is read once in each period of the OperatingMode of the
              slice's station, for the transmitter twin of the station whose slice the transmitter
@@ -368,6 +373,12 @@ package WstxRadioControllerRequirements {
         require 'CL-008-05' { in :>> radioController = radioController; }
         require 'CL-008-04' { in :>> radioController = radioController; }
         require 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: HamlibTransceiver::do_frequency and "
+                + "do_tx_frequency raise an error for a dial frequency and for split on that the "
+                + "radio cannot set, and ignore a missing function only when split is switched "
+                + "off";
+        }
         @DiffersFromSource {
             what = "WSJT-X takes a dial changed at the radio as its operating frequency "
                 + "(OperatingFrequency::observe) and sets nothing back; its Mode is None at the "
@@ -388,6 +399,14 @@ package WstxRadioControllerRequirements {
                 doc /* Hamlib has no way to set the radio's VOX: it is not kept on this link, and no
                        fault begins. */
             }
+            enum dialCannotBeSet {
+                doc /* Hamlib has no way to set the radio's dial frequency: the setting counts as
+                       rejected, and valueNotSetBack begins. */
+            }
+            enum splitOnCannotBeSet {
+                doc /* The split is rig and Hamlib has no way to set split on: the setting counts as
+                       rejected, and valueNotSetBack begins. */
+            }
         }
         in bandChosen : Boolean default true {
             ref :> radioController.sliceTwins.desiredDialFrequency; }
@@ -399,6 +418,7 @@ package WstxRadioControllerRequirements {
             ref :> radioController.transmitterTwin.life; }
         in settingBack : SettingBack default SettingBack::confirmed {
             ref :> radioController.sliceTwins.valueNotSetBack;
+            ref :> radioController.sliceTwins.split;
             ref :> radioController.radioHaltPort.haltCauseSeen; }
         objective { verify 'CL-044-10'; }
     }
@@ -641,11 +661,12 @@ package WstxRadioControllerRequirements {
              With rig the radio's second VFO is set to the dial frequency the slice twin last
              confirmed plus shiftHz; with fakeIt the dial is set to that frequency. Each is read
              back (CL-044-09); one that is not confirmed is a key that fails (CL-008-09): no key
-             command goes, only the release of the halt. Where the radio can set it over its link
-             (dataRadioMode among the abilities, 'CL-044-10'), the second VFO gets the slice
-             twin's desiredRadioMode with its frequency; a refusal of it is a shift not confirmed,
-             and it is not read back. On any other radio only the frequency is set, and the key
-             goes on.
+             command goes, only the release of the halt. A second VFO that cannot be read
+             (CL-008-06) is set before every key, and the radio's taking it confirms the shift.
+             Where the radio can set it over its link (dataRadioMode among the abilities,
+             'CL-044-10'), the second VFO gets the slice twin's desiredRadioMode with its
+             frequency; a refusal of it is a shift not confirmed, and it is not read back. On any
+             other radio only the frequency is set, and the key goes on.
              With fakeIt every shift is set back, whatever split and currentSlice are by then: at
              once when no key command went out, after the release where a halt is the reason; else
              after the confirmed release, also one that only a later release confirms. It comes
@@ -657,9 +678,10 @@ package WstxRadioControllerRequirements {
              and sets nothing of its slice, and its actualDialFrequency keeps the dial from
              before.
              While the radio controller is closing (CL-008-04) the dial is set back before the
-             link closes, within its bound there (CL-008-09). Where the radio has not taken the
-             release or the dial is not set back by then, or the link goes missing while the dial
-             is shifted, the first poll of the next link sets it back (CL-044-10). */
+             link closes, within its bound there (CL-008-09), by one setting with no reading
+             before or after it; the radio's taking it counts as set back. Where the radio has not
+             taken the release or the dial is not set back by then, or the link goes missing while
+             the dial is shifted, the first poll of the next link sets it back (CL-044-10). */
         require 'CL-009-07' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Settings > Radio, Split Operation; "
@@ -688,6 +710,11 @@ package WstxRadioControllerRequirements {
             }
             enum linkMissingWhileShifted { doc /* its run: splitChosen fakeIt */ }
             enum shackEndsWhileKeyed { doc /* its run: splitChosen fakeIt */ }
+            enum secondVFOCannotBeRead {
+                doc /* The second VFO cannot be read, and two transmissions follow with the same
+                       shift: it is set before each key, and each key goes out; its run:
+                       splitChosen rig. */
+            }
         }
         in splitChosen : WstxRadioController::SplitOperation
             default WstxRadioController::SplitOperation::rig {
@@ -2074,11 +2101,15 @@ package WstxRadioControllerRequirements {
              follow, and every error that has no other end here (protocol); one of its two bounds
              (timeout); Hamlib has no way to ask the radio's model for this value, or to set it on
              it (unavailable). No two of them end one exchange.
+             A command the radio has carried out although Hamlib shortened its value counts as
+             answered, not as rejected: its readback, where there is one, decides (CL-044-09). A
+             reading whose value Hamlib shortened is rejected.
              An exchange that is unavailable sends the radio nothing. It is no failure: it ends no
-             link and is no fault; the value is not read again on this link or, where it cannot be
-             set, not kept on it (CL-044-10). For a key, a release and the shift before a key
-             (CL-008-13) a command that is unavailable counts as rejected. A dial frequency that
-             is unavailable leaves the radio not found.
+             link and is no fault; the value is not read again on this link, also that of the
+             second VFO, or, where it cannot be set, not kept on it (CL-044-10). But a setting or
+             a command that is unavailable counts as rejected for a key, a release, the shift
+             before a key (CL-008-13), a dial frequency and split on. A dial frequency that cannot
+             be read leaves the radio not found.
              The two bounds, of which the first to come ends the exchange: the radio has not
              answered one of its commands within the time Hamlib gives the radio's model, which is
              never longer than the exchange has from its begin to its latest end; and the exchange
