@@ -52,9 +52,10 @@ package WstxRadioControllerRequirements {
              link whose close has not ended by then is a missing link like any other: the
              attempts go on with their growing waits, one that cannot open the radio because an
              earlier call has not returned fails like any other, and neither a fault nor a halt
-             begins. From then until a new link is there sliceLive is false at every slice twin,
-             so that each station's QSO in progress ends as at a slice gone ('CL-005-09') and
-             Auto stays as it was; with the new link the slices are live again.
+             begins. From then until a new link is there sliceLive is false at every slice twin
+             and no slice audio is given (audioReady false, CL-008-08), so that each station's
+             QSO in progress ends as at a slice gone ('CL-005-09') and Auto stays as it was; with
+             the new link the slices are live again.
              linkClosed is true exactly while no link is open: before the first attempt, and from
              the end of a close, also that of a link that went missing and of an attempt that
              failed, until the next attempt. While a close has not ended it is false.

@@ -240,8 +240,8 @@ package WstxRadioController {
                    absent while none is named. */
         }
         attribute audioCondition : AudioCondition {
-            doc /* Whether the slice audio comes, and why not ('CL-008-08'). The slice twin owns
-                   it; the controls show it. */
+            doc /* Whether the AudioEndpoint or the stream of the slice audio is there, and why not
+                   ('CL-008-08'). The slice twin owns it; the controls show it. */
         }
         attribute captureStream : CaptureStream;
         attribute captureClock : CaptureClock;
@@ -479,7 +479,8 @@ package WstxRadioController {
     }
 
     enum def AudioCondition {
-        doc /* Whether a slice twin's slice audio comes, and why not ('CL-008-08'). */
+        doc /* Whether the AudioEndpoint or the stream of a slice twin's slice audio is there, and
+               why not ('CL-008-08'). */
         enum audioRunning {
             doc /* Its input AudioEndpoint is open, also when it gives no buffers, or the
                    FlexRadio's session gives its stream. */
@@ -675,8 +676,9 @@ package WstxRadioController {
     port def BandChoicePort {
         doc /* Written from the slice twin's side: the station's band, the dial frequency the slice
                actually has, why the last choice was not taken, the bands offered, what the radio
-               can do and whether the slice audio comes go out; the operator's choice of a band
-               comes in. The controls use the conjugate. */
+               can do, and whether the AudioEndpoint or the stream of the slice audio is there and
+               why not go out; the operator's choice of a band comes in. The controls use the
+               conjugate. */
         out attribute band : String[0..1];
         out attribute actualDialFrequency : FrequencyValue[0..1];
         out attribute bandRefusal : BandRefusal[0..1];
