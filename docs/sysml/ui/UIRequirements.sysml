@@ -430,9 +430,13 @@ package WstxUIRequirements {
         @CaseLevel { level = 3; }
         enum def RowInput {
             enum click; enum enterOnRow; enum doubleClick; enum doubleTap; enum otherButton;
-            enum redrawnBetweenClicks; enum answerAnyway;
+            enum redrawnBetweenClicks;
+            enum answerAnyway { doc /* its run: row cqNotForStation */ }
         }
-        enum def RowKind { enum cq; enum qsoBetweenOthers; enum cqNotForStation; }
+        enum def RowKind {
+            enum cq; enum qsoBetweenOthers;
+            enum cqNotForStation { doc /* its run: input doubleClick */ }
+        }
         in qsoInProgress : Boolean default false { ref :> bandActivity.manualChoicePort; }
         in input : RowInput default RowInput::click {
             ref :> bandActivity.dxCallPort; ref :> bandActivity.manualChoicePort.stationChosen;
@@ -475,13 +479,15 @@ package WstxUIRequirements {
         enum def SelectionKind { enum operatingStrategy; enum contest; enum contestEnded; }
         enum def IgnoreChange { enum 'none'; enum added; enum removed; enum cleared;
             enum refused; }
+        enum def RankedGiven { enum given; enum notYet { doc /* its run: selection contest */ } }
         in selection : SelectionKind default SelectionKind::operatingStrategy {
             ref :> ui.controls.strategySelectionPort.selectedStrategy;
             ref :> ui.controls.strategySelectionPort.selectedContest;
             ref :> ui.controls.strategySelectionPort.contestSelectedAt;
             ref :> ui.controls.strategySelectionPort.selectionEnd;
             ref :> ui.controls.settingsPort.contests; }
-        in ranked : Boolean default true { ref :> ui.bandActivity.rankingPort.rankedList; }
+        in ranked : RankedGiven default RankedGiven::given {
+            ref :> ui.bandActivity.rankingPort.rankedList; }
         in ignore : IgnoreChange default IgnoreChange::'none' {
             ref :> ui.bandActivity.rankingPort.ignoreCommand;
             ref :> ui.bandActivity.rankingPort.rankingRefused; }
@@ -541,11 +547,12 @@ package WstxUIRequirements {
         @CaseLevel { level = 3; }
         enum def RowSource { enum marked; enum withoutRankedMessage; enum ownTransmission; }
         enum def HearingShown { enum heard; enum notHeard; enum doesNotReport; enum unknown; }
+        enum def TxMessages { enum on; enum off { doc /* its run: row ownTransmission */ } }
         in row : RowSource default RowSource::marked {
             ref :> rxFrequency.rxFrequencyPort.decodedMessage;
             ref :> rxFrequency.rankingPort.rankedMessage;
             ref :> rxFrequency.sentMessagePort.sentMessage; }
-        in txMessages : Boolean default true { ref :> rxFrequency.displaySettings; }
+        in txMessages : TxMessages default TxMessages::on { ref :> rxFrequency.displaySettings; }
         in erased : Boolean default false { ref :> rxFrequency; }
         in doubleClick : Boolean default false {
             ref :> rxFrequency.manualChoicePort.stationChosen; ref :> rxFrequency.autoOn; }
@@ -679,15 +686,22 @@ package WstxUIRequirements {
             enum haltSwrFault; enum sliceNotLive; enum txRefused; enum audioNotReady;
             enum audioDrift; enum externalLogFailed;
         }
+        enum def EntryCourse {
+            enum stays;
+            enum clears { doc /* its run: shown sliceNotLive */ }
+            enum clicked { doc /* its run: shown sliceNotLive */ }
+            enum many {
+                doc /* More entries than the block has room for; its run: shown externalLogFailed.
+                       */
+            }
+        }
         in shown : EntryShown default EntryShown::'none' {
             ref :> stationControls.emergencyHaltCause; ref :> stationControls.sliceLive;
             ref :> stationControls.tunePort;
             ref :> stationControls.bandChoicePort.audioCondition;
             ref :> stationControls.bandChoicePort.audioWarning;
             ref :> stationControls.logAgainPort.udpConditions; }
-        in clears : Boolean default false { ref :> stationControls; }
-        in many : Boolean default false { ref :> stationControls; }
-        in clicked : Boolean default false { ref :> stationControls; }
+        in course : EntryCourse default EntryCourse::stays { ref :> stationControls; }
         objective { verify 'CL-037-02'; }
     }
 
@@ -916,10 +930,17 @@ package WstxUIRequirements {
             enum shack; enum radio; enum operating; enum wantedAndContests; enum files;
             enum pskReporter; enum strategies; enum display;
         }
-        enum def ChangeKind { enum saveShack; enum createMember; enum updateMember;
-            enum deleteMember; enum refused; enum refusedWhileUsed; enum refusedWhileRunning;
-            enum settingsDirectory; enum typedNotGiven; }
-        enum def LevelModeShown { enum manual; enum automatic; }
+        enum def ChangeKind {
+            enum saveShack;
+            enum createMember { doc /* its run: section wantedAndContests */ }
+            enum updateMember { doc /* its run: section radio */ }
+            enum deleteMember { doc /* its run: section wantedAndContests */ }
+            enum refused; enum refusedWhileUsed;
+            enum refusedWhileRunning { doc /* its run: section radio */ }
+            enum settingsDirectory { doc /* its run: section files */ }
+            enum typedNotGiven;
+        }
+        enum def LevelModeShown { enum manual { doc /* its run: section radio */ } enum automatic; }
         enum def LogFileUse {
             enum 'none';
             enum importTaken { doc /* its run: section files */ }
@@ -968,7 +989,11 @@ package WstxUIRequirements {
         subject stationControls : WstxUI::Controls;
         @CaseLevel { level = 3; }
         enum def SectionTried { enum logFields; enum level; }
-        enum def LevelFound { enum 'none'; enum asked; enum refused; }
+        enum def LevelFound {
+            enum 'none';
+            enum asked { doc /* its run: section level */ }
+            enum refused { doc /* its run: section level */ }
+        }
         in section : SectionTried default SectionTried::logFields {
             ref :> stationControls.settingsPort; }
         in logFields : Boolean default false {
@@ -1029,7 +1054,11 @@ package WstxUIRequirements {
             enum windowNotOpen { doc /* Detached, its window not open on this page. */ }
         }
         enum def HaltPlace { enum onBar; enum coveredOrScrolled; enum inQuestion; }
-        enum def ShownAtStart { enum noneKept; enum keptActive; enum keptNotYetActive; }
+        enum def ShownAtStart {
+            enum noneKept;
+            enum keptActive { doc /* its run: tabs several */ }
+            enum keptNotYetActive;
+        }
         in tabs : TabsShown default TabsShown::onlyA {
             ref :> shackUI.radioControllerPort.attachedLetters; }
         in shownAtStart : ShownAtStart default ShownAtStart::noneKept {
@@ -1101,6 +1130,13 @@ package WstxUIRequirements {
             enum closing { doc /* The shack closes while the page's question stands. */ }
             enum starting { doc /* The shack log's read has not ended. */ }
         }
+        enum def EntryClicked {
+            enum notClicked;
+            enum opensFiles { doc /* its run: problem settingsDirectoryMissing */ }
+            enum opensStrategies { doc /* its run: problem strategyRenamed */ }
+            enum opensRadio { doc /* its run: problem radioNotReady */ }
+            enum doesNothing { doc /* its run: problem savedNotUsable */ }
+        }
         in stations : StationsAct default StationsAct::'none' {
             ref :> shackUI.shackLifePort.startStations; ref :> shackUI.shackLifePort.pauseStations;
             ref :> shackUI.shackLifePort.stationsRunning; }
@@ -1124,7 +1160,7 @@ package WstxUIRequirements {
         in swr : SwrShown default SwrShown::normal {
             ref :> shackUI.transmitterStatusPort.meters;
             ref :> shackUI.transmitterStatusPort.warnings; }
-        in clicked : Boolean default false { ref :> shackUI; }
+        in clicked : EntryClicked default EntryClicked::notClicked { ref :> shackUI; }
         objective { verify 'CL-010-31'; verify 'CL-010-07'; verify 'CL-010-16'; }
     }
 

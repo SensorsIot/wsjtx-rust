@@ -360,12 +360,12 @@ package WstxShack {
             to [1..6] stations.ui.controls.settingsPort {
             doc /* The settings give each station's controls the settings its views need: the
                    display settings, the operating strategies and the contests of the file in use,
-                   in its order. What goes back over it is exactly the waterfall's
-                   adjustments, Zero, Gain, Speed and its height, each a SaveShack of its one
-                   display value, a view change without a revision ('CL-005-07'), and the settings
-                   answer that they took, refused or failed it;
-                   the station's own Tx power and propagation mode, the only values its drawer
-                   changes, go to the station (strategySelection). It flows both ways. */
+                   in its order. What goes back over it is exactly the waterfall's adjustments,
+                   Zero, Gain, Speed and its height, each a SaveShack of its one display value, a
+                   view change without a revision ('CL-005-07'), and the settings answer that they
+                   took, refused or failed it; the station's own Tx power and propagation mode, the
+                   only values its drawer changes, go to the station (strategySelection). It flows
+                   both ways. */
         }
         connection shackSettingsUI connect [1] settings.settingsPort
             to [1] shackUI.settingsPort {

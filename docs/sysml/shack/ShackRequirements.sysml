@@ -396,8 +396,16 @@ package WstxShackRequirements {
             enum changes; enum halts; enum reads; enum exports; enum partOwnRequest;
         }
         enum def ValueKind {
-            enum stationValue; enum stationBand; enum sharedValue; enum selectedStrategy;
-            enum contestFile; enum wholeRunValue; enum settingsDirectory; enum alwaysPasses;
+            enum stationValue; enum stationBand; enum sharedValue;
+            enum selectedStrategy { doc /* its run: whatRuns selection */ }
+            enum contestFile { doc /* its run: whatRuns selection */ }
+            enum wholeRunValue { doc /* its run: whatRuns stations */ }
+            enum settingsDirectory; enum alwaysPasses;
+        }
+        enum def RunningNow {
+            enum auto; enum qso; enum transmission; enum tune;
+            enum selection { doc /* its run: valueKind selectedStrategy */ }
+            enum stations { doc /* its run: valueKind wholeRunValue */ }
         }
         enum def RunsAt { enum thisStation; enum otherStationOnly; }
         in requestKind : RequestKind default RequestKind::changes {
@@ -414,7 +422,7 @@ package WstxShackRequirements {
             ref :> shack.settings.settingsPort.replaceContestFile;
             ref :> shack.settings.settingsPort.updateCountryFile;
             ref :> shack.settings.settingsPort.updateMostWanted; }
-        in whatRuns : WstxSettings::WhatRuns[0..1] default WstxSettings::WhatRuns::auto {
+        in whatRuns : RunningNow default RunningNow::auto {
             ref :> shack.stations.autoOn; ref :> shack.stations.qso.aPrioriContext;
             ref :> shack.stations.transmit.onAir; ref :> shack.stations.transmit.tuneOn;
             ref :> shack.settings.selectedStrategies; ref :> shack.settings.contestInForce;
@@ -599,7 +607,9 @@ package WstxShackRequirements {
         subject link : WstxShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def LinkFeature {
-            enum request; enum setting; enum export; enum head;
+            enum request; enum setting;
+            enum export { doc /* its run: uiKind shackUI */ }
+            enum head;
             enum radioList { doc /* The list given on request; its run: uiKind shackUI */ }
         }
         enum def Pushed {
@@ -702,7 +712,11 @@ package WstxShackRequirements {
         @CaseLevel { level = 1; }
         enum def SpectrumDetail { enum off; enum thin; enum detail; }
         enum def ValueChange {
-            enum ordinary; enum countdownOnly; enum fast; enum transmittingChange;
+            enum ordinary;
+            enum countdownOnly {
+                doc /* its runs: spectrumDetail thin, and spectrumDetail off */
+            }
+            enum fast; enum transmittingChange;
         }
         in spectrumDetail : SpectrumDetail default SpectrumDetail::detail {
             ref :> link.socketProtocol; }
@@ -868,8 +882,12 @@ package WstxShackRequirements {
         @CaseLevel { level = 3; }
         enum def BuildSeen { enum own; enum other; enum otherReloaded; }
         enum def ActInWork {
-            enum noAct; enum qsoActive; enum onAir; enum tuneOn; enum confirmationOpen;
-            enum settingsTyped;
+            enum noAct;
+            enum qsoActive { doc /* its run: build other */ }
+            enum onAir { doc /* its run: build other */ }
+            enum tuneOn { doc /* its run: build other */ }
+            enum confirmationOpen { doc /* its run: build other */ }
+            enum settingsTyped { doc /* its run: build other */ }
         }
         enum def DataForm {
             enum ofItsForm; enum valueNotOfItsForm; enum socketMessageNotOfItsForm;
@@ -1009,8 +1027,9 @@ package WstxShackRequirements {
         @CaseLevel { level = 3; }
         enum def RequestVersion { enum modern; enum legacy; }
         enum def EndpointMethod {
-            enum toolsCall; enum discover; enum ping; enum notification; enum initialize;
-            enum initializeOther;
+            enum toolsCall; enum discover; enum ping; enum notification;
+            enum initialize { doc /* its run: version legacy */ }
+            enum initializeOther { doc /* its run: version legacy */ }
         }
         enum def EndpointRefusal {
             enum noRefusal; enum notPost; enum otherOrigin; enum withQuery; enum otherContentType;
@@ -1107,10 +1126,13 @@ package WstxShackRequirements {
             enum shackAct; enum stationAct; enum logFileUploaded; enum list; enum refusedByOwner;
         }
         enum def ToolFault {
-            enum noFault; enum unknownTool; enum argumentsNoObject; enum toolForm; enum tooLarge;
-            enum bodyForm; enum notGiven; enum noSuchStation;
+            enum noFault; enum unknownTool; enum argumentsNoObject; enum toolForm;
+            enum tooLarge { doc /* its run: toolUse shackAct */ }
+            enum bodyForm { doc /* its run: toolUse shackAct */ }
+            enum notGiven;
+            enum noSuchStation { doc /* its run: toolUse readStationValue */ }
         }
-        in 'use' : ToolUse default ToolUse::readValue { ref :> link.toolCatalog; ref :> link.ui; }
+        in toolUse : ToolUse default ToolUse::readValue { ref :> link.toolCatalog; ref :> link.ui; }
         in fault : ToolFault default ToolFault::noFault {
             ref :> link.toolCatalog; ref :> link.statusRule; }
         objective { verify 'CL-012-02'; }

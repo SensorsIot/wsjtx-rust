@@ -2,7 +2,6 @@ package WstxStationRequirements {
     doc /* The rules of a station and their test cases. */
     private import ScalarValues::Boolean;
     private import WstxMarks::*;
-    private import WstxSettings::OperatingMode;
 
     requirement <'CL-024-06'> 'The activity in force' {
         subject station : WstxShack::OwnStation;
@@ -30,18 +29,20 @@ package WstxStationRequirements {
         subject station : WstxShack::OwnStation;
         @CaseLevel { level = 1; }
         enum def ActivitySource {
-            enum configActivity; enum contestActivity; enum contestWithoutActivity;
+            enum configActivity; enum houndNamed; enum contestActivity;
+            enum contestWithoutActivity;
             enum exchangeChangedUnderContest {
                 doc /* Under a contest with fieldDay a SetSpecialActivity brings another
                        qsoExchange: the station has it at once, and activityInForce and the
                        selection stay. */
             }
         }
+        enum def HoundMode { enum ft8; enum ft4 { doc /* its run: source houndNamed */ } }
         in source : ActivitySource default ActivitySource::configActivity {
             ref :> station.activityInForce; ref :> station.selectedContest;
             ref :> station.specialActivity; ref :> station.qsoExchange;
             ref :> station.strategySelectionPort.setSpecialActivity; }
-        in houndMode : OperatingMode default OperatingMode::ft8 { ref :> station.operatingMode; }
+        in houndMode : HoundMode default HoundMode::ft8 { ref :> station.operatingMode; }
         objective { verify 'CL-024-06'; }
     }
 
@@ -135,7 +136,9 @@ package WstxStationRequirements {
             enum sameContestAfterStrategy;
         }
         enum def SelectionCause {
-            enum bySetStrategyOrContest; enum settingsLeaveOut; enum settingsChangeOther;
+            enum bySetStrategyOrContest;
+            enum settingsLeaveOut { doc /* its run: selectedKind aContest */ }
+            enum settingsChangeOther;
         }
         in selectedKind : SelectedKind default SelectedKind::aStrategy {
             ref :> station.selectedStrategy; ref :> station.selectedContest;
