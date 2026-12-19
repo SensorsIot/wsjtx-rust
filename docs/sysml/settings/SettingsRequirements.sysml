@@ -391,10 +391,12 @@ package WstxSettingsRequirements {
              at its place in the order of DisplaySettings. A value the change does not name is
              not checked.
              The radio settings are radio, flexRadioAddress, flexDiscoveryAddress,
-             flexRegisterPort and guiClient: a change of one of them that the operator or an
-             agent asks for is refused by 'CL-119-09' while at any station Auto is on, the QSO is
-             active, a transmission is on the air or a Tune is on; once it is taken, the radio
-             controller connects anew by itself ('CL-008-04'). A part's own request passes
+             flexRegisterPort and guiClient: a SaveShack of the operator or an agent that names
+             one of them, also with the value it has, is refused by 'CL-119-09' while at any
+             station Auto is on, the QSO is active, a transmission is on the air or a Tune is on.
+             The radio settings change only when one of them has another value than before; then
+             the radio controller connects anew by itself ('CL-008-04'). One named with the value
+             it has connects nothing anew once it is taken. A part's own request passes
              'CL-119-09' ('CL-005-07').
              A change that none refuses and that cannot be kept fails with storageUnavailable
              and changes nothing.

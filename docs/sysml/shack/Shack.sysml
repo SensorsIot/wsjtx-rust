@@ -385,11 +385,11 @@ package WstxShack {
                 }
             }
             state finishing {
-                doc /* Every station is in shutdown, and the shack log and the settings have their
-                       ShackEnds. The shack waits for the radio link closed, at most
-                       shackEndLimits::closeWaitMs, for the settings to keep all that was handed to
-                       them (saving), and for the shack log to carry out all that was handed to it
-                       and end its upload to LoTW (lotwUploadDone). */
+                doc /* Every station is in shutdown, and the shack log has its ShackEnds. The shack
+                       waits for the radio link closed, at most shackEndLimits::closeWaitMs, for
+                       the settings to have kept all that was handed to them (saving), and for the
+                       shack log to carry out all that was handed to it and end its upload to LoTW
+                       (lotwUploadDone). */
             }
             state ended;
 
@@ -435,10 +435,7 @@ package WstxShack {
                 then ending;
             transition stationsShutDown first ending
                 accept when stations->forAll { in station : OwnStation; station.inShutdown }
-                do action {
-                    send new ShackEnds() to shackLog;
-                    send new ShackEnds() to settings;
-                }
+                do send new ShackEnds() to shackLog
                 then finishing;
             transition shackEnded first finishing
                 accept when (radioController.linkClosed or closeWaitOver)
@@ -456,10 +453,10 @@ package WstxShack {
     }
 
     item def ShackEnds {
-        doc /* The shack's order to a part of it to end, given in its state ending: the radio
-               controller releases the transmitter, closes the shack's slices and the radio link;
-               the settings keep all that was handed to them; the shack log carries out all that
-               was handed to it and then uploads its records not yet sent to LoTW. */
+        doc /* The shack's order to a part of it to end: the radio controller, at the confirmed
+               closing, releases the transmitter, closes the shack's slices and the radio link; the
+               shack log, once every station is in shutdown, carries out all that was handed to it
+               and then uploads its records not yet sent to LoTW. */
     }
 
     attribute def ShackEndLimits {
@@ -1212,6 +1209,7 @@ package WstxShack {
                         then startup;
                     transition sliceGoneInReceive first receive
                         accept when not OwnStation::receive.sliceAudioPort.sliceLive
+                        do send new HaltQSO() to qso
                         then startup;
                     transition sliceGoneInTransmit first transmit
                         accept when not OwnStation::receive.sliceAudioPort.sliceLive

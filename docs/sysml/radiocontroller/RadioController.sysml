@@ -227,7 +227,7 @@ package WstxRadioController {
         }
         attribute valueNotSetBack : Boolean {
             doc /* A value of the slice differs from its desired one and the slice twin could not
-                   set it back; until a Tune check clears it. The slice twin owns it. */
+                   set it back; until the fault ends ('CL-009-09'). The slice twin owns it. */
         }
         attribute transmitterKeyed : Boolean {
             doc /* The transmitter belongs to this slice and the radio may be keyed; false once a

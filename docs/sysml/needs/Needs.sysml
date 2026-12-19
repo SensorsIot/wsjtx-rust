@@ -93,8 +93,9 @@ package WstxNeeds {
              is back. A fault at the radio that its twin
              cannot clear, and an SWR fault, are causes of the emergency halt of every station
              ('CL-008-20'); after it only a new start or a Tune transmits again. A fault lasts
-             until a Tune check clears it ('CL-009-09'), an SWR fault until a Tune runs clean
-             ('CL-044-21'). Receive goes on through all of it.
+             until a Tune check clears it or a change of the settings ends it as 'CL-009-09' says,
+             an SWR fault until a Tune runs clean ('CL-044-21'). Receive goes on through all of
+             it.
              While the shack time is not synchronized no transmission starts ('CL-009-02'); one
              under way runs to its end. */
         require WstxShackRequirements::'CL-008-20' { in :>> shack = shack; }
