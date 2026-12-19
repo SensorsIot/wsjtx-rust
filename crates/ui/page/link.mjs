@@ -23,8 +23,10 @@
  * @param {(change: {station: string|null, names: string[], item?: object}) => void} with_.changed
  * @param {(connected: boolean) => void} with_.connected
  * @param {(status: {version: string, build: string}) => void} with_.status
- * @returns {{shown(station: string|null): Shown, spectrum(detail: "off"|"thin"|"detail"): void,
- *   close(): void}} */
+ * @returns {{shown(station: string|null): Shown,
+ *   spectrum(station: string, detail: "off"|"thin"|"detail"): void, close(): void}} spectrum asks
+ *   for the rows of the station of that letter ('CL-006-08'), off until it is called; each new
+ *   socket asks again for every station what was last asked for it */
 export function openLink({ openSocket, after, changed, connected, status }) {
   throw new Error("not built");
 }
