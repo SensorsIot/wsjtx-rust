@@ -195,7 +195,7 @@ package WstxNeeds {
              and every station through the same UIs as the operator does, with the same requests
              to the same owners and the same refusals (operatorShack, operatorStations,
              agentShack, agentStations). Either the operator or one agent works the shack at a
-             time (operatorOrAgent).
+             time (operatorOrAgent), which the shack does not check ('CL-012-02').
              The shack's own acts, the slice count, the shack's settings, the transmitter's
              values, the radio found and the slices, Start stations and Pause stations, the
              emergency halt and the closing, are reached in the ShackUI (shackSettingsUI,

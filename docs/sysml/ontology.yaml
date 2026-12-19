@@ -87,10 +87,10 @@ OwnStation:
     but for the one transmitter and what the shack shares; whatever one station alone uses
     stands in it, never in the shack."
   limits: "It lives while the radio offers a slice of its letter. It is active while that slice is
-    attached and its parts work only then. Its life says whether it may transmit, not when: startup until
-    its slice is live; transmit while a QSO is in progress, a Tune is on or
-    it is on the air; else receive, and at an emergency halt; startup when its slice is gone, its
-    QSO in progress halted and everything else kept; shutdown when the shack ends. It owns the
+    attached and its parts work only then. Its life says whether it may transmit, not when:
+    startup until its slice is live; transmit while a QSO is in progress, a Tune is on or it is
+    on the air; else receive, and at an emergency halt; startup when its slice is gone, its QSO
+    in progress halted and everything else kept; shutdown when the shack ends. It owns the
     values its parts share and gives them by binding."
   has: [Receive, Transmit, BandPicture, QSO, Ranking, Auto, ManualSelector, StationUI]
   not: [OtherStation, Shack, Slice]
@@ -228,8 +228,8 @@ Controls:
     a detached StationUI has one."
   limits: "A view: each button is a request to its owner, each display a value its owner gives:
     a slice that is not live, the last emergency halt's cause, what became of a Tune, the
-    station's settings and the contests offered, what Auto does, and each QSO of the station
-    logged."
+    station's settings and the contests offered, what Auto does, the message to send, and each
+    QSO of the station logged."
   source: "WSJT-X (the controls of its main window)"
 
 # --- The twins and the radio ---
@@ -1592,9 +1592,9 @@ QSO start:
   for: "The QSO begins sending only by a start, so nothing else makes a station transmit for a
     QSO."
   limits: "Given by the manual selector or Auto, the same either way. A start during a QSO in
-    progress waits until that QSO has ended, also after Halt QSO; an emergency halt drops it.
-    While the QSO only calls CQ a call is given at once. A start takes the station's life to
-    transmit. A start that cannot be made starts nothing."
+    progress waits until that QSO has ended, also after Halt QSO; an emergency halt or a slice
+    that is gone drops it. While the QSO only calls CQ a call is given at once. A start takes
+    the station's life to transmit. A start that cannot be made starts nothing."
   source: "ours"
 
 call:
@@ -1620,7 +1620,8 @@ double-click:
     station."
   for: "The operator picks whom to call next without leaving the QSO he is in."
   limits: "It ends no QSO in progress: the call is given as soon as that QSO has ended, also
-    after Halt QSO, and dropped at an emergency halt. While Auto is on it starts nothing."
+    after Halt QSO, and dropped at an emergency halt or when the slice is gone. While Auto is on
+    it starts nothing."
   source: "WSJT-X (double-click on a decode); ours waits for the running QSO"
 
 reply rule:
