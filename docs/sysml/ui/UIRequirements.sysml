@@ -844,11 +844,11 @@ package WstxUIRequirements {
             doc /* The import of a log, with its result: the records added, present and confirmed,
                  or why it was refused, with the record and the field of a fault (ImportResult,
                  ImportRefused); Export ADIF, of every record (ExportLog); Export Cabrillo, of the
-                 contest the operator chooses among those of the file in use, with its header;
-                 either export gives the file to the browser as a download, or shows why it was
-                 refused; the country file with Update; the
-                 UDPTargets of the external logs, each with its address, enabled, its
-                 UDPMessages, its multicastTtl and its multicastInterface; the operator link's
+                 contest the operator chooses among those of the file in use, with its header, or
+                 why it was refused (CabrilloRefused); either export gives the file to the browser
+                 as a download; the country file with Update; the UDPTargets of the external logs,
+                 each with its address, enabled, its UDPMessages, its multicastTtl and its
+                 multicastInterface; the operator link's
                  webBind and webOrigin, shown and not changed, since no SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the program';
                  the upload to LoTW: the TQSL path and the station location, with 'Without a
@@ -1200,14 +1200,17 @@ package WstxUIRequirements {
         subject bandActivity : WstxUI::BandActivity;
         @CaseLevel { level = 3; }
         enum def AlertChoice { enum bothOff; enum sound; enum notification; }
-        enum def PageShown { enum shown; enum hidden; }
+        enum def PageShown { enum shown; enum hidden { doc /* its run: choice notification */ } }
+        enum def AlertKind { enum ordinary; enum ring { doc /* its run: choice sound */ } }
+        enum def AlertGiven { enum asNew; enum atOpening { doc /* its run: choice sound */ } }
         in choice : AlertChoice default AlertChoice::bothOff {
             ref :> bandActivity.displaySettings; }
         in page : PageShown default PageShown::shown { ref :> bandActivity; }
         in clear : Boolean default false {
             ref :> bandActivity.rankingPort.clearOperatorAlerts; }
-        in ring : Boolean default false { ref :> bandActivity.rankingPort.rankedMessage; }
-        in givenAtOpening : Boolean default false {
+        in alertKind : AlertKind default AlertKind::ordinary {
+            ref :> bandActivity.rankingPort.rankedMessage; }
+        in alertGiven : AlertGiven default AlertGiven::asNew {
             ref :> bandActivity.rankingPort.operatorAlertHistory; }
         objective { verify 'CL-042-07'; verify 'CL-042-08'; }
     }
