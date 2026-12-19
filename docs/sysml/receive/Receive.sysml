@@ -107,6 +107,7 @@ package WstxReceive {
         bind freeSlotsPort.receiveReady = receiveReady;
         bind qsoReceivePort.freeSlotStatus = freeSlotStatus;
         bind hashedCallsignsPort.hashedCallsignTable = hashedCallsignTable;
+        bind hashedCallsignsPort.sliceLive = sliceAudioPort.sliceLive;
 
         attribute operatingModeFigures : OperatingModeFigures;
         attribute decoderRunSchedule : DecoderRunSchedule;
@@ -303,9 +304,10 @@ package WstxReceive {
     }
 
     port def HashedCallsignsPort {
-        doc /* Written from receive's side: the table of hashed callsigns goes out, each text
-               transmit packs comes in. Transmit uses the conjugate. */
+        doc /* Written from receive's side: the table of hashed callsigns and whether the slice is
+               live go out, each text transmit packs comes in. Transmit uses the conjugate. */
         out attribute hashedCallsignTable : HashedCallsignTable;
+        out attribute sliceLive : Boolean;
         in item packedText : PackedText {
             doc /* A text transmit packed. */
         }

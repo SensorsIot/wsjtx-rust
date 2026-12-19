@@ -88,7 +88,7 @@ OwnStation:
     stands in it, never in the shack."
   limits: "It lives while the radio offers a slice of its letter. It is active while that slice is
     attached and its parts work only then. Its life says whether it may transmit, not when: startup until
-    its slice is live and receive is ready; transmit while a QSO is in progress, a Tune is on or
+    its slice is live; transmit while a QSO is in progress, a Tune is on or
     it is on the air; else receive, and at an emergency halt; startup when its slice is gone, its
     QSO in progress halted and everything else kept; shutdown when the shack ends. It owns the
     values its parts share and gives them by binding."

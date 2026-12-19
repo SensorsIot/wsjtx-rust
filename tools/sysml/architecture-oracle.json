@@ -323,6 +323,7 @@
       ["freeSlotsPort.freeSlotStatus", "freeSlotStatus"],
       ["freeSlotsPort.receiveReady", "receiveReady"],
       ["hashedCallsignsPort.hashedCallsignTable", "hashedCallsignTable"],
+      ["hashedCallsignsPort.sliceLive", "sliceAudioPort.sliceLive"],
       ["qsoReceivePort.actualDialFrequency", "sliceAudioPort.actualDialFrequency"],
       ["qsoReceivePort.freeSlotStatus", "freeSlotStatus"],
       ["qsoReceivePort.rxOffset", "rxOffset"],

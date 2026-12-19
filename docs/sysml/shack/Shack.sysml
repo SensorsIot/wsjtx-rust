@@ -1128,8 +1128,8 @@ package WstxShack {
         connection hashedCallsigns connect [1] receive.hashedCallsignsPort
             to [1] transmit.hashedCallsignsPort {
             doc /* Receive gives transmit the table of hashed callsigns, which transmit's packer
-                   checks against; transmit gives receive each text it packs, which the table learns
-                   from. It flows both ways. */
+                   checks against, and whether the slice is live; transmit gives receive each text
+                   it packs, which the table learns from. It flows both ways. */
         }
         connection strategySelection connect [1] ui.controls.strategySelectionPort
             to [1] strategySelectionPort {

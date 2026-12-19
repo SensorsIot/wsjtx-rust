@@ -298,15 +298,18 @@ package WstxTransmitRequirements {
              played frequency: that offset less the shift the approval gives ('CL-009-07'). The
              transmitter twin plays it at its level and reads its meters ('CL-044-12',
              'CL-044-21', 'CL-044-23').
-             A SetTune that switches on, and a FindLevel, is not taken, and nothing changes, with
-             the first of these that applies, in this order, and the order counts: autoOn while
+             While the station's slice is not live (hashedCallsignsPort.sliceLive false) no
+             SetTune that switches on and no FindLevel is taken and none waits; nothing changes,
+             refusal neither: the transmit line shows sliceNotLive ('CL-111-04').
+             While it is live one is not taken, and nothing changes, with the first of these that
+             applies, in this order, and the order counts: autoOn while
              Auto is on at the station, qsoActive while its QSO is active, both by 'CL-119-09';
              busy while the life is awaitingPeriod, asking, sending or tuning;
              frequencyOutOfRange for a txOffset outside txOffsetRange. Any two can apply
              together, and the first decides; refusal names it.
-             A SetTune is not refused because the last transmission due was refused, whatever
-             the reason, and not because transmitAllowed is false: a tune taken makes tuneOn
-             true, which takes the station's life to transmit.
+             While the slice is live a SetTune is not refused because the last transmission due
+             was refused, whatever the reason, and not because transmitAllowed is false: a tune
+             taken makes tuneOn true, which takes the station's life to transmit.
              A tune taken asks the transmitter twin for the transmitter as soon as
              transmitAllowed is true (RequestTransmitter with the tone's offset, forTune for a
              SetTune and forLevelFinding for a FindLevel) and waits for its answer without a
@@ -347,6 +350,8 @@ package WstxTransmitRequirements {
             }
         }
         in allowedAtTune : Boolean default false { ref :> transmit.transmitAllowed; }
+        in sliceLiveAtTune : Boolean default true {
+            ref :> transmit.hashedCallsignsPort.sliceLive; }
         in runningAtTune : RunningAtTune default RunningAtTune::nothingRuns {
             ref :> transmit.autoOn; ref :> transmit.qsoActive; ref :> transmit.refusal; }
         in twinAtTune : TwinAtTune default TwinAtTune::twinReady {
@@ -393,10 +398,9 @@ package WstxTransmitRequirements {
              that comes while no tune is under way changes nothing.
              Transmit answers no SetTune and no FindLevel. The controls read what became of it:
              tuneOn from the tune taken to its end, tuneRemainingSeconds once the tone plays,
-             and refusal when it was not taken or its tune ended before its tone played: autoOn,
-             qsoActive, busy, frequencyOutOfRange, or notApproved with the transmitter twin's
-             reason
-             (transmitterRefusal, CL-111-06). */
+             and, while the slice is live, refusal when it was not taken or its tune ended before
+             its tone played: autoOn, qsoActive, busy, frequencyOutOfRange, or notApproved with
+             the transmitter twin's reason (transmitterRefusal, CL-111-06). */
         require 'CL-111-06' { in :>> transmit = transmit; }
         @BuildStatus { build = BuildProgress::planned; }
     }
