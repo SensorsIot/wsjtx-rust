@@ -1909,7 +1909,8 @@ package WstxRadioControllerRequirements {
              its bound (timeout). No two of them end one exchange.
              The bound is the time Hamlib gives the radio's model, and at the latest
              keyingLimits::switchMaxMs for a key and a release, txLevel::meterReadMaxMs for a
-             meter read, and keyingLimits::closingReleaseMaxMs for the release and the setting
+             meter read, what is left of linkTimes::connectMaxMs for an exchange of an attempt
+             (CL-008-04), and keyingLimits::closingReleaseMaxMs for the release and the setting
              back of a shifted dial that CL-008-09 makes in closing. An exchange keeps the bound
              it was begun with: nothing that arrives meanwhile extends or shortens it, the
              beginning of closing neither.
@@ -1943,11 +1944,15 @@ package WstxRadioControllerRequirements {
         @CaseLevel { level = 1; }
         enum def ExchangeOwner {
             enum poll; enum change; enum keyOrRelease; enum meterRead; enum search;
+            enum attempt {
+                doc /* Less of connectMaxMs is left than the time Hamlib gives the radio's model. */
+            }
         }
         enum def ExchangeEnd {
             enum answered; enum rejected; enum protocol;
             enum timeout {
-                doc /* its runs: owner poll, and owner keyOrRelease, and owner meterRead */
+                doc /* its runs: owner poll, and owner keyOrRelease, and owner meterRead, and owner
+                       attempt */
             }
             enum cancelled; enum portFailed;
         }
@@ -1956,7 +1961,7 @@ package WstxRadioControllerRequirements {
             ref :> link.radio.slices.dialFrequencySet;
             ref :> link.radio.key; ref :> link.radio.release;
             ref :> link.radio.meters;
-            ref :> link.radio.model; }
+            ref :> link.radio.model; ref :> radioController.linkTimes; }
         in ending : ExchangeEnd default ExchangeEnd::answered {
             ref :> radioController.life; ref :> radioController.retryAfterMs; }
         objective { verify 'CL-008-06'; }
