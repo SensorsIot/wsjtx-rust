@@ -362,10 +362,10 @@ package WstxRadioControllerRequirements {
              rejected; a reading that reports the other state fails with readbackMismatch; with no
              answer or a refused reading the key or the release ends with indeterminate. A
              command that failed is not followed by a reading.
-             A key or a release not confirmed is the fault keyNotConfirmed (CL-009-09): the twin
-             takes its approval back (TransmitterRefused with radioNotReady) and releases. One
-             that fails with rejected or readbackMismatch leaves the link there; one that fails
-             otherwise is a link that goes missing (CL-008-04).
+             A key or a release not confirmed is the fault keyNotConfirmed, but for one in closing
+             (CL-009-09): the twin takes its approval back (TransmitterRefused with
+             radioNotReady) and releases. One that fails with rejected or readbackMismatch leaves
+             the link there; one that fails otherwise is a link that goes missing (CL-008-04).
              While the link is there and the radio transmits without the twin's key, or a release
              is not confirmed, the twin asks the radio to release, one release at a time, the
              next when the last has ended. It never keys for it. This holds from the first
@@ -500,8 +500,8 @@ package WstxRadioControllerRequirements {
              before.
              While the radio controller is closing (CL-008-04) the dial is set back before the
              link closes, within its bound there (CL-008-09). Where the release is not confirmed
-             or the radio does not answer by then, or the link goes missing while the dial is
-             shifted, the first poll of the next link sets it back (CL-044-10). */
+             or the dial not set back by then, or the link goes missing while the dial is shifted,
+             the first poll of the next link sets it back (CL-044-10). */
         require 'CL-009-07' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Settings > Radio, Split Operation; "
@@ -566,6 +566,10 @@ package WstxRadioControllerRequirements {
              When a fault begins, the twin that sees it halts the transmitter (CL-008-09) and the
              radio controller reports the cause to the shack (HaltCauseSeen): radioDiffers for
              valueNotSetBack, radioError for the others ('CL-008-20').
+             While the radio controller is closing (CL-008-04) a key, a release, a reading or a
+             setting that fails begins no fault and is no cause: the first reading of the next
+             link releases a radio still keyed (CL-008-09), and its first poll sets back what
+             differs (CL-044-10).
              A fault lasts until a Tune check clears it (CL-009-11), also when its cause is gone;
              linkUnclosed lasts until a new start of the program. A new link made after the
              operator changes in the settings how the radio is reached (the AudioEndpoints, the
@@ -589,6 +593,11 @@ package WstxRadioControllerRequirements {
         enum def Fault {
             enum noFault; enum attemptFailed; enum linkMissing; enum keyNotConfirmed;
             enum valueNotSetBack; enum linkError; enum linkUnclosed;
+            enum keyFailsInClosing {
+                doc /* The stations are paused while a key is in work, which the radio carries out
+                       and does not confirm, and are started again: no fault begins, and the radio
+                       found keyed is released. */
+            }
         }
         enum def ClearedBy {
             enum notCleared;
@@ -597,12 +606,13 @@ package WstxRadioControllerRequirements {
         }
         enum def FaultOf { enum transmitterOrLink; enum askingStation; enum otherStation; }
         in fault : Fault default Fault::noFault {
-            ref :> transmitterTwin.radioNotReady;
+            ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.life;
             ref :> transmitterTwin.transmitterStatusPort.radioNotReady; }
         in clearedBy : ClearedBy default ClearedBy::notCleared {
             ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }
         assert constraint clearingNeedsFault { clearedBy == ClearedBy::notCleared
-            or (fault != Fault::noFault and fault != Fault::linkMissing) }
+            or (fault != Fault::noFault and fault != Fault::linkMissing
+                and fault != Fault::keyFailsInClosing) }
         in faultOf : FaultOf default FaultOf::transmitterOrLink {
             ref :> transmitterTwin.currentSlice.valueNotSetBack;
             ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
