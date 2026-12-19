@@ -895,19 +895,15 @@ package WstxRadioController {
             doc /* The serial ports of the shack's PC as the last reading for a search gave them
                    ('CL-044-22'); empty while they could not be read. */
         }
-        attribute portsUnreadable : Boolean {
-            doc /* The last reading of the serial ports failed ('CL-044-22'). */
-        }
     }
 
     attribute def SerialPortEntry {
         doc /* One serial port of the shack's PC as the PC gives it ('CL-044-22'): its name COMn
-               and its number n, its device instance id, its friendly name and its USB vendor and
+               and its number n, its friendly name and its USB vendor and
                product, these three each where the PC gives it, its container and its USB
                parent. */
         attribute name : String;
         attribute number : Integer;
-        attribute instanceId : String;
         attribute friendlyName : String[0..1];
         attribute usbVendor : String[0..1];
         attribute usbProduct : String[0..1];
@@ -960,7 +956,6 @@ package WstxRadioController {
         end slice : AudioPacketPort :>> farSide;
         end sliceTwin : ~AudioPacketPort :>> shackSide;
         attribute reopenWait : ReopenWait;
-        attribute inputLimits : InputLimits;
         attribute streamIntake : StreamIntake;
     }
 
@@ -1036,11 +1031,6 @@ package WstxRadioController {
         attribute queueMs : Integer = 500;
         attribute glitchToleranceMs : Integer = 2;
         attribute blockSamplesMax : Integer = 240;
-    }
-
-    attribute def InputLimits {
-        doc /* The largest buffer of an input AudioEndpoint that gives a packet. */
-        attribute maxNativePacketFrames : Integer = 8192;
     }
 
     attribute def CaptureClock {
