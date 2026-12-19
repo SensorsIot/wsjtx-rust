@@ -35,8 +35,9 @@ pub struct QSOSeams {
 
 /// WstxQSO::QSO of one station.
 ///
-/// One object serves the station for its whole run: a QSO logged or halted is followed at once by
-/// a new one in starting ('CL-011-04').
+/// One object serves the station for its whole run, also while no QSO is active: from logged and
+/// from halted its life returns to starting by itself at once, with nothing of the QSO that ended
+/// but `fox_verification_result` ('CL-011-04').
 pub struct QSO {}
 
 impl QSO {

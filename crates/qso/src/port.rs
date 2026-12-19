@@ -44,6 +44,13 @@ pub struct TransmissionStarted {
     pub sent_message: Message,
 }
 
+/// WstxQSO::ContestSerialSent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ContestSerialSent {
+    /// serial.
+    pub serial: i64,
+}
+
 /// WstxTransmit::SetTxOffset.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SetTxOffset {

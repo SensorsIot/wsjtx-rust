@@ -9,7 +9,9 @@ use wstx_settings::{Activity, Contest, OperatingMode};
 use wstx_shacklog::CompletedQSO;
 use wstx_shacktime::CurrentTimeMs;
 
-use crate::port::{FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, SetTxOffset};
+use crate::port::{
+    ContestSerialSent, FoxVerificationAnswer, FoxVerificationQuery, QSOEnded, SetTxOffset,
+};
 
 /// QSO::settingsPort (~WstxSettings::SettingsPort).
 pub trait SettingsSeam {
@@ -131,6 +133,10 @@ pub trait ReceiveSeam {
 pub trait ShackLogSeam {
     /// CompletedQSOPort::nextContestSerial.
     fn next_contest_serial(&self) -> i64;
+    /// CompletedQSOPort::contestSerialSent: one at the TransmissionStarted of the first message
+    /// that carries the serial, none at a repeat ('CL-010-12'). It comes before the CompletedQSO of
+    /// its QSO, and also where that QSO is halted later.
+    fn contest_serial_sent(&mut self, contest_serial_sent: ContestSerialSent);
     /// CompletedQSOPort::completedQSO. Its `app_wstxrust_contact_id` is the QSO's identity, a
     /// random UUID of version 4 in lower case, a new one for each QSO ('CL-085-02').
     fn completed_qso(&mut self, completed_qso: CompletedQSO);

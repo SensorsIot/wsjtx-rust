@@ -6,9 +6,9 @@
 //!
 //! - StationSeam, SelectorSeam and ReceiveSeam stay on the station's thread.
 //! - TransmitSeam hands its items to the station's Transmit on the radio thread, in the order in
-//!   which the QSO gives them, and ShackLogSeam its CompletedQSO to the log thread. These items are
-//!   `Send`, and so is what comes back. Their fillers put an item in the other thread's queue and
-//!   do not wait.
+//!   which the QSO gives them, and ShackLogSeam its ContestSerialSent and its CompletedQSO to the
+//!   log thread, in that order too. These items are `Send`, and so is what comes back. Their
+//!   fillers put an item in the other thread's queue and do not wait.
 //! - What SettingsSeam, TransmitSeam and ShackLogSeam read is the value as its owner's thread last
 //!   published it.
 //! - ShackTimeSeam reads the ShackTime, which several threads share.
@@ -31,8 +31,9 @@ pub use limits::{
 pub use operating_system::OperatingSystemRandom;
 pub use part::{QSOSeams, QSO};
 pub use port::{
-    CallStation, DialogueEntry, FoxCheckResult, FoxVerificationAnswer, FoxVerificationQuery,
-    FoxVerificationResult, HaltQSO, Message, QSOEnded, SetTxOffset, StartCQ, TransmissionStarted,
+    CallStation, ContestSerialSent, DialogueEntry, FoxCheckResult, FoxVerificationAnswer,
+    FoxVerificationQuery, FoxVerificationResult, HaltQSO, Message, QSOEnded, SetTxOffset, StartCQ,
+    TransmissionStarted,
 };
 pub use seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,
