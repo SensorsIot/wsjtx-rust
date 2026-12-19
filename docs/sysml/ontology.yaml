@@ -508,10 +508,9 @@ Transmit:
   for: "One part decides when the station sends and turns a text into audio, so the QSO deals
     in messages only."
   limits: "It sends only while its station may transmit and the transmitter twin approves, and
-    halts at once when either ends. It owns the Tx offset. It packs as WSJT-X packs, refuses
-    only a text it cannot send, and tells the QSO of each transmission whether it started or was
-    refused. A message waits for its period however far ahead; none starts while the shack time
-    is not synchronized."
+    halts at once when either ends. It owns the Tx offset. It packs as WSJT-X packs, refuses a
+    text it cannot pack, and tells the QSO of each transmission that has started. A message waits
+    for its period however far ahead; none starts while the shack time is not synchronized."
   not: [Receive, TransmitterTwin, transmission]
   replaces: [Tx control]
   source: "ours: WSJT-X's transmit in its main window"
@@ -1683,8 +1682,8 @@ Tune check:
     before it gives the transmitter to a Tune or a level finding."
   for: "The operator clears a fault of the radio by pressing Tune, and no tone goes out through a
     radio in an unknown state."
-  limits: "It keys nothing and judges neither the SWR nor the audio. It clears a fault it finds
-    gone; a link that could not be closed it does not clear."
+  limits: "It keys nothing and judges neither the SWR nor the audio drive. It clears a fault it
+    finds gone; a link that could not be closed it does not clear."
   not: [Tune]
   source: "ours: WSJT-X's Tune keys without a check"
 

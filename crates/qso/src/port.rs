@@ -44,10 +44,6 @@ pub struct TransmissionStarted {
     pub sent_message: Message,
 }
 
-/// WstxQSO::TransmissionRefused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TransmissionRefused;
-
 /// WstxTransmit::SetTxOffset.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SetTxOffset {
@@ -68,15 +64,6 @@ pub struct DialogueEntry {
     pub period_start_ms: i64,
     /// count.
     pub count: u32,
-}
-
-/// QSO::Tx4Form.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Tx4Form {
-    /// rrr.
-    Rrr,
-    /// rr73.
-    Rr73,
 }
 
 /// WstxQSO::FoxVerificationQuery.

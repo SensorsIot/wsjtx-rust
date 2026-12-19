@@ -160,6 +160,9 @@ package WstxTransmit {
 
     item def ReleaseTransmitter {
         doc /* A station gives the transmitter back; the transmitter twin releases the radio. */
+        attribute atHalt : Boolean {
+            doc /* Transmit gives it at a halt ('CL-009-16'). */
+        }
     }
 
     item def TransmitterRefused {
@@ -183,7 +186,8 @@ package WstxTransmit {
         }
         enum radioNotReady {
             doc /* The radio cannot transmit for the station: the radio link is missing, a
-                   Tune check failed, or a fault lasts ('CL-009-09'). */
+                   Tune check failed, a fault lasts ('CL-009-09'), or a halt holds the station back
+                   ('CL-008-09'). */
         }
         enum swrFaultLasts;
         enum notAutomatic;

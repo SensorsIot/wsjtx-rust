@@ -30,7 +30,8 @@ MARKERS = ("@run", "@libtest", "@node", "@unittest")
 
 WITH_FORM = {"sysml-documentation", "sysml-tools", "sysml-architecture", "sysml-equivalence-tests", "sysml-checkout-tests",
              "harness-tests", "ranking", "settings", "shacktime", "bandpicture", "settings-live", "bandpicture-simulator",
-             "receive", "shacklog", "shacklog-simulator"}
+             "receive", "shacklog", "shacklog-simulator", "transmit", "qso", "radiocontroller", "auto",
+             "manualselector", "ui", "shack"}
 WITHOUT_FORM = {"sysml-equivalence", "source-model-traces", "product-knows-no-test", "product-ontology", "model-drawing",
                 "installed-copies"}
 REASON = "# No filter form:"

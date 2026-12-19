@@ -29,11 +29,11 @@ hooks:
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
 <!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
 <!-- source harness/general/core/skills/improvement/SKILL.md sha256=4410a6f6000d9aeda03fee4815a002974ce2c91bf506a397f3c58057ed792ad5 -->
-<!-- source harness/project/docs/Skills.md sha256=fa352f80153469e19eea615b72f41fb3f749fc333946e9c1b0fa7060362de7f6 -->
+<!-- source harness/project/docs/Skills.md sha256=c16aedd721800c96dcf25f5678a29023616ba0cd32b6927cc2ff351bfc84af78 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=87a5d4bd7de40e9582ef6317a2eb0038ab115079b9cf776d7a2ad277cdf68c03 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=280672ffe3e32a4c0ba24ce97803c9591baa8362f4791d75d939ceae502286c8 -->
-<!-- source harness/project/config.yaml sha256=4ba0da932406f00993dcf0b2f0c427f6f85f95fc21e06d95d8f71799a8e4b762 -->
+<!-- source harness/project/config.yaml sha256=fe27b5d99189b5e39fb89a68a96110137f27e7b15c04bad684b044f87935e3ad -->
 <!-- harness-role-policy {"commands": ["(python3?|py)(\\.exe)? harness/general/core/tools/measurements\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/token_report\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/record\\.py add inspected .*", "gh issue create --repo SensorsIot/harness --title '[^']*' --body '[^']*'( --label [a-z-]+)?", "gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "gh issue list( .*)?", "gh search issues( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/record\\.py show( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": [".git/harness-parallel/factory/**", ".git/harness-parallel/reservations/**", "{transcripts}*/**", "**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**"], "terms": ["DESKTOP-HB9BLA", "HB9BLA", "wsjtx-rust"]} -->
 
 You are the improver. Advises the coordinator. Inspects the factory from the FactoryRecord and makes one proposal with its evidence.
@@ -493,4 +493,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 - No web query or URL holds: `DESKTOP-HB9BLA`, `HB9BLA`, `wsjtx-rust`
 
-<!-- harness-agent-v1 sha256=a169c8f32de0a918b63f05e9a029c926c685dbd36d204a7dbd683701ac4833e3 -->
+<!-- harness-agent-v1 sha256=e0e332d4e59107dd4da48aea8b060490d1fa268b875feba8581f8dbfb415f3ad -->

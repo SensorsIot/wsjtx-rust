@@ -49,14 +49,14 @@ package WstxQSORequirements {
              them ('CL-009-10').
              A QSO whose messages cannot be made does not start (CL-010-01, CL-111-02).
              A change of activityInForce or of qsoExchange makes the messages of the active QSO
-             anew at once; where they cannot be made, the QSO keeps its messages. A change of the
-             shack's callsign or grid locator changes the messages of the next QSO; an active QSO
-             keeps its messages.
+             anew at once; where they cannot be made, the QSO keeps its messages. A halted sending
+             stays halted (CL-010-03). A change of the shack's callsign or grid locator changes
+             the messages of the next QSO; an active QSO keeps its messages.
              A new QSO's tx4Form is rrr while operatingMode is FT8 and rr73 while it is FT4. In
              FT4 Tx4 is always RR73.
              tx1Skip is true while naVHF, wwDigi, arrlDigi, fieldDay or rtty is activityInForce,
              and false otherwise, never under hound: then a start that would give Tx1 gives Tx2
-             (CL-010-01). */
+             (CL-010-01). Which of the messages a Hound transmits, CL-024-04 says. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the standard messages Tx1 to Tx6 "
                 + "and their signal report";
@@ -93,16 +93,14 @@ package WstxQSORequirements {
         }
         enum def MessageActivity {
             enum withoutActivity; enum gridTest; enum wwDigi; enum fieldDay; enum rttyState;
-            enum rttySerial; enum euVHF; enum rttyTu;
+            enum rttySerial; enum euVHF;
+            enum rttyTu { doc /* its run: stationOperatingMode ft4 */ }
         }
         enum def CallsignForm { enum 'standard'; enum otherStationNonstandard;
             enum ownNonstandard; }
         enum def MessageOtherStation { enum present; enum callingCQ; }
-        enum def Tx1Skipped { enum notSkipped; enum byContestActivity; }
-        in tx1Skipped : Tx1Skipped default Tx1Skipped::notSkipped {
-            ref :> qso.tx1Skip; ref :> qso.activityInForce; }
         in activity : MessageActivity default MessageActivity::withoutActivity {
-            ref :> qso.activityInForce; ref :> qso.qsoExchange;
+            ref :> qso.activityInForce; ref :> qso.tx1Skip; ref :> qso.qsoExchange;
             ref :> qso.lastTransmissionStartMs; ref :> qso.previousRr73Ms; }
         in callsignForm : CallsignForm default CallsignForm::'standard' {
             ref :> qso.startPort.callStation; ref :> qso.settingsPort.callsign; }
@@ -162,7 +160,8 @@ package WstxQSORequirements {
              nothing; with callFirst off the QSO calls CQ until it is halted or a CallStation
              comes. While autoOn is true the QSO takes no station that calls first by itself:
              Auto chooses whom to answer ('CL-097-08').
-             Under the Hound a CallStation starts nothing in the cases of CL-024-04. */
+             Under the Hound CL-024-04 says which CallStation starts nothing and which first
+             message the others give. */
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-11' { in :>> qso = qso; }
@@ -224,24 +223,23 @@ package WstxQSORequirements {
              Roundup or EU VHF QSO exchange under another activity than its own counts as no
              message.
              The reply rule: the QSO always goes on by itself; no setting switches it off.
-             While messageToSend is present, a counted message moves the QSO in replying,
-             signalReport, rogerSignalReport, rogers or signoff to the state whose message
-             answers it: his grid locator to signalReport, his signal report to
-             rogerSignalReport, his R and signal report to rogers, his RRR or RR73 to signoff; in
-             rogerSignalReport his 73 to signoff, and in rogers his 73 completes the QSO. So an
-             earlier message he repeats late in the QSO steps it back. Every other pair of state
-             and message changes nothing. While messageToSend is absent a counted message
-             changes no state.
+             A counted message moves the QSO in replying, signalReport, rogerSignalReport, rogers
+             or signoff to the state whose message answers it: his grid locator to signalReport,
+             his signal report to rogerSignalReport, his R and signal report to rogers, his RRR
+             or RR73 to signoff; in rogerSignalReport his 73 to signoff, and in rogers his 73
+             completes the QSO. So an earlier message he repeats late in the QSO steps it back.
+             Every other pair of state and message changes nothing. Under the Hound CL-024-04
+             says which counted messages move it.
              The step the QSO gives receive (aPrioriContext) is WSJT-X's QSOProgress of its
              state: 0 in calling, 1 in replying, 2 in signalReport, 3 in rogerSignalReport, 4 in
              rogers, 5 in signoff and in logged, else 0.
              Every counted message enters the dialogue (CL-050-06); its signal report, brought
              into signalReportRange (a decoded message carries one of up to 231), or its contest
-             QSO exchange becomes qsoExchangeRcvd, whatever messageToSend is.
+             QSO exchange becomes qsoExchangeRcvd.
              The QSO completes at the TransmissionStarted of its Tx5 in signoff or of its Tx4 RR73
-             in rogers, or at his 73 in rogers: it sends CompletedQSO, is logged (CL-085-02) and
-             messageToSend is absent. A TransmissionRefused completes nothing. When a completion
-             and a new state come at one event, the QSO completes.
+             in rogers, at his 73 in rogers, or under the Hound at the Fox's RR73 (CL-024-04): it
+             sends CompletedQSO, is logged (CL-085-02) and messageToSend is absent. When a
+             completion and a new state come at one event, the QSO completes.
              The decoded messages are those receive gives for each period ('CL-007-01'); transmit
              sends messageToSend in its periods ('CL-009-03'). */
         require 'CL-085-02' { in :>> qso = qso; }
@@ -283,7 +281,7 @@ package WstxQSORequirements {
     verification <'TC-007-010'> 'The QSO goes on' {
         subject qso : WstxQSO::QSO;
         @CaseLevel { level = 1; }
-        enum def GoOnTrigger { enum otherStationMessage; enum started; enum refused; }
+        enum def GoOnTrigger { enum otherStationMessage; enum started; }
         enum def GoOnState {
             enum inRogers; enum inReplying; enum inSignalReport; enum inRogerSignalReport;
             enum inSignoff;
@@ -296,17 +294,25 @@ package WstxQSORequirements {
             enum euVHFOtherHash;
         }
         enum def CountedMessage { enum fromOtherStation; enum notCounted; }
+        enum def MessageBefore {
+            enum present;
+            enum absentAtLimit {
+                doc /* The repetition limit has halted the sending ('CL-039-06'): the counted
+                       message moves the QSO all the same, and messageToSend is present again; its
+                       run: qsoState inReplying, messageKind report. */
+            }
+        }
         in trigger : GoOnTrigger default GoOnTrigger::otherStationMessage {
             ref :> qso.decodedMessagePort.decodedMessage;
-            ref :> qso.messageToSendPort.transmissionStarted;
-            ref :> qso.messageToSendPort.transmissionRefused; }
+            ref :> qso.messageToSendPort.transmissionStarted; }
         in qsoState : GoOnState default GoOnState::inRogers {
             ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.aPrioriContext; }
         in messageKind : MessageKind default MessageKind::seventyThree {
             ref :> qso.decodedMessagePort.decodedMessage; }
         in tx4 : WstxQSO::QSO::Tx4Form default WstxQSO::QSO::Tx4Form::rrr { ref :> qso.tx4Form; }
-        in startBefore : Boolean default true { ref :> qso.messageToSend; }
+        in messageBefore : MessageBefore default MessageBefore::present {
+            ref :> qso.messageToSend; }
         in counted : CountedMessage default CountedMessage::fromOtherStation {
             ref :> qso.decodedMessagePort.decodedMessage; }
         in activity : ClassingActivity default ClassingActivity::withoutActivity {
@@ -343,13 +349,13 @@ package WstxQSORequirements {
         doc /* The QSO MUST end only by its completion (CL-010-02) or by HaltQSO, and send
              nothing more once it is halted.
              Nothing else ends an active QSO: no StartCQ, no CallStation, no message of the other
-             station or of
-             another station, no halt of transmitting, no setting and no change of the operating
-             strategy, the contest or activityInForce. The controls give HaltQSO at the
-             operator's Halt QSO; an emergency halt gives the QSO of every
-             station one ('CL-008-20'); a station gives its QSO one when its slice stops being
-             live and when it shuts down;
-             Auto gives one over startPort when it leaves a station ('CL-097-04'). A CallStation
+             station or of another station, no halt of transmitting, no setting and no change of
+             the operating strategy, the contest or activityInForce, with one exception: a CQ
+             that runs when hound becomes activityInForce ends as by HaltQSO (CL-024-04). The
+             controls give HaltQSO at the operator's Halt QSO; an emergency halt gives the QSO of
+             every station one ('CL-008-20'); a station gives its QSO one when its slice stops
+             being live and when it shuts down; Auto gives one over startPort when it leaves a
+             station ('CL-097-04'). A CallStation
              while the QSO calls CQ ends no QSO: the QSO goes on with that station (CL-010-01).
              HaltQSO ends an active QSO in halted: it is not logged, and messageToSend is absent.
              It ends no transmission on the air, which runs to its
@@ -359,8 +365,7 @@ package WstxQSORequirements {
              from logged and false from halted. A QSO logged or halted is followed at once by a
              new one in starting, before its QSOEnded reaches the selector, so that the selector
              can give the next start.
-             A halt of transmitting that no HaltQSO brings (a refused transmission, the
-             repetition limit of CL-039-06) ends nothing: an active QSO keeps its state, its
+             The repetition limit (CL-039-06) ends nothing: an active QSO keeps its state, its
              other station, its messages and its dialogue. */
         require 'CL-010-03' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -374,7 +379,6 @@ package WstxQSORequirements {
         enum def TransmissionBefore { enum messageAbsent; enum messagePresent; }
         in trigger : EndTrigger default EndTrigger::halt {
             ref :> qso.haltQSOPort.haltQSO; ref :> qso.startPort.haltQSO;
-            ref :> qso.messageToSendPort.transmissionRefused;
             ref :> qso.startPort.callStation; ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.activityInForce; ref :> qso.startPort.qsoEnded; }
         in qsoState : EndState default EndState::notActive {
@@ -524,7 +528,11 @@ package WstxQSORequirements {
              ('CL-009-03', 'CL-111-01').
              The sending halts, and messageToSend is absent, at HaltQSO (CL-011-04), at the
              repetition limit, then a Hound's limit, and at the completion (CL-010-02). When a
-             halt and a new message come at one event, the halt is taken. */
+             halt and a new message come at one event, the halt is taken.
+             A sending that the repetition limit or a Hound's limit has halted begins again only
+             by a counted message (CL-010-02, CL-111-10) or a new start: not when the Hound ends,
+             when another activityInForce makes the message anew (CL-010-12) or when Auto is
+             switched on, which gives such a QSO HaltQSO ('CL-097-04'). */
         require 'CL-039-06' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
@@ -535,11 +543,19 @@ package WstxQSORequirements {
         subject qso : WstxQSO::QSO;
         @CaseLevel { level = 1; }
         enum def SendingEnd { enum completed; enum halt; }
-        enum def RequestChange { enum unchanged; enum changed; }
+        enum def RequestChange {
+            enum unchanged; enum changed;
+            enum changedAfterLimit {
+                doc /* The repetition limit has halted the Hound's sending; then the Hound ends,
+                       which makes the message anew, and Auto is switched on: messageToSend stays
+                       absent to the HaltQSO; its run: sendingEnd halt. */
+            }
+        }
         in sendingEnd : SendingEnd default SendingEnd::completed {
             ref :> qso.haltQSOPort.haltQSO; ref :> qso.messageToSendPort.transmissionStarted; }
         in requestChange : RequestChange default RequestChange::unchanged {
-            ref :> qso.messageToSend; }
+            ref :> qso.messageToSend; ref :> qso.repetitionLimitReached;
+            ref :> qso.activityInForce; ref :> qso.autoOn; }
         objective { verify 'CL-010-03'; }
     }
 
@@ -596,8 +612,8 @@ package WstxQSORequirements {
              dialogue; the next transmission of the message opens a new entry, whose count starts
              at 1. The count of the message is the count of the newest own entry when it holds
              that message and is not closed, else 0. A message of the other station begins a new
-             count only by changing the message; settings and the received message of the start
-             begin none.
+             count only by changing the message or, after a halt of the Hound, by CL-111-10;
+             settings and the received message of the start begin none.
              The transmission after the one that reaches the limit is never sent: messageToSend
              is absent from the TransmissionStarted whose count reaches the limit; that
              transmission finishes; the station's life stays as it is, and the QSO stays active,
@@ -697,8 +713,12 @@ package WstxQSORequirements {
              from the start of the Hound to its end ('CL-024-06').
              The Hound of WSJT-X, without automation: FT8 only; it transmits in the second
              period and transmits only Tx1 and Tx3; it transmits no CQ (CL-111-02).
-             When hound becomes activityInForce ownParity becomes odd, and an active QSO goes to
+             When hound becomes activityInForce ownParity becomes odd, a CQ that runs ends in
+             halted as by HaltQSO (cqEndedByHound), and an active QSO with a station goes to
              replying unless it is in rogerSignalReport.
+             A start gives Tx3 for a signal report to the shack's callsign and Tx1 for every
+             other message. Of the counted messages only the Fox's signal report, which takes the
+             QSO to rogerSignalReport, and his RR73 change the state.
              Its Tx offset follows its own rules, never a start (CL-010-11): before a
              transmission of Tx1 while txOffset is below 999 Hz, the QSO asks transmit
              (SetTxOffset) for a random whole offset from 1000 Hz to 2998 Hz, as WSJT-X's Hound
@@ -710,10 +730,9 @@ package WstxQSORequirements {
              other station (CL-010-01). tx1Skip is false (CL-010-12).
              After the Fox's signal report, standard or inside a multi-message, Tx3 carries the
              SNR of the Fox's message. The Fox's RR73 to the shack's callsign, standard or inside
-             a multi-message, completes the QSO (foxRogersReceived), and it is logged.
-             The Hound's limits (CL-111-10) apply from when hound becomes activityInForce until
-             the Hound ends, for each QSO the Hound runs: the calling limit while it is in
-             replying, the reply limit from each signal report of the Fox it counts for that QSO.
+             a multi-message, completes the QSO in replying (foxRogersInReplying) as in
+             rogerSignalReport (foxRogersReceived), and it is logged.
+             The Hound's limits are those of CL-111-10.
              While the Hound runs, each Fox's code among the decoded messages is checked
              (CL-024-07). The decoded messages are those receive gives for each period
              ('CL-007-01'). */
@@ -730,8 +749,26 @@ package WstxQSORequirements {
     verification <'TC-024-011'> 'A Hound works the Fox' {
         subject qso : WstxQSO::QSO;
         @CaseLevel { level = 1; }
-        enum def FoxMessage { enum foxSignalReport; enum foxRr73; enum otherStationsRr73; }
-        enum def HoundStart { enum inForceBefore; enum becomesActive; enum becomesActiveTx3Due; }
+        enum def FoxMessage {
+            enum foxSignalReport;
+            enum foxRr73 { doc /* After the Fox's signal report, in rogerSignalReport. */ }
+            enum foxRr73InReplying;
+            enum otherStationsRr73;
+        }
+        enum def HoundStart {
+            enum inForceBefore; enum becomesActive; enum becomesActiveTx3Due;
+            enum becomesActiveDuringCQ;
+        }
+        enum def CalledOn {
+            enum foxCQ;
+            enum signalReportToShack {
+                doc /* The start gives Tx3. */
+            }
+            enum otherToShack {
+                doc /* A message to the shack's callsign that is no signal report: the start gives
+                       Tx1. */
+            }
+        }
         enum def TxLow { enum atOrAbove999; enum below999; }
         enum def FoxRepeat { enum noRepeat; enum signalReportAgain; }
         enum def FoxHz { enum above600; enum atOrBelow600; }
@@ -746,7 +783,8 @@ package WstxQSORequirements {
             ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.messageToSendPort.setTxOffset; }
         in houndStart : HoundStart default HoundStart::inForceBefore {
-            ref :> qso.activityInForce; }
+            ref :> qso.activityInForce; ref :> qso.startPort.qsoEnded; }
+        in calledOn : CalledOn default CalledOn::foxCQ { ref :> qso.startPort.callStation; }
         objective { verify 'CL-024-04'; }
     }
 
@@ -754,16 +792,19 @@ package WstxQSORequirements {
         subject qso : WstxQSO::QSO;
         doc /* The QSO MUST halt a Hound's sending at its limits (houndLimits).
              While the Hound calls with Tx1, in replying, messageToSend is absent once the calling
-             limit ends: it runs from the QSO's start, houndLimits::callingMs long by the shack
-             time. A new QSO, also one a CallStation starts during the limits (CL-111-02), runs
-             its own limits.
+             limit ends: it runs from the QSO's start, or from when hound became activityInForce
+             where that is later, houndLimits::callingMs long by the shack time. A new QSO, also
+             one a CallStation starts during the limits (CL-111-02), runs its own limits.
              After the Fox's signal report the QSO stays in rogerSignalReport, and messageToSend
              is absent once the reply limit ends without the Fox's RR73: it runs from the moment
              the Fox's signal report is counted, houndLimits::replyPeriods periods of
              operatingMode long by the shack time, and the next signal report of the Fox starts
-             it again.
-             When the repetition limit halts the Hound's sending (CL-039-06), the QSO goes to
-             replying at that halt. */
+             it again. A signal report of the Fox counted after a limit moves the QSO all the same
+             (CL-010-02), and messageToSend is present again.
+             When the repetition limit halts the Hound's sending (CL-039-06) in rogerSignalReport,
+             the QSO goes to replying at that halt (houndAtRepetitionLimit); no other limit moves
+             it there. messageToSend stays absent until a signal report of the Fox is counted,
+             which begins a new count, also when its Tx3 is the one sent before. */
         require 'CL-039-06' { in :>> qso = qso; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -772,12 +813,25 @@ package WstxQSORequirements {
         subject qso : WstxQSO::QSO;
         @CaseLevel { level = 1; }
         enum def HoundTrigger {
-            enum callingLimit; enum replyLimit; enum startDuringWait; enum repetitionLimit;
+            enum callingLimit;
+            enum replyLimit { doc /* The QSO stays in rogerSignalReport. */ }
+            enum startDuringWait;
+            enum repetitionLimit {
+                doc /* Reached with Tx3: the QSO goes to replying and sends nothing, no Tx1
+                       either, until the Fox's next signal report; that report gives the same Tx3
+                       again, counted from 1. */
+            }
+            enum houndAfterStart {
+                doc /* hound becomes activityInForce during a QSO: the calling limit runs from
+                       then. */
+            }
+            enum reportAfterCallingLimit;
         }
         in trigger : HoundTrigger default HoundTrigger::callingLimit {
             ref :> qso.houndLimits; ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.messageToSend; ref :> qso.shackTimePort.currentTimeMs;
-            ref :> qso.startPort.callStation; }
+            ref :> qso.startPort.callStation; ref :> qso.activityInForce;
+            ref :> qso.repetitionLimitReached; ref :> qso.aPrioriContext; }
         objective { verify 'CL-111-10'; }
     }
 

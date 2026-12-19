@@ -5,7 +5,7 @@
 //! changes. The filler of a seam calls no operation of Transmit while Transmit calls it, and it
 //! does not wait: an item is handed on after the call.
 
-use wstx_qso::{Message, TransmissionRefused, TransmissionStarted};
+use wstx_qso::{Message, TransmissionStarted};
 use wstx_receive::{OperatingSystemPassedTime, PackedText, PassedTimeMs};
 use wstx_shacktime::TxBeginValues;
 
@@ -32,12 +32,10 @@ impl PassedTimeSeam for OperatingSystemPassedTime {
     }
 }
 
-/// Transmit::messageToSendPort (~WstxQSO::MessageToSendPort), its out items.
+/// Transmit::messageToSendPort (~WstxQSO::MessageToSendPort), its out item.
 pub trait QsoSeam {
     /// MessageToSendPort::transmissionStarted.
     fn transmission_started(&mut self, transmission_started: TransmissionStarted);
-    /// MessageToSendPort::transmissionRefused.
-    fn transmission_refused(&mut self, transmission_refused: TransmissionRefused);
 }
 
 /// Transmit::hashedCallsignsPort (~WstxReceive::HashedCallsignsPort), its out item.
@@ -54,7 +52,8 @@ pub trait TransmitterTwinSeam {
     fn transmitter_need_changed(&mut self, transmitter_need: Option<TransmitterNeed>);
     /// TransmitterSlicePort::requestTransmitter.
     fn request_transmitter(&mut self, request_transmitter: RequestTransmitter);
-    /// TransmitterSlicePort::releaseTransmitter.
+    /// TransmitterSlicePort::releaseTransmitter. Every halt gives one, also when transmit holds
+    /// nothing ('CL-009-16').
     fn release_transmitter(&mut self, release_transmitter: ReleaseTransmitter);
     /// TransmissionAudioPort::waveform.
     fn waveform(&mut self, waveform: Waveform);

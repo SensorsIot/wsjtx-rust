@@ -23,8 +23,6 @@ pub struct NotForStation {
 /// WstxManualSelector::WaitingStart.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WaitingStart {
-    /// cq.
-    pub cq: bool,
-    /// otherCallsign.
+    /// otherCallsign; none: the start held is a CQ.
     pub other_callsign: Option<String>,
 }

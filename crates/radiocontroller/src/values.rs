@@ -127,14 +127,15 @@ pub enum LevelWarning {
     SwrFault,
 }
 
-/// WstxRadioController::MeterReadings.
+/// WstxRadioController::MeterReadings, each rounded to the nearest whole number; none where the
+/// radio refuses to give the meter ('CL-008-17').
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MeterReadings {
-    /// alc.
+    /// alc: Hamlib's level times 100.
     pub alc: Option<i64>,
-    /// poPct.
+    /// poPct: Hamlib's level times 100.
     pub po_pct: Option<i64>,
-    /// swrTimesTen.
+    /// swrTimesTen: Hamlib's SWR times 10.
     pub swr_times_ten: Option<i64>,
 }
 
@@ -320,7 +321,7 @@ pub struct TransmitterTwinValues {
     pub transmitting: Option<bool>,
     /// actualVox.
     pub actual_vox: Option<bool>,
-    /// actualPowerPct.
+    /// actualPowerPct: Hamlib's level times 100, rounded to the nearest whole number ('CL-008-17').
     pub actual_power_pct: Option<i64>,
     /// radioNotReady.
     pub radio_not_ready: Vec<RadioNotReady>,

@@ -1199,8 +1199,8 @@ package WstxShack {
         connection qsoTransmit connect [0..1] qso.messageToSendPort
             to [1] transmit.messageToSendPort {
             doc /* The QSO gives transmit the message to send, its other station, its own parity and
-                   requests for a new Tx offset; transmit gives the QSO the Tx offset and tells it
-                   of each transmission whether it started or was refused. It flows both ways. */
+                   requests for a new Tx offset; transmit gives the QSO the Tx offset and the start
+                   of each transmission. It flows both ways. */
         }
         connection rankingBandPicture connect [1] bandPicture.bandPicturePort
             to [1] ranking.bandPicturePort {
@@ -1213,9 +1213,9 @@ package WstxShack {
         }
         connection autoStart connect [0..1] auto.startPort to [0..1] qso.startPort {
             doc /* Auto gives the QSO each start, a call or CQ, and HaltQSO when it leaves a
-                   station; the QSO gives Auto whether it is active, its other station, its message
-                   to send, whom that station is busy with, his QSO exchange, its dialogue and its
-                   end. It flows both ways. */
+                   station; the QSO gives Auto whether it is active and whether it is started, its
+                   other station, its message to send, whom that station is busy with, his QSO
+                   exchange and its end. It flows both ways. */
         }
         connection manualStart connect [0..1] manualSelector.startPort to [0..1] qso.startPort {
             doc /* The manual selector gives the QSO each start the operator asks for; the QSO gives

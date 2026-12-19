@@ -4,8 +4,7 @@ use wstx_bandpicture::{DecodedMessage, QSOExchange};
 use wstx_receive::APrioriContext;
 
 use crate::port::{
-    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, StartCQ, TransmissionRefused,
-    TransmissionStarted, Tx4Form,
+    CallStation, DialogueEntry, FoxVerificationResult, HaltQSO, StartCQ, TransmissionStarted,
 };
 use crate::seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,
@@ -50,8 +49,8 @@ impl QSO {
         todo!()
     }
 
-    /// Takes the QSO on to the present: the Hound's limits, the Fox verifier's answers and
-    /// houndVerified.
+    /// Takes the QSO on to the present: the Hound's limits, the Fox verifier's answers,
+    /// houndVerified, and a changed contest serial in a message not yet sent ('CL-010-12').
     pub fn run(&mut self) {
         todo!()
     }
@@ -83,12 +82,6 @@ impl QSO {
     /// MessageToSendPort::transmissionStarted.
     pub fn transmission_started(&mut self, transmission_started: TransmissionStarted) {
         let _ = transmission_started;
-        todo!()
-    }
-
-    /// MessageToSendPort::transmissionRefused.
-    pub fn transmission_refused(&mut self, transmission_refused: TransmissionRefused) {
-        let _ = transmission_refused;
         todo!()
     }
 
@@ -136,18 +129,8 @@ impl QSO {
         todo!()
     }
 
-    /// QSO::started.
+    /// QSO::started, which StartPort gives too.
     pub fn started(&self) -> bool {
-        todo!()
-    }
-
-    /// QSO::tx1Skip.
-    pub fn tx1_skip(&self) -> bool {
-        todo!()
-    }
-
-    /// QSO::tx4Form.
-    pub fn tx4_form(&self) -> Tx4Form {
         todo!()
     }
 

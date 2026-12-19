@@ -396,8 +396,7 @@ package WstxRadioController {
 
     item def HaltTransmitter {
         doc /* Halt the transmitter at once: the shack's order to the radio controller at the
-               operator's emergency halt and at its end. The transmitter twin takes every approval
-               back and releases the radio. */
+               operator's emergency halt and at its end ('CL-008-09'). */
     }
 
     enum def HaltCause {
@@ -802,8 +801,10 @@ package WstxRadioController {
     }
 
     attribute def KeyingLimits {
-        doc /* The bounds of a key or a release, and of the release before the radio link is
-               closed at the shack's end. */
+        doc /* switchMaxMs bounds a key or a release. closingReleaseMaxMs bounds, in closing at
+               Pause stations and at the shack's end, the release and then the setting back of a
+               shifted dial, each, after the exchange in work has ended ('CL-008-09',
+               'CL-008-13'). */
         attribute switchMaxMs : Integer = 1000;
         attribute closingReleaseMaxMs : Integer = 250;
     }
