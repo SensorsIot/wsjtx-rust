@@ -453,40 +453,66 @@ package WstxShackRequirements {
              ShackUI and each StationUI and the BrowserPages: push every change of an owner to each
              BrowserPage over its socket as it happens ('CL-003-02'), take the operator's acts as
              requests, and refuse a request not of its form. The BrowserPage polls nothing; its
-             requests are only the operator's acts.
+             requests are only the operator's acts and, when the ShackUI opens Settings at radio,
+             the GET of /shack/radio_list, which is answered by v and radio_list.
              It checks each request in this order; the first check that fails answers with the
              refusal's code and the status of StatusRule, and the order counts: 1. the route,
              matched exactly (notFound; a method the route has not: 405 with Allow, no body);
              2. a request other than GET or HEAD without exactly one Origin equal to the shack's
              origin, or a GET or HEAD with another (forbiddenOrigin); 3. where a body is due,
              exactly one Content-Type of application/json, with or without ;charset=utf-8, and
-             no Content-Encoding (unsupportedMediaType); 4. a body above its LinkLimits
-             (requestTooLarge); 5. the form: a key not percent-encoded UTF-8, a query not of its
-             form, a GET with a body, a body not of the JSON form (invalidRequest; v an integer
-             other than 1: unsupportedVersion); 6. the upload's checks (CL-003-13); 7. the
-             station's letter, of no station of the shack (notFound). Steps 6 and 7 cannot both
-             apply. Every other two neighbouring steps can both apply, and the first decides. A
-             refused request changes nothing.
+             no Content-Encoding (unsupportedMediaType); 4. a body above its limit of LinkLimits
+             (requestTooLarge): uploadBytesMax for a ReplaceContestFile, settingsBytes for every
+             other request to the settings and for a log_import, controlBytes for every other act;
+             5. the form: a key not percent-encoded UTF-8, a query not of its form, a GET with a
+             body, a body not of the JSON form (invalidRequest; v an integer other than 1:
+             unsupportedVersion), a body whose stationLetter is not the letter of its route
+             (invalidRequest with the field station_letter); 6. the checks of a log_import
+             (CL-003-13); 7. the station's letter, of no station of the shack, and a StationChosen
+             whose RankedMessage is of an earlier source or of a decoded message the band picture
+             does not keep ('CL-008-03') (notFound). Steps 6 and 7 cannot both apply. Every other
+             two neighbouring steps can both apply, and the first decides. A refused request
+             changes nothing.
              Every request that passes goes to its owner as the operator's request, and the
              answer that names it is its answer.
              The BrowserPage, the operator link and the agent link take their names from one rule.
              An act is an item that a port of the ShackUI, or of a part of a StationUI, gives its
-             owner; a value is an attribute or an item such a port takes from its owner, or an
+             owner; an answer is an item with which the owner answers it, and nothing else; a
+             value is an attribute or any other item such a port takes from its owner, or an
              attribute of such a part that its station binds. Its name is its feature's name in
-             snake case, as SettingsFiles writes a name. These are no acts: WantedWorked, which is
-             ranking's; the LogImport, which goes as the upload of CL-003-13; and at a StationUI
-             every request to the settings but SaveShack ('CL-005-07').
+             snake case, as SettingsFiles writes a name. The settings are values of the ShackUI
+             alone, and a StationUI shows them from there. Not carried is countryFileInUse, of
+             which countryFileStatus tells; mostWantedListInUse goes with its date alone; radioList
+             goes only as the answer named above. These are no acts: WantedWorked, which is
+             ranking's, and at a StationUI every request to the settings but SaveShack
+             ('CL-005-07').
              An act is a POST to /shack/<name> for the ShackUI and to /stations/<letter>/<name>
              for a StationUI. Its body is one JSON object: v, the constant 1, and the item's
-             features, named and written as SettingsFiles writes them. It is answered with status
-             200 by v and the features of the item with which the owner answers, its ref item left
-             out, or by v alone where the owner gives none. A refusal or a failure carries its
-             code, the field where it has one, and its message (CL-003-12). One whose item has
-             neither a code nor a reason has as its code the item's name with a small first letter
-             (operatingModeRefused), and carries the item's features as an answer does.
-             At the opening of its socket a BrowserPage is given every value whole and the
-             messages the band picture keeps, in the order of their numbers; from then on each
-             change and each message the band picture takes as it comes. A count or an id of the
+             features, named and written as SettingsFiles writes them; a LogImport goes in parts
+             (CL-003-13). It is answered with status 200 by v and the features of the answer, its
+             ref item left out, or by v alone where the owner gives none: the owner has the
+             request, and what became of it shows in the values he gives (bandRefusal, refusal).
+             A refusal or a failure carries its code, the field where it has one, and its message
+             (CL-003-12). One whose item has neither a code nor a reason has as its code the
+             item's name with a small first letter (operatingModeRefused), and carries the item's
+             features as an answer does.
+             At the opening of its socket a BrowserPage is given every attribute whole; then each
+             ShackCloseQuestion and SliceLostQuestion not answered yet; then for each station the
+             periods Band Activity shows (CL-057-03) and the one whose RankedList has not come
+             yet, of each its RankedMessages as ranking last gave them and after them its
+             RankedList; and for each station the latest rows of Rx Frequency, decoded messages
+             and own transmissions, at most RxFrequencyRows::atOpening, oldest first, each decoded
+             message with its RankedMessage. From then on it is given each change and each item as
+             it comes.
+             The message numbers begin anew with each NewSource of a station's receive, which is
+             not carried itself: the link counts the station's sources, 1 the first since the
+             shack's start, and gives this count as source with each decoded message,
+             RankedMessage and RankedList. A RankedMessage carries its decoded message whole, a
+             RankedList its PeriodDecoded. A RankedMessage inside a RankedList carries only
+             messageNumber, dxpeditionAddressee, rank, resultKind, grey, why and contestResult,
+             and its decoded message whole where that names no other station, since ranking gives
+             no other RankedMessage of it ('CL-055-02'). In a StationChosen the RankedMessage is
+             written as source, messageNumber and dxpeditionAddressee. A count or an id of the
              link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
         require 'CL-003-13' { in :>> link = link; }
@@ -504,9 +530,9 @@ package WstxShackRequirements {
             reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
         }
         @LeftOpen {
-            what = "the routes of the upload of CL-003-13 and the envelope of the socket's "
-                + "messages that carry the values, as long as the BrowserPage and the operator "
-                + "link have the same and each value stands under its name";
+            what = "the envelope of the socket's messages that carry the values, as long as the "
+                + "BrowserPage and the operator link have the same and each value stands under "
+                + "its name";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -514,7 +540,10 @@ package WstxShackRequirements {
     verification <'TC-003-001'> 'Every flow carried' {
         subject link : WstxShack::OperatorLink;
         @CaseLevel { level = 1; }
-        enum def LinkFeature { enum request; enum setting; enum export; enum head; }
+        enum def LinkFeature {
+            enum request; enum setting; enum export; enum head;
+            enum radioList { doc /* The list given on request; its run: uiKind shackUI */ }
+        }
         enum def Pushed {
             enum atOpening; enum valueChange; enum bandMessage;
         }
@@ -645,25 +674,33 @@ package WstxShackRequirements {
 
     requirement <'CL-003-13'> 'A log file uploaded in parts' {
         subject link : WstxShack::OperatorLink;
-        doc /* When a BrowserPage reserves an upload of a log file, the operator link MUST take
-             the file in parts, hand it whole once to the ShackUI as its log import (LogImport,
-             via logFiles to the shack log), and push to the BrowserPage its progress and its
-             result.
+        doc /* When an upload of a log file is reserved, the operator link MUST take the file in
+             parts, hand it whole once to the ShackUI as its log import (LogImport, via logFiles
+             to the shack log), and answer the last part with its result.
+             A reservation and each part are a log_import, a POST to /shack/log_import in the
+             form of CL-003-08. The body of a reservation is v, id and total_bytes; that of a
+             part the same with start, the bytes before it, and bytes, its 1 to uploadChunkBytes
+             bytes as base64 text.
              A reservation's checks follow CL-003-08's, in this order, the first that fails
              answering: 1. an id not a UUID of version 4 in lower case (invalidRequest); 2. a
              total_bytes not an integer (invalidRequest), 0 (outOfRange), above uploadBytesMax
-             (requestTooLarge); 3. the upload's own id with its size gives its view, with another
-             size stateConflict; 4. another id while the upload is in uploading and had a
-             reservation or part less than UploadLimits::idleSeconds ago (busy). A part: an id
-             not the upload's (notFound); the upload not in uploading (stateConflict); a total
-             not the reserved size, or a start not the bytes taken (stateConflict). Checks 3 and
-             4 cannot both apply, nor a part's notFound and stateConflict; every other two
-             neighbouring checks can both apply, and the first decides. After a new start of the
-             program a reservation is a new one.
-             When the last part has come, the file goes to the shack log and the last part is
-             answered with its result. While the shack log takes it, every request of the upload
-             waits for the answer. A reservation is answered 201 when new and 200 when given
-             again, a part that is not the last 202, the last 201. */
+             (requestTooLarge); 3. the upload's own id with another size (stateConflict);
+             4. another id while the upload is in uploading and had a reservation or part less
+             than UploadLimits::idleSeconds ago (busy). A part's: 1. no bytes (invalidRequest),
+             more than uploadChunkBytes (requestTooLarge); 2. an id not the upload's (notFound);
+             3. the upload not in uploading, a total_bytes not the reserved size, a start not the
+             bytes taken, or an end beyond the reserved size (stateConflict). A reservation's
+             checks 3 and 4 cannot both apply, nor a part's 2 and 3; every other two neighbouring
+             checks can both apply, and the first decides. After a new start of the program a
+             reservation is a new one.
+             When the last part has come, the file goes to the shack log. While the shack log
+             takes it, every request of the upload waits for the answer.
+             A new reservation is answered 201, the upload's own id with its size reserved again
+             200, a part that is not the last 202, each with v, id, total_bytes and taken, the
+             bytes taken so far. The last part is answered 201 with the ImportResult, or with the
+             ImportRefused as a refusal (StatusRule); the upload's own id with its size, reserved
+             again after it, is answered with that result again. */
+        @FollowsSource { reference = "RFC 9562 section 5.4; RFC 4648 section 4"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -710,9 +747,10 @@ package WstxShackRequirements {
              shows keeps its last values, each marked stale, and every list of problems shows the
              entry linkLost alone (CL-037-02); the BrowserPage opens a new socket by itself, one
              attempt at a time, as long as it is open.
-             At each opening the shack gives every value whole ('CL-003-08'): the BrowserPage
-             drops every value it shows, stale or not, and shows those of the new socket, so that
-             after a new start of the program it equals a freshly loaded one, without a reload.
+             At each opening the shack gives its values and messages anew ('CL-003-08'): the
+             BrowserPage drops every value and every message it shows, stale or not, and shows
+             those of the new socket, so that after a new start of the program it equals a
+             freshly loaded one, without a reload.
              The operator's acts go as requests, not on the socket, and their answers come
              whatever the socket does ('CL-073-01'). */
         @LeftOpen {
@@ -935,23 +973,23 @@ package WstxShackRequirements {
              refuses or fails it as the operator's; an agent can do nothing more. The shack does
              not check that only one of the two works it (operatorOrAgent): it takes each request
              as it comes, an Emergency halt of the operator among them. What the agent reads is
-             what the operator link gives a BrowserPage whole at its socket's opening
-             ('CL-003-08'): each value as its owner last gave it, and the messages the band picture
-             keeps.
+             what a BrowserPage is given at its socket's opening, and radioList ('CL-003-08').
              The tools: readTool reads one value, named by viewArgument, with stationArgument, a
-             station's letter, for a value of a station; shackTool gives the request of an act in
-             the ShackUI, and stationTool that of an act in the StationUI of the station
+             station's letter, for a value of a station; a value that is an item is read as the
+             list of those a BrowserPage is given, in their order. shackTool gives the request of
+             an act in the ShackUI, and stationTool that of an act in the StationUI of the station
              stationArgument names. Each of the two names its request by requestArgument and
-             carries the request's body as bodyArgument, an object.
+             carries the request's body as bodyArgument, an object; so shackTool gives a log file
+             in parts, each a log_import ('CL-003-13').
              tools/list gives every tool with its input and output schemas, readTool first.
              readTool is marked read-only (readOnlyHint), shackTool and stationTool destructive
              and not idempotent (destructiveHint true, idempotentHint false). Each tool has a title
              and a description that names what it does and each value or request it takes.
              Every input and output schema is a JSON Schema object with additionalProperties
              false. An input schema has exactly the arguments of its tool, all required but
-             stationArgument of readTool; viewArgument is an enumeration of the names of the
-             values the operator link gives, requestArgument one of the names of the requests it
-             takes from the tool's UI ('CL-003-08'), stationArgument a letter of A to F.
+             stationArgument of readTool; viewArgument is an enumeration of the names of what the
+             agent reads, requestArgument one of the names of the requests the operator link takes
+             from the tool's UI ('CL-003-08'), stationArgument a letter of A to F.
              The body's own form is no schema of the tool: it is the request's body as the
              operator link takes it ('CL-003-08'). The output schema is ToolResult: v the
              constant 1, tool a string, status an integer and result any JSON value, all four
@@ -975,11 +1013,12 @@ package WstxShackRequirements {
              the wrong type or value (in the schema's order).
              4. A body above its LinkLimits, as the operator link refuses it ('CL-003-08'), is
              requestTooLarge; its bytes are those of its JSON text.
-             5. The body's form, as the operator link checks it ('CL-003-08'): invalidRequest, or
-             unsupportedVersion for a v that is an integer other than 1, with the field of the
-             fault, its path in the body.
-             6. A value not given since the shack's start, and a letter of no station of the
-             shack, is notFound.
+             5. The body's form, as the operator link checks it ('CL-003-08'), a stationLetter
+             against stationArgument: invalidRequest, or unsupportedVersion for a v that is an
+             integer other than 1, with the field of the fault, its path in the body.
+             6. The checks of a log_import ('CL-003-13'), each with its code; a value not given
+             since the shack's start, a letter of no station of the shack and a StationChosen that
+             the operator link does not find ('CL-003-08') are notFound.
              7. Then the owner.
              Checks 2 and 3 cannot both fail: arguments that are no object have no form to test,
              and absent arguments are taken as an empty object, which check 3 tests. Every other
