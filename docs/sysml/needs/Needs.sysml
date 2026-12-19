@@ -203,8 +203,8 @@ package WstxNeeds {
              in its StationUI, which the ShackUI places as a tab or as its own window, and from
              which the emergency halt is reached too (stationHaltRequest). The UIs reach the
              operator over the operator link, carried by HTTP to each BrowserPage, which is given
-             every change at once and polls nothing ('CL-003-08'); how the agent reaches the UIs is
-             postponed. */
+             every change at once and polls nothing ('CL-003-08'), and the agent over the agent
+             link ('CL-012-01'). */
         require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.stations.ui; }
         require WstxUIRequirements::'CL-010-16' { in :>> ui = environment.shack.shackUI; }
         require WstxUIRequirements::'CL-010-30' { in :>> shackUI = environment.shack.shackUI; }
@@ -390,8 +390,9 @@ package WstxNeeds {
              display settings for every StationUI (settingsUI).
              A change that would hurt what runs is refused and takes no effect ('CL-119-09'); a
              value of the stations' whole run, changed while the stations are paused, takes effect
-             at the next Start stations. A change of the settings directory takes effect at the next
-             start of the program.
+             at the next Start stations. An edited working frequency moves no dial until the next
+             choice of a band, change of the OperatingMode or Start stations ('CL-008-11'). A
+             change of the settings directory takes effect at the next start of the program.
              The shack and each station keep their state at every change and take it up at the
              next start of the program ('CL-045-04'): a station starts with the band,
              OperatingMode, selection, special activity and offsets its StationRecord keeps
