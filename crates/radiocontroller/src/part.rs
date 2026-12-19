@@ -82,7 +82,8 @@ impl RadioController {
     }
 
     /// RadioHaltPort::haltTransmitter. After it each station's requests are refused until its
-    /// `release_transmitter` with `at_halt` true ('CL-008-09').
+    /// `release_transmitter` with `at_halt` true; one that comes before the stations have first run
+    /// begins no refusals ('CL-008-09').
     pub fn halt_transmitter(&mut self, halt_transmitter: HaltTransmitter) {
         let _ = halt_transmitter;
         todo!()
