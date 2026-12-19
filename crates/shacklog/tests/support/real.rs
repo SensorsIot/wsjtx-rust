@@ -201,8 +201,23 @@ impl RealSettings {
             expected_revision,
             changes,
         });
+        self.ask(st::SettingsConnection::ShackSettingsUI, request);
+    }
+
+    /// The operator selects a contest for the shack in a StationUI, which the settings take.
+    pub fn select_contest(&self, id: &str) {
+        let request = st::SettingsRequest::SelectContest(st::SelectContest {
+            contest_id: Some(id.into()),
+        });
+        self.ask(
+            st::SettingsConnection::SettingsUI(st::StationLetter::A),
+            request,
+        );
+    }
+
+    fn ask(&self, connection: st::SettingsConnection, request: st::SettingsRequest) {
         let mut part = self.part.borrow_mut();
-        part.request(st::SettingsConnection::ShackSettingsUI, request);
+        part.request(connection, request);
         loop {
             let keeping = self.keepings.borrow_mut().pop_front();
             let Some(keeping) = keeping else { break };
