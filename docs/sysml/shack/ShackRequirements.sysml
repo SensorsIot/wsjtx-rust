@@ -470,10 +470,25 @@ package WstxShackRequirements {
              refused request changes nothing.
              Every request that passes goes to its owner as the operator's request, and the
              answer that names it is its answer.
+             The BrowserPage, the operator link and the agent link take their names from one rule.
+             An act is an item that a port of the ShackUI, or of a part of a StationUI, gives its
+             owner; a value is an attribute or an item such a port takes from its owner, or an
+             attribute of such a part that its station binds. Its name is its feature's name in
+             snake case, as SettingsFiles writes a name. These are no acts: WantedWorked, which is
+             ranking's; the LogImport, which goes as the upload of CL-003-13; and at a StationUI
+             every request to the settings but SaveShack ('CL-005-07').
+             An act is a POST to /shack/<name> for the ShackUI and to /stations/<letter>/<name>
+             for a StationUI. Its body is one JSON object: v, the constant 1, and the item's
+             features, named and written as SettingsFiles writes them. It is answered with status
+             200 by v and the features of the item with which the owner answers, its ref item left
+             out, or by v alone where the owner gives none. A refusal or a failure carries its
+             code, the field where it has one, and its message (CL-003-12). One whose item has
+             neither a code nor a reason has as its code the item's name with a small first letter
+             (operatingModeRefused), and carries the item's features as an answer does.
              At the opening of its socket a BrowserPage is given every value whole and the
              messages the band picture keeps, in the order of their numbers; from then on each
-             change and each message the band picture takes as it comes. An integer of the link is
-             from 0 to maxCount. */
+             change and each message the band picture takes as it comes. A count or an id of the
+             link is from 0 to maxCount. */
         require 'CL-003-02' { in :>> link = link; }
         require 'CL-003-13' { in :>> link = link; }
         require 'CL-003-07' { in :>> link = link; }
@@ -488,6 +503,11 @@ package WstxShackRequirements {
         require 'CL-003-17' { in :>> link = link; }
         @FollowsSource {
             reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
+        }
+        @LeftOpen {
+            what = "the routes of the upload of CL-003-13 and the envelope of the socket's "
+                + "messages that carry the values, as long as the BrowserPage and the operator "
+                + "link have the same and each value stands under its name";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -560,12 +580,11 @@ package WstxShackRequirements {
     requirement <'CL-003-12'> 'Every refusal and failure names its cause and the next step' {
         subject link : WstxShack::OperatorLink;
         doc /* Until the shack has ended, the operator link MUST give with every refusal its
-             message: one fixed text per code, and per reason where the code has one, that names
-             the cause and the operator's next step; the BrowserPage shows it. */
-        @NotStated {
-            what = "the fixed text of each code and reason, to stand with the literal that "
-                + "names it in the part that owns it; meanwhile every code is given without a "
-                + "message";
+             message: one fixed text for each code, and for each reason of a code, that names the
+             cause and, where the operator can do something, the next step; the BrowserPage shows
+             it. Where a rule of the UI says 'in words', it is this text of the value named. */
+        @LeftOpen {
+            what = "the wording of each message that no rule of the UI gives, within this rule";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -914,8 +933,10 @@ package WstxShackRequirements {
              answer as it came (ToolResult).
              The agent's acts are the operator's: every request the operator link takes from a
              BrowserPage ('CL-003-08') an agent gives by a tool, to the same owner, which takes,
-             refuses or fails it as the operator's; an agent can do nothing more. What the agent
-             reads is what the operator link gives a BrowserPage whole at its socket's opening
+             refuses or fails it as the operator's; an agent can do nothing more. The shack does
+             not check that only one of the two works it (operatorOrAgent): it takes each request
+             as it comes, an Emergency halt of the operator among them. What the agent reads is
+             what the operator link gives a BrowserPage whole at its socket's opening
              ('CL-003-08'): each value as its owner last gave it, and the messages the band picture
              keeps.
              The tools: readTool reads one value, named by viewArgument, with stationArgument, a
@@ -925,13 +946,13 @@ package WstxShackRequirements {
              carries the request's body as bodyArgument, an object.
              tools/list gives every tool with its input and output schemas, readTool first.
              readTool is marked read-only (readOnlyHint), shackTool and stationTool destructive
-             and idempotent (destructiveHint, idempotentHint). Each tool has a title and a
-             description that names what it does and each value or request it takes.
+             and not idempotent (destructiveHint true, idempotentHint false). Each tool has a title
+             and a description that names what it does and each value or request it takes.
              Every input and output schema is a JSON Schema object with additionalProperties
              false. An input schema has exactly the arguments of its tool, all required but
              stationArgument of readTool; viewArgument is an enumeration of the names of the
-             values the operator link gives, requestArgument one of the requests the operator
-             link takes from the tool's UI, by their routes, stationArgument a letter of A to F.
+             values the operator link gives, requestArgument one of the names of the requests it
+             takes from the tool's UI ('CL-003-08'), stationArgument a letter of A to F.
              The body's own form is no schema of the tool: it is the request's body as the
              operator link takes it ('CL-003-08'). The output schema is ToolResult: v the
              constant 1, tool a string, status an integer and result any JSON value, all four

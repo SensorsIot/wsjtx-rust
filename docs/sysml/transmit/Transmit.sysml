@@ -177,7 +177,10 @@ package WstxTransmit {
 
     enum def TransmitterRefusal {
         doc /* Why the transmitter twin refuses the transmitter or takes it back. */
-        enum otherStationTransmits;
+        enum otherStationTransmits {
+            doc /* Another station has the transmitter, also while its QSO only listens, or waits
+                   for it before this one ('CL-009-17'). */
+        }
         enum radioNotReady {
             doc /* The radio cannot transmit for the station: the radio link is missing, a
                    Tune check failed, or a fault lasts ('CL-009-09'). */

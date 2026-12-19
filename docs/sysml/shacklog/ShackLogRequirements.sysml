@@ -500,8 +500,8 @@ package WstxShackLogRequirements {
         subject shackLog : WstxShackLog::ShackLog;
         doc /* The shack log MUST give the external log each record it keeps of a CompletedQSO,
              once, when it is kept; give it again the last record of a station when the operator
-             asks with Log again in that station's controls; and give it each DX call a single
-             click in Band Activity gives (externalLogPort).
+             asks with Log again in that station's controls; and give it each DX call a click in
+             Band Activity gives (externalLogPort).
              No record of a log import and no QSO not logged is given ('CL-010-04').
              Log again (LogAgain via logAgainPort) gives the last record of the asking station that
              the shack log has kept in this run (lastQSOOfStation) again, for an external log
@@ -688,7 +688,7 @@ package WstxShackLogRequirements {
              messageToSend, empty without one. */
         @DiffersFromSource {
             what = "WSJT-X's DX call is its DX Call field, which calling a station sets; the "
-                + "station's is also the callsign the operator single-clicks in Band Activity, "
+                + "station's is also the callsign the operator clicks in Band Activity, "
                 + "whichever changed last ('CL-040-07').";
         }
         @FollowsSource {
