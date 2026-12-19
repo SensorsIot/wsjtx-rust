@@ -11,7 +11,7 @@ use wstx_settings::{SaveShack, StationLetter};
 use wstx_shacktime::TimeOfDayMs;
 use wstx_transmit::{AudioEnded, AudioStarted, TransmitterRefused};
 
-use crate::port::{HaltCauseSeen, SliceLostQuestion};
+use crate::port::HaltCauseSeen;
 
 /// The ends of TransmitterTwin::transmitterSlicePort and transmissionAudioPort at the transmit of
 /// the station `letter`.
@@ -55,12 +55,6 @@ pub trait ReceiveSeam {
 pub trait ShackSeam {
     /// RadioHaltPort::haltCauseSeen.
     fn halt_cause_seen(&mut self, halt_cause_seen: HaltCauseSeen);
-}
-
-/// RadioController::radioControllerPort (RadioControllerPort), its out item.
-pub trait ShackUISeam {
-    /// RadioControllerPort::sliceLostQuestion.
-    fn slice_lost_question(&mut self, slice_lost_question: SliceLostQuestion);
 }
 
 /// RadioController::settingsPort (~WstxSettings::SettingsPort), its request. The radio

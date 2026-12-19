@@ -11,9 +11,7 @@ use crate::audio::{AudioInputSeam, AudioOutputSeam};
 use crate::flex_radio::FlexRadioSeam;
 use crate::hamlib::HamlibSeam;
 use crate::port::{ChooseBand, HaltTransmitter, SetTxLevel, SetTxPower, SliceLostAnswer};
-use crate::seams::{
-    ReceiveSeam, SettingsSeam, ShackSeam, ShackUISeam, SliceTwinTimeSeam, TransmitSeam,
-};
+use crate::seams::{ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam};
 use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
 use crate::values::{
     FrequencyRange, RadioAbility, RadioControllerSettings, SessionEnd, SliceTwinValues,
@@ -28,8 +26,6 @@ pub struct RadioControllerSeams {
     pub receive: Box<dyn ReceiveSeam>,
     /// RadioController::radioHaltPort.
     pub shack: Box<dyn ShackSeam>,
-    /// RadioController::radioControllerPort.
-    pub shack_ui: Box<dyn ShackUISeam>,
     /// RadioController::settingsPort.
     pub settings: Box<dyn SettingsSeam>,
     /// SliceTwin::sliceTwinTimePort.
@@ -193,6 +189,12 @@ impl RadioController {
 
     /// RadioController::noRadio.
     pub fn no_radio(&self) -> bool {
+        todo!()
+    }
+
+    /// RadioController::slicesLost: the letters of the slices lost from outside and not answered
+    /// yet with `slice_lost_answer` ('CL-008-04').
+    pub fn slices_lost(&self) -> Vec<StationLetter> {
         todo!()
     }
 

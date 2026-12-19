@@ -26,17 +26,10 @@ pub struct HaltCauseSeen {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct HaltTransmitter;
 
-/// WstxRadioController::SliceLostQuestion.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SliceLostQuestion {
-    /// letter.
-    pub letter: StationLetter,
-}
-
 /// WstxRadioController::SliceLostAnswer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SliceLostAnswer {
-    /// letter.
+    /// letter, one of RadioController::slicesLost.
     pub letter: StationLetter,
     /// openNew.
     pub open_new: bool,
