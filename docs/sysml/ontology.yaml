@@ -1683,8 +1683,8 @@ Tune check:
     before it gives the transmitter to a Tune or a level finding."
   for: "The operator clears a fault of the radio by pressing Tune, and no tone goes out through a
     radio in an unknown state."
-  limits: "It keys nothing and judges neither the SWR nor the audio. It clears a fault it finds
-    gone; a link that could not be closed it does not clear."
+  limits: "It keys nothing and judges neither the SWR nor the audio drive. It clears a fault it
+    finds gone; a link that could not be closed it does not clear."
   not: [Tune]
   source: "ours: WSJT-X's Tune keys without a check"
 
