@@ -21,8 +21,8 @@ package WstxManualSelectorRequirements {
              (emergencyHaltCause becomes present, 'CL-008-20') drops the start held. One given on
              while the station's slice is not live is gone ('CL-111-02'). The manual selector
              gives no HaltQSO.
-             waitingStart names the start held, a CQ or the callsign of the station to call, and
-             is absent while none is held; the controls show it (manualCQPort).
+             waitingStart is the start held, with the callsign of the station to call and without
+             one for a CQ, and is absent while none is held; the controls show it (manualCQPort).
              A CQ that is not for the station: a StationChosen whose RankedMessage is grey
              ('CL-039-03') is given on only with cqDirectiveConfirmed true. Without it the manual
              selector starts nothing and answers NotForStation with that RankedMessage's why over

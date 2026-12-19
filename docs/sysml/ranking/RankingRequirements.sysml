@@ -650,7 +650,7 @@ package WstxRankingRequirements {
         subject ranking : WstxRanking::Ranking;
         doc /* While the station is active, ranking MUST find, at each evaluation, from the shack
              log's records and the CountryFile as they are then, what has been worked and what is
-             confirmed in the window it ranks by, and keep no copy of them (worked set).
+             confirmed in the window it ranks by (worked set).
              A worked set counts the records of its window (WorkedSince): every record for all;
              for today those whose 'qso_date' is the UTC date of the start of the period
              evaluated; for fromTo those whose 'qso_date' lies from the first to the last date,

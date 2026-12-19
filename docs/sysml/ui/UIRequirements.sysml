@@ -729,8 +729,8 @@ package WstxUIRequirements {
              waits and each QSO of their station logged.
              The message to send (haltQSOPort.messageToSend) shows while it is present, with Auto
              on or off.
-             While the manual selector holds a start (waitingStart): 'After this QSO: CQ' for a
-             CQ, else 'After this QSO: call <callsign>'.
+             While the manual selector holds a start (waitingStart): 'After this QSO: call
+             <callsign>' with an otherCallsign, else 'After this QSO: CQ'.
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */

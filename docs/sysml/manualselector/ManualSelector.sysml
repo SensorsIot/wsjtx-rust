@@ -35,8 +35,8 @@ package WstxManualSelector {
     }
 
     attribute def WaitingStart {
-        doc /* A start held: a CQ, or a call of the station of otherCallsign. */
-        attribute cq : Boolean;
+        doc /* A start held: a call of the station of otherCallsign, or a CQ while that is absent.
+               */
         attribute otherCallsign : String[0..1];
     }
 
