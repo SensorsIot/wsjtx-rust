@@ -340,10 +340,10 @@ package WstxRadioControllerRequirements {
              A value without a desired one is not kept. A value the radio cannot set, by its
              abilities over its link (abilities) or because its setting is unavailable on this
              link (CL-008-06), is not kept either, and is no fault, where it is the RadioMode,
-             VOX, the output power or split off; a setting of the dial frequency or of split on
-             that the radio cannot make so counts as rejected. The radio's value is never taken
-             as a desired value. A control of the radio no twin keeps is not read, and nothing
-             reacts to it.
+             VOX, the output power, split off or, on a FlexRadio, split on; a setting that the
+             radio cannot make so counts as rejected where it is the dial frequency or, on a
+             radio through CAT, split on. The radio's value is never taken as a desired value. A
+             control of the radio no twin keeps is not read, and nothing reacts to it.
              The dial frequency and the RadioMode are read in every poll (CL-008-04).
              Every other kept value is read once in each period of the OperatingMode of the
              slice's station, for the transmitter twin of the station whose slice the transmitter
@@ -404,8 +404,8 @@ package WstxRadioControllerRequirements {
                        rejected, and valueNotSetBack begins. */
             }
             enum splitOnCannotBeSet {
-                doc /* The split is rig and Hamlib has no way to set split on: the setting counts as
-                       rejected, and valueNotSetBack begins. */
+                doc /* The radio is one through CAT, the split is rig, and Hamlib has no way to set
+                       split on: the setting counts as rejected, and valueNotSetBack begins. */
             }
         }
         in bandChosen : Boolean default true {
@@ -553,7 +553,13 @@ package WstxRadioControllerRequirements {
                 doc /* The stations are paused while the radio is keyed, and it takes the release:
                        no fault begins, and transmitterKeyed is false when the link is closed. */
             }
-            enum shackEnds; enum releaseWithoutLink;
+            enum shackEnds;
+            enum shackEndsReleaseUnanswered {
+                doc /* The shack ends while the radio is keyed, and the radio does not answer the
+                       release: no fault begins, no further release follows, and the link is
+                       closed. */
+            }
+            enum releaseWithoutLink;
             enum confirmedLater {
                 doc /* The radio reports the state asked for only at the second reading: the key
                        and the release are confirmed by it. */
