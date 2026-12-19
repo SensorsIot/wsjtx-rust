@@ -29,7 +29,10 @@ export const DISPLAY_LEVELS = Object.freeze({ REFERENCE_DBFS: -85, SPEED_STEP: 0
 /** WstxUI::RxTxStrip, in Hz. */
 export const RX_TX_STRIP = Object.freeze({ STEP_HZ: 1, SHIFT_STEP_HZ: 10 });
 
-/** WstxUIRequirements::ErrorEntry ('CL-037-02'): the entries of the error fields, in the order
+/** The names of the files the exports of Settings give the browser ('CL-227-01'). */
+export const EXPORT_FILES = Object.freeze({ ADIF: "wstx_log.adi", CABRILLO: "wstx_cabrillo.log" });
+
+/** WstxUIRequirements::ErrorEntry('CL-037-02'): the entries of the error fields, in the order
  * shown, each with its EntrySeverity and its text; "<…>" stands for what the entry fills in. */
 export const ERROR_ENTRIES = Object.freeze({
   link_lost: { severity: "error", text: "No link to the shack · reconnecting" },

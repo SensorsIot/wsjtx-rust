@@ -41,6 +41,7 @@ pub const BUILD_PLACE: &str = "{{client_build}}";
 pub const PAGE_FILES: &[PageFile] = &[
     page_file!("manifest.webmanifest", MANIFEST),
     page_file!("page.css", STYLE),
+    page_file!("main.mjs", SCRIPT),
     page_file!("page.mjs", SCRIPT),
     page_file!("link.mjs", SCRIPT),
     page_file!("shack_ui.mjs", SCRIPT),
