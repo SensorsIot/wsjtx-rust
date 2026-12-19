@@ -450,11 +450,12 @@ package WstxShackRequirements {
     requirement <'CL-003-08'> 'Every flow of the UI carried' {
         subject link : WstxShack::OperatorLink;
         doc /* Until the shack has ended, the operator link MUST carry every flow between the
-             ShackUI and each StationUI and the BrowserPages: push every change of an owner to each
-             BrowserPage over its socket as it happens ('CL-003-02'), take the operator's acts as
-             requests, and refuse a request not of its form. The BrowserPage polls nothing; its
-             requests are only the operator's acts and, when the ShackUI opens Settings at radio,
-             the GET of /shack/radio_list, which is answered by v and radio_list.
+             ShackUI and each StationUI and the BrowserPages: push every change of a value and
+             every event to each BrowserPage over its socket as it comes ('CL-003-02'), take the
+             operator's acts as requests, and refuse a request not of its form. The BrowserPage
+             polls nothing; its requests are only the operator's acts and, when the ShackUI opens
+             Settings at radio, the GET of /shack/radio_list, which is answered by v and
+             radio_list.
              It checks each request in this order; the first check that fails answers with the
              refusal's code and the status of StatusRule, and the order counts: 1. the route,
              matched exactly (notFound; a method the route has not: 405 with Allow, no body);
@@ -477,33 +478,36 @@ package WstxShackRequirements {
              answer that names it is its answer.
              The BrowserPage, the operator link and the agent link take their names from one rule.
              An act is an item that a port of the ShackUI, or of a part of a StationUI, gives its
-             owner; an answer is an item with which the owner answers it, and nothing else; a
-             value is an attribute or any other item such a port takes from its owner, or an
-             attribute of such a part that its station binds. Its name is its feature's name in
-             snake case, as SettingsFiles writes a name. The settings are values of the ShackUI
-             alone, and a StationUI shows them from there. Not carried is countryFileInUse, of
-             which countryFileStatus tells; mostWantedListInUse goes with its date alone; radioList
-             goes only as the answer named above. These are no acts: WantedWorked, which is
-             ranking's, and at a StationUI every request to the settings but SaveShack
-             ('CL-005-07').
+             owner; an answer is an item with which the owner answers it; a value is an attribute
+             such a port takes from its owner, or one of such a part that its station binds; an
+             event is an item such a port takes from its owner that is no answer. The name of each is its feature's name in snake case, as SettingsFiles writes
+             a name. The settings are values of the ShackUI alone, and a StationUI shows them from
+             there. Three values are the exception to what is said of values here: countryFileInUse
+             is not carried, and countryFileStatus tells of it; mostWantedListInUse goes with its
+             date alone; radioList goes only as the answer named above. These are no acts:
+             WantedWorked, which is ranking's, and at a StationUI every request to the settings
+             but SaveShack ('CL-005-07').
              An act is a POST to /shack/<name> for the ShackUI and to /stations/<letter>/<name>
              for a StationUI. Its body is one JSON object: v, the constant 1, and the item's
-             features, named and written as SettingsFiles writes them; a LogImport goes in parts
-             (CL-003-13). It is answered with status 200 by v and the features of the answer, its
-             ref item left out, or by v alone where the owner gives none: the owner has the
-             request, and what became of it shows in the values he gives (bandRefusal, refusal).
+             features, named and written as SettingsFiles writes them. A LogImport goes in parts,
+             each a log_import, whose body, answer and status are those of CL-003-13. Every other
+             act is answered with status 200 by v and the features of the answer, its ref item
+             left out, or by v alone where the owner gives none: the owner has the request, and
+             what became of it shows in the values he gives (bandRefusal, refusal).
              A refusal or a failure carries its code, the field where it has one, and its message
              (CL-003-12). One whose item has neither a code nor a reason has as its code the
              item's name with a small first letter (operatingModeRefused), and carries the item's
              features as an answer does.
-             At the opening of its socket a BrowserPage is given every attribute whole; then each
-             ShackCloseQuestion and SliceLostQuestion not answered yet; then for each station the
-             periods Band Activity shows (CL-057-03) and the one whose RankedList has not come
-             yet, of each its RankedMessages as ranking last gave them and after them its
+             At the opening of its socket a BrowserPage is given every value whole, then these
+             events: each ShackCloseQuestion and SliceLostQuestion not answered yet; then for each
+             station the periods Band Activity shows (CL-057-03) and the one whose RankedList has
+             not come yet, of each its RankedMessages as ranking last gave them and after them its
              RankedList; and for each station the latest rows of Rx Frequency, decoded messages
              and own transmissions, at most RxFrequencyRows::atOpening, oldest first, each decoded
-             message with its RankedMessage. From then on it is given each change and each item as
-             it comes.
+             message with its RankedMessage. From then on it is given each change of a value and
+             each event as it comes, at the pace of SocketProtocol. Of the events the UIs were
+             given the operator link holds those a BrowserPage is given at its socket's opening,
+             and nothing beyond them; they are gone when the program ends.
              The message numbers begin anew with each NewSource of a station's receive, which is
              not carried itself: the link counts the station's sources, 1 the first since the
              shack's start, and gives this count as source with each decoded message,
@@ -530,9 +534,9 @@ package WstxShackRequirements {
             reference = "RFC 3986 sections 2.1 and 3.3; RFC 9110 sections 8.3 and 15.5.6";
         }
         @LeftOpen {
-            what = "the envelope of the socket's messages that carry the values, as long as the "
-                + "BrowserPage and the operator link have the same and each value stands under "
-                + "its name";
+            what = "the envelope in which the socket carries the values and the events, as long "
+                + "as the BrowserPage and the operator link have the same and each value and "
+                + "each event stands under its name";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -545,7 +549,7 @@ package WstxShackRequirements {
             enum radioList { doc /* The list given on request; its run: uiKind shackUI */ }
         }
         enum def Pushed {
-            enum atOpening; enum valueChange; enum bandMessage;
+            enum atOpening; enum valueChange; enum eventGiven;
         }
         enum def UIKind { enum shackUI; enum stationUI; }
         in feature : LinkFeature default LinkFeature::request { ref :> link.ui; }
@@ -620,9 +624,9 @@ package WstxShackRequirements {
     requirement <'CL-003-02'> 'One socket for each BrowserPage' {
         subject link : WstxShack::OperatorLink;
         doc /* Until the shack has ended, the operator link MUST hold one socket for each
-             BrowserPage that opens one, push on it every change of an owner and the rows as they
-             happen (SocketProtocol), and close a socket that is silent or does not take its
-             output, without delaying another.
+             BrowserPage that opens one, push on it every change of a value and every event
+             ('CL-003-08') as it comes, at the pace of SocketProtocol, and close a socket that is
+             silent or does not take its output, without delaying another.
              An opening is checked in this order, each answered without a body, and the first
              decides: the Origin (403), the subprotocol wstx.v1 (400), one socket beyond
              socketsMax (503). A text message is checked in this order, the first that fails
@@ -637,7 +641,7 @@ package WstxShackRequirements {
         @BuildStatus { build = BuildProgress::planned; }
     }
 
-    verification <'TC-007-005'> 'The sockets, their events and their bounds' {
+    verification <'TC-007-005'> 'The sockets, their values and events, and their bounds' {
         subject link : WstxShack::OperatorLink;
         @CaseLevel { level = 1; }
         enum def SpectrumDetail { enum off; enum thin; enum detail; }
@@ -737,18 +741,18 @@ package WstxShackRequirements {
     requirement <'CL-003-04'> 'The BrowserPage\'s link to the shack' {
         subject link : WstxShack::OperatorLink;
         doc /* While a BrowserPage is open, the operator link MUST keep its one socket to the shack
-             ('CL-003-02'), show every value as stale while the socket is lost, open a new one by
-             itself, and show no value of an earlier socket once the new one has given its
-             values.
+             ('CL-003-02'), show every value and every event as stale while the socket is lost,
+             open a new one by itself, and show none of an earlier socket once the new one has
+             given its own.
              The BrowserPage opens its socket as SocketProtocol says and is connected from the
              station.status the shack sends at the opening on; it then asks again the detail of
              the waterfall it had (spectrum.off, spectrum.thin or spectrum.detail).
              From a loss of the socket until it is connected again, every UI the BrowserPage
-             shows keeps its last values, each marked stale, and every list of problems shows the
-             entry linkLost alone (CL-037-02); the BrowserPage opens a new socket by itself, one
-             attempt at a time, as long as it is open.
-             At each opening the shack gives its values and messages anew ('CL-003-08'): the
-             BrowserPage drops every value and every message it shows, stale or not, and shows
+             shows keeps its last values and events, each marked stale, and every list of problems
+             shows the entry linkLost alone (CL-037-02); the BrowserPage opens a new socket by
+             itself, one attempt at a time, as long as it is open.
+             At each opening the shack gives every value whole and the events 'CL-003-08' names:
+             the BrowserPage drops every value and every event it shows, stale or not, and shows
              those of the new socket, so that after a new start of the program it equals a
              freshly loaded one, without a reload.
              The operator's acts go as requests, not on the socket, and their answers come
@@ -974,17 +978,17 @@ package WstxShackRequirements {
              not check that only one of the two works it (operatorOrAgent): it takes each request
              as it comes, an Emergency halt of the operator among them. What the agent reads is
              what a BrowserPage is given at its socket's opening, and radioList ('CL-003-08').
-             The tools: readTool reads one value, named by viewArgument, with stationArgument, a
-             station's letter, for a value of a station; a value that is an item is read as the
-             list of those a BrowserPage is given, in their order. shackTool gives the request of
-             an act in the ShackUI, and stationTool that of an act in the StationUI of the station
-             stationArgument names. Each of the two names its request by requestArgument and
-             carries the request's body as bodyArgument, an object; so shackTool gives a log file
-             in parts, each a log_import ('CL-003-13').
+             The tools: readTool reads one value, or the events of one name as the list of those a
+             BrowserPage is given at its socket's opening, in their order; viewArgument names it,
+             with stationArgument, a station's letter, for one of a station. shackTool gives the
+             request of an act in the ShackUI, and stationTool that of an act in the StationUI of
+             the station stationArgument names. Each of the two names its request by
+             requestArgument and carries the request's body as bodyArgument, an object; so
+             shackTool gives a log file in parts, each a log_import ('CL-003-13').
              tools/list gives every tool with its input and output schemas, readTool first.
              readTool is marked read-only (readOnlyHint), shackTool and stationTool destructive
              and not idempotent (destructiveHint true, idempotentHint false). Each tool has a title
-             and a description that names what it does and each value or request it takes.
+             and a description that names what it does and each value, event or request it takes.
              Every input and output schema is a JSON Schema object with additionalProperties
              false. An input schema has exactly the arguments of its tool, all required but
              stationArgument of readTool; viewArgument is an enumeration of the names of what the
@@ -1006,11 +1010,11 @@ package WstxShackRequirements {
              with status 400 in the modern version and 200 in a legacy one.
              Checks 3 to 6 answer with a tool error: a JSON-RPC result with status 200 whose
              ToolResult::status is that of its code by StatusRule.
-             3. The tool's form: arguments that are missing, unknown or of the wrong type, a value
-             no name names and a request the tool's UI does not take are invalidRequest with the
-             field. Of several, the field names an unknown argument first (the first in the order
-             of the names' characters), then a missing one (in the schema's order), then one of
-             the wrong type or value (in the schema's order).
+             3. The tool's form: arguments that are missing, unknown or of the wrong type, a
+             viewArgument that names nothing the agent reads and a request the tool's UI does not
+             take are invalidRequest with the field. Of several, the field names an unknown
+             argument first (the first in the order of the names' characters), then a missing one
+             (in the schema's order), then one of the wrong type or value (in the schema's order).
              4. A body above its LinkLimits, as the operator link refuses it ('CL-003-08'), is
              requestTooLarge; its bytes are those of its JSON text.
              5. The body's form, as the operator link checks it ('CL-003-08'), a stationLetter
@@ -1023,9 +1027,9 @@ package WstxShackRequirements {
              Checks 2 and 3 cannot both fail: arguments that are no object have no form to test,
              and absent arguments are taken as an empty object, which check 3 tests. Every other
              two neighbouring checks can both apply, and the first decides.
-             An answer or a value is given whole, whatever its size. A refusal or a failure of an
-             owner is a tool error, never a JSON-RPC error, given as it came with its code and its
-             message ('CL-003-12'), its ToolResult::status by StatusRule. */
+             An answer, a value or a list of events is given whole, whatever its size. A refusal or
+             a failure of an owner is a tool error, never a JSON-RPC error, given as it came with
+             its code and its message ('CL-003-12'), its ToolResult::status by StatusRule. */
         @FollowsSource {
             reference = "Model Context Protocol 2026-07-28, 2025-11-25 and 2025-06-18: tools "
                 + "(tools/list, tools/call, inputSchema, outputSchema, structuredContent, "
