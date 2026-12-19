@@ -476,7 +476,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
     let (split, split_value) = nth(&SPLITS, i);
     let (continent, shack_continent) = nth(&CONTINENTS, i);
     let (strategy_text, selected_strategy) = strategy("Selected", 0);
-    let (contest_text, selected_contest) = contest(0);
     let (keys_text, keys) = contest_keys();
     let (kind, kind_value, slices) = [
         ("cat", RadioKind::Cat, 1),
@@ -496,8 +495,8 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
               "selected_strategy":{strategy_text},"special_activity":"hound",
               "qso_exchange":"","rx_offset":1500,"tx_offset":0,"tx_power":{any},
               "propagation_mode":"EME"}},
-            {{"station_letter":"A","operating_mode":"ft8","selected_contest":{contest_text},
-              "contest_selected_at":"2026-12-14T12:00:00Z","special_activity":"none"}}],
+            {{"station_letter":"A","operating_mode":"ft8","selected_strategy":{strategy_text},
+              "special_activity":"none"}}],
         "display_settings":{{"theme":"{theme}","waterfall_rows":"{rows}","zero_db":-7,"gain_db":70,
             "speed":1.5,"flatten":false,"spectrum_line":true,"signal_height_px":240,
             "distance_in_miles":true,"alert_sound":true,"alert_notification":true,
@@ -506,7 +505,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "slice_count":3,"gui_client":"Shack PC",
         "station_ui_places":[{{"station_letter":"A","detached":true,"window_place":{any}}},
             {{"station_letter":"B","detached":false}}],
-        "station_ui_shown":"B","stations_paused_at_end":true,"shack_id":"0a1b2c3",
+        "station_ui_shown":"B","shack_id":"0a1b2c3",
         "psk_spots_read":false,"psk_spots_used":false,"psk_spots_broker":"broker.local:1883",
         "reception_reports_sent":true,"revision":41,
         "contest_keys":[{{"contest_id":"left_out","keys":{{{keys_text},"operator_alert_sound":"beep"}}}}],
@@ -547,9 +546,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
                 station_letter: "B".into(),
                 band: some("20m"),
                 operating_mode: OperatingMode::Ft4,
-                selected_strategy: Some(selected_strategy),
-                selected_contest: None,
-                contest_selected_at: None,
+                selected_strategy: selected_strategy.clone(),
                 special_activity: Activity::Hound,
                 qso_exchange: some(""),
                 rx_offset_hz: Some(1500),
@@ -561,9 +558,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
                 station_letter: "A".into(),
                 band: None,
                 operating_mode: OperatingMode::Ft8,
-                selected_strategy: None,
-                selected_contest: Some(selected_contest),
-                contest_selected_at: some("2026-12-14T12:00:00Z"),
+                selected_strategy,
                 special_activity: Activity::None,
                 qso_exchange: None,
                 rx_offset_hz: None,
@@ -607,7 +602,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
             },
         ],
         station_ui_shown: some("B"),
-        stations_paused_at_end: true,
         shack_id: "0a1b2c3".into(),
         psk_spots_read: false,
         psk_spots_used: false,
@@ -693,6 +687,8 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         lotw_station_location: some("Home"),
         web_bind: "[::1]:8081".into(),
         web_origin: some("https://shack.example:8443"),
+        selected_contest: None,
+        contest_selected_at: None,
     };
     (text, value)
 }

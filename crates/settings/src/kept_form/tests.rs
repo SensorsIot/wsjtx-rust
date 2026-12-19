@@ -29,9 +29,7 @@ fn full_shack_settings() -> KeptShackSettings {
             station_letter: "A".into(),
             band: text("20m"),
             operating_mode: OperatingMode::Ft4,
-            selected_strategy: Some(builtin_operating_strategies().remove(5)),
-            selected_contest: Some(contest.clone()),
-            contest_selected_at: text("2026-12-15T00:00:00Z"),
+            selected_strategy: builtin_operating_strategies().remove(5),
             special_activity: Activity::NaVhf,
             qso_exchange: text("JN47"),
             rx_offset_hz: Some(1500),
@@ -75,6 +73,8 @@ fn full_shack_settings() -> KeptShackSettings {
         flex_register_port: Some(4991),
         tqsl_path: text("C:\\Program Files\\TrustedQSL\\tqsl.exe"),
         web_origin: text("https://shack.example"),
+        selected_contest: text("ww_digi"),
+        contest_selected_at: text("2026-12-15T00:00:00Z"),
         ..*kept
     }
 }
@@ -90,8 +90,7 @@ fn every_part_comes_back_from_its_text() {
         r#""rx_offset":1500"#,
         r#""special_activity":"na_vhf""#,
         r#""treat73_as_cq":true"#,
-        r#""points_rule":"one_plus_per3000_km""#,
-        r#""counted_modes":"ft8_ft4""#,
+        r#""selected_contest":"ww_digi""#,
         r#""dial_frequency":14074000"#,
         r#""speed":2.5"#,
     ] {
@@ -123,13 +122,18 @@ fn every_part_comes_back_from_its_text() {
                 most_wanted_rank: 1,
                 adif_number: 344,
             }],
-            unmapped: 0,
         }),
     );
-    there_and_back(
+    let text = there_and_back(
         KeptPartKind::ContestFile,
         KeptPart::ContestFile(contest_table()),
     );
+    for member in [
+        r#""points_rule":"one_plus_per3000_km""#,
+        r#""counted_modes":"ft8_ft4""#,
+    ] {
+        assert!(text.contains(member), "{member} in {text}");
+    }
     there_and_back(
         KeptPartKind::CountryFile,
         KeptPart::CountryFile("Sicily: 15:\r\n    IT9;\r\n".into()),
@@ -206,6 +210,23 @@ fn a_setting_without_a_member_has_its_first_value_but_not_the_shack_id_or_the_re
     }
 }
 
+#[test]
+fn a_station_record_without_a_strategy_has_the_default_one() {
+    let first = builtin_operating_strategies().remove(0);
+    for more in [
+        "",
+        r#","selected_contest":{"id":"ww_digi"},"contest_selected_at":"2026-12-15T00:00:00Z""#,
+    ] {
+        let text = format!(
+            r#"{{"station_letter":"A","operating_mode":"ft8","special_activity":"none"{more}}}"#
+        );
+        let record = StationRecord::from_json(Json::parse(&text).unwrap()).unwrap();
+        assert_eq!(record.selected_strategy, first);
+    }
+    let strange = r#"{"station_letter":"A","operating_mode":"ft8","selected_strategy":7,"special_activity":"none"}"#;
+    assert_eq!(path_of::<StationRecord>(strange), "selected_strategy");
+}
+
 /// A member added to every object of every part, and to the small file, changes nothing that is
 /// read; one name twice in it is still refused.
 #[test]
@@ -256,7 +277,6 @@ fn a_member_the_form_does_not_name_is_passed_over_in_every_object() {
                     most_wanted_rank: 1,
                     adif_number: 344,
                 }],
-                unmapped: 0,
             }),
         ),
         (

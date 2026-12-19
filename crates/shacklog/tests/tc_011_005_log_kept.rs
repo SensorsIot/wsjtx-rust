@@ -15,12 +15,12 @@ use wstx_shacklog::*;
 /// The contest of the tests, its QSOs logged with its id ('CL-085-02').
 const TEST_CONTEST: &str = "WSTX-TEST";
 
-/// At the next start no station has a contest selected, so that only what the shack log kept
+/// At the next start the shack has no contest selected, so that only what the shack log kept
 /// tells the contests' selections ('CL-010-21').
 fn no_selection_at_the_next_start(b: &Bench) {
-    let mut binds = b.shack.0.borrow_mut();
-    binds.selected_contests.clear();
-    binds.contest_selected_at.clear();
+    let mut settings = b.settings.0.borrow_mut();
+    settings.selected_contest = None;
+    settings.contest_selected_at = None;
 }
 
 /// The answer to an ExportCabrillo of the contest of the tests, in its call: the text of its

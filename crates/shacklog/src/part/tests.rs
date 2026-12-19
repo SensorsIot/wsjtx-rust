@@ -7,7 +7,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use wstx_bandpicture::StationStatus;
-use wstx_settings::{contest_table, CabrilloHeader, Contest, UDPTarget};
+use wstx_settings::{contest_table, CabrilloHeader, UDPTarget};
 use wstx_shacktime::CurrentTimeMs;
 
 use super::*;
@@ -30,7 +30,7 @@ struct World {
     file: RefCell<Option<Vec<u8>>>,
     /// The writes taken: whether each created the file, and what it holds.
     writes: RefCell<Vec<(bool, Kept)>>,
-    selected: RefCell<Vec<(Contest, String)>>,
+    selected: RefCell<Option<(Contest, String)>>,
     exit_code: Cell<Option<i32>>,
     /// What went out: QSOKept, the answers and the values told.
     out: RefCell<Vec<String>>,
@@ -90,20 +90,17 @@ impl SettingsSeam for Fake {
     fn lotw_station_location(&self) -> Option<String> {
         Some("Home".into())
     }
+    fn selected_contest(&self) -> Option<Contest> {
+        let selected = self.0.selected.borrow();
+        selected.as_ref().map(|(contest, _)| contest.clone())
+    }
+    fn contest_selected_at(&self) -> Option<String> {
+        let selected = self.0.selected.borrow();
+        selected.as_ref().map(|(_, at)| at.clone())
+    }
 }
 
 impl ShackSeam for Fake {
-    fn selected_contests(&self) -> Vec<Contest> {
-        let selected = self.0.selected.borrow();
-        selected
-            .iter()
-            .map(|(contest, _)| contest.clone())
-            .collect()
-    }
-    fn contest_selected_at(&self) -> Vec<String> {
-        let selected = self.0.selected.borrow();
-        selected.iter().map(|(_, at)| at.clone()).collect()
-    }
     fn auto_on_at_stations(&self) -> Vec<bool> {
         vec![false]
     }
@@ -258,10 +255,19 @@ fn import() -> LogImport {
     }
 }
 
-fn select(world: &World, log: &mut ShackLog) {
+/// The first shipped contest, selected at the hour `hour`.
+fn selected(hour: u8) -> Option<(Contest, String)> {
     let contest = contest_table().remove(0);
-    *world.selected.borrow_mut() = vec![(contest, "2024-01-01T00:00:00Z".into())];
+    Some((contest, format!("2024-01-01T{hour:02}:00:00Z")))
+}
+
+fn select(world: &World, log: &mut ShackLog, selected: Option<(Contest, String)>) {
+    *world.selected.borrow_mut() = selected;
     log.contest_selection_changed();
+}
+
+fn sent(log: &mut ShackLog, serial: i64) {
+    log.contest_serial_sent(ContestSerialSent { serial });
 }
 
 /// The answers and values that went out since the last call.
@@ -269,12 +275,16 @@ fn out(world: &World) -> Vec<String> {
     std::mem::take(&mut *world.out.borrow_mut())
 }
 
-/// The records and the contestSelections of each write taken, and whether it created the file.
-fn writes(world: &World) -> Vec<(bool, usize, usize)> {
+/// Of each write taken whether it created the file, its records, its contestSelections and its
+/// nextContestSerial.
+fn writes(world: &World) -> Vec<(bool, usize, usize, i64)> {
     let writes = world.writes.borrow();
     writes
         .iter()
-        .map(|(created, kept)| (*created, kept.records.len(), kept.selections.len()))
+        .map(|(created, kept)| {
+            let serial = kept.next_contest_serial.expect("every write keeps it");
+            (*created, kept.records.len(), kept.selections.len(), serial)
+        })
         .collect()
 }
 
@@ -286,18 +296,26 @@ fn changes_that_wait_are_written_in_their_order_each_as_it_leaves_the_file() {
     world.answer.set(Answer::Locked);
     log.completed_qso("A".into(), qso("id-1"));
     log.log_import(import());
-    select(&world, &mut log);
+    select(&world, &mut log, selected(0));
+    sent(&mut log, 1);
     log.completed_qso("B".into(), qso("id-2"));
+    assert_eq!(log.next_contest_serial(), 2);
     assert!(log.records().is_empty());
     world.answer.set(Answer::Takes);
     log.run();
     // The import finds the record before it present, so it writes nothing.
-    assert_eq!(writes(&world), [(true, 1, 0), (false, 1, 1), (false, 2, 1)]);
+    assert_eq!(
+        writes(&world),
+        [
+            (true, 1, 0, 1),
+            (false, 1, 1, 1),
+            (false, 1, 1, 2),
+            (false, 2, 1, 2)
+        ]
+    );
     assert_eq!(
         out(&world),
         [
-            "NextContestSerial",
-            "NextContestSerial",
             "NextContestSerial",
             "kept id-1",
             "imported 0 1",
@@ -343,41 +361,71 @@ fn what_comes_while_the_read_waits_is_taken_after_it() {
     world.answer.set(Answer::Takes);
     log.run();
     assert_eq!(log.log_file_read(), Some(LogFileRead::RecordsRead));
-    assert_eq!(writes(&world), [(false, 2, 0)]);
+    assert_eq!(writes(&world), [(false, 2, 0, 1)]);
     assert_eq!(
         out(&world),
-        [
-            "adif 1",
-            "kept id-1",
-            "LogFileRead",
-            "Records",
-            "NextContestSerial"
-        ]
+        ["adif 1", "kept id-1", "LogFileRead", "Records"]
     );
 }
 
 #[test]
-fn a_selection_not_written_is_kept_with_the_next_write_which_creates_the_file() {
+fn a_selection_and_a_serial_not_written_are_kept_with_the_next_write_which_creates_the_file() {
     let world = Rc::new(World::default());
     let mut log = start(&world);
     world.answer.set(Answer::Fails);
-    select(&world, &mut log);
+    select(&world, &mut log, selected(0));
+    sent(&mut log, 4);
     world.answer.set(Answer::Takes);
     log.run();
     assert_eq!(writes(&world), []);
     log.completed_qso("A".into(), qso("id-1"));
-    assert_eq!(writes(&world), [(true, 1, 1)]);
+    assert_eq!(writes(&world), [(true, 1, 1, 5)]);
 }
 
 #[test]
-fn a_qso_handed_again_while_its_first_waits_counts_once_and_is_judged_at_its_turn() {
+fn a_serial_sent_below_the_next_one_changes_and_writes_nothing() {
+    let world = Rc::new(World::default());
+    *world.selected.borrow_mut() = selected(0);
+    let mut log = start(&world);
+    sent(&mut log, 8);
+    sent(&mut log, 8);
+    sent(&mut log, 3);
+    assert_eq!(log.next_contest_serial(), 9);
+    assert_eq!(writes(&world), [(true, 0, 0, 9)]);
+}
+
+#[test]
+fn the_serial_begins_anew_at_a_selection_and_not_at_its_end_or_when_taken_up_at_the_start() {
+    let world = Rc::new(World::default());
+    let mut log = start(&world);
+    select(&world, &mut log, selected(0));
+    sent(&mut log, 6);
+    log.contest_selection_changed();
+    assert_eq!(log.next_contest_serial(), 7);
+    let taken_up = start(&world);
+    assert_eq!(taken_up.next_contest_serial(), 7);
+    let writes_before = writes(&world).len();
+    select(&world, &mut log, None);
+    assert_eq!(log.next_contest_serial(), 7);
+    assert_eq!(writes(&world).len(), writes_before, "an end writes nothing");
+    assert_eq!(
+        start(&world).next_contest_serial(),
+        1,
+        "no contest selected"
+    );
+    select(&world, &mut log, selected(1));
+    assert_eq!(log.next_contest_serial(), 1);
+    assert_eq!(writes(&world).last(), Some(&(false, 0, 1, 1)));
+}
+
+#[test]
+fn a_qso_handed_again_while_its_first_waits_is_judged_at_its_turn() {
     for (answer, logged, not_logged) in [(Answer::Takes, 1, 0), (Answer::Fails, 0, 2)] {
         let world = Rc::new(World::default());
         let mut log = start(&world);
         world.answer.set(Answer::Locked);
         log.completed_qso("A".into(), qso("id-1"));
         log.completed_qso("A".into(), qso("id-1"));
-        assert_eq!(log.next_contest_serial(), 2);
         world.answer.set(answer);
         log.run();
         assert_eq!(log.records().len(), logged);

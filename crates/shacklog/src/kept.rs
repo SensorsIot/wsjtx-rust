@@ -1,6 +1,6 @@
 //! The shack log's log file in its runDirectory ('CL-010-23'): its records in the form an export
 //! writes them, after a header that holds what it keeps with them, contestSelections
-//! ('CL-010-21') and lotwUploadFailure ('CL-010-33').
+//! ('CL-010-21'), nextContestSerial ('CL-085-03') and lotwUploadFailure ('CL-010-33').
 //!
 //! Every change writes the whole file anew, in one step (StoreSeam).
 
@@ -18,6 +18,7 @@ const FIRST_LINE: &str = "WSTX-Rust shack log\n";
 const SELECTION_CONTEST: &str = "app_wstxrust_selection_contest_id";
 const SELECTION_LOGGED: &str = "app_wstxrust_selection_logged_contest_id";
 const SELECTION_AT: &str = "app_wstxrust_selection_selected_at";
+const NEXT_SERIAL: &str = "app_wstxrust_next_contest_serial";
 const FAILURE_CAUSE: &str = "app_wstxrust_lotw_failure_cause";
 const FAILURE_EXIT_CODE: &str = "app_wstxrust_lotw_failure_exit_code";
 const FAILURE_NOT_SENT: &str = "app_wstxrust_lotw_failure_not_sent";
@@ -35,6 +36,8 @@ pub(crate) struct ContestSelection {
 pub(crate) struct Kept {
     pub(crate) records: Vec<ShackLogRecord>,
     pub(crate) selections: Vec<ContestSelection>,
+    /// nextContestSerial; absent in a file that keeps none.
+    pub(crate) next_contest_serial: Option<i64>,
     pub(crate) failure: Option<LoTWUploadFailure>,
 }
 
@@ -52,6 +55,10 @@ pub(crate) fn render(kept: &Kept) -> String {
             field(SELECTION_LOGGED, &s.logged_contest_id),
             field(SELECTION_AT, &s.selected_at)
         ));
+    }
+    if let Some(serial) = kept.next_contest_serial {
+        text.push_str(&field(NEXT_SERIAL, &serial.to_string()));
+        text.push('\n');
     }
     if let Some(failure) = kept.failure {
         let (cause, exit_code) = match failure.cause {
@@ -92,19 +99,14 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<Kept> {
         }
         records.push(record);
     }
-    let (selections, failure) = header_values(&file.header)?;
-    Some(Kept {
-        records,
-        selections,
-        failure,
-    })
+    header_values(&file.header, records)
 }
 
-type HeaderValues = (Vec<ContestSelection>, Option<LoTWUploadFailure>);
-
-fn header_values(header: &[(String, String)]) -> Option<HeaderValues> {
+/// What the kept file holds, of its header and its `records`.
+fn header_values(header: &[(String, String)], records: Vec<ShackLogRecord>) -> Option<Kept> {
     let mut selections = Vec::new();
     let mut fields = header.iter();
+    let mut next_contest_serial = None;
     let mut cause = None;
     let mut exit_code = None;
     let mut not_sent = None;
@@ -121,6 +123,9 @@ fn header_values(header: &[(String, String)]) -> Option<HeaderValues> {
                     logged_contest_id: logged.clone(),
                     selected_at: at.clone(),
                 });
+            }
+            NEXT_SERIAL => {
+                next_contest_serial = Some(value.parse::<i64>().ok().filter(|n| *n >= 1)?);
             }
             FAILURE_CAUSE => cause = Some(value.as_str()),
             FAILURE_EXIT_CODE => exit_code = Some(value.parse::<i32>().ok()?),
@@ -143,7 +148,12 @@ fn header_values(header: &[(String, String)]) -> Option<HeaderValues> {
             not_sent: not_sent?,
         }),
     };
-    Some((selections, failure))
+    Some(Kept {
+        records,
+        selections,
+        next_contest_serial,
+        failure,
+    })
 }
 
 #[cfg(test)]

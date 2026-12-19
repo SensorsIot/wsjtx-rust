@@ -12,8 +12,8 @@ use crate::country::{
 };
 use crate::defaults;
 use crate::most_wanted::{
-    download_body, read_most_wanted, unmapped, utc_date, MostWantedDownload, MostWantedList,
-    MostWantedQuery, MostWantedQueryId, NOT_A_LIST, NO_ANSWER,
+    download_body, read_most_wanted, utc_date, MostWantedDownload, MostWantedList, MostWantedQuery,
+    MostWantedQueryId, NOT_A_LIST, NO_ANSWER,
 };
 use crate::neighbours::SplitOperation;
 use crate::port::{
@@ -83,6 +83,8 @@ pub struct ShackSettings {
     audio_keeping: Option<(KeepingId, Vec<NamedAudioEndpoint>)>,
     /// audioLastNames were renewed while a keeping of them was open.
     audio_renewed: bool,
+    /// The open keeping of the end of the contest's selection at the start ('CL-063-10').
+    selection_end_keeping: Option<KeepingId>,
     next_id: u64,
 }
 
@@ -130,8 +132,6 @@ impl ShackSettings {
     pub const RETAIN_PROPAGATION_MODE: bool = false;
     /// sliceCount.
     pub const SLICE_COUNT: i64 = 1;
-    /// stationsPausedAtEnd.
-    pub const STATIONS_PAUSED_AT_END: bool = false;
     /// pskSpotsRead.
     pub const PSK_SPOTS_READ: bool = true;
     /// pskSpotsUsed.
@@ -222,9 +222,11 @@ impl ShackSettings {
             audio_names: started.audio_names,
             audio_keeping: None,
             audio_renewed: false,
+            selection_end_keeping: None,
             next_id: 0,
         };
         settings.start_listing(None);
+        settings.keep_selection_end();
         settings
     }
 
@@ -240,7 +242,10 @@ impl ShackSettings {
             Some(_) => true,
             None => false,
         };
-        request_open || !self.queue.is_empty() || self.audio_keeping.is_some()
+        request_open
+            || !self.queue.is_empty()
+            || self.audio_keeping.is_some()
+            || self.selection_end_keeping.is_some()
     }
 
     /// An in item of ShackSettings::settingsPort, over the connection it came over; its answer
@@ -283,11 +288,7 @@ impl ShackSettings {
             Err(detail) => self.fail(origin, SettingsFailure::DownloadFailed, Some(detail)),
             Ok(rows) => {
                 let date = utc_date(self.seams.shack_time.current_time_ms());
-                let list = MostWantedList {
-                    date,
-                    unmapped: unmapped(&rows),
-                    rows,
-                };
+                let list = MostWantedList { date, rows };
                 let mut after = self.store.clone();
                 after.values.most_wanted_list_in_use = Some(list);
                 self.begin_keeping(origin, after, &[KeptPartKind::MostWantedList], None);
@@ -336,6 +337,11 @@ impl ShackSettings {
             .is_some_and(|(id, _)| *id == keeping)
         {
             self.audio_kept(outcome);
+            return;
+        }
+        if self.selection_end_keeping == Some(keeping) {
+            // Not kept, the end holds for the run all the same.
+            self.selection_end_keeping = None;
             return;
         }
         let open = matches!(&self.busy, Some(Busy::Keeping { keeping: k, .. }) if *k == keeping);
@@ -586,6 +592,22 @@ impl ShackSettings {
         let keeping = KeepingId(self.next_id());
         self.seams.storage.keep(keeping, step);
         keeping
+    }
+
+    /// Keeps the end of the contest's selection, where the ContestFile in use at the start lacks
+    /// the contest kept.
+    fn keep_selection_end(&mut self) {
+        if self.store.values.selection_end.is_none() {
+            return;
+        }
+        let part = self.store.part(KeptPartKind::ShackSettings, &[]);
+        let keeping = self.keep(KeepStep::Parts {
+            directory: self.directory.clone(),
+            set_aside: Vec::new(),
+            removed: Vec::new(),
+            parts: part.into_iter().collect(),
+        });
+        self.selection_end_keeping = Some(keeping);
     }
 
     /// Sends a read of the AudioEndpoints; the settings take no request until its list stands.

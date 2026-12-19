@@ -135,6 +135,9 @@ pub struct SettingsState {
     pub grid_locator: String,
     pub operating_strategies: Vec<OperatingStrategy>,
     pub contests: Vec<Contest>,
+    /// The id of the contest selected for the shack.
+    pub selected_contest: Option<String>,
+    pub contest_selected_at: Option<String>,
     pub most_wanted_list_in_use: Option<MostWantedList>,
     pub country_file_in_use: Shared<CountryFile>,
     pub wanted_list: Vec<WantedEntry>,
@@ -158,6 +161,15 @@ impl SettingsSeam for FakeSettings {
     }
     fn contests(&self) -> Vec<Contest> {
         self.0.borrow().contests.clone()
+    }
+    /// The selected contest as contests holds it now.
+    fn selected_contest(&self) -> Option<Contest> {
+        let state = self.0.borrow();
+        let id = state.selected_contest.as_ref()?;
+        state.contests.iter().find(|c| c.id == *id).cloned()
+    }
+    fn contest_selected_at(&self) -> Option<String> {
+        self.0.borrow().contest_selected_at.clone()
     }
     fn most_wanted_list_in_use(&self) -> Option<MostWantedList> {
         self.0.borrow().most_wanted_list_in_use.clone()
@@ -225,27 +237,18 @@ impl WorkedBeforeSeam for FakeWorkedBefore {
 /// The attributes of Ranking the station binds.
 #[derive(Debug, Clone)]
 pub struct StationState {
-    pub selected_strategy: Option<OperatingStrategy>,
-    pub selected_contest: Option<Contest>,
-    pub contest_selected_at: Option<String>,
+    pub selected_strategy: OperatingStrategy,
     pub band: Option<String>,
     pub operating_mode: OperatingMode,
     pub auto_on: bool,
     pub other_callsign: Option<String>,
-    pub activity_in_force: Activity,
 }
 
 pub struct FakeStation(pub Rc<RefCell<StationState>>);
 
 impl StationSeam for FakeStation {
-    fn selected_strategy(&self) -> Option<OperatingStrategy> {
+    fn selected_strategy(&self) -> OperatingStrategy {
         self.0.borrow().selected_strategy.clone()
-    }
-    fn selected_contest(&self) -> Option<Contest> {
-        self.0.borrow().selected_contest.clone()
-    }
-    fn contest_selected_at(&self) -> Option<String> {
-        self.0.borrow().contest_selected_at.clone()
     }
     fn band(&self) -> Option<String> {
         self.0.borrow().band.clone()
@@ -258,9 +261,6 @@ impl StationSeam for FakeStation {
     }
     fn other_callsign(&self) -> Option<String> {
         self.0.borrow().other_callsign.clone()
-    }
-    fn activity_in_force(&self) -> Activity {
-        self.0.borrow().activity_in_force
     }
 }
 
@@ -317,9 +317,9 @@ pub struct Setup {
     /// The rankingKeys of the selected strategy STRATEGY_NAME.
     pub keys: RankingKeys,
     pub sound: Option<OperatorAlertSound>,
-    /// Some: this contest is selected at `contest_selected_at`, and no strategy.
+    /// Some: this contest is selected for the shack at `contest_selected_at`.
     pub contest: Option<Contest>,
-    /// The moment of the contest's selection as the station writes it; CONTEST_SELECTED_AT.
+    /// The moment of the contest's selection as the settings write it; CONTEST_SELECTED_AT.
     pub contest_selected_at: String,
     pub other_strategies: Vec<OperatingStrategy>,
     pub most_wanted: Option<MostWantedList>,
@@ -336,7 +336,6 @@ pub struct Setup {
     pub mode: OperatingMode,
     pub auto_on: bool,
     pub other_callsign: Option<String>,
-    pub activity: Activity,
 }
 
 impl Default for Setup {
@@ -363,7 +362,6 @@ impl Default for Setup {
             mode: OperatingMode::Ft8,
             auto_on: false,
             other_callsign: None,
-            activity: Activity::None,
         }
     }
 }
@@ -405,6 +403,11 @@ impl Bench {
             grid_locator: setup.grid_locator.clone(),
             operating_strategies: strategies,
             contests: setup.contest.iter().cloned().collect(),
+            selected_contest: setup.contest.as_ref().map(|c| c.id.clone()),
+            contest_selected_at: setup
+                .contest
+                .as_ref()
+                .map(|_| setup.contest_selected_at.clone()),
             most_wanted_list_in_use: setup.most_wanted.clone(),
             country_file_in_use: setup.country_file.clone().into(),
             wanted_list: setup.wanted.clone(),
@@ -422,19 +425,12 @@ impl Bench {
         let log = Rc::new(RefCell::new(LogState {
             records: setup.records.clone().into(),
         }));
-        let (selected_strategy, contest_selected_at) = match &setup.contest {
-            Some(_) => (None, Some(setup.contest_selected_at.clone())),
-            None => (Some(setup.strategy()), None),
-        };
         let station = Rc::new(RefCell::new(StationState {
-            selected_strategy,
-            selected_contest: setup.contest.clone(),
-            contest_selected_at,
+            selected_strategy: setup.strategy(),
             band: setup.band.clone(),
             operating_mode: setup.mode,
             auto_on: setup.auto_on,
             other_callsign: setup.other_callsign.clone(),
-            activity_in_force: setup.activity,
         }));
         let out = Rc::new(RefCell::new(Outputs::default()));
         let ranking = Ranking::new(RankingSeams {
@@ -749,7 +745,6 @@ pub fn most_wanted(rows: &[(u32, u32)]) -> MostWantedList {
                 adif_number: adif,
             })
             .collect(),
-        unmapped: 0,
     }
 }
 

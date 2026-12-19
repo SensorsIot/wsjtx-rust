@@ -35,7 +35,6 @@ fn the_rows_stand_in_the_order_of_their_rank() {
             },
         ]
     );
-    assert_eq!(unmapped(&rows), 1);
 }
 
 #[test]
@@ -73,6 +72,8 @@ fn the_utc_date_of_a_moment() {
     assert_eq!(utc_date(0), "1970-01-01");
     assert_eq!(utc_date(1_709_251_199_000), "2024-02-29");
     assert_eq!(utc_date(1_798_761_600_000), "2027-01-01");
+    assert_eq!(utc_moment(0), "1970-01-01T00:00:00Z");
+    assert_eq!(utc_moment(1_709_251_199_999), "2024-02-29T23:59:59Z");
 }
 
 #[test]
@@ -83,21 +84,14 @@ fn a_kept_list_is_held_to_its_form() {
             most_wanted_rank: 1,
             adif_number: 3,
         }],
-        unmapped: 7,
     };
-    assert_eq!(kept_list(&list).map(|l| l.unmapped), Some(0));
-    assert_eq!(
-        kept_list(&MostWantedList {
-            date: "15.12.2026".into(),
-            ..list.clone()
-        }),
-        None
-    );
-    assert_eq!(
-        kept_list(&MostWantedList {
-            rows: Vec::new(),
-            ..list
-        }),
-        None
-    );
+    assert!(kept_list_ok(&list));
+    assert!(!kept_list_ok(&MostWantedList {
+        date: "15.12.2026".into(),
+        ..list.clone()
+    }));
+    assert!(!kept_list_ok(&MostWantedList {
+        rows: Vec::new(),
+        ..list
+    }));
 }

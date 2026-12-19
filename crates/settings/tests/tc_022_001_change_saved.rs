@@ -391,8 +391,8 @@ fn directory_that_holds_settings_gets_nothing_and_the_other_value_stays_in_the_o
 #[test]
 fn directory_change_is_taken_while_the_stations_run() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| {
-        s.stations_running = true
+    bench.shack(ShackAttribute::OnAirAtStations, |s| {
+        s.on_air_at_stations = vec![true]
     });
     assert_taken(&bench.save(vec![SettingChange::SettingsDirectory(Some(
         "D:/shack".into(),
@@ -463,8 +463,8 @@ fn stale_revision_is_refused_with_revision_conflict() {
 #[test]
 fn value_of_the_stations_whole_run_is_refused_while_they_run() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| {
-        s.stations_running = true
+    bench.shack(ShackAttribute::OnAirAtStations, |s| {
+        s.on_air_at_stations = vec![true]
     });
     let rows = [
         SettingChange::Radio(None),
@@ -478,7 +478,7 @@ fn value_of_the_stations_whole_run_is_refused_while_they_run() {
         let r = refused(&bench.save(vec![change.clone()]));
         assert_eq!(
             (r.reason, r.what_runs, r.field),
-            (SettingsRefusal::InUse, Some(WhatRuns::Stations), None),
+            (SettingsRefusal::InUse, Some(WhatRuns::Transmission), None),
             "{change:?}"
         );
         assert_eq!(bench.values(), before);
@@ -529,8 +529,8 @@ fn not_carried_comes_before_the_form() {
 #[test]
 fn form_comes_before_in_use() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| {
-        s.stations_running = true
+    bench.shack(ShackAttribute::OnAirAtStations, |s| {
+        s.on_air_at_stations = vec![true]
     });
     let answer = bench.ask(op(), save(None, vec![SettingChange::Radio(None)]));
     assert_eq!(refusal(&answer), invalid("expectedRevision"));
@@ -540,8 +540,8 @@ fn form_comes_before_in_use() {
 #[test]
 fn in_use_comes_before_an_invalid_value() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| {
-        s.stations_running = true
+    bench.shack(ShackAttribute::OnAirAtStations, |s| {
+        s.on_air_at_stations = vec![true]
     });
     let answer = bench.save(vec![
         SettingChange::Callsign("x".into()),
@@ -550,7 +550,7 @@ fn in_use_comes_before_an_invalid_value() {
     let r = refused(&answer);
     assert_eq!(
         (r.reason, r.what_runs),
-        (SettingsRefusal::InUse, Some(WhatRuns::Stations))
+        (SettingsRefusal::InUse, Some(WhatRuns::Transmission))
     );
 }
 
@@ -577,8 +577,8 @@ fn in_use_names_the_first_of_what_runs_for_the_value() {
 #[test]
 fn in_use_is_named_by_the_first_refused_value_in_the_order_of_shack_settings() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::StationsRunning, |s| {
-        s.stations_running = true
+    bench.shack(ShackAttribute::OnAirAtStations, |s| {
+        s.on_air_at_stations = vec![true]
     });
     bench.shack(ShackAttribute::QsoActiveAtStations, |s| {
         s.qso_active_at_stations = vec![true]

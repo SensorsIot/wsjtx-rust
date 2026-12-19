@@ -1,6 +1,6 @@
 //! One evaluation: the decoded messages of a span, or one message alone, ranked under the
-//! selected operating strategy ('CL-097-02', 'CL-097-03') or contest ('CL-063-04'), with
-//! the facts of each ('CL-055-02').
+//! station's operating strategy ('CL-097-02', 'CL-097-03') or the shack's contest
+//! ('CL-063-04'), with the facts of each ('CL-055-02').
 
 use std::cmp::Ordering;
 
@@ -54,7 +54,7 @@ pub(crate) struct Inputs {
     pub my_grid: String,
     pub band: Option<String>,
     pub mode: OperatingMode,
-    pub selection: Option<Selection>,
+    pub selection: Selection,
     pub ignore: Vec<String>,
     pub wanted: Vec<WantedEntry>,
     pub heard_by: Vec<String>,
@@ -188,11 +188,11 @@ impl<'a> Evaluation<'a> {
         }
         items.sort_by(compare);
         let under_strategy_with_most_wanted = match &self.inputs.selection {
-            Some(Selection::Strategy(s)) => s
+            Selection::Strategy(s) => s
                 .ranking_keys
                 .order
                 .contains(&QSOValueCriterion::MostWanted),
-            _ => false,
+            Selection::Contest { .. } => false,
         };
         let mut rank = 0u32;
         let entries = items
@@ -223,9 +223,7 @@ impl<'a> Evaluation<'a> {
 
     /// RankedList::offBand.
     fn off_band(&self) -> bool {
-        let Some(selection) = &self.inputs.selection else {
-            return false;
-        };
+        let selection = &self.inputs.selection;
         let off_keys = self.off_bands(selection.keys());
         match selection {
             Selection::Strategy(_) => off_keys,
@@ -263,14 +261,14 @@ impl<'a> Evaluation<'a> {
         });
         let outcome = match (&station, &self.inputs.selection, self.count) {
             (None, _, _) => Outcome::unranked(WhyText::NO_OTHER_STATION),
-            (Some(st), Some(Selection::Strategy(s)), _) => {
+            (Some(st), Selection::Strategy(s), _) => {
                 self.strategy(&s.ranking_keys, view, st, message, messages)
             }
-            (Some(st), Some(Selection::Contest { contest, .. }), Some(count)) => {
+            (Some(st), Selection::Contest { contest, .. }, Some(count)) => {
                 self.contest(contest, count, view, st, messages)
             }
-            // No selection; a contest always has its count.
-            (Some(_), _, _) => Outcome::default(),
+            // The sets renewed for these inputs hold the count of their contest.
+            (Some(_), Selection::Contest { .. }, None) => Outcome::default(),
         };
         let entity = station.as_ref().and_then(|s| s.entity.as_ref());
         let distance = self.distance_km(view, entity);
@@ -287,21 +285,20 @@ impl<'a> Evaluation<'a> {
             flags: Vec::new(),
             callsign_standing: None,
             highlight: None,
-            operator_alert: None,
         };
         self.add_facts(&mut rm, view, station.as_ref(), calls_shack);
         // A message that names no other station is ordered by its own key, not by criteria.
         let criteria = match (&self.inputs.selection, &station) {
-            (Some(Selection::Strategy(s)), Some(st)) => {
+            (Selection::Strategy(s), Some(st)) => {
                 self.criteria(&s.ranking_keys, message, view, st, distance)
             }
-            (Some(Selection::Contest { .. }), Some(_)) => {
+            (Selection::Contest { .. }, Some(_)) => {
                 let (new_multiplier, points) = rm
                     .contest_result
                     .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
                 vec![i64::from(!new_multiplier), -i64::from(points)]
             }
-            _ => Vec::new(),
+            (_, None) => Vec::new(),
         };
         Item {
             most_wanted: entity.and_then(|e| self.most_wanted_rank(e)),

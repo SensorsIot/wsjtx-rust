@@ -281,7 +281,7 @@ fn month_days(year: u32, month: u32) -> u32 {
 }
 
 /// A moment written YYYY-MM-DDTHH:MM:SSZ.
-fn moment_ok(text: &str) -> bool {
+pub(crate) fn moment_ok(text: &str) -> bool {
     let b = text.as_bytes();
     if !text.is_ascii()
         || b.len() != 20
@@ -826,25 +826,11 @@ pub(crate) fn station_record(record: &StationRecord, prefix: &str, key: Option<&
     })?;
     let band_ok = record.band.as_deref().map_or(true, is_adif_band);
     rule(band_ok, || join(prefix, "band"))?;
-    if let Some(strategy) = &record.selected_strategy {
-        operating_strategy(
-            strategy,
-            &join(prefix, "selectedStrategy"),
-            strategy_name_ok,
-        )?;
-    }
-    if let Some(selected) = &record.selected_contest {
-        rule(record.selected_strategy.is_none(), || {
-            join(prefix, "selectedContest")
-        })?;
-        contest(selected, &join(prefix, "selectedContest"), |_| true)?;
-    }
-    let at_ok = match (&record.selected_contest, &record.contest_selected_at) {
-        (Some(_), Some(at)) => moment_ok(at),
-        (None, None) => true,
-        _ => false,
-    };
-    rule(at_ok, || join(prefix, "contestSelectedAt"))?;
+    operating_strategy(
+        &record.selected_strategy,
+        &join(prefix, "selectedStrategy"),
+        strategy_name_ok,
+    )?;
     rule(record.rx_offset_hz.map_or(true, |o| o >= 0), || {
         join(prefix, "rxOffset")
     })?;

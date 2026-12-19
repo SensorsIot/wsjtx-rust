@@ -59,6 +59,9 @@ pub struct SettingsValues {
     pub udp_targets: Vec<UDPTarget>,
     pub tqsl_path: Option<String>,
     pub lotw_station_location: Option<String>,
+    /// The shack's contest and the moment of its selection, absent together ('CL-063-10').
+    pub selected_contest: Option<Contest>,
+    pub contest_selected_at: Option<String>,
 }
 
 #[derive(Clone)]
@@ -80,14 +83,17 @@ impl SettingsSeam for Settings {
     fn lotw_station_location(&self) -> Option<String> {
         self.0.borrow().lotw_station_location.clone()
     }
+    fn selected_contest(&self) -> Option<Contest> {
+        self.0.borrow().selected_contest.clone()
+    }
+    fn contest_selected_at(&self) -> Option<String> {
+        self.0.borrow().contest_selected_at.clone()
+    }
 }
 
-/// The shack's binds: the stations' contests and the moments of their selection, absent
-/// together (CL-063-03), and Auto of each station.
+/// The shack's binds: Auto of each station.
 #[derive(Debug, Clone, Default)]
 pub struct ShackBinds {
-    pub selected_contests: Vec<Contest>,
-    pub contest_selected_at: Vec<String>,
     pub auto_on: Vec<bool>,
 }
 
@@ -95,12 +101,6 @@ pub struct ShackBinds {
 pub struct Shack(pub Rc<RefCell<ShackBinds>>);
 
 impl ShackSeam for Shack {
-    fn selected_contests(&self) -> Vec<Contest> {
-        self.0.borrow().selected_contests.clone()
-    }
-    fn contest_selected_at(&self) -> Vec<String> {
-        self.0.borrow().contest_selected_at.clone()
-    }
     fn auto_on_at_stations(&self) -> Vec<bool> {
         self.0.borrow().auto_on.clone()
     }
@@ -763,12 +763,13 @@ impl Bench {
                 udp_targets: Vec::new(),
                 tqsl_path: None,
                 lotw_station_location: None,
+                selected_contest: None,
+                contest_selected_at: None,
             }))),
             run_directory: folder.path().to_path_buf(),
             folder,
             shack: Shack(Rc::new(RefCell::new(ShackBinds {
                 auto_on: vec![false],
-                ..ShackBinds::default()
             }))),
             reports: Reports(Rc::new(RefCell::new(vec![status("A")]))),
             clock: ShackClock(SharedMs(Arc::new(AtomicI64::new(T0 + 120 * MINUTE_MS)))),
@@ -1042,12 +1043,13 @@ impl Bench {
         self.log().udp_targets_changed();
     }
 
-    /// The contests' selection changes at the stations.
+    /// The shack's contest changes: the first of `contests`, none when it is empty.
     pub fn select(&mut self, contests: Vec<(Contest, i64)>) {
         {
-            let mut binds = self.shack.0.borrow_mut();
-            binds.selected_contests = contests.iter().map(|(c, _)| c.clone()).collect();
-            binds.contest_selected_at = contests.iter().map(|(_, at)| selected_at(*at)).collect();
+            let mut settings = self.settings.0.borrow_mut();
+            let first = contests.into_iter().next();
+            settings.contest_selected_at = first.as_ref().map(|(_, at)| selected_at(*at));
+            settings.selected_contest = first.map(|(c, _)| c);
         }
         self.log().contest_selection_changed();
     }

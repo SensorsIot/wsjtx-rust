@@ -82,11 +82,6 @@ fn list_taken_is_kept_with_its_date_and_in_use() {
         "in the order of their rank"
     );
     let in_table = |n: i64| dxcc_numbers().iter().any(|(_, x)| *x == n);
-    let unmapped = [246, switzerland, 9999]
-        .iter()
-        .filter(|n| !in_table(**n))
-        .count() as i64;
-    assert_eq!(list.unmapped, unmapped);
     assert!(!in_table(9999), "9999 is no number of DXCCEntityNumbers");
     let next = bench.restart();
     assert_eq!(next.values().most_wanted_list_in_use, Some(list), "kept");

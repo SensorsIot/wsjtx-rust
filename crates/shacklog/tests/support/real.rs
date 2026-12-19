@@ -6,7 +6,7 @@
 //! operator's first save, before the shack log starts, and stops as inconclusive where they are
 //! not empty then.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::path::Path;
 use std::rc::Rc;
@@ -53,18 +53,20 @@ impl st::ShackTimeSeam for SettingsClock {
     }
 }
 
-/// The shack as the settings see it: its stations paused until the operator's values stand.
-#[derive(Clone, Default)]
-struct ShackOfSettings(Rc<Cell<bool>>);
+/// The shack as the settings see it: one station, at rest.
+struct ShackOfSettings;
 
 impl st::ShackSeam for ShackOfSettings {
-    fn stations_running(&self) -> bool {
-        self.0.get()
-    }
     fn auto_on_at_stations(&self) -> Vec<bool> {
         vec![false]
     }
     fn qso_active_at_stations(&self) -> Vec<bool> {
+        vec![false]
+    }
+    fn on_air_at_stations(&self) -> Vec<bool> {
+        vec![false]
+    }
+    fn tune_on_at_stations(&self) -> Vec<bool> {
         vec![false]
     }
     fn slices_offered(&self) -> i64 {
@@ -75,9 +77,6 @@ impl st::ShackSeam for ShackOfSettings {
     }
     fn radio_place(&self) -> Option<st::RadioPlace> {
         None
-    }
-    fn contest_in_force(&self) -> bool {
-        false
     }
     fn selected_strategies(&self) -> Vec<st::OperatingStrategy> {
         Vec::new()
@@ -150,7 +149,7 @@ pub struct RealSettings {
 
 impl RealSettings {
     /// The first start of the shack with its settingsDirectory `directory`; then the operator
-    /// empties udpTargets, gives his values and starts the stations.
+    /// empties udpTargets and gives his values.
     pub fn start(
         shack_time: Rc<RefCell<sh::ShackTime>>,
         directory: &Path,
@@ -161,10 +160,9 @@ impl RealSettings {
             directory: directory.to_string_lossy().into_owned(),
             keepings: Queue::default(),
         };
-        let shack = ShackOfSettings::default();
         let part = st::ShackSettings::new(st::SettingsSeams {
             settings_port: Box::new(outside.clone()),
-            shack: Box::new(shack.clone()),
+            shack: Box::new(ShackOfSettings),
             shack_time: Box::new(SettingsClock(shack_time)),
             pc_audio: Box::new(outside.clone()),
             most_wanted_list: Box::new(outside.clone()),
@@ -193,11 +191,6 @@ impl RealSettings {
         if !settings.values(|v| v.udp_targets.is_empty()) {
             panic!("inconclusive: the real settings keep UDPTargets the test did not name");
         }
-        shack.0.set(true);
-        settings
-            .part
-            .borrow_mut()
-            .shack_changed(st::ShackAttribute::StationsRunning);
         settings
     }
 
@@ -246,5 +239,11 @@ impl wstx_shacklog::SettingsSeam for RealSettingsPort {
     }
     fn lotw_station_location(&self) -> Option<String> {
         self.0.values(|v| v.lotw_station_location.clone())
+    }
+    fn selected_contest(&self) -> Option<st::Contest> {
+        self.0.values(|v| v.selected_contest.clone())
+    }
+    fn contest_selected_at(&self) -> Option<String> {
+        self.0.values(|v| v.contest_selected_at.clone())
     }
 }

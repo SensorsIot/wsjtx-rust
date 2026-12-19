@@ -142,9 +142,10 @@ fn of_two_replacements_the_later_stands() {
 #[test]
 fn replacement_while_a_contest_is_selected_is_refused() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::ContestInForce, |s| {
-        s.contest_in_force = true
+    let select = SettingsRequest::SelectContest(SelectContest {
+        contest_id: Some(contest_table()[0].id.clone()),
     });
+    assert_taken(&bench.ask(SettingsConnection::SettingsUI(StationLetter::A), select));
     let r = refused(&bench.replace_contests(file()));
     assert_eq!((r.reason, r.field), (SettingsRefusal::ContestInForce, None));
     assert_eq!(bench.values().contests, contest_table());
@@ -340,9 +341,10 @@ fn list_a_contest_must_leave_empty_is_refused_by_the_lists_path() {
 #[test]
 fn contest_in_force_comes_before_an_invalid_contest() {
     let mut bench = Bench::new();
-    bench.shack(ShackAttribute::ContestInForce, |s| {
-        s.contest_in_force = true
+    let select = SettingsRequest::SelectContest(SelectContest {
+        contest_id: Some(contest_table()[0].id.clone()),
     });
+    assert_taken(&bench.ask(SettingsConnection::SettingsUI(StationLetter::A), select));
     let mut bad = file();
     bad[0].id = "Bad-Id".into();
     assert_eq!(

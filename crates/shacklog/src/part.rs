@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use wstx_bandpicture::{DecodesCleared, ShackLogSeam, StationDecode};
 use wstx_ranking::shack_log::ShackLogRecord;
+use wstx_settings::Contest;
 
 use crate::adif_read::{self, Checks};
 use crate::cabrillo;
@@ -15,7 +16,7 @@ use crate::external_log::ExternalLog;
 use crate::import;
 use crate::kept::{self, ContestSelection, Kept};
 use crate::limits::log_limits::{FILE_WAIT_SECONDS, LOTW_UPLOAD_MAX_SECONDS};
-use crate::neighbours::CompletedQSO;
+use crate::neighbours::{CompletedQSO, ContestSerialSent};
 use crate::port::{
     ADIFFile, CabrilloFile, CabrilloRefused, DXCallGiven, ExportCabrillo, ExportLog,
     ImportRefusalReason, ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure, LogAgain,
@@ -75,7 +76,10 @@ type Act = Box<dyn FnOnce(&mut ShackLog)>;
 enum Change {
     Record(Box<ShackLogRecord>, LogQSO),
     Import(LogImport),
-    Selections(Vec<ContestSelection>),
+    /// A contest selected for the shack, which sets the contest serial to 1.
+    Selection(ContestSelection),
+    /// nextContestSerial.
+    Serial(i64),
     /// TQSL took the upload of the records of these 'app_wstxrust_contact_id'.
     UploadTaken(HashSet<String>),
     UploadFailed(LoTWUploadCause),
@@ -93,7 +97,8 @@ struct Writing {
 enum End {
     Record(LogQSO),
     Import(ImportResult),
-    Selections,
+    /// Of a selection or a contest serial: nothing goes out.
+    Nothing,
     Upload,
 }
 
@@ -131,8 +136,8 @@ struct Values {
 /// # When what is handed over is settled
 ///
 /// The read at the start and then the changes of the log file (a CompletedQSO, a LogImport, a
-/// contest's selection, the change after an upload to LoTW) are carried out one after the other,
-/// in the order they come. An operation asks the store for each until none is left or
+/// contest's selection, a ContestSerialSent, the change after an upload to LoTW) are carried out
+/// one after the other, in the order they come. An operation asks the store for each until none is left or
 /// StoreError::Locked is the answer, so everything handed over is settled when the operation
 /// returns, unless the store answered Locked to its last call.
 ///
@@ -145,8 +150,9 @@ struct Values {
 ///
 /// What a settled one gives has gone out: a CompletedQSO its QSOKept or its entry in
 /// notLoggedQSOs, and neither when a record has its 'app_wstxrust_contact_id'; a LogImport its
-/// ImportResult or ImportRefused; a contest's selection nothing but the content given to the
-/// store. An ExportLog and an ExportCabrillo change nothing: they are answered in their call,
+/// ImportResult or ImportRefused; a contest's selection and a ContestSerialSent nothing but the
+/// content given to the store. `next_contest_serial` has their value once the read at the start
+/// has ended, also while their change waits. An ExportLog and an ExportCabrillo change nothing: they are answered in their call,
 /// also while a change waits, or, where the read at the start waits, once it has ended. The
 /// upload to LoTW goes on over later `run`s; `lotw_upload_done` tells its end.
 ///
@@ -162,7 +168,8 @@ pub struct ShackLog {
     log_file_read: Option<LogFileRead>,
     /// What came before the read at the start ended, in the order it came.
     early: Vec<Act>,
-    /// What the log file holds, with the selections a write error kept out of it.
+    /// What the log file holds, with the selections and the contest serial a write error kept out
+    /// of it.
     kept: Kept,
     records_revision: u64,
     /// ShackLog::contestSelections, those among them whose change waits.
@@ -175,8 +182,8 @@ pub struct ShackLog {
     locked_since: Option<PassedTimeMs>,
     not_logged_qsos: Vec<LogQSO>,
     next_contest_serial: i64,
-    /// The selections at the stations as last told: each contest's id and moment.
-    contest_pairs: Vec<(String, String)>,
+    /// The contest selected for the shack as last told: its id and the moment of its selection.
+    selected: Option<(String, String)>,
     /// ShackLog::lastQSOOfStation, with the records.
     last_qsos: Vec<(String, ShackLogRecord)>,
     shack_ended: bool,
@@ -194,10 +201,7 @@ impl ShackLog {
     /// tells ReadersSeam the values it changes, logFileRead among them; where the file is locked
     /// the read ends in a later operation ('CL-010-23'). It opens no link.
     pub fn new(seams: ShackLogSeams) -> Self {
-        let contest_pairs = selection_pairs(seams.shack.as_ref())
-            .into_iter()
-            .map(|(contest, at)| (contest.id, at))
-            .collect();
+        let selected = selection(seams.settings.as_ref()).map(|(contest, at)| (contest.id, at));
         let external_log = ExternalLog::new(seams.program_version.clone());
         let mut log = ShackLog {
             seams,
@@ -212,7 +216,7 @@ impl ShackLog {
             locked_since: None,
             not_logged_qsos: Vec::new(),
             next_contest_serial: 1,
-            contest_pairs,
+            selected,
             last_qsos: Vec::new(),
             shack_ended: false,
             upload: Upload::NotBegun,
@@ -235,6 +239,13 @@ impl ShackLog {
     pub fn completed_qso(&mut self, station_letter: String, completed_qso: CompletedQSO) {
         self.operation(|log, _| {
             log.after_read(move |log| log.take(station_letter, completed_qso));
+        });
+    }
+
+    /// ShackLog::completedQSOPort.contestSerialSent, of any station's QSO.
+    pub fn contest_serial_sent(&mut self, contest_serial_sent: ContestSerialSent) {
+        self.operation(|log, _| {
+            log.after_read(move |log| log.serial_sent(contest_serial_sent));
         });
     }
 
@@ -342,12 +353,12 @@ impl ShackLog {
         });
     }
 
-    /// A change of ShackLog::selectedContests or ShackLog::contestSelectedAt; the entry point
-    /// tells it once ShackSeam gives both new values and before the next change or item.
+    /// A change of SettingsPort::selectedContest or SettingsPort::contestSelectedAt; the entry
+    /// point tells it once SettingsSeam gives both new values and before the next change or item.
     pub fn contest_selection_changed(&mut self) {
         self.operation(|log, _| {
-            let pairs = selection_pairs(log.seams.shack.as_ref());
-            log.after_read(move |log| log.selection_changed(pairs));
+            let selected = selection(log.seams.settings.as_ref());
+            log.after_read(move |log| log.selection_changed(selected));
         });
     }
 
@@ -538,23 +549,13 @@ impl ShackLog {
         self.to_create = log_file_read == LogFileRead::NoLogFile;
         self.selections = kept.selections.clone();
         self.kept = kept;
-        self.next_contest_serial = self.start_serial();
+        // Without a contest the one kept is of a selection that has ended ('CL-085-03').
+        let kept_serial = self.kept.next_contest_serial;
+        self.next_contest_serial = kept_serial.filter(|_| self.selected.is_some()).unwrap_or(1);
+        self.kept.next_contest_serial = Some(self.next_contest_serial);
         for act in std::mem::take(&mut self.early) {
             act(self);
         }
-    }
-
-    /// The contest serial at the shack's start: 1 plus the highest stx among the records in the
-    /// windows of the contests the stations have selected then, else 1 ('CL-085-03').
-    fn start_serial(&self) -> i64 {
-        let highest = self
-            .contest_pairs
-            .iter()
-            .filter_map(|(id, _)| self.selections.iter().find(|s| s.contest_id == *id))
-            .flat_map(|selection| cabrillo::window(&self.kept.records, selection))
-            .filter_map(|record| record.stx.as_deref().and_then(serial_digits))
-            .max();
-        highest.map_or(1, |stx| stx + 1)
     }
 
     /// Writes the changes, the oldest first, until none is left or one waits.
@@ -603,13 +604,17 @@ impl ShackLog {
                 kept.records = records;
                 End::Import(result)
             }
-            Change::Selections(changed) => {
-                for selection in changed {
-                    upsert(&mut kept.selections, selection);
-                }
-                // After a write error the next write that succeeds keeps them.
-                self.kept.selections.clone_from(&kept.selections);
-                End::Selections
+            // After a write error the next write that succeeds keeps these two.
+            Change::Selection(selection) => {
+                upsert(&mut kept.selections, selection);
+                kept.next_contest_serial = Some(1);
+                self.kept.clone_from(&kept);
+                End::Nothing
+            }
+            Change::Serial(serial) => {
+                kept.next_contest_serial = Some(serial);
+                self.kept.next_contest_serial = kept.next_contest_serial;
+                End::Nothing
             }
             Change::UploadTaken(contact_ids) => {
                 let day = dates::date_of_ms(self.seams.shack_time.current_time().0);
@@ -648,7 +653,7 @@ impl ShackLog {
             (End::Import(result), false) => {
                 self.import_refused(result.log_import, ImportRefusalReason::WriteError);
             }
-            (End::Selections, _) => {}
+            (End::Nothing, _) => {}
             (End::Upload, _) => self.lotw_upload_done = true,
         }
     }
@@ -656,20 +661,6 @@ impl ShackLog {
     // The QSOs taken ('CL-010-04').
 
     fn take(&mut self, station_letter: String, qso: CompletedQSO) {
-        let id = &qso.app_wstxrust_contact_id;
-        if has_id(&self.kept.records, id) {
-            return;
-        }
-        // One handed again while its first waits counts once ('CL-085-03'); whether a record has
-        // it is judged at its turn.
-        let waits = self
-            .changes
-            .iter()
-            .any(|c| matches!(c, Change::Record(r, _) if same_id(r, id)))
-            || matches!(&self.writing, Some(w) if has_id(&w.kept.records, id));
-        if !waits && qso.stx_string.as_deref().is_some_and(|s| !s.is_empty()) {
-            self.next_contest_serial += 1;
-        }
         let record = record_of(qso);
         let log_qso = LogQSO {
             contact_id: record.app_wstxrust_contact_id.clone(),
@@ -747,55 +738,38 @@ impl ShackLog {
 
     // contestSelections and the contest serial ('CL-010-21', 'CL-085-03').
 
-    fn selection_changed(&mut self, pairs: Vec<(wstx_settings::Contest, String)>) {
-        let mut made = Vec::new();
-        let mut before = std::mem::take(&mut self.contest_pairs);
-        let mut holding: Vec<String> = Vec::new();
-        let mut fresh = Vec::new();
-        for (contest, at) in &pairs {
-            match before
-                .iter()
-                .position(|(id, a)| *id == contest.id && a == at)
-            {
-                Some(index) => {
-                    before.remove(index);
-                    holding.push(contest.id.clone());
-                }
-                None => fresh.push((contest, at)),
-            }
+    fn selection_changed(&mut self, selected: Option<(Contest, String)>) {
+        let told = selected
+            .as_ref()
+            .map(|(contest, at)| (contest.id.clone(), at.clone()));
+        if told == self.selected {
+            return;
         }
-        for (contest, at) in fresh {
-            let taken_up = self
-                .selections
-                .iter()
-                .any(|s| s.contest_id == contest.id && s.selected_at == *at);
-            if !taken_up {
-                if !holding.contains(&contest.id) {
-                    let selection = ContestSelection {
-                        contest_id: contest.id.clone(),
-                        logged_contest_id: contest
-                            .adif_contest_id
-                            .clone()
-                            .filter(|id| !id.is_empty())
-                            .unwrap_or_else(|| contest.id.clone()),
-                        selected_at: at.clone(),
-                    };
-                    upsert(&mut self.selections, selection.clone());
-                    made.push(selection);
-                }
-                if holding.is_empty() {
-                    self.next_contest_serial = 1;
-                }
-            }
-            holding.push(contest.id.clone());
+        self.selected = told;
+        // The end of a selection changes neither contestSelections nor the contest serial.
+        let Some((contest, selected_at)) = selected else {
+            return;
+        };
+        let selection = ContestSelection {
+            logged_contest_id: contest
+                .adif_contest_id
+                .filter(|id| !id.is_empty())
+                .unwrap_or_else(|| contest.id.clone()),
+            contest_id: contest.id,
+            selected_at,
+        };
+        upsert(&mut self.selections, selection.clone());
+        self.next_contest_serial = 1;
+        self.changes.push_back(Change::Selection(selection));
+    }
+
+    /// The serial is used once it is on the air ('CL-085-03').
+    fn serial_sent(&mut self, sent: ContestSerialSent) {
+        let next = sent.serial.saturating_add(1);
+        if next > self.next_contest_serial {
+            self.next_contest_serial = next;
+            self.changes.push_back(Change::Serial(next));
         }
-        if !made.is_empty() {
-            self.changes.push_back(Change::Selections(made));
-        }
-        self.contest_pairs = pairs
-            .into_iter()
-            .map(|(contest, at)| (contest.id, at))
-            .collect();
     }
 
     // The upload to LoTW at the shack's end ('CL-010-33').
@@ -909,23 +883,17 @@ fn spent(since: PassedTimeMs, now: PassedTimeMs, limit_ms: i64) -> bool {
     now.0.saturating_sub(since.0) >= limit_ms
 }
 
-/// The contests selected at the stations with the moment of each selection, in their order.
-fn selection_pairs(shack: &dyn ShackSeam) -> Vec<(wstx_settings::Contest, String)> {
-    shack
-        .selected_contests()
-        .into_iter()
-        .zip(shack.contest_selected_at())
-        .collect()
-}
-
-fn same_id(record: &ShackLogRecord, contact_id: &str) -> bool {
-    record
-        .app_wstxrust_contact_id
-        .eq_ignore_ascii_case(contact_id)
+/// The contest selected for the shack with the moment of its selection.
+fn selection(settings: &dyn SettingsSeam) -> Option<(Contest, String)> {
+    settings
+        .selected_contest()
+        .zip(settings.contest_selected_at())
 }
 
 fn has_id(records: &[ShackLogRecord], contact_id: &str) -> bool {
-    records.iter().any(|r| same_id(r, contact_id))
+    records
+        .iter()
+        .any(|r| r.app_wstxrust_contact_id.eq_ignore_ascii_case(contact_id))
 }
 
 fn upsert(selections: &mut Vec<ContestSelection>, selection: ContestSelection) {
@@ -936,13 +904,6 @@ fn upsert(selections: &mut Vec<ContestSelection>, selection: ContestSelection) {
         Some(entry) => *entry = selection,
         None => selections.push(selection),
     }
-}
-
-/// The serial of an stx of 1 to 4 digits; any other counts as none ('CL-085-03').
-fn serial_digits(stx: &str) -> Option<i64> {
-    ((1..=4).contains(&stx.len()) && stx.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| stx.parse().ok())
-        .flatten()
 }
 
 /// Whether a record is sent to LoTW: 'lotw_qsl_sent' Y in either case ('CL-010-33').

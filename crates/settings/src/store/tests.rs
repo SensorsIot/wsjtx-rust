@@ -166,4 +166,20 @@ fn a_kept_value_outside_its_rule_makes_shack_settings_unusable() {
     k.web_bind = ShackSettings::WEB_BIND.into();
     k.slice_count = 6;
     assert_eq!(kept_shack_settings_ok(&k), Ok(()));
+    let moment = || Some("2026-12-15T00:00:00Z".to_owned());
+    for (contest, at, ok) in [
+        (Some("ww_digi"), moment(), true),
+        (Some("ww_digi"), None, false),
+        (None, moment(), false),
+        (Some("ww_digi"), Some("2026-12-15".into()), false),
+    ] {
+        k.selected_contest = contest.map(Into::into);
+        k.contest_selected_at = at;
+        let expected = if ok {
+            Ok(())
+        } else {
+            Err("contestSelectedAt".into())
+        };
+        assert_eq!(kept_shack_settings_ok(&k), expected);
+    }
 }
