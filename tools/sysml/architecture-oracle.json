@@ -301,6 +301,7 @@
     "ShackEnvironment.shack.stations.qso": [
       ["completedQSOPort.stationLetter", "stationLetter"],
       ["messageToSendPort.messageToSend", "messageToSend"],
+      ["messageToSendPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["messageToSendPort.ownParity", "ownParity"],
       ["qsoReceivePort.aPrioriContext", "aPrioriContext"],
       ["startPort.busyWith", "busyWith"],
@@ -334,6 +335,7 @@
     "ShackEnvironment.shack.stations.transmit": [
       ["autoTxOffsetPort.txOffset", "txOffset"],
       ["messageToSendPort.txOffset", "txOffset"],
+      ["transmitterSlicePort.transmitterNeed", "transmitterNeed"],
       ["tunePort.periodGonePct", "periodGonePct"],
       ["tunePort.refusal", "refusal"],
       ["tunePort.transmitterRefusal", "transmitterRefusal"],

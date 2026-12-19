@@ -339,8 +339,9 @@ package WstxRadioControllerRequirements {
              confirmed. Meanwhile the next command to the radio is a release or a reading of the
              meters ('CL-008-17').
              A ReleaseTransmitter of a station whose key has not gone out drops the key: nothing
-             is keyed. A release while the radio is confirmed released and nothing was keyed
-             since sends nothing.
+             is keyed. One of a station that does not hold the approval changes nothing for the
+             station that does. A release while the radio is confirmed released and nothing was
+             keyed since sends nothing.
              At HaltTransmitter the twin takes every approval back and releases the radio at once,
              whether or not it may be keyed. Before the link is closed at Pause stations and at
              the shack's end it sends one release to a radio that may be keyed; its two steps end
@@ -360,7 +361,12 @@ package WstxRadioControllerRequirements {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def SwitchEvent {
-            enum keyAndRelease; enum releaseOnly; enum releaseBeforeKeyOut; enum haltTransmitter;
+            enum keyAndRelease; enum releaseOnly; enum releaseBeforeKeyOut;
+            enum releaseOfOtherStation {
+                doc /* While a station is approved and keyed, another one gives a
+                       ReleaseTransmitter: the radio stays keyed and the approval holds. */
+            }
+            enum haltTransmitter;
             enum stationsPaused; enum shackEnds; enum releaseWithoutLink;
         }
         enum def FirstReading {
@@ -497,10 +503,10 @@ package WstxRadioControllerRequirements {
 
     requirement <'CL-009-11'> 'The Tune check' {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
-        doc /* On every request for the transmitter for a Tune or a level finding that no other
-             station holds (CL-009-17), the transmitter twin MUST check the link, the release
-             and the kept values once before it approves, clear every fault the check finds
-             gone, and approve only when the check passes.
+        doc /* On every request for the transmitter for a Tune or a level finding not refused with
+             otherStationTransmits (CL-009-17), the transmitter twin MUST check the link, the
+             release and the kept values once before it approves, clear every fault the check
+             finds gone, and approve only when the check passes.
              The check takes these steps, in this order, and the order counts; the first that
              fails ends the check, and no later step is taken:
              1. without a link, also after linkError, one attempt at once: while waiting at
@@ -640,35 +646,46 @@ package WstxRadioControllerRequirements {
 
     requirement <'CL-009-17'> 'One station at a time on the transmitter' {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
-        doc /* The transmitter twin MUST give the transmitter to one station at a time, the first
-             to ask, refuse every other at once, and move the transmitter to a slice only while
-             the radio is confirmed released (CatPort::transmitterSliceSet).
-             A request for the transmitter (RequestTransmitter) is refused, and nothing changes,
-             with the first of these that applies, in this order, and the order counts:
-             otherStationTransmits while another station's approval holds or its Tune check runs;
-             radioNotReady while the radio cannot transmit for the station (CL-009-09), for a
-             Tune or a level finding when its Tune check fails (CL-009-11); swrFaultLasts for a
-             message while an SWR fault lasts ('CL-044-14'); for a level finding the refusals of
-             'CL-044-23' after these. Every two neighbouring refusals can both apply, and the
-             first decides.
-             A refused request waits nowhere: there is no queue, and the station asks again in
-             its next own period.
+        doc /* The transmitter twin MUST give the transmitter to one station at a time, keep it with
+             a station's QSO until that QSO needs it no more, give it then to the stations that
+             wait in the order they asked, refuse every other request at once, and move the
+             transmitter to a slice only while the radio is confirmed released
+             (CatPort::transmitterSliceSet).
+             The transmitter stays with the station last approved for a message from then on while
+             its transmitterNeed is forQSO, also between its transmissions and while it listens.
+             The radio is released after each transmission all the same (CL-008-09).
+             A station whose request for a message was refused with otherStationTransmits waits,
+             in the order of its first such refusal, until it is approved or its transmitterNeed
+             is absent.
+             A CQ gives the transmitter up at the end of its transmission when another station
+             waits; one answered before is a QSO and keeps it. A QSO begun after one that ended
+             is a new need and takes its turn. A Tune and a level finding hold nothing after
+             their end and wait nowhere. While no other station waits nothing changes hands.
+             A request for the transmitter (RequestTransmitter) is refused, and nothing but the
+             waiting changes, with the first of these that applies, in this order, and the order
+             counts: otherStationTransmits while another station's approval holds or its Tune
+             check runs, the transmitter stays with another station, or another station waits
+             before it; radioNotReady while the radio cannot transmit for the station
+             (CL-009-09), for a Tune or a level finding when its Tune check fails (CL-009-11);
+             swrFaultLasts for a message while an SWR fault lasts ('CL-044-14'); for a level
+             finding the refusals of 'CL-044-23' after these. Every two neighbouring refusals can
+             both apply, and the first decides.
+             A refused station asks again in its next own period.
              A request for a message that is not refused is approved at once (approved) with the
              shift of its split operation (shiftHz, 'CL-009-07'); one for a Tune or a
              level finding when its Tune check passes. With the approval the twin sets the
              transmitter to the station's slice (CatPort::transmitterSliceSet), and keys the
              radio (CL-008-09) once the radio reports the transmitter there (currentSlice).
              The approval holds until the station gives the transmitter back
-             (ReleaseTransmitter) or the twin takes it back (TransmitterRefused); then the
-             transmitter is free for the next request. Requests that come together are taken in
-             the order they come. */
+             (ReleaseTransmitter) or the twin takes it back (TransmitterRefused). Requests that
+             come together are taken in the order they come. */
         require 'CL-009-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-009-11' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-23' { in :>> transmitterTwin = transmitterTwin; }
         @DiffersFromSource {
             what = "Each WSJT-X owns its radio alone; the stations of the shack share one "
-                + "transmitter, which the transmitter twin gives to one station at a time "
-                + "('CL-009-17').";
+                + "transmitter, which the transmitter twin gives to one station at a time and "
+                + "keeps with its QSO ('CL-009-17').";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -677,11 +694,28 @@ package WstxRadioControllerRequirements {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def SecondRequest {
-            enum noSecond; enum whileApproved; enum whileChecking; enum afterRelease;
+            enum noSecond; enum whileApproved; enum whileChecking;
+            enum whileListeningInQSO {
+                doc /* The first station's QSO has transmitted and listens: the second is refused,
+                       and the first is approved again. */
+            }
+            enum afterQSOEnded {
+                doc /* Refused during the first station's QSO, the second asks again after its end
+                       and is approved; a new QSO of the first is refused until then. */
+            }
+            enum afterUnansweredCQ {
+                doc /* Refused during the first station's CQ, the second is approved after that
+                       transmission; the CQ, answered only then, is refused. */
+            }
+            enum twoWaiting {
+                doc /* Two stations are refused during the first one's QSO: after its end the one
+                       refused first is approved, also when the other asks before it. */
+            }
         }
         enum def SecondUse { enum forMessage; enum forTune; }
         in secondRequest : SecondRequest default SecondRequest::whileApproved {
             ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
+            ref :> transmitterTwin.transmitterSlicePort.transmitterNeed;
             ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
         in secondUse : SecondUse default SecondUse::forMessage {
             ref :> transmitterTwin.transmitterSlicePort.requestTransmitter; }

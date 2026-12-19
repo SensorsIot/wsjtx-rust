@@ -90,8 +90,9 @@ package WstxTransmitRequirements {
              and transmitterRefusal are absent: nothing of an earlier run of the shack is taken
              up but txOffset (CL-009-03).
              Transmit gives the controls tuneOn, what is left of a tune, refusal,
-             transmitterRefusal (CL-111-11) and periodGonePct (CL-009-02), and gives receive
-             onAir. */
+             transmitterRefusal (CL-111-11) and periodGonePct (CL-009-02), gives receive onAir,
+             and gives the transmitter twin transmitterNeed (transmitterNeedGiven, 'CL-009-17').
+             */
         require 'CL-009-03' { in :>> transmit = transmit; }
         require 'CL-111-06' { in :>> transmit = transmit; }
         require 'CL-009-16' { in :>> transmit = transmit; }
@@ -244,6 +245,8 @@ package WstxTransmitRequirements {
             ref :> transmit.messageToSendPort.messageToSend; }
         in takenAwayAt : TakenAwayAt default TakenAwayAt::notTakenAway {
             ref :> transmit.messageToSendPort.messageToSend; }
+        in callingCQ : Boolean default false {
+            ref :> transmit.messageToSendPort.otherCallsign; ref :> transmit.transmitterNeed; }
         in refusalCause : RefusalCause default RefusalCause::notRefused {
             ref :> transmit.transmitterSlicePort.transmitterRefused;
             ref :> transmit.transmitterSlicePort.approved;

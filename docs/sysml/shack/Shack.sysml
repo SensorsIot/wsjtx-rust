@@ -160,10 +160,10 @@ package WstxShack {
         }
         connection transmitterSlice connect [1..6] stations.transmit.transmitterSlicePort
             to [1] radioController.transmitterTwin.transmitterSlicePort {
-            doc /* Each station's transmit asks the transmitter twin for the transmitter, for a
-                   transmission, a Tune or a level finding, and gives it back; the transmitter twin
-                   approves, with the shift of the split operation, or refuses, and may take its
-                   approval back. It flows both ways. */
+            doc /* Each station's transmit tells the transmitter twin whether a CQ or a QSO needs
+                   the transmitter, asks for it, for a transmission, a Tune or a level finding, and
+                   gives it back; the transmitter twin approves, with the shift of the split
+                   operation, or refuses, and may take its approval back. It flows both ways. */
         }
         connection transmitterStatus
             connect [1] radioController.transmitterTwin.transmitterStatusPort
@@ -1206,9 +1206,9 @@ package WstxShack {
         }
         connection qsoTransmit connect [0..1] qso.messageToSendPort
             to [1] transmit.messageToSendPort {
-            doc /* The QSO gives transmit the message to send, its own parity and requests for a new
-                   Tx offset; transmit gives the QSO the Tx offset and tells it of each transmission
-                   whether it started or was refused. It flows both ways. */
+            doc /* The QSO gives transmit the message to send, its other station, its own parity and
+                   requests for a new Tx offset; transmit gives the QSO the Tx offset and tells it
+                   of each transmission whether it started or was refused. It flows both ways. */
         }
         connection rankingBandPicture connect [1] bandPicture.bandPicturePort
             to [1] ranking.bandPicturePort {

@@ -4,6 +4,7 @@ package WstxTransmit {
     private import ScalarValues::Integer;
     private import ScalarValues::Real;
     private import ScalarValues::String;
+    private import SequenceFunctions::isEmpty;
     private import ISQ::FrequencyValue;
     private import WstxMarks::*;
     private import WstxReceive::HashedCallsignsPort;
@@ -58,6 +59,16 @@ package WstxTransmit {
             doc /* The part of the current period gone by, in whole percent ('CL-009-02').
                    Transmit owns it. */
         }
+        attribute transmitterNeed : TransmitterNeed[0..1] {
+            doc /* What the station needs the transmitter for, also between its transmissions;
+                   absent while it has no message to send. Transmit owns it. */
+        }
+        assert constraint transmitterNeedGiven {
+            transmitterNeed == (if isEmpty(messageToSendPort.messageToSend) ? null
+                else if isEmpty(messageToSendPort.otherCallsign) ? TransmitterNeed::forCQ
+                else TransmitterNeed::forQSO)
+        }
+        bind transmitterSlicePort.transmitterNeed = transmitterNeed;
         bind messageToSendPort.txOffset = txOffset;
         bind waterfallTxOffsetPort.txOffset = txOffset;
         bind autoTxOffsetPort.txOffset = txOffset;
@@ -111,9 +122,10 @@ package WstxTransmit {
     }
 
     port def TransmitterSlicePort {
-        doc /* Written from transmit's side: the request for the transmitter and its release go out;
-               the approval, the shift and a refusal come in. The transmitter twin uses the
-               conjugate, one port for each station. */
+        doc /* Written from transmit's side: what the station needs the transmitter for, the request
+               for it and its release go out; the approval, the shift and a refusal come in. The
+               transmitter twin uses the conjugate, one port for each station. */
+        out attribute transmitterNeed : TransmitterNeed[0..1];
         out item requestTransmitter : RequestTransmitter {
             doc /* Transmit asks for the transmitter. */
         }
@@ -132,6 +144,12 @@ package WstxTransmit {
         in item transmitterRefused : TransmitterRefused {
             doc /* The transmitter twin refuses a request or takes its approval back. */
         }
+    }
+
+    enum def TransmitterNeed {
+        doc /* What a station with a message to send needs the transmitter for ('CL-009-17'). */
+        enum forCQ;
+        enum forQSO;
     }
 
     item def RequestTransmitter {
