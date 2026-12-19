@@ -11,7 +11,7 @@ use wstx_ranking::settings::{
 };
 use wstx_ranking::{
     BandPictureAttribute, DXpeditionAddressee, RankedList, RankingResultKind, SettingsAttribute,
-    StationAttribute, WhyText, WorkedBeforeAttribute,
+    StationAttribute, WhyText,
 };
 
 fn bands(b: &[&str]) -> Option<OperatingStrategyBands> {
@@ -95,7 +95,7 @@ fn worked_set_change_ranks_the_latest_period_again() {
     let list = bench.end_period();
     assert_eq!(list.ranked_messages[0].rank, Some(0));
 
-    bench.log(WorkedBeforeAttribute::Records, |l| {
+    bench.log(|l| {
         l.records.push(rec("K1ABC", Some("20m"), T0_DATE, "110000"));
     });
 
@@ -313,7 +313,7 @@ fn ranked_then_dropped(drop: fn(&mut Bench)) -> (RankedList, RankedList) {
     let list = bench.end_period();
     assert_eq!(list.ranked_messages.len(), 1);
     drop(&mut bench);
-    bench.log(WorkedBeforeAttribute::Records, |l| {
+    bench.log(|l| {
         l.records.push(rec("W1AW", Some("20m"), T0_DATE, "110000"));
     });
     assert_eq!(bench.lists().len(), 2, "the RankedList is given again");
@@ -359,7 +359,7 @@ fn after_a_new_source_a_message_numbered_inside_the_old_span_is_not_in_the_list_
             .contains(&of_new_source.message_number),
         "the new source's message is numbered inside the old span"
     );
-    bench.log(WorkedBeforeAttribute::Records, |l| {
+    bench.log(|l| {
         l.records.push(rec("W1AW", Some("20m"), T0_DATE, "110000"));
     });
     let again = bench.last_list();

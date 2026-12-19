@@ -30,7 +30,7 @@ use wstx_ranking::shack_log::ShackLogRecord;
 use wstx_ranking::{
     AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, QSOValueOrder, RankedList,
     RankedMessage, Ranking, RankingSeams, RxFrequencySeam, SettingsAttribute, SettingsSeam,
-    StationAttribute, StationSeam, WorkedBeforeAttribute, WorkedBeforeSeam,
+    StationAttribute, StationSeam, WorkedBeforeSeam,
 };
 
 /// 2026-12-14T12:00:00Z in ms of UTC: the start of the first period of a test.
@@ -493,9 +493,9 @@ impl Bench {
         self.ranking.station_changed(changed);
     }
 
-    pub fn log(&mut self, changed: WorkedBeforeAttribute, f: impl FnOnce(&mut LogState)) {
+    pub fn log(&mut self, f: impl FnOnce(&mut LogState)) {
         f(&mut self.log.borrow_mut());
-        self.ranking.worked_before_changed(changed);
+        self.ranking.worked_before_changed();
     }
 
     pub fn band_picture(

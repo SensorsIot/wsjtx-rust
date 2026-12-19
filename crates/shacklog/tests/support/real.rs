@@ -245,7 +245,4 @@ impl wstx_shacklog::SettingsSeam for RealSettingsPort {
     fn lotw_station_location(&self) -> Option<String> {
         self.0.values(|v| v.lotw_station_location.clone())
     }
-    fn run_directory(&self) -> st::RunDirectory {
-        self.0.values(|v| v.run_directory.clone())
-    }
 }

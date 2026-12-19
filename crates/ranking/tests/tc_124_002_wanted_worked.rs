@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use wstx_ranking::settings::WantedWorked;
 use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_ranking::{SettingsAttribute, WorkedBeforeAttribute};
+use wstx_ranking::SettingsAttribute;
 
 const ADDED: i64 = T0 - 60 * MINUTE_MS;
 
@@ -21,7 +21,7 @@ fn base() -> Setup {
 
 fn logged(setup: Setup, record: ShackLogRecord) -> Vec<WantedWorked> {
     let mut bench = Bench::start(setup);
-    bench.log(WorkedBeforeAttribute::Records, |l| l.records.push(record));
+    bench.log(|l| l.records.push(record));
     bench.wanted_worked()
 }
 
@@ -149,21 +149,15 @@ fn qso_on_any_band_in_any_mode_by_any_station_counts() {
 #[test]
 fn reported_at_each_change_while_on_the_list_and_not_after() {
     let mut bench = Bench::start(base());
-    bench.log(WorkedBeforeAttribute::Records, |l| {
-        l.records.push(k1abc_at("113000"))
-    });
-    bench.log(WorkedBeforeAttribute::Records, |l| {
-        l.records.push(rec("W1AW", Some("20m"), T0_DATE, "114000"))
-    });
+    bench.log(|l| l.records.push(k1abc_at("113000")));
+    bench.log(|l| l.records.push(rec("W1AW", Some("20m"), T0_DATE, "114000")));
     assert_eq!(
         bench.wanted_worked(),
         vec![worked("K1ABC"), worked("K1ABC")]
     );
 
     bench.settings(SettingsAttribute::WantedList, |s| s.wanted_list.clear());
-    bench.log(WorkedBeforeAttribute::Records, |l| {
-        l.records.push(rec("W2XYZ", Some("20m"), T0_DATE, "115000"))
-    });
+    bench.log(|l| l.records.push(rec("W2XYZ", Some("20m"), T0_DATE, "115000")));
     assert_eq!(
         bench.wanted_worked().len(),
         2,

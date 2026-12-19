@@ -22,7 +22,7 @@ use std::rc::Rc;
 
 use wstx_bandpicture as bp;
 use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_settings::{CabrilloHeader, Contest, RunDirectory, UDPMessage, UDPTarget};
+use wstx_settings::{CabrilloHeader, Contest, UDPMessage, UDPTarget};
 use wstx_shacklog::*;
 use wstx_shacktime::CurrentTimeMs;
 
@@ -57,7 +57,6 @@ pub struct SettingsValues {
     pub udp_targets: Vec<UDPTarget>,
     pub tqsl_path: Option<String>,
     pub lotw_station_location: Option<String>,
-    pub run_directory: RunDirectory,
 }
 
 #[derive(Clone)]
@@ -78,9 +77,6 @@ impl SettingsSeam for Settings {
     }
     fn lotw_station_location(&self) -> Option<String> {
         self.0.borrow().lotw_station_location.clone()
-    }
-    fn run_directory(&self) -> RunDirectory {
-        self.0.borrow().run_directory.clone()
     }
 }
 
@@ -683,6 +679,8 @@ impl RandomSeam for Numbers {
 pub struct Bench {
     log: Option<ShackLog>,
     pub folder: Rc<TestFolder>,
+    /// SettingsPort::runDirectory's path, of which the entry point makes the LogFolder.
+    run_directory: PathBuf,
     pub settings: Settings,
     pub shack: Shack,
     pub reports: Reports,
@@ -750,11 +748,8 @@ impl Bench {
                 udp_targets: Vec::new(),
                 tqsl_path: None,
                 lotw_station_location: None,
-                run_directory: RunDirectory {
-                    path: Some(folder.path().to_string_lossy().into_owned()),
-                    missing: false,
-                },
             }))),
+            run_directory: folder.path().to_path_buf(),
             folder,
             shack: Shack(Rc::new(RefCell::new(ShackBinds {
                 auto_on: vec![false],
@@ -814,8 +809,7 @@ impl Bench {
 
     /// The LogFolder the entry point makes of the runDirectory.
     pub fn log_folder(&self) -> LogFolder {
-        let run_directory = &self.settings.0.borrow().run_directory;
-        LogFolder::new(run_directory.path.clone().expect("a path").into())
+        LogFolder::new(self.run_directory.clone())
     }
 
     /// The path of the log file.
@@ -826,10 +820,7 @@ impl Bench {
     /// The runDirectory at the next start is this one, which does not exist.
     pub fn run_in_missing(&mut self, directory: &Path) {
         assert!(!directory.exists(), "inconclusive: it stands there");
-        self.settings.0.borrow_mut().run_directory = RunDirectory {
-            path: Some(directory.to_string_lossy().into_owned()),
-            missing: true,
-        };
+        self.run_directory = directory.to_path_buf();
     }
 
     /// Whether the readers were told a change of this value.

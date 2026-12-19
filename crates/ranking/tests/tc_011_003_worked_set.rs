@@ -15,7 +15,6 @@ use wstx_ranking::settings::{WindowKind, WorkedBeforeThing, WorkedSince};
 use wstx_ranking::shack_log::ShackLogRecord;
 use wstx_ranking::{
     RankedList, RankedMessage, RankingResultKind, SettingsAttribute, StationAttribute, WhyText,
-    WorkedBeforeAttribute,
 };
 
 const YESTERDAY: &str = "20261213";
@@ -299,7 +298,7 @@ fn us_state_is_that_of_the_latest_record_read_from_every_record() {
 fn changed_records_change_the_worked_set() {
     let mut bench = Bench::start(base());
     bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
-    bench.log(WorkedBeforeAttribute::Records, |l| l.records.clear());
+    bench.log(|l| l.records.clear());
     let lists = bench.lists();
     assert_eq!(lists.len(), 2);
     assert_new(only(&lists[1]));

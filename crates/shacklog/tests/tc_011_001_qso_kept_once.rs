@@ -193,6 +193,28 @@ fn qso_handed_again_after_its_write_error_is_kept_once_and_its_entry_stays() {
     assert_eq!(b.records(), [record_of(&q)]);
 }
 
+// Factor: writing=writeError
+// Proves: TC-011-001-E
+#[test]
+fn qso_handed_again_whose_second_write_also_fails_has_two_entries() {
+    let mut b = Bench::started();
+    let q = qso(1);
+    b.store.answers(StoreAnswer::Failed);
+    b.complete("A", q.clone());
+    assert_eq!(b.log().not_logged_qsos(), [log_qso("A", &q)], "the first");
+    b.readers.0.borrow_mut().clear();
+    b.complete("A", q.clone());
+
+    assert_eq!(
+        b.log().not_logged_qsos(),
+        [log_qso("A", &q), log_qso("A", &q)],
+        "one entry for each CompletedQSO handed over"
+    );
+    assert!(b.told(ShackLogValue::NotLoggedQSOs));
+    assert!(b.kept().is_empty(), "no QSOKept");
+    assert!(b.records().is_empty());
+}
+
 // Factor: writing=lockedBriefly
 // Proves: TC-011-001-E
 #[test]
