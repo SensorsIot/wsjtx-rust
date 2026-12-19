@@ -31,7 +31,7 @@ package WstxShackRequirements {
              transmitter (radioNotReady), which the ShackUI shows, and when the link is back the
              stations carry on by themselves.
              At the operator's request (EmergencyHaltRequest, with the cause operatorAsked) the
-             shack tells the radio controller to halt the transmitter (HaltTransmitter).
+             shack first tells the radio controller to halt the transmitter (HaltTransmitter).
              With each request and with each cause reported, while the stations run and while they
              are paused, the shack gives every station one EmergencyHalt with its cause. A station
              takes it at once, in startup, in receive and in transmit, and waits for no

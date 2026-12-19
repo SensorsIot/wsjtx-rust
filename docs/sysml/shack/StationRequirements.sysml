@@ -64,9 +64,10 @@ package WstxStationRequirements {
              stations ('CL-005-09'), and nobody's absence.
              At a SetAuto with on false the station gives HaltQSO to a QSO that calls CQ and to
              one that is not started (QSO::started). A started QSO runs on by the QSO's rules
-             under the operator's hand: the repetition limit bounds it again ('CL-039-06'). At an emergency halt the halt itself ends the QSO ('CL-008-20'). A
-             HaltQSO lets a transmission on the air finish its period, and nothing is sent after
-             it ('CL-011-04').
+             under the operator's hand: the repetition limit bounds it again ('CL-039-06'). At an
+             emergency halt the halt itself ends the QSO ('CL-008-20'). A HaltQSO lets a
+             transmission on the air finish its period, and nothing is sent after it
+             ('CL-011-04').
              Auto changes no setting, so the off gives none back: Hold Tx, Call 1st and the
              repetition limit are the shack's settings, and hold as written from the off on
              ('CL-010-01', 'CL-010-11', 'CL-039-06'). */

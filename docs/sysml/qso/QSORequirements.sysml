@@ -93,19 +93,14 @@ package WstxQSORequirements {
         }
         enum def MessageActivity {
             enum withoutActivity; enum gridTest; enum wwDigi; enum fieldDay; enum rttyState;
-            enum rttySerial; enum euVHF; enum rttyTu;
+            enum rttySerial; enum euVHF;
+            enum rttyTu { doc /* its run: stationOperatingMode ft4 */ }
         }
         enum def CallsignForm { enum 'standard'; enum otherStationNonstandard;
             enum ownNonstandard; }
         enum def MessageOtherStation { enum present; enum callingCQ; }
-        enum def Tx1Skipped {
-            enum notSkipped;
-            enum byContestActivity { doc /* its run: activity wwDigi */ }
-        }
-        in tx1Skipped : Tx1Skipped default Tx1Skipped::notSkipped {
-            ref :> qso.tx1Skip; ref :> qso.activityInForce; }
         in activity : MessageActivity default MessageActivity::withoutActivity {
-            ref :> qso.activityInForce; ref :> qso.qsoExchange;
+            ref :> qso.activityInForce; ref :> qso.tx1Skip; ref :> qso.qsoExchange;
             ref :> qso.lastTransmissionStartMs; ref :> qso.previousRr73Ms; }
         in callsignForm : CallsignForm default CallsignForm::'standard' {
             ref :> qso.startPort.callStation; ref :> qso.settingsPort.callsign; }
