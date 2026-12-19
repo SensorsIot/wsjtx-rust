@@ -427,7 +427,11 @@ package WstxRadioControllerRequirements {
              confirmed. Meanwhile the next command to the radio is a release or a reading of the
              meters ('CL-008-17').
              A key whose command has not gone out when its approval ends is dropped: nothing is
-             keyed, and a shift made for it is set back ('CL-008-13'). A ReleaseTransmitter of a
+             keyed, and a shift made for it is set back ('CL-008-13'). A release or a halt that
+             comes while a key is being confirmed ends that key at once: no further reading of it
+             follows, and the release goes out next, as soon as the exchange in work has ended and
+             Hamlib's call has returned (CL-008-06). Whatever that exchange gave, the key so ended
+             does not count as not confirmed, and no fault begins. A ReleaseTransmitter of a
              station that does not hold the approval changes nothing for the station that does. A
              release while the radio is confirmed released and nothing was keyed since sends
              nothing.
@@ -485,6 +489,11 @@ package WstxRadioControllerRequirements {
             enum keyNotAnswered {
                 doc /* The answer to the key does not come: one release goes out when Hamlib's call
                        has returned, then the link is closed. */
+            }
+            enum releaseDuringKey {
+                doc /* The ReleaseTransmitter comes while the key is being confirmed, before the
+                       radio has reported that it transmits: one release goes out, no further
+                       reading of the key follows, and no fault begins. */
             }
         }
         enum def FirstReading {
