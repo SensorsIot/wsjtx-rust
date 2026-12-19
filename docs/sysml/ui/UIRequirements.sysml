@@ -873,6 +873,10 @@ package WstxUIRequirements {
              SetTxPower. The display settings count for every StationUI; the operating
              strategies and the contests' keys are edited in the editor of CL-097-12. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }
+        @CoderChoice {
+            what = "the name of the file an export gives the browser: wstx_log.adi for the ADIF "
+                + "file, wstx_cabrillo.log for the Cabrillo file";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

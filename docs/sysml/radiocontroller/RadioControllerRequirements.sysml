@@ -1789,13 +1789,14 @@ package WstxRadioControllerRequirements {
              slice's stream (CL-013-01); no AudioEndpoint is taken.
              audioCondition is at every moment the first of these that applies: noAudioEndpoint
              while the settings name a radio through CAT and no input AudioEndpoint; audioRefused
-             from a refusal of the format until the AudioEndpoint is opened again or the radio
-             settings change; audioOpening while an opening is under way; audioRunning while the
-             input AudioEndpoint is open, also when it gives no buffers (CL-008-14), or while the
-             FlexRadio's session gives the slice's stream; audioMissing at every other moment: in
-             the wait between two openings, before the shack is in service, while noRadio is
-             true, while the radio controller is closing, on a FlexRadio without a session, and
-             for a slice without a DAX channel (CL-013-02, step 8).
+             from a refusal of the format until the radio settings change or the AudioEndpoint's
+             next opening begins; audioOpening from when an opening begins and while it is under
+             way; audioRunning while the input AudioEndpoint is open, also when it gives no
+             buffers (CL-008-14), or while the FlexRadio's session gives the slice's stream;
+             audioMissing at every other moment: in the wait between two openings, before the
+             shack is in service, while noRadio is true, while the radio controller is closing,
+             on a FlexRadio without a session, and for a slice without a DAX channel (CL-013-02,
+             step 8).
              No part switches the audio on or off: it follows from the settings and from the
              carrier. */
         require 'CL-008-14' { in :>> link = link; }
