@@ -5,6 +5,7 @@
 //! order on without waiting; none calls the shack while the shack calls it.
 
 use wstx_radiocontroller::HaltCause;
+use wstx_settings::StationLetter;
 use wstx_shacklog::LogFileRead;
 use wstx_ui::ShackCloseAnswer;
 
@@ -14,12 +15,10 @@ pub struct ShackSeams {
     pub radio_controller: Box<dyn RadioControllerSeam>,
     /// Shack::emergencyHaltPort and what the shack reads of and orders Shack::stations.
     pub stations: Box<dyn StationsSeam>,
-    /// Shack::ownSettingsPort and what the shack reads of Shack::settings.
+    /// What the shack reads of Shack::settings.
     pub settings: Box<dyn SettingsSeam>,
     /// What the shack reads of and orders Shack::shackLog.
     pub shack_log: Box<dyn ShackLogSeam>,
-    /// Shack::shackLifePort, its question.
-    pub shack_ui: Box<dyn ShackUISeam>,
     /// Whether another shack runs on the PC; in the product OperatingSystemOtherShack.
     pub other_shack: Box<dyn OtherShackSeam>,
     /// The end of the PC's session; in the product OperatingSystemPcSession.
@@ -38,14 +37,21 @@ pub trait RadioControllerSeam {
     fn halt_transmitter(&mut self);
     /// ShackEnds.
     fn shack_ends(&mut self);
-    /// RadioController::noRadio.
-    fn no_radio(&self) -> bool;
+    /// RadioController::slicesOffered: as many stations the shack has, at most six
+    /// (stationsAsSlices).
+    fn slices_offered(&self) -> i64;
     /// RadioController::linkClosed.
     fn link_closed(&self) -> bool;
 }
 
 /// Shack::stations, all of them.
 pub trait StationsSeam {
+    /// The station of the letter starts, in startup, with Auto off and with what its StationRecord
+    /// keeps: at the shack's start, and when slicesOffered rises ('CL-005-09').
+    fn add_station(&mut self, letter: StationLetter);
+    /// The station of the letter ends, when slicesOffered falls below its place; its StationRecord
+    /// stays ('CL-005-09').
+    fn end_station(&mut self, letter: StationLetter);
     /// EmergencyHaltPort::haltGiven, to every station.
     fn emergency_halt(&mut self, halt_cause: HaltCause);
     /// ShutDownStation, to every station.
@@ -53,16 +59,10 @@ pub trait StationsSeam {
     /// Whether every station is in shutdown. What a station hands over last has then reached the
     /// shack log and the settings, so that their ShackEnds comes after it ('CL-005-09').
     fn all_in_shutdown(&self) -> bool;
-    /// Whether a station has a selected contest.
-    fn contest_selected(&self) -> bool;
 }
 
-/// WstxSettings::SettingsPort over shackOwnSettings, and ShackSettings.
+/// WstxSettings::ShackSettings, as the shack uses it.
 pub trait SettingsSeam {
-    /// The SaveShack of stationsPausedAtEnd, a part's own request.
-    fn save_stations_paused_at_end(&mut self, stations_paused_at_end: bool);
-    /// ShackSettings::stationsPausedAtEnd.
-    fn stations_paused_at_end(&self) -> bool;
     /// ShackSettings::saving.
     fn saving(&self) -> bool;
 }
@@ -75,12 +75,6 @@ pub trait ShackLogSeam {
     fn lotw_upload_done(&self) -> bool;
     /// ShackEnds.
     fn shack_ends(&mut self);
-}
-
-/// WstxUI::ShackLifePort, what goes to the ShackUI beside the values of ShackValue.
-pub trait ShackUISeam {
-    /// shackCloseQuestion.
-    fn shack_close_question(&mut self);
 }
 
 /// Whether another shack runs on the PC, under whichever user and from whichever directory.
@@ -120,12 +114,12 @@ pub trait PassedTimeSeam: Send + Sync {
 pub enum ShackLife {
     /// startup.
     Startup,
-    /// stationsStarted.
-    StationsStarted,
-    /// stationsPaused.
-    StationsPaused,
+    /// inService.
+    InService,
     /// ending.
     Ending,
+    /// finishing.
+    Finishing,
     /// ended.
     Ended,
 }
@@ -144,14 +138,10 @@ pub enum ShackStartRefusal {
 /// The attributes the shack owns and its parts read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackValue {
-    /// stationsRunning.
-    StationsRunning(bool),
     /// shackClosing.
     ShackClosing(bool),
     /// shackInService.
     ShackInService(bool),
-    /// contestInForce.
-    ContestInForce(bool),
 }
 
 /// WstxShack::Shack.
@@ -187,22 +177,7 @@ impl Shack {
         todo!()
     }
 
-    /// ShackLifePort::startStations.
-    pub fn start_stations(&mut self) {
-        todo!()
-    }
-
-    /// ShackLifePort::pauseStations.
-    pub fn pause_stations(&mut self) {
-        todo!()
-    }
-
-    /// ShackLifePort::shackCloseRequest.
-    pub fn shack_close_request(&mut self) {
-        todo!()
-    }
-
-    /// ShackLifePort::shackCloseAnswer.
+    /// ShackLifePort::shackCloseAnswer: the closing is confirmed.
     pub fn shack_close_answer(&mut self, shack_close_answer: ShackCloseAnswer) {
         todo!()
     }

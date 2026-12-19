@@ -8,7 +8,7 @@
 //! - `POST /shack/<name>` for each wstx_ui::ShackActName, `POST /stations/<letter>/<name>` for each
 //!   wstx_ui::StationActName. The body of a `log_import` is a LogImportRequest: the file comes in
 //!   several of them;
-//! - the path of the agent link's MCPEndpoint.
+//! - mcp_endpoint::PATH, the agent link's.
 //!
 //! Of the checks of 'CL-003-08' the link makes all but one itself. The letter in a body against the
 //! letter of its route and both values of a SetLogFields are wstx_ui::StationAct::read's
@@ -27,7 +27,7 @@ use std::sync::Arc;
 
 use wstx_settings::{RadioChoice, StationLetter};
 use wstx_shacktime::CurrentTimeMs;
-use wstx_ui::{ActAnswer, ShackAct, ShackItem, ShackValue, SourcedItem, StationAct, StationValue};
+use wstx_ui::{ActAnswer, ShackAct, ShackValue, SourcedItem, StationAct, StationValue};
 
 use crate::agent_link::AgentLink;
 use crate::log_import::LogUpload;
@@ -66,8 +66,6 @@ pub type Answered = Box<dyn FnOnce(ActAnswer) + Send>;
 pub enum UiChange {
     /// A value of the ShackUI.
     ShackValue(ShackValue),
-    /// An item of the ShackUI.
-    ShackItem(ShackItem),
     /// A value of the StationUI of the station.
     StationValue(StationLetter, StationValue),
     /// An item of the StationUI of the station.

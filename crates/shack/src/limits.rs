@@ -1,5 +1,4 @@
-//! The values of WstxShack, each named after its feature. MCPEndpoint has none here: its values
-//! are NotStated in the SysmlModel.
+//! The values of WstxShack, each named after its feature.
 
 /// WstxShack::ShackEndLimits.
 pub mod shack_end_limits {
@@ -95,6 +94,16 @@ pub mod answer_headers {
     pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; connect-src 'self'; \
         script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; \
         form-action 'self'";
+}
+
+/// WstxShack::MCPEndpoint.
+pub mod mcp_endpoint {
+    /// path.
+    pub const PATH: &str = "/mcp";
+    /// bodyBytesMax.
+    pub const BODY_BYTES_MAX: usize = 65_536;
+    /// serverName.
+    pub const SERVER_NAME: &str = "wstx-rust";
 }
 
 /// WstxShack::ProtocolVersions.

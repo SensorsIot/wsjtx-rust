@@ -1,5 +1,5 @@
-//! WstxShack::OwnStation: its life, its selection, its Auto switch, its activity in force and the
-//! state it keeps ('CL-063-03', 'CL-081-01', 'CL-024-06', 'CL-008-07', 'CL-045-01').
+//! WstxShack::OwnStation: its life, its operating strategy, its Auto switch, its activity in force
+//! and the state it keeps ('CL-063-03', 'CL-081-01', 'CL-024-06', 'CL-008-07', 'CL-045-01').
 //!
 //! The parts of the station stand behind its CodeSeams. Which of Auto and the manual selector is
 //! there follows StationValue::AutoOn (autoOrManual): the entry point makes the one and drops the
@@ -10,10 +10,9 @@ use wstx_receive::PeriodParity;
 use wstx_settings::{
     Activity, Contest, OperatingMode, OperatingStrategy, StationLetter, StationRecord,
 };
-use wstx_shacktime::CurrentTimeMs;
 use wstx_ui::{
-    OffReason, OperatingModeRefused, SelectionEnd, SetAuto, SetLogFields, SetOperatingMode,
-    SetSpecialActivity, SetStrategyOrContest, StrategySelectionRefused, TransmitCondition,
+    OffReason, OperatingModeRefused, SetAuto, SetLogFields, SetOperatingMode, SetOperatingStrategy,
+    SetSpecialActivity, StrategySelectionRefused, TransmitCondition,
 };
 
 /// The CodeSeams of WstxShack::OwnStation, filled by the entry point.
@@ -26,8 +25,6 @@ pub struct StationSeams {
     pub qso: Box<dyn StationQsoSeam>,
     /// OwnStation::settingsPort.
     pub settings: Box<dyn StationSettingsSeam>,
-    /// The shack time, from receive.receiveShackTimePort.
-    pub shack_time: Box<dyn StationTimeSeam>,
     /// The readers of what the station owns.
     pub readers: Box<dyn StationReadersSeam>,
 }
@@ -54,7 +51,8 @@ pub trait TransmitSeam {
     fn tx_offset_hz(&self) -> f64;
 }
 
-/// WstxQSO::QSO, as its station uses it. Without a QSO in progress it answers as an idle one.
+/// WstxQSO::QSO, as its station uses it. It is there from the station's start on, also while no QSO
+/// is in progress.
 pub trait StationQsoSeam {
     /// QSO::aPrioriContext.qsoActive.
     fn qso_active(&self) -> bool;
@@ -68,8 +66,8 @@ pub trait StationQsoSeam {
 pub trait StationSettingsSeam {
     /// SettingsPort::operatingStrategies.
     fn operating_strategies(&self) -> Vec<OperatingStrategy>;
-    /// SettingsPort::contests.
-    fn contests(&self) -> Vec<Contest>;
+    /// SettingsPort::selectedContest, the contest selected for the shack.
+    fn selected_contest(&self) -> Option<Contest>;
     /// The record of the letter in SettingsPort::stationRecords.
     fn station_record(&self, letter: StationLetter) -> Option<StationRecord>;
     /// SettingsPort::retainTxPower.
@@ -80,21 +78,15 @@ pub trait StationSettingsSeam {
     fn update_station_record(&mut self, record: StationRecord);
 }
 
-/// The shack time, by which the station dates the selection of a contest.
-pub trait StationTimeSeam {
-    /// currentTimeMs, read now.
-    fn current_time(&self) -> CurrentTimeMs;
-}
-
 /// The readers of the attributes the station owns: its parts, its StationUI, its slice twin, the
-/// settings and the shack log.
+/// settings, the shack log and the shack.
 pub trait StationReadersSeam {
     /// The value has changed; it is read from the station after the call.
     fn changed(&mut self, value: StationValue);
     /// transmitAllowed, for transmit and receive, each with its value and in order. Each false is a
     /// halt to transmit ('CL-009-16'). The station gives one at every emergency halt, when its slice
-    /// is gone, which Pause stations brings too, and at ShutDownStation, also when it was false
-    /// already ('CL-008-20').
+    /// is gone, which a change of the radio settings brings too, and at ShutDownStation, also when
+    /// it was false already ('CL-008-20').
     fn transmit_allowed(&mut self, transmit_allowed: bool);
 }
 
@@ -106,10 +98,8 @@ pub enum StationValue {
     OperatingMode,
     /// band.
     Band,
-    /// selectedStrategy, selectedContest and contestSelectedAt.
-    Selection,
-    /// selectionEnd.
-    SelectionEnd,
+    /// selectedStrategy.
+    SelectedStrategy,
     /// specialActivity.
     SpecialActivity,
     /// qsoExchange.
@@ -136,6 +126,8 @@ pub enum StationValue {
     PreviousRr73Ms,
     /// foxVerifiedMinuteMs.
     FoxVerifiedMinuteMs,
+    /// inShutdown.
+    InShutdown,
 }
 
 /// OwnStation::life.
@@ -149,20 +141,6 @@ pub enum StationLife {
     Transmit,
     /// shutdown.
     Shutdown,
-}
-
-/// The station's one selection (strategyOrContest).
-#[derive(Debug, Clone, PartialEq)]
-pub enum Selection {
-    /// selectedStrategy.
-    Strategy(Box<OperatingStrategy>),
-    /// selectedContest, with contestSelectedAt.
-    Contest {
-        /// selectedContest.
-        contest: Box<Contest>,
-        /// contestSelectedAt, YYYY-MM-DDTHH:MM:SSZ.
-        selected_at: String,
-    },
 }
 
 /// WstxShack::OwnStation.
@@ -182,7 +160,7 @@ impl OwnStation {
         todo!()
     }
 
-    /// SettingsPort::operatingStrategies or SettingsPort::contests has changed.
+    /// SettingsPort::operatingStrategies or SettingsPort::selectedContest has changed.
     pub fn settings_changed(&mut self) {
         todo!()
     }
@@ -200,10 +178,11 @@ impl OwnStation {
         todo!()
     }
 
-    /// StrategySelectionPort::setStrategyOrContest.
-    pub fn set_strategy_or_contest(
+    /// StrategySelectionPort::setOperatingStrategy. A name no strategy of the settings has changes
+    /// nothing and is no refusal ('CL-063-03').
+    pub fn set_operating_strategy(
         &mut self,
-        set_strategy_or_contest: SetStrategyOrContest,
+        set_operating_strategy: SetOperatingStrategy,
     ) -> Result<(), StrategySelectionRefused> {
         todo!()
     }
@@ -269,6 +248,11 @@ impl OwnStation {
         todo!()
     }
 
+    /// inShutdown.
+    pub fn in_shutdown(&self) -> bool {
+        todo!()
+    }
+
     /// operatingMode.
     pub fn operating_mode(&self) -> OperatingMode {
         todo!()
@@ -279,13 +263,8 @@ impl OwnStation {
         todo!()
     }
 
-    /// selectedStrategy or selectedContest.
-    pub fn selection(&self) -> &Selection {
-        todo!()
-    }
-
-    /// selectionEnd.
-    pub fn selection_end(&self) -> Option<SelectionEnd> {
+    /// selectedStrategy, also while a contest is selected for the shack.
+    pub fn selected_strategy(&self) -> &OperatingStrategy {
         todo!()
     }
 

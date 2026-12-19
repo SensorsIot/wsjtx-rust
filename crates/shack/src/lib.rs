@@ -21,9 +21,9 @@ mod socket;
 mod station;
 mod threads;
 
-pub use agent_link::{AgentAnswer, AgentLink, AgentRequest, MCPEndpoint};
+pub use agent_link::{AgentAnswer, AgentLink, AgentRequest};
 pub use limits::{
-    answer_headers, client_build, link_limits, link_traffic_log, protocol_versions,
+    answer_headers, client_build, link_limits, link_traffic_log, mcp_endpoint, protocol_versions,
     shack_end_limits, socket_protocol, thin_link_budget, tool_catalog, tool_result, upload_limits,
 };
 pub use log_import::{
@@ -38,16 +38,16 @@ pub use operator_link::{
     Answered, AppWindowSeam, ListenRefusal, ListenRefusalCode, Listening, OperatorLink,
     OperatorLinkSeams, ShackTimeSeam, TrafficLine, TrafficLogSeam, UiAct, UiChange, UisSeam,
 };
-pub use program::{mcp_endpoint, run};
+pub use program::run;
 pub use shack::{
     OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, RadioControllerSeam,
     ReadErrorSeam, SettingsSeam, Shack, ShackLife, ShackLogSeam, ShackSeams, ShackStartRefusal,
-    ShackUISeam, ShackValue, StationsSeam,
+    ShackValue, StationsSeam,
 };
 pub use socket::{ClientMessage, ServerMessage, SpectrumDetail};
 pub use station::{
-    OwnStation, ReceiveSeam, Selection, StationLife, StationQsoSeam, StationReadersSeam,
-    StationSeams, StationSettingsSeam, StationTimeSeam, StationValue, TransmitSeam,
+    OwnStation, ReceiveSeam, StationLife, StationQsoSeam, StationReadersSeam, StationSeams,
+    StationSettingsSeam, StationValue, TransmitSeam,
 };
 pub use threads::{
     LogEvent, Published, RadioEvent, ShackEvent, StationEvent, TransmitEvent, TransmitValues,

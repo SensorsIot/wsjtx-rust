@@ -50,11 +50,11 @@ pub enum ServerMessage {
         values: Vec<(&'static str, Json)>,
     },
     /// `item`: `{"v":1,"type":"item","station":"A","name":"decoded_message",
-    /// "item":{"source":3,…}}`, one item as it comes, and at the opening those of
-    /// wstx_ui::ShackUI::shown and wstx_ui::StationUI::shown.
+    /// "item":{"source":3,…}}`, one item of a StationUI as it comes, and at the opening those of
+    /// wstx_ui::StationUI::shown.
     Item {
-        /// The station; absent for the ShackUI.
-        station: Option<StationLetter>,
+        /// The station.
+        station: StationLetter,
         /// The item's name.
         name: &'static str,
         /// The item's features, `source` among them where it has one. The items of the opening can

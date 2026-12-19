@@ -20,26 +20,29 @@
 //! An owner publishes its values before it sends an event of the same call: with
 //! StationEvent::TransmissionStarted the station reads a Transmit that is on the air.
 //!
+//! The contest selected is the shack's, and the settings publish it. A station's thread tells Auto
+//! of another contest only once the OwnStation has its activity in force by it, so that both values
+//! Auto reads are the new ones.
+//!
 //! An emergency halt reaches a station's Transmit over the radio thread, and the station by the
 //! shack; the two cross. So both count the emergency halts, each from 0 at the shack's start: the
 //! radio thread each HaltTransmitter it takes and each HaltCauseSeen it sends, the station each
-//! EmergencyHalt it takes. The shack gives the stations exactly one EmergencyHalt for each of
-//! these, and a HaltTransmitter before it gives the stations theirs. There are two exceptions:
-//! - The HaltTransmitter at the entry into `ending` has no EmergencyHalt: the stations get
-//!   ShutDownStation, and none of them transmits again.
-//! - A HaltCauseSeen the shack takes in `startup` has none, since the shack gives no halt there. The
-//!   shack's thread sends the stations StationEvent::HaltCounted for it, so that they count it and
-//!   can transmit once the shack is in service.
+//! EmergencyHalt it takes. From its startup on until it closes the shack gives the stations exactly
+//! one EmergencyHalt for each of these, and a HaltTransmitter before it gives the stations theirs.
+//! From the entry into `ending` on it gives none, neither for the HaltTransmitter it gives there nor
+//! for a HaltCauseSeen it takes later: the stations have their ShutDownStation, and none of them
+//! transmits again.
 //!
 //! What the counts decide ('CL-008-20'):
 //! - The radio thread gives every Transmit `transmit_allowed_changed(false)` at each halt it counts,
 //!   also where that was false already, after the RadioController has halted the transmitter. It
 //!   hands on no `true`, no SetTune that switches on and no FindLevel of a station that had taken
 //!   fewer halts than it has counted (TransmitEvent).
-//! - A station that takes an EmergencyHalt drops what still waits for it and starts something: a
-//!   StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on and a FindLevel.
+//! - A station that takes an EmergencyHalt drops each act that waits before it and starts something:
+//!   a StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on and a FindLevel.
 //!   Each is answered with ActAnswer::Given, as the owner had it. What ends something is carried
-//!   out: a HaltQSO, a SetAuto with on false and a SetTune that switches off.
+//!   out: a HaltQSO, a SetAuto with on false and a SetTune that switches off. An act that waits
+//!   behind the EmergencyHalt was given after it: it stays and is carried out.
 //! - A station takes a Transmit's values that know of fewer halts than itself as neither on the air
 //!   nor with a Tune on (TransmitValues::halts). Else a Tune the halt ends would take the station to
 //!   transmit again and clear the cause its controls show.
@@ -53,16 +56,17 @@ use wstx_bandpicture::{DecodesCleared, StationDecode};
 use wstx_qso::{Message, SetTxOffset, TransmissionStarted};
 use wstx_radiocontroller::{
     ChooseBand, HaltCause, RadioControllerSettings, SetTxLevel, SetTxPower, SliceAudioValues,
-    SliceLostAnswer, SliceLostQuestion, StationValues,
+    SliceLostAnswer, StationValues,
 };
 use wstx_receive::{AudioBlock, HashedCallsignTable, PackedText, PeriodParity};
 use wstx_settings::{
-    AudioEndpointsReading, CountryFileDownload, KeepOutcome, KeepingId, MostWantedDownload,
-    OperatingMode, SettingsAnswer, SettingsConnection, SettingsRequest, StationLetter, TimerId,
+    AudioEndpointsReading, Contest, CountryFileDownload, KeepOutcome, KeepingId,
+    MostWantedDownload, OperatingMode, SettingsAnswer, SettingsConnection, SettingsRequest,
+    StationLetter, TimerId,
 };
 use wstx_shacklog::{
-    CompletedQSO, DXCallGiven, ExportCabrillo, ExportLog, LogAgain, LogImport, QSOKept,
-    ShackLogValue,
+    CompletedQSO, ContestSerialSent, DXCallGiven, ExportCabrillo, ExportLog, LogAgain, LogImport,
+    QSOKept, ShackLogValue,
 };
 use wstx_transmit::{FindLevel, SetTune, TransmissionRefusal, TransmitterRefusal};
 use wstx_ui::{ActId, AnswerItem, ShackAct, StationAct};
@@ -138,8 +142,6 @@ pub enum ShackEvent {
     LogChanged(ShackLogValue),
     /// A value of the radio controller has been published.
     RadioChanged,
-    /// The radio controller's question.
-    SliceLostQuestion(SliceLostQuestion),
     /// A value of the station has been published.
     StationChanged(StationLetter),
     /// The PC's audio answers the settings.
@@ -158,11 +160,8 @@ pub enum ShackEvent {
 
 /// What a station's thread takes.
 pub enum StationEvent {
-    /// The emergency halt. The station counts it and drops the starting acts that wait.
+    /// The emergency halt. The station counts it and drops the starting acts that wait before it.
     EmergencyHalt(HaltCause),
-    /// A halt the radio thread has counted and for which the shack gives no EmergencyHalt, in its
-    /// `startup`: the station counts it, and nothing else changes.
-    HaltCounted,
     /// ShutDownStation.
     ShutDownStation,
     /// An act in the StationUI.
@@ -201,8 +200,8 @@ pub enum RadioEvent {
     HaltTransmitter,
     /// ShackEnds.
     ShackEnds,
-    /// Shack::stationsRunning.
-    StationsRunning(bool),
+    /// Shack::shackInService.
+    ShackInService(bool),
     /// The settings have changed, or an AudioEndpoint was named again with the same id.
     SettingsChanged(Box<RadioControllerSettings>),
     /// A change of the out attributes of SlicePort.
@@ -276,6 +275,8 @@ pub enum TransmitEvent {
 
 /// What the log thread takes.
 pub enum LogEvent {
+    /// CompletedQSOPort::contestSerialSent. It comes before the CompletedQSO of its QSO.
+    ContestSerialSent(ContestSerialSent),
     /// CompletedQSOPort::completedQSO.
     CompletedQso(StationLetter, Box<CompletedQSO>),
     /// StationReportsPort::stationDecode.
@@ -296,8 +297,14 @@ pub enum LogEvent {
     LogImport(ActId, LogImport),
     /// SettingsPort::udpTargets has changed.
     UdpTargetsChanged,
-    /// The selection of a contest at a station has changed.
-    ContestSelectionChanged,
+    /// Another contest is selected for the shack, or none. The shack log reads these values from the
+    /// moment it takes the event: so it sees every selection, each before the serials sent in it.
+    ContestSelectionChanged {
+        /// SettingsPort::selectedContest.
+        selected_contest: Option<Box<Contest>>,
+        /// SettingsPort::contestSelectedAt.
+        contest_selected_at: Option<String>,
+    },
     /// Shack::shackInService.
     ShackInService(bool),
     /// ShackEnds.
