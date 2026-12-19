@@ -177,8 +177,8 @@ package WstxSettings {
             doc /* The shack's own id: seven lower-case hexadecimal digits drawn at random at each
                    start at which the part shackSettings counts as never kept ('CL-005-01'), also
                    where another part is kept, and from the next keeping of shackSettings on kept
-                   with it; shown, and changed by no request ('CL-005-02'). It tells the shack from
-                   another of the same callsign ('CL-039-27'). */
+                   with it; changed by no request ('CL-005-02'). It tells the shack from another of
+                   the same callsign ('CL-039-27'). */
             @CoderChoice { what = "when shackId is kept"; }
         }
         attribute settingsDirectory : String[0..1] {

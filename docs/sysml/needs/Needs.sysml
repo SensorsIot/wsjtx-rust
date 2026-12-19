@@ -32,8 +32,8 @@ package WstxNeeds {
              The operator starts and pauses the stations in the ShackUI (Start stations, Pause
              stations); the stations start by themselves at the program's start while a radio is
              named or found, unless he had paused them at the end of the last run
-             ('CL-045-04'). The shack ends when the operator confirms its closing in the ShackUI
-             (ShackCloseQuestion); every station is then shut down.
+             ('CL-045-04'). The shack ends when the operator confirms its closing in the ShackUI;
+             every station is then shut down.
              A second start of the program on the same PC ends at once (otherShack); the shack
              that runs goes on. */
         require WstxShackRequirements::'CL-005-09' { in :>> shack = shack; }
