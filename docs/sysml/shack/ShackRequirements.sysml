@@ -47,12 +47,12 @@ package WstxShackRequirements {
              and the stations are given no EmergencyHalt (life). No station runs then, no slice is
              live and there is no radio link, so the shack has nothing on the air; a start of a
              QSO or a Tune given then is not taken and does not wait ('CL-111-02', 'CL-111-06'),
-             and nothing keys the radio before the startup is over. Such a cause
-             takes nothing from a station: once the startup is over, each can transmit by a start
-             or a Tune given after it, as if there had been none; the transmitter twin holds no
-             station back for it ('CL-008-09'). An Auto switched on before stays on, since no halt
-             is given, and works once the startup is over. What the twin itself holds against
-             transmitting, a fault it keeps (radioNotReady, 'CL-009-09'), stays and shows as ever.
+             and nothing keys the radio before the startup is over. No halt so asked or caused
+             holds a station back after the startup ('CL-008-09'). An Auto switched on before
+             stays on, since no halt is given, and works once the startup is over; it keys the
+             radio only where the transmitter twin keeps no fault. A fault the twin keeps
+             (radioNotReady, 'CL-009-09') stays, shows, and refuses a message until a Tune check
+             clears it, as ever.
              Nothing given to a station before an EmergencyHalt it is given keys the radio after
              it. Of what was given before and is not yet carried out, what starts something is
              dropped (a StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches
@@ -82,8 +82,9 @@ package WstxShackRequirements {
             what = "after an emergency halt nothing transmits again by itself ('CL-008-20'), and "
                 + "Emergency halt always passes ('CL-119-09'); yet in the shack's startup the "
                 + "life of Shack takes no EmergencyHaltRequest and no HaltCauseSeen, so that an "
-                + "Auto the operator switched on before he asked for the halt stays on and keys "
-                + "the radio by itself after the startup; which of the two holds is open";
+                + "Auto the operator switched on before he asked for the halt stays on and, where "
+                + "the transmitter twin keeps no fault, keys the radio by itself after the "
+                + "startup; which of the two holds is open";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -100,8 +101,9 @@ package WstxShackRequirements {
             enum differenceSetBack; enum operatorSelects; enum sliceGone; enum stationsPaused;
             enum linkMissing;
             enum causeInShackStartup {
-                doc /* A cause is reported in the shack's startup: no station is given a halt, and a
-                       station that starts a QSO after the startup transmits; its run: stationAtHalt
+                doc /* A cause is reported in the shack's startup: no station is given a halt; after
+                       the startup a station's Tune is taken, and once its Tune check has cleared
+                       the fault a QSO the station starts transmits; its run: stationAtHalt
                        inStartup. */
             }
         }
