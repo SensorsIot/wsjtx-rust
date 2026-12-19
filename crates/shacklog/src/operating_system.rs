@@ -1,4 +1,4 @@
-//! The product's fillers of the CodeSeams that reach the PC: the folder of the kept records, UDP,
+//! The product's fillers of the CodeSeams that reach the PC: the folder of the log file, UDP,
 //! TQSL's process, the upload file, the passed time, the shack time and the random source.
 
 use std::cell::RefCell;
@@ -18,94 +18,108 @@ use wstx_shacktime::{CurrentTimeMs, ShackTime};
 
 use crate::seams::{
     FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
-    PassedTimeSeam, RandomSeam, ShackTimeSeam, StoreSeam, TqslCommand, TqslProcess, TqslProgram,
-    TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
+    PassedTimeSeam, RandomSeam, ShackTimeSeam, StoreError, StoreSeam, TqslCommand, TqslProcess,
+    TqslProgram, TqslSeam, UdpLink, UdpOpening, UdpSeam, UploadFileSeam,
 };
 
-/// StoreSeam on a folder of the PC. It creates no folder: a call on a folder that is not there
-/// is refused.
+/// StoreSeam on a folder of the PC.
 pub struct LogFolder {
     folder: PathBuf,
 }
 
 impl LogFolder {
+    /// The name of the log file in its folder.
+    const LOG_FILE: &'static str = "wstx-shacklog.adi";
+    /// The new content, beside the log file until it takes its place.
+    const NEW_FILE: &'static str = "wstx-shacklog.adi.new";
+
     /// The folder `folder`: the path of SettingsPort::runDirectory, or the program's directory
     /// where it has none, as the entry point takes it at the shack's start.
     pub fn new(folder: PathBuf) -> Self {
         Self { folder }
     }
 
-    /// The path of the file `name`, once the folder is there.
-    fn file(&self, name: &str) -> io::Result<PathBuf> {
-        if self.folder.is_dir() {
-            Ok(self.folder.join(name))
-        } else {
-            Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "the folder of the shack log is not there",
-            ))
-        }
+    /// The path of the log file, whether or not it stands there; the program names it to the
+    /// operator at LogFileRead::ReadError ('CL-005-09').
+    pub fn log_file(&self) -> PathBuf {
+        self.folder.join(Self::LOG_FILE)
     }
 
-    /// Makes what the folder names durable: a file created, renamed or removed.
-    fn flush_folder(&self) -> io::Result<()> {
-        open_to_flush(&self.folder)?.sync_all()
+    /// Puts a file of `content` in the place of the log file, in one step.
+    fn put(&self, content: &[u8]) -> Result<(), StoreError> {
+        let new = self.folder.join(Self::NEW_FILE);
+        File::create(&new)
+            .and_then(|mut file| file.write_all(content).and_then(|()| file.sync_all()))
+            .and_then(|()| fs::rename(&new, self.log_file()))
+            .map_err(|error| {
+                let _ = fs::remove_file(&new);
+                store_error(error)
+            })
+    }
+
+    /// An error where the log file stands there and cannot be replaced now. Its rename alone
+    /// does not tell: Windows answers it "access denied" for a file another program has open,
+    /// and replaces a file of which another has locked the content.
+    fn check_free(&self) -> Result<(), StoreError> {
+        let mut options = OpenOptions::new();
+        options.read(true).write(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            /// GENERIC_READ, GENERIC_WRITE and DELETE of CreateFileW.
+            const READ_WRITE_DELETE: u32 = 0x8000_0000 | 0x4000_0000 | 0x0001_0000;
+            options.access_mode(READ_WRITE_DELETE);
+        }
+        match options
+            .open(self.log_file())
+            .and_then(|mut file| io::copy(&mut file, &mut io::sink()))
+        {
+            Err(error) if !does_not_exist(&error) => Err(store_error(error)),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Whether the PC's operating system answers that the file or its directory does not exist: on
+/// Windows ERROR_FILE_NOT_FOUND and ERROR_PATH_NOT_FOUND, else ENOENT. io::ErrorKind::NotFound
+/// also holds a network share that is not reached.
+fn does_not_exist(error: &io::Error) -> bool {
+    let code = error.raw_os_error();
+    code == Some(2) || cfg!(windows) && code == Some(3)
+}
+
+/// `error` of a call on the log file: on Windows ERROR_SHARING_VIOLATION and
+/// ERROR_LOCK_VIOLATION tell that another program has it locked.
+fn store_error(error: io::Error) -> StoreError {
+    if cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)) {
+        StoreError::Locked
+    } else {
+        StoreError::Failed(error)
     }
 }
 
 impl StoreSeam for LogFolder {
-    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        match fs::read(self.file(name)?) {
+    fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError> {
+        match fs::read(self.log_file()) {
             Ok(content) => Ok(Some(content)),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error),
+            Err(error) if does_not_exist(&error) => Ok(None),
+            Err(error) => Err(store_error(error)),
         }
     }
 
-    fn write(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        let mut file = File::create(self.file(name)?)?;
-        file.write_all(content)?;
-        file.sync_all()?;
-        self.flush_folder()
-    }
-
-    fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        // Without create: a file that is not there is NotFound.
-        let mut file = OpenOptions::new().append(true).open(self.file(name)?)?;
-        file.write_all(content)?;
-        file.sync_all()
-    }
-
-    fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
-        fs::rename(self.file(from)?, self.file(to)?)?;
-        self.flush_folder()
-    }
-
-    fn remove(&mut self, name: &str) -> io::Result<()> {
-        match fs::remove_file(self.file(name)?) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => self.flush_folder(),
+    fn create(&mut self, content: &[u8]) -> Result<(), StoreError> {
+        if self.log_file().try_exists().map_err(StoreError::Failed)? {
+            return Err(StoreError::Failed(io::ErrorKind::AlreadyExists.into()));
         }
+        self.put(content)
     }
-}
 
-/// The folder `folder` opened so that `sync_all` flushes it: on Windows with write access and
-/// FILE_FLAG_BACKUP_SEMANTICS, without which a folder does not open, for FlushFileBuffers.
-#[cfg(windows)]
-fn open_to_flush(folder: &Path) -> io::Result<File> {
-    use std::os::windows::fs::OpenOptionsExt;
-    /// FILE_FLAG_BACKUP_SEMANTICS of CreateFileW.
-    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
-    OpenOptions::new()
-        .write(true)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(folder)
-}
-
-/// The folder `folder` opened so that `sync_all` flushes it.
-#[cfg(not(windows))]
-fn open_to_flush(folder: &Path) -> io::Result<File> {
-    File::open(folder)
+    fn replace(&mut self, content: &[u8]) -> Result<(), StoreError> {
+        self.check_free()?;
+        // A file locked since the check is told by a second one.
+        self.put(content)
+            .map_err(|error| self.check_free().err().unwrap_or(error))
+    }
 }
 
 /// UdpSeam on the PC's UDP sockets.

@@ -131,7 +131,6 @@ fn bench(tqsl_path: Option<PathBuf>, uploads: &TestFolder) -> Bench {
     for n in [1, 2] {
         b.complete("A", qso(n));
     }
-    b.until(|log| !log.saving());
     b
 }
 

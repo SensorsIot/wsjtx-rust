@@ -9,7 +9,6 @@ use support::adif::*;
 use support::*;
 use wstx_shacklog::*;
 
-const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const LOGGED_ID: &str = "ARRL-DIGI";
 
 fn digi() -> wstx_settings::Contest {
@@ -18,7 +17,6 @@ fn digi() -> wstx_settings::Contest {
 
 fn kept(b: &mut Bench, q: CompletedQSO) {
     b.complete("A", q);
-    b.until(|log| !log.saving());
 }
 
 // Proves: TC-085-007-P
@@ -42,11 +40,7 @@ fn qso_with_an_exchange_counts_the_serial_up_by_one() {
     b.readers.0.borrow_mut().clear();
     kept(&mut b, contest_qso(1, LOGGED_ID, "1", "5"));
     assert_eq!(b.log().next_contest_serial(), 2);
-    assert!(b
-        .readers
-        .0
-        .borrow()
-        .contains(&ShackLogValue::NextContestSerial));
+    assert!(b.told(ShackLogValue::NextContestSerial));
     kept(&mut b, contest_qso(2, LOGGED_ID, "2", "6"));
     assert_eq!(b.log().next_contest_serial(), 3);
 }
@@ -144,28 +138,56 @@ fn completed_qso_whose_id_is_held_counts_nothing() {
     let mut b = Bench::started();
     let q = contest_qso(1, LOGGED_ID, "1", "5");
     kept(&mut b, q.clone());
-    kept(&mut b, q.clone());
-    assert_eq!(b.log().next_contest_serial(), 2, "a record has its id");
-
-    b.store.refuse_changes(true);
-    let delayed = contest_qso(2, LOGGED_ID, "2", "5");
-    b.complete("A", delayed.clone());
-    b.wait(RUN_MS);
-    b.complete("A", delayed);
-    assert_eq!(
-        b.log().next_contest_serial(),
-        3,
-        "a queued record has its id"
-    );
+    kept(&mut b, q);
+    assert_eq!(b.log().next_contest_serial(), 2);
 }
 
+// Factor: serialActivity=withExchange
 // Proves: TC-085-007-E
 #[test]
-fn qso_given_up_still_counts() {
+fn qso_not_logged_still_counts() {
     let mut b = Bench::started();
-    b.store.refuse_changes(true);
+    b.store.answers(StoreAnswer::Failed);
     b.complete("A", contest_qso(1, LOGGED_ID, "1", "5"));
-    b.until(|log| !log.saving());
-    assert_eq!(b.log().given_up_qsos().len(), 1);
+    assert_eq!(b.log().not_logged_qsos().len(), 1);
     assert_eq!(b.log().next_contest_serial(), 2);
+}
+
+// Factor: serialActivity=withExchange
+// Proves: TC-085-007-E
+#[test]
+fn qso_handed_again_after_its_write_error_counts_again() {
+    let mut b = Bench::started();
+    let q = contest_qso(1, LOGGED_ID, "1", "5");
+    assert_eq!(b.log().next_contest_serial(), 1);
+    b.store.answers(StoreAnswer::Failed);
+    kept(&mut b, q.clone());
+    assert_eq!(b.log().next_contest_serial(), 2);
+    b.store.answers(StoreAnswer::Product);
+    kept(&mut b, q.clone());
+    assert_eq!(b.kept(), [log_qso("A", &q)], "written now");
+    assert_eq!(b.log().next_contest_serial(), 3);
+}
+
+// Factor: serialActivity=withExchange
+// Proves: TC-085-007-N
+#[test]
+fn qso_handed_again_while_its_first_waits_to_be_written_counts_once() {
+    let q = contest_qso(2, LOGGED_ID, "1", "5");
+    for first_waits in ["for the file", "behind another QSO", "for the read"] {
+        let mut b = Bench::keeping(&[qso(9)]);
+        b.store.answers(StoreAnswer::Locked);
+        match first_waits {
+            "behind another QSO" => kept(&mut b, qso(3)),
+            "for the read" => b.restart(),
+            _ => {}
+        }
+        kept(&mut b, q.clone());
+        kept(&mut b, q.clone());
+        assert!(b.kept().is_empty(), "{first_waits}: it waits");
+        b.store.answers(StoreAnswer::Product);
+        b.run();
+        assert_eq!(b.kept().last(), Some(&log_qso("A", &q)), "{first_waits}");
+        assert_eq!(b.log().next_contest_serial(), 2, "{first_waits}");
+    }
 }

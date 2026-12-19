@@ -158,17 +158,6 @@ fn unknown_band_claims_nothing_in_scope_this_band() {
     assert_worked_before(&rank(setup, cq("JA3DEF", Some("PM96"))));
 }
 
-// Factor: missing=noWorkedSet
-// Proves: TC-042-001-N
-#[test]
-fn without_a_worked_set_nothing_is_claimed() {
-    let mut setup = base();
-    setup.log_ready = false;
-    let r = rank(setup, cq("JA3DEF", Some("PM96")));
-    assert_eq!(r.rank, None);
-    assert_eq!(r.why.as_deref(), Some(WhyText::LOG_UNREADABLE));
-}
-
 // Factor: thingChecked=gridChecked, missing=noGrid
 // Proves: TC-042-001-N
 #[test]

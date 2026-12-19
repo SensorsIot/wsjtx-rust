@@ -1,8 +1,8 @@
 //! TC-011-002 'An ADIF file taken into the shack log' ('CL-010-18').
 //!
-//! Base run: importContent presentRecords, idGiven idAbsent, queuedAtImport noneQueued,
-//! autoOnAtAStation false: a file whose records, without an id, are present in the shack log by
-//! call, band, mode and start; one gives a LoTW confirmation.
+//! Base run: importContent presentRecords, idGiven idAbsent, autoOnAtAStation false: a file whose
+//! records, without an id, are present in the shack log by call, band, mode and start; one gives
+//! a LoTW confirmation.
 
 mod support;
 
@@ -11,8 +11,6 @@ use support::*;
 use wstx_ranking::shack_log::ShackLogRecord;
 use wstx_shacklog::*;
 
-const RETRY_MS: i64 = log_limits::RETRY_SECONDS * 1000;
-const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const CONSOLIDATION_MS: i64 = log_limits::CONSOLIDATION_SECONDS * 1000;
 const FIELD_MAX: usize = log_limits::FIELD_CHARACTERS_MAX;
 
@@ -55,17 +53,6 @@ fn file(records: &[Fields]) -> Vec<u8> {
     file_of(&borrowed)
 }
 
-/// A started shack log that has kept these QSOs of station A.
-fn bench_with(qsos: &[CompletedQSO]) -> Bench {
-    let mut b = Bench::started();
-    for q in qsos {
-        b.complete("A", q.clone());
-    }
-    b.until(|log| !log.saving());
-    assert_eq!(b.records().len(), qsos.len(), "kept before the test");
-    b
-}
-
 /// added, present and confirmed of the one ImportResult.
 #[track_caller]
 fn counts(answer: &[UiItem]) -> (usize, usize, usize) {
@@ -75,19 +62,15 @@ fn counts(answer: &[UiItem]) -> (usize, usize, usize) {
     }
 }
 
-/// The fault of a file refused for a fault; nothing of it is kept and the store changes
-/// nothing.
+/// The fault of a file refused for a fault; nothing of it is kept and nothing written.
 #[track_caller]
 fn fault(bytes: &[u8]) -> ADIFault {
-    let mut b = bench_with(&[qso(1)]);
+    let mut b = Bench::keeping(&[qso(1)]);
     let before = b.records();
-    b.store.forget_calls();
+    let writes = b.store.writes();
     let answer = b.import(bytes);
     assert_eq!(b.records(), before, "nothing of it is kept");
-    assert!(
-        b.store.calls().iter().all(|c| !c.is_change()),
-        "no change of the store"
-    );
+    assert_eq!(b.store.writes(), writes, "nothing is written");
     match answer.as_slice() {
         [UiItem::Refused(ImportRefused {
             reason: ImportRefusalReason::FileFault(fault),
@@ -111,7 +94,7 @@ fn fault_in(record: usize, code: ADIFaultKind, field: Option<&str>) -> ADIFault 
 /// Whether a file is taken: one ImportResult.
 #[track_caller]
 fn taken(bytes: &[u8]) -> Vec<ShackLogRecord> {
-    let mut b = bench_with(&[qso(1)]);
+    let mut b = Bench::keeping(&[qso(1)]);
     let answer = b.import(bytes);
     assert!(
         matches!(answer.as_slice(), [UiItem::Result(_)]),
@@ -158,7 +141,7 @@ fn added_record(f: &Fields, id: &str) -> ShackLogRecord {
 #[test]
 fn file_of_present_records_gives_their_confirmation_and_adds_nothing() {
     let (first, second) = (qso(1), qso(2));
-    let mut b = bench_with(&[first.clone(), second.clone()]);
+    let mut b = Bench::keeping(&[first.clone(), second.clone()]);
     let f = file(&[
         with(
             with(fields(&first), "lotw_qsl_rcvd", "Y"),
@@ -180,7 +163,7 @@ fn file_of_present_records_gives_their_confirmation_and_adds_nothing() {
 #[test]
 fn new_records_are_added_at_the_end_in_file_order_each_with_a_new_id() {
     let kept = qso(1);
-    let mut b = bench_with(std::slice::from_ref(&kept));
+    let mut b = Bench::keeping(std::slice::from_ref(&kept));
     let one = with(fields(&qso(5)), "call", "dl9xyz");
     let two = with(fields(&qso(6)), "comment", "As Written");
     let answer = b.import(&file(&[one.clone(), two.clone()]));
@@ -209,7 +192,7 @@ fn new_records_are_added_at_the_end_in_file_order_each_with_a_new_id() {
 // Proves: TC-011-002-P
 #[test]
 fn record_present_by_one_added_before_it_from_the_file_is_not_added_again() {
-    let mut b = bench_with(&[qso(1)]);
+    let mut b = Bench::keeping(&[qso(1)]);
     let new = fields(&qso(5));
     let later = adif_date_time(T0 + 5 * MINUTE_MS + 60_000).1;
     let again = with(
@@ -238,7 +221,7 @@ fn of_several_present_the_first_in_the_shack_log_takes_the_confirmation() {
         time_on: adif_date_time(T0 + MINUTE_MS + 60_000).1,
         ..qso(1)
     };
-    let mut b = bench_with(&[first.clone(), second.clone()]);
+    let mut b = Bench::keeping(&[first.clone(), second.clone()]);
     let between = adif_date_time(T0 + MINUTE_MS + 30_000).1;
     let f = file(&[with(
         with(fields(&first), "time_on", &between),
@@ -263,7 +246,7 @@ fn of_several_present_the_one_with_its_id_takes_the_confirmation() {
         time_on: adif_date_time(T0 + MINUTE_MS + 60_000).1,
         ..qso(1)
     };
-    let mut b = bench_with(&[first.clone(), second.clone()]);
+    let mut b = Bench::keeping(&[first.clone(), second.clone()]);
     let f = file(&[with(
         with(fields(&first), "app_wstxrust_contact_id", &uuid(101)),
         "lotw_qsl_rcvd",
@@ -282,7 +265,7 @@ fn of_several_present_the_one_with_its_id_takes_the_confirmation() {
 #[test]
 fn id_in_upper_case_finds_its_record() {
     let (first, second) = (qso(1), qso(2));
-    let mut b = bench_with(&[first.clone(), second.clone()]);
+    let mut b = Bench::keeping(&[first.clone(), second.clone()]);
     // Another call and start: present by its id alone.
     let f = file(&[
         with(
@@ -310,7 +293,7 @@ fn id_in_upper_case_finds_its_record() {
 // Proves: TC-011-002-E
 #[test]
 fn new_record_with_an_id_in_upper_case_is_added_with_it_in_lower_case() {
-    let mut b = bench_with(&[qso(1)]);
+    let mut b = Bench::keeping(&[qso(1)]);
     let id = "ABCDEF01-2345-4678-89AB-CDEF01234567";
     let new = with(fields(&qso(5)), "app_wstxrust_contact_id", id);
     let answer = b.import(&file(std::slice::from_ref(&new)));
@@ -319,117 +302,67 @@ fn new_record_with_an_id_in_upper_case_is_added_with_it_in_lower_case() {
     assert_eq!(b.records()[1], added_record(&new, &id.to_lowercase()));
 }
 
-// Factor: queuedAtImport=queuedThenKept
-// Proves: TC-011-002-P
-#[test]
-fn log_import_waits_for_a_delayed_record_then_finds_it_kept() {
-    let mut b = bench_with(&[]);
-    b.store.refuse_changes(true);
-    let q = qso(1);
-    b.complete("A", q.clone());
-    b.wait(RUN_MS);
-    assert!(b.log().saving());
-    let f = file(&[with(
-        with(
-            with(
-                fields(&q),
-                "app_wstxrust_contact_id",
-                &q.app_wstxrust_contact_id,
-            ),
-            "lotw_qsl_rcvd",
-            "Y",
-        ),
-        "lotw_qslrdate",
-        "20261215",
-    )]);
-    b.ui.take();
-    b.log().log_import(LogImport { file: f.clone() });
-    b.wait(RUN_MS);
-    assert!(
-        b.ui.take().is_empty(),
-        "it waits while the shack log is saving"
-    );
-
-    b.store.refuse_changes(false);
-    b.until_answer();
-    let answer = b.ui.take();
-    assert_eq!(counts(&answer), (0, 1, 1));
-    assert_eq!(b.kept(), [log_qso("A", &q)]);
-    assert_eq!(b.records(), [lotw_confirmed(&q)]);
-}
-
-// Factor: queuedAtImport=queuedThenGivenUp
-// Proves: TC-011-002-P
-#[test]
-fn log_import_waits_for_a_record_given_up_then_adds_the_file_record() {
-    let mut b = bench_with(&[]);
-    // Refused beyond the tries of the record, then taken again.
-    b.store
-        .refuse_changes_for(&b.passed.clone(), RETRY_MS + 20 * RUN_MS);
-    let q = qso(1);
-    b.complete("A", q.clone());
-    b.wait(RUN_MS);
-    let in_file = with(
-        fields(&q),
-        "app_wstxrust_contact_id",
-        &q.app_wstxrust_contact_id,
-    );
-    let f = file(std::slice::from_ref(&in_file));
-    let answer = b.import(&f);
-
-    assert_eq!(b.log().given_up_qsos(), [log_qso("A", &q)]);
-    assert!(b.kept().is_empty());
-    assert_eq!(
-        counts(&answer),
-        (1, 0, 0),
-        "judged against the records kept"
-    );
-    assert_eq!(
-        b.records(),
-        [added_record(&in_file, &q.app_wstxrust_contact_id)]
-    );
-}
-
-// Factor: queuedAtImport=autoOnWhileWaiting
-// Proves: TC-011-002-P
-#[test]
-fn auto_coming_on_while_the_import_waits_refuses_it() {
-    let mut b = bench_with(&[]);
-    b.store.refuse_changes(true);
-    let q = qso(1);
-    b.complete("A", q.clone());
-    b.wait(RUN_MS);
-    let f = file(&[fields(&qso(5))]);
-    b.ui.take();
-    b.log().log_import(LogImport { file: f.clone() });
-    b.wait(RUN_MS);
-    b.shack.0.borrow_mut().auto_on = vec![true];
-    b.store.refuse_changes(false);
-    b.until_answer();
-
-    assert_eq!(b.ui.take(), refused(&f, ImportRefusalReason::AutoOn));
-    assert_eq!(b.records(), [record_of(&q)], "nothing of the file kept");
-}
-
 // Factor: autoOnAtAStation=true
 // Proves: TC-011-002-P
 #[test]
 fn log_import_while_auto_is_on_at_a_station_is_refused() {
-    let mut b = bench_with(&[qso(1)]);
+    let mut b = Bench::keeping(&[qso(1)]);
     b.shack.0.borrow_mut().auto_on = vec![false, true];
-    b.store.forget_calls();
+    let writes = b.store.writes();
     let f = file(&[fields(&qso(5))]);
     let answer = b.import(&f);
 
     assert_eq!(answer, refused(&f, ImportRefusalReason::AutoOn));
     assert_eq!(b.records(), [record_of(&qso(1))]);
-    assert!(b.store.calls().iter().all(|c| !c.is_change()));
+    assert_eq!(b.store.writes(), writes, "nothing is written");
+}
+
+// Factor: autoOnAtAStation=true
+// Proves: TC-011-002-E
+#[test]
+fn log_import_behind_a_change_that_waits_for_the_file_is_judged_by_auto_at_its_turn() {
+    for on_at_its_turn in [true, false] {
+        let mut b = Bench::keeping(&[qso(1)]);
+        b.store.answers(StoreAnswer::Locked);
+        b.complete("A", qso(2));
+        b.shack.0.borrow_mut().auto_on = vec![!on_at_its_turn];
+        let f = file(&[fields(&qso(5))]);
+        let early = b.import(&f);
+        assert!(early.is_empty(), "no answer before its turn: {early:?}");
+        b.shack.0.borrow_mut().auto_on = vec![on_at_its_turn];
+        b.store.answers(StoreAnswer::Product);
+        b.run();
+        let answer = b.ui.take();
+
+        if on_at_its_turn {
+            assert_eq!(answer, refused(&f, ImportRefusalReason::AutoOn));
+        } else {
+            assert_eq!(counts(&answer), (1, 0, 0));
+        }
+        assert_eq!(b.records().len(), if on_at_its_turn { 2 } else { 3 });
+    }
+}
+
+// Proves: TC-011-002-E
+#[test]
+fn auto_that_turns_on_while_the_import_waits_to_be_written_does_not_refuse_it() {
+    let mut b = Bench::keeping(&[qso(1)]);
+    b.store.answers(StoreAnswer::Locked);
+    let answer = b.import(&file(&[fields(&qso(5))]));
+    assert!(answer.is_empty(), "no answer while it waits: {answer:?}");
+    b.shack.0.borrow_mut().auto_on = vec![true];
+    b.run();
+    b.store.answers(StoreAnswer::Product);
+    b.run();
+
+    assert_eq!(counts(&b.ui.take()), (1, 0, 0));
+    assert_eq!(b.records().len(), 2);
 }
 
 // Proves: TC-011-002-N
 #[test]
 fn log_import_after_shack_ends_is_refused_at_once_whatever_else_applies() {
-    let mut b = bench_with(&[qso(1)]);
+    let mut b = Bench::keeping(&[qso(1)]);
     b.log().shack_ends();
     b.shack.0.borrow_mut().auto_on = vec![true];
     b.ui.take();
@@ -447,39 +380,8 @@ fn log_import_after_shack_ends_is_refused_at_once_whatever_else_applies() {
 
 // Proves: TC-011-002-N
 #[test]
-fn log_import_after_shack_ends_is_refused_also_while_the_shack_log_saves() {
-    let mut b = bench_with(&[]);
-    b.store.refuse_changes(true);
-    b.complete("A", qso(1));
-    b.wait(RUN_MS);
-    b.log().shack_ends();
-    let f = file(&[fields(&qso(5))]);
-    b.ui.take();
-    b.log().log_import(LogImport { file: f.clone() });
-    assert_eq!(b.ui.take(), refused(&f, ImportRefusalReason::ShackClosing));
-}
-
-// Proves: TC-011-002-E
-#[test]
-fn log_import_that_waits_when_shack_ends_comes_is_still_carried_out() {
-    let mut b = bench_with(&[]);
-    b.store.refuse_changes(true);
-    b.complete("A", qso(1));
-    b.wait(RUN_MS);
-    let f = file(&[fields(&qso(5))]);
-    b.ui.take();
-    b.log().log_import(LogImport { file: f.clone() });
-    b.wait(RUN_MS);
-    b.log().shack_ends();
-    b.store.refuse_changes(false);
-    b.until_answer();
-    assert_eq!(counts(&b.ui.take()), (1, 0, 0));
-}
-
-// Proves: TC-011-002-N
-#[test]
 fn auto_on_is_named_before_a_fault_of_the_file() {
-    let mut b = bench_with(&[qso(1)]);
+    let mut b = Bench::keeping(&[qso(1)]);
     b.shack.0.borrow_mut().auto_on = vec![true];
     let faulty = b"<call:6>DL1ABC <eor>".to_vec();
     assert_eq!(
@@ -490,96 +392,30 @@ fn auto_on_is_named_before_a_fault_of_the_file() {
 
 // Proves: TC-011-002-N
 #[test]
-fn log_import_whose_change_the_store_refuses_beyond_the_tries_fails() {
-    let mut b = bench_with(&[qso(1)]);
-    b.store.refuse_changes(true);
-    b.store.forget_refusals();
-    let f = file(&[fields(&qso(5))]);
-    b.ui.take();
-    b.log().log_import(LogImport { file: f.clone() });
-    b.until_tries_spent(|b| !b.ui.0.borrow().is_empty());
+fn log_import_whose_write_fails_is_refused_whole_and_keeps_neither_record_nor_confirmation() {
+    let mut b = Bench::keeping(&[qso(1)]);
+    b.store.answers(StoreAnswer::Failed);
+    let f = file(&[with(fields(&qso(1)), "lotw_qsl_rcvd", "Y"), fields(&qso(5))]);
 
-    assert_eq!(
-        b.ui.take(),
-        [UiItem::Failed(LogFailed {
-            request: LogFileRequest::LogImport(LogImport { file: f }),
-        })]
-    );
-    b.store.refuse_changes(false);
+    assert_eq!(b.import(&f), refused(&f, ImportRefusalReason::WriteError));
+    assert_eq!(b.records(), [record_of(&qso(1))]);
+    b.store.answers(StoreAnswer::Product);
     b.restart();
     assert_eq!(b.records(), [record_of(&qso(1))]);
 }
 
 // Proves: TC-011-002-E
 #[test]
-fn log_import_is_kept_in_one_change_however_the_run_ends() {
-    let first = qso(1);
-    let confirmation = with(fields(&first), "lotw_qsl_rcvd", "Y");
-    let f = file(&[confirmation, fields(&qso(5)), fields(&qso(6))]);
-    // The ids of the added records are the shack log's own: they are compared without them.
-    let without_new_ids = |rs: Vec<ShackLogRecord>| -> Vec<ShackLogRecord> {
-        rs.into_iter()
-            .enumerate()
-            .map(|(i, r)| match i {
-                0 => r,
-                _ => ShackLogRecord {
-                    app_wstxrust_contact_id: String::new(),
-                    ..r
-                },
-            })
-            .collect()
-    };
-    let whole = {
-        let mut b = bench_with(std::slice::from_ref(&first));
-        counts(&b.import(&f));
-        without_new_ids(b.records())
-    };
-    for ending in [Ending::RunEnded, Ending::PowerLost] {
-        let mut ended = 0;
-        for k in 0.. {
-            let mut b = bench_with(std::slice::from_ref(&first));
-            let before = b.records();
-            b.store.end_at_change(k, ending);
-            let crashed = b.ending_during(|b| {
-                b.import(&f);
-            });
-            if !crashed {
-                break;
-            }
-            ended += 1;
-            b.start();
-            assert!(b.log().log_ready(), "{ending:?} in change {k}");
-            let records = b.records();
-            assert!(
-                records == before || without_new_ids(records.clone()) == whole,
-                "{ending:?} in change {k}: {records:?}"
-            );
-        }
-        assert!(ended > 0, "the import is kept by a change of the store");
-    }
-}
-
-// Proves: TC-011-002-E
-#[test]
-fn completed_qso_taken_while_the_import_is_made_is_kept_after_it() {
-    let mut b = bench_with(&[qso(1)]);
+fn completed_qso_taken_while_the_import_waits_for_the_file_is_kept_after_it() {
+    let mut b = Bench::keeping(&[qso(1)]);
     let new = fields(&qso(5));
-    // Refused for passed time, which a `run` does not move: the change is still being made
-    // after it, however often the shack log tries.
-    b.store.refuse_changes_for(&b.passed.clone(), 5 * RUN_MS);
-    b.ui.take();
-    b.log().log_import(LogImport {
-        file: file(std::slice::from_ref(&new)),
-    });
-    b.run();
-    assert!(b.ui.0.borrow().is_empty(), "no answer while it is refused");
-    if b.store.refusals() == 0 {
-        panic!("inconclusive: the import's change was not tried by the first run");
-    }
+    b.store.answers(StoreAnswer::Locked);
+    let answer = b.import(&file(std::slice::from_ref(&new)));
+    assert!(answer.is_empty(), "no answer while it waits: {answer:?}");
     let q = qso(2);
     b.complete("B", q.clone());
-    b.until_answer();
-    b.until(|log| !log.saving());
+    b.store.answers(StoreAnswer::Product);
+    b.run();
 
     assert_eq!(counts(&b.ui.take()), (1, 0, 0));
     let records = b.records();
@@ -589,7 +425,7 @@ fn completed_qso_taken_while_the_import_is_made_is_kept_after_it() {
         added_record(&new, &records[1].app_wstxrust_contact_id)
     );
     assert_eq!(records[2], record_of(&q), "kept after the import");
-    assert_eq!(b.kept().last(), Some(&log_qso("B", &q)));
+    assert_eq!(b.kept(), [log_qso("B", &q)]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -597,7 +433,7 @@ fn completed_qso_taken_while_the_import_is_made_is_kept_after_it() {
 
 /// The counts of a file of one record against a shack log of `kept`.
 fn presence(kept: &CompletedQSO, in_file: Fields) -> (usize, usize, usize) {
-    let mut b = bench_with(std::slice::from_ref(kept));
+    let mut b = Bench::keeping(std::slice::from_ref(kept));
     counts(&b.import(&file(&[in_file])))
 }
 
@@ -718,7 +554,7 @@ fn presence_compares_the_adif_mode() {
 #[test]
 fn each_confirmation_is_taken_with_its_date_and_via() {
     let kept = qso(1);
-    let mut b = bench_with(std::slice::from_ref(&kept));
+    let mut b = Bench::keeping(std::slice::from_ref(&kept));
     let in_file = [
         ("lotw_qsl_rcvd", "V"),
         ("lotw_qslrdate", "20261215"),
@@ -746,7 +582,7 @@ fn each_confirmation_is_taken_with_its_date_and_via() {
 #[test]
 fn confirmation_is_never_taken_away_or_lowered() {
     let kept = qso(1);
-    let mut b = bench_with(std::slice::from_ref(&kept));
+    let mut b = Bench::keeping(std::slice::from_ref(&kept));
     b.import(&file(&[with(
         with(fields(&kept), "lotw_qsl_rcvd", "Y"),
         "lotw_qslrdate",
@@ -773,7 +609,7 @@ fn confirmation_is_never_taken_away_or_lowered() {
 #[test]
 fn two_file_records_that_confirm_one_record_count_two() {
     let kept = qso(1);
-    let mut b = bench_with(std::slice::from_ref(&kept));
+    let mut b = Bench::keeping(std::slice::from_ref(&kept));
     let lotw = with(fields(&kept), "lotw_qsl_rcvd", "Y");
     let card = with(fields(&kept), "qsl_rcvd", "Y");
     let answer = b.import(&file(&[lotw, card]));

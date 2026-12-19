@@ -306,23 +306,6 @@ fn qso_starting_at_the_moment_the_entry_was_added_ends_wanted() {
     assert_not_wanted(ranked(&period(setup, k1abc_cq()), "CQ K1ABC FN42"));
 }
 
-// Factor: wantedLog=logNotReady
-// Proves: TC-124-001-P
-#[test]
-fn while_the_shack_log_is_not_ready_every_matching_station_is_wanted() {
-    let setup = Setup {
-        log_ready: false,
-        records: vec![rec("K1ABC", Some("40m"), T0_DATE, "113000")],
-        ..base()
-    };
-    let list = period(setup, k1abc_cq());
-    assert_wanted_first(&list, "CQ K1ABC FN42", "K1ABC");
-    assert_eq!(
-        ranked(&list, "CQ JA1XYZ PM95").why.as_deref(),
-        Some(WhyText::LOG_UNREADABLE)
-    );
-}
-
 // Factor: wantedUnderContest=true
 // Proves: TC-124-001-P
 #[test]

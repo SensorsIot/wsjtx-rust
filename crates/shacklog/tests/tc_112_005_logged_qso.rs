@@ -25,7 +25,7 @@ fn bench() -> Bench {
 
 fn kept(b: &mut Bench, letter: &str, q: &CompletedQSO) {
     b.complete(letter, q.clone());
-    b.until(|log| !log.saving());
+    b.run();
 }
 
 /// The kinds and messages of what went out that are no Heartbeat.
@@ -280,31 +280,14 @@ fn log_again_after_a_restart_has_no_record_of_this_run() {
     assert!(logged(&b).is_empty());
 }
 
-// Proves: TC-112-005-E
-#[test]
-fn delayed_record_goes_out_when_it_is_kept_not_before() {
-    let mut b = bench();
-    b.store.refuse_changes(true);
-    let q = qso(1);
-    b.complete("A", q.clone());
-    b.wait(RETRY_HALF_MS);
-    assert!(logged(&b).is_empty(), "not while it waits");
-    b.store.refuse_changes(false);
-    b.until(|log| !log.saving());
-    assert_sent(&logged(&b), "A", &record_of(&q), "FT8", 14_075_500);
-}
-
-const RETRY_HALF_MS: i64 = log_limits::RETRY_SECONDS * 500;
-
 // Proves: TC-112-005-N
 #[test]
-fn record_given_up_or_imported_is_not_given() {
+fn qso_not_logged_and_a_record_imported_are_not_given() {
     let mut b = bench();
-    b.store.refuse_changes(true);
+    b.store.answers(StoreAnswer::Failed);
     b.complete("A", qso(1));
-    b.until(|log| !log.saving());
-    assert_eq!(b.log().given_up_qsos().len(), 1);
-    b.store.refuse_changes(false);
+    assert_eq!(b.log().not_logged_qsos().len(), 1);
+    b.store.answers(StoreAnswer::Product);
     let answer = b.import(&file_of_records(&[record_of(&qso(5))]));
     assert!(
         matches!(answer.as_slice(), [UiItem::Result(_)]),
@@ -312,6 +295,20 @@ fn record_given_up_or_imported_is_not_given() {
     );
     b.wait(RUN_MS);
     assert!(logged(&b).is_empty());
+}
+
+// Proves: TC-112-005-E
+#[test]
+fn qso_handed_again_after_its_write_error_is_given_once_when_it_is_kept() {
+    let mut b = bench();
+    let q = qso(1);
+    b.store.answers(StoreAnswer::Failed);
+    kept(&mut b, "A", &q);
+    assert!(logged(&b).is_empty(), "not while it is not logged");
+    b.store.answers(StoreAnswer::Product);
+    kept(&mut b, "A", &q);
+    b.wait(RUN_MS);
+    assert_sent(&logged(&b), "A", &record_of(&q), "FT8", 14_075_500);
 }
 
 // Proves: TC-112-005-E
@@ -329,14 +326,18 @@ fn tx_frequency_is_freq_in_hz() {
 
 // Proves: TC-112-005-E
 #[test]
-fn record_kept_after_shack_ends_still_goes_out() {
+fn record_goes_out_when_it_is_kept_not_before_and_also_after_shack_ends() {
     let mut b = bench();
-    b.store.refuse_changes(true);
+    // A log file stands, so that another program can have it locked.
+    kept(&mut b, "A", &qso(9));
+    b.udp.clear();
+    b.store.answers(StoreAnswer::Locked);
     let q = qso(1);
-    b.complete("A", q.clone());
-    b.wait(RUN_MS);
+    kept(&mut b, "A", &q);
     b.log().shack_ends();
-    b.store.refuse_changes(false);
-    b.until(|log| !log.saving());
+    b.wait(RUN_MS);
+    assert!(logged(&b).is_empty(), "not while it waits for the file");
+    b.store.answers(StoreAnswer::Product);
+    b.run();
     assert_sent(&logged(&b), "A", &record_of(&q), "FT8", 14_075_500);
 }

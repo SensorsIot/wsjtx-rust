@@ -161,6 +161,29 @@ fn udp_fake_ends_a_pending_opening_once_it_resolves() {
 }
 
 #[test]
+fn store_fake_answers_as_told_and_leaves_the_file_alone_then() {
+    let b = Bench::unstarted();
+    let mut store = Store {
+        control: b.store.clone(),
+        inner: b.log_folder(),
+    };
+    store.create(b"one").unwrap();
+    b.store.answers(StoreAnswer::Locked);
+    assert!(matches!(store.read(), Err(StoreError::Locked)));
+    assert!(matches!(store.create(b"two"), Err(StoreError::Locked)));
+    assert!(matches!(store.replace(b"two"), Err(StoreError::Locked)));
+    b.store.answers(StoreAnswer::Failed);
+    assert!(matches!(store.read(), Err(StoreError::Failed(_))));
+    assert!(matches!(store.create(b"two"), Err(StoreError::Failed(_))));
+    assert!(matches!(store.replace(b"two"), Err(StoreError::Failed(_))));
+    assert_eq!(std::fs::read(b.log_file()).unwrap(), b"one");
+    b.store.answers(StoreAnswer::Product);
+    store.replace(b"two").unwrap();
+    assert_eq!(store.read().unwrap().as_deref(), Some(b"two".as_slice()));
+    assert_eq!((b.store.calls(), b.store.writes()), (9, 6));
+}
+
+#[test]
 fn tqsl_fake_ends_after_its_time_or_when_ended() {
     let passed = Passed(Rc::new(Cell::new(0)));
     let mut tqsl = Bench::unstarted().tqsl;

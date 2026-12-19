@@ -14,7 +14,7 @@ use wstx_ranking::band_picture::DecodedMessage;
 use wstx_ranking::settings::Continent;
 use wstx_ranking::{
     DXpeditionAddressee, Highlight, NotWorkedBeforeFlag as F, RankedMessage, SettingsAttribute,
-    StationAttribute, WhyText, WorkedBeforeAttribute, WorkedBeforeResult,
+    StationAttribute, WhyText, WorkedBeforeResult,
 };
 
 const CQ_JA: &str = "CQ JA1XYZ PM95";
@@ -338,7 +338,7 @@ fn worked_set_change_gives_the_latest_periods_facts_again() {
     let mut bench = Bench::start(base());
     bench.give(base_message());
     bench.end_period();
-    bench.log(WorkedBeforeAttribute::Records, |l| {
+    bench.log(|l| {
         l.records
             .push(rec("JA2ABC", Some("20m"), "20250102", "120000"));
     });
@@ -373,23 +373,6 @@ fn band_change_gives_the_latest_periods_facts_again_for_the_new_band() {
     assert!(flags(again).contains(&F::NotWorkedBeforeCQZoneBand));
     assert!(!flags(again).contains(&F::NotWorkedBeforeContinent));
     assert_eq!(again.callsign_standing, Some(WorkedBeforeResult::NotWorked));
-}
-
-// Factor: workedSetMade=false, rowColour=cqNoFlag
-// Proves: TC-055-002-P
-#[test]
-fn without_a_worked_set_no_flag_and_no_callsign_standing() {
-    let r = facts(
-        Setup {
-            log_ready: false,
-            ..base()
-        },
-        base_message(),
-    );
-    assert!(r.flags.is_empty());
-    assert_eq!(r.callsign_standing, None);
-    assert_eq!(r.highlight, Some(Highlight::Cq));
-    assert!(r.dxcc_entity.is_some() && r.grid_distance.is_some());
 }
 
 // Factor: callsignStanding=workedOtherBandOrOperatingMode, rowColour=cqNoFlag
@@ -536,7 +519,7 @@ fn facts_of_an_older_period_stay_as_they_were_given() {
     bench.end_period();
     bench.give(base_message());
     bench.end_period();
-    bench.log(WorkedBeforeAttribute::Records, |l| {
+    bench.log(|l| {
         l.records
             .push(rec("JA2ABC", Some("20m"), "20250102", "120000"));
     });

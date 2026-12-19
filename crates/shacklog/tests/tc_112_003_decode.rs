@@ -198,7 +198,6 @@ fn log_again_sends_no_decode_again() {
         decoded("CQ DL1ABC JO62", period_start()),
     );
     b.complete("A", qso(1));
-    b.until(|log| !log.saving());
     b.log().log_again(LogAgain {
         station_letter: "A".into(),
     });

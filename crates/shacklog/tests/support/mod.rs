@@ -3,9 +3,9 @@
 //! Each TestFake is built from the interface the SysmlModel gives its port
 //! (docs/sysml/shacklog/ShackLog.sysml): it keeps the promises of the neighbour it stands for,
 //! records what the shack log gives it and lets a test inject the failures the model names. The
-//! store is the product's LogFolder on a folder of the test's own, behind a TestFake that refuses
-//! a call, or ends the run during one, where the test asks. No TestFake reaches the network, TQSL
-//! or a file outside the test's folder.
+//! store is the product's LogFolder on a folder of the test's own, behind a TestFake that answers
+//! as for a locked file or with a failure where the test asks. No TestFake reaches the network,
+//! TQSL or a file outside the test's folder.
 
 #![allow(dead_code)]
 
@@ -17,13 +17,12 @@ pub mod wire;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io;
-use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use wstx_bandpicture as bp;
 use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_settings::{CabrilloHeader, Contest, RunDirectory, UDPMessage, UDPTarget};
+use wstx_settings::{CabrilloHeader, Contest, UDPMessage, UDPTarget};
 use wstx_shacklog::*;
 use wstx_shacktime::CurrentTimeMs;
 
@@ -44,8 +43,8 @@ pub const ALL_MESSAGES: [UDPMessage; 7] = [
 /// A port of the tests' UDPTargets: never 2237, and the UDP TestFake reaches no network anyway.
 pub const TARGET_PORT: i64 = 52_001;
 
-/// The message a TestFake panics with when the run of the shack ends during a call.
-pub const RUN_ENDS: &str = "the run of the shack ends here";
+/// LogLimits::fileWaitSeconds in ms.
+pub const FILE_WAIT_MS: i64 = log_limits::FILE_WAIT_SECONDS * 1000;
 
 // ---------------------------------------------------------------------------------------------
 // The neighbours' values.
@@ -58,7 +57,6 @@ pub struct SettingsValues {
     pub udp_targets: Vec<UDPTarget>,
     pub tqsl_path: Option<String>,
     pub lotw_station_location: Option<String>,
-    pub run_directory: RunDirectory,
 }
 
 #[derive(Clone)]
@@ -79,9 +77,6 @@ impl SettingsSeam for Settings {
     }
     fn lotw_station_location(&self) -> Option<String> {
         self.0.borrow().lotw_station_location.clone()
-    }
-    fn run_directory(&self) -> RunDirectory {
-        self.0.borrow().run_directory.clone()
     }
 }
 
@@ -187,7 +182,6 @@ pub enum UiItem {
     Adif(ADIFFile),
     Result(ImportResult),
     Refused(ImportRefused),
-    Failed(LogFailed),
 }
 
 /// What logFilePort gave out, in the order given.
@@ -219,9 +213,6 @@ impl ShackUISeam for Ui {
     fn import_refused(&mut self, import_refused: ImportRefused) {
         self.0.borrow_mut().push(UiItem::Refused(import_refused));
     }
-    fn log_failed(&mut self, log_failed: LogFailed) {
-        self.0.borrow_mut().push(UiItem::Failed(log_failed));
-    }
 }
 
 /// The changes of the attributes the shack log owns, in the order told.
@@ -237,108 +228,36 @@ impl ReadersSeam for Readers {
 // ---------------------------------------------------------------------------------------------
 // The store.
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StoreCall {
-    Read(String),
-    Write(String),
-    Append(String),
-    Replace(String, String),
-    Remove(String),
-}
-
-impl StoreCall {
-    pub fn is_change(&self) -> bool {
-        !matches!(self, StoreCall::Read(_))
-    }
-}
-
-/// How the run ends during a call of the store, with what the call promises for that case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ending {
-    /// The program ends: a write or an append has written the first half of its content, a
-    /// replace and a remove have not happened.
-    RunEnded,
-    /// The power goes: a write leaves garbage, an append its first byte, a replace and a remove
-    /// have happened.
-    PowerLost,
-}
-
-#[derive(Debug, Default)]
-pub struct StoreState {
-    /// Every call, in order.
-    pub calls: Vec<StoreCall>,
-    /// The passed time of each call, in the order of `calls`.
-    pub called_at: Vec<i64>,
-    /// Every read is refused while true.
-    pub refuse_reads: bool,
-    /// Every change is refused while true.
-    pub refuse_changes: bool,
-    /// The next this many changes are refused.
-    pub refuse_next_changes: usize,
-    /// Every change is refused while this passed time is before this moment.
-    pub refuse_changes_until: Option<(Rc<Cell<i64>>, i64)>,
-    /// The run ends during the change with this number from now (0: the next one).
-    pub end_at_change: Option<(usize, Ending)>,
-    /// The number of refusals given.
-    pub refusals: usize,
-    /// The passed time of each refusal, read from this clock.
-    pub refused_at: Vec<i64>,
-    pub clock: Rc<Cell<i64>>,
+/// What the store answers to each call until the test says otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StoreAnswer {
+    /// As the product's LogFolder answers.
+    #[default]
+    Product,
+    /// Another program has the log file locked, or the new file that takes its place.
+    Locked,
+    /// The call fails and leaves the file as it is.
+    Failed,
 }
 
 #[derive(Clone, Default)]
-pub struct StoreControl(pub Rc<RefCell<StoreState>>);
+pub struct StoreControl {
+    answer: Rc<Cell<StoreAnswer>>,
+    calls: Rc<Cell<usize>>,
+    writes: Rc<Cell<usize>>,
+}
 
 impl StoreControl {
-    pub fn calls(&self) -> Vec<StoreCall> {
-        self.0.borrow().calls.clone()
+    pub fn answers(&self, answer: StoreAnswer) {
+        self.answer.set(answer);
     }
-    /// The calls from the call with this number on.
-    pub fn calls_from(&self, n: usize) -> Vec<StoreCall> {
-        self.0.borrow().calls[n..].to_vec()
+    /// The number of calls, reads and writes alike.
+    pub fn calls(&self) -> usize {
+        self.calls.get()
     }
-    /// The passed time of the first call from the call with this number on.
-    pub fn first_call_from(&self, n: usize) -> Option<i64> {
-        self.0.borrow().called_at.get(n).copied()
-    }
-    /// Forgets the calls recorded until now.
-    pub fn forget_calls(&self) {
-        let mut s = self.0.borrow_mut();
-        s.calls.clear();
-        s.called_at.clear();
-    }
-    pub fn refuse_all(&self, refuse: bool) {
-        let mut s = self.0.borrow_mut();
-        s.refuse_reads = refuse;
-        s.refuse_changes = refuse;
-    }
-    pub fn refuse_reads(&self, refuse: bool) {
-        self.0.borrow_mut().refuse_reads = refuse;
-    }
-    pub fn refuse_changes(&self, refuse: bool) {
-        self.0.borrow_mut().refuse_changes = refuse;
-    }
-    pub fn refuse_next_changes(&self, n: usize) {
-        self.0.borrow_mut().refuse_next_changes = n;
-    }
-    /// Every change is refused until `ms` of passed time have passed from now.
-    pub fn refuse_changes_for(&self, passed: &Passed, ms: i64) {
-        self.0.borrow_mut().refuse_changes_until = Some((passed.0.clone(), passed.0.get() + ms));
-    }
-    pub fn refusals(&self) -> usize {
-        self.0.borrow().refusals
-    }
-    /// The passed time of the first refusal since the last `forget_refusals`.
-    pub fn first_refusal(&self) -> Option<i64> {
-        self.0.borrow().refused_at.first().copied()
-    }
-    pub fn forget_refusals(&self) {
-        let mut s = self.0.borrow_mut();
-        s.refusals = 0;
-        s.refused_at.clear();
-    }
-    pub fn end_at_change(&self, n: usize, ending: Ending) {
-        self.0.borrow_mut().end_at_change = Some((n, ending));
+    /// The number of writes asked for.
+    pub fn writes(&self) -> usize {
+        self.writes.get()
     }
 }
 
@@ -348,136 +267,33 @@ pub struct Store {
     pub inner: LogFolder,
 }
 
-fn refused() -> io::Error {
-    io::Error::other("the store refuses")
-}
-
 impl Store {
-    /// Whether this change is refused; counts the refusal.
-    fn refuses_change(&self) -> bool {
-        let mut s = self.control.0.borrow_mut();
-        let until = match &s.refuse_changes_until {
-            Some((passed, until)) => passed.get() < *until,
-            None => false,
-        };
-        let refuse = s.refuse_changes || s.refuse_next_changes > 0 || until;
-        if s.refuse_next_changes > 0 {
-            s.refuse_next_changes -= 1;
-        }
-        if refuse {
-            s.refusals += 1;
-            let at = s.clock.get();
-            s.refused_at.push(at);
-        }
-        refuse
-    }
-
-    /// How the run ends during this change, if it does.
-    fn ends_now(&self) -> Option<Ending> {
-        let mut s = self.control.0.borrow_mut();
-        match s.end_at_change {
-            Some((0, ending)) => {
-                s.end_at_change = None;
-                Some(ending)
-            }
-            Some((n, ending)) => {
-                s.end_at_change = Some((n - 1, ending));
-                None
-            }
-            None => None,
+    fn called(&self) -> Result<(), StoreError> {
+        self.control.calls.set(self.control.calls.get() + 1);
+        match self.control.answer.get() {
+            StoreAnswer::Product => Ok(()),
+            StoreAnswer::Locked => Err(StoreError::Locked),
+            StoreAnswer::Failed => Err(StoreError::Failed(io::ErrorKind::PermissionDenied.into())),
         }
     }
-
-    fn record(&self, call: StoreCall) {
-        let mut s = self.control.0.borrow_mut();
-        s.calls.push(call);
-        let at = s.clock.get();
-        s.called_at.push(at);
+    fn written(&self) -> Result<(), StoreError> {
+        self.control.writes.set(self.control.writes.get() + 1);
+        self.called()
     }
 }
 
 impl StoreSeam for Store {
-    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        self.record(StoreCall::Read(name.into()));
-        let refuse = {
-            let mut s = self.control.0.borrow_mut();
-            if s.refuse_reads {
-                s.refusals += 1;
-                let at = s.clock.get();
-                s.refused_at.push(at);
-            }
-            s.refuse_reads
-        };
-        if refuse {
-            return Err(refused());
-        }
-        self.inner.read(name)
+    fn read(&mut self) -> Result<Option<Vec<u8>>, StoreError> {
+        self.called()?;
+        self.inner.read()
     }
-
-    fn write(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        self.record(StoreCall::Write(name.into()));
-        if self.refuses_change() {
-            return Err(refused());
-        }
-        match self.ends_now() {
-            Some(Ending::RunEnded) => {
-                let _ = self.inner.write(name, &content[..content.len() / 2]);
-                panic!("{RUN_ENDS}");
-            }
-            Some(Ending::PowerLost) => {
-                let _ = self.inner.write(name, b"\0\0garbage\0");
-                panic!("{RUN_ENDS}");
-            }
-            None => self.inner.write(name, content),
-        }
+    fn create(&mut self, content: &[u8]) -> Result<(), StoreError> {
+        self.written()?;
+        self.inner.create(content)
     }
-
-    fn append(&mut self, name: &str, content: &[u8]) -> io::Result<()> {
-        self.record(StoreCall::Append(name.into()));
-        if self.refuses_change() {
-            return Err(refused());
-        }
-        match self.ends_now() {
-            Some(Ending::RunEnded) => {
-                let _ = self.inner.append(name, &content[..content.len() / 2]);
-                panic!("{RUN_ENDS}");
-            }
-            Some(Ending::PowerLost) => {
-                let _ = self.inner.append(name, &content[..content.len().min(1)]);
-                panic!("{RUN_ENDS}");
-            }
-            None => self.inner.append(name, content),
-        }
-    }
-
-    fn replace(&mut self, from: &str, to: &str) -> io::Result<()> {
-        self.record(StoreCall::Replace(from.into(), to.into()));
-        if self.refuses_change() {
-            return Err(refused());
-        }
-        match self.ends_now() {
-            Some(Ending::RunEnded) => panic!("{RUN_ENDS}"),
-            Some(Ending::PowerLost) => {
-                let _ = self.inner.replace(from, to);
-                panic!("{RUN_ENDS}");
-            }
-            None => self.inner.replace(from, to),
-        }
-    }
-
-    fn remove(&mut self, name: &str) -> io::Result<()> {
-        self.record(StoreCall::Remove(name.into()));
-        if self.refuses_change() {
-            return Err(refused());
-        }
-        match self.ends_now() {
-            Some(Ending::RunEnded) => panic!("{RUN_ENDS}"),
-            Some(Ending::PowerLost) => {
-                let _ = self.inner.remove(name);
-                panic!("{RUN_ENDS}");
-            }
-            None => self.inner.remove(name),
-        }
+    fn replace(&mut self, content: &[u8]) -> Result<(), StoreError> {
+        self.written()?;
+        self.inner.replace(content)
     }
 }
 
@@ -863,6 +679,8 @@ impl RandomSeam for Numbers {
 pub struct Bench {
     log: Option<ShackLog>,
     pub folder: Rc<TestFolder>,
+    /// SettingsPort::runDirectory's path, of which the entry point makes the LogFolder.
+    run_directory: PathBuf,
     pub settings: Settings,
     pub shack: Shack,
     pub reports: Reports,
@@ -930,11 +748,8 @@ impl Bench {
                 udp_targets: Vec::new(),
                 tqsl_path: None,
                 lotw_station_location: None,
-                run_directory: RunDirectory {
-                    path: Some(folder.path().to_string_lossy().into_owned()),
-                    missing: false,
-                },
             }))),
+            run_directory: folder.path().to_path_buf(),
             folder,
             shack: Shack(Rc::new(RefCell::new(ShackBinds {
                 auto_on: vec![false],
@@ -946,10 +761,7 @@ impl Bench {
             controls: Controls::default(),
             ui: Ui::default(),
             readers: Readers::default(),
-            store: StoreControl(Rc::new(RefCell::new(StoreState {
-                clock: passed.0.clone(),
-                ..StoreState::default()
-            }))),
+            store: StoreControl::default(),
             udp: Udp::default(),
             tqsl: Tqsl {
                 state: Rc::new(RefCell::new(TqslState {
@@ -974,53 +786,51 @@ impl Bench {
         }
     }
 
-    /// The shack log at the shack's start, its read ended: ready or not usable.
+    /// The shack log at the shack's start, with no log file in its runDirectory.
     pub fn started() -> Bench {
         let mut b = Bench::unstarted();
         b.start();
         b
     }
 
-    /// A bench whose shack log has kept these QSOs of station A in one run and has started again
-    /// on what is kept not as it keeps it: one of its files holds its content twice, so its
-    /// records hold an 'app_wstxrust_contact_id' twice ('CL-010-23'). The start has ended with
-    /// fileUsable false; the store's calls until then are forgotten.
+    /// The shack log started, with these QSOs of station A kept in this run; what went to the
+    /// controls and the readers until then is forgotten.
     #[track_caller]
-    pub fn started_not_as_kept(qsos: &[CompletedQSO]) -> Bench {
-        assert!(!qsos.is_empty(), "an id twice needs a record");
+    pub fn keeping(qsos: &[CompletedQSO]) -> Bench {
         let mut b = Bench::started();
         for q in qsos {
             b.complete("A", q.clone());
         }
-        b.until(|log| !log.saving());
-        b.stop();
-        let kept = b.folder.files();
-        for (name, content) in &kept {
-            for (other, other_content) in &kept {
-                std::fs::write(b.folder.join(other), other_content).expect("a file of the test");
-            }
-            std::fs::write(b.folder.join(name), [content.as_slice(), content].concat())
-                .expect("a file of the test");
-            b.start();
-            if !b.log().file_usable() {
-                b.store.forget_calls();
-                return b;
-            }
-            b.stop();
-        }
-        panic!("no file of what is kept, held twice, ended the start with fileUsable false");
+        assert_eq!(b.kept().len(), qsos.len(), "each QSO of the test is kept");
+        b.controls.kept.borrow_mut().clear();
+        b.readers.0.borrow_mut().clear();
+        b
     }
 
-    /// Starts the shack log and calls `run` until its read at the start has ended.
+    /// The LogFolder the entry point makes of the runDirectory.
+    pub fn log_folder(&self) -> LogFolder {
+        LogFolder::new(self.run_directory.clone())
+    }
+
+    /// The path of the log file.
+    pub fn log_file(&self) -> PathBuf {
+        self.log_folder().log_file()
+    }
+
+    /// The runDirectory at the next start is this one, which does not exist.
+    pub fn run_in_missing(&mut self, directory: &Path) {
+        assert!(!directory.exists(), "inconclusive: it stands there");
+        self.run_directory = directory.to_path_buf();
+    }
+
+    /// Whether the readers were told a change of this value.
+    pub fn told(&self, value: ShackLogValue) -> bool {
+        self.readers.0.borrow().contains(&value)
+    }
+
+    /// Starts the shack log, which reads its log file.
     pub fn start(&mut self) {
-        self.start_only();
-        self.until(|log| log.log_ready() || !log.file_usable());
-    }
-
-    /// Starts the shack log; returns as `new` returns.
-    pub fn start_only(&mut self) {
         assert!(self.log.is_none(), "one shack log at a time");
-        let folder = PathBuf::from(self.folder.path());
         let seams = ShackLogSeams {
             settings: match &self.pc.settings {
                 Some(real) => Box::new(real::RealSettingsPort(real.clone())),
@@ -1038,7 +848,7 @@ impl Bench {
             readers: Box::new(self.readers.clone()),
             store: Box::new(Store {
                 control: self.store.clone(),
-                inner: LogFolder::new(folder),
+                inner: self.log_folder(),
             }),
             udp: match self.pc.udp {
                 true => Box::new(OperatingSystemUdp::new()),
@@ -1071,10 +881,6 @@ impl Bench {
 
     pub fn log(&mut self) -> &mut ShackLog {
         self.log.as_mut().expect("the shack log runs")
-    }
-
-    pub fn has_log(&self) -> bool {
-        self.log.is_some()
     }
 
     pub fn run(&mut self) {
@@ -1110,39 +916,13 @@ impl Bench {
     /// above every limit of the shack log.
     #[track_caller]
     pub fn until(&mut self, done: impl Fn(&ShackLog) -> bool) {
-        let limit = 10 * (log_limits::RETRY_SECONDS + log_limits::LOTW_UPLOAD_MAX_SECONDS) * 1000;
+        let limit = 10 * (FILE_WAIT_MS + log_limits::LOTW_UPLOAD_MAX_SECONDS * 1000);
         let mut waited = 0;
         self.run();
         while !done(self.log.as_ref().expect("the shack log runs")) {
             assert!(waited < limit, "it did not happen within {limit} ms");
             self.wait(ShackLog::RUN_INTERVAL_MS as i64);
             waited += ShackLog::RUN_INTERVAL_MS as i64;
-        }
-    }
-
-    /// Does `act`; where the run of the shack ends during it (RUN_ENDS), the shack log is gone,
-    /// as after a crash, and true is returned.
-    pub fn ending_during(&mut self, act: impl FnOnce(&mut Bench)) -> bool {
-        silence_run_ends();
-        let outcome = panic::catch_unwind(AssertUnwindSafe(|| act(&mut *self)));
-        match outcome {
-            Ok(()) => false,
-            Err(payload) => {
-                let text = payload
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
-                    .unwrap_or_default();
-                if text != RUN_ENDS {
-                    panic::resume_unwind(payload);
-                }
-                // After a crash no code of the shack log runs, nor a Drop the build may give it.
-                if let Some(log) = self.log.take() {
-                    #[allow(clippy::forget_non_drop)]
-                    std::mem::forget(log);
-                }
-                true
-            }
         }
     }
 
@@ -1170,68 +950,7 @@ impl Bench {
     pub fn export(&mut self) -> Vec<UiItem> {
         self.ui.take();
         self.log().export_log(ExportLog);
-        self.until_answer();
         self.ui.take()
-    }
-
-    /// Calls `run` and lets time pass until the ShackUI has got an item, within the limit of
-    /// `until`.
-    #[track_caller]
-    pub fn until_answer(&mut self) {
-        let limit = 10 * (log_limits::RETRY_SECONDS + log_limits::LOTW_UPLOAD_MAX_SECONDS) * 1000;
-        let mut waited = 0;
-        self.run();
-        while self.ui.0.borrow().is_empty() {
-            assert!(waited < limit, "no answer within {limit} ms");
-            self.wait(ShackLog::RUN_INTERVAL_MS as i64);
-            waited += ShackLog::RUN_INTERVAL_MS as i64;
-        }
-    }
-
-    /// Lets time pass one `run` at a time while the store refuses and checks the tries
-    /// ('CL-010-23'): `given_up` holds after no `run` before LogLimits::retrySeconds have passed
-    /// since the store's first refusal, and after the first `run` at or after them. It counts no
-    /// tries and needs none at that moment. Gives the passed time from the first refusal to
-    /// that `run`.
-    #[track_caller]
-    pub fn until_tries_spent(&mut self, given_up: impl Fn(&mut Bench) -> bool) -> i64 {
-        self.until_tries_spent_from(|b| b.store.first_refusal(), given_up)
-    }
-
-    /// As `until_tries_spent`, with the first refusal at the passed time `first_refusal` gives
-    /// once it has happened: for a refusal the shack log draws from what the store answers, as
-    /// records kept that are not found ('CL-010-23').
-    #[track_caller]
-    pub fn until_tries_spent_from(
-        &mut self,
-        first_refusal: impl Fn(&Bench) -> Option<i64>,
-        given_up: impl Fn(&mut Bench) -> bool,
-    ) -> i64 {
-        let retry = log_limits::RETRY_SECONDS * 1000;
-        let from = self.passed.0.get();
-        loop {
-            let since = first_refusal(self).map(|at| self.passed.0.get() - at);
-            let done = given_up(self);
-            match since {
-                Some(since) if since >= retry => {
-                    assert!(
-                        done,
-                        "given up at the first run at or after retrySeconds: {since} ms"
-                    );
-                    return since;
-                }
-                _ => assert!(
-                    !done,
-                    "nothing given up before retrySeconds: {since:?} ms since the first refusal"
-                ),
-            }
-            assert!(
-                self.passed.0.get() - from < 10 * retry,
-                "the store was not refused within {} ms",
-                10 * retry
-            );
-            self.wait(ShackLog::RUN_INTERVAL_MS as i64);
-        }
     }
 
     /// The text of an ExportLog's ADIFFile.
@@ -1244,13 +963,12 @@ impl Bench {
         }
     }
 
-    /// A LogImport of the bytes of a file; the answer once given.
+    /// A LogImport of the bytes of a file; its answer, none while it waits for a locked file.
     pub fn import(&mut self, file: &[u8]) -> Vec<UiItem> {
         self.ui.take();
         self.log().log_import(LogImport {
             file: file.to_vec(),
         });
-        self.until_answer();
         self.ui.take()
     }
 
@@ -1318,26 +1036,6 @@ impl Bench {
         }
         self.log().contest_selection_changed();
     }
-}
-
-/// Installs, once for the process, a panic hook that is silent for the RUN_ENDS of a TestFake and
-/// reports every other panic as the hook before it does. The hook is never swapped back, so tests
-/// running in parallel keep their panic messages.
-fn silence_run_ends() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        let before = panic::take_hook();
-        panic::set_hook(Box::new(move |info| {
-            let payload = info.payload();
-            let text = payload
-                .downcast_ref::<String>()
-                .map(String::as_str)
-                .or_else(|| payload.downcast_ref::<&str>().copied());
-            if text != Some(RUN_ENDS) {
-                before(info);
-            }
-        }));
-    });
 }
 
 /// A decoded message of a period that starts at `period_start_ms`.

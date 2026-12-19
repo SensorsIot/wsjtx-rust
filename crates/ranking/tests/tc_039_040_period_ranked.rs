@@ -11,7 +11,7 @@ use wstx_ranking::settings::{
 };
 use wstx_ranking::{
     BandPictureAttribute, DXpeditionAddressee, RankedList, RankingResultKind, SettingsAttribute,
-    StationAttribute, WhyText, WorkedBeforeAttribute,
+    StationAttribute, WhyText,
 };
 
 fn bands(b: &[&str]) -> Option<OperatingStrategyBands> {
@@ -95,7 +95,7 @@ fn worked_set_change_ranks_the_latest_period_again() {
     let list = bench.end_period();
     assert_eq!(list.ranked_messages[0].rank, Some(0));
 
-    bench.log(WorkedBeforeAttribute::Records, |l| {
+    bench.log(|l| {
         l.records.push(rec("K1ABC", Some("20m"), T0_DATE, "110000"));
     });
 
@@ -118,7 +118,7 @@ fn under_a_contest_the_list_ranks_by_the_contest_and_carries_its_tally() {
     let mut bench = Bench::start(base_contest(&["20m", "40m"]));
     let list = bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
     assert!(!list.off_band);
-    assert!(list.tally.is_some(), "a tally while the shack log is ready");
+    assert!(list.tally.is_some(), "a tally under a contest");
     let r = &list.ranked_messages[0];
     assert_eq!(r.rank, Some(0));
     assert_eq!(r.result_kind, Some(RankingResultKind::Candidate));
@@ -313,7 +313,7 @@ fn ranked_then_dropped(drop: fn(&mut Bench)) -> (RankedList, RankedList) {
     let list = bench.end_period();
     assert_eq!(list.ranked_messages.len(), 1);
     drop(&mut bench);
-    bench.log(WorkedBeforeAttribute::Records, |l| {
+    bench.log(|l| {
         l.records.push(rec("W1AW", Some("20m"), T0_DATE, "110000"));
     });
     assert_eq!(bench.lists().len(), 2, "the RankedList is given again");
@@ -359,7 +359,7 @@ fn after_a_new_source_a_message_numbered_inside_the_old_span_is_not_in_the_list_
             .contains(&of_new_source.message_number),
         "the new source's message is numbered inside the old span"
     );
-    bench.log(WorkedBeforeAttribute::Records, |l| {
+    bench.log(|l| {
         l.records.push(rec("W1AW", Some("20m"), T0_DATE, "110000"));
     });
     let again = bench.last_list();

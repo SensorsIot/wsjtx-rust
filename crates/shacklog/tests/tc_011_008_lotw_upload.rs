@@ -1,7 +1,7 @@
 //! TC-011-008 'The records uploaded to LoTW or kept not yet sent' ('CL-010-33').
 //!
-//! Base run: uploadEnd exitCode0, importAtEnd noImport: two records not yet sent, a station
-//! location and a tqslPath set; TQSL takes the upload at the shack's end.
+//! Base run: uploadEnd exitCode0: two records not yet sent, a station location and a tqslPath set;
+//! TQSL takes the upload at the shack's end.
 
 mod support;
 
@@ -13,7 +13,6 @@ use support::*;
 use wstx_ranking::shack_log::ShackLogRecord;
 use wstx_shacklog::*;
 
-const RETRY_MS: i64 = log_limits::RETRY_SECONDS * 1000;
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const LIMIT_MS: i64 = log_limits::LOTW_UPLOAD_MAX_SECONDS * 1000;
 const LOCATION: &str = "Home QTH";
@@ -22,19 +21,13 @@ const TQSL_PATH: &str = "C:\\Programs\\TrustedQSL\\tqsl.exe";
 /// A started shack log that has kept these QSOs of station A, with a station location and a
 /// tqslPath, TQSL ending as `end`.
 fn bench_with(qsos: &[CompletedQSO], end: TqslEnd) -> Bench {
-    let mut b = Bench::unstarted();
+    let b = Bench::keeping(qsos);
     {
         let mut s = b.settings.0.borrow_mut();
         s.lotw_station_location = Some(LOCATION.into());
         s.tqsl_path = Some(TQSL_PATH.into());
     }
     b.tqsl.state.borrow_mut().end = end;
-    b.start();
-    for q in qsos {
-        b.complete("A", q.clone());
-    }
-    b.until(|log| !log.saving());
-    assert_eq!(b.records().len(), qsos.len(), "kept before the test");
     b
 }
 
@@ -176,14 +169,9 @@ fn tqsl_not_ended_within_the_limit_is_ended_and_fails_the_upload() {
     let mut b = bench_with(&[qso(1)], TqslEnd::NoEnd);
     let records = b.records();
     b.log().shack_ends();
-    b.run();
-    for _ in 0..RETRY_MS / RUN_MS {
-        if !b.tqsl.state.borrow().started_at.is_empty() {
-            break;
-        }
-        b.wait(RUN_MS);
-    }
-    let started = b.tqsl.state.borrow().started_at[0];
+    let tqsl = b.tqsl.state.clone();
+    b.until(|_| tqsl.borrow().running);
+    let started = tqsl.borrow().started_at[0];
     b.until(|log| log.lotw_upload_done());
     let ended_at = b.passed.0.get();
 
@@ -193,7 +181,7 @@ fn tqsl_not_ended_within_the_limit_is_ended_and_fails_the_upload() {
         "the shack log ends TQSL's process"
     );
     assert!(
-        ended_at >= started + LIMIT_MS && ended_at <= started + LIMIT_MS + RETRY_MS + 2 * RUN_MS,
+        ended_at >= started + LIMIT_MS && ended_at <= started + LIMIT_MS + 2 * RUN_MS,
         "at lotwUploadMaxSeconds from its start: {} ms",
         ended_at - started
     );
@@ -251,37 +239,27 @@ fn without_a_station_location_a_failure_before_stays() {
     );
 }
 
-// Factor: importAtEnd=carriedOut
-// Proves: TC-011-008-P
+// Proves: TC-011-008-E
 #[test]
-fn upload_begins_after_a_waiting_import_and_holds_what_it_added() {
-    let first = qso(1);
+fn upload_begins_after_everything_handed_over_before_shack_ends_and_holds_it() {
+    let (first, completed) = (qso(1), qso(2));
     let mut b = bench_with(std::slice::from_ref(&first), exit(0));
-    b.store.refuse_changes(true);
-    let delayed = qso(2);
-    b.complete("A", delayed.clone());
-    b.wait(RUN_MS);
+    b.store.answers(StoreAnswer::Locked);
+    b.complete("A", completed.clone());
     let imported = record_of(&qso(5));
-    let f = file_of_records(std::slice::from_ref(&imported));
-    b.ui.take();
-    b.log().log_import(LogImport { file: f });
+    let answer = b.import(&file_of_records(std::slice::from_ref(&imported)));
+    assert!(answer.is_empty(), "it waits for the file: {answer:?}");
     b.log().shack_ends();
-    b.wait(RUN_MS);
+    b.wait(FILE_WAIT_MS - 1);
     assert!(commands(&b).is_empty(), "the upload waits");
     assert!(!b.log().lotw_upload_done());
 
-    b.store.refuse_changes(false);
-    let ui = b.ui.clone();
-    while ui.0.borrow().is_empty() {
-        assert!(commands(&b).is_empty(), "not before the import has ended");
-        b.wait(RUN_MS);
-    }
-    assert!(matches!(b.ui.take().as_slice(), [UiItem::Result(_)]));
+    b.store.answers(StoreAnswer::Product);
     b.until(|log| log.lotw_upload_done());
-
+    assert!(matches!(b.ui.take().as_slice(), [UiItem::Result(_)]));
     let texts = b.upload.texts();
     assert_eq!(texts.len(), 1);
-    let expected = [record_of(&first), record_of(&delayed), imported];
+    let expected = [record_of(&first), record_of(&completed), imported];
     for r in &expected {
         assert!(texts[0].contains(&record_line(r)), "{}", record_line(r));
     }
@@ -290,23 +268,6 @@ fn upload_begins_after_a_waiting_import_and_holds_what_it_added() {
         b.records(),
         expected.iter().map(|r| sent(r, &day)).collect::<Vec<_>>()
     );
-}
-
-// Proves: TC-011-008-E
-#[test]
-fn upload_waits_while_a_record_is_delayed_and_holds_it() {
-    let mut b = bench_with(&[], exit(0));
-    b.store.refuse_changes(true);
-    let q = qso(1);
-    b.complete("A", q.clone());
-    b.wait(RUN_MS);
-    b.log().shack_ends();
-    b.wait(RETRY_MS / 3);
-    assert!(commands(&b).is_empty(), "not while saving");
-    b.store.refuse_changes(false);
-    b.until(|log| log.lotw_upload_done());
-    assert_eq!(b.records()[0].lotw_qsl_sent, "Y");
-    assert!(b.upload.texts()[0].contains(&record_line(&record_of(&q))));
 }
 
 // Proves: TC-011-008-N
@@ -376,95 +337,51 @@ fn without_a_tqsl_path_tqsl_is_found_by_the_search_path() {
 #[test]
 fn upload_is_done_only_once_its_marking_is_kept() {
     let mut b = bench_with(&[qso(1)], exit(0));
-    b.store.refuse_next_changes(1);
+    let writes = b.store.writes();
+    b.store.answers(StoreAnswer::Locked);
     b.log().shack_ends();
-    while b.store.refusals() == 0 {
-        assert!(!b.log().lotw_upload_done());
-        b.wait(RUN_MS);
-    }
-    assert!(
-        !b.log().lotw_upload_done(),
-        "not while the marking is tried"
-    );
+    let store = b.store.clone();
+    b.until(|_| store.writes() > writes);
+    assert!(!b.log().lotw_upload_done(), "not while the marking waits");
+    b.store.answers(StoreAnswer::Product);
     b.until(|log| log.lotw_upload_done());
     b.restart();
     assert_eq!(b.records()[0].lotw_qsl_sent, "Y");
 }
 
-// Factor: markingRefused=true
-// Proves: TC-011-008-P
+// Proves: TC-011-008-N
 #[test]
-fn marking_refused_beyond_the_tries_leaves_the_records_and_the_failure_kept() {
-    // A failure kept from an earlier run, so that "the one before" can be seen.
+fn marking_that_meets_a_write_error_leaves_the_records_and_the_failure_as_kept() {
+    // A failure kept from an earlier run, so that "as it is kept" can be seen.
     let mut b = bench_with(&[qso(1)], exit(1));
     end_shack(&mut b);
     b.restart();
     let records = b.records();
+    let kept = failure(LoTWUploadCause::TqslFailed { exit_code: 1 }, 1);
     b.tqsl.state.borrow_mut().end = exit(0);
-    b.store.refuse_changes(true);
-    b.store.forget_refusals();
-    b.log().shack_ends();
-    b.until_tries_spent(|b| b.log().lotw_upload_done());
+    b.store.answers(StoreAnswer::Failed);
+    end_shack(&mut b);
 
     assert_eq!(commands(&b).len(), 2, "TQSL took the upload of this run");
+    assert_eq!(b.records(), records, "the records stay not yet sent");
+    assert_eq!(b.log().lotw_upload_failure(), kept);
+    b.store.answers(StoreAnswer::Product);
+    b.restart();
+    assert_eq!(b.records(), records);
+    assert_eq!(b.log().lotw_upload_failure(), kept);
+}
+
+// Factor: uploadEnd=otherExitCode
+// Proves: TC-011-008-N
+#[test]
+fn upload_failure_that_meets_a_write_error_is_not_set() {
+    let mut b = bench_with(&[qso(1)], exit(1));
+    b.store.answers(StoreAnswer::Failed);
+    end_shack(&mut b);
+    assert_eq!(commands(&b).len(), 1, "TQSL ran");
     assert_eq!(
         b.log().lotw_upload_failure(),
         None,
-        "absent for the rest of the run"
+        "it stays as it is kept"
     );
-    assert_eq!(b.records(), records, "the records stay not yet sent");
-    b.store.refuse_changes(false);
-    b.restart();
-    assert_eq!(b.records(), records);
-    assert_eq!(
-        b.log().lotw_upload_failure(),
-        failure(LoTWUploadCause::TqslFailed { exit_code: 1 }, 1),
-        "the failure kept stays the one before"
-    );
-}
-
-// Proves: TC-011-008-N
-#[test]
-fn run_ending_during_an_upload_marks_nothing_and_the_next_end_sends_the_records() {
-    let mut b = bench_with(&[qso(1)], TqslEnd::NoEnd);
-    let records = b.records();
-    b.log().shack_ends();
-    b.wait(1000);
-    assert_eq!(commands(&b).len(), 1, "TQSL runs");
-    let crashed = b.ending_during(|_| panic!("{RUN_ENDS}"));
-    assert!(crashed);
-
-    b.tqsl.state.borrow_mut().end = exit(0);
-    b.start();
-    assert_eq!(b.records(), records, "nothing marked");
-    end_shack(&mut b);
-    assert_eq!(commands(&b).len(), 2);
-    assert_eq!(b.records()[0].lotw_qsl_sent, "Y");
-}
-
-// Proves: TC-011-008-E
-#[test]
-fn run_ending_during_the_marking_leaves_the_records_before_or_after_it() {
-    for ending in [Ending::RunEnded, Ending::PowerLost] {
-        let mut ended = 0;
-        for k in 0.. {
-            let mut b = bench_with(&[qso(1), qso(2)], exit(0));
-            let before = b.records();
-            b.store.end_at_change(k, ending);
-            let crashed = b.ending_during(end_shack);
-            if !crashed {
-                break;
-            }
-            ended += 1;
-            b.start();
-            assert!(b.log().log_ready(), "{ending:?} in change {k}");
-            let records = b.records();
-            let all_sent = records.iter().all(|r| r.lotw_qsl_sent == "Y");
-            assert!(
-                records == before || (all_sent && records.len() == before.len()),
-                "{ending:?} in change {k}: {records:?}"
-            );
-        }
-        assert!(ended > 0, "the marking is a change of the store");
-    }
 }

@@ -109,7 +109,6 @@ fn fake_station_and_log_give_their_values() {
     assert!(fake.auto_on());
 
     let log = Rc::new(RefCell::new(LogState {
-        log_ready: true,
         records: vec![rec("K1ABC", Some("20m"), T0_DATE, "120000")
             .confirmed()
             .ft4()],

@@ -256,11 +256,13 @@ package WstxNeeds {
              shack MUST carry the QSO on message by message, by itself, until it is completed and
              in the shack log, or halted. When it is completed, an exact entry of the wanted list
              with the other station's callsign, added before the second in which the QSO starts,
-             is off the list, and a pattern stays on it.
+             is off the list, and a pattern stays on it. The one exception is a write error of the
+             shack log: the QSO is then not logged, an exact entry stays on the list, and the
+             ShackUI shows it ('CL-010-04').
              A start reaches the QSO the same way whoever chose it ('CL-111-02'); the QSO goes on
              by its reply rule ('CL-010-02') and ends only completed or by a HaltQSO
              ('CL-011-04'); at its completion it hands the shack log its CompletedQSO once
-             ('CL-085-02'), which the shack log always takes and keeps ('CL-010-04'). The manual
+             ('CL-085-02'), which the shack log always takes ('CL-010-04'). The manual
              selector gives the starts the operator asks for ('CL-010-29'), Auto its own
              ('CL-039-05'). Ranking reports the worked exact entry ('CL-124-03'), and the
              settings take it off the list ('CL-039-01'). */

@@ -71,7 +71,6 @@ fn keep(b: &mut Bench, qsos: &[CompletedQSO]) {
     for q in qsos {
         b.complete("A", q.clone());
     }
-    b.until(|log| !log.saving());
 }
 
 // Proves: TC-000-013-P

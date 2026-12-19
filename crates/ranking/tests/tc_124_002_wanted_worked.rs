@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use wstx_ranking::settings::WantedWorked;
 use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_ranking::{SettingsAttribute, WorkedBeforeAttribute};
+use wstx_ranking::SettingsAttribute;
 
 const ADDED: i64 = T0 - 60 * MINUTE_MS;
 
@@ -21,7 +21,7 @@ fn base() -> Setup {
 
 fn logged(setup: Setup, record: ShackLogRecord) -> Vec<WantedWorked> {
     let mut bench = Bench::start(setup);
-    bench.log(WorkedBeforeAttribute::Records, |l| l.records.push(record));
+    bench.log(|l| l.records.push(record));
     bench.wanted_worked()
 }
 
@@ -135,25 +135,6 @@ fn shack_start_with_the_qso_and_the_entry_already_held_reports_nothing() {
     );
 }
 
-// Factor: trigger=logReadyChanged
-// Proves: TC-124-002-N
-#[test]
-fn shack_log_becoming_ready_reports_nothing() {
-    let setup = Setup {
-        log_ready: false,
-        records: vec![k1abc_at("113000")],
-        ..base()
-    };
-    let mut bench = Bench::start(setup);
-    bench.log(WorkedBeforeAttribute::LogReady, |l| l.log_ready = true);
-    bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
-    assert!(
-        bench.wanted_worked().is_empty(),
-        "{:?}",
-        bench.wanted_worked()
-    );
-}
-
 // Factor: listEntry=exactWorked on another band, in another mode, by another station
 // Proves: TC-124-002-E
 #[test]
@@ -168,21 +149,15 @@ fn qso_on_any_band_in_any_mode_by_any_station_counts() {
 #[test]
 fn reported_at_each_change_while_on_the_list_and_not_after() {
     let mut bench = Bench::start(base());
-    bench.log(WorkedBeforeAttribute::Records, |l| {
-        l.records.push(k1abc_at("113000"))
-    });
-    bench.log(WorkedBeforeAttribute::Records, |l| {
-        l.records.push(rec("W1AW", Some("20m"), T0_DATE, "114000"))
-    });
+    bench.log(|l| l.records.push(k1abc_at("113000")));
+    bench.log(|l| l.records.push(rec("W1AW", Some("20m"), T0_DATE, "114000")));
     assert_eq!(
         bench.wanted_worked(),
         vec![worked("K1ABC"), worked("K1ABC")]
     );
 
     bench.settings(SettingsAttribute::WantedList, |s| s.wanted_list.clear());
-    bench.log(WorkedBeforeAttribute::Records, |l| {
-        l.records.push(rec("W2XYZ", Some("20m"), T0_DATE, "115000"))
-    });
+    bench.log(|l| l.records.push(rec("W2XYZ", Some("20m"), T0_DATE, "115000")));
     assert_eq!(
         bench.wanted_worked().len(),
         2,

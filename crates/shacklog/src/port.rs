@@ -3,7 +3,19 @@
 //! An answer holds the request it answers (the model's `ref item`): the request goes to the shack
 //! log with the call that hands it over and comes back inside its answer.
 
-/// WstxShackLog::LogQSO: a record of a CompletedQSO, as the controls and the ShackUI name it.
+/// WstxShackLog::LogFileRead: how the read of the log file at the shack's start ended
+/// ('CL-010-23').
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LogFileRead {
+    /// recordsRead.
+    RecordsRead,
+    /// noLogFile: the file or its directory does not exist; the shack log starts empty.
+    NoLogFile,
+    /// readError.
+    ReadError,
+}
+
+/// WstxShackLog::LogQSO: a CompletedQSO as the controls and the ShackUI name it, logged or not.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LogQSO {
     /// contactId: its 'app_wstxrust_contact_id'.
@@ -23,13 +35,6 @@ pub struct LogQSO {
 pub struct QSOKept {
     /// qso.
     pub qso: LogQSO,
-}
-
-/// WstxShackLog::CloseNotLogged.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct CloseNotLogged {
-    /// contactId: the 'app_wstxrust_contact_id' of the record given up.
-    pub contact_id: String,
 }
 
 /// WstxShackLog::DXCallGiven.
@@ -118,22 +123,11 @@ pub struct CabrilloFile {
     pub text: String,
 }
 
-/// WstxShackLog::CabrilloRefused.
+/// WstxShackLog::CabrilloRefused: the contest was never selected at a station.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CabrilloRefused {
     /// exportCabrillo: the request answered.
     pub export_cabrillo: ExportCabrillo,
-    /// refusalReason.
-    pub refusal_reason: CabrilloRefusalReason,
-}
-
-/// WstxShackLog::CabrilloRefusalReason.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CabrilloRefusalReason {
-    /// contestNeverSelected.
-    ContestNeverSelected,
-    /// logNotReady.
-    LogNotReady,
 }
 
 /// WstxShackLog::ExportLog.
@@ -188,22 +182,8 @@ pub enum ImportRefusalReason {
     AutoOn,
     /// fileFault.
     FileFault(ADIFault),
-}
-
-/// WstxShackLog::LogFileRequest: the ExportLog or the LogImport a LogFailed answers.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum LogFileRequest {
-    /// An ExportLog.
-    ExportLog(ExportLog),
-    /// A LogImport.
-    LogImport(LogImport),
-}
-
-/// WstxShackLog::LogFailed.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct LogFailed {
-    /// request: the request answered.
-    pub request: LogFileRequest,
+    /// writeError.
+    WriteError,
 }
 
 /// WstxShackLog::ADIFault.
@@ -241,18 +221,14 @@ pub enum ADIFaultKind {
 /// ReadersSeam.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ShackLogValue {
-    /// ShackLog::logReady, on workedBeforePort and logAgainPort.
-    LogReady,
-    /// ShackLog::records, on workedBeforePort.
+    /// ShackLog::logFileRead, on logFilePort, and which the shack reads: the read at the start
+    /// has ended. It tells the records that read gave too.
+    LogFileRead,
+    /// ShackLog::records, on workedBeforePort. The read at the start is no such change, so each
+    /// one told is a change of the records that Ranking is to be told ('CL-124-03').
     Records,
-    /// ShackLog::fileUsable, which the shack reads.
-    FileUsable,
-    /// ShackLog::saving, on logAgainPort and logFilePort, and which the shack reads.
-    Saving,
-    /// ShackLog::blockedQSO, on logAgainPort and logFilePort.
-    BlockedQSO,
-    /// ShackLog::givenUpQSOs, on logAgainPort and logFilePort, and which the shack reads.
-    GivenUpQSOs,
+    /// ShackLog::notLoggedQSOs, on logFilePort.
+    NotLoggedQSOs,
     /// ShackLog::nextContestSerial, on completedQSOPort.
     NextContestSerial,
     /// ShackLog::udpConditions, on logAgainPort.

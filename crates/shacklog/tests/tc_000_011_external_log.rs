@@ -265,9 +265,7 @@ fn shack_goes_on_when_no_external_log_listens() {
     let mut b = shack_log(target_at(freed));
     let q = qso(1);
     b.complete("A", q.clone());
-    b.until(|log| !log.saving());
     b.wait(protocol_values::PULSE_SECONDS * 1000);
     assert_eq!(b.kept(), [support::log_qso("A", &q)]);
-    assert!(b.log().given_up_qsos().is_empty());
-    assert!(b.log().log_ready());
+    assert!(b.log().not_logged_qsos().is_empty());
 }

@@ -24,7 +24,6 @@ fn kept(b: &mut Bench, qsos: &[CompletedQSO]) {
     for q in qsos {
         b.complete("A", q.clone());
     }
-    b.until(|log| !log.saving());
 }
 
 /// The answer to an ExportCabrillo of a contest.
@@ -33,7 +32,6 @@ fn ask(b: &mut Bench, contest_id: &str) -> Vec<UiItem> {
     b.log().export_cabrillo(ExportCabrillo {
         contest_id: contest_id.into(),
     });
-    b.until_answer();
     b.ui.take()
 }
 
@@ -49,12 +47,11 @@ fn file_of(b: &mut Bench, contest_id: &str) -> String {
     }
 }
 
-fn refusal(contest_id: &str, reason: CabrilloRefusalReason) -> Vec<UiItem> {
+fn refusal(contest_id: &str) -> Vec<UiItem> {
     vec![UiItem::CabrilloRefused(CabrilloRefused {
         export_cabrillo: ExportCabrillo {
             contest_id: contest_id.into(),
         },
-        refusal_reason: reason,
     })]
 }
 
@@ -219,7 +216,6 @@ fn second_station_joining_the_contest_shares_its_file() {
     b.select(vec![(digi(), SELECTED), (digi(), T0 + 5 * MINUTE_MS)]);
     let second = digi_qso(6);
     b.complete("B", second.clone());
-    b.until(|log| !log.saving());
     assert_eq!(
         file_of(&mut b, &digi().id),
         cabrillo_text(&full_header(), &[line(&first), line(&second)])
@@ -263,53 +259,11 @@ fn header_without_values_gives_empty_header_lines() {
 fn contest_never_selected_is_refused() {
     let mut b = selected();
     kept(&mut b, &[digi_qso(1)]);
+    assert_eq!(ask(&mut b, "CQWWDIGI"), refusal("CQWWDIGI"));
     assert_eq!(
         ask(&mut b, "CQWWDIGI"),
-        refusal("CQWWDIGI", CabrilloRefusalReason::ContestNeverSelected)
-    );
-    assert_eq!(
-        ask(&mut b, "CQWWDIGI"),
-        refusal("CQWWDIGI", CabrilloRefusalReason::ContestNeverSelected),
+        refusal("CQWWDIGI"),
         "a refused request changes nothing"
-    );
-}
-
-// Factor: cabrilloAnswer=logNotReady
-// Proves: TC-010-019-P
-#[test]
-fn shack_log_not_ready_refuses() {
-    let mut b = Bench::unstarted();
-    b.store.refuse_reads(true);
-    b.start_only();
-    b.select(vec![(digi(), SELECTED)]);
-    assert!(!b.log().log_ready());
-    b.ui.take();
-    b.log().export_cabrillo(ExportCabrillo {
-        contest_id: digi().id,
-    });
-    b.run();
-    assert_eq!(
-        b.ui.take(),
-        refusal(&digi().id, CabrilloRefusalReason::LogNotReady)
-    );
-}
-
-// Factor: cabrilloAnswer=logNotReady
-// Proves: TC-010-019-N
-#[test]
-fn log_not_ready_is_named_before_a_contest_never_selected() {
-    let mut b = Bench::unstarted();
-    b.store.refuse_reads(true);
-    b.start_only();
-    assert!(!b.log().log_ready());
-    b.ui.take();
-    b.log().export_cabrillo(ExportCabrillo {
-        contest_id: digi().id,
-    });
-    b.run();
-    assert_eq!(
-        b.ui.take(),
-        refusal(&digi().id, CabrilloRefusalReason::LogNotReady)
     );
 }
 
