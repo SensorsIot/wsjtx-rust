@@ -86,8 +86,9 @@ package WstxRadioController {
             ref part :>> currentSlice :> sliceTwins;
         }
         attribute retryAfterMs : Integer[0..1] {
-            doc /* The wait to the next attempt at the radio link while the radio controller is
-                   waiting; absent otherwise. The radio controller owns it. */
+            doc /* The length of the wait that has begun to the next attempt at the radio link,
+                   while the radio controller is waiting: the same until that attempt begins, for it
+                   does not count down; absent otherwise. The radio controller owns it. */
         }
         attribute linkClosed : Boolean {
             doc /* No radio link is open: true before the first attempt and from the end of a link's
@@ -485,8 +486,11 @@ package WstxRadioController {
             doc /* Its input AudioEndpoint or its DAX receive stream is being opened. */
         }
         enum audioMissing {
-            doc /* Its input AudioEndpoint or its DAX receive stream is missing and is opened
-                   again by itself. */
+            doc /* No audio comes, and none of the others applies: its input AudioEndpoint or its
+                   DAX receive stream is missing and waits to be opened again by itself, or there
+                   is nothing to open yet, as before the shack is in service, without a radio,
+                   while the radio controller is closing, without a session or without a DAX
+                   channel ('CL-008-08'). */
         }
         enum audioRefused {
             doc /* Its input AudioEndpoint refused the format, a fault until a Tune check or a
