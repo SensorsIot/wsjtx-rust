@@ -64,7 +64,8 @@ pub trait StationQsoSeam {
 
 /// WstxSettings::SettingsPort over stationSettings.
 pub trait StationSettingsSeam {
-    /// SettingsPort::operatingStrategies.
+    /// SettingsPort::operatingStrategies, of the same published settings as Auto reads at this
+    /// moment: the station's selected strategy takes its keys from them.
     fn operating_strategies(&self) -> Vec<OperatingStrategy>;
     /// SettingsPort::selectedContest, the contest selected for the shack.
     fn selected_contest(&self) -> Option<Contest>;
@@ -263,7 +264,8 @@ impl OwnStation {
         todo!()
     }
 
-    /// selectedStrategy, also while a contest is selected for the shack.
+    /// selectedStrategy, also while a contest is selected for the shack. It has the keys
+    /// StationSettingsSeam::operating_strategies gives it at the same moment.
     pub fn selected_strategy(&self) -> &OperatingStrategy {
         todo!()
     }

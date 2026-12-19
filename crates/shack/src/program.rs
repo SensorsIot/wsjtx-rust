@@ -10,7 +10,7 @@ use std::sync::Arc;
 use wstx_bandpicture::NameResolutionSeam;
 use wstx_qso::FoxVerificationSeam;
 use wstx_radiocontroller::{
-    AudioInputSeam, AudioOutputSeam, FlexRadioSeam, HamlibSeam, SerialPortsSeam,
+    AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HamlibSeam, SerialPortsSeam,
 };
 use wstx_settings::{
     AudioEndpointsReading, CountryFileDownload, CountryFileSeam, KeepOutcome, KeepingId,
@@ -73,17 +73,18 @@ pub struct ProgramSeams {
     pub most_wanted_list: AnsweringFiller<dyn MostWantedListSeam, MostWantedDownload>,
     /// country-files.com; in the product HttpCountryFile.
     pub country_file: AnsweringFiller<dyn CountryFileSeam, CountryFileDownload>,
-    /// The radio over CAT; in the product the Hamlib linked into it.
+    /// The radio over CAT; in the product wstx_hamlib::LinkedHamlib.
     pub hamlib: Filler<dyn HamlibSeam>,
-    /// The list of the PC's serial ports; in the product WindowsSerialPorts. The radio controller
-    /// opens no serial port that this list does not name: it is what keeps a test away from the
-    /// radios of the PC.
+    /// The serial ports as the PC names them (PcSerialPort); in the product WindowsSerialPorts. The
+    /// radio controller opens no serial port that this list does not name: it is what keeps a test
+    /// away from the radios of the PC.
     pub serial_ports: Filler<dyn SerialPortsSeam>,
-    /// The FlexRadio; in the product OperatingSystemFlexRadio.
-    pub flex_radio: Filler<dyn FlexRadioSeam>,
+    /// The FlexRadio; in the product FlexSession over OperatingSystemFlexRadio.
+    pub flex_session: Filler<dyn FlexSessionSeam>,
     /// The audio from the radio; in the product WindowsAudio.
     pub audio_input: Filler<dyn AudioInputSeam>,
-    /// The audio to the radio; in the product WindowsAudio.
+    /// The audio to the radio, written in the format the AudioEndpoint opened with
+    /// (AudioOutputStream::write); in the product WindowsAudio.
     pub audio_output: Filler<dyn AudioOutputSeam>,
     /// The addresses of PSK Reporter, of its spots and of its collector; in the product
     /// OperatingSystemNameResolution.

@@ -9,6 +9,7 @@ publish = false
 # The parts the shack is made of; from the settings also the JSON of the links.
 wstx-auto = { path = "../auto" }
 wstx-bandpicture = { path = "../bandpicture" }
+wstx-hamlib = { path = "../hamlib" }
 wstx-manualselector = { path = "../manualselector" }
 wstx-qso = { path = "../qso" }
 wstx-radiocontroller = { path = "../radiocontroller" }

@@ -24,6 +24,15 @@
 //! of another contest only once the OwnStation has its activity in force by it, so that both values
 //! Auto reads are the new ones.
 //!
+//! The strategy Auto reads of the OwnStation has the keys that the settings Auto reads give it at
+//! the same moment: a station's thread gives all its parts the same published settings, and the
+//! OwnStation has taken them before Auto is told of them or runs.
+//!
+//! In each round the radio thread calls `RadioController::run`, then hands on each `audio_ended`
+//! that waits to its Transmit, and only then calls `Transmit::run`, which alone ends a transmission
+//! at its release deadline: so a transmission whose audio ended in time completes, however late the
+//! round comes ('CL-009-03').
+//!
 //! An emergency halt reaches a station's Transmit over the radio thread, and the station by the
 //! shack; the two cross. So both count the emergency halts, each from 0 at the shack's start: the
 //! radio thread each HaltTransmitter it takes and each HaltCauseSeen it sends, the station each
@@ -55,8 +64,8 @@ use std::sync::{Arc, RwLock};
 use wstx_bandpicture::{DecodesCleared, StationDecode};
 use wstx_qso::{Message, SetTxOffset, TransmissionStarted};
 use wstx_radiocontroller::{
-    ChooseBand, HaltCause, RadioControllerSettings, SetTxLevel, SetTxPower, SliceAudioValues,
-    SliceLostAnswer, StationValues,
+    ChooseBand, HaltCause, NamedAudioEndpoints, RadioControllerSettings, SetTxLevel, SetTxPower,
+    SliceAudioValues, SliceLostAnswer, StationValues,
 };
 use wstx_receive::{AudioBlock, HashedCallsignTable, PackedText, PeriodParity};
 use wstx_settings::{
@@ -230,10 +239,8 @@ pub enum RadioEvent {
     SettingsChanged {
         /// The settings as they now are.
         settings: Box<RadioControllerSettings>,
-        /// Whether the SaveShack taken names inputAudioEndpoint, also with the same id.
-        input: bool,
-        /// Whether the SaveShack taken names outputAudioEndpoint, also with the same id.
-        output: bool,
+        /// The AudioEndpoints the SaveShack taken names, each also with the same id.
+        named: NamedAudioEndpoints,
     },
     /// A change of the out attributes of SlicePort.
     StationChanged(StationLetter, StationValues),

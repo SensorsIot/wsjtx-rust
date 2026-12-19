@@ -753,6 +753,7 @@ dependencies = [
  "rustls",
  "wstx-auto",
  "wstx-bandpicture",
+ "wstx-hamlib",
  "wstx-manualselector",
  "wstx-qso",
  "wstx-radiocontroller",
