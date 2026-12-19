@@ -16,11 +16,16 @@ use std::sync::Arc;
 use crate::log_import::LogUpload;
 use crate::operator_link::UisSeam;
 
-/// A request at the endpoint, after the checks of the operator link that hold for it.
+/// A request at the endpoint as it came: the operator link checks nothing of it ('CL-003-17').
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct AgentRequest {
+    /// The shack's origin (OperatorLink::origin), against which the Origin of the request is checked.
+    pub origin: String,
     /// The HTTP method.
     pub method: String,
+    /// What follows the first `?` of the request's target; empty where nothing does, none without a
+    /// `?`.
+    pub query: Option<String>,
     /// The headers, each name in small letters, in their order.
     pub headers: Vec<(String, Vec<u8>)>,
     /// The body, at most one byte more than mcp_endpoint::BODY_BYTES_MAX.

@@ -2,7 +2,7 @@
 //!
 //! `Shack` and `OwnStation` are the two parts with a life of their own; each is driven through its
 //! calls, and the parts it holds stand behind its CodeSeams. `threads` says which thread drives
-//! what, and `run` puts the program together.
+//! what, and `ShackProgram` puts the program together.
 
 #![deny(unsafe_code)]
 // The bodies are not written yet; this line goes with the last todo!().
@@ -32,13 +32,16 @@ pub use log_import::{
 };
 pub use operating_system::{
     OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
-    OperatingSystemPcSession, ProgramDirectoryLog,
+    OperatingSystemPcSession, OperatingSystemStartProgram, ProgramDirectoryLog,
 };
 pub use operator_link::{
-    Answered, AppWindowSeam, ListenRefusal, ListenRefusalCode, Listening, OperatorLink,
-    OperatorLinkSeams, ShackTimeSeam, TrafficLine, TrafficLogSeam, UiAct, UiChange, UisSeam,
+    source_commit, Answered, AppWindowSeam, ListenRefusal, ListenRefusalCode, Listening,
+    OperatorLink, OperatorLinkSeams, ShackTimeSeam, StartProgramSeam, TrafficLine, TrafficLogSeam,
+    UiAct, UiChange, UisSeam,
 };
-pub use program::run;
+pub use program::{
+    program_directory, run, AnsweringFiller, Filler, ProgramSeams, ShackProgram, StationFiller,
+};
 pub use shack::{
     OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, RadioControllerSeam,
     ReadErrorSeam, SettingsSeam, Shack, ShackLife, ShackLogSeam, ShackSeams, ShackStartRefusal,
@@ -50,5 +53,6 @@ pub use station::{
     StationSettingsSeam, StationValue, TransmitSeam,
 };
 pub use threads::{
-    LogEvent, Published, RadioEvent, ShackEvent, StationEvent, TransmitEvent, TransmitValues,
+    LogEvent, Published, RadioEvent, ShackEvent, ShackThread, StationEvent, ThreadPaceSeam,
+    TransmitEvent, TransmitValues,
 };

@@ -21,6 +21,7 @@
 //! comes to the link, and an act goes to its owner with the way back for its answer.
 
 use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
@@ -45,8 +46,15 @@ pub struct OperatorLinkSeams {
     pub shack_time: Box<dyn ShackTimeSeam>,
     /// The link byte log; in the product ProgramDirectoryLog.
     pub traffic_log: Box<dyn TrafficLogSeam>,
-    /// The passed time of SocketProtocol.
+    /// The passed time of SocketProtocol and of UploadLimits.
     pub passed_time: Arc<dyn PassedTimeSeam>,
+    /// OperatorLink::sourceCommit; in the product source_commit of the build's WSTX_SOURCE_COMMIT.
+    pub source_commit: String,
+}
+
+/// WstxShack::SourceCommit: `given` where it is 40 lower-case hexadecimal digits, else `unknown`.
+pub fn source_commit(given: Option<&str>) -> String {
+    todo!()
 }
 
 /// An act with its UI.
@@ -105,6 +113,14 @@ pub struct TrafficLine {
     pub bytes: usize,
 }
 
+impl TrafficLine {
+    /// The line as it stands in the file, without its line feed: `at`, `browser_page` and `bytes`
+    /// as decimal numbers with one space between them.
+    pub fn text(&self) -> String {
+        todo!()
+    }
+}
+
 /// WstxShack::LinkTrafficLog.
 pub trait TrafficLogSeam: Send {
     /// Takes a line and returns at once; a line that cannot be written is lost.
@@ -115,6 +131,13 @@ pub trait TrafficLogSeam: Send {
 pub trait AppWindowSeam {
     /// Opens it as an app window, else in the default browser.
     fn open(&mut self, origin: &str);
+}
+
+/// The programs of the PC, as OperatingSystemAppWindow starts them.
+pub trait StartProgramSeam {
+    /// Starts the program of that name and returns without waiting for its end; an error where the
+    /// PC has no such program or cannot start it.
+    fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()>;
 }
 
 /// What the listener listens with ('CL-003-07').
@@ -158,6 +181,10 @@ pub struct OperatorLink {
 }
 
 impl OperatorLink {
+    /// How soon, in ms, the link's threads see that the passed time has gone on: what a limit of
+    /// SocketProtocol or of UploadLimits asks for happens at most this long after it is reached.
+    pub const RUN_INTERVAL_MS: u64 = 100;
+
     /// Makes the checks of 'CL-003-07' and listens.
     pub fn listen(listening: Listening, seams: OperatorLinkSeams) -> Result<Self, ListenRefusal> {
         todo!()

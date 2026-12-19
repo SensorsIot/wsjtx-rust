@@ -73,6 +73,28 @@ use wstx_ui::{ActId, AnswerItem, ShackAct, StationAct};
 
 use crate::operator_link::Answered;
 
+/// A thread that drives parts of the shack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ShackThread {
+    /// The shack's thread.
+    Shack,
+    /// The thread of the station.
+    Station(StationLetter),
+    /// The radio thread.
+    Radio,
+    /// The log thread.
+    Log,
+}
+
+/// The pace at which the PC lets the shack's threads go on. The product's filler never holds one.
+pub trait ThreadPaceSeam: Send + Sync {
+    /// The thread is about to take the events that wait for it, and takes them when the call
+    /// returns. It comes on that thread, each time before it looks for events, the first time
+    /// before its first event. While it holds, the events sent to the thread wait together and
+    /// none of its parts runs; every other thread goes on.
+    fn before_events(&self, thread: ShackThread);
+}
+
 /// A value its one owner publishes and every other thread reads as it was last published, without
 /// waiting for the owner.
 #[derive(Debug)]
@@ -202,8 +224,17 @@ pub enum RadioEvent {
     ShackEnds,
     /// Shack::shackInService.
     ShackInService(bool),
-    /// The settings have changed, or an AudioEndpoint was named again with the same id.
-    SettingsChanged(Box<RadioControllerSettings>),
+    /// The settings have changed, or a SaveShack taken names an AudioEndpoint again with the same
+    /// id. The AudioEndpoint named is opened again where it was refused; an open one with the same
+    /// id stays open. Equal settings without either name change nothing.
+    SettingsChanged {
+        /// The settings as they now are.
+        settings: Box<RadioControllerSettings>,
+        /// Whether the SaveShack taken names inputAudioEndpoint, also with the same id.
+        input: bool,
+        /// Whether the SaveShack taken names outputAudioEndpoint, also with the same id.
+        output: bool,
+    },
     /// A change of the out attributes of SlicePort.
     StationChanged(StationLetter, StationValues),
     /// BandChoicePort::chooseBand.

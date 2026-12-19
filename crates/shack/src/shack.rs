@@ -4,6 +4,8 @@
 //! The parts of the shack stand behind its CodeSeams. A seam gives a value at once and hands an
 //! order on without waiting; none calls the shack while the shack calls it.
 
+use std::path::{Path, PathBuf};
+
 use wstx_radiocontroller::HaltCause;
 use wstx_settings::StationLetter;
 use wstx_shacklog::LogFileRead;
@@ -57,7 +59,8 @@ pub trait StationsSeam {
     /// ShutDownStation, to every station.
     fn shut_down_station(&mut self);
     /// Whether every station is in shutdown. What a station hands over last has then reached the
-    /// shack log and the settings, so that their ShackEnds comes after it ('CL-005-09').
+    /// shack log and the settings, so that the shack log's ShackEnds and the reading of `saving`
+    /// come after it ('CL-005-09').
     fn all_in_shutdown(&self) -> bool;
 }
 
@@ -71,6 +74,8 @@ pub trait SettingsSeam {
 pub trait ShackLogSeam {
     /// ShackLog::logFileRead.
     fn log_file_read(&self) -> Option<LogFileRead>;
+    /// The path of the log file, for ReadErrorSeam; in the product LogFolder::log_file.
+    fn log_file(&self) -> PathBuf;
     /// ShackLog::lotwUploadDone.
     fn lotw_upload_done(&self) -> bool;
     /// ShackEnds.
@@ -95,8 +100,8 @@ pub trait PcSessionSeam {
 /// Where the operator at the PC is told that the shack log could not be read: the shack ends then,
 /// and no BrowserPage is there to show it.
 pub trait ReadErrorSeam {
-    /// Tells it, with the path of the log file.
-    fn log_file_read_error(&mut self);
+    /// Tells 'Log file read error · <path of the log file>' ('CL-005-09').
+    fn log_file_read_error(&mut self, log_file: &Path);
 }
 
 /// The time that has passed, in ms from an origin of its own. It never goes back.
