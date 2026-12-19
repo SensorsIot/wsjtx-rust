@@ -623,19 +623,15 @@ package WstxShackRequirements {
              A reservation's checks follow CL-003-08's, in this order, the first that fails
              answering: 1. an id not a UUID of version 4 in lower case (invalidRequest); 2. a
              total_bytes not an integer (invalidRequest), 0 (outOfRange), above uploadBytesMax
-             (requestTooLarge); 3. a sha256 not 64 lower-case hexadecimal digits
-             (invalidRequest); 4. another run of the shack (stateConflict); 5. the upload's own
-             id with its size and SHA-256 gives its view, with another stateConflict; 6. another
-             id while the upload is in uploading and had a reservation or part less than
-             UploadLimits::idleSeconds ago (busy). A part: an id not the upload's (notFound); the
+             (requestTooLarge); 3. the upload's own id with its size gives its view, with another
+             size stateConflict; 4. another id while the upload is in uploading and had a
+             reservation or part less than UploadLimits::idleSeconds ago (busy). A part: an id not the upload's (notFound); the
              upload not in uploading (stateConflict); a total not the reserved size, or a start
-             not the bytes taken (stateConflict). Checks 5 and 6 cannot both apply, nor a part's
+             not the bytes taken (stateConflict). Checks 3 and 4 cannot both apply, nor a part's
              notFound and stateConflict; every other two neighbouring checks can both apply, and
-             the first decides.
-             When the last part has come and the SHA-256 differs, the upload fails with
-             integrityMismatch and nothing is handed on; when it matches, the file goes to the
-             shack log and the last part is answered with its result. While the shack log takes
-             it, every request of the upload waits for the answer. A reservation is answered 201
+             the first decides. After a new start of the program a reservation is a new one.
+             When the last part has come, the file goes to the shack log and the last part is
+             answered with its result. While the shack log takes it, every request of the upload waits for the answer. A reservation is answered 201
              when new and 200 when given again, a part that is not the last 202, the last 201. */
         @BuildStatus { build = BuildProgress::planned; }
     }

@@ -803,8 +803,8 @@ package WstxShack {
         doc /* The HTTP status of a refusal by its code: 400 for invalidRequest,
                unsupportedVersion, outOfRange and every code beginning with invalid; 403 for
                forbiddenOrigin; 404 for notFound; 413 for
-               requestTooLarge; 415 for unsupportedMediaType; 422 for integrityMismatch; 503 for
-               storageUnavailable; 409 for every other code. */
+               requestTooLarge; 415 for unsupportedMediaType; 503 for storageUnavailable; 409
+               for every other code. */
         @FollowsSource { reference = "RFC 9110 section 15"; }
     }
 
