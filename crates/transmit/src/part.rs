@@ -49,7 +49,9 @@ impl Transmit {
     }
 
     /// Takes transmit on to the present: the period start, the audio start, the release deadline
-    /// and the limit of a tone.
+    /// and the limit of a tone. Only `run` ends a transmission at its release deadline, so the caller
+    /// gives an `audio_ended` that waits before it calls `run`: a transmission whose audio ended in
+    /// time then completes, however late that is taken ('CL-009-03').
     pub fn run(&mut self) {
         todo!()
     }
