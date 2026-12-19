@@ -1,0 +1,182 @@
+//! The code and the text of each refusal and each failure an owner answers with ('CL-003-12').
+
+use crate::flows::AnswerItem;
+use wstx_ranking::RankingRefusalReason;
+use wstx_settings::{SettingsFailure, SettingsRefusal, WhatRuns};
+use wstx_shacklog::{ADIFaultKind, ImportRefusalReason};
+
+/// The code and the text of a refusal or a failure; none for an item that is neither. A
+/// NotForStation asks the operator instead of refusing him, and its code lets the page tell it from
+/// a StationChosen taken.
+pub(super) fn refusal(item: &AnswerItem) -> Option<(&'static str, &'static str)> {
+    Some(match item {
+        AnswerItem::SettingsTaken(_)
+        | AnswerItem::CabrilloFile(_)
+        | AnswerItem::AdifFile(_)
+        | AnswerItem::ImportResult(_)
+        | AnswerItem::LogAgainAnswer(_) => return None,
+        AnswerItem::SettingsRefused(refused) => settings_refused(refused.reason, refused.what_runs),
+        AnswerItem::SettingsFailed(failed) => settings_failed(failed.reason),
+        AnswerItem::CabrilloRefused(_) => (
+            "cabrilloRefused",
+            "This contest was never selected, so it has no Cabrillo file. Choose a contest you \
+             have worked.",
+        ),
+        AnswerItem::ImportRefused(refused) => import_refused(&refused.reason),
+        AnswerItem::RankingRefused(refused) => ranking_refused(refused.refusal_reason),
+        AnswerItem::NotForStation(_) => (
+            "notForStation",
+            "This CQ is not for your station. Confirm to answer it anyway.",
+        ),
+        AnswerItem::OperatingModeRefused(refused) => (
+            "operatingModeRefused",
+            match refused.what_runs {
+                WhatRuns::Auto => "Auto is on. Switch Auto off to change the mode.",
+                WhatRuns::Qso => "A QSO is active. Halt it or wait for its end to change the mode.",
+                WhatRuns::Transmission => {
+                    "The station transmits. Wait for the end of the transmission to change the mode."
+                }
+                WhatRuns::Tune => "Tune is on. Switch Tune off to change the mode.",
+                WhatRuns::Selection => "Something in use keeps the mode as it is.",
+            },
+        ),
+        AnswerItem::StrategySelectionRefused(refused) => (
+            "strategySelectionRefused",
+            match refused.what_runs {
+                WhatRuns::Auto => "Auto is on. Switch Auto off to change this.",
+                WhatRuns::Qso => "A QSO is active. Halt it or wait for its end to change this.",
+                WhatRuns::Transmission => {
+                    "The station transmits. Wait for the end of the transmission to change this."
+                }
+                WhatRuns::Tune => "Tune is on. Switch Tune off to change this.",
+                WhatRuns::Selection => "It is in use. Select another first.",
+            },
+        ),
+    })
+}
+
+fn settings_refused(
+    reason: SettingsRefusal,
+    what_runs: Option<WhatRuns>,
+) -> (&'static str, &'static str) {
+    match reason {
+        SettingsRefusal::InvalidSettings => (
+            "invalidSettings",
+            "This value is not allowed here. Correct it and try again.",
+        ),
+        SettingsRefusal::RevisionConflict => (
+            "revisionConflict",
+            "The settings were changed elsewhere meanwhile. Check the values shown and try again.",
+        ),
+        SettingsRefusal::EntryExists => (
+            "entryExists",
+            "There is already an entry of this name. Choose another.",
+        ),
+        SettingsRefusal::EntryUnknown => (
+            "entryUnknown",
+            "This entry is no longer there. Choose one of the list.",
+        ),
+        SettingsRefusal::CollectionFull => {
+            ("collectionFull", "The list is full. Delete an entry first.")
+        }
+        SettingsRefusal::ContestInForce => (
+            "contestInForce",
+            "A contest is selected. End the contest before you replace the contest file.",
+        ),
+        SettingsRefusal::InUse => (
+            "inUse",
+            match what_runs {
+                Some(WhatRuns::Auto) => "Auto is on at a station. Switch Auto off and try again.",
+                Some(WhatRuns::Qso) => {
+                    "A QSO is active at a station. Halt it or wait for its end and try again."
+                }
+                Some(WhatRuns::Transmission) => {
+                    "A station transmits. Wait for the end of the transmission and try again."
+                }
+                Some(WhatRuns::Tune) => "Tune is on at a station. Switch Tune off and try again.",
+                Some(WhatRuns::Selection) => {
+                    "A station has this operating strategy selected. Select another there first."
+                }
+                None => "Something that uses this value runs. Wait for its end and try again.",
+            },
+        ),
+    }
+}
+
+fn settings_failed(reason: SettingsFailure) -> (&'static str, &'static str) {
+    match reason {
+        SettingsFailure::StorageUnavailable => (
+            "storageUnavailable",
+            "The change could not be saved and nothing was changed. Check the settings directory \
+             and its disk.",
+        ),
+        SettingsFailure::DownloadFailed => (
+            "downloadFailed",
+            "The download failed and nothing was changed. Check the internet connection and try \
+             again.",
+        ),
+        SettingsFailure::InvalidCountryFile => (
+            "invalidCountryFile",
+            "The file that came is no country file, and the one in use stays. Try again later.",
+        ),
+    }
+}
+
+fn import_refused(reason: &ImportRefusalReason) -> (&'static str, &'static str) {
+    match reason {
+        ImportRefusalReason::ShackClosing => (
+            "shackClosing",
+            "The shack is closing. Import the file after its next start.",
+        ),
+        ImportRefusalReason::AutoOn => (
+            "autoOn",
+            "Auto is on at a station. Switch Auto off and import the file again.",
+        ),
+        ImportRefusalReason::FileFault(fault) => (
+            "fileFault",
+            match fault.code {
+                ADIFaultKind::Malformed => {
+                    "The file is not ADIF. Nothing was imported; export it again from its program."
+                }
+                ADIFaultKind::LengthMismatch => {
+                    "A field has another length than it says. Nothing was imported; correct the file."
+                }
+                ADIFaultKind::UnsupportedCharacter => {
+                    "A field has a character a log cannot keep. Nothing was imported; correct the \
+                     file."
+                }
+                ADIFaultKind::FieldTooLong => {
+                    "A field is too long. Nothing was imported; correct the file."
+                }
+                ADIFaultKind::MissingRequiredField => {
+                    "A record lacks a field it needs. Nothing was imported; correct the file."
+                }
+                ADIFaultKind::InvalidValue => {
+                    "A field has a value that is not allowed. Nothing was imported; correct the file."
+                }
+            },
+        ),
+        ImportRefusalReason::WriteError => (
+            "writeError",
+            "The log file could not be written and nothing was imported. Check its disk and try \
+             again.",
+        ),
+    }
+}
+
+fn ranking_refused(reason: RankingRefusalReason) -> (&'static str, &'static str) {
+    match reason {
+        RankingRefusalReason::AutoIsOn => (
+            "autoIsOn",
+            "Auto is on. Switch Auto off to change the ignore list or the alerts.",
+        ),
+        RankingRefusalReason::InvalidEntry => (
+            "invalidEntry",
+            "An entry is 1 to 13 of A to Z, 0 to 9, /, * and ?, with a letter. Correct it.",
+        ),
+        RankingRefusalReason::IgnoreListFull => (
+            "ignoreListFull",
+            "The ignore list is full. Remove an entry first.",
+        ),
+    }
+}

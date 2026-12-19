@@ -4,11 +4,21 @@
 //! have more than one value is an array. A frequency or an offset is its number of Hz, under the
 //! name of its feature (`frequency`, not `frequency_hz`). A value the settings keep has the form
 //! wstx_settings::ToJson and wstx_settings::FromJson give it.
+//!
+//! `changes` of a SaveShack is an array of objects, each with the one member that names the value:
+//! `[{"callsign":"HB9BLA"},{"display_settings.zero_db":3},{"qso_comment":null}]`, `null` for a
+//! value set to absent.
+
+mod message;
+mod read;
+mod written;
 
 use crate::flows::{
-    AnswerItem, ShackAct, ShackActName, ShackValue, StationAct, StationActName, StationValue,
+    AnswerItem, ShackAct, ShackActName, ShackValue, StationAct, StationActName, StationItem,
+    StationValue,
 };
 use crate::part::SourcedItem;
+use written::{members_of, OnLink};
 use wstx_settings::{FaultyField, Json, StationLetter};
 
 /// The features of an item, by their names; without `v`, which the link adds and checks.
@@ -21,7 +31,7 @@ impl ShackAct {
     /// Not for `log_import`: the body of each of them is a part of the act, and the link gives the
     /// act with the file whole (WstxShack 'CL-003-13').
     pub fn read(name: ShackActName, body: Features) -> Result<Self, FaultyField> {
-        todo!()
+        read::shack_act(name, body)
     }
 }
 
@@ -36,21 +46,172 @@ impl StationAct {
         station: StationLetter,
         body: Features,
     ) -> Result<Self, FaultyField> {
-        todo!()
+        read::station_act(name, station, body)
     }
+}
+
+/// The JSON of what a variant carries; the list of the variants is checked by the match.
+macro_rules! carried {
+    ($value:expr, $kind:ident { $($variant:ident),+ $(,)? }) => {
+        match $value {
+            $($kind::$variant(carried) => carried.json(),)+
+        }
+    };
 }
 
 impl ShackValue {
     /// The value; `null` where it is absent, so that a page drops the one it had.
     pub fn json(&self) -> Json {
-        todo!()
+        carried!(
+            self,
+            ShackValue {
+                ShackClosing,
+                TxLevels,
+                CommonTxLevel,
+                ToneLevel,
+                TuneLevels,
+                TxPowers,
+                LevelMode,
+                Finding,
+                Result,
+                Meters,
+                Warnings,
+                RadioNotReady,
+                RetryAfterMs,
+                RadioFound,
+                RadioDiffers,
+                NoRadio,
+                SlicesOffered,
+                AttachedLetters,
+                SlicesLost,
+                CurrentTimeMs,
+                TimeCondition,
+                LotwUploadFailure,
+                LogFileRead,
+                NotLoggedQsos,
+                Callsign,
+                GridLocator,
+                OperatingStrategies,
+                Contests,
+                SelectedContest,
+                ContestSelectedAt,
+                SelectionEnd,
+                WorkingFrequencies,
+                CallFirst,
+                HoldTx,
+                RepetitionLimit,
+                FoxVerificationUrl,
+                EnableAp,
+                DecodeDepth,
+                SuperFoxTolerance,
+                Split,
+                RememberTxLevel,
+                RememberTuneLevel,
+                MostWantedListInUse,
+                WantedList,
+                ShackContinent,
+                CqWords,
+                CabrilloHeader,
+                OperatorCallsign,
+                QsoComment,
+                RetainQsoComment,
+                RetainTxPower,
+                RetainPropagationMode,
+                Radio,
+                SliceCount,
+                GuiClient,
+                StationUIPlaces,
+                StationUIShown,
+                SettingsDirectory,
+                RunDirectory,
+                DisplaySettings,
+                PskSpotsRead,
+                PskSpotsUsed,
+                PskSpotsBroker,
+                ReceptionReportsSent,
+                Revision,
+                StrategiesRevision,
+                WantedListRevision,
+                UnusableSaved,
+                RenamedStrategies,
+                MostWantedAttribution,
+                CountryFileStatus,
+                InputAudioEndpoint,
+                OutputAudioEndpoint,
+                AudioEndpoints,
+                AudioEndpointFailure,
+                FlexRadioAddress,
+                FlexDiscoveryAddress,
+                FlexRegisterPort,
+                UdpTargets,
+                TqslPath,
+                LotwStationLocation,
+                WebBind,
+                WebOrigin,
+            }
+        )
     }
 }
 
 impl StationValue {
     /// The value; `null` where it is absent, so that a page drops the one it had.
     pub fn json(&self) -> Json {
-        todo!()
+        carried!(
+            self,
+            StationValue {
+                StationLetter,
+                OperatingMode,
+                Band,
+                ActivityInForce,
+                AutoOn,
+                OffReason,
+                EmergencyHaltCause,
+                TransmitCondition,
+                SliceLive,
+                OnAir,
+                HoundVerified,
+                FoxVerificationResult,
+                MessageToSend,
+                WaitingStart,
+                SelectedStrategy,
+                SpecialActivity,
+                QsoExchange,
+                TxPower,
+                PropagationMode,
+                IgnoreList,
+                OwnContinent,
+                OperatorAlertHistory,
+                HeardBy,
+                HeardByCount,
+                OtherStationHearing,
+                FeedCondition,
+                ReceptionReportLost,
+                FreeSlotStatus,
+                RxOffset,
+                ReceiveLevelDb,
+                LevelMark,
+                ReceiveReady,
+                NotReadyReason,
+                TxOffset,
+                TuneOn,
+                TuneRemainingSeconds,
+                Refusal,
+                TransmitterRefusal,
+                PeriodGonePct,
+                WaitReason,
+                Left,
+                RetryPauses,
+                LeaveCount,
+                CqPauseLeft,
+                TxChoice,
+                UdpConditions,
+                ActualDialFrequency,
+                BandRefusal,
+                BandOffers,
+                RadioAbilities,
+                AudioCondition,
+            }
+        )
     }
 }
 
@@ -62,24 +223,62 @@ impl SourcedItem {
     /// `rank`, `result_kind`, `grey`, `why` and `contest_result`, and its `decoded_message` whole
     /// only where that names no other station, since ranking gives no other RankedMessage of it.
     pub fn json(&self) -> Features {
-        todo!()
+        let item = carried!(
+            &self.item,
+            StationItem {
+                DecodedMessage,
+                RankedMessage,
+                RankedList,
+                SentMessage,
+                QsoKept,
+                SpectrumRow,
+                DetailedSpectrumRow,
+            }
+        );
+        let source = self.source.member();
+        let mut features: Features = source
+            .map(|source| ("source".to_owned(), source))
+            .into_iter()
+            .collect();
+        features.extend(members_of(item));
+        features
     }
 }
 
 impl AnswerItem {
     /// The features of the item, the request it answers (its `ref item`) left out.
     pub fn json(&self) -> Features {
-        todo!()
+        members_of(carried!(
+            self,
+            AnswerItem {
+                SettingsTaken,
+                SettingsRefused,
+                SettingsFailed,
+                CabrilloFile,
+                CabrilloRefused,
+                AdifFile,
+                ImportResult,
+                ImportRefused,
+                RankingRefused,
+                NotForStation,
+                OperatingModeRefused,
+                StrategySelectionRefused,
+                LogAgainAnswer,
+            }
+        ))
     }
 
     /// The code of a refusal or a failure: its item's code or reason, else the item's name with a
     /// small first letter (`operatingModeRefused`); absent for an item that is neither.
     pub fn code(&self) -> Option<String> {
-        todo!()
+        message::refusal(self).map(|(code, _)| code.to_owned())
     }
 
     /// The one fixed text of the refusal's or the failure's code and reason ('CL-003-12').
     pub fn message(&self) -> Option<&'static str> {
-        todo!()
+        message::refusal(self).map(|(_, text)| text)
     }
 }
+
+#[cfg(test)]
+mod tests;
