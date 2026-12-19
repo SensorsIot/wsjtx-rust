@@ -28,7 +28,10 @@ impl ShackAct {
 
 impl StationAct {
     /// The act of a request's name and body at the station, else the first fault
-    /// (`invalidRequest`), as ShackAct::read; after them a `station_letter` that is not `station`.
+    /// (`invalidRequest`), as ShackAct::read; after them a `station_letter` that is not `station`;
+    /// and last, of a `set_log_fields`, a `tx_power` that is no positive decimal of at most 16
+    /// characters, then a `propagation_mode` that is no value of the ADIF enumeration Propagation
+    /// Mode, in capitals (WstxShack::OwnStation). An absent one of the two is no fault.
     pub fn read(
         name: StationActName,
         station: StationLetter,
