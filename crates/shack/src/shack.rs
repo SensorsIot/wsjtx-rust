@@ -32,8 +32,9 @@ pub struct ShackSeams {
 
 /// WstxRadioController::RadioHaltPort and RadioController, as the shack uses them.
 pub trait RadioControllerSeam {
-    /// RadioHaltPort::haltTransmitter. It overtakes everything that waits for the radio thread,
-    /// and the shack gives it before it gives the stations their EmergencyHalt (TransmitValues).
+    /// RadioHaltPort::haltTransmitter. It overtakes everything that waits for the radio thread. At
+    /// the operator's halt the shack gives it first, before the stations their EmergencyHalt
+    /// ('CL-008-20').
     fn halt_transmitter(&mut self);
     /// ShackEnds.
     fn shack_ends(&mut self);
@@ -49,6 +50,9 @@ pub trait StationsSeam {
     fn emergency_halt(&mut self, halt_cause: HaltCause);
     /// ShutDownStation, to every station.
     fn shut_down_station(&mut self);
+    /// Whether every station is in shutdown. What a station hands over last has then reached the
+    /// shack log and the settings, so that their ShackEnds comes after it ('CL-005-09').
+    fn all_in_shutdown(&self) -> bool;
     /// Whether a station has a selected contest.
     fn contest_selected(&self) -> bool;
 }
