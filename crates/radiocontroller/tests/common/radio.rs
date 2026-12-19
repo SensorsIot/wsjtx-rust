@@ -255,6 +255,13 @@ impl FakeRadio {
         in_work.hangs = false;
     }
 
+    /// An exchange of the kind is in work.
+    pub fn in_work(&self, of: X) -> bool {
+        let radio = self.state.borrow();
+        let is = |w: &InWork| !w.given && kind(&w.exchange) == of;
+        radio.in_work.as_ref().is_some_and(is)
+    }
+
     pub fn transmitting(&self) -> bool {
         self.state.borrow().transmitting
     }
@@ -430,9 +437,7 @@ impl HamlibSeam for FakeRadio {
 
     fn ready(&self) -> bool {
         let radio = self.state.borrow();
-        radio
-            .in_work
-            .as_ref()
-            .is_none_or(|in_work| in_work.given && !in_work.hangs)
+        let runs = |w: &InWork| !w.given || w.hangs;
+        !radio.in_work.as_ref().is_some_and(runs)
     }
 }

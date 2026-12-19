@@ -1,0 +1,830 @@
+//! TC-009-003: the radio link and the shack's slices kept by themselves ('CL-008-04'), and the radio
+//! found ('CL-044-15').
+
+mod common;
+
+use common::flex::flex_choice;
+use common::radio::{capabilities, range, rig, Does, COM4, X};
+use common::{cat_choice, Event, Setup, World, A, B, C, STEP_MS};
+use wstx_radiocontroller::{
+    keying_limits, link_times, ExchangeFailure, FlexCommand, HaltCause, HamlibExchange,
+    RadioAbility, RadioNotReady, SessionEnd, SliceLostAnswer,
+};
+use wstx_settings::{SettingChange, StationLetter};
+
+const FIRST_WAIT_MS: i64 = link_times::FIRST_RETRY_SECONDS * 1000;
+const LONGEST_WAIT_MS: i64 = link_times::MAX_RETRY_SECONDS * 1000;
+/// The steps the radio controller may need to see a thing and to act on it.
+const SOON_MS: i64 = 5 * STEP_MS;
+
+/// The wait after the n-th failure in a row, counted from 0.
+fn wait_ms(failure: u32) -> i64 {
+    (FIRST_WAIT_MS << failure).min(LONGEST_WAIT_MS)
+}
+
+fn attempts(w: &World, mark: usize) -> Vec<i64> {
+    w.since(mark, |at, e| {
+        matches!(e, Event::FlexAttempt(_)).then_some(at)
+    })
+}
+
+fn searches(w: &World, mark: usize) -> usize {
+    w.since(mark, |_, e| matches!(e, Event::FlexSearch(_)).then_some(()))
+        .len()
+}
+
+fn opened(w: &World, mark: usize) -> usize {
+    w.flex_count(mark, |c| *c == FlexCommand::OpenSlice)
+}
+
+fn closed_slices(w: &World, mark: usize) -> Vec<char> {
+    let commands = w.flex_commands(mark).into_iter();
+    commands
+        .filter_map(|c| match c {
+            FlexCommand::CloseSlice(letter) => Some(letter),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The serial port and the rate of each Open.
+fn opens(w: &World, mark: usize) -> Vec<(String, i64)> {
+    let exchanges = w.exchanges(mark).into_iter();
+    exchanges
+        .filter_map(|e| match e {
+            HamlibExchange::Open {
+                serial_port,
+                serial_rate,
+                ..
+            } => Some((serial_port, serial_rate)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[track_caller]
+fn until_attached(w: &mut World, letters: &[StationLetter]) {
+    let letters = letters.to_vec();
+    w.until("the slices attached", 60_000, |w| {
+        w.rc.attached_letters() == letters
+    });
+}
+
+fn answer(w: &mut World, letter: StationLetter, open_new: bool) {
+    w.rc.slice_lost_answer(SliceLostAnswer { letter, open_new });
+    w.pump();
+}
+
+// Proves: TC-009-003-P
+#[test]
+fn the_radio_is_found_and_linked_with_the_slices_of_the_count() {
+    let mut w = World::new(Setup::flex(2));
+    let mark = w.mark();
+    w.in_service();
+    until_attached(&mut w, &[A, B]);
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (1, 1));
+    assert_eq!(opened(&w, mark), 2);
+    assert_eq!(w.rc.radio_found(), Some(&flex_choice()));
+    assert!(!w.rc.link_closed() && !w.rc.radio_differs() && !w.rc.no_radio());
+    assert_eq!(w.rc.retry_after_ms(), None);
+    assert_eq!(w.rc.slices_offered(), flex_choice().slices_offered);
+    assert!(w.slice(A).attached && w.slice(A).slice_live);
+    assert!(!w.slice(C).attached);
+}
+
+// Proves: TC-009-003-E
+#[test]
+fn nothing_is_searched_before_the_shack_is_in_service() {
+    let mut w = World::new(Setup::flex(1));
+    let mark = w.mark();
+    w.run_ms(3000);
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (0, 0));
+    assert!(w.rc.link_closed());
+    assert_eq!(w.rc.retry_after_ms(), None);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+}
+
+// Factor: linkEvent=attemptFails
+// Proves: TC-009-003-P
+#[test]
+fn a_failed_attempt_is_made_again_with_growing_waits_without_end() {
+    let mut w = World::new(Setup::flex(1));
+    w.flex
+        .set(|f| f.attempt_fails = Some(SessionEnd::TransportLost));
+    let mark = w.mark();
+    w.in_service();
+    for failure in 0..6 {
+        let n = failure as usize + 1;
+        w.until("the next attempt", LONGEST_WAIT_MS + 1000, |w| {
+            attempts(w, mark).len() == n
+        });
+        w.until("its failure", 1000, |w| w.rc.retry_after_ms().is_some());
+        assert_eq!(w.rc.retry_after_ms(), Some(wait_ms(failure)));
+        assert!(w.rc.link_closed());
+        w.run_ms(wait_ms(failure) / 2);
+        assert_eq!(w.rc.retry_after_ms(), Some(wait_ms(failure)));
+    }
+    let at = attempts(&w, mark);
+    let attempt_ms = w.flex.state.borrow().attempt_ms;
+    for (failure, pair) in at.windows(2).enumerate() {
+        let wait = pair[1] - pair[0] - attempt_ms;
+        let due = wait_ms(failure as u32);
+        assert!((due..=due + SOON_MS).contains(&wait), "{wait} of {due}");
+    }
+    assert_eq!(searches(&w, mark), 1);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: linkEvent=linkMissing
+// Proves: TC-009-003-P
+#[test]
+fn a_link_that_goes_missing_comes_back_with_the_same_slices() {
+    let mut w = World::linked(Setup::flex(2));
+    assert!(w.audio_ready(A));
+    for _ in 0..2 {
+        let mark = w.mark();
+        w.flex.ends(SessionEnd::TransportLost);
+        w.run_ms(SOON_MS);
+        assert_eq!(w.rc.retry_after_ms(), Some(FIRST_WAIT_MS));
+        assert!(w.rc.link_closed());
+        assert!(w.slice(A).slice_live && w.slice(B).slice_live);
+        assert!(!w.audio_ready(A) && !w.audio_ready(B));
+        assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+        assert_eq!(w.rc.slices_lost(), []);
+        w.until_ready();
+        let before = w.since(mark, |_, e| match e {
+            Event::FlexAttempt(setup) => Some(setup.slices_before.clone()),
+            _ => None,
+        });
+        assert_eq!(before, [['A', 'B']]);
+        assert_eq!(w.rc.attached_letters(), [A, B]);
+        assert_eq!(opened(&w, mark), 0);
+        assert!(w.audio_ready(A) && w.audio_ready(B));
+        assert_eq!(w.halt_causes(mark), []);
+    }
+}
+
+// Factor: linkEvent=linkError
+// Proves: TC-009-003-P
+#[test]
+fn an_error_that_trying_again_cannot_cure_ends_the_attempts() {
+    for end in [SessionEnd::IncompatibleApi, SessionEnd::ProtocolError] {
+        let mut w = World::linked(Setup::flex(1));
+        let mark = w.mark();
+        w.flex.ends(end);
+        w.run_ms(60_000);
+        let reasons = w.not_ready();
+        assert!(reasons.contains(&RadioNotReady::LinkError), "{reasons:?}");
+        assert_eq!(w.halt_causes(mark), [HaltCause::RadioError], "{end:?}");
+        assert_eq!(attempts(&w, mark).len(), 0, "{end:?}");
+    }
+}
+
+// Factor: linkEvent=shackEnds
+// Proves: TC-009-003-P
+#[test]
+fn at_the_shacks_end_the_slices_are_closed_and_then_the_link() {
+    let mut w = World::linked(Setup::flex(2));
+    w.flex.set(|f| f.close_ms = 200);
+    let mark = w.mark();
+    w.shack_ends();
+    w.until("the close of the link", 1000, |w| {
+        w.happened(mark, &Event::FlexClose) == 1
+    });
+    let mut closed = closed_slices(&w, mark);
+    closed.sort_unstable();
+    assert_eq!(closed, ['A', 'B']);
+    w.run_ms(100);
+    assert!(!w.rc.link_closed(), "the close has not ended");
+    w.until("the link closed", 1000, |w| w.rc.link_closed());
+    w.run_ms(30_000);
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (0, 0));
+    assert!(w.rc.link_closed());
+}
+
+// Factor: linkEvent=closeDoesNotEnd radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_close_that_does_not_end_takes_the_slice_away_until_a_new_link() {
+    let mut w = World::linked(Setup::cat());
+    assert!(w.audio_ready(A));
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    w.radio.once(X::Close, Does::CallHangs);
+    let mark = w.mark();
+    w.until("the close", 3000, |w| w.count(mark, X::Close) == 1);
+    w.run_ms(link_times::CONNECT_MAX_MS - SOON_MS);
+    assert!(w.slice(A).slice_live, "the close is in its time");
+    w.run_ms(2 * SOON_MS);
+    assert!(!w.slice(A).slice_live);
+    assert_eq!(w.rc.attached_letters(), []);
+    assert!(!w.audio_ready(A));
+    w.until("the longest wait", 60_000, |w| {
+        w.rc.retry_after_ms() == Some(LONGEST_WAIT_MS)
+    });
+    assert!(!w.rc.link_closed(), "the close has not ended");
+    assert_eq!(w.count(mark, X::Open), 0);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+    assert_eq!(w.halt_causes(mark), []);
+    w.radio.call_returns();
+    w.until_ready();
+    assert!(w.slice(A).slice_live && w.audio_ready(A));
+    assert_eq!(w.rc.attached_letters(), [A]);
+}
+
+// Factor: linkEvent=closeReturnsError radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_close_that_ends_with_an_error_has_closed_the_link() {
+    let mut w = World::linked(Setup::cat());
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    let failure = Does::Fails(ExchangeFailure::Protocol);
+    w.radio.once(X::Close, failure);
+    let mark = w.mark();
+    w.until("the link closed", 3000, |w| w.rc.link_closed());
+    assert_eq!(w.rc.retry_after_ms(), Some(FIRST_WAIT_MS));
+    w.until_ready();
+    let around = w.kinds_of(mark, &[X::Close, X::Open]);
+    assert_eq!(around, [X::Close, X::Open]);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: linkEvent=shackEndsDuringClose radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_shack_that_ends_in_the_close_waits_for_the_release_and_the_close() {
+    let mut w = World::linked(Setup::cat());
+    w.radio.once(X::Key, Does::NoAnswer);
+    let slow = Does::AnswersAfter(keying_limits::CLOSING_RELEASE_MAX_MS - 50);
+    w.radio.once(X::Release, slow.clone());
+    w.radio.once(X::Close, slow);
+    let mark = w.mark();
+    w.send(A);
+    w.until("the release", 35_000, |w| w.count(mark, X::Release) == 1);
+    w.shack_ends();
+    while w.count(mark, X::Close) == 0 {
+        assert!(!w.rc.link_closed());
+        w.step();
+    }
+    w.run_ms(100);
+    assert!(!w.rc.link_closed(), "the close has not ended");
+    w.until("the link closed", 1000, |w| w.rc.link_closed());
+    let course = w.kinds_of(mark, &[X::Key, X::Release, X::Close, X::Open]);
+    assert_eq!(course, [X::Key, X::Release, X::Close]);
+}
+
+// Factor: moment=connecting
+// Proves: TC-009-003-P
+#[test]
+fn while_an_attempt_is_in_work_the_link_is_neither_closed_nor_there() {
+    let mut w = World::new(Setup::flex(1));
+    w.flex.set(|f| f.attempt_ms = 1000);
+    let mark = w.mark();
+    w.in_service();
+    w.until("the attempt", 1000, |w| attempts(w, mark).len() == 1);
+    w.run_ms(500);
+    assert!(!w.rc.link_closed());
+    assert_eq!(w.rc.retry_after_ms(), None);
+    assert_eq!(w.rc.attached_letters(), []);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+}
+
+// Factor: moment=waiting
+// Proves: TC-009-003-P
+#[test]
+fn while_it_waits_the_link_is_closed_and_the_wait_is_given() {
+    let mut w = World::linked(Setup::flex(1));
+    w.flex.ends(SessionEnd::Timeout);
+    w.run_ms(FIRST_WAIT_MS / 2);
+    assert!(w.rc.link_closed());
+    assert_eq!(w.rc.retry_after_ms(), Some(FIRST_WAIT_MS));
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+    w.until_ready();
+    assert_eq!(w.rc.retry_after_ms(), None);
+}
+
+// Factor: moment=waiting checkWhileWaiting=true
+// Proves: TC-009-003-P
+#[test]
+fn a_tune_check_makes_the_attempt_that_waits_at_once() {
+    let mut w = World::linked(Setup::flex(1));
+    w.flex
+        .set(|f| f.attempt_fails = Some(SessionEnd::RadioNotFound));
+    w.flex.ends(SessionEnd::TransportLost);
+    w.until("the longest wait", 30_000, |w| {
+        w.rc.retry_after_ms() == Some(LONGEST_WAIT_MS)
+    });
+    w.flex.set(|f| f.attempt_fails = None);
+    let mark = w.mark();
+    w.tune(A, true);
+    w.run_ms(SOON_MS);
+    assert_eq!(attempts(&w, mark).len(), 1);
+    w.until("the check passed", 5000, |w| w.approved(A));
+}
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_through_cat_is_linked_with_its_one_slice() {
+    let mut w = World::new(Setup::cat());
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    assert_eq!(w.rc.attached_letters(), [A]);
+    assert_eq!(w.rc.radio_found(), Some(&cat_choice("IC-7300")));
+    assert_eq!(w.rc.slices_offered(), 1);
+    assert_eq!(w.radio.open_at(), Some((COM4.into(), 115_200)));
+    assert_eq!(w.flex_commands(mark), []);
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (0, 0));
+}
+
+// Factor: sliceEvent=countRaised
+// Proves: TC-009-003-P
+#[test]
+fn a_higher_slice_count_opens_one_more() {
+    let mut w = World::linked(Setup::flex(1));
+    let mark = w.mark();
+    w.change(|s| s.slice_count = 2);
+    until_attached(&mut w, &[A, B]);
+    w.run_ms(5000);
+    assert_eq!(opened(&w, mark), 1);
+    assert_eq!(w.happened(mark, &Event::FlexClose), 0);
+}
+
+// Factor: sliceEvent=countLowered
+// Proves: TC-009-003-P
+#[test]
+fn a_lower_slice_count_closes_the_highest_letter() {
+    let mut w = World::linked(Setup::flex(3));
+    assert_eq!(w.rc.attached_letters(), [A, B, C]);
+    let mark = w.mark();
+    w.change(|s| s.slice_count = 2);
+    until_attached(&mut w, &[A, B]);
+    w.run_ms(5000);
+    assert_eq!(closed_slices(&w, mark), ['C']);
+    assert_eq!(w.rc.slices_lost(), []);
+}
+
+// Factor: sliceEvent=lostAnsweredYes
+// Proves: TC-009-003-P
+#[test]
+fn a_slice_lost_is_opened_again_only_after_the_operators_yes() {
+    let mut w = World::linked(Setup::flex(2));
+    let mark = w.mark();
+    w.flex.slice_goes('B');
+    w.run_ms(10_000);
+    assert_eq!(w.rc.slices_lost(), [B]);
+    assert_eq!(w.rc.attached_letters(), [A]);
+    assert!(!w.slice(B).attached);
+    assert_eq!(opened(&w, mark), 0);
+    answer(&mut w, B, true);
+    until_attached(&mut w, &[A, B]);
+    w.run_ms(5000);
+    assert_eq!(opened(&w, mark), 1);
+    assert_eq!(w.rc.slices_lost(), []);
+    assert_eq!(w.saved(mark), []);
+}
+
+// Factor: sliceEvent=lostAnsweredNo
+// Proves: TC-009-003-P
+#[test]
+fn the_operators_no_lowers_the_slice_count_by_one() {
+    let mut w = World::linked(Setup::flex(2));
+    let mark = w.mark();
+    w.flex.slice_goes('B');
+    w.until("the slice lost", 1000, |w| w.rc.slices_lost() == [B]);
+    answer(&mut w, B, false);
+    w.run_ms(10_000);
+    assert_eq!(w.saved(mark), [SettingChange::SliceCount(1)]);
+    assert_eq!(opened(&w, mark), 0);
+    assert_eq!(w.rc.slices_lost(), []);
+    assert_eq!(w.rc.attached_letters(), [A]);
+}
+
+// Factor: sliceEvent=letterWithoutStation
+// Proves: TC-009-003-P
+#[test]
+fn a_new_slice_whose_letter_no_station_has_is_closed_again() {
+    let mut setup = Setup::flex(2);
+    setup.stations = vec![A, B];
+    let mut w = World::new(setup);
+    w.flex.set(|f| f.next_letters = ['A', 'F'].into());
+    let mark = w.mark();
+    w.link();
+    w.run_ms(20_000);
+    assert_eq!(closed_slices(&w, mark), ['F']);
+    assert_eq!(opened(&w, mark), 2, "none opened again by itself");
+    assert_eq!(w.rc.attached_letters(), [A]);
+    assert_eq!(w.rc.slices_lost(), []);
+    w.flex.slice_comes('G');
+    w.run_ms(1000);
+    w.flex.slice_goes('G');
+    until_attached(&mut w, &[A, B]);
+    assert_eq!(opened(&w, mark), 3);
+}
+
+// Factor: sliceEvent=noSliceFree
+// Proves: TC-009-003-P
+#[test]
+fn a_slice_the_radio_does_not_open_is_tried_again_after_one_closed() {
+    let mut w = World::new(Setup::flex(2));
+    w.flex.set(|f| {
+        f.slices_max = 2;
+        f.slices.insert('C', f.new_slice);
+    });
+    let mark = w.mark();
+    w.link();
+    w.run_ms(20_000);
+    assert_eq!(opened(&w, mark), 2);
+    assert_eq!(w.rc.attached_letters(), [A]);
+    assert_eq!(w.happened(mark, &Event::FlexClose), 0);
+    w.flex.slice_goes('C');
+    until_attached(&mut w, &[A, B]);
+    assert_eq!(opened(&w, mark), 3);
+    assert_eq!(w.rc.slices_lost(), []);
+}
+
+// Factor: sliceEvent=noSliceFree
+// Proves: TC-009-003-E
+#[test]
+fn a_slice_the_radio_does_not_open_is_tried_again_on_a_new_link() {
+    let mut w = World::new(Setup::flex(2));
+    w.flex.set(|f| f.slices_max = 1);
+    w.link();
+    assert_eq!(w.rc.attached_letters(), [A]);
+    let mark = w.mark();
+    w.flex.ends(SessionEnd::TransportLost);
+    w.flex.set(|f| f.slices_max = 2);
+    until_attached(&mut w, &[A, B]);
+    assert_eq!(opened(&w, mark), 1);
+}
+
+// Factor: otherClientSlice=true
+// Proves: TC-009-003-P
+#[test]
+fn a_slice_of_another_client_is_left_as_it_is() {
+    let mut w = World::new(Setup::flex(1));
+    w.flex.set(|f| {
+        f.slices.insert('A', f.new_slice);
+    });
+    let others = w.flex.slice('A');
+    w.link();
+    assert_eq!(w.rc.attached_letters(), [B]);
+    assert!(!w.slice(A).attached);
+    let mark = w.mark();
+    w.shack_ends();
+    w.until("the link closed", 1000, |w| w.rc.link_closed());
+    assert_eq!(closed_slices(&w, mark), ['B']);
+    assert_eq!(w.flex.slice('A'), others);
+}
+
+// Factor: searchOutcome=noneNamedFound
+// Proves: TC-009-003-P
+#[test]
+fn the_radio_found_is_named_where_none_is() {
+    let mut w = World::new(Setup::flex(1).with(|s| s.radio = None));
+    let mark = w.mark();
+    w.link();
+    w.run_ms(10_000);
+    let named = SettingChange::Radio(Some(flex_choice()));
+    assert_eq!(w.saved(mark), [named]);
+    assert!(!w.rc.no_radio() && !w.rc.radio_differs());
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (1, 1));
+    assert_eq!(w.happened(mark, &Event::FlexClose), 0);
+}
+
+// Factor: searchOutcome=otherFound
+// Proves: TC-009-003-P
+#[test]
+fn another_radio_than_the_one_named_is_shown_and_the_setting_stays() {
+    let mut w = World::new(Setup::flex(1));
+    let mut other = flex_choice();
+    other.model = "FLEX-8400".into();
+    other.slices_offered = 2;
+    w.flex.set(|f| f.found = Ok(other.clone()));
+    let mark = w.mark();
+    w.in_service();
+    w.run_ms(10_000);
+    assert!(w.rc.radio_differs());
+    assert_eq!(w.rc.radio_found(), Some(&other));
+    assert_eq!(w.rc.slices_offered(), other.slices_offered);
+    assert_eq!(w.saved(mark), []);
+}
+
+// Factor: searchOutcome=namedNotFound
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_named_and_not_found_is_a_link_that_is_missing() {
+    let mut w = World::new(Setup::flex(1));
+    w.flex.set(|f| {
+        f.found = Err(SessionEnd::RadioNotFound);
+        f.attempt_fails = Some(SessionEnd::RadioNotFound);
+    });
+    let mark = w.mark();
+    w.in_service();
+    w.run_ms(20_000);
+    assert_eq!(w.rc.radio_found(), None);
+    assert!(!w.rc.no_radio() && !w.rc.radio_differs());
+    assert_eq!(w.rc.slices_offered(), flex_choice().slices_offered);
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+    assert!(attempts(&w, mark).len() >= 3, "the attempts go on");
+}
+
+// Factor: searchOutcome=noneNamedNoneFound
+// Proves: TC-009-003-P
+#[test]
+fn without_a_radio_nothing_is_tried_until_the_operator_names_one() {
+    let mut w = World::new(Setup::flex(1).with(|s| s.radio = None));
+    w.flex.set(|f| f.found = Err(SessionEnd::RadioNotFound));
+    let mark = w.mark();
+    w.in_service();
+    w.run_ms(60_000);
+    assert!(w.rc.no_radio());
+    assert_eq!(w.rc.radio_found(), None);
+    assert_eq!(w.rc.slices_offered(), 1);
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (1, 0));
+    assert_eq!(w.saved(mark), []);
+    w.flex.set(|f| f.found = Ok(flex_choice()));
+    let mark = w.mark();
+    w.name_radio(Some(flex_choice()));
+    w.until_ready();
+    assert!(!w.rc.no_radio());
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (1, 1));
+}
+
+// Factor: searchOutcome=namedFoundAtLowerRate radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn the_search_goes_from_the_highest_rate_down_until_the_radio_answers() {
+    let mut w = World::new(Setup::cat());
+    w.radio.set(|r| r.answers_at = Some((COM4.into(), 9600)));
+    let mark = w.mark();
+    w.in_service();
+    w.until("the radio found", 30_000, |w| w.rc.radio_found().is_some());
+    let asked: Vec<i64> = opens(&w, mark).into_iter().map(|(_, rate)| rate).collect();
+    assert_eq!(asked[..5], [115_200, 57_600, 38_400, 19_200, 9600]);
+    let mut kinds = w.kinds(mark);
+    kinds.retain(|x| ![X::Open, X::ReadFrequency, X::Close].contains(x));
+    assert_eq!(kinds, [], "a search keys and sets nothing");
+    w.until_ready();
+    assert_eq!(w.radio.open_at(), Some((COM4.into(), 9600)));
+}
+
+// Factor: searchOutcome=namedNotFound radioKind=cat
+// Proves: TC-009-003-E
+#[test]
+fn the_search_asks_at_the_rates_of_the_model_and_at_no_other() {
+    let mut setup = Setup::cat();
+    setup.rigs[0].lowest_serial_rate = 4800;
+    setup.rigs[0].highest_serial_rate = 38_400;
+    let mut w = World::new(setup);
+    w.radio.set(|r| r.answers_at = None);
+    let mark = w.mark();
+    w.in_service();
+    w.until("the end of the search", 30_000, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    let mut asked: Vec<i64> = opens(&w, mark).into_iter().map(|(_, rate)| rate).collect();
+    asked.truncate(4);
+    assert_eq!(asked, [38_400, 19_200, 9600, 4800]);
+    let every = opens(&w, mark);
+    assert!(every.iter().all(|(_, rate)| asked.contains(rate)));
+}
+
+// Factor: searchOutcome=namedAnswersLater radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_that_answers_later_is_found_by_a_later_attempt() {
+    let mut w = World::new(Setup::cat());
+    w.radio.set(|r| r.answers_at = None);
+    w.in_service();
+    w.until("the first failure", 30_000, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    assert_eq!(w.rc.radio_found(), None);
+    w.radio.set(|r| r.answers_at = Some((COM4.into(), 57_600)));
+    w.until_ready();
+    assert_eq!(w.rc.radio_found(), Some(&cat_choice("IC-7300")));
+    assert_eq!(w.radio.open_at(), Some((COM4.into(), 57_600)));
+}
+
+// Factor: searchOutcome=namedOnOtherPort radioKind=cat linkEvent=linkMissing
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_that_moved_is_asked_where_it_was_and_then_found_on_its_new_port() {
+    let mut setup = Setup::cat();
+    setup.serial_ports = vec![COM4, "COM5"];
+    let mut w = World::new(setup);
+    w.radio.set(|r| {
+        r.ports_that_open.insert("COM5".into());
+    });
+    w.link();
+    w.radio
+        .set(|r| r.answers_at = Some(("COM5".into(), 115_200)));
+    let mark = w.mark();
+    w.until("the next link", 60_000, |w| {
+        w.radio.open_at() == Some(("COM5".into(), 115_200)) && w.not_ready().is_empty()
+    });
+    assert_eq!(opens(&w, mark)[0], (COM4.into(), 115_200));
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: searchOutcome=namedWithoutReceiveRange radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_that_names_no_receive_range_has_no_dial_range() {
+    let mut w = World::new(Setup::cat());
+    w.radio
+        .set(|r| r.capabilities.rx_range_lists = [Vec::new(), Vec::new()]);
+    w.link();
+    assert_eq!(w.rc.dial_range(), None);
+    assert_eq!(w.rc.attached_letters(), [A]);
+}
+
+// Factor: searchAt=radioSettingsChanged
+// Proves: TC-009-003-P
+#[test]
+fn a_change_of_the_radio_settings_closes_the_link_and_connects_anew() {
+    let mut w = World::linked(Setup::flex(2));
+    let mark = w.mark();
+    w.change(|s| s.flex_radio_address = Some("192.0.2.7".into()));
+    w.until("the search", 2000, |w| searches(w, mark) == 1);
+    let mut closed = closed_slices(&w, mark);
+    closed.sort_unstable();
+    assert_eq!(closed, ['A', 'B']);
+    assert_eq!(w.happened(mark, &Event::FlexClose), 1);
+    assert!(w.rc.link_closed(), "a search is no link");
+    w.until_ready();
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (1, 1));
+    assert_eq!(w.rc.attached_letters(), [A, B]);
+    let places = w.since(mark, |_, e| match e {
+        Event::FlexSearch(place) => Some(place.flex_radio_address.clone()),
+        _ => None,
+    });
+    assert_eq!(places, [Some("192.0.2.7".to_owned())]);
+}
+
+// Factor: searchAt=radioSettingsChanged
+// Proves: TC-009-003-E
+#[test]
+fn a_change_of_the_radio_settings_begins_the_row_of_failures_anew() {
+    let mut w = World::new(Setup::flex(1));
+    w.flex
+        .set(|f| f.attempt_fails = Some(SessionEnd::RadioNotFound));
+    w.in_service();
+    w.until("a longer wait", 30_000, |w| {
+        w.rc.retry_after_ms() == Some(wait_ms(2))
+    });
+    let mark = w.mark();
+    w.change_radio_settings();
+    w.until("the next attempt", 1000, |w| attempts(w, mark).len() == 1);
+    w.until("its failure", 1000, |w| w.rc.retry_after_ms().is_some());
+    assert_eq!(w.rc.retry_after_ms(), Some(FIRST_WAIT_MS));
+    assert_eq!(searches(&w, mark), 1);
+}
+
+// Factor: searchAt=changedDuringSearch
+// Proves: TC-009-003-P
+#[test]
+fn a_change_in_the_first_search_begins_the_search_of_the_new_settings() {
+    let mut w = World::new(Setup::flex(1));
+    w.flex.set(|f| f.search_ms = 1000);
+    let mark = w.mark();
+    w.in_service();
+    w.run_ms(500);
+    w.change(|s| s.flex_radio_address = Some("192.0.2.7".into()));
+    w.run_ms(800);
+    let made = attempts(&w, mark).len();
+    assert_eq!(made, 0, "the first search counts for nothing");
+    w.until_ready();
+    let places = w.since(mark, |_, e| match e {
+        Event::FlexSearch(place) => Some(place.flex_radio_address.clone()),
+        _ => None,
+    });
+    assert_eq!(places, [None, Some("192.0.2.7".to_owned())]);
+    assert_eq!(attempts(&w, mark).len(), 1);
+}
+
+// Factor: searchAt=sameRadioNamedAgain
+// Proves: TC-009-003-P
+#[test]
+fn the_same_radio_named_again_leaves_the_link() {
+    let mut w = World::linked(Setup::flex(1));
+    let mark = w.mark();
+    w.name_radio(Some(flex_choice()));
+    w.run_ms(10_000);
+    assert_eq!((searches(&w, mark), attempts(&w, mark).len()), (0, 0));
+    assert_eq!(w.happened(mark, &Event::FlexClose), 0);
+    assert_eq!(closed_slices(&w, mark), []);
+}
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn the_radio_is_polled_and_while_keyed_only_its_meters_are_read() {
+    let mut w = World::linked(Setup::cat());
+    let mark = w.mark();
+    let polls = 20;
+    w.run_ms(polls * link_times::POLL_MS);
+    for read in [X::ReadFrequency, X::ReadRadioMode, X::ReadTransmitting] {
+        let made = w.count(mark, read) as i64;
+        assert!((polls - 1..=polls + 1).contains(&made), "{read:?}: {made}");
+    }
+    w.on_the_air(A);
+    w.run_ms(keying_limits::SWITCH_MAX_MS);
+    let mark = w.mark();
+    w.until("the end of the audio", 15_000, |w| {
+        w.happened(mark, &Event::AudioEnded(A)) == 1
+    });
+    let kinds = w.kinds(mark);
+    assert!(!kinds.is_empty());
+    let others = kinds.iter().filter(|x| **x != X::ReadMeter).count();
+    let release = kinds.iter().filter(|x| **x == X::Release).count();
+    assert_eq!(others, release, "{kinds:?}");
+}
+
+// Proves: TC-009-003-E
+#[test]
+fn at_most_six_slices_offered_are_counted() {
+    for (offered, counted) in [(5, 5), (6, 6), (8, 6)] {
+        let mut radio = flex_choice();
+        radio.slices_offered = offered;
+        let mut w = World::new(Setup::flex(1).with(|s| s.radio = Some(radio.clone())));
+        w.flex.set(|f| f.found = Ok(radio));
+        assert_eq!(w.rc.slices_offered(), counted, "named");
+        w.link();
+        assert_eq!(w.rc.slices_offered(), counted, "found");
+    }
+}
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn every_rig_of_hamlib_is_given_in_its_order() {
+    let mut setup = Setup::cat();
+    setup.rigs = vec![
+        rig(9, "Z", 1000),
+        rig(1, "A", 1000),
+        rig(3073, "IC-7300", 1000),
+    ];
+    setup.rigs[0].rig.on_serial_port = false;
+    let given: Vec<_> = setup.rigs.iter().map(|r| r.rig.clone()).collect();
+    let w = World::new(setup);
+    assert_eq!(w.rc.hamlib_rigs(), given);
+}
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-N
+#[test]
+fn a_radio_has_the_data_radio_mode_only_where_both_its_lists_name_it() {
+    for (in_ranges, in_filters) in [(true, true), (true, false), (false, true)] {
+        let mut w = World::new(Setup::cat());
+        w.radio.set(|r| {
+            r.capabilities.data_mode_in_ranges = in_ranges;
+            r.capabilities.data_mode_in_filters = in_filters;
+        });
+        w.link();
+        let has = w.rc.abilities().contains(&RadioAbility::DataRadioMode);
+        assert_eq!(has, in_ranges && in_filters, "{in_ranges} {in_filters}");
+        assert!(w.rc.abilities().contains(&RadioAbility::KeyOverLink));
+    }
+}
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn the_ranges_of_both_lists_count_once() {
+    let (low, high) = (range(1_800_000, 2_000_000), range(50_000_000, 54_000_000));
+    let both = range(7_000_000, 7_300_000);
+    let mut w = World::new(Setup::cat());
+    w.radio.set(|r| {
+        r.capabilities = capabilities();
+        r.capabilities.rx_range_lists = [vec![high, both], vec![both, low]];
+        r.capabilities.tx_range_lists = [vec![both, high], vec![low, both]];
+    });
+    w.link();
+    let dial_range = Some(range(low.low_hz, high.high_hz));
+    assert_eq!(w.rc.dial_range(), dial_range);
+    let mut tx: Vec<(i64, i64)> =
+        w.rc.tx_ranges()
+            .iter()
+            .map(|r| (r.low_hz, r.high_hz))
+            .collect();
+    tx.sort_unstable();
+    let once = [low, both, high].map(|r| (r.low_hz, r.high_hz));
+    assert_eq!(tx, once);
+}
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-E
+#[test]
+fn a_dial_that_is_not_read_leaves_the_radio_not_found() {
+    let unavailable = Does::Fails(ExchangeFailure::Unavailable);
+    let mut w = World::new(Setup::cat());
+    w.radio.always(X::ReadFrequency, unavailable);
+    w.in_service();
+    w.until("the end of the search", 60_000, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    assert_eq!(w.rc.radio_found(), None);
+    assert_eq!(w.rc.attached_letters(), []);
+}
