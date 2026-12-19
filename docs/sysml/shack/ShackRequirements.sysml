@@ -43,13 +43,25 @@ package WstxShackRequirements {
              logged ('CL-011-04').
              It keeps the cause (emergencyHaltCause), which its controls show, until its life
              is transmit again.
+             In the shack's startup a HaltCauseSeen and an EmergencyHaltRequest change nothing,
+             and the stations are given no EmergencyHalt (life). That is enough: no station runs
+             then, no slice is live and there is no radio link, so nothing can be on the air; a
+             start of a QSO or a Tune given then is not taken and does not wait ('CL-111-02',
+             'CL-111-06'), and nothing keys the radio before the startup is over. Such a cause
+             takes nothing from a station: once the startup is over, each can transmit by a start
+             or a Tune given after it, as if there had been none; for the transmitter twin each is
+             a station started anew ('CL-008-09'). What the twin itself holds against
+             transmitting, a fault it keeps (radioNotReady, 'CL-009-09'), stays and shows as ever.
              Nothing given to a station before an emergency halt keys the radio after it. Of what
              was given before and is not yet carried out, what starts something is dropped (a
              StartCQ, a StationChosen, a SetAuto with on true, a SetTune that switches on, a
              FindLevel), and what ends something is carried out (a HaltQSO, a SetAuto with on
-             false, a SetTune that switches off). A station transmits again by what takes its life
-             to transmit at any time, a start of a QSO or a Tune switched on, given after the
-             halt; so does a station added after it ('CL-005-09').
+             false, a SetTune that switches off). A starting act so dropped is answered as one its
+             owner has taken ('CL-003-08'), not as a refusal: that nothing came of it shows in the
+             halt, whose cause the controls show (emergencyHaltCause).
+             A station transmits again by what takes its life to transmit at any time, a start of
+             a QSO or a Tune switched on, given after the halt; so does a station added after it
+             ('CL-005-09').
              A band or an OperatingMode the operator selects for a station is no emergency halt
              ('CL-008-07').
              A slice that stops being live at the radio, and Pause stations, are no difference
@@ -79,6 +91,11 @@ package WstxShackRequirements {
             enum operatorAsked; enum radioDiffers; enum radioError; enum swrFault;
             enum differenceSetBack; enum operatorSelects; enum sliceGone; enum stationsPaused;
             enum linkMissing;
+            enum causeInShackStartup {
+                doc /* A cause is reported in the shack's startup: no station is given a halt, and a
+                       station that starts a QSO after the startup transmits; its run: stationAtHalt
+                       inStartup. */
+            }
         }
         enum def DifferenceAt {
             enum dialFrequency;
@@ -103,7 +120,7 @@ package WstxShackRequirements {
             ref :> shack.radioController.transmitterTwin.transmitterSlicePort.transmitterRefused;
             ref :> shack.stations.operatingModePort.setOperatingMode;
             ref :> shack.radioController.sliceTwins.sliceLive;
-            ref :> shack.shackLifePort.pauseStations; }
+            ref :> shack.shackLifePort.pauseStations; ref :> shack.life; }
         in stationAtHalt : StationAtHalt default StationAtHalt::qsoInProgress {
             ref :> shack.stations.transmitAllowed; ref :> shack.stations.emergencyHaltCause; }
         in askedInOtherStation : Boolean default false {
@@ -113,7 +130,8 @@ package WstxShackRequirements {
         in changedBy : ChangedBy default ChangedBy::operatorAtRadio {
             ref :> shack.radioHaltPort.haltCauseSeen; }
         in waitingAct : WaitingAct default WaitingAct::noAct {
-            doc /* The act given before the halt and not yet carried out when it comes. */
+            doc /* The act given before the halt and not yet carried out when it comes: it is
+                   dropped, and answered as one its owner has taken, not as a refusal. */
             ref :> shack.stations.transmit.tunePort.setTune;
             ref :> shack.stations.transmit.tunePort.findLevel;
             ref :> shack.stations.manualSelector.manualCQPort.startCQ;
