@@ -206,8 +206,8 @@ package WstxNeeds {
              The shack's own acts, the slice count, the shack's settings, the transmitter's
              values, the radio found and the slices, the emergency halt and the closing, are
              reached in the ShackUI (shackSettingsUI, transmitterStatus, radioControllerUI,
-             haltRequest, shackLife); each station is worked in its StationUI, which the ShackUI places as a tab or as its own window, and from
-             which the emergency halt is reached too (stationHaltRequest). The UIs reach the
+             haltRequest, shackLife); each station is worked in its StationUI, which the ShackUI
+             places as a tab or as its own window, and from which the emergency halt is reached too (stationHaltRequest). The UIs reach the
              operator over the operator link, carried by HTTP to each BrowserPage, which is given
              every change at once and polls nothing ('CL-003-08'), and the agent over the agent
              link ('CL-012-01'). */

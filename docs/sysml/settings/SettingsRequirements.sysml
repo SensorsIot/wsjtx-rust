@@ -298,8 +298,9 @@ package WstxSettingsRequirements {
              a change of a value while something that uses it runs (autoOnAtStations,
              qsoActiveAtStations, onAirAtStations, tuneOnAtStations), as 'CL-119-09' refuses it
              and names what runs: of the values the change names that are refused so, the first in
-             the order of the values of ShackSettings decides, and of what runs for that value the first in
-             the order of WhatRuns names it (SettingsRefused::whatRuns), so a callsign changed
+             the order of the values of ShackSettings decides, and of what runs for that value
+             the first in the order of WhatRuns names it (SettingsRefused::whatRuns), so a callsign
+             changed
              while Auto is on at one station and a QSO is active at another names auto;
              invalidSettings, named by its value (SettingsRefused::field); revisionConflict
              ('CL-005-07').
@@ -330,8 +331,8 @@ package WstxSettingsRequirements {
              true; the shack waits for it at its end ('CL-005-09').
              A change of settingsDirectory is kept in the small file in the program's directory
              and takes effect at the next start of the program ('CL-005-01'). A SaveShack that
-             names it is kept whole in one step: the other values it names in the settings where they are kept now, the small file, and, where the
-             new directory, for a change to absent the program's directory, holds no settings
+             names it is kept whole in one step: the other values it names in the settings where
+             they are kept now, the small file, and, where the new directory, for a change to absent the program's directory, holds no settings
              (SettingsFiles), the settings as they are after this change written there,
              audioLastNames with them, and a ContestFile among them only where the operator's is
              in use ('CL-098-02'), the directory created in that step where it does not exist. All
