@@ -4,6 +4,8 @@
 //!
 //! Every change writes the whole file anew, in one step (StoreSeam).
 
+use std::collections::HashSet;
+
 use wstx_ranking::shack_log::ShackLogRecord;
 
 use crate::adif_read::{self, AdifFile, Checks};
@@ -81,12 +83,10 @@ pub(crate) fn parse(bytes: &[u8]) -> Option<Kept> {
     }
     let file = adif_read::read(bytes, Checks::FormOnly).ok()?;
     let mut records: Vec<ShackLogRecord> = Vec::with_capacity(file.records.len());
+    let mut ids = HashSet::new();
     for fields in &file.records {
         let record = record::from_values(|name| AdifFile::value(fields, name).map(str::to_owned))?;
-        if records
-            .iter()
-            .any(|r| r.app_wstxrust_contact_id == record.app_wstxrust_contact_id)
-        {
+        if !ids.insert(record.app_wstxrust_contact_id.clone()) {
             // A file with an 'app_wstxrust_contact_id' twice is not as it is kept.
             return None;
         }

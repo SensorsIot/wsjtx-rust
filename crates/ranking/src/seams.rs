@@ -88,13 +88,6 @@ pub trait WorkedBeforeSeam {
     fn records(&self) -> Vec<ShackLogRecord>;
 }
 
-/// The attributes of Ranking::workedBeforePort that WorkedBeforeSeam reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum WorkedBeforeAttribute {
-    /// WorkedBeforePort::records.
-    Records,
-}
-
 /// The attributes of Ranking the station binds (WstxShack, the station's binds of ranking).
 pub trait StationSeam {
     /// Ranking::selectedStrategy.

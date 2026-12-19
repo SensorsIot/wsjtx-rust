@@ -46,6 +46,20 @@ fn a_record_beyond_two_minutes_or_on_another_band_is_added() {
 }
 
 #[test]
+fn of_several_records_of_the_same_qso_the_first_is_present_also_one_of_the_file() {
+    let m = merged(
+        "<call:6>DL1ABC <qso_date:8>20240101 <time_on:6>115759 <mode:3>FT8 <band:3>20m <eor>\
+         <call:6>DL1ABC <qso_date:8>20240101 <time_on:6>115800 <mode:3>FT8 <band:3>20m \
+         <qsl_rcvd:1>Y <eor>\
+         <call:6>DL1ABC <qso_date:8>20240101 <time_on:6>115559 <mode:3>FT8 <band:3>20m \
+         <lotw_qsl_rcvd:1>Y <eor>",
+    );
+    assert_eq!((m.added, m.present, m.confirmed), (1, 2, 2));
+    assert_eq!(m.records[0].qsl_rcvd.as_deref(), Some("Y"));
+    assert_eq!(m.records[1].lotw_qsl_rcvd.as_deref(), Some("Y"));
+}
+
+#[test]
 fn a_record_is_present_by_its_id_in_either_case() {
     let m = merged(
         "<call:6>OTHER1 <qso_date:8>20200101 <time_on:4>0000 <mode:2>CW \

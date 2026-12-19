@@ -8,8 +8,7 @@ use crate::geo::locator_centre;
 use crate::receive::{NewSource, PeriodDecoded};
 use crate::seams::{
     AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RxFrequencySeam,
-    SettingsAttribute, SettingsSeam, StationAttribute, StationSeam, WorkedBeforeAttribute,
-    WorkedBeforeSeam,
+    SettingsAttribute, SettingsSeam, StationAttribute, StationSeam, WorkedBeforeSeam,
 };
 use crate::settings::{Continent, OperatorAlertSound, WantedWorked, WorkedSince};
 use crate::types::{
@@ -172,16 +171,12 @@ impl Ranking {
         }
     }
 
-    /// A change of an attribute of Ranking::workedBeforePort. The records the shack log reads at
-    /// the shack's start are no change: the caller reports none for that read, also when it ends
-    /// after `new` ('CL-124-03').
-    pub fn worked_before_changed(&mut self, changed: WorkedBeforeAttribute) {
-        match changed {
-            WorkedBeforeAttribute::Records => {
-                self.sets_changed();
-                self.report_wanted_worked();
-            }
-        }
+    /// A change of WorkedBeforePort::records. The records the shack log reads at the shack's
+    /// start are no change: the caller reports none for that read, also when it ends after `new`
+    /// ('CL-124-03').
+    pub fn worked_before_changed(&mut self) {
+        self.sets_changed();
+        self.report_wanted_worked();
     }
 
     /// A change of an attribute of Ranking the station binds.

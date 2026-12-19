@@ -1,6 +1,8 @@
 //! A log import carried out against the records kept ('CL-010-18'): which records of the file
 //! are present, the confirmations they give, and the records they add.
 
+use std::collections::{BTreeMap, HashMap};
+
 use wstx_ranking::shack_log::ShackLogRecord;
 
 use crate::adif_read::AdifFile;
@@ -43,71 +45,75 @@ pub(crate) fn merge(
         present: 0,
         confirmed: 0,
     };
+    let mut places = Places::default();
+    for (index, record) in kept.iter().enumerate() {
+        places.add(record, index);
+    }
     for fields in &file.records {
         let value = |name: &str| AdifFile::value(fields, name).map(str::to_owned);
         let id = value("app_wstxrust_contact_id").map(|id| id.to_ascii_lowercase());
-        let by_id = id.as_deref().and_then(|id| {
-            merged
-                .records
-                .iter()
-                .position(|r| r.app_wstxrust_contact_id.eq_ignore_ascii_case(id))
+        let record = record::from_values(|name| match name {
+            "app_wstxrust_contact_id" => Some(id.clone().unwrap_or_default()),
+            "lotw_qsl_sent" => value(name).or_else(|| Some("N".to_owned())),
+            _ => value(name),
         });
-        let present = by_id.or_else(|| {
-            merged
-                .records
-                .iter()
-                .position(|r| same_qso(r, &|name: &str| value(name)))
-        });
-        match present {
-            Some(index) => {
-                merged.present += 1;
-                if confirm(&mut merged.records[index], fields) {
-                    merged.confirmed += 1;
-                }
+        // A file without a fault has call, mode, 'qso_date' and 'time_on' in each record.
+        let Some(mut record) = record else { continue };
+        let by_id = id.as_ref().and_then(|id| places.by_id.get(id).copied());
+        if let Some(index) = by_id.or_else(|| places.of_same_qso(&record)) {
+            merged.present += 1;
+            if confirm(&mut merged.records[index], fields) {
+                merged.confirmed += 1;
             }
-            None => {
-                let id = id.unwrap_or_else(&mut new_id);
-                let record = record::from_values(|name| match name {
-                    "app_wstxrust_contact_id" => Some(id.clone()),
-                    "lotw_qsl_sent" => value(name).or_else(|| Some("N".to_owned())),
-                    _ => value(name),
-                });
-                // A file without a fault has call, mode, 'qso_date' and 'time_on' in each record.
-                if let Some(record) = record {
-                    merged.records.push(record);
-                    merged.added += 1;
-                }
+        } else {
+            if id.is_none() {
+                record.app_wstxrust_contact_id = new_id();
             }
+            places.add(&record, merged.records.len());
+            merged.records.push(record);
+            merged.added += 1;
         }
     }
     merged
 }
 
-/// Whether the record of the file whose fields `value` gives is the same QSO as `record`: the
-/// same callsign in either case, effective band and ADIF mode, and starts at most
-/// consolidationSeconds apart.
-fn same_qso(record: &ShackLogRecord, value: &dyn Fn(&str) -> Option<String>) -> bool {
-    let (Some(call), Some(mode), Some(date), Some(time)) = (
-        value("call"),
-        value("mode"),
-        value("qso_date"),
-        value("time_on"),
-    ) else {
-        return false;
-    };
-    let starts = (
-        dates::moment_ms(&record.qso_date, &record.time_on),
-        dates::moment_ms(&date, &time),
-    );
-    let (Some(start), Some(file_start)) = starts else {
-        return false;
-    };
-    record.call.eq_ignore_ascii_case(&call)
-        && record::effective_band(record.band.as_deref(), record.freq.as_deref())
-            == record::effective_band(value("band").as_deref(), value("freq").as_deref())
-        && record::adif_mode(&record.mode, record.submode.as_deref())
-            == record::adif_mode(&mode, value("submode").as_deref())
-        && (start - file_start).abs() <= CONSOLIDATION_SECONDS * 1000
+/// Callsign, effective band, ADIF mode and start in ms of a record: two are the same QSO when
+/// the first three are the same and the starts at most consolidationSeconds apart.
+type Qso = (String, Option<String>, String, i64);
+
+fn qso_of(record: &ShackLogRecord) -> Option<Qso> {
+    Some((
+        record.call.to_ascii_uppercase(),
+        record::effective_band(record.band.as_deref(), record.freq.as_deref()),
+        record::adif_mode(&record.mode, record.submode.as_deref()),
+        dates::moment_ms(&record.qso_date, &record.time_on)?,
+    ))
+}
+
+/// Where the first record of each 'app_wstxrust_contact_id', in lower case, and of each Qso is.
+#[derive(Default)]
+struct Places {
+    by_id: HashMap<String, usize>,
+    by_qso: BTreeMap<Qso, usize>,
+}
+
+impl Places {
+    fn add(&mut self, record: &ShackLogRecord, index: usize) {
+        let id = record.app_wstxrust_contact_id.to_ascii_lowercase();
+        self.by_id.entry(id).or_insert(index);
+        if let Some(qso) = qso_of(record) {
+            self.by_qso.entry(qso).or_insert(index);
+        }
+    }
+
+    /// The first record that is the same QSO as `record`.
+    fn of_same_qso(&self, record: &ShackLogRecord) -> Option<usize> {
+        let mut from = qso_of(record)?;
+        let mut to = from.clone();
+        from.3 -= CONSOLIDATION_SECONDS * 1000;
+        to.3 += CONSOLIDATION_SECONDS * 1000;
+        self.by_qso.range(from..=to).map(|(_, index)| *index).min()
+    }
 }
 
 /// A status that confirms: Y or V, in either case.
