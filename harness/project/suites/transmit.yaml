@@ -1,0 +1,28 @@
+- suite: transmit
+  run: cargo test --locked -p wstx-transmit
+  filter: >-
+    python harness/project/tools/filter_run.py transmit {filter}
+    @libtest cargo test --locked -p wstx-transmit
+  paths:
+  - crates/transmit/
+  - crates/bandpicture/
+  - crates/qso/
+  - crates/ranking/
+  - crates/receive/
+  - crates/settings/
+  - crates/shacklog/
+  - crates/shacktime/
+  - Cargo.toml
+  - Cargo.lock
+  select:
+  - crates/transmit/
+  - crates/bandpicture/
+  - crates/qso/
+  - crates/ranking/
+  - crates/receive/
+  - crates/settings/
+  - crates/shacklog/
+  - crates/shacktime/
+  - Cargo.toml
+  - Cargo.lock
+  needs: "Rust (cargo) on the Windows PC. The tests of the part transmit, with the real parts of its layer and below; a TestFake stands only where the skill test-writing allows one. No serial port and no audio endpoint is opened; a test that needs a simulator carries #[ignore]."

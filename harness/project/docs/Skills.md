@@ -19,7 +19,10 @@ for this project only stands here. `empty` means the project adds nothing to tha
   SysmlModel again.
 - The crates that need `unsafe`: `wstx-shacktime` (`crates/shacktime/`), only to read Windows'
   performance counter and its frequency (`QueryPerformanceCounter`,
-  `QueryPerformanceFrequency`) for the PC's monotonic time (`PCTimePort::monotonicMs`).
+  `QueryPerformanceFrequency`) for the PC's monotonic time (`PCTimePort::monotonicMs`);
+  `wstx-hamlib` (`crates/hamlib/`), only the binding to the Hamlib library (CatLink); `wstx-shack`
+  (`crates/shack/`), only in `operating_system.rs`, to learn of the PC's logoff and shutdown
+  ('CL-005-09').
 
 ## conformance-review
 
