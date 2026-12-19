@@ -38,15 +38,18 @@ package WstxRadioControllerRequirements {
              refuses the transmitter (radioNotReady, CL-009-09), and every twin keeps its desired
              values and sets them when the link is back (CL-044-10). An error of the link that
              trying again cannot cure is a fault (linkError, CL-009-09).
-             A link that cannot be closed is left alone: the radio controller is unclosed,
-             makes no attempt for the rest of the shack's run, and only a new start of the
-             program ends it (linkUnclosed, CL-009-09).
+             The next attempt begins only when the link before it is closed. A close that has
+             ended has closed the link, whatever Hamlib returned. A link whose close has not ended
+             linkTimes::connectMaxMs after it was asked for cannot be closed and is left alone:
+             the radio controller is unclosed, makes no attempt for the rest of the shack's run,
+             and only a new start of the program ends it (linkUnclosed, CL-009-09).
              While the link is there the radio controller reads once in each linkTimes::pollMs
              the dial frequency and the RadioMode of each slice and whether the radio transmits;
-             every other value its twins keep once in each period (CL-044-10); while the radio
-             may be keyed nothing but the meters ('CL-008-17'). Nothing else waits for these
-             readings. What the radio controller sends to the radio by itself are these
-             readings, the settings back of CL-044-10 and the releases of CL-008-09.
+             every other value its twins keep once in each period (CL-044-10); each of them where
+             the radio can be asked for it (CL-008-06); while the radio may be keyed nothing but
+             the meters ('CL-008-17'). Nothing else waits for these readings. What the radio
+             controller sends to the radio by itself are these readings, the settings back of
+             CL-044-10 and the releases of CL-008-09.
              The shack's slices are the slices attached to its stations, and no other: a slice
              SmartSDR or another client holds is never attached, changed or closed (CL-013-04).
              The radio controller keeps as many of them open as the slice count (sliceCount of
@@ -102,6 +105,11 @@ package WstxRadioControllerRequirements {
         enum def LinkEvent {
             enum noEvent; enum attemptFails; enum linkMissing; enum linkError; enum linkUnclosed;
             enum stationsPaused; enum shackEnds;
+            enum closeReturnsError {
+                doc /* The link goes missing, its close ends and Hamlib returns an error from it:
+                       the link is closed, no fault begins, and the next attempt follows; its run:
+                       radioKind cat. */
+            }
         }
         enum def EventMoment { enum linked; enum connecting; enum waiting; }
         enum def SliceEvent {
@@ -123,6 +131,10 @@ package WstxRadioControllerRequirements {
                 doc /* The link goes missing and the radio named answers on another serial port
                        only: the next attempt finds it there; its run: radioKind cat, linkEvent
                        linkMissing. */
+            }
+            enum namedWithoutReceiveRange {
+                doc /* The radio named is found and names no receive range: dialRange holds every
+                       dial frequency; its run: radioKind cat. */
             }
         }
         enum def SearchAt { enum stationsStart; enum radioSaved; enum savedWhilePaused; }
@@ -194,9 +206,16 @@ package WstxRadioControllerRequirements {
              It gives every rig the Hamlib it links registers, with its manufacturer, model name
              and whether its port type is serial, in the order Hamlib registers them
              (hamlibRigs).
-             dialRange runs from the lowest to the highest end of the ranges the radio found last
-             gives; until one is found in the shack's run it holds every dial frequency, so that
-             no band is outsideRadio ('CL-008-11'). */
+             The abilities of a radio through CAT are those Hamlib has for the model of the radio
+             found (abilities); dataRadioMode is one of them only where both the modes of its
+             ranges and its filters name the USB data mode, so that no radio is set to a RadioMode
+             it refuses. Its ranges are those of both of Hamlib's lists for the model, each range
+             once.
+             dialRange runs from the lowest to the highest end of the receive ranges the radio
+             found last names; until one is found in the shack's run, and for a radio that names
+             none, it holds every dial frequency, so that no band is outsideRadio for it
+             ('CL-008-11'). A radio that names no transmit range gives no txRanges, and no band is
+             refused for it. */
         @DiffersFromSource {
             what = "WSJT-X opens the rig the operator chose, on the port, at the rate and with "
                 + "the other serial settings he chose (Configuration.ui), and finds no radio by "
@@ -234,7 +253,8 @@ package WstxRadioControllerRequirements {
         doc /* When a twin of the radio controller sets a value of the radio, to set back a
              difference or to take a new desired value (CL-044-10), it MUST read the value
              first, set it only where it differs from the desired one, and count it set only
-             when the radio reports the desired value.
+             when the radio reports the desired value or, for a value that cannot be read, takes
+             the setting.
              Each setting takes these steps, in this order; the first that ends it decides, and
              the order counts:
              1. The value is read. A reading the radio refuses ends the setting with rejected.
@@ -242,8 +262,13 @@ package WstxRadioControllerRequirements {
              3. While the radio transmits, by the transmitter twin's key or not, nothing is set:
              the setting waits until the radio is confirmed released (CL-008-09).
              4. The value is set. A refusal of the radio ends the setting with rejected.
-             5. The value is read again. Another value than the desired one ends it with
-             readbackMismatch; no answer and a refused reading end it with indeterminate.
+             5. The value is read again. A reading that shows another value than the desired one is
+             made again after keyingLimits::switchSettleMs, until keyingLimits::switchMaxMs has
+             passed since the value was set; only then it ends the setting with readbackMismatch.
+             No answer and a refused reading end it with indeterminate.
+             For a value whose reading is unavailable (CL-008-06) steps 1, 2 and 5 fall away: the
+             radio's taking the setting confirms it. It is set in the first poll of each new link,
+             at each new desired value and at a Tune check (CL-009-11), and at no other time.
              Every two neighbouring steps can both apply, and the first decides: a radio whose
              value is the desired one and that refuses its reading ends the setting with
              rejected, and nothing is set.
@@ -251,9 +276,10 @@ package WstxRadioControllerRequirements {
              set back by the next setting (CL-044-10).
              A slice twin sets the RadioMode with its data and then the dial frequency, each by
              these steps. When one of them was set, both are read once more at the end and must
-             be the desired ones, else the setting ends with readbackMismatch; one of these
-             readings the radio refuses ends it with rejected, one it does not answer with
-             indeterminate. When none was set, the readings are the confirmation.
+             be the desired ones, each made again as in step 5, else the setting ends with
+             readbackMismatch; one of these readings the radio refuses ends it with rejected, one
+             it does not answer with indeterminate. When none was set, the readings are the
+             confirmation.
              The output power is read and set as 'CL-008-17' gives it. Keying the transmitter is
              no setting of a value (CL-008-09). */
         require 'CL-008-05' { in :>> radioController = radioController; }
@@ -264,12 +290,27 @@ package WstxRadioControllerRequirements {
         subject radioController : WstxRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def ChangedValue { enum dialFrequency; enum outputPower; }
+        enum def Readback {
+            enum showsDesired;
+            enum showsDesiredLater {
+                doc /* The first readback still shows the old value and the second the desired one:
+                       the setting is confirmed. */
+            }
+            enum unavailable {
+                doc /* The value can be set and not read: it is set in the first poll of the link
+                       and at the new desired value, each time confirmed by being taken, and at no
+                       other time; its run: changedValue outputPower. */
+            }
+        }
         in differs : Boolean default true {
             ref :> radioController.sliceTwins.actualDialFrequency;
             ref :> radioController.transmitterTwin.actualPowerPct; }
         in changedValue : ChangedValue default ChangedValue::dialFrequency {
             ref :> radioController.sliceTwins.desiredDialFrequency;
             ref :> radioController.transmitterTwin.txPowers; }
+        in readback : Readback default Readback::showsDesired {
+            ref :> radioController.sliceTwins.actualDialFrequency;
+            ref :> radioController.transmitterTwin.actualPowerPct; }
         objective { verify 'CL-044-09'; }
     }
 
@@ -282,8 +323,9 @@ package WstxRadioControllerRequirements {
              (desiredRadioMode), the dial frequency (desiredDialFrequency, CL-008-11), and split
              on while split is rig and off otherwise. The transmitter twin keeps VOX off and the
              output power of the band of the slice the transmitter belongs to ('CL-044-12'). A
-             value without a desired one, and a value the radio cannot set over its link
-             (abilities), is not kept. The radio's value is never taken as a desired value. A
+             value without a desired one, a value the radio cannot set over its link (abilities)
+             and, on this link, a value whose setting is unavailable (CL-008-06) are not kept, and
+             are no fault. The radio's value is never taken as a desired value. A
              control of the radio no twin keeps is not read, and nothing reacts to it.
              The dial frequency and the RadioMode are read in every poll (CL-008-04).
              Every other kept value is read once in each period of the OperatingMode of the
@@ -328,7 +370,13 @@ package WstxRadioControllerRequirements {
         subject radioController : WstxRadioController::RadioController;
         @CaseLevel { level = 1; }
         enum def KeepTrigger { enum newDesired; enum differenceRead; enum newLink; }
-        enum def SettingBack { enum confirmed; enum notSetBack; enum linkMissing; }
+        enum def SettingBack {
+            enum confirmed; enum notSetBack; enum linkMissing;
+            enum cannotBeSet {
+                doc /* Hamlib has no way to set the radio's VOX: it is not kept on this link, and no
+                       fault begins. */
+            }
+        }
         in bandChosen : Boolean default true {
             ref :> radioController.sliceTwins.desiredDialFrequency; }
         in trigger : KeepTrigger default KeepTrigger::newDesired {
@@ -347,34 +395,48 @@ package WstxRadioControllerRequirements {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
         doc /* The transmitter twin MUST key the radio when it approves a request for the
              transmitter, release it when the station gives the transmitter back, when it takes
-             its approval back, at a halt and before the link is closed, confirm each
-             by the radio's own report, release every key it did not make, and keep every reading
-             and setting but that of the meters from a radio that may be keyed (keyingLimits,
-             life).
+             its approval back, at a halt and before the link is closed, confirm each by the
+             radio's own report or, on a radio that cannot be asked whether it transmits, by its
+             taking the command, release every key it did not make, and keep every reading and
+             setting but that of the meters from a radio that may be keyed (keyingLimits, life).
              A key follows an approval (CL-009-17) after at most the reading or setting in work,
              after the readbacks of a setting back that runs (CL-044-10), and after the shift of
              a split operation is set and confirmed ('CL-008-13'), whose failure is that key
              failing: no key command goes then.
              A key and a release each take two steps, in this order, and the order counts: the
-             command, which the radio must take; then the reading whether the radio transmits,
-             which confirms the key or the release when the radio reports what was asked. Both
-             steps end within keyingLimits::switchMaxMs. A command the radio refuses fails with
-             rejected; a reading that reports the other state fails with readbackMismatch; with no
-             answer or a refused reading the key or the release ends with indeterminate. A
-             command that failed is not followed by a reading.
+             command, which the radio must take; then, keyingLimits::switchSettleMs after it, the
+             reading whether the radio transmits, which confirms the key or the release when the
+             radio reports what was asked. While it reports the other state the reading is made
+             again after the same wait, until keyingLimits::switchMaxMs has passed since the
+             command was begun; only then the key or the release fails with readbackMismatch. A
+             command the radio refuses fails with rejected; with no answer or a refused reading
+             the key or the release ends with indeterminate. A command that failed is not followed
+             by a reading. Where the reading is unavailable (CL-008-06) there is no second step:
+             the command taken confirms, and transmitting stays absent (CL-008-05).
              A key or a release not confirmed is the fault keyNotConfirmed, but for one in closing
              (CL-009-09): the twin takes its approval back (TransmitterRefused with
              radioNotReady) and releases. One that fails with rejected or readbackMismatch leaves
              the link there; one that fails otherwise is a link that goes missing (CL-008-04).
-             While the link is there and the radio transmits without the twin's key, or a release
-             is not confirmed, the twin asks the radio to release, one release at a time, the
-             next when the last has ended. It never keys for it. This holds from the first
-             reading of each link: a radio found transmitting is released.
+             While the link is there and a radio that can be keyed over it (abilities) transmits
+             without the twin's key, or a release is not confirmed, the twin asks the radio to
+             release, one release at a time, the next when the last has ended. It never keys for
+             it. This holds from the first reading of each link: such a radio found transmitting
+             is released. Where such a radio cannot be asked, each new link begins with one
+             release in place of the first reading, sent like any other; it confirms the radio
+             released.
+             A radio that cannot be keyed over its link (abilities) is sent no key and no
+             release, also at a halt and while it reports that it transmits: an operator who keys
+             it by hand causes no fault and no halt. It counts as released while it does not
+             report that it transmits.
              The radio may be keyed from the moment a key command is to go out until a release is
              confirmed. Meanwhile the next command to the radio is a release or a reading of the
              meters ('CL-008-17').
              A key whose command has not gone out when its approval ends is dropped: nothing is
-             keyed, and a shift made for it is set back ('CL-008-13'). A ReleaseTransmitter of a
+             keyed, and a shift made for it is set back ('CL-008-13'). A release or a halt that
+             comes while a key is being confirmed ends that key at once: no further reading of it
+             follows, and the release goes out next, as soon as the exchange in work has ended and
+             Hamlib's call has returned (CL-008-06). Whatever that exchange gave, the key so ended
+             does not count as not confirmed, and no fault begins. A ReleaseTransmitter of a
              station that does not hold the approval changes nothing for the station that does. A
              release while the radio is confirmed released and nothing was keyed since sends
              nothing.
@@ -389,16 +451,27 @@ package WstxRadioControllerRequirements {
              back.
              While the radio controller is closing (CL-008-04) no key command goes out. The
              exchange in work when the closing begins, whatever it belongs to, runs to its own
-             bound (CL-008-06); its outcome counts for nothing, and no further step of its key,
-             release, reading or setting follows. Then the twin sends one release to a radio that
-             may be keyed, and sets a dial still shifted back once the radio is released
-             ('CL-008-13'), each within keyingLimits::closingReleaseMaxMs. The close of the slices
-             and of the link follows whatever the outcomes; with a key or a release in work that
-             is at most keyingLimits::switchMaxMs and twice closingReleaseMaxMs after the closing
-             began.
-             A link that goes missing is closed without a release: a radio keyed then stays keyed
-             until the next link releases it or the radio's own timer ends its transmission. */
+             bounds (CL-008-06); its outcome counts for nothing, and no further step of its key,
+             release, reading or setting follows, nor of an attempt or of its search. Every search
+             that no attempt makes, at a start of the stations as at a change of the settings,
+             runs on at Pause stations (CL-044-15), and the outcome of its exchange in work
+             counts; at the shack's end every search ends, and no further step of it follows.
+             Before a link is closed, in closing and when it goes missing alike, the twin sends
+             one release to a radio that may be keyed, as soon as Hamlib's call before it has
+             returned (CL-008-06) and within keyingLimits::closingReleaseMaxMs; no reading
+             follows. Only where the serial port has failed none goes out. In closing a dial still
+             shifted is set back after the release the radio has taken ('CL-008-13'), within a
+             further closingReleaseMaxMs; at a link that goes missing it is not. The close of the
+             slices and of the link follows whatever the outcomes. A radio still keyed then stays
+             keyed until the next link releases it or the radio's own timer ends its
+             transmission. */
         require 'CL-008-13' { in :>> transmitterTwin = transmitterTwin; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: HamlibTransceiver::do_ptt and "
+                + "do_poll, a PTT command without an error taken as done and the PTT read only "
+                + "where Hamlib can; TransceiverBase::shutdown, the release before every close, "
+                + "also after a failure";
+        }
         @DiffersFromSource {
             what = "WSJT-X leaves a radio that transmits without its PTT command as it is; the "
                 + "transmitter twin releases every key it did not make ('CL-008-09').";
@@ -417,9 +490,31 @@ package WstxRadioControllerRequirements {
             }
             enum haltTransmitter;
             enum stationsPaused; enum shackEnds; enum releaseWithoutLink;
+            enum confirmedLater {
+                doc /* The radio reports the state asked for only at the second reading: the key
+                       and the release are confirmed by it. */
+            }
+            enum keyNotAnswered {
+                doc /* The answer to the key does not come: one release goes out when Hamlib's call
+                       has returned, then the link is closed. */
+            }
+            enum releaseDuringKey {
+                doc /* The ReleaseTransmitter comes while the key is being confirmed, before the
+                       radio has reported that it transmits: one release goes out, no further
+                       reading of the key follows, and no fault begins. */
+            }
         }
         enum def FirstReading {
             enum notTransmitting; enum transmittingWithoutKey; enum transmittingAfterLinkMissing;
+            enum cannotBeAsked {
+                doc /* The radio cannot be asked whether it transmits: one release goes out at the
+                       new link, and the key and the release are each confirmed by being taken. */
+            }
+            enum cannotBeKeyed {
+                doc /* The radio cannot be keyed over its link and reports that it transmits, keyed
+                       by hand: nothing is sent, also at the halt, and no fault begins; its run:
+                       switchEvent haltTransmitter. */
+            }
         }
         enum def HaltMoment {
             enum whileKeyed;
@@ -447,7 +542,9 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.transmitterSlicePort.transmitterRefused;
             ref :> transmitterTwin.life; }
         in firstReading : FirstReading default FirstReading::notTransmitting {
-            ref :> transmitterTwin.transmitting; ref :> transmitterTwin.life; }
+            ref :> transmitterTwin.transmitting; ref :> transmitterTwin.life;
+            ref :> transmitterTwin.currentSlice.radioAbilities;
+            ref :> transmitterTwin.radioNotReady; }
         objective { verify 'CL-008-09'; }
     }
 
@@ -502,9 +599,9 @@ package WstxRadioControllerRequirements {
              and sets nothing of its slice, and its actualDialFrequency keeps the dial from
              before.
              While the radio controller is closing (CL-008-04) the dial is set back before the
-             link closes, within its bound there (CL-008-09). Where the release is not confirmed
-             or the dial not set back by then, or the link goes missing while the dial is shifted,
-             the first poll of the next link sets it back (CL-044-10). */
+             link closes, within its bound there (CL-008-09). Where the radio has not taken the
+             release or the dial is not set back by then, or the link goes missing while the dial
+             is shifted, the first poll of the next link sets it back (CL-044-10). */
         require 'CL-009-07' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Settings > Radio, Split Operation; "
@@ -553,15 +650,16 @@ package WstxRadioControllerRequirements {
              radio cannot transmit for a station, show why, and keep each fault until a Tune check
              clears it (radioNotReady).
              The radio cannot transmit for any station while one of these applies, each named by
-             RadioNotReady: linkMissing while the link is missing or not yet there, its first
-             reading of whether the radio transmits is not made, or a release of its first
-             reading is not confirmed (CL-008-04, CL-008-09); cannotKey while the radio cannot
-             be keyed over its link (abilities); and while a fault of the transmitter or of the
-             link lasts: keyNotConfirmed, linkError, linkUnclosed, and valueNotSetBack of the
-             transmitter twin. valueNotSetBack of a slice twin refuses the transmitter to that
-             slice's station only. For a station the radio so cannot transmit for, the twin refuses
-             each request for a message with radioNotReady, leaves a request for a Tune or a level
-             finding to its Tune check (CL-009-11), and takes back an approval that holds.
+             RadioNotReady: linkMissing while the link is missing or not yet there, or the radio
+             does not yet count as released on it, by a reading of whether it transmits or by the
+             confirmed release that stands for that reading or follows it (CL-008-04,
+             CL-008-09); cannotKey while the radio cannot be keyed over its link (abilities); and
+             while a fault of the transmitter or of the link lasts: keyNotConfirmed, linkError,
+             linkUnclosed, and valueNotSetBack of the transmitter twin. valueNotSetBack of a
+             slice twin refuses the transmitter to that slice's station only. For a station the
+             radio so cannot transmit for, the twin refuses each request for a message with
+             radioNotReady, leaves a request for a Tune or a level finding to its Tune check
+             (CL-009-11), and takes back an approval that holds.
              The faults: keyNotConfirmed, a key or a release not confirmed (CL-008-09,
              'CL-008-13'); valueNotSetBack, a value a twin cannot set back (CL-044-10); linkError,
              an error of the link that trying again cannot cure, as its connection names it:
@@ -571,9 +669,8 @@ package WstxRadioControllerRequirements {
              radio controller reports the cause to the shack (HaltCauseSeen): radioDiffers for
              valueNotSetBack, radioError for the others ('CL-008-20').
              While the radio controller is closing (CL-008-04) a key, a release, a reading or a
-             setting that fails begins no fault and is no cause: the first reading of the next
-             link releases a radio still keyed (CL-008-09), and its first poll sets back what
-             differs (CL-044-10).
+             setting that fails begins no fault and is no cause: the next link releases a radio
+             still keyed (CL-008-09), and its first poll sets back what differs (CL-044-10).
              A fault lasts until a Tune check clears it (CL-009-11), also when its cause is gone;
              linkUnclosed lasts until a new start of the program. A new link made after the
              operator changes in the settings how the radio is reached (the AudioEndpoints, the
@@ -635,16 +732,16 @@ package WstxRadioControllerRequirements {
              fails ends the check, and no later step is taken:
              1. without a link, also after linkError, one attempt at once: while waiting at
              once, while connecting the attempt in work, and then the first reading of whether
-             the radio transmits; while unclosed none, and the step fails. It fails too while the
-             radio cannot be keyed over its link (cannotKey, CL-009-09), and while on a radio
-             through CAT the output AudioEndpoint is not open after one attempt to open it at
-             once ('CL-009-14');
-             2. one release with its reading (CL-008-09);
+             the radio transmits or the release in its place (CL-008-09); while unclosed none, and
+             the step fails. It fails too while the radio cannot be keyed over its link
+             (cannotKey, CL-009-09), and while on a radio through CAT the output AudioEndpoint is
+             not open after one attempt to open it at once ('CL-009-14');
+             2. one release, confirmed (CL-008-09);
              3. one reading of every value the slice twin of the asking station and the
              transmitter twin keep (CL-044-10), whether the radio transmits among them; a reading
-             that fails fails the step;
-             4. one setting back of each such value that differs, against the desired values of
-             that moment.
+             that fails fails the step, one that is unavailable (CL-008-06) does not;
+             4. one setting back of each such value that differs, and one setting of each that
+             cannot be read (CL-044-09), against the desired values of that moment.
              Every two neighbouring steps can both fail, and the first decides. So nothing is
              read or set while the radio may be keyed.
              A fault ends when the step that checks it passes: linkError with step 1,
@@ -1368,7 +1465,13 @@ package WstxRadioControllerRequirements {
             enum notRefused; enum autoOn; enum qsoActive; enum onAir; enum noWorkingFrequency;
             enum outsideRadio;
         }
-        enum def OfferedBand { enum insideRadio; enum outsideRadio; }
+        enum def OfferedBand {
+            enum insideRadio; enum outsideRadio;
+            enum noRanges {
+                doc /* The radio names neither a receive range nor a transmit range: no band is
+                       refused for it. */
+            }
+        }
         in source : BandSource default BandSource::chosen {
             ref :> sliceTwin.stationRecords; ref :> sliceTwin.actualDialFrequency;
             ref :> sliceTwin.band; }
@@ -1380,7 +1483,9 @@ package WstxRadioControllerRequirements {
         in refusal : ChoiceRefusal default ChoiceRefusal::notRefused {
             ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.transmitterKeyed;
             ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.bandChoicePort.bandRefusal; }
-        in offered : OfferedBand default OfferedBand::insideRadio { ref :> sliceTwin.bandOffers; }
+        in offered : OfferedBand default OfferedBand::insideRadio {
+            ref :> sliceTwin.bandOffers; ref :> sliceTwin.dialRange;
+            ref :> sliceTwin.txRanges; }
         objective { verify 'CL-008-11'; }
     }
 
@@ -1902,36 +2007,64 @@ package WstxRadioControllerRequirements {
              time, each one command of the radio controller to the radio through Hamlib and the
              radio's answer to it, and send the radio nothing but the exchanges of the radio
              controller's twins, of its attempts (CL-008-04) and of its search (CL-044-15).
+             Every exchange but one that is unavailable goes out to the radio, and its answer is
+             what the radio gives to it after the command went out, never a value Hamlib kept from
+             before or assumes.
              A command that comes while an exchange is in work waits for its end and is not
              refused for it. The cat connection repeats no exchange, and has Hamlib repeat none.
-             An exchange ends at the first of: the radio's answer; the radio's refusal
-             (rejected); an answer the cat connection cannot follow (protocol); no answer within
-             its bound (timeout). No two of them end one exchange.
-             The bound is the time Hamlib gives the radio's model, and at the latest
-             keyingLimits::switchMaxMs for a key and a release, txLevel::meterReadMaxMs for a
-             meter read, what is left of linkTimes::connectMaxMs for an exchange of an attempt
-             (CL-008-04), and keyingLimits::closingReleaseMaxMs for the release and the setting
-             back of a shifted dial that CL-008-09 makes in closing. An exchange keeps the bound
-             it was begun with: nothing that arrives meanwhile extends or shortens it, the
-             beginning of closing neither.
+             An exchange ends at the first of: the radio's answer; the refusal of this command or
+             value by the radio or by Hamlib (rejected); an answer the cat connection cannot
+             follow, and every error that has no other end here (protocol); one of its two bounds
+             (timeout); Hamlib has no way to ask the radio's model for this value, or to set it on
+             it (unavailable). No two of them end one exchange.
+             An exchange that is unavailable sends the radio nothing. It is no failure: it ends no
+             link and is no fault; the value is not read again on this link or, where it cannot be
+             set, not kept on it (CL-044-10). For a key, a release and the shift before a key
+             (CL-008-13) a command that is unavailable counts as rejected. A dial frequency that
+             is unavailable leaves the radio not found.
+             The two bounds, of which the first to come ends the exchange: the radio has not
+             answered one of its commands within the time Hamlib gives the radio's model; and the
+             exchange has not ended by its latest end, which is
+             - for a key or a release with its readings what is left of keyingLimits::switchMaxMs;
+             - for a meter read what is left of txLevel::meterReadMaxMs;
+             - for an exchange of an attempt (CL-008-04) what is left of linkTimes::connectMaxMs;
+             - for the release and for the setting back of a shifted dial that CL-008-09 makes
+             before a link is closed keyingLimits::closingReleaseMaxMs, each;
+             - for every other one linkTimes::connectMaxMs.
+             For every close of a serial port, that of a link and that where an attempt or a
+             search found no radio alike, and for the release and the setting back of a shifted
+             dial before the close of a link, each answer of the radio has
+             keyingLimits::closingReleaseMaxMs in place of the time Hamlib gives the model, where
+             Hamlib's is longer. An answer that does not come to the close within it ends the
+             close, and the port, with its link, is closed all the same (CL-008-04); the latest
+             end of the close is linkTimes::connectMaxMs.
+             An exchange keeps the bounds it was begun with: nothing that arrives meanwhile
+             extends or shortens them, the beginning of closing neither.
+             Hamlib's call can return after the exchange has ended: what it then returns counts
+             for nothing, the next exchange goes out to the radio only when the call has returned,
+             and its bounds count from then.
              An exchange in work when the closing begins, whatever it belongs to, still lasts
              until the first of these ends, and the next exchange begins only then. Its outcome
-             counts for nothing: it has ended with cancelled, in place of that end.
+             counts for nothing: it has ended with cancelled, in place of that end. Only at
+             Pause stations one of a search that no attempt makes, which runs on (CL-008-09,
+             CL-044-15), keeps its end, and its outcome counts.
              Whether an exchange that fails ends the link is one rule for every exchange, by what
              it belongs to and how it ended; a link so ended is a radio link that goes missing
              (CL-008-04):
              - a change (CL-044-09: a setting back, a new desired value, the shift before a key of
              CL-008-13), a key and a release (CL-008-09): rejected and readbackMismatch leave the
-             link as it is; every other end ends it, also a refused reading that CL-044-09 or
+             link as it is; every other failure ends it, also a refused reading that CL-044-09 or
              CL-008-09 makes indeterminate;
              - a reading of a poll (CL-008-04) that fails ends it, whatever its end, a refusal
              too;
              - a meter read that fails leaves it as it is (CL-008-17);
              - an exchange on a serial port an attempt (CL-008-04) or the search (CL-044-15) opens
              to ask for the radio has no link to end: a refusal, no answer and protocol leave the
-             radio not found on that port at that rate, and the attempt or the search goes on;
-             the port is closed when its asking ends without the radio.
-             A serial port that fails ends the link whatever exchange is in work, and is closed.
+             radio not found on that port at that rate, a serial port that fails leaves it not
+             found on that port, and the attempt or the search goes on with the next; the port is
+             closed when its asking ends without the radio.
+             A serial port that fails ends a link whatever exchange is in work, and is closed. One
+             that cannot be opened, also because another program has it, is one that fails.
              In closing (CL-008-04) the end of an exchange ends nothing more: the release and the
              setting back still follow (CL-008-09). Only a serial port that fails, also under the
              exchange in work, ends the link there too. cancelled comes only in closing. */
@@ -1954,7 +2087,20 @@ package WstxRadioControllerRequirements {
                 doc /* its runs: owner poll, and owner keyOrRelease, and owner meterRead, and owner
                        attempt */
             }
-            enum cancelled; enum portFailed;
+            enum callReturnsLate {
+                doc /* Hamlib's call returns an answer after the exchange has ended with timeout: it
+                       counts for nothing, and the command that waits goes out only then; its run:
+                       waits true. */
+            }
+            enum unavailable {
+                doc /* Hamlib has no way to ask the radio's model for a value of the poll: nothing
+                       goes to the radio, the link stays, and the value is not read again. */
+            }
+            enum cancelled;
+            enum portFailed {
+                doc /* In the search the next serial port is asked; its runs: owner poll, and owner
+                       search. */
+            }
         }
         in waits : Boolean default false { ref :> link.radio.slices.dialFrequencySet; }
         in owner : ExchangeOwner default ExchangeOwner::poll {
@@ -1964,6 +2110,40 @@ package WstxRadioControllerRequirements {
             ref :> link.radio.model; ref :> radioController.linkTimes; }
         in ending : ExchangeEnd default ExchangeEnd::answered {
             ref :> radioController.life; ref :> radioController.retryAfterMs; }
+        objective { verify 'CL-008-06'; }
+    }
+
+    verification <'TC-009-019'> 'The exchanges through Hamlib with the radio' {
+        subject link : WstxRadioController::CatLink;
+        @CaseLevel { level = 3; }
+        enum def ExchangeKind {
+            enum poll; enum setting; enum keyAndRelease; enum meterRead; enum search;
+        }
+        enum def RadioDoes {
+            enum answers;
+            enum keyNotCarriedOut {
+                doc /* The radio takes the key command and does not transmit: it is read as not
+                       transmitting, also directly after the command; its run: exchange
+                       keyAndRelease. */
+            }
+            enum dialChangedAtRadio {
+                doc /* The dial is changed at the radio directly after a reading: the next reading
+                       has the new one. */
+            }
+            enum noAnswer {
+                doc /* The exchange ends with timeout; the link is then closed within
+                       linkTimes::connectMaxMs and no fault begins, also where the time Hamlib gives
+                       the model is above half of it. */
+            }
+        }
+        in exchange : ExchangeKind default ExchangeKind::poll {
+            ref :> link.radio.slices.dialFrequencyReported;
+            ref :> link.radio.slices.dialFrequencySet;
+            ref :> link.radio.key; ref :> link.radio.release;
+            ref :> link.radio.meters;
+            ref :> link.radio.model; }
+        in radioDoes : RadioDoes default RadioDoes::answers {
+            ref :> link.radio.transmitting; ref :> link.radio.slices.dialFrequencyReported; }
         objective { verify 'CL-008-06'; }
     }
 
