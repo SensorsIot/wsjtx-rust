@@ -192,10 +192,13 @@ package WstxBandPicture {
 
     port def RxFrequencyPort {
         doc /* Written from the band picture's side: each decoded message receive marks for Rx
-               Frequency, who hears the station and how many, whether the QSO's other station
-               hears it, the state of PSK Reporter's feed and a reception report lost go out. Rx
-               Frequency uses the conjugate. */
+               Frequency, each new source, who hears the station and how many, whether the QSO's
+               other station hears it, the state of PSK Reporter's feed and a reception report
+               lost go out. Rx Frequency uses the conjugate. */
         out item decodedMessage : DecodedMessage;
+        out item newSource : NewSource {
+            doc /* Each NewSource of receive. */
+        }
         out attribute heardBy : String[0..*];
         out attribute heardByCount : Integer;
         out attribute otherStationHearing : OtherStationHearing[0..1];

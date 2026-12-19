@@ -445,7 +445,7 @@
     "WstxBandPicture::DecodedMessagePort": {"items": {"decodedMessage": ["out", "WstxBandPicture::DecodedMessage"]}},
     "WstxBandPicture::PSKSpotsPort": {"items": {"pskSpot": ["out", "WstxBandPicture::PSKSpot"]}},
     "WstxBandPicture::ReceptionReportPort": {"items": {"receptionReport": ["out", "WstxBandPicture::ReceptionReport"]}},
-    "WstxBandPicture::RxFrequencyPort": {"items": {"decodedMessage": ["out", "WstxBandPicture::DecodedMessage"]}},
+    "WstxBandPicture::RxFrequencyPort": {"items": {"decodedMessage": ["out", "WstxBandPicture::DecodedMessage"], "newSource": ["out", "WstxReceive::NewSource"]}},
     "WstxBandPicture::StationReportsPort": {"items": {"decodesCleared": ["out", "WstxBandPicture::DecodesCleared"], "stationDecode": ["out", "WstxBandPicture::StationDecode"]}},
     "WstxManualSelector::ManualCQPort": {"items": {"startCQ": ["out", "WstxQSO::StartCQ"]}},
     "WstxManualSelector::ManualChoicePort": {"items": {"notForStation": ["in", "WstxManualSelector::NotForStation"], "stationChosen": ["out", "WstxManualSelector::StationChosen"]}},

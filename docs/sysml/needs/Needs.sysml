@@ -456,8 +456,8 @@ package WstxNeeds {
              once, checked against the QSOs the shack log holds, so that the ranking of every
              station counts them as WorkedBefore.
              The shack log merges no other log: a foreign log comes in only by this log import
-             ('CL-010-18'). The file reaches the shack as an upload over the operator link
-             ('CL-003-13'). */
+             ('CL-010-18'). The file reaches the shack in parts over the operator link or the
+             agent link ('CL-003-13', 'CL-012-02'). */
         require WstxShackLogRequirements::'CL-010-18' { in :>> shackLog = shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
     }

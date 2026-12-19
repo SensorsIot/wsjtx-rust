@@ -1112,8 +1112,8 @@ package WstxShack {
         connection uiBandPicture connect [1] bandPicture.rxFrequencyPort
             to [1] ui.rxFrequency.rxFrequencyPort {
             doc /* The band picture gives Rx Frequency each decoded message receive marks for it,
-                   who hears the station, whether the QSO's other station hears it, the state of PSK
-                   Reporter's feed and whether a reception report was lost. */
+                   each new source, who hears the station, whether the QSO's other station hears it,
+                   the state of PSK Reporter's feed and whether a reception report was lost. */
         }
         connection freeSlots connect [1] receive.freeSlotsPort to [0..1] auto.freeSlotsPort {
             doc /* Receive gives Auto the free slots it finds and whether it is ready. */

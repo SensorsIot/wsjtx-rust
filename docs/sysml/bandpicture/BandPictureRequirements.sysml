@@ -14,8 +14,8 @@ package WstxBandPictureRequirements {
              minimumKept of the latest stay.
              It gives its readers: the QSO and ranking each decoded message as it takes it,
              ranking receive's readiness (receiveReady via bandPicturePort), each NewSource and
-             each PeriodDecoded as it comes, Rx Frequency each decoded message receive marks for it
-             (forRxFrequency, 'CL-007-17'), and the shack log each decoded message once, with its
+             each PeriodDecoded as it comes, Rx Frequency each NewSource and each decoded message
+             receive marks for it (forRxFrequency, 'CL-007-17'), and the shack log each decoded message once, with its
              station's letter and OperatingMode (StationDecode via stationReportsPort). Everything
              goes out in the order receive gives it: a NewSource before the first decoded message
              of its source, a PeriodDecoded after the decoded messages of its period that it
@@ -35,7 +35,7 @@ package WstxBandPictureRequirements {
             what = "when the oldest decoded messages leave before maximumKept is reached; at least "
                 + "minimumKept stay";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-009-004'>
@@ -46,6 +46,7 @@ package WstxBandPictureRequirements {
         enum def BandEvent { enum bandKept; enum bandChanged; }
         in sourceEvent : SourceEvent default SourceEvent::noEvent {
             ref :> bandPicture.decodingPort.newSource;
+            ref :> bandPicture.rxFrequencyPort.newSource;
             ref :> bandPicture.decodingPort.receiveReady; }
         in bandEvent : BandEvent default BandEvent::bandKept {
             ref :> bandPicture.band; ref :> bandPicture.stationReportsPort.decodesCleared; }
