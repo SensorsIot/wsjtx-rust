@@ -3,7 +3,6 @@ package WstxShackRequirements {
     private import ScalarValues::Boolean;
     private import ScalarValues::Integer;
     private import WstxMarks::*;
-    private import WstxRadioController::HaltCause;
 
     requirement <'CL-008-20'> 'The emergency halt' {
         subject shack : WstxShack::Shack;
@@ -75,18 +74,19 @@ package WstxShackRequirements {
             enum inStartup; enum inReceive; enum qsoInProgress; enum onTheAir; enum inTune;
             enum withAutoOn;
         }
-        enum def HaltOrNot {
-            enum aCause; enum differenceSetBack; enum operatorSelects; enum sliceGone;
-            enum stationsPaused; enum linkMissing;
+        enum def Occasion {
+            enum operatorAsked; enum radioDiffers; enum radioError; enum swrFault;
+            enum differenceSetBack; enum operatorSelects; enum sliceGone; enum stationsPaused;
+            enum linkMissing;
         }
         enum def DifferenceAt {
             enum dialFrequency;
-            enum radioMode { doc /* its run: haltCause radioDiffers */ }
-            enum otherValue { doc /* its run: haltCause radioDiffers */ }
+            enum radioMode { doc /* its run: occasion radioDiffers */ }
+            enum otherValue { doc /* its run: occasion radioDiffers */ }
         }
         enum def ChangedBy {
             enum operatorAtRadio;
-            enum otherProgram { doc /* its run: haltCause radioDiffers */ }
+            enum otherProgram { doc /* its run: occasion radioDiffers */ }
         }
         enum def WaitingAct {
             enum noAct;
@@ -96,19 +96,17 @@ package WstxShackRequirements {
             enum stationChosen { doc /* its run: stationAtHalt inReceive */ }
             enum autoOn { doc /* its run: stationAtHalt inReceive */ }
         }
-        in haltCause : HaltCause default HaltCause::operatorAsked {
+        in occasion : Occasion default Occasion::operatorAsked {
             ref :> shack.haltRequestPort.emergencyHaltRequest;
-            ref :> shack.radioHaltPort.haltCauseSeen; }
-        in stationAtHalt : StationAtHalt default StationAtHalt::qsoInProgress {
-            ref :> shack.stations.transmitAllowed; ref :> shack.stations.emergencyHaltCause; }
-        in askedInOtherStation : Boolean default false {
-            ref :> shack.emergencyHaltPort.haltGiven; }
-        in haltOrNot : HaltOrNot default HaltOrNot::aCause {
             ref :> shack.radioHaltPort.haltCauseSeen;
             ref :> shack.radioController.transmitterTwin.transmitterSlicePort.transmitterRefused;
             ref :> shack.stations.operatingModePort.setOperatingMode;
             ref :> shack.radioController.sliceTwins.sliceLive;
             ref :> shack.shackLifePort.pauseStations; }
+        in stationAtHalt : StationAtHalt default StationAtHalt::qsoInProgress {
+            ref :> shack.stations.transmitAllowed; ref :> shack.stations.emergencyHaltCause; }
+        in askedInOtherStation : Boolean default false {
+            ref :> shack.emergencyHaltPort.haltGiven; }
         in differenceAt : DifferenceAt default DifferenceAt::dialFrequency {
             ref :> shack.radioHaltPort.haltCauseSeen; }
         in changedBy : ChangedBy default ChangedBy::operatorAtRadio {
@@ -222,7 +220,9 @@ package WstxShackRequirements {
         @CaseLevel { level = 1; }
         enum def ShackStart { enum alone; enum otherShack; enum shackLogUnusable; }
         enum def StationsAsked {
-            enum none; enum paused; enum startedAgain;
+            enum none;
+            enum paused { doc /* The operator closes while the stations are paused. */ }
+            enum startedAgain;
             enum startedWithOtherRadio {
                 doc /* The operator pauses the stations, names a radio that offers four slices and
                        starts them, then one that offers one: stations C and D start, then B, C and
@@ -248,8 +248,6 @@ package WstxShackRequirements {
             ref :> shack.radioController.slicesOffered; }
         in closeAnswer : CloseAnswer default CloseAnswer::confirmed {
             ref :> shack.shackLifePort.shackCloseAnswer; }
-        in closedWhilePaused : Boolean default false {
-            ref :> shack.shackLifePort.shackCloseAnswer; ref :> shack.stationsRunning; }
         in linkAtEnd : LinkAtEnd default LinkAtEnd::closesInTime {
             ref :> shack.radioController.linkClosed; ref :> shack.shackEndLimits; }
         in lotwUploading : Boolean default false { ref :> shack.shackLog.lotwUploadDone; }

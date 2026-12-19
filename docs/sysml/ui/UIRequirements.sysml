@@ -323,8 +323,8 @@ package WstxUIRequirements {
              Each period stands in the order of CL-055-04.
              While the station's activityInForce is hound, every result of foxVerificationResult
              shows as one row, Freq its offset and Message '<callsign> verified' or '<callsign>
-             invalid', last in the period of its message while that period is shown; the row has
-             no colour and takes no input. */
+             invalid', last in the period of its message while that period is shown, two of one
+             period in the order they came; the row has no colour and takes no input. */
         require 'CL-055-04' { in :>> bandActivity = bandActivity; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: the display survives an audio gap; "
