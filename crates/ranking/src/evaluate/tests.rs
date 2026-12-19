@@ -167,7 +167,6 @@ fn item(other: Option<&str>, criteria: &[i64], snr: i32, frequency_hz: f64, numb
                 flags: Vec::new(),
                 callsign_standing: None,
                 highlight: None,
-                operator_alert: None,
             },
             other: other.map(str::to_string),
             calls_station: false,

@@ -82,12 +82,11 @@ impl Sets {
     ) {
         self.renew_log(country_file, records);
         let (window, contest) = match &inputs.selection {
-            Some(Selection::Strategy(s)) => (s.ranking_keys.worked_since.as_ref(), None),
-            Some(Selection::Contest {
+            Selection::Strategy(s) => (s.ranking_keys.worked_since.as_ref(), None),
+            Selection::Contest {
                 contest,
                 selected_at,
-            }) => (None, Some((contest, selected_at))),
-            None => (None, None),
+            } => (None, Some((contest, selected_at))),
         };
         self.log
             .renew_window(&self.country, window, period_start_ms);
@@ -110,7 +109,8 @@ impl Sets {
         &self.log.all
     }
 
-    /// The worked set of the window of the selected strategy; that of every record without one.
+    /// The worked set of the window of the selected strategy; that of every record under a
+    /// contest.
     pub(crate) fn window(&self) -> &WorkedSet {
         let log = &self.log;
         log.window.as_ref().map_or(&log.all, |(_, set)| set)

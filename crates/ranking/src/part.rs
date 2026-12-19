@@ -37,16 +37,15 @@ pub struct RankingSeams {
     pub rx_frequency: Box<dyn RxFrequencySeam>,
 }
 
-/// A decoded message ranking keeps, with the OperatorAlert it caused.
+/// A decoded message ranking keeps.
 struct Kept {
     message: DecodedMessage,
-    alert: Option<OperatorAlertEntry>,
     /// The drops before the message was kept.
     drops: u64,
 }
 
-/// What a worked set depends on of the selection: its window, its contest and the moment
-/// of the contest's selection ('CL-010-13').
+/// What a worked set depends on of the selection: the window of the strategy, or the contest
+/// and the moment of its selection ('CL-010-13').
 #[derive(Debug, Clone, PartialEq)]
 struct SetsBasis {
     window: Option<WorkedSince>,
@@ -112,14 +111,13 @@ impl Ranking {
             .iter()
             .find(|e| e.message.dxpedition_addressee == first)
             .and_then(|entry| self.judge(entry, &decoded_message, &inputs));
-        if let Some(alert) = &alert {
-            self.record(alert.clone());
+        if let Some(alert) = alert {
+            self.record(alert);
         }
-        self.give_direct(evaluated.entries, first, alert.as_ref());
+        self.give_direct(evaluated.entries, first);
         if self.seams.band_picture.receive_ready() {
             self.kept.push(Kept {
                 message: decoded_message,
-                alert,
                 drops: self.drops,
             });
         }
@@ -164,6 +162,9 @@ impl Ranking {
                 self.sets_changed();
             }
             SettingsAttribute::WantedList => self.report_wanted_worked(),
+            SettingsAttribute::SelectedContest | SettingsAttribute::ContestSelectedAt => {
+                self.selection_changed()
+            }
             SettingsAttribute::OperatingStrategies
             | SettingsAttribute::Contests
             | SettingsAttribute::MostWantedListInUse
@@ -183,18 +184,11 @@ impl Ranking {
     /// A change of an attribute of Ranking the station binds.
     pub fn station_changed(&mut self, changed: StationAttribute) {
         match changed {
-            StationAttribute::SelectedStrategy
-            | StationAttribute::SelectedContest
-            | StationAttribute::ContestSelectedAt => {
-                if self.current_sets_basis() != self.sets_basis {
-                    self.sets_changed();
-                }
-            }
+            StationAttribute::SelectedStrategy => self.selection_changed(),
             StationAttribute::Band => self.give_facts_again(),
             StationAttribute::OperatingMode
             | StationAttribute::AutoOn
-            | StationAttribute::OtherCallsign
-            | StationAttribute::ActivityInForce => {}
+            | StationAttribute::OtherCallsign => {}
         }
     }
 
@@ -304,50 +298,38 @@ impl Ranking {
         }
     }
 
-    /// The selected strategy or contest with its keys as the settings hold them.
-    fn selection(&self) -> Option<Selection> {
-        let station = &self.seams.station;
-        if let Some(strategy) = station.selected_strategy() {
-            let held = self
-                .seams
-                .settings
-                .operating_strategies()
-                .into_iter()
-                .find(|s| s.name == strategy.name);
-            return Some(Selection::Strategy(held.unwrap_or(strategy)));
+    /// The contest selected for the shack while there is one, else the station's operating
+    /// strategy with its keys as the settings hold them.
+    fn selection(&self) -> Selection {
+        let settings = &self.seams.settings;
+        if let Some(contest) = settings.selected_contest() {
+            return Selection::Contest {
+                contest,
+                selected_at: settings.contest_selected_at(),
+            };
         }
-        let contest = station.selected_contest()?;
-        let held = self
-            .seams
-            .settings
-            .contests()
+        let strategy = self.seams.station.selected_strategy();
+        let held = settings
+            .operating_strategies()
             .into_iter()
-            .find(|c| c.id == contest.id);
-        Some(Selection::Contest {
-            contest: held.unwrap_or(contest),
-            selected_at: station.contest_selected_at(),
-        })
+            .find(|s| s.name == strategy.name);
+        Selection::Strategy(held.unwrap_or(strategy))
     }
 
     fn current_sets_basis(&self) -> SetsBasis {
         match self.selection() {
-            Some(Selection::Strategy(s)) => SetsBasis {
+            Selection::Strategy(s) => SetsBasis {
                 window: s.ranking_keys.worked_since,
                 contest: None,
                 selected_at: None,
             },
-            Some(Selection::Contest {
+            Selection::Contest {
                 contest,
                 selected_at,
-            }) => SetsBasis {
+            } => SetsBasis {
                 window: None,
                 contest: Some(contest.id),
                 selected_at,
-            },
-            None => SetsBasis {
-                window: None,
-                contest: None,
-                selected_at: None,
             },
         }
     }
@@ -365,6 +347,14 @@ impl Ranking {
                     .and_then(|point| index.nearest(point))
                     .map(|e| e.continent)
             });
+    }
+
+    /// The contest of the shack or the station's strategy changed; the worked sets change with
+    /// it only when they rest on something else from now on.
+    fn selection_changed(&mut self) {
+        if self.current_sets_basis() != self.sets_basis {
+            self.sets_changed();
+        }
     }
 
     /// A worked set changed: the latest period evaluated again, and its facts given again.
@@ -391,28 +381,12 @@ impl Ranking {
             return;
         };
         let messages: Vec<DecodedMessage> = self.span().map(|k| k.message.clone()).collect();
-        let alerts: HashMap<u32, OperatorAlertEntry> = self
-            .span()
-            .filter_map(|k| Some((k.message.message_number, k.alert.clone()?)))
-            .collect();
         let inputs = self.inputs();
         self.renew_sets(&inputs, period.period_start_ms);
         let evaluated = Evaluation::new(&inputs, &self.sets).evaluate(&messages);
-        let ranked_messages = evaluated
-            .entries
-            .into_iter()
-            .map(|entry| {
-                let mut rm = entry.message;
-                let first = first_of_two(&views(&rm.decoded_message), &inputs.my_call);
-                if rm.dxpedition_addressee == first {
-                    rm.operator_alert = alerts.get(&rm.decoded_message.message_number).cloned();
-                }
-                rm
-            })
-            .collect();
         let list = RankedList {
             period_decoded: period,
-            ranked_messages,
+            ranked_messages: evaluated.entries.into_iter().map(|e| e.message).collect(),
             off_band: evaluated.off_band,
             tally: evaluated.tally,
         };
@@ -422,17 +396,14 @@ impl Ranking {
 
     /// The RankedMessages of every decoded message of the latest PeriodDecoded, again.
     fn give_facts_again(&mut self) {
-        let again: Vec<(DecodedMessage, Option<OperatorAlertEntry>)> = self
-            .span()
-            .map(|k| (k.message.clone(), k.alert.clone()))
-            .collect();
+        let again: Vec<DecodedMessage> = self.span().map(|k| k.message.clone()).collect();
         let inputs = self.inputs();
-        for (message, alert) in again {
+        for message in again {
             self.renew_sets(&inputs, message.period_start_ms);
             let evaluated =
                 Evaluation::new(&inputs, &self.sets).evaluate(std::slice::from_ref(&message));
             let first = first_of_two(&views(&message), &inputs.my_call);
-            self.give_direct(evaluated.entries, first, alert.as_ref());
+            self.give_direct(evaluated.entries, first);
         }
     }
 
@@ -442,7 +413,6 @@ impl Ranking {
         &mut self,
         entries: Vec<Entry>,
         first: Option<crate::types::DXpeditionAddressee>,
-        alert: Option<&OperatorAlertEntry>,
     ) {
         let mut direct: Vec<RankedMessage> = entries
             .into_iter()
@@ -454,9 +424,6 @@ impl Ranking {
                 rm.contest_result = None;
                 if !rm.grey {
                     rm.why = None;
-                }
-                if rm.dxpedition_addressee == first {
-                    rm.operator_alert = alert.cloned();
                 }
                 rm
             })
@@ -477,7 +444,7 @@ impl Ranking {
         inputs: &Inputs,
     ) -> Option<OperatorAlertEntry> {
         let call = entry.other.clone()?;
-        let selection = inputs.selection.as_ref()?;
+        let selection = &inputs.selection;
         let (selection_name, selection_sound) = match selection {
             Selection::Strategy(s) => (s.name.clone(), s.operator_alert_sound),
             Selection::Contest { contest, .. } => {

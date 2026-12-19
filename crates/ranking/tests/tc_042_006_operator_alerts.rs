@@ -9,8 +9,8 @@ use common::*;
 use wstx_ranking::band_picture::DecodedMessage;
 use wstx_ranking::settings::{OperatingMode, OperatorAlertSound};
 use wstx_ranking::{
-    ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand, OperatorAlertEntry, RankingLimits,
-    RankingRefusalReason, RankingRefused, RankingRequest, SettingsAttribute, StationAttribute,
+    ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankingLimits, RankingRefusalReason,
+    RankingRefused, RankingRequest, SettingsAttribute, StationAttribute,
 };
 
 fn ja_cq() -> DecodedMessage {
@@ -62,16 +62,8 @@ fn candidate_records_one_operator_alert_given_with_its_ranked_message() {
         dxcc_entity_name: Some("Japan".into()),
         sound: Some(OperatorAlertSound::Bell),
     };
-    assert_eq!(history(&bench), vec![expected.clone()]);
-    let direct = bench.direct();
-    assert_eq!(direct.len(), 1);
-    assert_eq!(direct[0].operator_alert, Some(expected.clone()));
-    // The RankedMessage of the period's RankedList carries it as well ('CL-055-02').
-    let list = bench.end_period();
-    assert_eq!(
-        ranked(&list, "CQ JA1XYZ PM95").operator_alert,
-        Some(expected)
-    );
+    assert_eq!(history(&bench), vec![expected]);
+    assert_eq!(bench.direct().len(), 1);
 }
 
 // Factor: alertSelection=soundOff
@@ -226,19 +218,8 @@ fn dxpedition_report_to_the_shack_rings_with_the_first_ranked_message_only() {
     assert_eq!(h.len(), 1, "{h:#?}");
     assert!(h[0].calls_own_station);
     assert_eq!(h[0].callsign, "KH1/KH7Z");
-    let direct = bench.direct();
-    assert_eq!(direct.len(), 2);
-    for r in &direct {
-        let first = r.dxpedition_addressee == Some(DXpeditionAddressee::SecondCallsign);
-        assert_eq!(r.operator_alert.is_some(), first, "{r:#?}");
-    }
-    // In the period's RankedList too, only the first of the two carries it ('CL-055-02').
-    let list = bench.end_period();
-    assert_eq!(list.ranked_messages.len(), 2);
-    for r in &list.ranked_messages {
-        let first = r.dxpedition_addressee == Some(DXpeditionAddressee::SecondCallsign);
-        assert_eq!(r.operator_alert.is_some(), first, "{r:#?}");
-    }
+    assert_eq!(bench.direct().len(), 2);
+    assert_eq!(bench.end_period().ranked_messages.len(), 2);
 }
 
 // Factor: alertResult=dxpeditionToOthersAsCQ
@@ -252,10 +233,6 @@ fn dxpedition_to_others_is_judged_by_its_first_ranked_message() {
     let h = history(&bench);
     assert_eq!(h.len(), 1, "{h:#?}");
     assert!(!h[0].calls_own_station);
-    for r in &bench.direct() {
-        let first = r.dxpedition_addressee == Some(DXpeditionAddressee::FirstCallsign);
-        assert_eq!(r.operator_alert.is_some(), first, "{r:#?}");
-    }
 }
 
 /// Gives the message at T0 and again in the period that starts `later_ms` after, on `band`.
@@ -381,9 +358,7 @@ fn message_given_while_receive_is_not_ready_is_judged() {
     let h = history(&bench);
     assert_eq!(h.len(), 1, "{h:#?}");
     assert_eq!(h[0].callsign, "JA1XYZ");
-    let direct = bench.direct();
-    assert_eq!(direct.len(), 1);
-    assert_eq!(direct[0].operator_alert.as_ref(), h.first());
+    assert_eq!(bench.direct().len(), 1);
 }
 
 // Factor: historyCleared=true
@@ -482,7 +457,7 @@ fn later_change_of_the_selection_causes_no_alert_for_the_message() {
     bench.end_period();
     assert!(history(&bench).is_empty());
     bench.station(StationAttribute::SelectedStrategy, |s| {
-        s.selected_strategy = Some(other)
+        s.selected_strategy = other
     });
     assert!(
         history(&bench).is_empty(),

@@ -70,6 +70,8 @@ fn fake_settings_gives_its_values_and_records_wanted_worked() {
         grid_locator: setup.grid_locator.clone(),
         operating_strategies: vec![setup.strategy()],
         contests: Vec::new(),
+        selected_contest: None,
+        contest_selected_at: None,
         most_wanted_list_in_use: None,
         country_file_in_use: country_file().into(),
         wanted_list: vec![wanted("K1ABC", T0)],
@@ -94,14 +96,11 @@ fn fake_settings_gives_its_values_and_records_wanted_worked() {
 #[test]
 fn fake_station_and_log_give_their_values() {
     let station = Rc::new(RefCell::new(StationState {
-        selected_strategy: Some(Setup::default().strategy()),
-        selected_contest: None,
-        contest_selected_at: None,
+        selected_strategy: Setup::default().strategy(),
         band: Some("20m".into()),
         operating_mode: wstx_ranking::settings::OperatingMode::Ft8,
         auto_on: false,
         other_callsign: None,
-        activity_in_force: wstx_ranking::qso::Activity::None,
     }));
     let fake = FakeStation(station.clone());
     assert_eq!(fake.band().as_deref(), Some("20m"));

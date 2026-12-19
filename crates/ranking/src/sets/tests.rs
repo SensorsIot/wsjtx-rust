@@ -35,7 +35,7 @@ fn test_contest() -> Contest {
     )
 }
 
-fn inputs(selection: Option<Selection>) -> Inputs {
+fn inputs(selection: Selection) -> Inputs {
     Inputs {
         my_call: "HB9BLA".to_string(),
         my_grid: "JN47".to_string(),
@@ -64,19 +64,19 @@ fn under_window(kind: WindowKind) -> Inputs {
         first_date: Some("2026-12-01".to_string()),
         last_date: None,
     });
-    inputs(Some(Selection::Strategy(OperatingStrategy {
+    inputs(Selection::Strategy(OperatingStrategy {
         name: "Test".to_string(),
         ranking_keys,
         auto_keys,
         operator_alert_sound: None,
-    })))
+    }))
 }
 
 fn under_contest(contest: Contest, selected_at: &str) -> Inputs {
-    inputs(Some(Selection::Contest {
+    inputs(Selection::Contest {
         contest,
         selected_at: Some(selected_at.to_string()),
-    }))
+    })
 }
 
 fn noon(date: &str) -> i64 {
@@ -192,7 +192,7 @@ fn the_count_is_formed_anew_when_its_basis_changes_only() {
     let mut other_grid = base.clone();
     other_grid.my_grid = "JN48".to_string();
     assert_eq!(qsos(&other_grid, true), Some(1));
-    assert_eq!(qsos(&inputs(None), false), None);
+    assert_eq!(qsos(&under_window(WindowKind::All), false), None);
 }
 
 #[test]

@@ -7,7 +7,6 @@ mod common;
 
 use common::*;
 use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::qso::Activity;
 use wstx_ranking::{RankedMessage, RankingResultKind, SettingsAttribute, WhyText};
 
 fn rank(setup: Setup, message: DecodedMessage) -> RankedMessage {
@@ -143,11 +142,7 @@ fn cq_dx_while_the_stations_continent_is_unknown_names_this_station() {
 #[test]
 fn under_a_strategy_a_contests_word_and_the_special_activity_add_no_cq_word() {
     // A contest held by the settings but not selected.
-    let setup = Setup {
-        activity: Activity::FieldDay,
-        ..Setup::default()
-    };
-    let mut bench = Bench::start(setup);
+    let mut bench = Bench::new();
     bench.settings(SettingsAttribute::Contests, |s| {
         s.contests = vec![contest(&["20m"])]
     });

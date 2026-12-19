@@ -359,7 +359,7 @@ fn selection_bringing_another_window_changes_the_worked_set() {
     let mut bench = Bench::start(setup);
     bench.period(vec![cq("JA1XYZ", Some("PM95"))]);
     bench.station(StationAttribute::SelectedStrategy, |s| {
-        s.selected_strategy = Some(today)
+        s.selected_strategy = today
     });
     let lists = bench.lists();
     assert_eq!(lists.len(), 2, "the latest period ranked again");
