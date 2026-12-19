@@ -625,14 +625,16 @@ package WstxShackRequirements {
              total_bytes not an integer (invalidRequest), 0 (outOfRange), above uploadBytesMax
              (requestTooLarge); 3. the upload's own id with its size gives its view, with another
              size stateConflict; 4. another id while the upload is in uploading and had a
-             reservation or part less than UploadLimits::idleSeconds ago (busy). A part: an id not the upload's (notFound); the
-             upload not in uploading (stateConflict); a total not the reserved size, or a start
-             not the bytes taken (stateConflict). Checks 3 and 4 cannot both apply, nor a part's
-             notFound and stateConflict; every other two neighbouring checks can both apply, and
-             the first decides. After a new start of the program a reservation is a new one.
+             reservation or part less than UploadLimits::idleSeconds ago (busy). A part: an id
+             not the upload's (notFound); the upload not in uploading (stateConflict); a total
+             not the reserved size, or a start not the bytes taken (stateConflict). Checks 3 and
+             4 cannot both apply, nor a part's notFound and stateConflict; every other two
+             neighbouring checks can both apply, and the first decides. After a new start of the
+             program a reservation is a new one.
              When the last part has come, the file goes to the shack log and the last part is
-             answered with its result. While the shack log takes it, every request of the upload waits for the answer. A reservation is answered 201
-             when new and 200 when given again, a part that is not the last 202, the last 201. */
+             answered with its result. While the shack log takes it, every request of the upload
+             waits for the answer. A reservation is answered 201 when new and 200 when given
+             again, a part that is not the last 202, the last 201. */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
