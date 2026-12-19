@@ -412,13 +412,17 @@ package WstxRadioControllerRequirements {
              (CL-009-09): the twin takes its approval back (TransmitterRefused with
              radioNotReady) and releases. One that fails with rejected or readbackMismatch leaves
              the link there; one that fails otherwise is a link that goes missing (CL-008-04).
-             While the link is there and the radio transmits without the twin's key, or a release
-             is not confirmed, the twin asks the radio to release, one release at a time, the
-             next when the last has ended. It never keys for it. This holds from the first
-             reading of each link: a radio found transmitting is released. On a radio that cannot
-             be asked each new link begins with one release in place of the first reading, sent
-             like any other; it confirms the radio released. A radio that can neither be asked nor
-             be keyed over its link (abilities) counts as released, and nothing is sent.
+             While the link is there and a radio that can be keyed over it (abilities) transmits
+             without the twin's key, or a release is not confirmed, the twin asks the radio to
+             release, one release at a time, the next when the last has ended. It never keys for
+             it. This holds from the first reading of each link: such a radio found transmitting
+             is released. Where such a radio cannot be asked, each new link begins with one
+             release in place of the first reading, sent like any other; it confirms the radio
+             released.
+             A radio that cannot be keyed over its link (abilities) is sent no key and no
+             release, also at a halt and while it reports that it transmits: an operator who keys
+             it by hand causes no fault and no halt. It counts as released while it does not
+             report that it transmits.
              The radio may be keyed from the moment a key command is to go out until a release is
              confirmed. Meanwhile the next command to the radio is a release or a reading of the
              meters ('CL-008-17').
@@ -489,6 +493,11 @@ package WstxRadioControllerRequirements {
                 doc /* The radio cannot be asked whether it transmits: one release goes out at the
                        new link, and the key and the release are each confirmed by being taken. */
             }
+            enum cannotBeKeyed {
+                doc /* The radio cannot be keyed over its link and reports that it transmits, keyed
+                       by hand: nothing is sent, also at the halt, and no fault begins; its run:
+                       switchEvent haltTransmitter. */
+            }
         }
         enum def HaltMoment {
             enum whileKeyed;
@@ -516,7 +525,9 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.transmitterSlicePort.transmitterRefused;
             ref :> transmitterTwin.life; }
         in firstReading : FirstReading default FirstReading::notTransmitting {
-            ref :> transmitterTwin.transmitting; ref :> transmitterTwin.life; }
+            ref :> transmitterTwin.transmitting; ref :> transmitterTwin.life;
+            ref :> transmitterTwin.currentSlice.radioAbilities;
+            ref :> transmitterTwin.radioNotReady; }
         objective { verify 'CL-008-09'; }
     }
 
@@ -623,8 +634,8 @@ package WstxRadioControllerRequirements {
              clears it (radioNotReady).
              The radio cannot transmit for any station while one of these applies, each named by
              RadioNotReady: linkMissing while the link is missing or not yet there, or the radio
-             does not yet count as released on it, by the first reading of whether it transmits or
-             by the confirmed release that stands for that reading or follows it (CL-008-04,
+             does not yet count as released on it, by a reading of whether it transmits or by the
+             confirmed release that stands for that reading or follows it (CL-008-04,
              CL-008-09); cannotKey while the radio cannot be keyed over its link (abilities); and
              while a fault of the transmitter or of the link lasts: keyNotConfirmed, linkError,
              linkUnclosed, and valueNotSetBack of the transmitter twin. valueNotSetBack of a
