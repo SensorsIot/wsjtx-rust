@@ -26,7 +26,9 @@ package WstxQSORequirements {
              CQ word is TEST, Tx6 and Tx1 carry the first four grid locator characters, Tx2 is
              "<DX> <MY> 5nSSSS LOCATOR6" and Tx3 "<DX> <MY> R 5nSSSS LOCATOR6", with the contest
              serial up to 2047. The contest serial is the shack log's
-             (completedQSOPort.nextContestSerial, 'CL-085-03'). euVHF needs a
+             (completedQSOPort.nextContestSerial, 'CL-085-03') as it stands until the
+             TransmissionStarted of the first message that carries it; from then on that number
+             is the QSO's, and every repeat carries it. euVHF needs a
              grid locator of 6 characters, a callsign of at most 11 characters and the two
              callsigns of the QSO together at most 16. The digit n of 5n9 and of 5n is the signal
              report plus 36, divided by 6 and cut to a whole number, at least 2 and at most 9.
@@ -76,6 +78,14 @@ package WstxQSORequirements {
         @CaseLevel { level = 1; }
         enum def MessageChange {
             enum noChange; enum callsignChanged; enum activityChanged; enum changedCannotMake;
+            enum serialChangedBeforeSent {
+                doc /* nextContestSerial changes while the message is prepared and not sent: the
+                       message carries the new one; its run: activity rttySerial. */
+            }
+            enum serialChangedAfterSent {
+                doc /* nextContestSerial changes after the first transmission with it: every repeat
+                       carries the number sent; its run: activity rttySerial. */
+            }
         }
         enum def MessageActivity {
             enum withoutActivity; enum gridTest; enum wwDigi; enum fieldDay; enum rttyState;
@@ -94,7 +104,8 @@ package WstxQSORequirements {
             ref :> qso.startPort.callStation; ref :> qso.settingsPort.callsign; }
         in change : MessageChange default MessageChange::noChange {
             ref :> qso.settingsPort.callsign; ref :> qso.settingsPort.gridLocator;
-            ref :> qso.activityInForce; }
+            ref :> qso.activityInForce; ref :> qso.completedQSOPort.nextContestSerial;
+            ref :> qso.messageToSendPort.transmissionStarted; }
         in otherStationPresent : MessageOtherStation default MessageOtherStation::present {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
         in stationOperatingMode : OperatingMode default OperatingMode::ft8 {

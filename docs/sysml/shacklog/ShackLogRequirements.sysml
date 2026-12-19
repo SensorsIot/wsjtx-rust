@@ -459,9 +459,7 @@ package WstxShackLogRequirements {
              is the one kept, and 1 while none is kept or no station has a contest selected. A
              selection of a contest at a station while no station has one selected sets it to 1.
              Every other selection, a station joining a contest another station has selected
-             among them, leaves it as it is.
-             A message the QSO made before the serial counted up keeps the serial it was made
-             with. */
+             among them, leaves it as it is. */
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
