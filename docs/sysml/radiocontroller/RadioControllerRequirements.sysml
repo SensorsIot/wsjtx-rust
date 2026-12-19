@@ -448,9 +448,10 @@ package WstxRadioControllerRequirements {
              While the radio controller is closing (CL-008-04) no key command goes out. The
              exchange in work when the closing begins, whatever it belongs to, runs to its own
              bounds (CL-008-06); its outcome counts for nothing, and no further step of its key,
-             release, reading or setting follows, nor of an attempt or of its search. At the
-             shack's end no further step of any search follows; a search at a change of the
-             settings still runs while the stations are paused (CL-044-15).
+             release, reading or setting follows, nor of an attempt or of its search. A search at
+             a change of the settings still runs while the stations are paused (CL-044-15), and
+             the outcome of its exchange in work counts; at the shack's end no further step of
+             any search follows.
              Before a link is closed, in closing and when it goes missing alike, the twin sends
              one release to a radio that may be keyed, as soon as Hamlib's call before it has
              returned (CL-008-06) and within keyingLimits::closingReleaseMaxMs; no reading
@@ -2038,7 +2039,9 @@ package WstxRadioControllerRequirements {
              and its bounds count from then.
              An exchange in work when the closing begins, whatever it belongs to, still lasts
              until the first of these ends, and the next exchange begins only then. Its outcome
-             counts for nothing: it has ended with cancelled, in place of that end.
+             counts for nothing: it has ended with cancelled, in place of that end. Only one of a
+             search that runs on while the stations are paused (CL-044-15) keeps its end, and its
+             outcome counts.
              Whether an exchange that fails ends the link is one rule for every exchange, by what
              it belongs to and how it ended; a link so ended is a radio link that goes missing
              (CL-008-04):
