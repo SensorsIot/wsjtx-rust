@@ -18,6 +18,7 @@
 
 mod audio;
 mod flex_radio;
+mod flex_session;
 mod hamlib;
 mod limits;
 mod part;
@@ -34,6 +35,10 @@ pub use audio::{
 pub use flex_radio::{
     ConnectionState, Datagram, FlexRadioConnection, FlexRadioDatagrams, FlexRadioSeam, LinkFailed,
     OperatingSystemFlexRadio,
+};
+pub use flex_session::{
+    FlexCommand, FlexCommandFailure, FlexPlace, FlexReport, FlexSession, FlexSessionSeam,
+    FlexSetup, SessionEnd,
 };
 pub use hamlib::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, HamlibSeam, Meter, RegisteredRig,

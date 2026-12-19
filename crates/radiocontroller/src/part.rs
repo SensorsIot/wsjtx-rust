@@ -8,7 +8,7 @@ use wstx_transmit::{
 };
 
 use crate::audio::{AudioInputSeam, AudioOutputSeam};
-use crate::flex_radio::FlexRadioSeam;
+use crate::flex_session::FlexSessionSeam;
 use crate::hamlib::HamlibSeam;
 use crate::port::{ChooseBand, HaltTransmitter, SetTxLevel, SetTxPower, SliceLostAnswer};
 use crate::seams::{ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam};
@@ -40,8 +40,9 @@ pub struct RadioControllerSeams {
     pub audio_input: Box<dyn AudioInputSeam>,
     /// The PC's output AudioEndpoints; in the product WindowsAudio.
     pub audio_output: Box<dyn AudioOutputSeam>,
-    /// The network towards a FlexRadio; in the product OperatingSystemFlexRadio.
-    pub flex_radio: Box<dyn FlexRadioSeam>,
+    /// CatLink and SliceAudioLink of a FlexRadio; in the product FlexSession over
+    /// OperatingSystemFlexRadio.
+    pub flex_session: Box<dyn FlexSessionSeam>,
 }
 
 /// WstxRadioController::RadioController, with its slice twins and its transmitter twin.
