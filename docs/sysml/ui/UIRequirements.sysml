@@ -16,13 +16,14 @@ package WstxUIRequirements {
              Each part shows the latest value each owner gives it. A value not given yet shows as
              not known, never as a default or a guess. A UI keeps no value of its own and judges
              nothing: an order, a colour, a mark, a free slot, a warning and a refusal show as
-             their owner gives them. The one exception is this fixed mapping of an owner's state
-             to a colour or a severity, the same in every UI: the period bar red while onAir,
-             else green (CL-010-14); Tune red while the station's emergencyHaltCause is swrFault
-             or tunePort::transmitterRefusal is swrFaultLasts (CL-037-04); the SWR in the error
-             colour while the transmitter twin gives swrHigh or swrFault (CL-010-31); the Hound
-             mark green while houndVerified, else red (CL-037-04); each ErrorEntry with the
-             EntrySeverity it names (CL-037-02).
+             their owner gives them; an order is shown as given or, where a rule names it, read
+             from its last entry to its first (CL-042-07). The one exception is this fixed
+             mapping of an owner's state to a colour or a severity, the same in every UI: the
+             period bar red while onAir, else green (CL-010-14); Tune red while the station's
+             emergencyHaltCause is swrFault or tunePort::transmitterRefusal is swrFaultLasts
+             (CL-037-04); the SWR in the error colour while the transmitter twin gives swrHigh or
+             swrFault (CL-010-31); the Hound mark green while houndVerified, else red
+             (CL-037-04); each ErrorEntry with the EntrySeverity it names (CL-037-02).
              A refusal of a request shows in words in the result line until the next request; a
              request taken shows nothing more there. A text of the station, a callsign or a
              message, shows as text. Lists, frequencies and messages stand in a fixed-width font.
@@ -521,6 +522,11 @@ package WstxUIRequirements {
              at least 25 rows without scrolling.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
+        @Conflict {
+            what = "at least 25 rows at the default text size (CL-113-01) and the four parts "
+                + "fitting 1366x768 without scrolling (CL-010-16) need 795 px of height; 768 px "
+                + "are there";
+        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -866,6 +872,10 @@ package WstxUIRequirements {
              changed or deleted by its own request. A refusal shows its reason at the field it
              names; a change refused while something that uses its value runs ('CL-119-09') says
              what runs. A value shows as changed once the settings give it.
+             A working frequency shows its dial frequency in MHz with six decimals, as WSJT-X's
+             Frequencies tab, and is typed in MHz; a change gives one UpdateEntry of that row with
+             the typed value in whole Hz, rounded to the nearest Hz. A text that is no number is
+             not given, and the field's refusal says 'Frequency must be a number in MHz'.
              While a typed change has not been given, a close or a reload of the window brings
              the browser's own question whether to leave the page; none comes otherwise.
              The levels, the Tune levels, the output powers and the LevelMode show as the
@@ -873,6 +883,10 @@ package WstxUIRequirements {
              SetTxPower. The display settings count for every StationUI; the operating
              strategies and the contests' keys are edited in the editor of CL-097-12. */
         require 'CL-097-12' { in :>> shackUI = shackUI; }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: the Frequencies tab of Configuration "
+                + "(Frequency (MHz) column)";
+        }
         @CoderChoice {
             what = "the name of the file an export gives the browser: wstx_log.adi for the ADIF "
                 + "file, wstx_cabrillo.log for the Cabrillo file";
@@ -950,6 +964,7 @@ package WstxUIRequirements {
             enum refused; enum refusedWhileUsed;
             enum settingsDirectory { doc /* its run: section files */ }
             enum typedNotGiven;
+            enum notAFrequency { doc /* its run: section radio */ }
         }
         enum def LevelModeShown { enum manual { doc /* its run: section radio */ } enum automatic; }
         enum def LogFileUse {
@@ -1273,7 +1288,8 @@ package WstxUIRequirements {
         subject bandActivity : WstxUI::BandActivity;
         doc /* Band Activity MUST list the station's OperatorAlerts and announce each new one by
              sound and by the browser's notification, as the settings say.
-             'Alerts' (CL-039-04) opens the history as ranking gives it, newest first, each
+             'Alerts' (CL-039-04) opens the history as ranking gives it (operatorAlertHistory,
+             oldest first), listed from its last entry to its first, so newest first, each
              '<HH:MM:SS> <callsign> <message> · <selection> · <band> <OperatingMode> · <snr> dB',
              with Clear, which gives ranking a ClearOperatorAlerts.
              Each BrowserPage announces for itself; what it is given at the opening of its socket
@@ -1461,6 +1477,7 @@ package WstxUIRequirements {
              request; the fields show the offsets only as their owners give them. A typed offset
              that is not a whole number of Hz is not given; the result line says 'Frequency must
              be a whole number of Hz'.
+             While Auto is on (autoOn) the waterfall and the strip give nothing ('CL-010-16').
              The waterfall's width carries 0 Hz at its left edge and 3000 Hz at its right; the
              pointer, the two lines and the ruler's ticks use this one scale. An offset beyond the
              scale shows in the strip only, and its line is not drawn; a decoded message beyond

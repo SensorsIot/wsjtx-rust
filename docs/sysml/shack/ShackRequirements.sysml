@@ -539,13 +539,13 @@ package WstxShackRequirements {
              other request to the settings and for a log_import, controlBytes for every other act;
              5. the form: a key not percent-encoded UTF-8, a query not of its form, a GET with a
              body, a body not of the JSON form (invalidRequest; v an integer other than 1:
-             unsupportedVersion), a body whose stationLetter is not the letter of its route
-             (invalidRequest with the field station_letter), a SetLogFields with a value outside
-             the rule of the station's txPower or propagationMode (invalidRequest with its field);
-             6. the checks of a log_import
-             (CL-003-13); 7. the station's letter, of no station of the shack, and a StationChosen
-             whose RankedMessage is of an earlier source or of a decoded message the band picture
-             does not keep ('CL-008-03') (notFound). Steps 6 and 7 cannot both apply. Every other
+             unsupportedVersion with the field v), a body whose stationLetter is not the letter
+             of its route (invalidRequest with the field station_letter), a SetLogFields with a
+             value outside the rule of the station's txPower or propagationMode (invalidRequest
+             with its field); 6. the checks of a log_import (CL-003-13); 7. the station's letter,
+             of no station of the shack, and a StationChosen whose RankedMessage is of an earlier
+             source or of a decoded message the band picture does not keep ('CL-008-03')
+             (notFound). Steps 6 and 7 cannot both apply. Every other
              two neighbouring steps can both apply, and the first decides. A refused request
              changes nothing.
              Every request that passes goes to its owner as the operator's request, and the
@@ -991,32 +991,46 @@ package WstxShackRequirements {
              and headers; any other is refused with JSON-RPC 2.0's Invalid Request, with id null.
              Each refusal of this check has status 400.
              7. The version. With metaVersionGiven the request is refused as invalid params when
-             metaVersion is absent; as a version not offered, with the versions of
-             ProtocolVersions, when metaVersion is not ProtocolVersions::modern; as headers that
-             do not match when protocolVersionHeader differs from metaVersion, methodHeader from
-             rpcMethod or, for tools/call, nameHeader from rpcName (an absent value differs from
-             a present one); otherwise it is of the modern version. Without metaVersionGiven an
-             initialize is the legacy handshake, answered whatever its headers with the version
-             it asks for when that is a legacy one, else with the first legacy one; any other
-             method is refused as headers that do not match when protocolVersionHeader is absent
-             or ProtocolVersions::modern, as a version not offered when it is no legacy one, and
-             is otherwise of that legacy version. Each of these refusals has status 400. Invalid
-             params and a version not offered cannot both apply: a version that is no string is
-             compared with none. Without metaVersionGiven headers that do not match and a version
-             not offered cannot both apply; with it both can, and the version decides.
+             metaVersion is absent or metaCapabilitiesGiven is false; as a version not offered
+             when metaVersion is not ProtocolVersions::modern; as headers that do not match when
+             protocolVersionHeader differs from metaVersion, methodHeader from rpcMethod or, for
+             tools/call, nameHeader from rpcName (an absent value differs from a present one);
+             otherwise it is of the modern version. Without metaVersionGiven an initialize is the
+             legacy handshake, answered whatever its headers with the version it asks for when
+             that is a legacy one, else with the first legacy one; any other method is refused
+             as headers that do not match when protocolVersionHeader is absent or
+             ProtocolVersions::modern, as a version not offered when it is no legacy one, and is
+             otherwise of that legacy version. Each of these refusals has status 400. With
+             metaVersionGiven invalid params and a version not offered can both apply (the
+             capabilities missing, the version another), and invalid params decides; a version
+             not offered and headers that do not match can both apply, and the version decides.
+             Without metaVersionGiven headers that do not match and a version not offered cannot
+             both apply.
              8. A request of the modern version is answered for server/discover, ping, tools/list
              and tools/call, one of a legacy version for ping, tools/list and tools/call; any
              other method is refused as a method not found, with status 404 in the modern version
              and 200 in a legacy one.
              Every other two neighbouring checks can both apply, and the first decides.
-             server/discover lists ProtocolVersions in their order. The answers of
-             server/discover and of initialize carry the capabilities: the tools, whose list does
-             not change (listChanged false). They name the endpoint MCPEndpoint::serverName with
-             the program's version (station.status, SocketProtocol), and their instructions name
-             the shack by its callsign and say how to work it: read the values before an act,
-             give with a change of the settings the revision read (SaveShack::expectedRevision)
-             but for a view change ('CL-005-07'), and read anew after a refusal before acting
-             again. */
+             The JSON-RPC error codes of these refusals: invalid params -32602, headers that do
+             not match -32020, a version not offered -32022 with the data supported
+             (ProtocolVersions in their order) and requested (the version the request named),
+             and a method not found -32601.
+             Every result of the modern version carries resultType "complete" and, in its _meta
+             under io.modelcontextprotocol/serverInfo, the endpoint's name MCPEndpoint::serverName
+             and the program's version (station.status, SocketProtocol); the result of ping is
+             these two alone. server/discover gives supportedVersions (ProtocolVersions in their
+             order), the capabilities, the instructions and the caching hints ttlMs and
+             cacheScope. The answers of server/discover and of tools/list carry the caching
+             hints MCPEndpoint::ttlMs and MCPEndpoint::cacheScope: the instructions name the
+             callsign, which can change. A result of a legacy version carries no resultType and
+             no _meta: ping gives an empty object, and initialize gives protocolVersion, the
+             capabilities, serverInfo with MCPEndpoint::serverName and the program's version, and
+             the instructions. The key names under _meta are as the modern version names them.
+             The capabilities are the tools, whose list does not change (listChanged false). The
+             instructions name the shack by its callsign and say how to work it: read the values
+             before an act, give with a change of the settings the revision read
+             (SaveShack::expectedRevision) but for a view change ('CL-005-07'), and read anew
+             after a refusal before acting again. */
         require 'CL-012-02' { in :>> link = link; }
         @FollowsSource {
             reference = "Model Context Protocol 2026-07-28, 2025-11-25 and 2025-06-18: base "
@@ -1038,7 +1052,7 @@ package WstxShackRequirements {
         enum def EndpointRefusal {
             enum noRefusal; enum notPost; enum otherOrigin; enum withQuery; enum otherContentType;
             enum bodyTooLarge; enum notJsonRpc; enum noMetaVersion; enum versionNotOffered;
-            enum headersDiffer; enum methodNotFound;
+            enum headersDiffer; enum methodNotFound; enum noClientCapabilities;
         }
         in version : RequestVersion default RequestVersion::modern {
             ref :> link.protocolVersions; }
