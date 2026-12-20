@@ -37,6 +37,8 @@ struct Opened {
     event: Handle,
     format: NativeFormat,
     frame_bytes: usize,
+    /// The longest wait for its event.
+    wait_ms: u32,
 }
 
 fn open(audio_endpoint: &str, direction: Direction) -> Result<Opened, Failed> {
@@ -56,6 +58,7 @@ fn open(audio_endpoint: &str, direction: Direction) -> Result<Opened, Failed> {
         event,
         format: native_format(&format),
         frame_bytes: format.get_blockalign() as usize,
+        wait_ms: WAIT_MS,
     })
 }
 
@@ -316,46 +319,146 @@ impl Drop for WindowsOutput {
     }
 }
 
-/// Runs until the stream is closed; an error is an AudioEndpoint missing or lost.
-fn play(audio_endpoint: &str, playing: &Mutex<Playing>) -> Result<(), Failed> {
-    let opened = open(audio_endpoint, Direction::Render)?;
-    let frames = opened.client.get_audiorenderclient()?;
-    let clock = opened.client.get_audioclock()?;
-    let frequency = clock.get_frequency()?.max(1);
-    let rate = u64::from(opened.format.rate_hz);
-    opened.client.start_stream()?;
-    lock(playing).state = AudioOutputState::Open(opened.format);
-    // `played` when the AudioEndpoint's position was 0.
-    let mut played_before = 0;
-    loop {
-        // Without an event the calls below still tell whether the AudioEndpoint is gone.
-        let _ = opened.event.wait_for_event(WAIT_MS);
-        let position = clock.get_position()?.0;
-        let space = opened.client.get_available_space_in_frames()? as usize;
+/// What the output's thread asks of a running AudioEndpoint.
+trait Render {
+    /// Waits for the AudioEndpoint's event, at most `ms`.
+    fn wait(&mut self, ms: u32);
+    /// The frames it has played since it was started or reset.
+    fn position(&mut self) -> Result<u64, Failed>;
+    /// The frames it takes now.
+    fn space(&mut self) -> Result<usize, Failed>;
+    fn write(&mut self, frames: usize, data: &[u8]) -> Result<(), Failed>;
+    fn stop(&mut self) -> Result<(), Failed>;
+    /// Drops what it holds and sets its position to 0.
+    fn reset(&mut self) -> Result<(), Failed>;
+    fn start(&mut self) -> Result<(), Failed>;
+}
+
+struct WasapiRender<'a> {
+    opened: &'a Opened,
+    frames: wasapi::AudioRenderClient,
+    clock: AudioClock,
+    frequency: u64,
+}
+
+impl Render for WasapiRender<'_> {
+    fn wait(&mut self, ms: u32) {
+        // Without an event the calls that follow still tell whether the AudioEndpoint is gone.
+        let _ = self.opened.event.wait_for_event(ms);
+    }
+
+    fn position(&mut self) -> Result<u64, Failed> {
+        let position = self.clock.get_position()?.0;
+        let rate = u64::from(self.opened.format.rate_hz);
+        let here = u128::from(position) * u128::from(rate) / u128::from(self.frequency);
+        Ok(u64::try_from(here).unwrap_or(0))
+    }
+
+    fn space(&mut self) -> Result<usize, Failed> {
+        Ok(self.opened.client.get_available_space_in_frames()? as usize)
+    }
+
+    fn write(&mut self, frames: usize, data: &[u8]) -> Result<(), Failed> {
+        Ok(self.frames.write_to_device(frames, data, None)?)
+    }
+
+    fn stop(&mut self) -> Result<(), Failed> {
+        Ok(self.opened.client.stop_stream()?)
+    }
+
+    fn reset(&mut self) -> Result<(), Failed> {
+        Ok(self.opened.client.reset_stream()?)
+    }
+
+    fn start(&mut self) -> Result<(), Failed> {
+        Ok(self.opened.client.start_stream()?)
+    }
+}
+
+/// The output's thread from round to round.
+struct Pacing {
+    frame_bytes: usize,
+    wait_ms: u32,
+    /// `played` when the AudioEndpoint's position was 0.
+    played_before: u64,
+    /// The next round waits for the event first.
+    waits: bool,
+}
+
+impl Pacing {
+    fn new(frame_bytes: usize, wait_ms: u32) -> Self {
+        Pacing {
+            frame_bytes: frame_bytes.max(1),
+            wait_ms,
+            played_before: 0,
+            waits: true,
+        }
+    }
+
+    /// One round; false once the stream is closed.
+    fn round(
+        &mut self,
+        render: &mut impl Render,
+        playing: &Mutex<Playing>,
+    ) -> Result<bool, Failed> {
+        if std::mem::replace(&mut self.waits, true) {
+            render.wait(self.wait_ms);
+        }
+        let position = render.position()?;
+        let space = render.space()?;
         let mut shared = lock(playing);
         if shared.closed {
-            break;
+            return Ok(false);
         }
         if shared.drop {
             shared.drop = false;
-            played_before = shared.played;
+            self.played_before = shared.played;
             drop(shared);
-            opened.client.stop_stream()?;
-            opened.client.reset_stream()?;
-            opened.client.start_stream()?;
-            continue;
+            render.stop()?;
+            render.reset()?;
+            render.start()?;
+            return Ok(true);
         }
-        let here = u128::from(position) * u128::from(rate) / u128::from(frequency);
-        shared.played = played_before + u64::try_from(here).unwrap_or(0);
-        let count = space.min(shared.waits.len() / opened.frame_bytes.max(1));
-        let data: Vec<u8> = shared.waits.drain(..count * opened.frame_bytes).collect();
+        shared.played = self.played_before + position;
+        drop(shared);
+        self.give(render, playing, space)?;
+        Ok(true)
+    }
+
+    /// Gives the AudioEndpoint what waits, as far as it takes it.
+    fn give(
+        &self,
+        render: &mut impl Render,
+        playing: &Mutex<Playing>,
+        space: usize,
+    ) -> Result<(), Failed> {
+        let mut shared = lock(playing);
+        let count = space.min(shared.waits.len() / self.frame_bytes);
+        let data: Vec<u8> = shared.waits.drain(..count * self.frame_bytes).collect();
         drop(shared);
         if count > 0 {
-            frames.write_to_device(count, &data, None)?;
+            render.write(count, &data)?;
         }
+        Ok(())
     }
-    opened.client.stop_stream()?;
-    opened.client.reset_stream()?;
+}
+
+/// Runs until the stream is closed; an error is an AudioEndpoint missing or lost.
+fn play(audio_endpoint: &str, playing: &Mutex<Playing>) -> Result<(), Failed> {
+    let opened = open(audio_endpoint, Direction::Render)?;
+    let clock = opened.client.get_audioclock()?;
+    let mut render = WasapiRender {
+        frames: opened.client.get_audiorenderclient()?,
+        frequency: clock.get_frequency()?.max(1),
+        clock,
+        opened: &opened,
+    };
+    let mut pacing = Pacing::new(opened.frame_bytes, opened.wait_ms);
+    render.start()?;
+    lock(playing).state = AudioOutputState::Open(opened.format);
+    while pacing.round(&mut render, playing)? {}
+    render.stop()?;
+    render.reset()?;
     Ok(())
 }
 
