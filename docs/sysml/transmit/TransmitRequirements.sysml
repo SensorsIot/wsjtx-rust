@@ -21,9 +21,10 @@ package WstxTransmitRequirements {
              audio delay after the period start (startWindow::ft8AudioDelayMs in FT8,
              startWindow::ft4AudioDelayMs in FT4, counted to the ramp symbol that leads the
              waveform), with the first sample of the waveform.
-             When the approval comes after the audio delay, the audio starts at the approval, from
-             the sample that would play at that moment had it started on time: the time passed
-             since the audio delay, in samples of the waveform's rate, rounded down.
+             When the approval comes after the audio delay, transmit gives the audio at the
+             approval, from the sample that would play at that moment had it started on time:
+             the time passed since the audio delay, in samples of the waveform's rate, rounded
+             down.
              The window of a period is open until latestStartPct percent of the
              period have passed. From the moment it closes no transmission of that period starts,
              and none when that sample lies at or after the end of the waveform: transmit asks for
@@ -64,7 +65,7 @@ package WstxTransmitRequirements {
         enum def ApprovedAt {
             enum beforeTheDelay;
             enum afterTheDelay {
-                doc /* The audio starts at the approval, from the sample of that moment. */
+                doc /* Transmit gives the audio at the approval, from the sample of that moment. */
             }
             enum afterWaveformEnd {
                 doc /* With the window still open: nothing starts, and the transmitter is given
@@ -142,18 +143,20 @@ package WstxTransmitRequirements {
              and releases it ('CL-008-09'). Transmit does not wait for the radio's key: with the
              approval it gives the audio at the start CL-009-02 gives; the transmitter twin plays
              it from the confirmed key ('CL-009-06').
-             The message transmitted is messageToSend as it stands when the audio starts: a
-             change before that moment is the one transmitted, without a new request for the
-             transmitter; a change after it goes in the next own period. A messageToSend taken
-             away before the audio starts ends the transmission: transmit gives the transmitter
-             back and nothing is sent. One taken away after it leaves the transmission, which
-             runs to its end.
+             The message transmitted is messageToSend as it stands when transmit gives the audio
+             (Waveform): a change before that moment is the one transmitted, without a new
+             request for the transmitter; a change after it goes in the next own period. A
+             messageToSend taken away before transmit gives the audio ends the transmission:
+             transmit gives the transmitter back and nothing is sent. One taken away after it
+             leaves the transmission, which runs to its end. While the transmitter twin waits for
+             the key ('CL-009-06') transmit neither halts the audio nor gives it again.
              Transmit packs the text (CL-009-10) and makes its waveform (CL-009-01) in
              operatingMode, with tone 0 at the played frequency: the Tx offset the transmission
              goes out at, less the shift the approval gives (shiftHz, 'CL-009-07'). With a shift
              other than 0 the transmission goes out at the txOffset its request for the
              transmitter named, and a later txOffset counts from the next transmission; without
-             a shift it goes out at txOffset as it stands when the audio starts.
+             a shift it goes out at txOffset as it stands when transmit gives the audio
+             (Waveform).
              A transmission due is refused, and nothing is sent, with the first of these that
              applies, in this order, and the order counts: busy while a tune is under way
              (CL-111-06); shackTimeNotSynchronized (CL-009-02); packRefused when the text is not
@@ -245,7 +248,13 @@ package WstxTransmitRequirements {
         subject transmit : WstxTransmit::Transmit;
         @CaseLevel { level = 1; }
         enum def MessageChangeAt {
-            enum messageKept; enum beforePeriodStart; enum beforeAudioStart; enum afterAudioStart;
+            enum messageKept; enum beforePeriodStart;
+            enum beforeAudioStart {
+                doc /* The message changes before transmit gives the waveform (Waveform). */
+            }
+            enum afterAudioStart {
+                doc /* The message changes after transmit has given the waveform (Waveform). */
+            }
         }
         enum def TakenAwayAt {
             enum notTakenAway; enum whileAwaitingPeriod; enum whileAsking; enum whileSending;
@@ -275,7 +284,7 @@ package WstxTransmitRequirements {
             enum notSetBack;
             enum whileAsking {
                 doc /* The PC clock is set back by an hour after transmit has asked for the
-                       transmitter: the audio starts when the time planned has passed. */
+                       transmitter: transmit gives the audio when the time planned has passed. */
             }
             enum whileSending {
                 doc /* The PC clock is set back by an hour while the audio plays, and no AudioEnded
