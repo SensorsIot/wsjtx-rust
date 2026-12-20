@@ -823,6 +823,12 @@ export function buildStationUI(place, letter, act) {
   function showAll(names) {
     if (!shown || !shack) return;
     const shackShown = shack;
+    // The ticks of the shack time and of the period touch the bar and the waterfall's clock alone.
+    if (names.length > 0 && names.every((name) => name === "period_gone_pct" || name === "current_time_ms")) {
+      waterfall.show(shown, shackShown, names);
+      showPeriod();
+      return;
+    }
     bandActivity.show(shown, shackShown);
     rxFrequency.show(shown, shackShown);
     waterfall.show(shown, shackShown, names);
