@@ -15,8 +15,8 @@
 //                                       SWR and the activity's mark; absent while it has none of them
 //   data-text="<name>"                  a line of text made of several values: strategy, contest,
 //                                       late, header and divider (of a period) in Band Activity;
-//                                       heard in Rx Frequency; receive_level, not_ready in the
-//                                       waterfall; tx_line (WstxUI::TxLine), auto, message_to_send,
+//                                       heard in Rx Frequency; receive_level, not_ready (also
+//                                       data-value receive_ready) in the waterfall; tx_line (WstxUI::TxLine), auto, message_to_send,
 //                                       after_this_qso, logged in the controls; result, the result
 //                                       line of each UI
 // Rows
@@ -46,7 +46,8 @@
 //                                       give the same: erase, help, settings, tab, detach,
 //                                       back_to_tabs, open_window (the last four with data-station),
 //                                       ignored, alerts, close; yes, no and cancel in a question;
-//                                       rx_offset and tx_offset (the fields), rx_minus, rx_plus,
+//                                       rx_offset and tx_offset (the fields, which carry
+//                                       data-act set_rx_offset and set_tx_offset too), rx_minus, rx_plus,
 //                                       tx_minus, tx_plus, tx_equals_rx, rx_equals_tx; zero, gain,
 //                                       speed, divider; import_log, export_adif, export_cabrillo,
 //                                       refresh_audio, copy, delete, save, factory_reset
@@ -238,6 +239,7 @@ export function start(document, window, browser) {
     answerTo(element, "notify", ({ title, body }) => browser.notify(title, body));
     answerTo(element, "open_window", ({ letter, place }) => openStationWindow(letter, place));
     answerTo(element, "tab_chosen", () => window.setTimeout(placeStations, 0));
+    answerTo(element, "after", ({ call, ms }) => window.setTimeout(call, ms));
     answerTo(element, "label", ({ letter, text }) => {
       const open = windows.get(letter);
       if (open) open.window.document.title = text;
@@ -302,8 +304,11 @@ export function start(document, window, browser) {
     const active = values.get("attached_letters") ?? [];
     const places = values.get("station_ui_places") ?? [];
     for (const [letter, open] of windows) {
-      const kept = places.find((one) => one.station_letter === letter);
-      if (!kept?.detached || !active.includes(letter)) closeStationWindow(letter, false);
+      // A window opened at a detach waits for the place to come; it closes once the place, having
+      // named it detached, names it a tab again.
+      const isDetached = places.find((one) => one.station_letter === letter)?.detached === true;
+      if (isDetached) open.isKept = true;
+      if ((open.isKept && !isDetached) || !active.includes(letter)) closeStationWindow(letter, false);
       else if (open.window.closed) closeStationWindow(letter, true);
     }
     for (const letter of active) {

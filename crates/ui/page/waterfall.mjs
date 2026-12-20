@@ -66,7 +66,7 @@ export function buildWaterfall(place, act) {
   const rxLine = el("div", { class: "offset-line rx", "data-line": "rx", hidden: true });
   const txLine = el("div", { class: "offset-line tx", "data-line": "tx", hidden: true });
   const pointer = el("div", { class: "pointer", "data-pointer": true, hidden: true });
-  const notReady = el("div", { class: "not-ready", "data-text": "not_ready", hidden: true });
+  const notReady = el("div", { class: "not-ready", "data-text": "not_ready", "data-value": "receive_ready", hidden: true });
   const level = el("div", { class: "receive-level", "data-text": "receive_level" });
 
   const view = (name, label, help, range, path) => {
@@ -347,8 +347,9 @@ export function buildWaterfall(place, act) {
     slots.replaceChildren(
       ...given.map(({ lo_hz: lo, hi_hz: hi }) => {
         const bar = el("div", { class: "slot", "data-slot": `${lo}-${hi}` });
-        bar.style.left = `calc(${hzToX(lo, 100)}% + 1px)`;
-        bar.style.width = `calc(${hzToX(hi - lo, 100)}% - 2px)`;
+        // Half a pixel in on each side: touching bars stay apart and each spans its range.
+        bar.style.left = `calc(${hzToX(lo, 100)}% + 0.5px)`;
+        bar.style.width = `calc(${hzToX(hi - lo, 100)}% - 1px)`;
         bar.style.height = `${FREE_SLOT_MARKS.BAR_HEIGHT_PX}px`;
         return bar;
       }),
@@ -374,9 +375,15 @@ export function buildWaterfall(place, act) {
     wasReady = ready !== false;
   }
 
+  // A click counts whole pixels; the press before it has the place of the pointer to the fraction.
+  let pressedX = null;
+  stage.addEventListener("pointerdown", (event) => {
+    pressedX = event.clientX;
+  });
   const hzAt = (event) => {
     const box = canvas.getBoundingClientRect();
-    return xToHz(event.clientX - box.left, box.width);
+    const x = pressedX !== null && Math.abs(pressedX - event.clientX) < 1 ? pressedX : event.clientX;
+    return xToHz(x - box.left, box.width);
   };
   stage.addEventListener("click", (event) => {
     if (auto || event.target.closest(".corner")) return;
@@ -464,6 +471,7 @@ export function buildWaterfall(place, act) {
         size: "6",
         "aria-label": `${label} offset in Hz`,
         "data-control": `${which}_offset`,
+        "data-act": `set_${which}_offset`,
         "data-value": `${which}_offset`,
       });
       const steps = `${RX_TX_STRIP.STEP_HZ} Hz, with Shift by ${RX_TX_STRIP.SHIFT_STEP_HZ} Hz`;

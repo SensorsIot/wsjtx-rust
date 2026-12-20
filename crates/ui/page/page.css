@@ -472,32 +472,29 @@ body.detached[data-layout="wide"] {
   }
 }
 
+/* A progress filled from the bottom; across in the stacked layout. */
 .period-bar {
-  position: relative;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 100%;
+  height: auto;
+  margin: 0;
   border: 1px solid var(--line);
   border-radius: 4px;
   overflow: hidden;
   background: var(--raised);
 }
 
-.period-bar .fill {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: var(--gone, 0%);
-  background: inherit;
-}
-
-.period-bar[data-state] {
+.period-bar::-webkit-progress-bar {
   background: var(--raised);
 }
 
-.period-bar[data-state="green"] .fill {
+.period-bar[data-state="green"]::-webkit-progress-value {
   background: var(--green);
 }
 
-.period-bar[data-state="red"] .fill {
+.period-bar[data-state="red"]::-webkit-progress-value {
   background: var(--red);
 }
 
@@ -535,7 +532,10 @@ body.detached[data-layout="wide"] {
   display: none;
 }
 
+/* Of one height, so that no entry moves the controls ('CL-037-02'). */
 .controls .problems {
+  flex: none;
+  height: 4.2em;
   max-height: 4.2em;
 }
 
@@ -777,6 +777,8 @@ canvas.rows {
 .drawer section {
   border-bottom: 1px solid var(--line);
   padding: 6px 0 10px;
+  /* A section scrolled to stands below the sticky head. */
+  scroll-margin-top: 48px;
 }
 
 .drawer h3 {
@@ -836,6 +838,28 @@ canvas.rows {
   gap: 8px;
   align-items: center;
   padding: 1px 0;
+}
+
+.question-stack {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #0007;
+}
+
+.question-stack:empty {
+  display: none;
+}
+
+.question-stack > .overlay {
+  position: static;
+  inset: auto;
+  background: transparent;
 }
 
 .question {
@@ -972,14 +996,9 @@ body[data-layout="stacked"] .lists {
 }
 
 body[data-layout="stacked"] .period-bar {
+  writing-mode: horizontal-tb;
+  direction: ltr;
   height: 8px;
-}
-
-body[data-layout="stacked"] .period-bar .fill {
-  top: 0;
-  height: auto;
-  width: var(--gone, 0%);
-  right: auto;
 }
 
 body[data-layout="stacked"] .list {

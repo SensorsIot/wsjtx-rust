@@ -13,6 +13,7 @@
 //   open_window { letter, place }   opens the window of a StationUI, or brings an open one to the
 //                           front; gives whether it is open
 //   tab_chosen              another tab is shown
+//   after { call, ms }      calls call after ms on the timers of the page's window
 // What holds a UI tells it downwards (tell):
 //   item { name, item }     an item of its station, as it came
 //   updated { isUpdated }   the program is of another build than the page
