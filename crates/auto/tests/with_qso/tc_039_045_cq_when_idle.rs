@@ -89,6 +89,11 @@ fn a_cq_that_sends_no_more_at_the_start_ends_at_the_first_list() {
     b.list(vec![]);
     assert_eq!(b.asked(), [Asked::Halt]);
     assert_eq!(b.auto.cq_pause_left(), None, "the CQ wait follows");
+    // The list at which the CQ ended is not the first of the wait.
+    b.list(vec![]);
+    assert_eq!(b.asked(), [], "the first list after the end");
+    b.list(vec![]);
+    assert_eq!(b.asked(), [Asked::StartCq], "the second");
 }
 
 // Factor: countStart=afterCompletion
