@@ -283,11 +283,10 @@ impl Transmit {
         self.slice_live = slice_live;
     }
 
-    /// messageToSendPort, MessageToSendPort::setTxOffset.
+    /// messageToSendPort, MessageToSendPort::setTxOffset. Taken also during a tune, whose tone
+    /// keeps its own frequency; the new txOffset counts from the next transmission.
     pub fn set_tx_offset_by_qso(&mut self, set_tx_offset: SetTxOffset) {
-        if !self.tune_on() {
-            self.set_tx_offset(set_tx_offset);
-        }
+        self.set_tx_offset(set_tx_offset);
     }
 
     /// waterfallTxOffsetPort, TxOffsetPort::setTxOffset.
