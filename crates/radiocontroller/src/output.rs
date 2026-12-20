@@ -209,30 +209,26 @@ impl Core {
 
     /// Takes the answer of an opening in work.
     fn follow_opening(&mut self, now: i64) {
-        match &mut self.output.state {
-            State::Opening { stream, since_ms } => {
-                let late = now - *since_ms > output_limits::OPEN_MAX_MS;
-                match stream.state() {
-                    AudioOutputState::Opening if !late => {}
-                    AudioOutputState::Open(_) | AudioOutputState::Opening if late => {
-                        self.output_missing();
-                    }
-                    AudioOutputState::Open(format) if format.accepted_for_output() => {
-                        if let State::Opening { stream, .. } =
-                            std::mem::take(&mut self.output.state)
-                        {
-                            self.output.state = State::Open { stream, format };
-                        }
-                        self.output.failures = 0;
-                        if std::mem::take(&mut self.output.ends_error) {
-                            self.transmitter.link_errors[LinkPart::Output as usize] = None;
-                        }
-                    }
-                    AudioOutputState::Missing | AudioOutputState::Opening => self.output_missing(),
-                    AudioOutputState::Open(_) | AudioOutputState::Refused => self.output_refused(),
+        let State::Opening { stream, since_ms } = &mut self.output.state else {
+            return;
+        };
+        let late = now - *since_ms > output_limits::OPEN_MAX_MS;
+        match stream.state() {
+            AudioOutputState::Opening if !late => {}
+            AudioOutputState::Open(_) | AudioOutputState::Opening if late => {
+                self.output_missing();
+            }
+            AudioOutputState::Open(format) if format.accepted_for_output() => {
+                if let State::Opening { stream, .. } = std::mem::take(&mut self.output.state) {
+                    self.output.state = State::Open { stream, format };
+                }
+                self.output.failures = 0;
+                if std::mem::take(&mut self.output.ends_error) {
+                    self.transmitter.link_errors[LinkPart::Output as usize] = None;
                 }
             }
-            _ => {}
+            AudioOutputState::Missing | AudioOutputState::Opening => self.output_missing(),
+            AudioOutputState::Open(_) | AudioOutputState::Refused => self.output_refused(),
         }
     }
 
