@@ -169,12 +169,25 @@ pub fn linked(setup: Setup, model_ms: Option<i64>) -> (World, Log) {
     (w, log)
 }
 
+/// Until the radio is ready (radioNotReady empty), and a second on. The slice may not be live yet:
+/// a test that goes through Transmit waits for that too (`until_slice_live`).
 #[track_caller]
 pub fn until_linked(w: &mut World) {
     w.run_ms(1000);
     tester("transport_start of the IC-7300 simulator on COM5, if it does not run");
     w.until("the radio link", TESTER_MS, |w| w.not_ready().is_empty());
     w.run_ms(1000);
+}
+
+/// Until the station's transmit has been told its slice is live: what Transmit needs before it
+/// takes a SetTune or a FindLevel ('CL-111-06'). A linked radio is not enough; the slice goes live
+/// only after the first poll.
+#[track_caller]
+pub fn until_slice_live(w: &mut World, letter: wstx_settings::StationLetter) {
+    let max_ms = 2 * link_times::CONNECT_MAX_MS;
+    w.until("the slice live", max_ms, |w| {
+        w.slice_audio(letter).is_some_and(|v| v.slice_live)
+    });
 }
 
 /// The shack ends and closes COM4, so that the test can ask the radio itself.
