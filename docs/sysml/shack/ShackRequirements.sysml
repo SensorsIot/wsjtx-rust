@@ -471,6 +471,14 @@ package WstxShackRequirements {
 
     requirement <'CL-003-07'> 'The listener' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link.rs; "
+                + "crates/shack/src/operator_link/listener.rs; "
+                + "crates/shack/src/operator_link/accept.rs; "
+                + "crates/shack/src/operator_link/http.rs; "
+                + "crates/shack/src/operator_link/wire.rs; crates/shack/src/program.rs; "
+                + "crates/shack/src/program/shack.rs";
+        }
         doc /* From the shack's start, the operator link MUST listen on webBind, with TLS where
              the environment names both its files, under the shack's origin, take a request until
              the shack has ended (ended of its life), its closing among it, and end every
@@ -528,6 +536,14 @@ package WstxShackRequirements {
 
     requirement <'CL-003-08'> 'Every flow of the UI carried' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link.rs; "
+                + "crates/shack/src/operator_link/connection.rs; "
+                + "crates/shack/src/operator_link/requests.rs; "
+                + "crates/shack/src/operator_link/answers.rs; crates/shack/src/program/uis.rs; "
+                + "crates/ui/src/flows.rs; crates/ui/src/form.rs; crates/ui/src/form/read.rs; "
+                + "crates/ui/src/form/written.rs; crates/ui/src/port.rs; crates/ui/page/link.mjs";
+        }
         doc /* Until the shack has ended, the operator link MUST carry every flow between the
              ShackUI and each StationUI and the BrowserPages: push every change of a value and
              every event to each BrowserPage over its socket as it comes ('CL-003-02'), take the
@@ -654,6 +670,10 @@ package WstxShackRequirements {
 
     requirement <'CL-003-09'> 'Answers coded for the thin link' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link/page_files.rs; "
+                + "crates/shack/src/operator_link/http.rs";
+        }
         doc /* Until the shack has ended, the operator link MUST code the files of the BrowserPage
              with gzip where the BrowserPage accepts it, to keep them small on a slow link.
              A successful GET of a file of the BrowserPage goes with gzip when the request's
@@ -711,6 +731,10 @@ package WstxShackRequirements {
 
     requirement <'CL-003-12'> 'Every refusal and failure names its cause and the next step' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link/answers.rs; crates/shack/src/socket.rs; "
+                + "crates/ui/src/form.rs; crates/ui/src/form/message.rs";
+        }
         doc /* Until the shack has ended, the operator link MUST give with every refusal its
              message: one fixed text for each code, and for each reason of a code, that names the
              cause and, where the operator can do something, the next step; the BrowserPage shows
@@ -723,6 +747,12 @@ package WstxShackRequirements {
 
     requirement <'CL-003-02'> 'One socket for each BrowserPage' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link/page_socket.rs; "
+                + "crates/shack/src/operator_link/page_feed.rs; "
+                + "crates/shack/src/operator_link/websocket.rs; crates/shack/src/socket.rs; "
+                + "crates/shack/src/program/uis.rs";
+        }
         doc /* Until the shack has ended, the operator link MUST hold one socket for each
              BrowserPage that opens one, push on it every change of a value and every event
              ('CL-003-08') as it comes, at the pace of SocketProtocol and the rows of a station only
@@ -767,6 +797,9 @@ package WstxShackRequirements {
 
     requirement <'CL-003-05'> 'The link byte log' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link.rs; crates/shack/src/operating_system.rs";
+        }
         doc /* Until the shack has ended, the operator link MUST write to the link byte log
              (LinkTrafficLog) one line for each message it pushes, as the message goes out: its
              time on the shack time, its BrowserPage and its bytes; written to fileName in the
@@ -787,6 +820,11 @@ package WstxShackRequirements {
 
     requirement <'CL-003-13'> 'A log file uploaded in parts' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/log_import.rs; crates/shack/src/log_import/base64.rs; "
+                + "crates/shack/src/operator_link/requests.rs; crates/ui/src/form.rs; "
+                + "crates/ui/page/link.mjs";
+        }
         doc /* When an upload of a log file is reserved, the operator link MUST take the file in
              parts, hand it whole once to the ShackUI as its log import (LogImport, via logFiles
              to the shack log), and answer the last part with its result.
@@ -830,6 +868,11 @@ package WstxShackRequirements {
 
     requirement <'CL-003-10'> 'The link stays within its budget' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link/page_socket.rs; "
+                + "crates/shack/src/operator_link/page_feed.rs; "
+                + "crates/shack/src/operator_link/page_files.rs";
+        }
         doc /* The operator link between the shack and its BrowserPages SHOULD stay within
              ThinLinkBudget. */
         @DesignGoal;
@@ -849,6 +892,10 @@ package WstxShackRequirements {
 
     requirement <'CL-003-04'> 'The BrowserPage\'s link to the shack' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/ui/page/link.mjs; crates/ui/page/page.mjs; "
+                + "crates/shack/src/operator_link/page_feed.rs";
+        }
         doc /* While a BrowserPage is open, the operator link MUST keep its one socket to the shack
              ('CL-003-02'), show every value and every event as stale while the socket is lost,
              open a new one by itself, and show none of an earlier socket once the new one has
@@ -885,6 +932,10 @@ package WstxShackRequirements {
 
     requirement <'CL-051-02'> 'A new build of the BrowserPage taken up' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/ui/page/page.mjs; crates/shack/src/operator_link/page_files.rs; "
+                + "crates/shack/src/socket.rs";
+        }
         doc /* When the station.status of a socket's opening names a build other than the
              BrowserPage's own (ClientBuild, 'CL-003-16'), the operator link MUST have the
              BrowserPage load itself again, once for each build in its window, and never while
@@ -954,6 +1005,10 @@ package WstxShackRequirements {
 
     requirement <'CL-003-17'> 'ShackAgent requests carried to the agent link' {
         subject link : WstxShack::OperatorLink;
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link.rs; "
+                + "crates/shack/src/operator_link/connection.rs; crates/shack/src/agent_link.rs";
+        }
         doc /* Until the shack has ended, the operator link MUST hand every request at the MCP
              endpoint to the agent link, and its answer back, unchanged.
              Every request whose path is exactly MCPEndpoint::path, from a browser or a program,
@@ -978,6 +1033,9 @@ package WstxShackRequirements {
 
     requirement <'CL-012-01'> 'The MCP endpoint' {
         subject link : WstxShack::AgentLink;
+        @ImplementedIn {
+            module = "crates/shack/src/agent_link.rs; crates/shack/src/operator_link/answers.rs";
+        }
         doc /* Until the shack has ended, the agent link MUST answer each request the operator
              link hands it ('CL-003-17') by the Model Context Protocol in the versions of
              ProtocolVersions, with one answer: it puts the request through the checks below and
@@ -1083,6 +1141,11 @@ package WstxShackRequirements {
 
     requirement <'CL-012-02'> 'The operator\'s acts as tools' {
         subject link : WstxShack::AgentLink;
+        @ImplementedIn {
+            module = "crates/shack/src/agent_link.rs; crates/shack/src/agent_link/tools.rs; "
+                + "crates/shack/src/operator_link/requests.rs; crates/shack/src/log_import.rs; "
+                + "crates/shack/src/program/uis.rs";
+        }
         doc /* When a tools/list or a tools/call passes the checks of 'CL-012-01', the agent link
              MUST answer the tools/list with its tools (ToolCatalog), and give each tools/call to
              the owner of the act it names as that act's request, answering it with the owner's
