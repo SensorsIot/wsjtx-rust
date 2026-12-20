@@ -89,8 +89,8 @@ package WstxShackRequirements {
                        gone (a FlexRadio with two slices, B's slice closed outside). A twin then
                        sees a cause at the other station's slice (radioDiffers): the station in
                        startup is given its halt and shows the cause; when its slice is attached
-                       again, its Tune is taken and a QSO it starts transmits; its run:
-                       stationAtHalt inStartup. */
+                       again, its Tune is taken and a QSO it starts transmits; what reaches the
+                       air waits for 'CL-009-12'; its run: stationAtHalt inStartup. */
             }
             enum operatorInShackStartup {
                 doc /* The operator asks in the shack's startup, with Auto on at a station: its
@@ -140,7 +140,8 @@ package WstxShackRequirements {
             ref :> shack.stations.autoPort.setAuto;
             ref :> shack.stations.ui.uiPort.actAnswer; }
         in stationAdded : Boolean default false {
-            doc /* A station is added after the halt and starts a QSO. */
+            doc /* A station is added after the halt and starts a QSO; what reaches the air waits
+                   for 'CL-009-12'. */
             ref :> shack.stations; ref :> shack.radioController.slicesOffered; }
         objective { verify 'CL-008-20'; }
     }
@@ -423,8 +424,10 @@ package WstxShackRequirements {
             }
             enum selectedContest { doc /* its run: runsAt otherStationOnly */ }
             enum radioSetting {
-                doc /* its runs: runsAt otherStationOnly with each of whatRuns auto, qso,
-                       transmission and tune */
+                doc /* A radio setting is the shack's: what runs at any station refuses it; its
+                       runs: runsAt otherStationOnly whatRuns auto, and runsAt otherStationOnly
+                       whatRuns qso, and runsAt otherStationOnly whatRuns tune, and runsAt
+                       thisStation whatRuns transmission at the only station of a radio over CAT */
             }
             enum settingsDirectory; enum alwaysPasses;
         }
