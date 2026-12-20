@@ -14,6 +14,7 @@ mod browser;
 
 mod tc_021_007_lost_socket;
 mod tc_051_006_other_build;
+mod tc_103_001_detached;
 
 use std::time::{Duration, Instant};
 

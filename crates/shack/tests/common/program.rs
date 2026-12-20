@@ -45,9 +45,9 @@ use wstx_settings::{
     StationLetter, StationRecord, StorageSeam, WorkingFrequency,
 };
 use wstx_shack::{
-    AppWindowSeam, OperatingSystemOtherShack, PcSessionSeam, ProgramSeams, ReadErrorSeam,
-    ShackLife, ShackProgram, ShackStartRefusal, ShackThread, ThreadPaceSeam, UiAct, UiChange,
-    UisSeam,
+    AppWindowSeam, OperatingSystemAppWindow, OperatingSystemOtherShack, PcSessionSeam,
+    ProgramSeams, ReadErrorSeam, ShackLife, ShackProgram, ShackStartRefusal, ShackThread,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wstx_shacklog::{
     LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
@@ -125,6 +125,8 @@ pub enum Happened {
     PcReleased,
     ReadError(PathBuf),
     AppWindow(String),
+    /// A program of the PC started, with its arguments.
+    ProgramStarted(String, Vec<String>),
     TqslStarted,
     TqslEnded,
 }
@@ -1359,10 +1361,20 @@ pub struct Start {
     pub hold_at_start: Vec<ShackThread>,
     /// The listener's address; none, a free port of the loopback.
     pub web_bind: Option<String>,
+    /// WSTX_TLS_CERT and WSTX_TLS_KEY as the environment gives them.
+    pub tls: Option<(OsString, OsString)>,
+    /// The app window is the product's OperatingSystemAppWindow over a PC whose programs the test
+    /// gives: Some(true) a PC without Edge. None: a TestFake at AppWindowSeam.
+    pub edge_missing: Option<bool>,
 }
 
 impl Start {
+    /// The program's directory `program` and the lock file in the test's folder.
     pub fn in_folder(folder: &TestFolder, radio: RadioSetup) -> Start {
+        Self::in_folder_at(folder.path(), radio)
+    }
+
+    pub fn in_folder_at(folder: &Path, radio: RadioSetup) -> Start {
         let program_directory = folder.join("program");
         std::fs::create_dir_all(&program_directory).expect("the program's directory");
         Start {
@@ -1371,7 +1383,27 @@ impl Start {
             lock_file: folder.join("shack.lock"),
             hold_at_start: Vec::new(),
             web_bind: None,
+            tls: None,
+            edge_missing: None,
         }
+    }
+}
+
+/// The programs of the PC as OperatingSystemAppWindow starts them: each start is recorded; Edge
+/// cannot be started where it is missing.
+pub struct TestStartProgram {
+    pub edge_missing: bool,
+    pub record: Record,
+}
+
+impl StartProgramSeam for TestStartProgram {
+    fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()> {
+        if self.edge_missing && program == "msedge" {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no Edge"));
+        }
+        let started = Happened::ProgramStarted(program.into(), arguments.to_vec());
+        self.record.push(started);
+        Ok(())
     }
 }
 
@@ -1446,10 +1478,15 @@ impl TestProgram {
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
             let storage_directory = directory.clone();
             let web_bind = start.web_bind.clone();
+            let (tls_cert, tls_key) = match start.tls.clone() {
+                Some((cert, key)) => (Some(cert), Some(key)),
+                None => (None, None),
+            };
+            let edge_missing = start.edge_missing;
             ProgramSeams {
                 program_directory: directory.clone(),
-                tls_cert: None,
-                tls_key: None,
+                tls_cert,
+                tls_key,
                 standard_output: Box::new(standard_output.clone()),
                 standard_error: Box::new(standard_error.clone()),
                 pc_time: Box::new(clock.clone()),
@@ -1458,7 +1495,18 @@ impl TestProgram {
                 other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
                 pc_session: Box::new(move || Box::new(session)),
                 read_error: Box::new(move || Box::new(TestReadError(r1))),
-                app_window: Box::new(move || Box::new(TestAppWindow(r2))),
+                app_window: Box::new(move || -> Box<dyn AppWindowSeam> {
+                    match edge_missing {
+                        None => Box::new(TestAppWindow(r2)),
+                        Some(edge_missing) => {
+                            let programs = TestStartProgram {
+                                edge_missing,
+                                record: r2,
+                            };
+                            Box::new(OperatingSystemAppWindow::new(Box::new(programs)))
+                        }
+                    }
+                }),
                 settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
                 settings_storage: Box::new(move |ends| {
                     Box::new(TestStorage::new(storage_directory, ends, hold, web_bind))
