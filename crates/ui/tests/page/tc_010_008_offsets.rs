@@ -124,26 +124,25 @@ fn the_other_button_or_another_key_with_a_click_gives_nothing() {
     }
 }
 
-/// With Auto on a click and a Shift-click give their offsets and nothing else: no act of the
-/// pointer starts a transmission.
+/// While Auto is on the waterfall and the strip give nothing: a click, a Shift-click and a
+/// double-click on the waterfall, a button of the strip and Tx=Rx give no request at all.
 // Proves: TC-010-008-N
 // Factor: autoOn=true
 #[test]
-fn with_auto_on_the_pointer_gives_the_offsets_and_starts_no_transmission() {
+fn with_auto_on_the_waterfall_and_the_strip_give_nothing() {
     let mut page = open(base_with(StationValue::AutoOn(true)));
-    let (x, y, rx_hz) = spot(&mut page, 0.4);
+    let (x, y, _) = spot(&mut page, 0.4);
     page.click_at(x, y, "left", 0);
-    let (x, y, tx_hz) = spot(&mut page, 0.7);
+    page.assert_no_post();
+    let (x, y, _) = spot(&mut page, 0.7);
     page.click_at(x, y, "left", SHIFT);
+    page.assert_no_post();
     page.double_click(&canvas());
-    let given = acts(&mut page);
-    assert_eq!(&given[..2], &[rx(rx_hz), tx(tx_hz)]);
-    assert!(
-        given[2..]
-            .iter()
-            .all(|act| matches!(act, StationAct::SetRxOffset(_))),
-        "a double-click gives an Rx offset at most: {given:?}"
-    );
+    page.assert_no_post();
+    for name in ["rx_plus", "tx_minus", "tx_equals_rx", "rx_equals_tx"] {
+        page.click(&a(&control(name)));
+        page.assert_no_post();
+    }
 }
 
 // Proves: TC-010-008-P

@@ -345,7 +345,18 @@ fn a_silent_socket_is_closed_at_the_heartbeat_after_silent_ms() {
     assert_eq!(values_of(&mut messages, "A", "auto_on"), [Json::Bool(true)]);
 }
 
-/// station.tick once per tickDetailMs at detail, with the share of the period of the station.
+/// The shares of the period of the one station.tick the socket got, as JSON text.
+#[track_caller]
+fn one_tick_shares(socket: &Socket) -> String {
+    let mut ticks = of_type(socket, "station.tick");
+    assert_eq!(ticks.len(), 1);
+    let tick = &mut ticks[0];
+    assert!(matches!(tick.at(&["current_time_ms"]), Json::Number(_)));
+    tick.at(&["period_gone_pct"]).clone().write()
+}
+
+/// station.tick once per tickDetailMs at detail; a station whose periodGonePct was never given is
+/// left out, and once transmit gives it the tick carries it.
 // Proves: TC-007-005-P
 // Factor: spectrumDetail=detail
 #[test]
@@ -354,12 +365,13 @@ fn a_tick_goes_once_per_tick_detail_ms_at_detail() {
     link.subscribe(&socket, "detail", 1, "A");
     socket.messages_until_silence();
     link.pass(TICK_DETAIL_MS);
-    let mut ticks = of_type(&socket, "station.tick");
-    assert_eq!(ticks.len(), 1);
-    let tick = &mut ticks[0];
-    assert!(matches!(tick.at(&["current_time_ms"]), Json::Number(_)));
-    let shares = tick.at(&["period_gone_pct"]).clone().write();
-    assert!(shares.contains('A'), "{shares}");
+    let shares = one_tick_shares(&socket);
+    assert!(!shares.contains('A'), "A never given: {shares}");
+    link.uis.value(A, StationValue::PeriodGonePct(37));
+    link.uis.value(B, StationValue::PeriodGonePct(64));
+    link.pass(TICK_DETAIL_MS);
+    let shares = one_tick_shares(&socket);
+    assert!(shares.contains('A') && shares.contains("37"), "{shares}");
     assert!(!shares.contains('B'), "B is at off: {shares}");
     link.pass(TICK_DETAIL_MS - 1);
     assert!(of_type(&socket, "station.tick").is_empty());

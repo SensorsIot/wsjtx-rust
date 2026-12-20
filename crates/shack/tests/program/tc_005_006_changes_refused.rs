@@ -326,7 +326,8 @@ fn the_wanted_list_and_the_downloads_pass_while_auto_is_on() {
     let (_folder, program) = with_auto_on(RadioSetup::Cat);
     let create = CreateEntry {
         collection: SettingsCollection::WantedList,
-        expected_revision: None,
+        // The operator's request carries the revision of its collection ('CL-005-07').
+        expected_revision: program.wanted_list_revision(),
         operating_strategy: None,
         wanted: Some(WantedEntry {
             pattern: "W9XYZ".into(),

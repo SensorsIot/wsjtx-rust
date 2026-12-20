@@ -10,9 +10,15 @@ use wstx_settings::{
 };
 use wstx_ui::AnswerItem;
 
-/// The selector of the strategy and the contest, in the controls.
+/// The selector of the strategy and the contest, in the controls, by the act it gives: it gives
+/// both, so either name finds it (page.mjs, data-act).
 fn selector() -> String {
-    a(&format!("{} select", part("controls")))
+    a(&format!(
+        "{} select:is({}, {})",
+        part("controls"),
+        act("set_operating_strategy"),
+        act("select_contest")
+    ))
 }
 
 /// The texts of the selector's options in their order, with the label of their group.

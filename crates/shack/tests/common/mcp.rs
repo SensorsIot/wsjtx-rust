@@ -26,12 +26,19 @@ pub const METHOD_HEADER: &str = "Mcp-Method";
 pub const NAME_HEADER: &str = "Mcp-Name";
 /// The key of the protocol version in `_meta` in the modern version.
 pub const META_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+/// The key of the client's capabilities in `_meta` in the modern version.
+pub const CAPABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
+/// The key of the server's name and version in the `_meta` of a result in the modern version.
+pub const SERVER_INFO_KEY: &str = "io.modelcontextprotocol/serverInfo";
 
 /// The JSON-RPC 2.0 error codes.
 pub const PARSE_ERROR: i64 = -32700;
 pub const INVALID_REQUEST: i64 = -32600;
 pub const METHOD_NOT_FOUND: i64 = -32601;
 pub const INVALID_PARAMS: i64 = -32602;
+/// The modern version's codes: headers that do not match, a version not offered.
+pub const HEADERS_DIFFER: i64 = -32020;
+pub const VERSION_NOT_OFFERED: i64 = -32022;
 
 /// Which version a request speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +74,8 @@ pub struct Rpc {
     pub raw_body: Option<Vec<u8>>,
     /// Without the headers of the version.
     pub bare: bool,
+    /// A modern body without the client's capabilities in `_meta`.
+    pub no_capabilities: bool,
 }
 
 impl Rpc {
@@ -80,6 +89,7 @@ impl Rpc {
             headers: Vec::new(),
             raw_body: None,
             bare: false,
+            no_capabilities: false,
         }
     }
 
@@ -136,9 +146,14 @@ impl Rpc {
     }
 
     pub fn body_text(&self) -> String {
+        let capabilities = if self.no_capabilities {
+            String::new()
+        } else {
+            format!(r#",{}:{{}}"#, quoted(CAPABILITIES_KEY))
+        };
         let meta = match self.version {
             Version::Modern => format!(
-                r#""_meta":{{{}:"{}"}}"#,
+                r#""_meta":{{{}:"{}"{capabilities}}}"#,
                 quoted(META_KEY),
                 self.version.name()
             ),

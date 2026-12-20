@@ -500,7 +500,7 @@ fn a_v_other_than_1_is_an_unsupported_version() {
     let link = TestLink::start();
     for body in [r#"{"v":2,"on":true}"#, r#"{"v":0,"on":true}"#] {
         let answer = link.post("/stations/A/set_auto", body);
-        assert_refused(&answer, 400, "unsupportedVersion", None);
+        assert_refused(&answer, 400, "unsupportedVersion", Some("v"));
     }
     link.uis.assert_no_request();
 }

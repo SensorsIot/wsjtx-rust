@@ -3,7 +3,11 @@
 
 use wstx_bandpicture::FeedCondition;
 use wstx_radiocontroller::{AudioCondition, BandOffer, LevelMode, RadioAbility};
-use wstx_ranking::band_picture::DecodedMessage as RankedDecoded;
+use wstx_ranking::band_picture::{
+    CallsignField, CallsignFieldKind, DecodedMessage as RankedDecoded, MessageFamily,
+    PayloadFields, StandardFields,
+};
+use wstx_ranking::qso::{QSOExchange, QSOExchangeKind};
 use wstx_ranking::receive::PeriodDecoded;
 use wstx_ranking::settings::Continent as RankingContinent;
 use wstx_ranking::{DisplayedDXCCEntity, GridDistance, Highlight, RankedList, RankedMessage};
@@ -214,8 +218,116 @@ pub fn rows(rows: WaterfallRows) -> ShackValue {
     display_with(|d| d.waterfall_rows = rows)
 }
 
-/// A decoded message as ranking carries it: 1200 Hz, -7 dB, DT +0.2.
+/// One callsign field as the decoder gives it: `<...>` a hashed callsign, else a callsign.
+fn callsign_field(word: &str) -> CallsignField {
+    match word.strip_prefix('<').and_then(|w| w.strip_suffix('>')) {
+        Some(inner) => CallsignField {
+            callsign_kind: CallsignFieldKind::IsHash,
+            text: Some(inner.into()),
+            hash_bits: Some(22),
+            hash_value: Some(1),
+        },
+        None => CallsignField {
+            callsign_kind: CallsignFieldKind::IsCallsign,
+            text: Some(word.into()),
+            hash_bits: None,
+            hash_value: None,
+        },
+    }
+}
+
+/// The word looks like a callsign: letters and digits with at least one of each, or hashed.
+fn is_callsign(word: &str) -> bool {
+    let plain = word.trim_start_matches('<').trim_end_matches('>');
+    plain.len() >= 3
+        && plain.chars().any(|c| c.is_ascii_digit())
+        && plain.chars().any(|c| c.is_ascii_alphabetic())
+        && plain.chars().all(|c| c.is_ascii_alphanumeric() || c == '/')
+}
+
+/// The QSO exchange of the last word of a standard message, and whether it carries R.
+fn exchange_of(word: Option<&str>) -> Option<(QSOExchange, bool)> {
+    let exchange = |kind, text: Option<&str>, number| QSOExchange {
+        exchange_kind: kind,
+        text_value: text.map(Into::into),
+        numeric_value: number,
+    };
+    let Some(word) = word else {
+        return Some((exchange(QSOExchangeKind::Blank, None, None), false));
+    };
+    if matches!(word, "RRR" | "RR73" | "73") {
+        return Some((
+            exchange(QSOExchangeKind::RogerOr73, Some(word), None),
+            false,
+        ));
+    }
+    let (ack, report) = match word.strip_prefix('R') {
+        Some(rest) if rest.starts_with(['-', '+']) => (true, rest),
+        _ => (false, word),
+    };
+    if report.starts_with(['-', '+']) {
+        let number = report.parse::<i32>().ok()?;
+        return Some((exchange(QSOExchangeKind::Report, None, Some(number)), ack));
+    }
+    let b = word.as_bytes();
+    let grid = b.len() == 4
+        && (b'A'..=b'R').contains(&b[0])
+        && (b'A'..=b'R').contains(&b[1])
+        && b[2].is_ascii_digit()
+        && b[3].is_ascii_digit();
+    grid.then(|| (exchange(QSOExchangeKind::Grid, Some(word), None), false))
+}
+
+/// The family and fields the decoder gives a standard message: `CQ [NA] FROM [GRID]` or
+/// `TO FROM [EXCHANGE]`; any other content gets neither, as before.
+fn fields_of(content: &str) -> (Option<MessageFamily>, Option<PayloadFields>) {
+    let words: Vec<&str> = content.split_whitespace().collect();
+    let (to, rest) = match words.as_slice() {
+        ["CQ", directed, rest @ ..]
+            if rest.len() == 2 && directed.chars().all(|c| c.is_ascii_uppercase()) =>
+        {
+            (format!("CQ {directed}"), rest)
+        }
+        ["CQ", rest @ ..] => ("CQ".to_string(), rest),
+        [to, rest @ ..] if is_callsign(to) => (to.to_string(), rest),
+        _ => return (None, None),
+    };
+    let (from, last) = match rest {
+        [from] => (*from, None),
+        [from, last] => (*from, Some(*last)),
+        _ => return (None, None),
+    };
+    if !is_callsign(from) {
+        return (None, None);
+    }
+    let Some((exchange, ack)) = exchange_of(last) else {
+        return (None, None);
+    };
+    let to_callsign = if to.starts_with("CQ") {
+        CallsignField {
+            callsign_kind: CallsignFieldKind::IsToken,
+            text: Some(to),
+            hash_bits: None,
+            hash_value: None,
+        }
+    } else {
+        callsign_field(&to)
+    };
+    (
+        Some(MessageFamily::Standard),
+        Some(PayloadFields::Standard(StandardFields {
+            to_callsign,
+            from_callsign: callsign_field(from),
+            ack,
+            exchange,
+        })),
+    )
+}
+
+/// A decoded message as ranking carries it: 1200 Hz, -7 dB, DT +0.2, with the family and the
+/// fields the decoder gives its content.
 pub fn decoded(number: u32, content: &str, period_start_ms: i64) -> RankedDecoded {
+    let (family, fields) = fields_of(content);
     RankedDecoded {
         content: content.into(),
         frequency_hz: 1200.0,
@@ -224,8 +336,8 @@ pub fn decoded(number: u32, content: &str, period_start_ms: i64) -> RankedDecode
         dt_s: 0.2,
         a_priori: None,
         low_confidence: false,
-        family: None,
-        fields: None,
+        family,
+        fields,
         message_number: number,
         for_rx_frequency: false,
     }

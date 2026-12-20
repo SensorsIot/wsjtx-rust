@@ -50,11 +50,14 @@ fn save(change: SettingChange) -> ShackAct {
     })
 }
 
-/// Whether the browser would ask before the window closes or reloads now.
+/// Whether the browser would ask before the window closes or reloads now: the page prevents the
+/// default of a BeforeUnloadEvent or gives it a returnValue. The event is a real BeforeUnloadEvent,
+/// whose returnValue starts empty; that of a plain Event starts true.
 fn asks_before_leaving(page: &mut Page) -> bool {
     page.eval(
-        "(() => { const e = new Event('beforeunload', { cancelable: true }); \
-         window.dispatchEvent(e); return e.defaultPrevented || !!e.returnValue; })()",
+        "(() => { const e = document.createEvent('BeforeUnloadEvent'); \
+         e.initEvent('beforeunload', false, true); window.dispatchEvent(e); \
+         return e.defaultPrevented || (e.returnValue !== '' && e.returnValue !== true); })()",
     ) == Json::Bool(true)
 }
 
@@ -142,23 +145,69 @@ fn the_radio_section_shows_the_radio_and_changes_the_gui_client() {
     );
 }
 
-// Proves: TC-039-021-P
-// Factor: section=radio, change=updateMember
-#[test]
-fn a_working_frequency_changed_gives_its_own_update_entry() {
-    let mut page = opened(shack_with(vec![working_frequencies()]));
-    page.fill(&setting("working_frequencies[1].frequency"), "14075000");
-    page.key(Key::Enter, 0);
+/// The dial field of the first working frequency, by its path.
+fn first_dial() -> String {
+    setting("working_frequencies[1].dial_frequency")
+}
+
+/// The dial frequency in Hz of the one UpdateEntry of the working frequencies the page gave.
+fn updated_dial_hz(page: &mut Page) -> Option<i64> {
     match page.one_post().shack_act() {
         ShackAct::UpdateEntry(entry) => {
             assert_eq!(entry.collection, SettingsCollection::WorkingFrequencies);
-            assert_eq!(
-                entry.frequency.map(|f| f.dial_frequency_hz),
-                Some(14_075_000)
-            );
+            entry.frequency.map(|f| f.dial_frequency_hz)
         }
         other => panic!("an UpdateEntry: {other:?}"),
     }
+}
+
+/// The dial frequency shows in MHz with six decimals; one typed in MHz gives one UpdateEntry of
+/// that row in whole Hz.
+// Proves: TC-039-021-P
+// Factor: section=radio, change=updateMember
+#[test]
+fn a_working_frequency_typed_in_mhz_gives_its_own_update_entry_in_hz() {
+    let mut page = opened(shack_with(vec![working_frequencies()]));
+    assert_eq!(
+        control_value(&mut page, &first_dial()).as_deref(),
+        Some("14.074000"),
+        "in MHz with six decimals"
+    );
+    page.fill(&first_dial(), "14.075000");
+    page.key(Key::Enter, 0);
+    assert_eq!(updated_dial_hz(&mut page), Some(14_075_000));
+}
+
+/// Rounded to the nearest Hz, at either side of the half: 0.4 Hz rounds down, 0.6 Hz up.
+// Proves: TC-039-021-E
+// Factor: section=radio, change=updateMember
+#[test]
+fn a_working_frequency_is_given_rounded_to_the_nearest_hz() {
+    for (typed, hz) in [("14.0750004", 14_075_000), ("14.0750006", 14_075_001)] {
+        let mut page = opened(shack_with(vec![working_frequencies()]));
+        page.fill(&first_dial(), typed);
+        page.key(Key::Enter, 0);
+        assert_eq!(updated_dial_hz(&mut page), Some(hz), "{typed} MHz");
+    }
+}
+
+/// A text that is no number gives no request, and the field's refusal says why.
+// Proves: TC-039-021-N
+// Factor: section=radio, change=notAFrequency
+#[test]
+fn a_working_frequency_that_is_no_number_is_not_given_and_the_field_says_why() {
+    let mut page = opened(shack_with(vec![working_frequencies()]));
+    page.fill(&first_dial(), "14.07x");
+    page.key(Key::Enter, 0);
+    page.assert_no_post();
+    let reason = format!(
+        "{} [data-refusal=\"working_frequencies[1].dial_frequency\"]",
+        drawer()
+    );
+    assert_eq!(
+        page.shown_text(&reason),
+        "Frequency must be a number in MHz"
+    );
 }
 
 // Proves: TC-039-021-P

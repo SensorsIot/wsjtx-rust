@@ -11,7 +11,7 @@ use wstx_settings::StationLetter::A;
 use wstx_ui::StationValue;
 
 use crate::common::SILENCE;
-use crate::{shows, LinkedPage};
+use crate::{shows, swr_text, LinkedPage, FIRST_SWR, SHACK_TIME_SHOWN};
 
 const UPDATED: &str = "document.querySelector('[data-entry=\"shack_updated\"]') !== null";
 
@@ -49,7 +49,8 @@ fn connected(page: &mut LinkedPage) {
         "connected again",
         "document.querySelectorAll('[data-ui][data-stale]').length === 0",
     );
-    page.wait("the values", &shows("callsign", "K1ABC"));
+    page.wait("the shack time", SHACK_TIME_SHOWN);
+    page.wait("the values", &shows("meters", &swr_text(FIRST_SWR)));
 }
 
 // Proves: TC-051-006-P

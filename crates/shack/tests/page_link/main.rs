@@ -22,6 +22,7 @@ use browser::Browser;
 use common::link::{Setup, TestLink};
 use common::relay::Relay;
 use common::{TestClock, TestFolder, HANGS, T0};
+use wstx_radiocontroller::MeterReadings;
 use wstx_settings::Json;
 use wstx_ui::ShackValue;
 
@@ -35,19 +36,21 @@ pub struct LinkedPage {
 }
 
 impl LinkedPage {
-    /// The link with the callsign K1ABC and the page loaded and connected.
+    /// The link with the meters at the SWR FIRST_SWR and the page loaded and connected: the bar
+    /// shows the shack time and these meters.
     pub fn open() -> Self {
         let folder = TestFolder::new();
         let (relay, address) = Relay::to("127.0.0.1:9");
         let origin = format!("http://{address}");
         let link = listen(&folder, &origin, &TestClock::at(T0));
         relay.retarget(&link.address());
-        link.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
+        link.uis.shack_value(meters(FIRST_SWR));
         let mut browser = Browser::start(&format!("{origin}/"), 1280, 800);
+        wait(&mut browser, "the page is connected", SHACK_TIME_SHOWN);
         wait(
             &mut browser,
-            "the page is connected",
-            &shows("callsign", "K1ABC"),
+            "the meters",
+            &shows("meters", &swr_text(FIRST_SWR)),
         );
         LinkedPage {
             relay,
@@ -92,6 +95,29 @@ pub fn listen(folder: &TestFolder, origin: &str, clock: &TestClock) -> TestLink 
     setup.listening.web_origin = Some(origin.into());
     setup.listen(clock).expect("the link listens")
 }
+
+/// The SWR times ten of the meters at the opening, and of a change while the page waits.
+pub const FIRST_SWR: i64 = 13;
+pub const CHANGED_SWR: i64 = 15;
+
+/// The transmitter's meters with this SWR times ten; the ALC and the output power stay.
+pub fn meters(swr_times_ten: i64) -> ShackValue {
+    ShackValue::Meters(Some(MeterReadings {
+        alc: Some(10),
+        po_pct: Some(80),
+        swr_times_ten: Some(swr_times_ten),
+    }))
+}
+
+/// The SWR as the bar shows it, with one decimal.
+pub fn swr_text(swr_times_ten: i64) -> String {
+    format!("{}.{}", swr_times_ten / 10, swr_times_ten % 10)
+}
+
+/// A script that is true where the ShackUI's bar shows the shack time, which it always shows once
+/// the link has given it.
+pub const SHACK_TIME_SHOWN: &str = "(document.querySelector('[data-ui=\"shack\"] \
+     [data-value=\"current_time_ms\"]')?.textContent ?? '').trim() !== ''";
 
 /// A script that is true where the ShackUI shows the value with this text.
 pub fn shows(value: &str, text: &str) -> String {

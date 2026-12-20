@@ -9,7 +9,8 @@
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
 //! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
 //!   the downloads never answer with content.
-//! - One TestClock gives the PC's time of day and the passed time; the test steps it.
+//! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
+//!   step waits for the shack's threads to follow it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -21,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wstx_bandpicture::NameResolutionSeam;
 use wstx_qso::{
@@ -38,7 +39,7 @@ use wstx_radiocontroller::{
 };
 use wstx_settings::{
     Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
-    SettingsRefused,
+    SettingsRefusal, SettingsRefused,
 };
 use wstx_settings::{
     AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
@@ -921,19 +922,58 @@ impl FlexSessionSeam for FlexStandIn {
 // ---------------------------------------------------------------------------------------------
 // The PC.
 
-/// The thread pace: a test holds a thread of the shack, and the events sent to it wait.
+/// The thread pace: a test holds a thread of the shack, and the events sent to it wait. It also
+/// counts each thread's rounds, so that the clock goes on no faster than the threads follow it.
 #[derive(Default)]
 pub struct TestPace {
     held: Mutex<BTreeSet<String>>,
     waiting: Mutex<BTreeSet<String>>,
     changed: Condvar,
+    /// Each thread's rounds so far, and when it last came.
+    rounds: Mutex<BTreeMap<String, (u64, Instant)>>,
+    came: Condvar,
 }
+
+/// A thread that has not come for this long has ended, or is busy for longer than a step: the
+/// clock does not wait for it.
+const ROUND_GONE: Duration = Duration::from_millis(500);
+/// The longest a step of the clock waits for the threads.
+const STEP_WAIT_MAX: Duration = Duration::from_millis(250);
 
 fn thread_name(thread: ShackThread) -> String {
     format!("{thread:?}")
 }
 
 impl TestPace {
+    /// Takes the step of the clock, then waits until every thread that runs and is not held has
+    /// begun a new round, which reads the clock after the step; at most STEP_WAIT_MAX. With no
+    /// such thread the step takes its own length in real time.
+    fn follow(&self, step_ms: i64, step: impl FnOnce()) {
+        step();
+        let held = lock(&self.held).clone();
+        let started = Instant::now();
+        let rounds = lock(&self.rounds);
+        let before: Vec<(String, u64)> = rounds
+            .iter()
+            .filter(|(name, (_, at))| !held.contains(*name) && at.elapsed() < ROUND_GONE)
+            .map(|(name, (count, _))| (name.clone(), *count))
+            .collect();
+        if before.is_empty() {
+            drop(rounds);
+            thread::sleep(Duration::from_millis(step_ms as u64));
+            return;
+        }
+        let followed = |now: &BTreeMap<String, (u64, Instant)>| {
+            before.iter().all(|(name, count)| now[name].0 > *count)
+        };
+        let _ = self
+            .came
+            .wait_timeout_while(rounds, STEP_WAIT_MAX, |now| {
+                !followed(now) && started.elapsed() < STEP_WAIT_MAX
+            })
+            .unwrap_or_else(|p| p.into_inner());
+    }
+
     /// The thread waits before its next events until `release`.
     pub fn hold(&self, thread: ShackThread) {
         lock(&self.held).insert(thread_name(thread));
@@ -954,6 +994,12 @@ impl TestPace {
 impl ThreadPaceSeam for TestPace {
     fn before_events(&self, thread: ShackThread) {
         let name = thread_name(thread);
+        {
+            let mut rounds = lock(&self.rounds);
+            let round = rounds.entry(name.clone()).or_insert((0, Instant::now()));
+            *round = (round.0 + 1, Instant::now());
+        }
+        self.came.notify_all();
         let mut held = lock(&self.held);
         while held.contains(&name) {
             lock(&self.waiting).insert(name.clone());
@@ -1594,14 +1640,15 @@ impl TestProgram {
         self.program().start_refusal()
     }
 
-    /// The clock goes on by `ms`, a step at a time, so that every thread sees each step.
+    /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
+    /// shack has begun a round after it ('TestPace'). The threads wait in real time between their
+    /// rounds, so a wait of the product in real time stays shorter than a step on the clock.
     pub fn run(&self, ms: i64) {
         let mut left = ms;
         while left > 0 {
             let step = left.min(STEP_MS);
-            self.clock.step(step);
+            self.pace.follow(step, || self.clock.step(step));
             left -= step;
-            thread::sleep(Duration::from_millis(3));
         }
     }
 
@@ -1759,17 +1806,26 @@ impl TestProgram {
         self.act(UiAct::Shack(act))
     }
 
-    /// A SaveShack in the ShackUI with these changes, against the revision shown.
+    /// A SaveShack in the ShackUI with these changes, as the operator gives it: a view change
+    /// without a revision, any other against the revision shown ('CL-005-07').
     pub fn save(&self, changes: Vec<SettingChange>) -> ActAnswer {
-        let expected_revision = match self.shack_value(ShackValueName::Revision) {
-            Some(ShackValue::Revision(revision)) => Some(revision),
-            _ => None,
+        let expected_revision = match is_view_change(&changes) {
+            true => None,
+            false => self.revision(),
         };
         let save = SaveShack {
             expected_revision,
             changes,
         };
         self.shack_act(ShackAct::SaveShack(save))
+    }
+
+    /// The revision of the settings the ShackUI shows.
+    pub fn revision(&self) -> Option<i64> {
+        match self.shack_value(ShackValueName::Revision) {
+            Some(ShackValue::Revision(revision)) => Some(revision),
+            _ => None,
+        }
     }
 
     /// Names the radio of the setup, as the radio list offers it, with as many slices.
@@ -1789,17 +1845,61 @@ impl TestProgram {
     }
 
     /// Names this radio with as many slices as it has stations.
+    ///
+    /// A sliceCount is judged against the slices of the radio the radio controller gives now
+    /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's.
     pub fn name_radio_as(&self, radio: RadioSetup) {
         let slices = match radio {
             RadioSetup::Cat => 1,
             RadioSetup::Flex(n) => n,
         };
-        let choice = self.radio_choice(radio);
-        let answer = self.save(vec![
-            SettingChange::Radio(Some(choice)),
-            SettingChange::SliceCount(slices),
-        ]);
+        let choice = SettingChange::Radio(Some(self.radio_choice(radio)));
+        let more = self.slice_count().map_or(true, |shown| slices > shown);
+        if !more {
+            let answer = self.save_anew(vec![choice, SettingChange::SliceCount(slices)]);
+            assert!(taken(&answer), "the radio named: {answer:?}");
+            return;
+        }
+        let answer = self.save_anew(vec![choice]);
         assert!(taken(&answer), "the radio named: {answer:?}");
+        self.run_until("the slices of the radio named", |p| {
+            let answer = p.save_anew(vec![SettingChange::SliceCount(slices)]);
+            let Some(refused) = settings_refused(&answer) else {
+                assert!(taken(&answer), "the slices named: {answer:?}");
+                return true;
+            };
+            let by_slices = refused.reason == SettingsRefusal::InvalidSettings
+                && refused.field.as_deref() == Some("sliceCount");
+            assert!(by_slices, "the slices named: {answer:?}");
+            false
+        });
+    }
+
+    /// The sliceCount the ShackUI shows.
+    pub fn slice_count(&self) -> Option<i64> {
+        match self.shack_value(ShackValueName::SliceCount) {
+            Some(ShackValue::SliceCount(count)) => Some(count),
+            _ => None,
+        }
+    }
+
+    /// `save`, read anew and given again after a revisionConflict: the radio controller saves
+    /// its own Radio choice after its search ('CL-044-15'), so the revision read may be gone by
+    /// the save, and the operator reads it anew.
+    pub fn save_anew(&self, changes: Vec<SettingChange>) -> ActAnswer {
+        let mut conflicts = 0;
+        loop {
+            let read = self.revision();
+            let answer = self.save(changes.clone());
+            let conflict = settings_refused(&answer)
+                .is_some_and(|r| r.reason == SettingsRefusal::RevisionConflict);
+            if !conflict {
+                return answer;
+            }
+            conflicts += 1;
+            assert!(conflicts < 5, "the revision keeps changing: {answer:?}");
+            self.run_until("the revision anew", |p| p.revision() != read);
+        }
     }
 
     pub fn wait_in_service(&self) {
@@ -1861,7 +1961,8 @@ impl TestProgram {
         });
     }
 
-    /// The QSO goes on to its end: OTHER gives its report and its 73, and the QSO is logged.
+    /// The QSO goes on to its end: OTHER gives its report, our Tx4 goes out, OTHER gives its 73,
+    /// and the QSO is logged.
     pub fn qso_completed(&self, letter: StationLetter) {
         self.qso_started(letter);
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
@@ -1870,11 +1971,12 @@ impl TestProgram {
         let report = format!("{CALLSIGN} {OTHER} R-10");
         self.band
             .put(at, mode, &[signal::signal(&report, 1200.0).snr(-5.0)]);
-        self.run_until("our RR73", |p| {
+        // Tx4: RRR in a new FT8 QSO, RR73 in FT4 ('CL-010-12').
+        self.run_until("our Tx4", |p| {
             p.message_to_send(letter)
-                .is_some_and(|m| m.contains("RR73"))
+                .is_some_and(|m| m.ends_with(" RRR") || m.ends_with(" RR73"))
         });
-        self.run_until("our RR73 on the air", |p| p.on_air(letter));
+        self.run_until("our Tx4 on the air", |p| p.on_air(letter));
         let at = self.period_start() + PERIOD_MS;
         let end = format!("{CALLSIGN} {OTHER} 73");
         self.band
@@ -2027,6 +2129,13 @@ impl TestProgram {
         }
     }
 
+    pub fn wanted_list_revision(&self) -> Option<i64> {
+        match self.shack_value(ShackValueName::WantedListRevision) {
+            Some(ShackValue::WantedListRevision(revision)) => Some(revision),
+            _ => None,
+        }
+    }
+
     pub fn activity_in_force(&self, letter: StationLetter) -> Option<Activity> {
         match self.station_value(letter, StationValueName::ActivityInForce) {
             Some(StationValue::ActivityInForce(activity)) => Some(activity),
@@ -2128,6 +2237,23 @@ pub fn settings_refused(answer: &ActAnswer) -> Option<SettingsRefused> {
         },
         _ => None,
     }
+}
+
+/// Whether these changes are a view change: one view value at least and no other
+/// ('CL-005-02': stationUIShown, stationUIPlaces and the waterfall's Zero, Gain, Speed and height).
+pub fn is_view_change(changes: &[SettingChange]) -> bool {
+    use wstx_settings::DisplaySettingChange as D;
+    !changes.is_empty()
+        && changes.iter().all(|change| {
+            matches!(
+                change,
+                SettingChange::StationUIShown(_)
+                    | SettingChange::StationUIPlaces(_)
+                    | SettingChange::DisplaySetting(
+                        D::ZeroDb(_) | D::GainDb(_) | D::Speed(_) | D::SignalHeightPx(_)
+                    )
+            )
+        })
 }
 
 /// Whether the answer takes the act: Given, or a SettingsTaken.

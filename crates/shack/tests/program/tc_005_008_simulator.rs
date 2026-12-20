@@ -40,7 +40,7 @@ fn prepared(name: &str) -> String {
 
 /// The time the band simulator and the IC-7300 simulator take at most to answer for a step.
 const STEP_MAX: Duration = Duration::from_secs(180);
-/// A QSO of FT8 with one answer: CQ, report, RR73 and the 73 heard, with periods missed.
+/// A QSO of FT8 with one answer: CQ, report, RRR and the 73 heard, with periods missed.
 const QSO_MAX: Duration = Duration::from_secs(8 * 60);
 
 struct Shown(Arc<Mutex<Vec<Arc<UiChange>>>>);

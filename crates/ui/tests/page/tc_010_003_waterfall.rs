@@ -36,6 +36,28 @@ fn runs_of(column: &[Rgb], colour: Rgb) -> Vec<usize> {
         .collect()
 }
 
+/// The order of these colours in a column from the top down, each run once, whatever its height:
+/// a gap row is one row high, at the base speed less than two pixels, so `bands` would drop it.
+/// Pixels of any other colour (the thin line of a period, an edge between rows) are passed over.
+fn order_of(column: &[Rgb], colours: &[Rgb]) -> Vec<Rgb> {
+    let mut out: Vec<Rgb> = Vec::new();
+    for (colour, _) in runs(column) {
+        if colours.contains(&colour) && out.last() != Some(&colour) {
+            out.push(colour);
+        }
+    }
+    out
+}
+
+/// The self-test of `order_of`: a one-pixel run counts, other colours are passed over.
+#[test]
+fn order_of_keeps_one_pixel_runs_of_its_colours() {
+    let (n, g, o, line) = ([1, 1, 1], [2, 2, 2], [3, 3, 3], [9, 9, 9]);
+    let column = [n, n, line, n, g, n, n, o, o, line];
+    assert_eq!(order_of(&column, &[n, g, o]), [n, g, n, o]);
+    assert_eq!(bands(&column), [n, o], "bands drops the gap");
+}
+
 /// The base: the setting detailed, rows in their time, the same source, free slots, a normal level,
 /// no spectrum line, no drag. The page asks for detailed rows; the newest rows stand on top, each
 /// level in its own colour, without a gap; the pointer reads the frequency and the level under it;
@@ -181,8 +203,8 @@ fn a_row_not_given_in_its_time_is_one_grey_gap() {
     let gaps = runs_of(&column, gap);
     assert_eq!(gaps.len(), 1, "one gap: {:?}", runs(&column));
     assert!((gaps[0] as f64 - height).abs() <= 1.0, "one row high");
-    let shown = bands(&column);
-    assert_eq!(&shown[..3], &[newer, gap, newer], "between the rows");
+    let shown = order_of(&column, &[newer, gap]);
+    assert_eq!(shown, [newer, gap, newer], "between the rows");
 }
 
 // Proves: TC-010-003-P
@@ -272,7 +294,11 @@ fn after_a_loss_of_the_slice_audio_the_rows_stay_with_one_gap_row() {
     let gaps = runs_of(&column, gap);
     assert_eq!(gaps.len(), 1, "one gap for the loss: {:?}", runs(&column));
     assert!((gaps[0] as f64 - height).abs() <= 1.0, "one row high");
-    assert_eq!(&bands(&column)[..3], &[newer, gap, older], "the rows stay");
+    assert_eq!(
+        order_of(&column, &[newer, gap, older]),
+        [newer, gap, older],
+        "the rows stay"
+    );
 }
 
 // Proves: TC-010-003-P

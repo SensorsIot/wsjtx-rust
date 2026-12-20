@@ -1,14 +1,19 @@
 //! TC-021-007: the BrowserPage loses its socket, shows what it has as stale with linkLost alone,
 //! opens a new socket by itself and shows only the new one's; after a new start of the program it
 //! equals a freshly loaded page ('CL-003-04').
+//!
+//! The value that changes while the socket is lost is the transmitter's meters, which the
+//! ShackUI's bar always shows.
 
 use wstx_settings::Json;
 use wstx_settings::StationLetter::{A, B};
-use wstx_ui::{ShackValue, StationValue};
+use wstx_ui::StationValue;
 
 use crate::browser::Browser;
 use crate::common::TestClock;
-use crate::{listen, shows, wait, LinkedPage};
+use crate::{
+    listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR, SHACK_TIME_SHOWN,
+};
 
 const STALE: &str = "document.querySelectorAll('[data-ui][data-stale]').length";
 const UIS: &str = "document.querySelectorAll('[data-ui]').length";
@@ -22,12 +27,15 @@ fn assert_lost(page: &mut LinkedPage) {
     let entries = page.entries();
     assert!(!entries.is_empty());
     assert!(entries.split(',').all(|e| e == "link_lost"), "{entries}");
-    assert_eq!(page.eval(&shows("callsign", "K1ABC")), Json::Bool(true));
+    assert_eq!(
+        page.eval(&shows("meters", &swr_text(FIRST_SWR))),
+        Json::Bool(true)
+    );
 }
 
-/// Back: no stale mark, no linkLost, and the new socket's values.
-fn assert_back(page: &mut LinkedPage, callsign: &str) {
-    page.wait("the new values", &shows("callsign", callsign));
+/// Back: no stale mark, no linkLost, and the new socket's meters.
+fn assert_back(page: &mut LinkedPage, swr_times_ten: i64) {
+    page.wait("the new values", &shows("meters", &swr_text(swr_times_ten)));
     page.wait("no stale mark", &format!("{STALE} === 0"));
     assert!(!page.entries().contains("link_lost"));
 }
@@ -48,13 +56,11 @@ fn a_lost_socket_is_stale_with_link_lost_and_the_new_one_shows_its_own() {
     page.relay.cut_all();
     assert_lost(&mut page);
     // While it is lost the shack goes on: a value changes and B is gone.
-    page.link
-        .uis
-        .shack_value(ShackValue::Callsign("W9XYZ".into()));
+    page.link.uis.shack_value(meters(CHANGED_SWR));
     page.link.uis.remove_station(B);
     let openings = page.relay.socket_openings();
     page.relay.refuse_next(0);
-    assert_back(&mut page, "W9XYZ");
+    assert_back(&mut page, CHANGED_SWR);
     page.wait(
         "B is none of the shack's",
         "document.querySelector('[data-ui=\"station\"][data-station=\"B\"]') === null",
@@ -72,10 +78,8 @@ fn the_page_tries_again_until_a_socket_opens() {
     page.relay.refuse_next(3);
     page.relay.cut_all();
     assert_lost(&mut page);
-    page.link
-        .uis
-        .shack_value(ShackValue::Callsign("W9XYZ".into()));
-    assert_back(&mut page, "W9XYZ");
+    page.link.uis.shack_value(meters(CHANGED_SWR));
+    assert_back(&mut page, CHANGED_SWR);
     // The three refused never reached the link; the fourth did, and only one socket is open.
     assert_eq!(page.relay.socket_openings(), before + 1);
 }
@@ -103,14 +107,17 @@ fn after_a_new_start_the_page_equals_a_freshly_loaded_one() {
     old.end();
     page.relay.retarget(&page.link.address());
     // The new start knows other values and nothing of A's band.
-    page.link
-        .uis
-        .shack_value(ShackValue::Callsign("W9XYZ".into()));
+    page.link.uis.shack_value(meters(CHANGED_SWR));
     page.relay.refuse_next(0);
-    assert_back(&mut page, "W9XYZ");
+    assert_back(&mut page, CHANGED_SWR);
     assert!(page.marked(), "no reload");
     let mut fresh = Browser::start(&format!("{}/", page.origin), 1280, 800);
-    wait(&mut fresh, "the fresh page", &shows("callsign", "W9XYZ"));
+    wait(&mut fresh, "the fresh page", SHACK_TIME_SHOWN);
+    wait(
+        &mut fresh,
+        "the fresh page's meters",
+        &shows("meters", &swr_text(CHANGED_SWR)),
+    );
     let body = "document.body.innerText";
     assert_eq!(page.eval(body), fresh.eval(body));
     let values = "[...document.querySelectorAll('[data-value]')].map(e => e.dataset.value + '=' + e.textContent).join('|')";
@@ -144,10 +151,8 @@ fn the_detail_of_each_station_is_asked_again_on_the_new_socket() {
     assert!(!first.is_empty(), "the first socket asks a detail");
     let before = page.relay.sent().len();
     page.relay.cut_all();
-    page.link
-        .uis
-        .shack_value(ShackValue::Callsign("W9XYZ".into()));
-    page.wait("the new values", &shows("callsign", "W9XYZ"));
+    page.link.uis.shack_value(meters(CHANGED_SWR));
+    page.wait("the new values", &shows("meters", &swr_text(CHANGED_SWR)));
     page.wait("no stale mark", &format!("{STALE} === 0"));
     let again = asked(&page.relay.sent()[before..]);
     assert_eq!(again, first, "each station shown asked again");
