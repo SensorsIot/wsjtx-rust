@@ -1698,7 +1698,7 @@ level finding:
     radio's meters."
   for: "Each band gets its drive without the operator turning a knob."
   limits: "Only in automatic LevelMode, on the operator's request. It sets nothing at the radio;
-    the level it finds counts at once; a change of band interrupts it."
+    the level it finds counts at once; the station's band cannot be changed while it runs."
   source: "ours"
 
 decode:
@@ -1737,8 +1737,8 @@ Hound:
     Tx3 only and no CQ."
   for: "The operator works a DXpedition in Fox/Hound operation."
   limits: "It runs while hound is the activity in force and ends when another activity or FT4
-    takes its place. Its Tx offset follows its own rules, never a start; its limits halt its
-    sending; each Fox's code is checked. It decodes a SuperFox as WSJT-X does."
+    takes its place. Its Tx offset follows its own rules; its limits halt its sending; each
+    Fox's code is checked. It decodes a SuperFox as WSJT-X does."
   not: [Fox]
   source: "WSJT-X (Hound)"
 

@@ -600,7 +600,8 @@ package WstxQSO {
 
     connection def FoxVerificationLink :> HTTP {
         doc /* A QSO's query whether a Fox's code is genuine, and the Fox verifier's answer,
-               carried by HTTP over TLS to the address the settings give. */
+               carried by HTTP to the address the settings give, with TLS for an https address
+               ('CL-024-07'). */
         end qso : FoxVerificationPort :>> shackSide;
         end foxVerifier : ~FoxVerificationPort :>> farSide;
     }

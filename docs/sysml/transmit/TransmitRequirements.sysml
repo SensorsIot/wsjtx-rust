@@ -27,8 +27,9 @@ package WstxTransmitRequirements {
              The window of a period is open until latestStartPct percent of the
              period have passed. From the moment it closes no transmission of that period starts,
              and none when that sample lies at or after the end of the waveform: transmit asks for
-             nothing then, gives back a transmitter approved only then, and the message waits for
-             the next own period.
+             nothing then, gives back a transmitter approved only then, without a refusal and
+             without asking for it again in that period, and the message waits for the next own
+             period.
              While the shack time is unsynchronized (txBeginPort.timeCondition) no transmission
              starts: one due is refused with shackTimeNotSynchronized (CL-009-03).
              Once transmit has asked for the transmitter, the period of that transmission, its
@@ -45,6 +46,7 @@ package WstxTransmitRequirements {
                 + "period, which only FT4 has (TxStartPolicy.hpp); transmit starts none there "
                 + "('CL-009-02').";
         }
+        @CoderChoice { what = "a transmitter approved too late for its period"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -177,7 +179,13 @@ package WstxTransmitRequirements {
              whatever the PC clock and the shack time do. A transmission whose audio has ended by
              the release deadline completes, however late transmit takes the AudioEnded. One whose
              AudioEnded has not come by then is ended there: transmit halts the audio (HaltAudio)
-             and gives the transmitter back.
+             and gives the transmitter back. A transmission whose AudioStarted does not come is
+             ended so at the release deadline it would have had if its audio had started when
+             transmit gave the waveform; the QSO gets no TransmissionStarted.
+             A change of ownParity or operatingMode before the waveform is given, by which the
+             period asked for is no own period any more, ends the request: transmit gives the
+             transmitter back, without a refusal. An approval that comes while nothing waits for
+             it is given back at once.
              A TransmitterRefused that comes while transmit is asking or sending takes the
              approval back and ends the transmission at once: transmit halts the audio, and one
              whose audio had not started is refused with notApproved. A halt ends the transmission
@@ -186,9 +194,9 @@ package WstxTransmitRequirements {
              StationRecord keeps, and the station updates the record at each change of it
              ('CL-045-01').
              It takes a SetTxOffset of the QSO, the waterfall and Auto at once when its frequency
-             lies within txOffsetRange, but one of the QSO while a tune is under way (CL-111-06)
-             and one of the waterfall that 'CL-119-09' refuses, and keeps txOffset for one
-             outside; it gives txOffset to all three and to receive.
+             lies within txOffsetRange, also while a tune is under way (CL-111-06), but one of the
+             waterfall that 'CL-119-09' refuses, and keeps txOffset for one outside; it gives
+             txOffset to all three and to receive.
              Transmit reads the shack time as it stands at the moment it takes an event; every
              refusal and every start is made from the time read that way, but for what CL-009-02
              keeps as planned once the transmitter is asked for. */
@@ -201,6 +209,9 @@ package WstxTransmitRequirements {
                 + "startTxAudioAfterPttDelay); the station starts it at the start 'CL-009-02' "
                 + "gives and does not wait for the key ('CL-009-03').";
         }
+        @CoderChoice { what = "a transmission whose AudioStarted does not come"; }
+        @CoderChoice { what = "a change of ownParity or operatingMode before the waveform"; }
+        @CoderChoice { what = "an approval that comes while nothing waits for it"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -356,8 +367,9 @@ package WstxTransmitRequirements {
              setting changes the limit.
              tuneRemainingSeconds is what is left of the running tone before its limit, rounded
              up; it is 0 without one, also during the check.
-             While a tune is under way a transmission due is refused with busy (CL-009-03), and a
-             SetTxOffset of the QSO is not taken. */
+             While a tune is under way a transmission due is refused with busy (CL-009-03). The
+             tone keeps its frequency to its end: a SetTxOffset taken during the tune (CL-009-03)
+             changes txOffset, which counts from the next transmission. */
         require 'CL-009-16' { in :>> transmit = transmit; }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -400,7 +412,9 @@ package WstxTransmitRequirements {
         in toneOffset : ToneOffset default ToneOffset::offsetAbsent {
             ref :> transmit.tunePort.setTune; }
         in qsoAsksTxOffset : Boolean default false {
-            ref :> transmit.messageToSendPort.setTxOffset; }
+            doc /* The QSO asks for a Tx offset within txOffsetRange while the tone plays:
+                   txOffset changes, the tone does not. */
+            ref :> transmit.messageToSendPort.setTxOffset; ref :> transmit.txOffset; }
         in pcClockDuringTone : PCClockDuringTone default PCClockDuringTone::notMoved {
             ref :> transmit.txBeginPort.currentTimeMs; }
         assert constraint noLimitInCheck {

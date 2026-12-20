@@ -696,9 +696,10 @@ package WstxRadioControllerRequirements {
              percent divided by 100. A meter the radio
              refuses to give is absent from the reading, and the reading goes on: a refusal is no
              failure of the reading.
-             A key or a release that comes during a reading ends it as failed
-             (meterReadFailed); so does a reading not ended within txLevel::meterReadMaxMs, and a
-             reading that fails otherwise. A reading ends at the first of these.
+             A release that comes during a reading ends it as failed (meterReadFailed); so does a
+             reading not ended within txLevel::meterReadMaxMs, and a reading that fails
+             otherwise. A reading ends at the first of these. Only a release ends a reading so: a
+             key cannot come during one, since a release always comes first.
              A reading that fails leaves the link as it is. */
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -1394,9 +1395,6 @@ package WstxRadioControllerRequirements {
              ('CL-009-16'); a SetTune that switches off; the tone's limit; the station's or the
              shack's end.
              A finding that ends with metersNotRead or interrupted finds no level.
-             A change of the station's band, also to unknown, while the level is found ends the
-             finding with interrupted; during its check the finding ends when the check ends,
-             and the radio is not keyed for it.
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
              CL-044-14).
@@ -1416,10 +1414,7 @@ package WstxRadioControllerRequirements {
             enum risesBelowTop; enum neverRises; enum alcValueAbsent; enum swrAtFault;
             enum readingFails;
         }
-        enum def BandChange {
-            enum bandKept; enum bandChangedInTone; enum bandChangedInCheck;
-            enum bandChangedAfterEnd;
-        }
+        enum def BandChange { enum bandKept; enum bandChangedAfterEnd; }
         enum def ToneEnded { enum toneKept; enum endedByHalt; }
         in alcCourse : AlcCourse default AlcCourse::risesBelowTop {
             ref :> transmitterTwin.meters; }
@@ -1541,7 +1536,13 @@ package WstxRadioControllerRequirements {
         enum def TuneCourse {
             enum clean; enum faultAgain; enum tuneReadingFails; enum readingFailsUnderFault;
         }
-        enum def DueWhileOpen { enum notDue; enum due; }
+        enum def DueWhileOpen {
+            enum notDue;
+            enum due {
+                doc /* A reading falls due while one is open: a Hamlib call of the last reading
+                       hangs past the end of that reading. */
+            }
+        }
         enum def BandLevelAtTune { enum aboveStart; enum belowStart; }
         in faultPresent : Boolean default false { ref :> transmitterTwin.warnings; }
         in tuneCourse : TuneCourse default TuneCourse::clean { ref :> transmitterTwin.meters; }
@@ -1577,9 +1578,12 @@ package WstxRadioControllerRequirements {
              A ChooseBand is refused, and nothing changes, with the first of these that applies,
              in this order, and the order counts, the first three by 'CL-119-09': autoOn while
              Auto is on at the station (stationPort); qsoActive while the station's QSO is active
-             (stationPort); onAir while a transmission or a Tune is on at the station
-             (transmitterKeyed); noWorkingFrequency when that
-             band has no dial frequency for the station's OperatingMode; outsideRadio when that
+             (stationPort); onAir while a transmission, a Tune or a level finding is on at the
+             station: from the moment the transmitter twin takes a request of the station for the
+             transmitter (RequestTransmitter), its Tune check included, until the transmitter is
+             released or the request is refused or given back (transmitterRequested), and while
+             the radio may be keyed for the station (transmitterKeyed); noWorkingFrequency when
+             that band has no dial frequency for the station's OperatingMode; outsideRadio when that
              dial frequency lies outside the radio's dial range while there is one (dialRange) or,
              while the radio names transmit ranges (txRanges), outside all of them. Each of the
              first three can apply with any later one, and the first decides; noWorkingFrequency
@@ -1635,8 +1639,13 @@ package WstxRadioControllerRequirements {
         }
         enum def ChosenAt { enum linkPresent; enum linkMissing; }
         enum def ChoiceRefusal {
-            enum notRefused; enum autoOn; enum qsoActive; enum onAir; enum noWorkingFrequency;
-            enum outsideRadio;
+            enum notRefused; enum autoOn; enum qsoActive; enum onAir;
+            enum onAirBeforeKey {
+                doc /* The ChooseBand comes after the transmitter twin has taken the station's
+                       request for the transmitter and before the key command goes out: it is
+                       refused with onAir. */
+            }
+            enum noWorkingFrequency; enum outsideRadio;
         }
         enum def OfferedBand {
             enum insideRadio; enum outsideRadio;
@@ -1655,7 +1664,8 @@ package WstxRadioControllerRequirements {
             ref :> sliceTwin.desiredDialFrequency; }
         in refusal : ChoiceRefusal default ChoiceRefusal::notRefused {
             ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.transmitterKeyed;
-            ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.bandChoicePort.bandRefusal; }
+            ref :> sliceTwin.transmitterRequested; ref :> sliceTwin.workingFrequencies;
+            ref :> sliceTwin.bandChoicePort.bandRefusal; }
         in offered : OfferedBand default OfferedBand::insideRadio {
             ref :> sliceTwin.bandOffers; ref :> sliceTwin.dialRange;
             ref :> sliceTwin.txRanges; }
@@ -1794,9 +1804,9 @@ package WstxRadioControllerRequirements {
              way; audioRunning while the input AudioEndpoint is open, also when it gives no
              buffers (CL-008-14), or while the FlexRadio's session gives the slice's stream;
              audioMissing at every other moment: in the wait between two openings, before the
-             shack is in service, while noRadio is true, while the radio controller is closing,
-             on a FlexRadio without a session, and for a slice without a DAX channel (CL-013-02,
-             step 8).
+             shack is in service, while noRadio is true, while the radio controller is closing
+             and no stream is given any more, on a FlexRadio without a session, and for a slice
+             without a DAX channel (CL-013-02, step 8).
              No part switches the audio on or off: it follows from the settings and from the
              carrier. */
         require 'CL-008-14' { in :>> link = link; }
@@ -1863,7 +1873,7 @@ package WstxRadioControllerRequirements {
              receiveAudio connection MUST give the slice twin its slice's DAX receive stream as
              AudioPackets of the form the input AudioEndpoint gives (CL-008-14), with every loss
              it can tell from the count or from a pause marked; the slice twin gives whether the
-             stream comes (audioCondition) (streamIntake).
+             stream is there (audioCondition) (streamIntake).
              It takes only the session's own streams (CL-013-04) and one format: two channels of
              32-bit float at 24 kHz; a packet of another format is dropped. Each frame stands
              twice in the packet given, one after the other, so that the packets come at

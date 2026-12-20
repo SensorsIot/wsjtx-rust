@@ -27,13 +27,16 @@ package WstxAutoRequirements {
              the station is answered (CL-097-08), where the Tx offset stays (CL-039-09) and when
              what goes unanswered ends (CL-097-04, CL-097-08).
              A QSO or a CQ in progress when Auto starts stays: from then on Auto works it as the
-             QSO or CQ in progress (CL-097-04, CL-097-08).
+             QSO or CQ in progress (CL-097-04, CL-097-08). Two end at Auto's start: a QSO while
+             receive is not ready then (CL-097-04), and a CQ while a context reason holds then
+             (CL-097-08).
              A change of the selection while Auto is on starts Auto anew without the station
              switching it off: Auto gives HaltQSO for the CQ and for a QSO that is not started
              (QSO::started), a started QSO goes on and Auto works it by the new keys, and the
              memory is empty as at its start: no retry pause, no station left out or left, no
              count of the QSO, both CQ counts 0 and no CQ pause. A QSO that is not started at the
-             change was Auto's choice by the keys before it, and goes.
+             change was Auto's choice by the keys before it, and goes. txChoice is no part of the
+             memory: it stays at a change of the selection.
              A changed key of the same strategy or contest counts from the next list Auto takes.
              The selection changes while Auto is on only when a ContestFile in use leaves the
              selected contest out ('CL-063-10'): a SelectContest and a SetOperatingStrategy are
@@ -42,6 +45,7 @@ package WstxAutoRequirements {
              took. */
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-097-08' { in :>> auto = auto; }
+        @CoderChoice { what = "txChoice stays at a change of the selection"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -113,14 +117,16 @@ package WstxAutoRequirements {
              start nothing) leaves that result out at this list, and Auto goes on with the next
              one that can be called. With none it follows CL-097-08. Auto gives a start only
              while no QSO is active, after the QSOEnded of the one before ('CL-111-02'), and from
-             a CQ a CallStation at once (CL-097-08).
+             a CQ a CallStation at once (CL-097-08). A list that comes between the end of a QSO
+             or a CQ and its QSOEnded is taken at the QSOEnded.
              The context reasons (WaitReason), in this order: noReceive while receive is not
              ready (freeSlotsPort.receiveReady false, 'CL-006-02'); callsignOrGridUnusable while
-             the shack's callsign (settingsPort.callsign) is no standard callsign, or the shack
-             has no grid locator (settingsPort.gridLocator) or, under euVHF, none of the length
-             'CL-010-12' needs; activitySet while activityInForce is not none and no contest is
-             selected; offBand from a list with RankedList::offBand true to one with it false;
-             noQSOExchange as CL-098-08 gives it.
+             the shack's callsign (settingsPort.callsign) is no standard callsign (here the
+             standard call of Protocol.md 1.3.1 with or without /R or /P, as the QSO's messages
+             take it), or the shack has no grid locator (settingsPort.gridLocator) or, under
+             euVHF, none of the length 'CL-010-12' needs; activitySet while activityInForce is
+             not none and no contest is selected; offBand from a list with RankedList::offBand
+             true to one with it false; noQSOExchange as CL-098-08 gives it.
              While one applies Auto starts nothing and counts nothing for the CQ. waitReason names
              the first that applies, in this order, and is absent with none; the order counts,
              and every two neighbouring reasons can both apply.
@@ -142,6 +148,7 @@ package WstxAutoRequirements {
         require 'CL-098-08' { in :>> auto = auto; }
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
+        @CoderChoice { what = "a list between the end of a QSO or CQ and its QSOEnded"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -187,7 +194,9 @@ package WstxAutoRequirements {
         doc /* While it is on under a selected contest, Auto MUST wait, with the reason
              noQSOExchange, while the station cannot transmit the contest's QSO exchange.
              The station cannot transmit it while activityInForce is fieldDay or rtty and the
-             station's qsoExchange is absent: no message can be made then ('CL-010-12').
+             station's qsoExchange is absent, or is present and none 'CL-010-12' can send under
+             activityInForce: no message can be made then ('CL-010-12'). Both give
+             noQSOExchange.
              It is a context reason of CL-039-05, after offBand: while it applies
              Auto starts nothing and counts nothing for the CQ, and when it comes up during the CQ
              it ends the CQ (CL-097-08).
@@ -199,7 +208,13 @@ package WstxAutoRequirements {
     verification <'TC-098-022'> 'Auto waits when the contest\'s QSO exchange cannot be sent' {
         subject auto : WstxAuto::Auto;
         @CaseLevel { level = 1; }
-        enum def ExchangeCase { enum exchangeGiven; enum exchangeAbsent; enum noExchangeNeeded; }
+        enum def ExchangeCase {
+            enum exchangeGiven; enum exchangeAbsent; enum noExchangeNeeded;
+            enum exchangeNotSendable {
+                doc /* qsoExchange is present and is none 'CL-010-12' can send under
+                       activityInForce. */
+            }
+        }
         in exchangeCase : ExchangeCase default ExchangeCase::exchangeAbsent {
             ref :> auto.activityInForce; ref :> auto.qsoExchange; }
         in duringCQ : Boolean default false { ref :> auto.startPort.qsoActive; }
@@ -226,11 +241,11 @@ package WstxAutoRequirements {
              transmission of the station started (lastTransmissionStartMs), and that brings no
              progress: each such list counts one unanswered call. This count is not the QSO's own
              count of its transmissions ('CL-039-06'). Progress is a decoded message of the list's
-             period from the other station to the shack's callsign (settingsPort.callsign), also
-             one he repeats, other than the message he was called on when Auto called him as a
-             station that calls the station. Progress puts every count of the QSO back to 0. An
-             unanswered call while the other station is busy counts for nothing: it is a paused
-             call (CL-097-06).
+             period from the other station to the shack's callsign (settingsPort.callsign), also a
+             message he repeats; only a repeat of the message Auto called him on, where that
+             message was to the shack's callsign, is no progress. Progress puts every count of the
+             QSO back to 0. An unanswered call while the other station is busy counts for nothing:
+             it is a paused call (CL-097-06).
              The other station hears the station while pskSpotsInUse is true and heardBy holds his
              callsign ('CL-039-20').
              With LeaveMode::calls he is left at the first unanswered call at which the count
@@ -248,9 +263,10 @@ package WstxAutoRequirements {
              'CL-063-04'. Otherwise, with contest, an unanswered call at which the count since the
              call or the last change point reaches or passes the moveEvery value of his PSK case
              (CL-097-05), or every unanswered call while that value is 0, is a change point: with
-             AutoKeys::txChanges changes made he is left, else one more change is made, the count
-             goes back to 0, and with a value of 1 or more, and before his first progress, Auto
-             moves the Tx offset. A change point counts as one of the txChanges also where no move
+             AutoKeys::txChanges changes made he is left, else one more change is made, and with
+             a value of 1 or more, and before his first progress, Auto moves the Tx offset. At
+             every change point the count goes back to 0, also where the move leaves the Tx
+             offset where it is. A change point counts as one of the txChanges also where no move
              is made (a moveEvery of 0, or after his first progress).
              The LeaveMode alone decides how long a station is called: while Auto is on no
              repetition limit halts the QSO ('CL-039-06').
@@ -265,16 +281,24 @@ package WstxAutoRequirements {
              while the band is unknown. Only Auto's start and a change of the selection clear the
              pauses (CL-039-22); retryPauses holds them.
              Auto gives HaltQSO for the QSO in progress also: when receive turns not ready
-             (freeSlotsPort.receiveReady false), at once; for a QSO whose messageToSend is absent
+             (freeSlotsPort.receiveReady false), at once, and at Auto's start for a QSO in
+             progress while receive is not ready then; for a QSO whose messageToSend is absent
              at a list Auto takes, which sends no more ('CL-010-03'), with no retry pause, and Auto
              picks from the next list; and as CL-039-22 says. It gives HaltQSO for no other
              cause: not while the station's band is unknown, and not for a more valuable station
              or a station that calls the station, which wait for the next pick.
              leaveCount is present while the QSO is in progress, by the LeaveMode: the unanswered
-             calls left, the minutes left or the Tx offset changes left (remaining), and
-             staying. */
+             calls left, the minutes left, rounded up so that a begun minute counts as one, or
+             the Tx offset changes left (remaining), and staying. At Auto's start, also with a
+             QSO in progress, and at a change of the selection it is absent (CL-039-34), and it is
+             present from the first list Auto takes while the QSO is in progress. */
         require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
+        @CoderChoice {
+            what = "leaveCount from Auto's start or a change of the selection to the first list";
+        }
+        @CoderChoice { what = "the minutes left rounded up"; }
+        @CoderChoice { what = "HaltQSO at Auto's start while receive is not ready"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -368,9 +392,11 @@ package WstxAutoRequirements {
              transmits CQ.
              The count is 0 at Auto's start, at a change of the selection (CL-039-22) and whenever
              the QSO or the CQ in progress ends while Auto stays on; the first list Auto takes as
-             waiting after the end counts as the first, also the list at which the end came (a
-             leaving: the RankedList at which CL-097-04 left the station) and a list with nothing
-             to call but the station left out (CL-039-05).
+             waiting after the end counts as the first, also a list with nothing to call but the
+             station left out (CL-039-05). The list at which the end came counts as the first
+             only at a leaving (the RankedList at which CL-097-04 left the station) and at a
+             completion by a message in it (CL-039-05); after every other end Auto makes, also of
+             the CQ at cqCalls with cqQuietPeriods 0 (CL-097-11), the next list is the first.
              During the CQ, at each list of the parity opposite ownParity, Auto calls the first
              RankedMessage that can be called, as CL-039-05 calls it, with the Tx offset the Tx
              offset choice keeps for a call from the CQ; a station answering the CQ is one of
@@ -378,8 +404,9 @@ package WstxAutoRequirements {
              comes first ('CL-097-03', 'CL-063-04'); with nothing to call the CQ goes on. A list
              of the CQ's own parity changes nothing. While autoOn is true the QSO by itself
              answers no station that calls the station ('CL-010-01').
-             A context reason that comes up during the CQ (CL-039-05) makes Auto end it with
-             HaltQSO and wait with the reason.
+             A context reason that comes up during the CQ (CL-039-05), or that holds already at
+             Auto's start with a CQ in progress, makes Auto end it with HaltQSO and wait with the
+             reason.
              A CQ goes without an answer at each list of the parity opposite ownParity that Auto
              takes during the CQ, whose period follows one in which a transmission of the station
              started (lastTransmissionStartMs), and at which Auto gives no CallStation that starts
@@ -399,6 +426,8 @@ package WstxAutoRequirements {
         require 'CL-039-05' { in :>> auto = auto; }
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
+        @CoderChoice { what = "a context reason at Auto's start ends the CQ in progress"; }
+        @CoderChoice { what = "which list counts as the first of the CQ wait after an end"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -451,7 +480,9 @@ package WstxAutoRequirements {
              cqWaitPeriods: the pause takes the place of the CQ wait, and the two do not add. With
              cqQuietPeriods 0 there is no pause, and the CQ wait follows.
              cqPauseLeft gives the lists left of the pause, one less at each list that counts for
-             it. */
+             it; the list at which the CQ ends does not count. It is absent once the last list of
+             the pause is counted, and with cqQuietPeriods 0. */
+        @CoderChoice { what = "the list that ends the CQ, and cqPauseLeft at the pause's end"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -478,13 +509,21 @@ package WstxAutoRequirements {
              CL-097-08, CL-097-05, CL-097-13, CL-097-04), Auto MUST take the Tx offset from the
              quietest free place in the audio, clear of the station it calls, and ask transmit
              for it before the start (TxOffsetChoice, freeSlotChoiceLimits).
+             Every offset f stands for the signal [f, f + width) of the OperatingMode
+             (FreeSlotLimits::ft8SignalHz, ft4SignalHz).
+             The clearance, one measure everywhere: a signal is within the clearance of another
+             when their lower edges are less than freeSlotChoiceLimits::clearanceHz plus the
+             width of the signal apart (FT8 100 Hz, FT4 140 Hz); at that distance or more it is
+             clear. It decides the candidates, the call from a running CQ below and the clearance
+             move of CL-097-05.
+             His signal, that of the station Auto calls or works, is his newest decoded message
+             in the list Auto took; where that list has none of his, the offset of his newest one
+             Auto knows in this QSO, first the message he was called on. While none is known, no
+             clearance is kept.
              The candidates are the offsets of the free slot status' grid
              (FreeSlotStatus::gridOffsets, one every FreeSlotLimits::stepHz) from
              freeSlotChoiceLimits::candidateLowHz up to the high offset of FreeSlotRange for
-             the OperatingMode; each keeps freeSlotChoiceLimits::clearanceHz from the signal
-             of the station Auto calls (the offset of his newest decoded message in the list Auto
-             took): between the lower edges of the two signals that is the clearance and the
-             width of the signal. The current Tx offset
+             the OperatingMode that are clear of his signal. The current Tx offset
              (txOffsetPort.txOffset) is a candidate only when it is one of them: an offset off the
              grid has no level and no judgement of the decoded stations, and is only the place
              from which the ties and the choice without a counted period measure the nearness.
@@ -502,22 +541,26 @@ package WstxAutoRequirements {
              edge plays no part: the current Tx offset is chosen when it is a candidate, else the
              nearest candidate, the lower on a tie; the choice is made by nearness, and its level
              is absent.
-             A call from a running CQ keeps the CQ's Tx offset unless it is within clearanceHz of
-             the station it calls; then the nearest candidate clear of him and, while one is
-             free, of the decoded stations, the lower on a tie, by nearness and not by level.
-             Every offset f stands for the signal [f, f + width) of the OperatingMode
-             (FreeSlotLimits::ft8SignalHz, ft4SignalHz). The levels, the decoded stations and the
-             counted periods are those of the free slot status receive gives
+             A call from a running CQ keeps the CQ's Tx offset unless it is within the clearance
+             of the station it calls; then the nearest candidate clear of him and, while one is
+             free, of the decoded stations, the lower on a tie, by nearness and not by level. A
+             call that keeps the CQ's Tx offset is a choice by nearness too: its level is absent.
+             The levels, the decoded stations and the counted periods are those of the free slot
+             status receive gives
              (freeSlotsPort.freeSlotStatus, 'CL-065-01'). Auto reads them, and the Tx offset, at
              the moment it chooses; it acts on no change of either.
              Auto asks transmit for the choice with SetTxOffset (txOffsetPort), so the Rx offset
              stays; while autoOn is true the start of a QSO moves no Tx offset ('CL-010-11'). A
              choice equal to the current Tx offset asks nothing. Every candidate lies within
-             transmit's txOffsetRange, so no SetTxOffset of the choice is refused.
+             transmit's txOffsetRange, so no SetTxOffset of the choice is refused. A CallStation
+             that starts nothing (CL-039-05) leaves the Tx offset asked for it, and the next
+             choice starts from that one.
              txChoice names each choice and the level of its offset (TxChoice), also a choice made
              by nearness and one that keeps the current Tx offset; a move with no candidate left
              makes no choice and leaves txChoice as it was.
              The QSO's busy move takes its offset by this choice for a move ('CL-010-11'). */
+        @CoderChoice { what = "his signal where the list Auto took has none of his"; }
+        @CoderChoice { what = "the Tx offset after a CallStation that starts nothing"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -580,14 +623,15 @@ package WstxAutoRequirements {
              LeaveMode; under contest the change points still count, and txChanges still leaves.
              An unanswered call while the other station is busy counts nothing and moves nothing:
              it is a paused call (CL-097-06).
-             The count goes back to 0 when a move of the PSK case changes the Tx offset; one that
-             leaves the Tx offset where it is keeps the count, so the next unanswered call moves
-             again. No other move touches the count: not the clearance move below, not a move of
-             CL-097-13, not the QSO's busy move.
+             The count goes back to 0 when a move of the PSK case changes the Tx offset; under
+             LeaveMode::calls and untilLogged one that leaves the Tx offset where it is keeps the
+             count, so the next unanswered call moves again; under contest the count goes back to
+             0 at every change point (CL-097-04). No other move touches the count: not the
+             clearance move below, not a move of CL-097-13, not the QSO's busy move.
              At each list of the other station's parity, while the QSO is in progress, Auto moves
-             the Tx offset by the Tx offset choice when the other station's newest decoded message
-             in it lies within freeSlotChoiceLimits::clearanceHz of the Tx offset, before the next
-             transmission, in every LeaveMode, also after progress and while he is busy. */
+             the Tx offset by the Tx offset choice when the other station's signal is within the
+             clearance of the Tx offset (both CL-039-09), before the next transmission, in every
+             LeaveMode, also after progress and while he is busy. */
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-097-06' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }

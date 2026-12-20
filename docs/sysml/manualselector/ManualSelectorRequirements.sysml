@@ -17,7 +17,9 @@ package WstxManualSelectorRequirements {
              once, and the QSO takes that station in place of its CQ ('CL-111-02'); a StartCQ
              then changes nothing. While a QSO with an other station is in progress it holds the
              start and gives it on at that QSO's QSOEnded, logged or halted by HaltQSO; of
-             several that come meanwhile it holds the last. An emergency halt of the station
+             several that come meanwhile it holds the last. A StationChosen whose message names
+             no station ('CL-010-01') is not held then, since the QSO would start nothing with
+             it, and a start already held stays. An emergency halt of the station
              (emergencyHaltCause becomes present, 'CL-008-20') drops the start held. One given on
              while the station's slice is not live is gone ('CL-111-02'). The manual selector
              gives no HaltQSO.
@@ -34,6 +36,7 @@ package WstxManualSelectorRequirements {
                 + "clicked station at once, and its CQ button calls CQ at once; the start "
                 + "waits for the end of the QSO in progress, the rule of 'CL-010-29'.";
         }
+        @CoderChoice { what = "a StationChosen that names no station during a QSO"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 

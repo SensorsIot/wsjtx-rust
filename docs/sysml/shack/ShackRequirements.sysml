@@ -369,7 +369,10 @@ package WstxShackRequirements {
              and CQ start nothing.
              A station's band and its OperatingMode are refused only by that station's Auto, QSO
              active (qsoActive), transmission or Tune; what runs at another station refuses
-             neither.
+             neither. Its transmission or Tune refuses its band from its request for the
+             transmitter on ('CL-008-11', onAir): a Tune that transmit has taken and that still
+             waits for transmitAllowed keys nothing yet and refuses no band, and its tone then
+             goes out on the band chosen.
              A value the stations share is refused while it is used at any station. What uses
              each such value: Auto uses the contest selected for the shack, so no contest is
              selected or ended while Auto is on at any station ('CL-063-10'); a station uses its
