@@ -494,7 +494,7 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
 fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
     let folder = TestFolder::new();
     let (ends, _kept) = std::sync::mpsc::channel();
-    let storage = TestStorage::new(folder.path().to_owned(), ends, Arc::default());
+    let storage = TestStorage::new(folder.path().to_owned(), ends, Arc::default(), None);
     let KeptRead::Read(KeptPart::ShackSettings(first)) =
         storage.read(None, KeptPartKind::ShackSettings)
     else {

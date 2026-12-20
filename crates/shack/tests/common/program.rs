@@ -27,6 +27,7 @@ use wstx_bandpicture::NameResolutionSeam;
 use wstx_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
 };
+use wstx_radiocontroller::ChooseBand;
 use wstx_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
     AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
@@ -52,9 +53,11 @@ use wstx_shacklog::{
     LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
 };
 use wstx_shacktime::TimeOfDayMs;
+use wstx_transmit::SetTune;
 use wstx_ui::{
-    ActAnswer, EmergencyHaltRequest, SetAuto, ShackAct, ShackCloseAnswer, ShackValue,
-    ShackValueName, StationAct, StationValue, StationValueName,
+    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode, ShackAct,
+    ShackCloseAnswer, ShackValue, ShackValueName, StationAct, StationItem, StationValue,
+    StationValueName,
 };
 
 use super::signal::{self, Signal, RATE};
@@ -658,6 +661,8 @@ enum FlexWork {
 }
 
 pub struct Flex {
+    /// There is a FlexRadio on the network; else a search and an attempt find none.
+    pub present: bool,
     /// The model it is found as, and the slices it offers.
     pub model: String,
     pub slices_offered: i64,
@@ -680,9 +685,12 @@ pub struct FlexStandIn {
 }
 
 impl FlexStandIn {
-    pub fn new(slices_offered: i64, clock: TestClock, band: Band, record: Record) -> Self {
+    /// The FlexRadio model of `flex_model(slices)`; with no slices there is none.
+    pub fn new(slices: i64, clock: TestClock, band: Band, record: Record) -> Self {
+        let (model, slices_offered) = flex_model(slices);
         let flex = Flex {
-            model: FLEX_6600.into(),
+            present: slices > 0,
+            model: model.into(),
             slices_offered,
             slices: BTreeMap::new(),
             transmitting: false,
@@ -732,6 +740,20 @@ impl FlexStandIn {
     pub fn slices(&self) -> Vec<char> {
         lock(&self.state).slices.keys().copied().collect()
     }
+
+    /// The FlexRadio on the network is now the model of `flex_model(slices)`.
+    pub fn becomes(&self, slices: i64) {
+        let (model, offered) = flex_model(slices);
+        self.set(|f| {
+            f.present = true;
+            f.model = model.into();
+            f.slices_offered = offered;
+        });
+    }
+}
+
+fn not_found() -> FlexReport {
+    FlexReport::Ended(wstx_radiocontroller::SessionEnd::RadioNotFound)
 }
 
 impl FlexSessionSeam for FlexStandIn {
@@ -739,6 +761,10 @@ impl FlexSessionSeam for FlexStandIn {
         self.record.push(Happened::FlexSearch);
         self.set(|f| {
             f.work = FlexWork::Search;
+            if !f.present {
+                f.reports.push(not_found());
+                return;
+            }
             let found = RadioChoice {
                 model: f.model.clone(),
                 kind: RadioKind::FlexRadio,
@@ -752,6 +778,10 @@ impl FlexSessionSeam for FlexStandIn {
         self.record.push(Happened::FlexAttempt);
         self.set(|f| {
             f.work = FlexWork::Attempt;
+            if !f.present {
+                f.reports.push(not_found());
+                return;
+            }
             f.ours = setup.slices_before.iter().copied().collect();
             let slices: Vec<char> = f.slices.keys().copied().collect();
             f.ours.retain(|l| slices.contains(l));
@@ -1213,10 +1243,12 @@ pub struct TestStorage {
 }
 
 impl TestStorage {
+    /// `web_bind`: the listener's address the test gives; none, a free port of the loopback.
     pub fn new(
         program_directory: PathBuf,
         ends: Sender<(KeepingId, KeepOutcome)>,
         hold: Arc<AtomicBool>,
+        web_bind: Option<String>,
     ) -> Self {
         let (own, kept) = mpsc::channel::<(KeepingId, KeepOutcome)>();
         let held = Arc::clone(&hold);
@@ -1232,7 +1264,7 @@ impl TestStorage {
         });
         TestStorage {
             files: FileStorage::new(program_directory, own),
-            web_bind: format!("127.0.0.1:{}", free_port()),
+            web_bind: web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port())),
             hold,
         }
     }
@@ -1323,6 +1355,10 @@ pub struct Start {
     pub program_directory: PathBuf,
     /// The file by which a shack claims the PC.
     pub lock_file: PathBuf,
+    /// The threads held from the program's first moment, until the test releases them.
+    pub hold_at_start: Vec<ShackThread>,
+    /// The listener's address; none, a free port of the loopback.
+    pub web_bind: Option<String>,
 }
 
 impl Start {
@@ -1333,7 +1369,18 @@ impl Start {
             radio,
             program_directory,
             lock_file: folder.join("shack.lock"),
+            hold_at_start: Vec::new(),
+            web_bind: None,
         }
+    }
+}
+
+/// The FlexRadio model that offers this many slices, with the slices it offers ('defaults').
+pub fn flex_model(slices: i64) -> (&'static str, i64) {
+    match slices {
+        ..=2 => ("FLEX-6400", 2),
+        3..=4 => (FLEX_6600, 4),
+        _ => ("FLEX-6700", 8),
     }
 }
 
@@ -1389,13 +1436,16 @@ impl TestProgram {
         let standard_error = Text::default();
         let directory = start.program_directory.clone();
         let lock_file = start.lock_file.clone();
+        for &thread in &start.hold_at_start {
+            pace.hold(thread);
+        }
         let seams = {
             let (cat, flex, audio_in, audio_out) =
                 (cat.clone(), flex.clone(), audio.clone(), audio.clone());
             let (session, tqsl, hold) = (session.clone(), tqsl.clone(), storage_hold.clone());
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
             let storage_directory = directory.clone();
-            let radio = start.radio;
+            let web_bind = start.web_bind.clone();
             ProgramSeams {
                 program_directory: directory.clone(),
                 tls_cert: None,
@@ -1411,7 +1461,7 @@ impl TestProgram {
                 app_window: Box::new(move || Box::new(TestAppWindow(r2))),
                 settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
                 settings_storage: Box::new(move |ends| {
-                    Box::new(TestStorage::new(storage_directory, ends, hold))
+                    Box::new(TestStorage::new(storage_directory, ends, hold, web_bind))
                 }),
                 pc_audio: Box::new(|answers| Box::new(PcAudio(answers))),
                 most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
@@ -1423,13 +1473,7 @@ impl TestProgram {
                         record: r3,
                     })
                 }),
-                flex_session: Box::new(move || {
-                    // With a radio over CAT the FlexRadio is never found.
-                    if radio == RadioSetup::Cat {
-                        flex.set(|f| f.slices_offered = 0);
-                    }
-                    Box::new(flex)
-                }),
+                flex_session: Box::new(move || Box::new(flex)),
                 audio_input: Box::new(move || Box::new(audio_in)),
                 audio_output: Box::new(move || Box::new(audio_out)),
                 name_resolution: Arc::new(NoNames),
@@ -1679,19 +1723,27 @@ impl TestProgram {
 
     /// Names the radio of the setup, as the radio list offers it, with as many slices.
     pub fn name_radio(&self) {
-        let (kind, slices) = match self.radio {
-            RadioSetup::Cat => (RadioKind::Cat, 1),
-            RadioSetup::Flex(n) => (RadioKind::FlexRadio, n),
-        };
-        let wanted = match kind {
-            RadioKind::Cat => "IC-7300",
-            RadioKind::FlexRadio => FLEX_6600,
-        };
-        let choice = wait_for("the radio in the radio list", || {
+        self.name_radio_as(self.radio);
+    }
+
+    /// The radio choice of a setup, as the radio list offers it.
+    pub fn radio_choice(&self, radio: RadioSetup) -> RadioChoice {
+        wait_for("the radio in the radio list", || {
             let list = self.uis.radio_list();
-            list.into_iter()
-                .find(|c| c.kind == kind && c.model.contains(wanted))
-        });
+            list.into_iter().find(|c| match radio {
+                RadioSetup::Cat => c.kind == RadioKind::Cat && c.model.contains("IC-7300"),
+                RadioSetup::Flex(n) => c.kind == RadioKind::FlexRadio && c.model == flex_model(n).0,
+            })
+        })
+    }
+
+    /// Names this radio with as many slices as it has stations.
+    pub fn name_radio_as(&self, radio: RadioSetup) {
+        let slices = match radio {
+            RadioSetup::Cat => 1,
+            RadioSetup::Flex(n) => n,
+        };
+        let choice = self.radio_choice(radio);
         let answer = self.save(vec![
             SettingChange::Radio(Some(choice)),
             SettingChange::SliceCount(slices),
@@ -1708,7 +1760,12 @@ impl TestProgram {
 
     /// Waits until each station the radio offers is there and active.
     pub fn wait_stations_active(&self) {
-        let count = match self.radio {
+        self.wait_stations_active_of(self.radio);
+    }
+
+    /// Waits until the stations of this radio are there and active, and no other.
+    pub fn wait_stations_active_of(&self, radio: RadioSetup) {
+        let count = match radio {
             RadioSetup::Cat => 1,
             RadioSetup::Flex(n) => n.min(6) as usize,
         };
@@ -1778,6 +1835,68 @@ impl TestProgram {
 
     pub fn halt_qso(&self, letter: StationLetter) -> ActAnswer {
         self.station_act(letter, StationAct::HaltQso(HaltQSO))
+    }
+
+    /// OTHER calls CQ in the next period, and the clock goes on until the station ranks it; the
+    /// RankedMessage as an act names it.
+    pub fn hears_cq(&self, letter: StationLetter) -> RankedMessageRef {
+        let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
+        let at = self.period_start() + PERIOD_MS;
+        let cq = format!("CQ {OTHER} {OTHER_GRID}");
+        self.band
+            .put(at, mode, &[signal::signal(&cq, 1200.0).snr(-5.0)]);
+        let mut found = None;
+        self.run_until("OTHER's CQ ranked", |p| {
+            found = p.ranked(letter, &cq);
+            found.is_some()
+        });
+        found.expect("the ranked CQ")
+    }
+
+    /// The last RankedMessage of the station whose content is `content`.
+    pub fn ranked(&self, letter: StationLetter, content: &str) -> Option<RankedMessageRef> {
+        let shown = lock(&self.shown);
+        shown.iter().rev().find_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::RankedMessage(ranked) if ranked.decoded_message.content == content => {
+                    Some(RankedMessageRef {
+                        source: sourced.source.unwrap_or(0),
+                        message_number: ranked.decoded_message.message_number,
+                        dxpedition_addressee: ranked.dxpedition_addressee,
+                    })
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// Whether the station was given a QsoKept: a QSO of it was logged.
+    pub fn logged(&self, letter: StationLetter) -> bool {
+        let shown = lock(&self.shown);
+        shown.iter().any(|change| {
+            matches!(&**change, UiChange::StationItem(at, sourced)
+                if *at == letter && matches!(sourced.item, StationItem::QsoKept(_)))
+        })
+    }
+
+    /// The station's Tune is switched on or off.
+    pub fn tune(&self, letter: StationLetter, enabled: bool) -> ActAnswer {
+        let set_tune = SetTune {
+            enabled,
+            tx_offset_hz: None,
+        };
+        self.station_act(letter, StationAct::SetTune(set_tune))
+    }
+
+    pub fn set_mode(&self, letter: StationLetter, operating_mode: OperatingMode) -> ActAnswer {
+        let set = SetOperatingMode { operating_mode };
+        self.station_act(letter, StationAct::SetOperatingMode(set))
+    }
+
+    pub fn choose_band(&self, letter: StationLetter, band: &str) -> ActAnswer {
+        let choose = ChooseBand { band: band.into() };
+        self.station_act(letter, StationAct::ChooseBand(choose))
     }
 
     pub fn set_auto(&self, letter: StationLetter, on: bool) -> ActAnswer {
