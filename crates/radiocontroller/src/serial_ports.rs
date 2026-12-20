@@ -83,15 +83,15 @@ pub trait SerialPortsSeam {
 }
 
 /// The filler of SerialPortsSeam on a Windows PC.
-#[derive(Default)]
 pub struct WindowsSerialPorts {
     reading: Option<Receiver<Result<Vec<PcSerialPort>, SerialPortsUnreadable>>>,
 }
 
 impl WindowsSerialPorts {
     /// It reads nothing before the first reading begins.
+    #[allow(clippy::new_without_default)] // The frozen ModuleAPI offers `new` alone.
     pub fn new() -> Self {
-        WindowsSerialPorts::default()
+        WindowsSerialPorts { reading: None }
     }
 }
 
