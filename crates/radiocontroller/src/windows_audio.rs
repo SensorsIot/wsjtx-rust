@@ -447,6 +447,11 @@ impl Pacing {
         space: usize,
     ) -> Result<(), Failed> {
         let mut shared = lock(playing);
+        // What was written after a drop was asked waits for the round that drops: given now, the
+        // drop's reset would discard it, and the audio would begin later than its first sample.
+        if shared.drop {
+            return Ok(());
+        }
         let count = space.min(shared.waits.len() / self.frame_bytes);
         let data: Vec<u8> = shared.waits.drain(..count * self.frame_bytes).collect();
         drop(shared);

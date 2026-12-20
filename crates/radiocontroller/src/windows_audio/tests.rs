@@ -170,6 +170,35 @@ fn after_a_drop_what_was_written_is_in_the_audio_endpoint_before_it_starts_and_f
     assert_eq!(render.calls, [Call::Wait(10)]);
 }
 
+/// The key comes between a round's look at the drop and its giving: what was written after the
+/// drop was asked is not given before the reset, which would discard it, but after it, whole.
+#[test]
+fn what_is_written_after_a_drop_is_asked_is_given_only_after_the_reset() {
+    let mut output = stream();
+    let mut render = FakeRender {
+        calls: Vec::new(),
+        position: 480,
+        space: 1920,
+    };
+    let mut pacing = Pacing::new(4, 10);
+    output.drop_unplayed();
+    output.write(&[0; TONE_FRAMES * 4]);
+    pacing.give(&mut render, &output.0, 1920).unwrap();
+    assert_eq!(render.calls, []);
+    assert!(pacing.round(&mut render, &output.0).unwrap());
+    let restarted = [
+        Call::Wait(10),
+        Call::Stop,
+        Call::Reset,
+        Call::Write(1920),
+        Call::Start,
+    ];
+    assert_eq!(render.calls, restarted);
+    render.calls.clear();
+    assert!(pacing.round(&mut render, &output.0).unwrap());
+    assert_eq!(render.calls, [Call::Write(TONE_FRAMES - 1920)]);
+}
+
 #[test]
 fn a_drop_with_nothing_written_after_it_starts_the_audio_endpoint_empty() {
     let mut output = stream();
