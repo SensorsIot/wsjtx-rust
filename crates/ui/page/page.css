@@ -1,2 +1,996 @@
 /* The look of the UIs. A size of WstxUI::ScreenLayout stands in words.mjs: page.mjs sets
    data-layout of the body from it, so that no size stands here a second time. */
+
+:root {
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --sans: system-ui, "Segoe UI", Roboto, sans-serif;
+  /* The fixed colours of CL-010-16, the same in every theme. */
+  --green: #2e9e44;
+  --red: #d33a2c;
+  --error: #e5484d;
+  --warn: #d9a400;
+  --slot: #39d353;
+  --rx-line: #33dd55;
+  --tx-line: #ff4444;
+}
+
+body {
+  margin: 0;
+  font: 14px/1.35 var(--sans);
+  --bg: #15181d;
+  --panel: #1d2128;
+  --raised: #262b33;
+  --line: #3a414c;
+  --text: #e3e6ea;
+  --dim: #98a1ad;
+  --accent: #4c8dff;
+  --sent: #6b3fa0;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body[data-theme="day"] {
+  --bg: #f3f4f6;
+  --panel: #ffffff;
+  --raised: #e9ecf0;
+  --line: #c4c9d1;
+  --text: #15181d;
+  --dim: #5b6470;
+  --accent: #1f5fd1;
+  --sent: #e2d3f5;
+}
+
+body[data-theme="night"] {
+  --bg: #0b0606;
+  --panel: #140a0a;
+  --raised: #1f0f0f;
+  --line: #3b1c1c;
+  --text: #d68a7a;
+  --dim: #8a5a50;
+  --accent: #b5543f;
+  --sent: #3a1a2a;
+}
+
+.mono,
+.list,
+.dial,
+.time,
+.meters,
+.strip input,
+.tx-line {
+  font-family: var(--mono);
+}
+
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 2px 8px;
+  min-height: 26px;
+  box-sizing: border-box;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled,
+select:disabled,
+input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+[data-state="green"] {
+  background: var(--green);
+  color: #fff;
+}
+
+[data-state="red"] {
+  background: var(--red);
+  color: #fff;
+}
+
+[data-state="error"] {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.halt {
+  background: var(--red);
+  color: #fff;
+  border-color: #000;
+  font-weight: 700;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.field {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--dim);
+}
+
+.note,
+.value-line {
+  color: var(--dim);
+  margin: 4px 0;
+}
+
+.refusal:not(:empty) {
+  color: var(--error);
+  margin: 2px 0 6px;
+}
+
+/* --- The ShackUI ---------------------------------------------------------------------------- */
+
+.shack {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+body[data-layout="wide"] .shack {
+  height: 100vh;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.brand {
+  letter-spacing: 0.08em;
+}
+
+.clock,
+.meters {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.time-condition {
+  color: var(--dim);
+}
+
+.bar-line {
+  font-weight: 600;
+}
+
+.top-halt {
+  position: fixed;
+  top: 4px;
+  right: 10px;
+  z-index: 100;
+  box-shadow: 0 2px 8px #0008;
+}
+
+.below-bar {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 2px 10px;
+}
+
+.problems {
+  flex: 1;
+  max-height: 4.6em;
+  overflow-y: auto;
+  font-size: 13px;
+}
+
+.problems[data-none] {
+  color: var(--dim);
+}
+
+.problems .entry {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-left: 4px solid var(--warn);
+  background: transparent;
+  padding: 1px 6px;
+  min-height: 0;
+  border-radius: 0;
+}
+
+.problems .entry[data-severity="error"] {
+  border-left-color: var(--error);
+}
+
+button.entry:hover {
+  background: var(--raised);
+}
+
+.result {
+  display: block;
+  min-height: 1.3em;
+  color: var(--error);
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.tab button {
+  border-radius: 4px 4px 0 0;
+  border-bottom: 0;
+}
+
+.tab button[aria-selected="true"] {
+  background: var(--panel);
+  border-color: var(--accent);
+}
+
+.panels {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 10px;
+}
+
+.panel-head .note:empty {
+  display: none;
+}
+
+.station-place,
+.window-place {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+body.detached {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+body.detached[data-layout="wide"] {
+  height: 100vh;
+}
+
+.window-head {
+  padding: 4px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+/* --- The StationUI --------------------------------------------------------------------------- */
+
+.station {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 10px 6px;
+}
+
+.station[data-stale] .part,
+.shack[data-stale] .bar {
+  opacity: 0.55;
+  filter: grayscale(0.6);
+}
+
+.part {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+
+.lists {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) 10px minmax(0, 2fr);
+  gap: 6px;
+}
+
+.band-activity,
+.rx-frequency {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.strategy-line,
+.list-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: var(--dim);
+  min-height: 26px;
+}
+
+.strategy-line .late:not(:empty) {
+  color: var(--warn);
+}
+
+.heard {
+  display: inline-flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.heard .lost:not(:empty) {
+  color: var(--warn);
+}
+
+.list {
+  flex: 1;
+  min-height: calc(26 * 1.35em);
+  overflow-y: auto;
+  overflow-x: hidden;
+  font-size: 13px;
+}
+
+.list .row {
+  display: grid;
+  grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr) minmax(4em, 9em) 9em;
+  gap: 0 6px;
+  flex-wrap: nowrap;
+  padding: 0 4px;
+  cursor: default;
+}
+
+.rx-frequency .list .row {
+  grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr);
+}
+
+.list .row.head {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  color: var(--dim);
+  border-bottom: 1px solid var(--line);
+  z-index: 1;
+}
+
+.list .cell {
+  overflow-wrap: anywhere;
+}
+
+.list .cell.db,
+.list .cell.dt,
+.list .cell.freq {
+  text-align: right;
+}
+
+.list .row[data-row="received"]:hover {
+  outline: 1px solid var(--line);
+}
+
+.list .apart {
+  color: var(--dim);
+}
+
+.list .row[data-grey] {
+  color: var(--dim);
+}
+
+/* The colours ranking gives a row (Highlight), as WSJT-X's defaults. */
+.list .row[data-highlight] {
+  color: #000;
+}
+.list .row[data-highlight="cq"] { background: #66ff66; }
+.list .row[data-highlight="my_call"] { background: #ff6666; }
+.list .row[data-highlight="tx"] { background: #ffff00; }
+.list .row[data-highlight="dxcc"] { background: #ff00ff; }
+.list .row[data-highlight="dxcc_band"] { background: #ffaaff; }
+.list .row[data-highlight="continent"] { background: #ff9900; }
+.list .row[data-highlight="continent_band"] { background: #ffcc88; }
+.list .row[data-highlight="cq_zone"] { background: #00ccff; }
+.list .row[data-highlight="cq_zone_band"] { background: #99e6ff; }
+
+.list .row[data-row="sent"] {
+  background: var(--sent);
+}
+
+.list .row.tx-period,
+.list .row[data-row="fox_result"] {
+  display: block;
+  color: var(--dim);
+}
+
+.list .row[data-row="fox_result"] {
+  display: grid;
+}
+
+.period-divider {
+  border-top: 1px dashed var(--line);
+  color: var(--dim);
+  padding: 0 4px;
+  font-size: 12px;
+}
+
+.empty {
+  color: var(--dim);
+  padding: 4px;
+}
+
+@media (pointer: coarse) {
+  .list .row[data-row="received"] {
+    min-height: 40px;
+    align-items: center;
+  }
+}
+
+.period-bar {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--raised);
+}
+
+.period-bar .fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--gone, 0%);
+  background: inherit;
+}
+
+.period-bar[data-state] {
+  background: var(--raised);
+}
+
+.period-bar[data-state="green"] .fill {
+  background: var(--green);
+}
+
+.period-bar[data-state="red"] .fill {
+  background: var(--red);
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.controls .buttons button[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.activity-mark {
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.readiness {
+  color: var(--dim);
+}
+
+.tx-line {
+  font-weight: 600;
+}
+
+.auto-line {
+  color: var(--dim);
+  min-height: 1.3em;
+}
+
+.lines .line:empty {
+  display: none;
+}
+
+.controls .problems {
+  max-height: 4.2em;
+}
+
+/* --- The waterfall --------------------------------------------------------------------------- */
+
+.waterfall {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.scale {
+  position: relative;
+}
+
+.ruler {
+  position: relative;
+  height: 26px;
+}
+
+.ticks .tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font: 11px var(--mono);
+  color: var(--dim);
+}
+
+.ticks .tick:first-child {
+  transform: none;
+}
+
+.ticks .tick:last-child {
+  transform: translateX(-100%);
+}
+
+.slots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+}
+
+.slot {
+  position: absolute;
+  bottom: 0;
+  background: var(--slot);
+  border-radius: 2px;
+}
+
+canvas.spectrum-line {
+  display: block;
+  width: 100%;
+  height: 48px;
+  background: #02040f;
+}
+
+/* The waterfall keeps its dark ground in every theme. */
+.stage {
+  position: relative;
+  background: #02040f;
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+.stage.held {
+  cursor: not-allowed;
+}
+
+canvas.rows {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.seconds span {
+  position: absolute;
+  left: 2px;
+  font: 10px var(--mono);
+  color: #c8d0dc;
+  text-shadow: 0 0 2px #000;
+}
+
+.offset-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid;
+  pointer-events: none;
+}
+
+/* WSJT-X's bracket: a line at the top over the width the signal takes. */
+.offset-line::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: 0;
+  top: 0;
+  height: 4px;
+  border: 2px solid;
+  border-bottom: 0;
+}
+
+.offset-line.rx {
+  color: var(--rx-line);
+}
+
+.offset-line.tx {
+  color: var(--tx-line);
+}
+
+.corner {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: #c8d0dc;
+  background: #0009;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.corner input {
+  width: 4.5em;
+  min-height: 22px;
+  padding: 0 4px;
+}
+
+.receive-level.marked {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.not-ready {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translateX(-50%);
+  background: #000c;
+  color: var(--error);
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+
+.pointer {
+  position: absolute;
+  font: 11px var(--mono);
+  background: #000c;
+  color: #fff;
+  padding: 1px 4px;
+  border-radius: 3px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.divider {
+  height: 6px;
+  cursor: ns-resize;
+  background: var(--line);
+  border-radius: 3px;
+  touch-action: none;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  align-items: center;
+  overflow-x: auto;
+}
+
+.strip-label.rx {
+  color: var(--rx-line);
+}
+
+.strip-label.tx {
+  color: var(--tx-line);
+}
+
+.strip input {
+  width: 6em;
+}
+
+/* --- The overlays ---------------------------------------------------------------------------- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: #0007;
+  z-index: 50;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.station > .overlay {
+  position: absolute;
+}
+
+.overlay.asks {
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+}
+
+.drawer {
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+  width: min(760px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  padding: 0 14px 14px;
+  box-sizing: border-box;
+}
+
+.drawer-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+  z-index: 2;
+}
+
+.drawer-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+}
+
+.drawer section {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0 10px;
+}
+
+.drawer h3 {
+  margin: 6px 0;
+  font-size: 15px;
+}
+
+.drawer h4 {
+  margin: 10px 0 4px;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.drawer-line:not(:empty) {
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 0;
+}
+
+.setting {
+  margin: 4px 0;
+}
+
+.table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.table-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 4px 10px;
+}
+
+.entries {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+
+.entries li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 1px 0;
+}
+
+.question {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  max-width: min(640px, 92vw);
+  box-shadow: 0 6px 24px #000a;
+}
+
+.question p {
+  flex-basis: 100%;
+  margin: 0 0 6px;
+}
+
+.question.menu {
+  position: absolute;
+  padding: 4px;
+}
+
+.overlay[data-overlay="ignore"] {
+  background: transparent;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 10px;
+}
+
+.strategy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.strategy-list button {
+  text-align: left;
+}
+
+.strategy-list button[aria-current="true"] {
+  border-color: var(--accent);
+}
+
+.many,
+.inout,
+.since,
+.messages {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.licence {
+  white-space: pre-wrap;
+  font-size: 12px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.focus-help {
+  position: fixed;
+  z-index: 200;
+  background: #000d;
+  color: #fff;
+  font-size: 12px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  max-width: 360px;
+  pointer-events: none;
+}
+
+/* --- A narrow window: the parts stack and the screen scrolls up and down, never sideways. --- */
+
+body[data-layout="stacked"] {
+  overflow-x: hidden;
+}
+
+body[data-layout="stacked"] .shack,
+body[data-layout="stacked"] .station,
+body[data-layout="stacked"] .part,
+body[data-layout="stacked"] .waterfall > *,
+body[data-layout="stacked"] .panels,
+body[data-layout="stacked"] .panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+body[data-layout="stacked"] .station {
+  padding: 4px 4px 6px;
+}
+
+body[data-layout="stacked"] .bar {
+  gap: 6px;
+  padding: 4px;
+}
+
+body[data-layout="stacked"] .ticks .tick:nth-child(even) {
+  visibility: hidden;
+}
+
+body[data-layout="stacked"] .corner {
+  left: 30px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+body[data-layout="stacked"] .list .row:not(.head) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+body[data-layout="stacked"] .list .cell {
+  text-align: left !important;
+}
+
+body[data-layout="stacked"] .list .cell.message {
+  order: 10;
+  flex-basis: 100%;
+}
+
+body[data-layout="stacked"] .lists {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+}
+
+body[data-layout="stacked"] .period-bar {
+  height: 8px;
+}
+
+body[data-layout="stacked"] .period-bar .fill {
+  top: 0;
+  height: auto;
+  width: var(--gone, 0%);
+  right: auto;
+}
+
+body[data-layout="stacked"] .list {
+  max-height: 60vh;
+  min-height: 8em;
+}
+
+body[data-layout="stacked"] .list .row.head {
+  display: none;
+}
+
+body[data-layout="stacked"] .editor {
+  grid-template-columns: 1fr;
+}

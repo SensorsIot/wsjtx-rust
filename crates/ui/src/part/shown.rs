@@ -1,0 +1,258 @@
+//! What a StationUI keeps of its items: for a BrowserPage that opens, and for the StationChosen that
+//! names a RankedMessage.
+
+use crate::flows::StationItem;
+use crate::limits::rx_frequency_rows::AT_OPENING;
+use crate::part::SourcedItem;
+use crate::port::RankedMessageRef;
+use std::collections::{HashMap, HashSet, VecDeque};
+use wstx_bandpicture::kept_messages::MAXIMUM_KEPT;
+use wstx_ranking::{RankedList, RankedMessage};
+use wstx_settings::OperatingMode;
+
+/// The RankedMessages held before those nobody can name or show any more go: more than the two a
+/// decoded message can have of every one the band picture keeps.
+const RANKED_HELD: usize = 4 * MAXIMUM_KEPT;
+
+/// A period of Band Activity, from its first RankedMessage or its RankedList on.
+struct Period {
+    source: u64,
+    start_ms: i64,
+    /// Its RankedMessages that came by themselves, in the order they came.
+    ranked: Vec<RankedMessageRef>,
+    /// Its latest RankedList; absent until one has come.
+    list: Option<SourcedItem>,
+    transmit: bool,
+}
+
+struct Ranked {
+    item: SourcedItem,
+    /// Given by itself, not only inside a RankedList.
+    by_itself: bool,
+}
+
+/// The items kept.
+#[derive(Default)]
+pub(super) struct ShownItems {
+    /// The source that counts; 0 until the first one begins.
+    source: u64,
+    operating_mode: Option<OperatingMode>,
+    ranked: HashMap<RankedMessageRef, Ranked>,
+    /// The number after the latest of the source.
+    next_number: usize,
+    /// The periods in the order they came.
+    periods: Vec<Period>,
+    rows: VecDeque<SourcedItem>,
+}
+
+impl ShownItems {
+    /// RxFrequencyPort::newSource.
+    pub(super) fn new_source(&mut self) {
+        self.source += 1;
+        self.next_number = 0;
+    }
+
+    /// The OperatingMode, by which a period has its parity.
+    pub(super) fn set_operating_mode(&mut self, mode: OperatingMode) {
+        self.operating_mode = Some(mode);
+    }
+
+    /// Band Activity begins empty ('CL-057-03').
+    pub(super) fn begin_empty(&mut self) {
+        self.periods.clear();
+    }
+
+    /// Keeps the item as far as it is shown later, and gives it with its source.
+    pub(super) fn item(&mut self, item: StationItem) -> SourcedItem {
+        let counted = matches!(
+            item,
+            StationItem::DecodedMessage(_)
+                | StationItem::RankedMessage(_)
+                | StationItem::RankedList(_)
+        );
+        if counted {
+            // The first source has begun, also where its NewSource is not given.
+            self.source = self.source.max(1);
+        }
+        let sourced = SourcedItem {
+            source: counted.then_some(self.source),
+            item,
+        };
+        match &sourced.item {
+            StationItem::DecodedMessage(message) if message.for_rx_frequency => self.row(&sourced),
+            StationItem::SentMessage(_) => self.row(&sourced),
+            StationItem::RankedMessage(ranked) => self.ranked(ranked, &sourced),
+            StationItem::RankedList(list) => self.list(list, &sourced),
+            _ => {}
+        }
+        sourced
+    }
+
+    fn row(&mut self, row: &SourcedItem) {
+        if self.rows.len() == AT_OPENING {
+            self.rows.pop_front();
+        }
+        self.rows.push_back(row.clone());
+    }
+
+    fn ranked(&mut self, message: &RankedMessage, item: &SourcedItem) {
+        let key = self.hold(message, item.clone(), true);
+        let start_ms = message.decoded_message.period_start_ms;
+        let source = self.source;
+        let known = self
+            .periods
+            .iter()
+            .position(|p| p.source == source && p.start_ms == start_ms);
+        let at = known.unwrap_or_else(|| {
+            // One period at a time waits for its RankedList.
+            self.periods.retain(|period| period.list.is_some());
+            self.periods.push(Period {
+                source,
+                start_ms,
+                ranked: Vec::new(),
+                list: None,
+                transmit: false,
+            });
+            self.periods.len() - 1
+        });
+        let period = &mut self.periods[at];
+        if !period.ranked.contains(&key) {
+            period.ranked.push(key);
+        }
+    }
+
+    fn list(&mut self, list: &RankedList, item: &SourcedItem) {
+        for message in &list.ranked_messages {
+            let alone = SourcedItem {
+                source: item.source,
+                item: StationItem::RankedMessage(Box::new(message.clone())),
+            };
+            self.hold(message, alone, false);
+        }
+        let start_ms = list.period_decoded.period_start_ms;
+        // Ranking gives the latest RankedList again, without its RankedMessages once the source it
+        // was heard in has ended.
+        let same = |period: &Period| {
+            period.start_ms == start_ms
+                && (period.source == self.source || list.ranked_messages.is_empty())
+        };
+        let known = self.periods.iter().position(same);
+        if let Some(listed) = known.filter(|at| self.periods[*at].list.is_some()) {
+            self.periods[listed].list = Some(item.clone());
+            return;
+        }
+        let ranked = known.map_or_else(Vec::new, |at| self.periods.remove(at).ranked);
+        let parity = self.parity(start_ms);
+        let length_ms = self.period_ms();
+        self.periods.retain(|shown| {
+            let shown_parity = shown.start_ms.div_euclid(length_ms).rem_euclid(2);
+            shown.list.is_none() || (shown_parity != parity && !shown.transmit)
+        });
+        let come = Period {
+            source: self.source,
+            start_ms,
+            ranked,
+            list: Some(item.clone()),
+            transmit: list.period_decoded.transmit_period,
+        };
+        // A later period whose RankedMessages have begun to come stays the latest.
+        let waits = self.periods.iter().position(|period| period.list.is_none());
+        self.periods
+            .insert(waits.unwrap_or(self.periods.len()), come);
+    }
+
+    /// OperatingModeFigures: 15 s in FT8 and 7.5 s in FT4.
+    fn period_ms(&self) -> i64 {
+        match self.operating_mode {
+            Some(OperatingMode::Ft4) => 7_500,
+            Some(OperatingMode::Ft8) | None => 15_000,
+        }
+    }
+
+    fn parity(&self, start_ms: i64) -> i64 {
+        start_ms.div_euclid(self.period_ms()).rem_euclid(2)
+    }
+
+    fn hold(
+        &mut self,
+        message: &RankedMessage,
+        item: SourcedItem,
+        by_itself: bool,
+    ) -> RankedMessageRef {
+        let key = RankedMessageRef {
+            source: self.source,
+            message_number: message.decoded_message.message_number,
+            dxpedition_addressee: message.dxpedition_addressee,
+        };
+        self.next_number = self.next_number.max(key.message_number as usize + 1);
+        let by_itself = by_itself || self.ranked.get(&key).is_some_and(|held| held.by_itself);
+        self.ranked.insert(key, Ranked { item, by_itself });
+        if self.ranked.len() > RANKED_HELD {
+            self.let_go();
+        }
+        key
+    }
+
+    fn let_go(&mut self) {
+        let periods = self.periods.iter().flat_map(|period| &period.ranked);
+        let rows = self.rows.iter().flat_map(|row| self.ranked_of(row));
+        let shown: HashSet<RankedMessageRef> = periods.copied().chain(rows).collect();
+        let (source, next_number) = (self.source, self.next_number);
+        self.ranked.retain(|key, _| {
+            shown.contains(key)
+                || (key.source == source
+                    && key.message_number as usize + MAXIMUM_KEPT >= next_number)
+        });
+    }
+
+    /// The RankedMessages of a row that came by themselves.
+    fn ranked_of(&self, row: &SourcedItem) -> Vec<RankedMessageRef> {
+        use wstx_ranking::DXpeditionAddressee::{FirstCallsign, SecondCallsign};
+        let (Some(source), StationItem::DecodedMessage(message)) = (row.source, &row.item) else {
+            return Vec::new();
+        };
+        [None, Some(FirstCallsign), Some(SecondCallsign)]
+            .into_iter()
+            .map(|dxpedition_addressee| RankedMessageRef {
+                source,
+                message_number: message.message_number,
+                dxpedition_addressee,
+            })
+            .filter(|key| self.ranked.get(key).is_some_and(|held| held.by_itself))
+            .collect()
+    }
+
+    /// StationUI::shown, its items.
+    pub(super) fn shown(&self) -> Vec<&SourcedItem> {
+        let mut given = HashSet::new();
+        let mut items = Vec::new();
+        for period in &self.periods {
+            for key in &period.ranked {
+                if let Some(ranked) = self.ranked.get(key).filter(|_| given.insert(*key)) {
+                    items.push(&ranked.item);
+                }
+            }
+            items.extend(&period.list);
+        }
+        for row in &self.rows {
+            items.push(row);
+            for key in self.ranked_of(row) {
+                if let Some(ranked) = self.ranked.get(&key).filter(|_| given.insert(key)) {
+                    items.push(&ranked.item);
+                }
+            }
+        }
+        items
+    }
+
+    /// StationUI::ranked_message.
+    pub(super) fn ranked_message(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
+        if named.source != self.source {
+            return None;
+        }
+        match &self.ranked.get(&named)?.item.item {
+            StationItem::RankedMessage(message) => Some(message),
+            _ => None,
+        }
+    }
+}

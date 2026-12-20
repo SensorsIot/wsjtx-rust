@@ -5,8 +5,12 @@
 //! A UI judges nothing: an act reaches its owner as it came, and the owner's answer goes back as it
 //! came. A call returns at once and waits for no owner.
 
+mod shown;
+
 use crate::flows::{ShackAct, ShackValue, StationAct, StationItem, StationValue};
 use crate::port::{ActAnswer, ActId, RankedMessageRef};
+use shown::ShownItems;
+use std::collections::BTreeMap;
 use wstx_ranking::RankedMessage;
 
 /// The ports of WstxUI::ShackUI, filled by the entry point.
@@ -65,74 +69,99 @@ pub trait StationLinksSeam: LinksSeam<StationValue> {
 
 /// WstxUI::ShackUI.
 pub struct ShackUI {
-    _seams: ShackUISeams,
+    seams: ShackUISeams,
+    /// The values given so far, by their place in the list.
+    values: BTreeMap<usize, ShackValue>,
 }
 
 impl ShackUI {
     /// WstxUI::ShackUI at the shack's start: no value is given yet.
     pub fn new(seams: ShackUISeams) -> Self {
-        todo!()
+        Self {
+            seams,
+            values: BTreeMap::new(),
+        }
     }
 
     /// An owner gives a value, at the start and at each change.
     pub fn value(&mut self, value: ShackValue) {
-        todo!()
+        self.seams.links.shown_value(&value);
+        self.values.insert(value.name() as usize, value);
     }
 
     /// UIPort::act.
     pub fn act(&mut self, id: ActId, act: ShackAct) {
-        todo!()
+        self.seams.owners.request(id, act);
     }
 
     /// The owner of an act answers it.
     pub fn act_answered(&mut self, id: ActId, answer: ActAnswer) {
-        todo!()
+        self.seams.links.act_answer(id, answer);
     }
 
     /// What a BrowserPage is given at its socket's opening ('CL-003-08'): the values given so far,
     /// each as last given, in the order of the list.
     pub fn shown(&self) -> Vec<&ShackValue> {
-        todo!()
+        self.values.values().collect()
     }
 }
 
 /// WstxUI::StationUI with its parts BandActivity, RxFrequency, Waterfall and Controls: which part
 /// shows a value is the page's.
 pub struct StationUI {
-    _seams: StationUISeams,
+    seams: StationUISeams,
+    /// The values given so far, by their place in the list.
+    values: BTreeMap<usize, StationValue>,
+    items: ShownItems,
 }
 
 impl StationUI {
     /// WstxUI::StationUI at the station's start: no value is given yet.
     pub fn new(seams: StationUISeams) -> Self {
-        todo!()
+        Self {
+            seams,
+            values: BTreeMap::new(),
+            items: ShownItems::default(),
+        }
     }
 
     /// An owner gives a value, at the start and at each change.
     pub fn value(&mut self, value: StationValue) {
-        todo!()
+        self.seams.links.shown_value(&value);
+        if let StationValue::OperatingMode(mode) = value {
+            self.items.set_operating_mode(mode);
+        }
+        let begins_empty = matches!(
+            value,
+            StationValue::OperatingMode(_) | StationValue::Band(_)
+        );
+        let before = self.values.insert(value.name() as usize, value.clone());
+        if begins_empty && before.is_some_and(|before| before != value) {
+            self.items.begin_empty();
+        }
     }
 
     /// An owner gives an item that answers no act. It goes to the links with the source that counts
     /// then.
     pub fn item(&mut self, item: StationItem) {
-        todo!()
+        let item = self.items.item(item);
+        self.seams.links.shown_item(&item);
     }
 
     /// RxFrequencyPort::newSource: the message numbers begin anew, and the source counts one more.
     /// The rows shown stay, each with its own source.
     pub fn new_source(&mut self) {
-        todo!()
+        self.items.new_source();
     }
 
     /// UIPort::act.
     pub fn act(&mut self, id: ActId, act: StationAct) {
-        todo!()
+        self.seams.owners.request(id, act);
     }
 
     /// The owner of an act answers it.
     pub fn act_answered(&mut self, id: ActId, answer: ActAnswer) {
-        todo!()
+        self.seams.links.act_answer(id, answer);
     }
 
     /// What a BrowserPage is given at its socket's opening ('CL-003-08'): the values given so far,
@@ -147,13 +176,16 @@ impl StationUI {
     /// again with its row. Two RankedMessages are the same where `source`, `message_number` and
     /// `dxpedition_addressee` are, since a DXpedition message has two.
     pub fn shown(&self) -> (Vec<&StationValue>, Vec<&SourcedItem>) {
-        todo!()
+        (self.values.values().collect(), self.items.shown())
     }
 
     /// The RankedMessage ranking last gave under the reference, for the StationChosen of the manual
     /// selector; none of an earlier source. It is there for every decoded message the band picture
     /// keeps (wstx_bandpicture::kept_messages); whether it keeps this one, the caller checks.
     pub fn ranked_message(&self, named: RankedMessageRef) -> Option<&RankedMessage> {
-        todo!()
+        self.items.ranked_message(named)
     }
 }
+
+#[cfg(test)]
+mod tests;

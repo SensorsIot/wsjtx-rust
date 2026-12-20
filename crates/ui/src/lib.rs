@@ -5,9 +5,6 @@
 //! WstxUI::UIPort, with the name of each act, value and item, is `flows`.
 
 #![forbid(unsafe_code)]
-// The bodies are not written yet; this line goes with the last todo!().
-#![allow(unused_variables)]
-
 mod flows;
 mod form;
 mod limits;

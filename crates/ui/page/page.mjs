@@ -58,6 +58,12 @@
 //   data-pointer data-hz="<Hz>" data-level="<level>"   the pointer's read-out; data-level absent
 //                                       where no row lies under it
 
+import { answerTo, ask, button, closeByEscape, helpOnFocus, make, tell } from "./dom.mjs";
+import { getRadioList, giveAct, openLink, uploadLogFile } from "./link.mjs";
+import { buildShackUI } from "./shack_ui.mjs";
+import { buildStationUI } from "./station_ui.mjs";
+import { SCREEN_LAYOUT } from "./words.mjs";
+
 /** What start takes from the browser beside the document and the window; a test gives its own.
  * @typedef {object} Browser
  * @property {(name: string) => void} playSound plays an OperatorAlertSound once, by its name in
@@ -87,8 +93,89 @@ export const WINDOW_STILL_MS = 500;
  * @param {Window} window
  * @returns {Browser} */
 export function browserOf(document, window) {
-  throw new Error("not built");
+  let audio = null;
+  const context = () => {
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    if (!Context) return null;
+    audio ??= new Context();
+    if (audio.state === "suspended") audio.resume?.();
+    return audio;
+  };
+  return {
+    playSound(name) {
+      const sound = context();
+      if (sound) playTones(sound, SOUNDS[name] ?? SOUNDS.beep);
+    },
+    notify(title, body) {
+      const Note = window.Notification;
+      if (!Note) return;
+      const show = () => new Note(title, { body });
+      if (Note.permission === "granted") show();
+      else if (Note.permission === "default") {
+        Promise.resolve(Note.requestPermission?.()).then((given) => {
+          if (given === "granted") show();
+        });
+      }
+    },
+    openWindow(letter, place) {
+      const features = place ?? "popup,width=1366,height=800";
+      try {
+        return window.open("", `wstx-station-${letter}`, features) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    reload() {
+      window.location.reload();
+    },
+    saveFile(name, text) {
+      const url = window.URL.createObjectURL(new window.Blob([text], { type: "text/plain;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    },
+  };
 }
+
+/** The OperatorAlertSounds, made by the page: each tone [Hz, start s, length s], with the old phone
+ * ring's 20 Hz warble. */
+const SOUNDS = Object.freeze({
+  old_phone: { warble: 20, tones: [[440, 0, 0.4], [480, 0, 0.4], [440, 0.6, 0.4], [480, 0.6, 0.4]] },
+  bell: { tones: [[880, 0, 1.2], [1320, 0, 0.8]] },
+  chime: { tones: [[660, 0, 0.6], [880, 0.25, 0.8]] },
+  beep: { tones: [[1000, 0, 0.2]] },
+});
+
+function playTones(audio, { tones, warble }) {
+  const now = audio.currentTime;
+  for (const [hz, at, length] of tones) {
+    const tone = audio.createOscillator();
+    const level = audio.createGain();
+    tone.frequency.value = hz;
+    level.gain.setValueAtTime(0.0001, now + at);
+    level.gain.exponentialRampToValueAtTime(0.15, now + at + 0.01);
+    level.gain.exponentialRampToValueAtTime(0.0001, now + at + length);
+    if (warble) {
+      const beat = audio.createOscillator();
+      const depth = audio.createGain();
+      beat.frequency.value = warble;
+      depth.gain.value = 0.1;
+      beat.connect(depth).connect(level.gain);
+      beat.start(now + at);
+      beat.stop(now + at + length);
+    }
+    tone.connect(level).connect(audio.destination);
+    tone.start(now + at);
+    tone.stop(now + at + length + 0.05);
+  }
+}
+
+/** The detail of the rows a StationUI asks for, by the setting waterfall_rows ('CL-006-08'). */
+const DETAILS = Object.freeze({ detailed: "detail", thin: "thin", off: "off" });
 
 /** Starts the BrowserPage in a document.
  * @param {Document} document its visibilityState says whether the page is hidden
@@ -96,5 +183,259 @@ export function browserOf(document, window) {
  * @param {Browser} browser
  * @returns {{close(): void}} close ends its socket and its timers and closes its windows */
 export function start(document, window, browser) {
-  throw new Error("not built");
+  const fetch = window.fetch.bind(window);
+  const ownBuild = document.body.dataset.build ?? "";
+  const takeAway = [];
+  const stations = new Map();
+  /** The windows of detached StationUIs this page has open, by letter. */
+  const windows = new Map();
+  let shackShown = null;
+  let isConnected = false;
+  /** The build station.status named, while it is another than the page's own. */
+  let otherBuild = null;
+  let isAfterStatus = false;
+  let isClosing = false;
+
+  const shackPlace = make(document, "div", { class: "shack-place" });
+  document.body.append(shackPlace);
+  const shackUI = buildShackUI(shackPlace, (name, features) => giveAct(fetch, null, name, features));
+  prepare(document, window);
+  answerAll(document.body);
+
+  /** What every document of the page needs: the layout, Esc, the help on focus. */
+  function prepare(doc, win) {
+    const layout = () => {
+      const isWide = win.innerWidth >= SCREEN_LAYOUT.MIN_WIDTH_PX && win.innerHeight >= SCREEN_LAYOUT.MIN_HEIGHT_PX;
+      doc.body.dataset.layout = isWide ? "wide" : "stacked";
+    };
+    layout();
+    win.addEventListener("resize", layout);
+    const escape = closeByEscape(doc);
+    const help = helpOnFocus(doc);
+    takeAway.push(() => {
+      win.removeEventListener("resize", layout);
+      escape();
+      help();
+    });
+    showTheme(doc);
+  }
+
+  function showTheme(doc) {
+    const theme = shackShown?.values.get("display_settings")?.theme ?? "dark";
+    if (doc.body.dataset.theme !== theme) doc.body.dataset.theme = theme;
+  }
+
+  /** Answers what the UIs inside an element ask. */
+  function answerAll(element) {
+    answerTo(element, "say", ({ text }) => {
+      if (text) console.info(text);
+    });
+    answerTo(element, "reload", () => browser.reload());
+    answerTo(element, "radio_list", () => getRadioList(fetch));
+    answerTo(element, "upload_log", ({ file, progress }) => uploadLogFile(fetch, file, progress));
+    answerTo(element, "save_file", ({ name, text }) => browser.saveFile(name, text));
+    answerTo(element, "play_sound", ({ name }) => browser.playSound(name));
+    answerTo(element, "notify", ({ title, body }) => browser.notify(title, body));
+    answerTo(element, "open_window", ({ letter, place }) => openStationWindow(letter, place));
+    answerTo(element, "tab_chosen", () => window.setTimeout(placeStations, 0));
+    answerTo(element, "label", ({ letter, text }) => {
+      const open = windows.get(letter);
+      if (open) open.window.document.title = text;
+      ask(shackUI.stationPlace(letter), "label", { letter, text });
+    });
+  }
+
+  // --- The link ---------------------------------------------------------------------------------
+  const link = openLink({
+    openSocket: () => {
+      const scheme = window.location.protocol === "https:" ? "wss" : "ws";
+      return new window.WebSocket(`${scheme}://${window.location.host}/ws`);
+    },
+    after: (call, ms) => {
+      const timer = window.setTimeout(call, ms);
+      takeAway.push(() => window.clearTimeout(timer));
+    },
+    changed,
+    connected(isOpen) {
+      isConnected = isOpen;
+      shackUI.stale(!isOpen);
+      for (const station of stations.values()) station.ui.stale(!isOpen);
+      if (!isOpen) isAfterStatus = false;
+    },
+    status(status) {
+      isAfterStatus = true;
+      otherBuild = status.build !== ownBuild ? status.build : null;
+      for (const station of stations.values()) tell(station.place, "status", status);
+      tellUpdated();
+      shackUI.wstxStatus = status;
+    },
+  });
+
+  function tellUpdated() {
+    const isUpdated = otherBuild !== null;
+    tell(shackPlace, "updated", { isUpdated });
+    for (const station of stations.values()) tell(station.place, "updated", { isUpdated });
+  }
+
+  function changed({ station, names, item }) {
+    if (station === null) {
+      shackShown = link.shown(null);
+      shackUI.show(shackShown, names);
+      showTheme(document);
+      for (const open of windows.values()) showTheme(open.window.document);
+      placeStations();
+      for (const one of stations.values()) one.ui.show(link.shown(one.letter), shackShown, names);
+    } else {
+      const one = stations.get(station);
+      if (one && item) tell(one.place, "item", { name: names[0], item });
+      const isRow = names[0] === "spectrum_row" || names[0] === "detailed_spectrum_row" || names[0] === "qso_kept";
+      if (one && shackShown && !(item && isRow)) one.ui.show(link.shown(station), shackShown, names);
+    }
+    if (isAfterStatus) maybeReload();
+  }
+
+  // --- The StationUIs ---------------------------------------------------------------------------
+  /** Builds each active station's StationUI where it shows, and asks for its rows. */
+  function placeStations() {
+    if (!shackShown) return;
+    const values = shackShown.values;
+    const active = values.get("attached_letters") ?? [];
+    const places = values.get("station_ui_places") ?? [];
+    for (const [letter, open] of windows) {
+      const kept = places.find((one) => one.station_letter === letter);
+      if (!kept?.detached || !active.includes(letter)) closeStationWindow(letter, false);
+      else if (open.window.closed) closeStationWindow(letter, true);
+    }
+    for (const letter of active) {
+      const open = windows.get(letter);
+      const where = open ? open.body : shackUI.stationPlace(letter);
+      const known = stations.get(letter);
+      if (known?.place === where) continue;
+      if (known) known.place.replaceChildren();
+      const place = where;
+      const ui = buildStationUI(place, letter, (name, features) => giveAct(fetch, letter, name, features));
+      stations.set(letter, { letter, place, ui });
+      if (!isConnected) ui.stale(true);
+      if (shackUI.wstxStatus) tell(place, "status", shackUI.wstxStatus);
+      if (otherBuild !== null) tell(place, "updated", { isUpdated: true });
+      ui.show(link.shown(letter), shackShown, [...link.shown(letter).values.keys()]);
+    }
+    for (const [letter, known] of stations) {
+      if (active.includes(letter)) continue;
+      known.place.replaceChildren();
+      stations.delete(letter);
+    }
+    askRows();
+  }
+
+  /** Asks for the rows of each StationUI this page shows, by the setting ('CL-006-08'). */
+  function askRows() {
+    const rows = shackShown?.values.get("display_settings")?.waterfall_rows;
+    const detail = DETAILS[rows] ?? "off";
+    for (const letter of ["A", "B", "C", "D", "E", "F"]) {
+      const known = stations.get(letter);
+      const isShown = known !== undefined && (windows.has(letter) || !known.place.closest("[hidden]"));
+      link.spectrum(letter, isShown ? detail : "off");
+    }
+  }
+
+  function openStationWindow(letter, place) {
+    const open = windows.get(letter);
+    if (open && !open.window.closed) {
+      open.window.focus();
+      return true;
+    }
+    const opened = browser.openWindow(letter, place);
+    if (!opened) {
+      ask(shackUI.stationPlace(letter), "say", { text: "The browser refused the window. Allow pop-ups for the shack and press Open its window." });
+      return false;
+    }
+    const doc = opened.document;
+    doc.title = `Station ${letter}`;
+    const style = doc.createElement("link");
+    style.rel = "stylesheet";
+    style.href = new URL("/page.css", window.location.href).href;
+    doc.head.append(style);
+    doc.body.replaceChildren();
+    doc.body.className = "detached";
+    const back = button(doc, "Back to the tabs", "Shows this StationUI as a tab of the ShackUI again.", { "data-control": "back_to_tabs", "data-station": letter }, () => {
+      tell(shackPlace, "window_back", { letter });
+      closeStationWindow(letter, false);
+    });
+    const body = make(doc, "div", { class: "window-place", "data-station": letter });
+    doc.body.append(make(doc, "div", { class: "window-head" }, back), body);
+    answerAll(doc.body);
+    prepare(doc, opened);
+    // The place a move or a resize ended at: the same at two readings in a row, and another than the
+    // one the window has kept.
+    let last = null;
+    let kept = null;
+    const watch = window.setInterval(() => {
+      if (opened.closed) {
+        closeStationWindow(letter, true);
+        return;
+      }
+      const now = `left=${opened.screenX},top=${opened.screenY},width=${opened.innerWidth},height=${opened.innerHeight}`;
+      const isStill = now === last;
+      last = now;
+      if (!isStill || now === kept) return;
+      if (kept !== null) tell(shackPlace, "window_moved", { letter, place: now });
+      kept = now;
+    }, WINDOW_STILL_MS);
+    windows.set(letter, { window: opened, body, watch });
+    tell(shackPlace, "window", { letter, isOpen: true });
+    placeStations();
+    return true;
+  }
+
+  /** Closes the window of a StationUI; `isBack` where the operator closed it, which puts it back to
+   * the tabs. */
+  function closeStationWindow(letter, isBack) {
+    const open = windows.get(letter);
+    if (!open) return;
+    windows.delete(letter);
+    window.clearInterval(open.watch);
+    const known = stations.get(letter);
+    if (known?.place === open.body) stations.delete(letter);
+    if (!open.window.closed) open.window.close();
+    tell(shackPlace, "window", { letter, isOpen: false });
+    if (isBack && !isClosing) tell(shackPlace, "window_back", { letter });
+    placeStations();
+  }
+
+  // --- A new build ('CL-051-02') ----------------------------------------------------------------
+  function maybeReload() {
+    if (otherBuild === null || !isConnected) return;
+    const storage = window.sessionStorage;
+    if (storage?.getItem(RELOADED_BUILD_KEY) === otherBuild) return;
+    const isBusy = [...stations.keys()].some((letter) => {
+      const values = link.shown(letter).values;
+      return values.get("on_air") === true || values.get("tune_on") === true || Boolean(values.get("message_to_send"));
+    });
+    const docs = [document, ...[...windows.values()].map((open) => open.window.document)];
+    const isAsking = docs.some((doc) => doc.querySelector("[data-question]") !== null);
+    const isTyping = docs.some((doc) =>
+      [...doc.querySelectorAll("[data-overlay] input[type=text], [data-overlay] input[type=number]")].some(
+        (input) => input.wstxShown !== undefined && input.value !== input.wstxShown,
+      ),
+    );
+    if (isBusy || isAsking || isTyping) return;
+    storage?.setItem(RELOADED_BUILD_KEY, otherBuild);
+    browser.reload();
+  }
+
+  const onHide = () => {
+    isClosing = true;
+  };
+  window.addEventListener("pagehide", onHide);
+  takeAway.push(() => window.removeEventListener("pagehide", onHide));
+
+  return {
+    close() {
+      isClosing = true;
+      link.close();
+      for (const letter of [...windows.keys()]) closeStationWindow(letter, false);
+      for (const away of takeAway.splice(0)) away();
+    },
+  };
 }

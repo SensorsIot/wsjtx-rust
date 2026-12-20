@@ -86,10 +86,164 @@ export const ERROR_ENTRIES = Object.freeze({
   },
 });
 
+const OPERATING_MODES = { ft8: "FT8", ft4: "FT4" };
+
+const ACTIVITIES = {
+  none: "None",
+  na_vhf: "NA VHF",
+  eu_vhf: "EU VHF",
+  ww_digi: "WW Digi",
+  arrl_digi: "ARRL Digi",
+  field_day: "Field Day",
+  rtty: "RTTY Roundup",
+  hound: "Hound",
+};
+
+/** The words of each literal, by the name of the value it comes in. */
+const WORDS = {
+  emergency_halt_cause: {
+    operator_asked: "the operator asked for it",
+    radio_differs: "the radio differs and cannot be set back",
+    radio_error: "error of the radio link",
+    swr_fault: "SWR fault",
+  },
+  off_reason: { off_by_emergency_halt: "by an emergency halt", off_by_operator: "by the operator" },
+  radio_not_ready: {
+    link_missing: "no link to the radio",
+    cannot_key: "the radio cannot be keyed over its link",
+    key_not_confirmed: "the radio did not confirm a key or a release",
+    value_not_set_back: "a value of the radio could not be set back",
+    link_error: "error of the radio link",
+  },
+  refusal: {
+    auto_on: "Auto is on; switch Auto off first",
+    qso_active: "a QSO is active; halt it first",
+    busy: "the station transmits; wait for its end",
+    shack_time_not_synchronized: "the PC clock is not synchronized; set it right",
+    pack_refused: "the message cannot be sent; check the callsign and the grid locator",
+    frequency_out_of_range: "the Tx offset is out of range; choose another",
+    not_approved: "the transmitter did not approve it; try again",
+  },
+  transmitter_refusal: {
+    other_station_transmits: "another station transmits; wait for its end",
+    radio_not_ready: "the radio is not ready; see the shack's problems",
+    swr_fault_lasts: "the SWR fault lasts; give a Tune once the antenna is right",
+    not_automatic: "the level is set by hand; let the shack set it",
+    band_unknown: "the band is not known; choose a band",
+    finding_ended: "the level finding has ended; start it again",
+  },
+  band_refusal: {
+    auto_on: "Auto is on. Switch Auto off to change the band.",
+    qso_active: "A QSO is active. Halt it or wait for its end to change the band.",
+    on_air: "The station transmits. Wait for its end to change the band.",
+    no_working_frequency:
+      "The band has no working frequency for this mode. Add one in the shack's Settings.",
+    outside_radio: "The radio cannot transmit on this band. Choose another.",
+  },
+  time_condition: { synchronized: "synchronized", unsynchronized: "not synchronized" },
+  audio_condition: {
+    audio_running: "running",
+    audio_opening: "the audio is being opened",
+    audio_missing: "the audio input is missing",
+    audio_refused: "the audio input refused its format; check the radio's settings",
+    no_audio_endpoint: "no audio input chosen; choose it in the shack's Settings",
+  },
+  not_ready_reason: { no_slice_audio: "no slice audio" },
+  wait_reason: {
+    no_receive: "no slice audio",
+    callsign_or_grid_unusable: "callsign or grid locator not usable",
+    activity_set: "a special activity is set",
+    off_band: "the band is not one of the selection",
+    no_qso_exchange: "no QSO exchange given",
+  },
+  left: {
+    repetitions: "no answer to its calls",
+    gone: "not decoded any more",
+    tx_changes_used: "no answer after the Tx offset changes",
+  },
+  udp_conditions: {
+    socket_unavailable: "no socket to it",
+    send_failed: "the sending failed",
+  },
+  lotw_upload_failure: {
+    file_not_written: "the file for TQSL could not be written",
+    tqsl_not_found: "TQSL was not found",
+    tqsl_failed: "TQSL failed",
+    time_limit: "TQSL did not end in time",
+  },
+  unusable_saved: {
+    shack_settings: "shack settings",
+    operating_strategies: "operating strategies",
+    wanted_list: "wanted list",
+    most_wanted_list: "most-wanted list",
+    contest_file: "contest file",
+    country_file: "country file",
+    settings_directory: "settings directory",
+  },
+  /** What follows "The radio cannot ". */
+  radio_abilities: {
+    key_over_link: "be keyed over its link",
+    set_power: "set its output power",
+    split: "work in split",
+    data_radio_mode: "set its data mode",
+    read_alc: "give its ALC",
+    read_power: "give its output power",
+    read_swr: "give its SWR",
+  },
+  result: {
+    level_set: "the level is set",
+    max_without_alc: "the highest drive shows no ALC",
+    no_alc: "the radio gives no ALC",
+    high_swr: "ended by a high SWR",
+    interrupted: "interrupted",
+    meters_not_read: "the meters could not be read",
+  },
+  warnings: {
+    alc_high: "ALC too high",
+    po_low: "output power low",
+    swr_high: "SWR high",
+    swr_fault: "SWR fault",
+  },
+  level_mode: { manual: "by hand", automatic: "by the shack" },
+  level_mark: { low: "Audio level low", high: "Audio overdriven" },
+  audio_endpoint_failure: {
+    audio_endpoint_limit: "an entry has no usable name; unplug it and press Refresh",
+    audio_unavailable: "the audio of the PC could not be read; press Refresh",
+  },
+  operating_mode: OPERATING_MODES,
+  special_activity: ACTIVITIES,
+  activity_in_force: ACTIVITIES,
+  country_file_status: { bundled: "shipped with the program", fetched: "from country-files.com" },
+};
+
 /** A literal of an enumeration in words.
  * @param {string} value the name of the value it comes in
  * @param {string} literal
  * @returns {string} */
 export function words(value, literal) {
-  throw new Error("not built");
+  const known = Object.hasOwn(WORDS, value) ? WORDS[value] : {};
+  return Object.hasOwn(known, literal) ? known[literal] : String(literal).replaceAll("_", " ");
+}
+
+/** A text with what it fills in: each "<…>" in its order.
+ * @param {string} text
+ * @param {...unknown} fills
+ * @returns {string} */
+export function filled(text, ...fills) {
+  return text.replace(/<[^>]*>/g, (place) => (fills.length > 0 ? String(fills.shift()) : place));
+}
+
+/** A time of the shack as UTC, HH:MM:SS, in FT4 with the tenth of a second a period starts at.
+ * @param {number} ms of UTC
+ * @param {boolean} [withTenth]
+ * @returns {string} */
+export function utc(ms, withTenth = false) {
+  return new Date(ms).toISOString().slice(11, withTenth ? 21 : 19);
+}
+
+/** A frequency of a radio in MHz.
+ * @param {number} hz
+ * @returns {string} */
+export function megahertz(hz) {
+  return (hz / 1e6).toFixed(6);
 }

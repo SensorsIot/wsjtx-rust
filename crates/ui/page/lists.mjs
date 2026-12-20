@@ -1,0 +1,505 @@
+// WstxUI::BandActivity and WstxUI::RxFrequency on the page. The functions without a DOM stand first,
+// so that node runs them alone.
+
+import { make, setMark, setRows, setText } from "./dom.mjs";
+import { isOpeningRow, messageKey } from "./link.mjs";
+import { utc, words } from "./words.mjs";
+
+const PERIOD_MS = Object.freeze({ ft8: 15000, ft4: 7500 });
+
+/** How long after the first click or tap a second one makes a double one, in ms, where the browser
+ * does not count them itself. */
+const DOUBLE_MS = 500;
+
+/** The RowColumn, left to right, with their headers; Rx Frequency has those of `rx`. */
+const COLUMNS = Object.freeze([
+  { name: "utc", header: "UTC", rx: true },
+  { name: "db", header: "dB", rx: true },
+  { name: "dt", header: "DT", rx: true },
+  { name: "freq", header: "Freq", rx: true },
+  { name: "message", header: "Message", rx: true },
+  { name: "dxcc", header: "DXCC", rx: false },
+  { name: "distance", header: "Dist", rx: false },
+]);
+
+/** The callsign that transmitted a decoded message, else null.
+ * @param {object} message
+ * @returns {string|null} */
+export function senderOf(message) {
+  const fields = message.fields;
+  if (!fields) return null;
+  let sender = fields.from_callsign;
+  if (message.family === "dxpedition") sender = fields.hashed_callsign;
+  if (message.family === "nonstandard") {
+    sender = fields.hash_second && !fields.cq ? fields.hashed_callsign : fields.full_callsign;
+  }
+  if (!sender || sender.callsign_kind === "is_token") return null;
+  // A hash receive has not resolved has no text, or "<...>".
+  const name = (sender.text ?? "").trim().replace(/^<+|>+$/g, "");
+  return name === "" || name.includes("...") ? null : name;
+}
+
+/** The code of a Fox in a decoded message ('CL-024-07'), else null.
+ * @param {object} message
+ * @returns {string|null} its six digits */
+export function foxCodeOf(message) {
+  const text = (message.content ?? "").trim();
+  const found =
+    /^[A-Z0-9]{2,6}\.(\d{6})$/.exec(text) ?? /^\$VERIFY\$\s*[A-Z0-9/]{2,13}[\s.]+(\d{6})$/.exec(text);
+  return found ? found[1] : null;
+}
+
+/** The distance column: to the grid locator of the message, else to the DXCC entity. */
+export function distanceText(ranked) {
+  const { grid_distance: grid, dxcc_entity: entity } = ranked;
+  if (grid) {
+    const distance = Number.isFinite(grid.miles) ? `${grid.miles} mi` : `${grid.km} km`;
+    return `${distance} ${grid.azimuth_deg}°`;
+  }
+  if (Number.isFinite(entity?.miles)) return `~${entity.miles} mi`;
+  return Number.isFinite(entity?.km) ? `~${entity.km} km` : "";
+}
+
+/** The time offset: signed, one decimal, +0.0 for zero. */
+export function dtText(seconds) {
+  const text = Math.abs(seconds).toFixed(1);
+  return `${seconds < 0 && text !== "0.0" ? "-" : "+"}${text}`;
+}
+
+const modeOf = (mode) => (mode === "ft4" ? "ft4" : "ft8");
+
+/** Whether two periods have one parity. */
+const isAlike = (one, other, length) =>
+  (Math.floor(one / length) - Math.floor(other / length)) % 2 === 0;
+
+/** The periods Band Activity shows, the latest first and the latest of the other parity second
+ * ('CL-057-03').
+ * @param {import("./link.mjs").Shown} shown
+ * @param {"ft8"|"ft4"|undefined} mode
+ * @param {{start: number, source: number}|null} hidden the latest period that was erased; it and
+ *   those before it do not show again
+ * @returns {{start: number, source: number, transmit: boolean, list: object|null,
+ *   messages: {message: object, ranked: object}[]}[]} */
+export function periodsOf(shown, mode, hidden) {
+  const isHidden = (start, source) => hidden && start <= hidden.start && source <= hidden.source;
+  const found = [];
+  for (const list of shown.ranked_lists) {
+    const start = list.period_decoded.period_start_ms;
+    if (isHidden(start, list.source)) continue;
+    const messages = new Map();
+    for (const own of list.ranked_messages) {
+      const message = shown.messages.get(messageKey(list.source, own.message_number));
+      // A DXpedition message has one row, in the place of the first of its two.
+      if (!message || messages.has(message)) continue;
+      const isSame = (one) => one.dxpedition_addressee === own.dxpedition_addressee;
+      const facts = message.ranked_messages.find(isSame);
+      messages.set(message, { message, ranked: { ...facts, ...own } });
+    }
+    found.push({
+      start,
+      source: list.source,
+      transmit: list.period_decoded.transmit_period === true,
+      list,
+      messages: [...messages.values()],
+    });
+  }
+  found.sort((one, other) => other.start - one.start || other.source - one.source);
+  const waiting = waitingPeriod(shown, found[0], isHidden);
+  if (waiting) found.unshift(waiting);
+  const [top] = found;
+  if (!top) return [];
+  const length = PERIOD_MS[modeOf(mode)];
+  const other = found.find(
+    (one) => one.start < top.start && !one.transmit && !isAlike(one.start, top.start, length),
+  );
+  return other ? [top, other] : [top];
+}
+
+/** The period whose RankedList has not come yet, its messages in the order they came. */
+function waitingPeriod(shown, listed, isHidden) {
+  let waiting = null;
+  for (const message of shown.messages.values()) {
+    const { period_start_ms: start, source, ranked_messages: ranked } = message;
+    const isLater = !listed || start > listed.start || (start === listed.start && source > listed.source);
+    if (ranked.length === 0 || !isLater || isHidden(start, source) || isOpeningRow(message)) continue;
+    const isNext = !waiting || start > waiting.start || (start === waiting.start && source > waiting.source);
+    if (isNext) waiting = { start, source, transmit: false, list: null, messages: [] };
+    if (waiting.start === start && waiting.source === source) {
+      waiting.messages.push({ message, ranked: ranked[0] });
+    }
+  }
+  return waiting;
+}
+
+/** The latest period there is, by which Erase and another band hide it. */
+export function latestPeriod(shown) {
+  let latest = null;
+  const take = (start, source) => {
+    latest = {
+      start: Math.max(start, latest?.start ?? start),
+      source: Math.max(source, latest?.source ?? source),
+    };
+  };
+  for (const list of shown.ranked_lists) take(list.period_decoded.period_start_ms, list.source);
+  for (const message of shown.messages.values()) take(message.period_start_ms, message.source);
+  return latest;
+}
+
+function buildHeader(document, isRx) {
+  const header = make(document, "div", { class: "row head", "aria-hidden": "true" });
+  for (const column of COLUMNS) {
+    if (isRx && !column.rx) continue;
+    header.append(make(document, "span", { class: `cell ${column.name}`, text: column.header }));
+  }
+  return header;
+}
+
+/** Builds a row of cells.
+ * @param {Document} document
+ * @param {Record<string, unknown>} marks of the row
+ * @param {Record<string, string>} texts by column */
+function buildRow(document, marks, texts) {
+  const row = make(document, "div", { class: "row", role: "listitem", ...marks });
+  for (const { name } of COLUMNS) {
+    if (texts[name] === undefined) continue;
+    row.append(make(document, "span", { class: `cell ${name}`, "data-column": name, text: texts[name] }));
+  }
+  return row;
+}
+
+/** Builds the row of a decoded message. */
+function receivedRow(document, { message, ranked }, mode, { isRx, parity }) {
+  const texts = {
+    utc: utc(message.period_start_ms, mode === "ft4"),
+    db: String(message.snr_db),
+    dt: dtText(message.dt),
+    freq: String(Math.round(message.frequency)),
+    message: "",
+  };
+  if (!isRx) {
+    texts.dxcc = ranked?.dxcc_entity?.shown_name ?? "";
+    texts.distance = distanceText(ranked ?? {});
+  }
+  const row = buildRow(
+    document,
+    {
+      tabindex: isRx ? undefined : "0",
+      title: ranked?.why ?? undefined,
+      "data-row": "received",
+      "data-source": message.source,
+      "data-message": message.message_number,
+      "data-dxpedition-addressee": ranked?.dxpedition_addressee,
+      "data-period": parity,
+      "data-highlight": ranked?.highlight,
+      "data-grey": ranked?.grey === true,
+    },
+    texts,
+  );
+  const cell = row.querySelector("[data-column=message]");
+  cell.append(make(document, "span", { text: message.content }));
+  const apart = [];
+  if (Number.isFinite(message.a_priori)) apart.push(`a${message.a_priori}`);
+  if (message.low_confidence) apart.push("?");
+  if (apart.length > 0) cell.append(make(document, "span", { class: "apart", text: ` ${apart.join(" ")}` }));
+  const entity = ranked?.dxcc_entity;
+  if (entity && !isRx) {
+    const zones = `${entity.continent.toUpperCase()} · CQ zone ${entity.cq_zone} · ITU zone ${entity.itu_zone}`;
+    row.querySelector("[data-column=dxcc]").title = `${entity.shown_name} · ${zones}`;
+  }
+  row.wstxMessage = { message, ranked };
+  return row;
+}
+
+/** Hears the clicks of a list: the second of a double click or a double tap goes with the row the
+ * first met, also when that row has moved or is drawn again between the two.
+ * @param {HTMLElement} list
+ * @param {() => boolean} isHeld whether Auto holds the rows
+ * @param {(met: object) => void} first
+ * @param {(met: object) => void} second */
+function hearClicks(list, isHeld, first, second) {
+  let last = null;
+  const metBy = (event) => event.target.closest?.("[data-row=received]")?.wstxMessage ?? null;
+  list.addEventListener("click", (event) => {
+    if (event.button !== 0 || isHeld()) return;
+    const now = performance.now();
+    const isCounted = event.detail > 0 && event.detail % 2 === 0;
+    // Some browsers count every tap as the first.
+    const isTapped = event.detail === 1 && event.pointerType === "touch";
+    const isSoon = last !== null && now - last.at < DOUBLE_MS;
+    if (last && !last.isDone && (isCounted || (isTapped && isSoon))) {
+      last.isDone = true;
+      second(last.met);
+      return;
+    }
+    const met = metBy(event);
+    last = met && { met, at: now, isDone: false };
+    if (met) first(met);
+  });
+  list.addEventListener("dblclick", (event) => {
+    const met = last?.met ?? metBy(event);
+    if (isHeld() || !met || last?.isDone) return;
+    last = { met, at: performance.now(), isDone: true };
+    second(met);
+  });
+}
+
+/** Builds BandActivity.
+ * @param {HTMLElement} place
+ * @param {object} with_
+ * @param {(callsign: string) => void} with_.giveDxCall
+ * @param {(met: object) => void} with_.call
+ * @param {(callsign: string, event: MouseEvent) => void} with_.offerIgnore
+ * @returns {{show(shown: object, shack: object): void, erase(): void}} */
+export function buildBandActivity(place, { giveDxCall, call, offerIgnore }) {
+  const document = place.ownerDocument;
+  const header = make(document, "div", { class: "list-title", "data-text": "header" });
+  const list = make(document, "div", { class: "list", role: "list", "aria-label": "Band Activity" });
+  const columns = buildHeader(document, false);
+  list.append(columns);
+  const rows = make(document, "div", { class: "rows", role: "presentation" });
+  list.append(rows);
+  place.append(header, list);
+
+  let shown = null;
+  let hidden = null;
+  let isHeld = false;
+  let topKey = null;
+  let band;
+  let mode;
+
+  const giveSender = ({ message }) => {
+    const callsign = senderOf(message);
+    if (callsign) giveDxCall(callsign);
+  };
+  hearClicks(list, () => isHeld, giveSender, call);
+  list.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || isHeld || event.repeat) return;
+    const met = event.target.wstxMessage;
+    if (met) giveSender(met);
+  });
+  list.addEventListener("contextmenu", (event) => {
+    // The key for a menu is no act of the pointer ('CL-010-08').
+    if (event.pointerType === "" && event.button !== 2) return;
+    event.preventDefault();
+    const met = event.target.closest("[data-row=received]")?.wstxMessage;
+    const callsign = met && senderOf(met.message);
+    if (callsign && !isHeld) offerIgnore(callsign, event);
+  });
+
+  function periodRows(period, values, display) {
+    const parity = Math.floor(period.start / PERIOD_MS[modeOf(mode)]) % 2 === 0 ? "even" : "odd";
+    const isHound = values.get("activity_in_force") === "hound";
+    const areCodesShown = isHound && display?.show_fox_codes === true;
+    const built = [];
+    for (const met of period.messages) {
+      const code = foxCodeOf(met.message);
+      if (code !== null && !(areCodesShown && code !== "000000")) continue;
+      built.push({
+        key: `${period.source}/${met.message.message_number}`,
+        content: [met.message, met.ranked, mode],
+        build: () => receivedRow(document, met, mode, { isRx: false, parity }),
+      });
+    }
+    if (period.list && period.messages.length === 0) {
+      const isWhole = period.list.period_decoded.complete !== false;
+      const text = isWhole ? "No stations decoded" : "No stations decoded in partial attempt";
+      built.push(emptyLine(text, `empty/${period.start}`));
+    }
+    const results = isHound ? (values.get("fox_verification_result") ?? []) : [];
+    results.forEach((result, at) => {
+      if (result.period_start_ms !== period.start) return;
+      const marks = { "data-row": "fox_result", "data-period": parity };
+      const texts = {
+        utc: utc(result.period_start_ms, mode === "ft4"),
+        freq: String(result.offset_hz),
+        message: `${result.fox_callsign} ${result.result === "verified" ? "verified" : "invalid"}`,
+      };
+      built.push({
+        key: `fox/${period.start}/${at}`,
+        content: texts,
+        build: () => buildRow(document, marks, texts),
+      });
+    });
+    return built;
+  }
+
+  const emptyLine = (text, key = "empty") => ({
+    key,
+    content: text,
+    build: () => make(document, "div", { class: "empty", "data-empty": true, text }),
+  });
+
+  function draw(values, display) {
+    const modeText = mode ? words("operating_mode", mode) : "";
+    const time = (period) => utc(period.start, mode === "ft4");
+    const periods = periodsOf(shown, mode, hidden);
+    const [top, below] = periods;
+    const built = [];
+    if (!top) {
+      setText(header, modeText ? `${modeText} · no period yet` : "");
+      built.push(emptyLine(`Listening for ${modeText}`.trim()));
+    } else if (top.transmit) {
+      const text = `Tx ${time(top)} · this station transmitted · no decode`;
+      setText(header, `Tx · ${modeText} period ${time(top)} UTC · this station transmitted, no decode`);
+      built.push({
+        key: `tx/${top.start}`,
+        content: text,
+        build: () => make(document, "div", { class: "row tx-period", "data-row": "tx_period", text }),
+      });
+    } else {
+      setText(header, `${modeText} period ${time(top)} UTC`.trim());
+      built.push(...periodRows(top, values, display));
+    }
+    if (below) {
+      const text = `${time(below)} UTC`;
+      built.push({
+        key: `divider/${below.start}`,
+        content: text,
+        build: () => make(document, "div", { class: "period-divider", "data-text": "divider", text }),
+      });
+      built.push(...periodRows(below, values, display));
+    }
+    setRows(rows, built);
+    // At each new period to the top, wherever the operator had scrolled it ('CL-113-01').
+    const key = top ? `${top.start}/${top.source}` : null;
+    if (key !== topKey) list.scrollTop = 0;
+    topKey = key;
+    return top;
+  }
+
+  let redraw = () => {};
+  return {
+    show(nextShown, shack) {
+      const values = nextShown.values;
+      if (nextShown !== shown) {
+        hidden = null;
+        band = undefined;
+        mode = undefined;
+      }
+      shown = nextShown;
+      const nextBand = values.get("band");
+      const nextMode = values.get("operating_mode");
+      const isOther = (last, next) => last !== undefined && next !== undefined && last !== next;
+      if (isOther(band, nextBand) || isOther(mode, nextMode)) hidden = latestPeriod(shown) ?? hidden;
+      band = nextBand ?? (nextBand === null ? null : band);
+      mode = nextMode ?? mode;
+      isHeld = values.get("auto_on") === true;
+      redraw = () => draw(values, shack.values.get("display_settings"));
+      redraw();
+    },
+    erase() {
+      if (!shown) return;
+      hidden = latestPeriod(shown) ?? hidden;
+      redraw();
+    },
+  };
+}
+
+/** Builds RxFrequency.
+ * @param {HTMLElement} place
+ * @param {(met: object) => void} call
+ * @returns {{show(shown: object, shack: object): void, erase(): void}} */
+export function buildRxFrequency(place, call) {
+  const document = place.ownerDocument;
+  const span = (name) => make(document, "span", { "data-value": name });
+  const feed = span("feed_condition");
+  const count = span("heard_by_count");
+  const hearing = span("other_station_hearing");
+  const lost = make(document, "span", { class: "lost", "data-value": "reception_report_lost" });
+  const heard = make(document, "div", { class: "heard", "data-text": "heard" }, feed, count, hearing, lost);
+  const list = make(document, "div", { class: "list", role: "list", "aria-label": "Rx Frequency" });
+  const rows = make(document, "div", { class: "rows", role: "presentation" });
+  list.append(buildHeader(document, true), rows);
+  place.append(make(document, "div", { class: "list-title" }, make(document, "span", { text: "Rx Frequency" }), heard), list);
+
+  let shown = null;
+  /** How many of the socket's rows Erase has taken away. */
+  let erased = 0;
+  let isHeld = false;
+  hearClicks(list, () => isHeld, () => {}, call);
+  list.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  function showHeard(values) {
+    const condition = values.get("feed_condition");
+    const known = { off: "off", connecting: "connecting", connected: "connected", error: "error" };
+    setText(feed, `PSK Reporter: ${known[condition] ?? "not known"}`);
+    const by = values.get("heard_by_count");
+    setText(count, `Heard by ${by ?? "—"}`);
+    const callsigns = values.get("heard_by") ?? [];
+    setMark(count, "title", callsigns.length > 0 ? callsigns.join(" ") : null);
+    const other = values.get("other_station_hearing");
+    setText(hearing, hearingText(other));
+    setText(lost, values.get("reception_report_lost") === true ? "Reception report lost" : "");
+  }
+
+  let redraw = () => {};
+  function draw(values, display) {
+    const mode = values.get("operating_mode");
+    const isTxShown = display?.tx_messages_to_rx_frequency !== false;
+    const isAtEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 4;
+    const built = [];
+    shown.rx_frequency.forEach((message, at) => {
+      if (at < erased) return;
+      // A message transmit gave has no RankedMessages.
+      if (!message.ranked_messages) {
+        if (!isTxShown) return;
+        const texts = {
+          utc: utc(message.period_start_ms, mode === "ft4"),
+          db: "Tx",
+          dt: "",
+          freq: String(Math.round(message.frequency)),
+          message: message.content,
+        };
+        built.push({
+          key: `sent/${at}`,
+          content: texts,
+          build: () => buildRow(document, { "data-row": "sent" }, texts),
+        });
+        return;
+      }
+      const met = { message, ranked: message.ranked_messages[0] };
+      built.push({
+        key: `received/${at}`,
+        content: [message, mode],
+        build: () => receivedRow(document, met, mode, { isRx: true }),
+      });
+    });
+    setRows(rows, built);
+    if (isAtEnd) list.scrollTop = list.scrollHeight;
+  }
+
+  return {
+    show(nextShown, shack) {
+      if (nextShown !== shown) erased = 0;
+      shown = nextShown;
+      const values = shown.values;
+      isHeld = values.get("auto_on") === true;
+      showHeard(values);
+      redraw = () => draw(values, shack.values.get("display_settings"));
+      redraw();
+    },
+    erase() {
+      if (!shown) return;
+      erased = shown.rx_frequency.length;
+      redraw();
+    },
+  };
+}
+
+/** Whether the other station hears this one ('CL-050-09'); empty while no QSO has another station. */
+export function hearingText(hearing) {
+  if (!hearing) return "Hears us: unknown";
+  const snr = Number.isFinite(hearing.snr_db) ? ` · ${hearing.snr_db} dB` : "";
+  switch (hearing.condition) {
+    case "heard": {
+      const at = Number.isFinite(hearing.spot_seconds) ? ` at ${utc(hearing.spot_seconds * 1000)}` : "";
+      return `Hears us${at}${snr}`;
+    }
+    case "no":
+      return "Hears us: no";
+    case "not_reporting":
+      return "Does not report";
+    default:
+      return "Hears us: unknown";
+  }
+}
