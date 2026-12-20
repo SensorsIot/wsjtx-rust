@@ -42,7 +42,7 @@ fn an_agents_request_is_carried_and_its_answer_comes_back_unchanged() {
     let link = TestLink::start();
     for rpc in [
         Rpc::new("ping", Version::Modern),
-        Rpc::new("tools/list", Version::Legacy(1)),
+        Rpc::new("tools/list", Version::Handshake(1)),
         Rpc::notification("notifications/initialized", Version::Modern),
     ] {
         let request = rpc.request(None);

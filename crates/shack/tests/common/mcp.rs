@@ -45,14 +45,14 @@ pub const VERSION_NOT_OFFERED: i64 = -32022;
 pub enum Version {
     Modern,
     /// An older version the endpoint offers, by its place in their list after the modern one.
-    Legacy(usize),
+    Handshake(usize),
 }
 
 impl Version {
     pub fn name(self) -> &'static str {
         match self {
             Version::Modern => protocol_versions::MODERN,
-            Version::Legacy(at) => protocol_versions::LEGACY[at],
+            Version::Handshake(at) => protocol_versions::HANDSHAKE[at],
         }
     }
 }
@@ -157,7 +157,7 @@ impl Rpc {
                 quoted(META_KEY),
                 self.version.name()
             ),
-            Version::Legacy(_) => String::new(),
+            Version::Handshake(_) => String::new(),
         };
         let comma = if !meta.is_empty() && !self.params.is_empty() {
             ","
