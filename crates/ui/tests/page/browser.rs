@@ -2,15 +2,30 @@
 //! reached by a WebSocket client of RFC 6455 written here, since the crate has no client of its own.
 //!
 //! The browser is found at WSTX_BROWSER, else where Edge stands on Windows. It keeps its profile in
-//! a directory of the test's own and ends with the test.
+//! a directory of the test's own and ends with the test; it runs in a Job Object that ends it with
+//! the test process too, also where that process ends without unwinding (a time limit, a kill).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
+use std::os::windows::io::AsRawHandle;
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
-use std::{env, fs, thread};
+use std::{env, fs, mem, ptr, thread};
 
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+};
+use windows_sys::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+};
+use windows_sys::Win32::System::Threading::{
+    OpenThread, ResumeThread, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
+};
 use wstx_settings::Json;
 
 /// How long a test waits for the browser before it gives up: a guard against a hang, no promise.
@@ -181,6 +196,8 @@ pub struct Browser {
     next_id: u64,
     /// The events of the tab that came while a command waited, oldest first.
     pub events: Vec<Json>,
+    /// Dropped before the profile: what is left of the browser ends before its directory goes.
+    _job: Job,
     _profile: OwnDirectory,
 }
 
@@ -188,7 +205,9 @@ impl Browser {
     /// Starts the browser without a window and opens one tab at `url`, in a window of this size.
     pub fn start(url: &str, width: u32, height: u32) -> Self {
         let profile = OwnDirectory::new("browser");
-        let child = Command::new(program())
+        let job = Job::new();
+        let mut command = Command::new(program());
+        command
             .args([
                 "--headless=new",
                 "--disable-gpu",
@@ -204,9 +223,8 @@ impl Browser {
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("the browser starts");
+            .stderr(Stdio::null());
+        let child = job.spawn(&mut command);
         let (port, path) = active_port(&profile.0);
         let mut browser = Browser {
             child,
@@ -214,6 +232,7 @@ impl Browser {
             session: String::new(),
             next_id: 1,
             events: Vec::new(),
+            _job: job,
             _profile: profile,
         };
         let target = browser.command(
@@ -236,6 +255,11 @@ impl Browser {
         browser.page("Page.navigate", object(vec![("url", string(url))]));
         browser.wait_event("Page.loadEventFired");
         browser
+    }
+
+    /// The directory of the browser's profile, which every process of the browser names.
+    pub fn profile(&self) -> &Path {
+        &self._profile.0
     }
 
     /// Sets the size of the tab's window, in CSS pixels.
@@ -349,6 +373,86 @@ impl Drop for Browser {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// A Job Object that ends every process in it when its last handle closes: when it is dropped, or
+/// when the test process ends, however it ends.
+struct Job(HANDLE);
+
+// A handle of the kernel serves any thread.
+unsafe impl Send for Job {}
+unsafe impl Sync for Job {}
+
+impl Job {
+    fn new() -> Self {
+        // SAFETY: plain calls of the Win32 API with valid arguments; the handle is owned here.
+        unsafe {
+            let handle = CreateJobObjectW(ptr::null(), ptr::null());
+            assert!(!handle.is_null(), "a Job Object");
+            let job = Job(handle);
+            let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = mem::zeroed();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let set = SetInformationJobObject(
+                job.0,
+                JobObjectExtendedLimitInformation,
+                (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+                mem::size_of_val(&limits) as u32,
+            );
+            assert!(set != 0, "the Job Object ends its processes when closed");
+            job
+        }
+    }
+
+    /// Starts the command suspended, puts it in the job and lets it run: every process it starts
+    /// is in the job from its start.
+    fn spawn(&self, command: &mut Command) -> Child {
+        let mut child = command
+            .creation_flags(CREATE_SUSPENDED)
+            .spawn()
+            .expect("the browser starts");
+        // SAFETY: both handles are open for the call.
+        let assigned = unsafe { AssignProcessToJobObject(self.0, child.as_raw_handle()) };
+        if assigned == 0 {
+            let _ = child.kill();
+            panic!("the browser is put in its Job Object");
+        }
+        resume(child.id());
+        child
+    }
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        // SAFETY: the handle is owned here and closed once.
+        unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// Lets the threads of a process started suspended run.
+fn resume(process: u32) {
+    let mut resumed = 0;
+    // SAFETY: plain calls of the Win32 API; each handle opened here is closed here.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+        assert!(snapshot != INVALID_HANDLE_VALUE, "the threads of the PC");
+        let mut entry: THREADENTRY32 = mem::zeroed();
+        entry.dwSize = mem::size_of::<THREADENTRY32>() as u32;
+        let mut more = Thread32First(snapshot, &mut entry) != 0;
+        while more {
+            if entry.th32OwnerProcessID == process {
+                let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, entry.th32ThreadID);
+                if !thread.is_null() {
+                    if ResumeThread(thread) != u32::MAX {
+                        resumed += 1;
+                    }
+                    CloseHandle(thread);
+                }
+            }
+            more = Thread32Next(snapshot, &mut entry) != 0;
+        }
+        CloseHandle(snapshot);
+    }
+    assert!(resumed > 0, "the browser runs");
 }
 
 /// The port and the path of the browser's DevTools socket, once it has written them.
