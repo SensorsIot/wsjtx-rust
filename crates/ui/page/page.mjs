@@ -37,7 +37,9 @@
 //   data-section="<name>"               a section of Settings (ShackSettingsSection,
 //                                       StationSettingsSection)
 //   data-setting="<path>"               the control of a setting, by the path a refusal names it with
-//                                       (callsign, display_settings.zero_db, udp_targets[2].address)
+//                                       (callsign, display_settings.zero_db, udp_targets[2].address,
+//                                       working_frequencies[<n>].dial_frequency with n from 1 in the
+//                                       order the settings give the rows)
 //   data-refusal="<path>"               the reason of a refusal, at the control of that path
 // Controls
 //   data-act="<name>"                   the control that gives an act, by its name on the link. Where

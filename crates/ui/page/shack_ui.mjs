@@ -662,9 +662,21 @@ export function buildShackUI(place, act) {
     showChoice(newMode, [{ value: "ft8", text: "FT8" }, { value: "ft4", text: "FT4" }], "ft8");
     const newBand = el("input", { type: "text", size: "6", "aria-label": "Band of the new working frequency" });
     const newDial = el("input", { type: "text", size: "11", "aria-label": "Dial frequency in MHz" });
-    const hzOf = (text) => Math.round(Number(text) * 1e6);
+    /** The whole Hz of a text in MHz, rounded to the nearest; null where the text is no number. */
+    const hzOf = (text) => {
+      const trimmed = text.trim();
+      const mhz = trimmed === "" ? NaN : Number(trimmed);
+      return Number.isFinite(mhz) ? Math.round(mhz * 1e6) : null;
+    };
+    const NOT_A_FREQUENCY = "Frequency must be a number in MHz";
     const addFrequency = button(document, "Add", "Adds the working frequency.", { "data-act": "create_entry", "data-choice": "working_frequencies" }, async () => {
-      const frequency = { operating_mode: newMode.value, band: newBand.value.trim().toLowerCase(), dial_frequency: hzOf(newDial.value) };
+      const dialFrequency = hzOf(newDial.value);
+      if (dialFrequency === null) {
+        clearRefusals();
+        setText(refusalAt("working_frequencies"), NOT_A_FREQUENCY);
+        return;
+      }
+      const frequency = { operating_mode: newMode.value, band: newBand.value.trim().toLowerCase(), dial_frequency: dialFrequency };
       const answer = await giveRequest("create_entry", { collection: "working_frequencies", ...revisionOf("revision"), frequency }, "working_frequencies");
       if (answer.taken) {
         newBand.value = "";
@@ -675,23 +687,38 @@ export function buildShackUI(place, act) {
       const rows = value("working_frequencies") ?? [];
       setRows(
         frequencyRows,
-        rows.map((row) => ({
+        rows.map((row, index) => ({
           key: keyOf(row),
-          content: row,
+          // The place counts too: it names the field.
+          content: { row, index },
           build: () => {
-            const dialInput = el("input", { type: "text", size: "11", "aria-label": `Dial frequency of ${keyOf(row)} in MHz` });
+            const path = `working_frequencies[${index + 1}].dial_frequency`;
+            const dialInput = el("input", { type: "text", size: "11", "data-setting": path, "aria-label": `Dial frequency of ${keyOf(row)} in MHz` });
             dialInput.value = megahertz(row.dial_frequency);
-            dialInput.addEventListener("change", () =>
+            dialInput.addEventListener("change", () => {
+              const dialFrequency = hzOf(dialInput.value);
+              if (dialFrequency === null) {
+                clearRefusals();
+                setText(refusalAt(path), NOT_A_FREQUENCY);
+                return;
+              }
               giveRequest(
                 "update_entry",
-                { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row), frequency: { ...row, dial_frequency: hzOf(dialInput.value) } },
+                { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row), frequency: { ...row, dial_frequency: dialFrequency } },
                 "working_frequencies",
-              ),
-            );
+              );
+            });
             const remove = button(document, "Delete", `Deletes the working frequency ${keyOf(row)}.`, { "data-act": "delete_entry", "data-choice": "working_frequencies" }, () =>
               giveRequest("delete_entry", { collection: "working_frequencies", ...revisionOf("revision"), key: keyOf(row) }, "working_frequencies"),
             );
-            return el("div", { class: "table-row mono" }, el("span", { text: `${words("operating_mode", row.operating_mode)} ${row.band}` }), dialInput, remove);
+            return el(
+              "div",
+              { class: "table-row mono" },
+              el("span", { text: `${words("operating_mode", row.operating_mode)} ${row.band}` }),
+              dialInput,
+              remove,
+              refusalAt(path),
+            );
           },
         })),
       );
