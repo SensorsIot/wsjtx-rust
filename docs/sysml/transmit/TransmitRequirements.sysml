@@ -180,7 +180,7 @@ package WstxTransmitRequirements {
              the release deadline completes, however late transmit takes the AudioEnded. One whose
              AudioEnded has not come by then is ended there: transmit halts the audio (HaltAudio)
              and gives the transmitter back. A transmission whose AudioStarted does not come is
-             ended so at the release deadline it would have had had its audio started when
+             ended so at the release deadline it would have had if its audio had started when
              transmit gave the waveform; the QSO gets no TransmissionStarted.
              A change of ownParity or operatingMode before the waveform is given, by which the
              period asked for is no own period any more, ends the request: transmit gives the
