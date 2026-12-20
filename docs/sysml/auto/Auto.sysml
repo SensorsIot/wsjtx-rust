@@ -1,6 +1,7 @@
 package WstxAuto {
     doc /* Auto. */
     private import ScalarValues::*;
+    private import WstxMarks::*;
     private import WstxQSO::StartPort;
     private import WstxQSO::PeriodParity;
     private import WstxQSO::TxChoice;
@@ -14,6 +15,13 @@ package WstxAuto {
     private import WstxRanking::RankedListPort;
 
     part def Auto {
+        @ImplementedIn {
+            module = "crates/auto/src/lib.rs; crates/auto/src/limits.rs; "
+                + "crates/auto/src/message.rs; crates/auto/src/part.rs; "
+                + "crates/auto/src/periods.rs; crates/auto/src/port.rs; "
+                + "crates/auto/src/qso_work.rs; crates/auto/src/ranked.rs; "
+                + "crates/auto/src/seams.rs";
+        }
         port startPort : StartPort;
         port settingsPort : ~SettingsPort;
         port freeSlotsPort : ~FreeSlotsPort;

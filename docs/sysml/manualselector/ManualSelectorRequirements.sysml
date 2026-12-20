@@ -37,7 +37,7 @@ package WstxManualSelectorRequirements {
                 + "waits for the end of the QSO in progress, the rule of 'CL-010-29'.";
         }
         @CoderChoice { what = "a StationChosen that names no station during a QSO"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-020'> 'The operator\'s start given on, held or asked back' {

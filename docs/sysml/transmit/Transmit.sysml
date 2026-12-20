@@ -14,6 +14,12 @@ package WstxTransmit {
     private import WstxBandPicture::Message;
 
     part def Transmit {
+        @ImplementedIn {
+            module = "crates/transmit/src/lib.rs; crates/transmit/src/limits.rs; "
+                + "crates/transmit/src/part.rs; crates/transmit/src/period.rs; "
+                + "crates/transmit/src/port.rs; crates/transmit/src/seams.rs; "
+                + "crates/transmit/src/text.rs";
+        }
         port messageToSendPort : ~MessageToSendPort;
         port hashedCallsignsPort : ~HashedCallsignsPort;
         port txBeginPort : ~TxBeginPort;

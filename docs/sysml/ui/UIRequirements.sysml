@@ -65,7 +65,7 @@ package WstxUIRequirements {
                 + "(widgets/mainwindow_slots.cpp), a click erases the right window and a "
                 + "double-click both; no view of the log's records";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
@@ -115,7 +115,7 @@ package WstxUIRequirements {
              refusal (CL-037-02). The ShackUI shows the shack time's condition, the shack log's
              (logFileRead) and why the radio cannot transmit and the warnings, as the transmitter
              twin gives them (CL-010-31). No readiness is shown as following from another. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-037-03'> 'One Emergency halt always on screen' {
@@ -129,7 +129,7 @@ package WstxUIRequirements {
              Emergency halt of their own as well (CL-037-04), so that a detached StationUI has
              one; both ask for the same one halt of every station. After an emergency halt each
              station's controls show its cause (CL-037-02). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-010-08'> 'The keyboard' {
@@ -156,7 +156,7 @@ package WstxUIRequirements {
                 + "used by keyboard with the keys of a browser page alone, the rule of "
                 + "'CL-010-08'.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-009'> 'The keys tried' {
@@ -177,7 +177,7 @@ package WstxUIRequirements {
              Beside the lists a bar shows the part of the current period gone by as transmit gives
              it (tunePort::periodGonePct), in the colour CL-010-16 maps to onAir. The ShackUI
              shows the shack time itself (CL-010-31). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-009'> 'The period bar' {
@@ -200,7 +200,7 @@ package WstxUIRequirements {
              While tunePort::refusal or tunePort::transmitterRefusal is present, ' · not sent: '
              and the refusal in words follow; while tunePort::tuneOn, ' · Tune'; while onAir,
              ' · on the air'. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-023'> 'Each transmit condition on the transmit line' {
@@ -231,7 +231,7 @@ package WstxUIRequirements {
              bandChoicePort::radioAbilities) is disabled, its help 'The radio cannot <function>';
              a band offered with outsideRadio is disabled, its help 'The radio cannot transmit on
              <band>'. Each change of either enables or disables them anew. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-017-001'> 'Help, notices and what the radio cannot do' {
@@ -267,7 +267,7 @@ package WstxUIRequirements {
                 + "marker and the question mark of a decoded message of low confidence; every "
                 + "decode shown; a Fox's code shown only with Show OTP messages (ShowOTP)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def RowColumn {
@@ -350,7 +350,7 @@ package WstxUIRequirements {
             what = "WSJT-X keeps a running list in Band Activity; Band Activity shows the latest "
                 + "period of each parity, each in ranking's order, the rule of 'CL-057-03'.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-057-004'> 'The latest even and odd periods' {
@@ -388,7 +388,7 @@ package WstxUIRequirements {
         subject bandActivity : WstxUI::BandActivity;
         doc /* Band Activity MUST show each RankedMessage as soon as ranking gives it, and each
              period whole at its RankedList; it shows nothing on a timer. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-057-001'> 'A new period at once' {
@@ -408,7 +408,7 @@ package WstxUIRequirements {
              Once ranking's RankedList of a period has come, the period stands in its order; until
              then its RankedMessages stand in the order ranking gave them. It offers no sort by a
              column, nor by a message's value. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-006'> 'Band Activity in ranking\'s order' {
@@ -450,7 +450,7 @@ package WstxUIRequirements {
                 + "single click gives nothing; here a double-click waits for the QSO's end and "
                 + "every click gives the DX call, the rule of 'CL-037-05'.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-037-004'> 'A row\'s actions' {
@@ -503,7 +503,7 @@ package WstxUIRequirements {
              While ranking gives no ownContinent, the line shows 'Set the station's continent'. */
         require 'CL-037-05' { in :>> bandActivity = ui.bandActivity; }
         require 'CL-042-07' { in :>> bandActivity = ui.bandActivity; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-006'> 'The operating strategy line' {
@@ -550,7 +550,7 @@ package WstxUIRequirements {
              and the page scrolls.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-050-09'> 'Rx Frequency' {
@@ -586,7 +586,7 @@ package WstxUIRequirements {
             what = "WSJT-X does not show who hears the station; Rx Frequency shows it as the band "
                 + "twin gives it from PSK Reporter, the rule of 'CL-050-09'.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-010'> 'The messages of Rx Frequency' {
@@ -630,7 +630,7 @@ package WstxUIRequirements {
              radioError; nothing for operatorAsked.
              Meanwhile Tune is red (CL-037-04) and Auto's line says that Auto went off (CL-039-31).
              */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def EntrySeverity {
@@ -765,7 +765,7 @@ package WstxUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the label of the special operation "
                 + "and its colour (MainWindow::updateHoundVerificationStyle)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-003'> 'The buttons and the activity\'s mark' {
@@ -802,7 +802,7 @@ package WstxUIRequirements {
              For each QSOKept of its station (logAgainPort): '✓ Logged <call>' for
              messageLines::loggedSeconds.
              The result line (CL-010-16) stands here. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-005'> 'The lines of the controls' {
@@ -832,7 +832,7 @@ package WstxUIRequirements {
              in words>' after it was on; the station it last left and why; each retry pause with
              its end; the CQ pause with its periods left; the leave count; its choice of the Tx
              offset. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-081-006'> 'The Auto toggle and Auto\'s line' {
@@ -861,7 +861,7 @@ package WstxUIRequirements {
              is disabled, titled 'The contest's activity is in force', and shows activityInForce.
              Under fieldDay and rtty the QSO exchange stays beside it and changeable: a change
              gives a SetSpecialActivity with specialActivity unchanged. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-024-006'> 'The special activity chosen' {
@@ -914,7 +914,7 @@ package WstxUIRequirements {
             what = "the name of the file an export gives the browser: wstx_log.adi for the ADIF "
                 + "file, wstx_cabrillo.log for the Cabrillo file";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def ShackSettingsSection {
@@ -1019,7 +1019,7 @@ package WstxUIRequirements {
              (strategySelectionPort); Set level gives transmit a FindLevel (tunePort), whose
              refusal shows as transmit gives it. The Retain switches, the display settings and
              the operating strategies are the shack's settings (CL-227-01). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     enum def StationSettingsSection {
@@ -1089,7 +1089,7 @@ package WstxUIRequirements {
             reference = "WSJT-X at the behaviour baseline: the positions of its windows kept "
                 + "with its settings";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-021'> 'The frame, its tabs and its Emergency halt' {
@@ -1153,7 +1153,7 @@ package WstxUIRequirements {
             what = "WSJT-X shows its warning until the operator closes it; the ShackUI's entry "
                 + "stands for the rest of the run and has no close ('CL-010-31').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
@@ -1226,7 +1226,7 @@ package WstxUIRequirements {
             reference = "WSJT-X at the behaviour baseline: Settings, Radio, Rig, the list of "
                 + "Hamlib's rigs";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-023'> 'The radio chosen, a radio that differs and a slice lost' {
@@ -1257,7 +1257,7 @@ package WstxUIRequirements {
              shows as CL-010-16 says. A request whose link fails before its answer comes shows 'No
              answer from the shack' where its refusal would show; whether it was taken shows in
              the values its owner gives. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-073-001'> 'A request taken or refused' {
@@ -1291,7 +1291,7 @@ package WstxUIRequirements {
              Save gives the settings one request and selects nothing; Delete, of the operator's
              own only, gives its request; the settings refuse to delete or rename a strategy a
              station has selected ('CL-119-09'), and the editor shows the refusal. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-097-020'> 'An operating strategy copied, edited or deleted' {
@@ -1325,7 +1325,7 @@ package WstxUIRequirements {
              the page is hidden. One of a station that calls the shack is announced as CL-042-08
              says, and in no other way. */
         require 'CL-042-08' { in :>> bandActivity = bandActivity; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-042-007'> 'The OperatorAlert history, its sound and its notification' {
@@ -1356,7 +1356,7 @@ package WstxUIRequirements {
              the old phone ring, and no other sound, while alertSound is on and the page is shown;
              alertSound off mutes it. It gives the notification '<callsign> calls you' with its
              message while alertNotification is on, also while the page is hidden. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-006-08'> 'The waterfall' {
@@ -1407,7 +1407,7 @@ package WstxUIRequirements {
                 + "period as one thin dark red band in the place of its time, the rule of "
                 + "'CL-006-08'.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-003'> 'The waterfall, its rows and its marks' {
@@ -1463,7 +1463,7 @@ package WstxUIRequirements {
                 + "0.015*m_plotGain)), so a higher Gain brightens; the waterfall's Gain is the "
                 + "span of the scale in dB, so a higher Gain gives weaker colours ('CL-054-02').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-006'> 'Levels to colours in the waterfall' {
@@ -1515,7 +1515,7 @@ package WstxUIRequirements {
                 + "(CPlotter::mouseReleaseEvent, mouseDoubleClickEvent); the waterfall takes the "
                 + "click and the Shift-click only, the rule of 'CL-050-01'.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-008'> 'The offsets from the pointer and the strip' {

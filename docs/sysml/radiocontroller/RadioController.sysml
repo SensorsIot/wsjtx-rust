@@ -18,6 +18,18 @@ package WstxRadioController {
     private import WstxCarriers::*;
 
     part def RadioController {
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/lib.rs; crates/radiocontroller/src/bands.rs; "
+                + "crates/radiocontroller/src/core.rs; crates/radiocontroller/src/levels.rs; "
+                + "crates/radiocontroller/src/limits.rs; crates/radiocontroller/src/link.rs; "
+                + "crates/radiocontroller/src/link/linked.rs; crates/radiocontroller/src/part.rs; "
+                + "crates/radiocontroller/src/port.rs; crates/radiocontroller/src/seams.rs; "
+                + "crates/radiocontroller/src/transmitter.rs; "
+                + "crates/radiocontroller/src/values.rs; crates/radiocontroller/src/audio.rs; "
+                + "crates/radiocontroller/src/windows_audio.rs; "
+                + "crates/radiocontroller/src/flex_radio.rs; "
+                + "crates/radiocontroller/src/flex_session.rs";
+        }
         @DiffersFromSource {
             what = "WSJT-X also runs a radio without CAT (its rig None); the shack works only "
                 + "with a radio it controls, over CAT or a FlexRadio's own API, because it is "
@@ -99,17 +111,14 @@ package WstxRadioController {
         attribute abilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the cat connection reports it for the
                    radio found. The radio controller owns it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute dialRange : FrequencyRange[0..1] {
             doc /* The dial frequencies the radio can be set to; absent until a radio found names
                    receive ranges ('CL-044-15'). The radio controller owns it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute txRanges : FrequencyRange[0..*] {
             doc /* The ranges the radio may transmit in, where it names them. The radio controller
                    owns it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute linkTimes : LinkTimes;
         bind sliceTwins.split = settingsPort.split;
@@ -170,12 +179,9 @@ package WstxRadioController {
             doc /* A slice of the shack with the slice twin's letter is attached and the radio has
                    it; false from when a radio link that does not close counts as missing until a
                    new link is there ('CL-008-04'). */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         bind sliceAudioPort.sliceLive = sliceLive;
-        attribute split : SplitOperation {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute split : SplitOperation;
         attribute workingFrequencies : WorkingFrequency[*] ordered;
         attribute stationRecords : StationRecord[0..6] {
             doc /* The StationRecords the settings keep, as the radio controller gives them; the
@@ -292,7 +298,6 @@ package WstxRadioController {
             doc /* The level of a Tune tone on each band while rememberTuneLevel is on, at most one
                    entry for a band; the tone of a band without one plays at the band's level, which
                    becomes its entry when the tone ends. The transmitter twin owns it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute txPowers : BandPower[0..*] {
             doc /* The output power of each band, at most one entry for a band, which the
@@ -580,9 +585,7 @@ package WstxRadioController {
     attribute def BandPower {
         doc /* The output power of one band. */
         attribute band : String;
-        attribute powerPct : Integer {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute powerPct : Integer;
         assert constraint powerRange { powerPct >= 1 and powerPct <= 100 }
     }
 
@@ -600,7 +603,6 @@ package WstxRadioController {
 
     enum def LevelResult {
         doc /* How a level finding ended. */
-        @BuildStatus { build = BuildProgress::planned; }
         enum levelSet;
         enum maxWithoutALC;
         enum noALC;
@@ -651,25 +653,17 @@ package WstxRadioController {
                fault. */
         attribute startDb : Integer = -30;
         attribute settleMs : Integer = 400;
-        attribute swrFaultX10 : Integer = 30 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute swrFaultX10 : Integer = 30;
     }
 
     attribute def LevelMonitor {
         doc /* The limits of the watch of a transmission by the radio's meters. */
         attribute meterMinRemainingMs : Integer = 2000;
-        attribute alcLimitPct : Integer = 8 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
-        attribute alcHighPct : Integer = 50 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute alcLimitPct : Integer = 8;
+        attribute alcHighPct : Integer = 50;
         attribute stepUpBelowPct : Integer = 80;
         attribute poLowPct : Integer = 50;
-        attribute swrHighX10 : Integer = 20 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute swrHighX10 : Integer = 20;
         attribute consecutiveReadings : Integer = 3;
     }
 
@@ -884,6 +878,15 @@ package WstxRadioController {
     }
 
     connection def CatLink :> RadioControlCarrier {
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/link/cat.rs; "
+                + "crates/radiocontroller/src/hamlib.rs; "
+                + "crates/radiocontroller/src/serial_ports.rs; "
+                + "crates/radiocontroller/src/windows_serial_ports.rs; "
+                + "crates/radiocontroller/src/link/flex.rs; crates/hamlib/src/lib.rs; "
+                + "crates/hamlib/src/ffi.rs; crates/hamlib/src/rig.rs; "
+                + "crates/hamlib/src/caps_shim.c";
+        }
         doc /* The one control link between the radio controller and the radio, carried by CAT for
                a radio through CAT and by the FlexRadioAPI for a FlexRadio. On a FlexRadio it is
                one session, which also sets up the DAX receive streams of the shack's slices. */
@@ -955,6 +958,10 @@ package WstxRadioController {
     }
 
     connection def SliceAudioLink :> AudioCarrier {
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/input.rs; "
+                + "crates/radiocontroller/src/slice_audio.rs";
+        }
         doc /* The audio of one slice to its slice twin, as AudioPackets: carried by the input
                AudioEndpoint of a SoundDevice for a radio through CAT, and by the slice's DAX
                receive stream for a FlexRadio. */
@@ -977,6 +984,9 @@ package WstxRadioController {
     }
 
     connection def TransmitterAudioLink :> AudioCarrier {
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/output.rs";
+        }
         doc /* The audio of the transmitter twin to the radio's transmitter, as frames: carried by
                the output AudioEndpoint of a SoundDevice for a radio through CAT; on a FlexRadio
                as 'CL-013-09' says. */

@@ -48,7 +48,7 @@ package WstxTransmitRequirements {
                 + "('CL-009-02').";
         }
         @CoderChoice { what = "a transmitter approved too late for its period"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-006-001'> 'A start planned for its period' {
@@ -125,7 +125,7 @@ package WstxTransmitRequirements {
         require 'CL-111-06' { in :>> transmit = transmit; }
         require 'CL-009-16' { in :>> transmit = transmit; }
         require 'CL-111-11' { in :>> transmit = transmit; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-03'> 'A message on the air in its period' {
@@ -219,7 +219,7 @@ package WstxTransmitRequirements {
         @CoderChoice { what = "a transmission whose AudioStarted does not come"; }
         @CoderChoice { what = "a change of ownParity or operatingMode before the waveform"; }
         @CoderChoice { what = "an approval that comes while nothing waits for it"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-16'> 'The halt of transmission' {
@@ -243,7 +243,7 @@ package WstxTransmitRequirements {
              The halt promises nothing about audio already given on: the transmitter twin plays
              without a time promised under load. Whether the radio has confirmed its release is
              the transmitter twin's ('CL-008-09'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-008-003'> 'The life of transmit and a message on the air' {
@@ -387,7 +387,7 @@ package WstxTransmitRequirements {
              tone keeps its frequency to its end: a SetTxOffset taken during the tune (CL-009-03)
              changes txOffset, which counts from the next transmission. */
         require 'CL-009-16' { in :>> transmit = transmit; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-010'> 'The Tune tone on request' {
@@ -472,7 +472,7 @@ package WstxTransmitRequirements {
              its tone played: autoOn, qsoActive, busy, frequencyOutOfRange, or notApproved with
              the transmitter twin's reason (transmitterRefusal, CL-111-06). */
         require 'CL-111-06' { in :>> transmit = transmit; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-021'> 'A Tune passed on' {
@@ -532,7 +532,7 @@ package WstxTransmitRequirements {
             what = "genft4 ends an FT4 text at its first NUL; transmit takes NUL as a blank in "
                 + "both OperatingModes, as WSJT-X's FT8 packer does ('CL-009-10').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-009-01'> 'FT8 and FT4 audio of a message' {
@@ -556,7 +556,7 @@ package WstxTransmitRequirements {
              range is refused with packRefused. */
         require 'CL-009-10' { in :>> transmit = transmit; }
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md part 2"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-001'> 'A message as FT8 or FT4 audio' {

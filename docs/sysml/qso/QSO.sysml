@@ -21,6 +21,15 @@ package WstxQSO {
     private import ISQ::FrequencyValue;
 
     part def QSO {
+        @ImplementedIn {
+            module = "crates/qso/src/lib.rs; crates/qso/src/active.rs; "
+                + "crates/qso/src/dialogue.rs; crates/qso/src/fox_code.rs; "
+                + "crates/qso/src/fox_verification_link.rs; crates/qso/src/limits.rs; "
+                + "crates/qso/src/messages.rs; crates/qso/src/operating_system.rs; "
+                + "crates/qso/src/part.rs; crates/qso/src/port.rs; crates/qso/src/reading.rs; "
+                + "crates/qso/src/record.rs; crates/qso/src/seams.rs; "
+                + "crates/qso/src/tx_offset_choice.rs; crates/qso/src/utc.rs";
+        }
         port settingsPort : ~SettingsPort;
         port startPort : ~StartPort;
         port decodedMessagePort : ~DecodedMessagePort;
