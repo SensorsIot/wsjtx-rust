@@ -82,7 +82,7 @@ package WstxQSORequirements {
             reference = "WSJT-X at the behaviour baseline: RecordRr73Received in "
                 + "planProcessMessage, also at a double-click";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-016'> 'The six messages' {
@@ -184,7 +184,7 @@ package WstxQSORequirements {
             reference = "WSJT-X at the behaviour baseline: Call 1st (the auto-respond period "
                 + "and the direct auto-respond candidate of widgets/mainwindow.cpp)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-001'> 'A QSO prepared' {
@@ -290,7 +290,7 @@ package WstxQSORequirements {
             reference = "WSJT-X at the behaviour baseline: QsoProgress.hpp (QSOProgress), "
                 + "Protocol.md 3.5.7";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-010'> 'The QSO goes on' {
@@ -344,7 +344,7 @@ package WstxQSORequirements {
              unless a new count closed that entry (CL-039-06); it keeps its first period and takes
              the latest SNR that is not absent. Only the newest dialogueLimits::maxEntries entries
              are kept; the oldest goes. The periods are those transmit sends in ('CL-009-03'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-050-006'> 'The dialogue' {
@@ -386,7 +386,7 @@ package WstxQSORequirements {
              The repetition limit (CL-039-06) ends nothing: an active QSO keeps its state, its
              other station, its messages and its dialogue. */
         require 'CL-010-03' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-008'> 'A QSO ended' {
@@ -422,7 +422,7 @@ package WstxQSORequirements {
              characters, "<...>" for an unresolved hash. Under the Hound busyWith stays absent.
              The QSO goes on while he is busy. The decoded messages are those receive gives for
              each period ('CL-007-01'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-014'> 'The OtherStation\'s other QSO' {
@@ -512,7 +512,7 @@ package WstxQSORequirements {
                 + "(widgets/logqso.cpp); the QSO takes them from the settings and the station, "
                 + "and the name from nothing ('CL-085-02').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-085-008'> 'A completed QSO handed over' {
@@ -556,7 +556,7 @@ package WstxQSORequirements {
         require 'CL-039-06' { in :>> qso = qso; }
         require 'CL-111-10' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-004'> 'Requests and their ends' {
@@ -607,7 +607,7 @@ package WstxQSORequirements {
         require 'CL-010-01' { in :>> qso = qso; }
         require 'CL-010-03' { in :>> qso = qso; }
         require 'CL-010-12' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-002'> 'Starts' {
@@ -652,7 +652,7 @@ package WstxQSORequirements {
                 + "transmissions of one message, CQ or any other, by the repetition limit of "
                 + "'CL-039-06'.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-008-001'> 'The repetition limit and its reset' {
@@ -708,7 +708,7 @@ package WstxQSORequirements {
                 + "station goes on with the QSO and moves its Tx to a free slot, the busy move "
                 + "of 'CL-010-11'.";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-009'> 'Offsets, Hold Tx and Call 1st' {
@@ -770,7 +770,7 @@ package WstxQSORequirements {
                 + "hound_reply and the Hound's Tx frequency (bounded from 1000 to 2999)";
         }
         @CoderChoice { what = "the Tx offset at a start on the Fox's signal report"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-024-011'> 'A Hound works the Fox' {
@@ -833,7 +833,7 @@ package WstxQSORequirements {
              it there. messageToSend stays absent until a signal report of the Fox is counted,
              which begins a new count, also when its Tx3 is the one sent before. */
         require 'CL-039-06' { in :>> qso = qso; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-111-016'> 'The Hound halted at a limit' {
@@ -942,7 +942,7 @@ package WstxQSORequirements {
         }
         @CoderChoice { what = "a code decoded again in the same period with the same text"; }
         @CoderChoice { what = "an answer that comes after the Hound has ended"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-024-016'> 'A Fox\'s code checked by the service' {
