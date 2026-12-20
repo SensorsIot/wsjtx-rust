@@ -1,0 +1,158 @@
+//! What the tests of the VerificationCases of WstxShack share. fakes.rs tests every helper and
+//! TestFake of it.
+//!
+//! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
+//! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
+//! - `link`: an operator link that listens, over `uis`.
+
+#![allow(dead_code)]
+
+/// The JSON reader of the settings' tests, so that the product's JSON is judged by another.
+#[path = "../../../settings/tests/common/json.rs"]
+pub mod json;
+pub mod link;
+pub mod uis;
+pub mod web;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, AtomicU32, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use wstx_shack::{OperatorLink, PassedTimeMs, PassedTimeSeam, ShackTimeSeam};
+use wstx_shacktime::{CurrentTimeMs, PcTimeSeam, TimeOfDayMs};
+
+/// The longest a test waits for what must come: a protection against hanging, never a
+/// requirement.
+pub const HANGS: Duration = Duration::from_secs(60);
+
+/// How long a test looks for what must not come: several looks of the link's threads at the passed
+/// time. A shorter or longer time never makes a correct product fail.
+pub const SILENCE: Duration = Duration::from_millis(5 * OperatorLink::RUN_INTERVAL_MS);
+
+/// Noon UTC of 2026-12-14, the start of an even FT8 and FT4 period.
+pub const T0: i64 = 1_797_249_600_000;
+
+/// Waits until `look` gives something.
+#[track_caller]
+pub fn wait_for<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {
+    let start = Instant::now();
+    loop {
+        if let Some(found) = look() {
+            return found;
+        }
+        assert!(start.elapsed() < HANGS, "{what} did not come");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Waits until `holds` holds.
+#[track_caller]
+pub fn wait_until(what: &str, mut holds: impl FnMut() -> bool) {
+    wait_for(what, || holds().then_some(()));
+}
+
+/// The one clock of a test: the time of day of the PC and the passed time, stepped together.
+#[derive(Clone)]
+pub struct TestClock(Arc<AtomicI64>);
+
+impl TestClock {
+    pub fn at(time_of_day_ms: i64) -> Self {
+        TestClock(Arc::new(AtomicI64::new(time_of_day_ms)))
+    }
+
+    pub fn now(&self) -> i64 {
+        self.0.load(Ordering::SeqCst)
+    }
+
+    /// Goes on by this many ms.
+    pub fn step(&self, ms: i64) {
+        assert!(ms >= 0, "time never goes back");
+        self.0.fetch_add(ms, Ordering::SeqCst);
+    }
+
+    /// Goes on to this time of day.
+    pub fn step_to(&self, time_of_day_ms: i64) {
+        self.step(time_of_day_ms - self.now());
+    }
+}
+
+impl PassedTimeSeam for TestClock {
+    fn read(&self) -> PassedTimeMs {
+        PassedTimeMs(self.now() - T0)
+    }
+}
+
+impl PcTimeSeam for TestClock {
+    fn time_of_day(&self) -> TimeOfDayMs {
+        TimeOfDayMs(self.now())
+    }
+}
+
+/// The shack time of a shack without a correction: the PC's time of day.
+impl ShackTimeSeam for TestClock {
+    fn current_time(&self) -> CurrentTimeMs {
+        CurrentTimeMs(self.now())
+    }
+}
+
+/// A folder of one test's own below the system's temporary directory, removed with all it holds
+/// when the test ends, also when it fails.
+pub struct TestFolder(PathBuf);
+
+impl TestFolder {
+    pub fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        loop {
+            let n = NEXT.fetch_add(1, Ordering::Relaxed);
+            let name = format!("wstx-shack-test-{}-{n}", std::process::id());
+            let path = std::env::temp_dir().join(name);
+            match fs::create_dir(&path) {
+                Ok(()) => return TestFolder(path),
+                // Left by a run that was stopped: another test's, so another name.
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => panic!("{}: {e}", path.display()),
+            }
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    /// A path in the folder.
+    pub fn join(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    /// The names of what the folder holds, in order.
+    pub fn names(&self) -> Vec<String> {
+        let entries = fs::read_dir(&self.0).expect("the test's folder");
+        let mut names: Vec<String> = entries
+            .map(|entry| entry.expect("an entry").file_name())
+            .map(|name| name.into_string().expect("a name"))
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+impl Default for TestFolder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Drop for TestFolder {
+    fn drop(&mut self) {
+        // A thread of the shack may still close a file; the folder is then left for a moment.
+        for _ in 0..100 {
+            if fs::remove_dir_all(&self.0).is_ok() || !self.0.exists() {
+                return;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
