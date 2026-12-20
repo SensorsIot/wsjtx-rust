@@ -32,12 +32,13 @@ package WstxShackRequirements {
              At the operator's request (EmergencyHaltRequest, with the cause operatorAsked) the
              shack first tells the radio controller to halt the transmitter (HaltTransmitter).
              With each request and with each cause reported, from its startup on until it closes,
-             the shack gives every station one EmergencyHalt with its cause. A station
-             takes it at once, in startup, in receive and in transmit, and waits for no
-             transmission, no decoding and no display. A station in transmit is in receive from
-             then; a station in startup or in receive stays there. Each gives its transmit
-             transmitAllowed false, also when it was false already, so that a transmission and a
-             Tune end at once ('CL-009-16'). Its Auto goes
+             the shack gives every station one EmergencyHalt with its cause; a twin sees a cause
+             only while the radio link is there ('CL-008-04'), so in the shack's startup only the
+             operator's request halts. A station takes its EmergencyHalt at once, in startup, in
+             receive and in transmit, and waits for no transmission, no decoding and no display.
+             A station in transmit is in receive from then; a station in startup or in receive
+             stays there. Each gives its transmit transmitAllowed false, also when it was false
+             already, so that a transmission and a Tune end at once ('CL-009-16'). Its Auto goes
              off with offByEmergencyHalt ('CL-081-01'): the manual selector takes Auto's place, and
              drops a start it holds ('CL-010-29'). Its QSO in progress ends as by a HaltQSO, not
              logged ('CL-011-04').
@@ -83,10 +84,13 @@ package WstxShackRequirements {
             enum operatorAsked; enum radioDiffers; enum radioError; enum swrFault;
             enum differenceSetBack; enum operatorSelects; enum sliceGone; enum linkMissing;
             enum linkDoesNotClose;
-            enum causeInShackStartup {
-                doc /* A cause is reported in the shack's startup: every station is given its halt
-                       and shows the cause; after the startup a station's Tune is taken, and a QSO
-                       it starts transmits; its run: stationAtHalt inStartup. */
+            enum causeWithStationInStartup {
+                doc /* The shack is in service, and a station is in startup because its slice is
+                       gone (a FlexRadio with two slices, B's slice closed outside). A twin then
+                       sees a cause at the other station's slice (radioDiffers): the station in
+                       startup is given its halt and shows the cause; when its slice is attached
+                       again, its Tune is taken and a QSO it starts transmits; its run:
+                       stationAtHalt inStartup. */
             }
             enum operatorInShackStartup {
                 doc /* The operator asks in the shack's startup, with Auto on at a station: its
