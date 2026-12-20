@@ -135,11 +135,16 @@ pub struct TestFolder(PathBuf);
 
 impl TestFolder {
     pub fn new() -> Self {
+        Self::below(&std::env::temp_dir())
+    }
+
+    /// The same below another folder, which must exist.
+    pub fn below(parent: &Path) -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
             let name = format!("wstx-shack-test-{}-{n}", std::process::id());
-            let path = std::env::temp_dir().join(name);
+            let path = parent.join(name);
             match fs::create_dir(&path) {
                 Ok(()) => return TestFolder(path),
                 // Left by a run that was stopped: another test's, so another name.

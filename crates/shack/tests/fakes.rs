@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
 use common::program::{
-    self, Band, CatRadio, FlexStandIn, Happened, Record, TestAudio, TestPace, TestStorage,
+    self, Band, CatRadio, FlexStandIn, Happened, OnlyPort, Record, TestAudio, TestPace,
+    TestStorage, WrittenDown,
 };
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
@@ -19,7 +20,7 @@ use common::{signal, TestClock, TestFolder, T0};
 use wstx_radiocontroller::{
     AudioInputEvent, AudioInputSeam, AudioOutputSeam, AudioOutputState, ExchangeFailure,
     ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, HamlibAnswer,
-    HamlibExchange, HamlibSeam, RadioAbility,
+    HamlibExchange, HamlibSeam, RadioAbility, SerialPortsSeam,
 };
 use wstx_settings::StationLetter::{A, B};
 use wstx_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
@@ -180,6 +181,18 @@ fn a_folder_is_the_tests_own_and_gone_with_it() {
     let path = one.path().to_path_buf();
     drop(one);
     assert!(!path.exists());
+}
+
+#[test]
+fn a_folder_below_another_is_made_there_and_gone_with_it() {
+    let parent = TestFolder::new();
+    let below = TestFolder::below(parent.path());
+    assert_eq!(below.path().parent(), Some(parent.path()));
+    std::fs::write(below.join("a"), "x").unwrap();
+    let path = below.path().to_path_buf();
+    drop(below);
+    assert!(!path.exists());
+    assert!(parent.path().exists());
 }
 
 /// A far end that takes one socket and then does as `then` says.
@@ -354,6 +367,57 @@ fn the_radio_over_cat_opens_on_com4_alone_and_keeps_what_it_is_set_to() {
     assert_eq!(cat.ended(), Some(Ok(HamlibAnswer::Done)));
     assert!(cat.transmitting());
     assert_eq!(record.count(program::is_key), 1);
+}
+
+#[test]
+fn the_serial_ports_are_the_one_port_named() {
+    let record = Record::default();
+    let mut ports = OnlyPort::new("COM3", record.clone());
+    assert_eq!(
+        ports.reading(),
+        None,
+        "nothing read before a reading begins"
+    );
+    ports.begin_reading();
+    let read = ports.reading().expect("the reading's end").expect("read");
+    let names: Vec<&str> = read.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["COM3"]);
+    assert_eq!(ports.reading(), None, "one end for one reading");
+    assert_eq!(record.all(), [Happened::PortsRead]);
+}
+
+#[test]
+fn the_written_down_hamlib_writes_each_end_of_its_port() {
+    let clock = TestClock::at(T0);
+    let cat = CatRadio::new(clock, Record::default());
+    let ends = Arc::default();
+    let mut hamlib = WrittenDown::new(program::COM4, Box::new(cat), Arc::clone(&ends));
+    hamlib.begin(open_at(program::COM4), times());
+    assert!(matches!(hamlib.ended(), Some(Ok(HamlibAnswer::Opened(_)))));
+    hamlib.begin(HamlibExchange::ReadFrequency, times());
+    let read = hamlib.ended();
+    assert_eq!(
+        read,
+        Some(Ok(HamlibAnswer::Frequency(program::DIAL_20M_FT8)))
+    );
+    let ends = ends.lock().unwrap().clone();
+    assert_eq!(ends.len(), 2);
+    assert!(matches!(ends[0].0, HamlibExchange::Open { .. }));
+    assert_eq!(
+        ends[1],
+        (
+            HamlibExchange::ReadFrequency,
+            Ok(HamlibAnswer::Frequency(program::DIAL_20M_FT8))
+        )
+    );
+}
+
+#[test]
+#[should_panic(expected = "no other port is opened")]
+fn the_written_down_hamlib_opens_no_other_port() {
+    let cat = CatRadio::new(TestClock::at(T0), Record::default());
+    let mut hamlib = WrittenDown::new("COM3", Box::new(cat), Arc::default());
+    hamlib.begin(open_at(program::COM4), times());
 }
 
 #[test]

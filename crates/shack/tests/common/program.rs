@@ -2,7 +2,8 @@
 //! TestFakes only at the OutsideThings and at the clock.
 //!
 //! - The radio over CAT answers at Hamlib on COM4 alone, and the list of serial ports holds COM4
-//!   alone, so that the program never reaches the real IC-7300 at COM3.
+//!   alone, so that the program never reaches the real IC-7300 at COM3. Only `on_the_pc_at`, for
+//!   the LiveTest on the real IC-7300, names another port, again as the one port of the list.
 //! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): it reports keyOverLink and
 //!   as many slices as the test gives it. It proves the stations, not the FlexRadio's link.
 //! - The settings are the product's files in the test's program directory. Only the listener's
@@ -415,13 +416,25 @@ impl HamlibSeam for CatRadio {
     }
 }
 
-/// The serial ports of the PC as a test gives them: COM4 alone.
-pub struct OnlyCom4 {
+/// The serial ports of the PC as a test gives them: one port alone, COM4 unless the test names
+/// another.
+pub struct OnlyPort {
+    port: String,
     reading: bool,
     record: Record,
 }
 
-impl SerialPortsSeam for OnlyCom4 {
+impl OnlyPort {
+    pub fn new(port: &str, record: Record) -> Self {
+        OnlyPort {
+            port: port.into(),
+            reading: false,
+            record,
+        }
+    }
+}
+
+impl SerialPortsSeam for OnlyPort {
     fn begin_reading(&mut self) {
         self.reading = true;
         self.record.push(Happened::PortsRead);
@@ -431,9 +444,10 @@ impl SerialPortsSeam for OnlyCom4 {
         if !std::mem::take(&mut self.reading) {
             return None;
         }
+        let port = &self.port;
         Some(Ok(vec![PcSerialPort {
-            name: COM4.into(),
-            friendly_name: Some("Silicon Labs CP210x USB to UART Bridge (COM4)".into()),
+            name: port.clone(),
+            friendly_name: Some(format!("Silicon Labs CP210x USB to UART Bridge ({port})")),
             usb_vendor: Some("10C4".into()),
             usb_product: Some("EA60".into()),
             container: Some("{test-container}".into()),
@@ -1607,12 +1621,7 @@ impl TestProgram {
                 most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
                 country_file: Box::new(|answers| Box::new(NoDownload(answers))),
                 hamlib: Box::new(move || Box::new(cat)),
-                serial_ports: Box::new(move || {
-                    Box::new(OnlyCom4 {
-                        reading: false,
-                        record: r3,
-                    })
-                }),
+                serial_ports: Box::new(move || Box::new(OnlyPort::new(COM4, r3))),
                 flex_session: Box::new(move || Box::new(flex)),
                 audio_input: Box::new(move || Box::new(audio_in)),
                 audio_output: Box::new(move || Box::new(audio_out)),
@@ -2376,16 +2385,18 @@ impl Drop for TestProgram {
 /// One exchange of the linked Hamlib as it ended.
 pub type HamlibEnd = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
 
-/// The linked Hamlib, each exchange written down as it ends; it opens COM4 alone.
+/// The linked Hamlib, each exchange written down as it ends; it opens its one port alone.
 pub struct WrittenDown {
+    port: String,
     hamlib: Box<dyn HamlibSeam>,
     running: Option<HamlibExchange>,
     ends: Arc<Mutex<Vec<HamlibEnd>>>,
 }
 
 impl WrittenDown {
-    pub fn new(hamlib: Box<dyn HamlibSeam>, ends: Arc<Mutex<Vec<HamlibEnd>>>) -> Self {
+    pub fn new(port: &str, hamlib: Box<dyn HamlibSeam>, ends: Arc<Mutex<Vec<HamlibEnd>>>) -> Self {
         WrittenDown {
+            port: port.into(),
             hamlib,
             running: None,
             ends,
@@ -2400,7 +2411,7 @@ impl HamlibSeam for WrittenDown {
 
     fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
         if let HamlibExchange::Open { serial_port, .. } = &exchange {
-            assert_eq!(serial_port, COM4, "no other port is opened");
+            assert_eq!(serial_port, &self.port, "no other port is opened");
         }
         self.running = Some(exchange.clone());
         self.hamlib.begin(exchange, times);
@@ -2425,6 +2436,8 @@ pub struct OnThePc {
     pub hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>>,
     pub standard_output: Text,
     pub standard_error: Text,
+    /// Set, the PC's session ends: the shack ends without the operator's closing.
+    pub pc_session_ends: Arc<AtomicBool>,
 }
 
 /// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
@@ -2432,6 +2445,16 @@ pub struct OnThePc {
 /// the network, and the settings are the product's files in the program's directory, which the
 /// test fills before.
 pub fn on_the_pc(
+    program_directory: PathBuf,
+    lock_file: PathBuf,
+    hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
+) -> OnThePc {
+    on_the_pc_at(COM4, program_directory, lock_file, hamlib)
+}
+
+/// `on_the_pc` with the list of serial ports holding `port` alone, the one port Hamlib may open.
+pub fn on_the_pc_at(
+    port: &str,
     program_directory: PathBuf,
     lock_file: PathBuf,
     hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
@@ -2448,9 +2471,11 @@ pub fn on_the_pc(
         ends: Arc::default(),
         record: record.clone(),
     };
+    let pc_session_ends = Arc::clone(&session.ends);
     let (r1, r2, r3) = (record.clone(), record.clone(), record);
     let ends = Arc::clone(&hamlib_ends);
     let storage_directory = program_directory.clone();
+    let (port, hamlib_port) = (port.to_owned(), port.to_owned());
     let seams = ProgramSeams {
         program_directory,
         tls_cert: None,
@@ -2469,13 +2494,8 @@ pub fn on_the_pc(
         pc_audio: Box::new(|answers| Box::new(wstx_settings::OperatingSystemPcAudio::new(answers))),
         most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
         country_file: Box::new(|answers| Box::new(NoDownload(answers))),
-        hamlib: Box::new(move || Box::new(WrittenDown::new(hamlib(), ends))),
-        serial_ports: Box::new(move || {
-            Box::new(OnlyCom4 {
-                reading: false,
-                record: r3,
-            })
-        }),
+        hamlib: Box::new(move || Box::new(WrittenDown::new(&hamlib_port, hamlib(), ends))),
+        serial_ports: Box::new(move || Box::new(OnlyPort::new(&port, r3))),
         // No FlexRadio on the network: a search finds none at once.
         flex_session: Box::new(|| {
             let none = FlexStandIn::new(0, TestClock::at(T0), Band::default(), Record::default());
@@ -2493,6 +2513,7 @@ pub fn on_the_pc(
         hamlib_ends,
         standard_output,
         standard_error,
+        pc_session_ends,
     }
 }
 
