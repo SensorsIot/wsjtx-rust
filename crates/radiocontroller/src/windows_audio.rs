@@ -1,6 +1,7 @@
 //! The filler of the AudioEndpoints' seams by WASAPI in shared mode, in the AudioEndpoint's own
 //! format. Each stream has a thread of its own, which ends when the stream is dropped; it wakes
-//! with the AudioEndpoint's event, and without one at least every WAIT_MS.
+//! with the AudioEndpoint's event, and without one at least every WAIT_MS, an output's thread at
+//! least every period of its AudioEndpoint.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -37,8 +38,8 @@ struct Opened {
     event: Handle,
     format: NativeFormat,
     frame_bytes: usize,
-    /// The longest wait for its event.
-    wait_ms: u32,
+    /// The period at which it takes and gives frames, in units of 100 ns.
+    default_period_hns: i64,
 }
 
 fn open(audio_endpoint: &str, direction: Direction) -> Result<Opened, Failed> {
@@ -58,7 +59,7 @@ fn open(audio_endpoint: &str, direction: Direction) -> Result<Opened, Failed> {
         event,
         format: native_format(&format),
         frame_bytes: format.get_blockalign() as usize,
-        wait_ms: WAIT_MS,
+        default_period_hns: default_period,
     })
 }
 
@@ -375,6 +376,13 @@ impl Render for WasapiRender<'_> {
     }
 }
 
+/// The longest wait of an output's thread for the event: one period of the AudioEndpoint, so
+/// that what is written reaches it in time also where its event does not come.
+fn wait_ms_of(default_period_hns: i64) -> u32 {
+    let ms = (default_period_hns.max(0) as f64 / UNITS_PER_MS).ceil() as u32;
+    ms.clamp(1, WAIT_MS)
+}
+
 /// The output's thread from round to round.
 struct Pacing {
     frame_bytes: usize,
@@ -453,7 +461,7 @@ fn play(audio_endpoint: &str, playing: &Mutex<Playing>) -> Result<(), Failed> {
         clock,
         opened: &opened,
     };
-    let mut pacing = Pacing::new(opened.frame_bytes, opened.wait_ms);
+    let mut pacing = Pacing::new(opened.frame_bytes, wait_ms_of(opened.default_period_hns));
     render.start()?;
     lock(playing).state = AudioOutputState::Open(opened.format);
     while pacing.round(&mut render, playing)? {}

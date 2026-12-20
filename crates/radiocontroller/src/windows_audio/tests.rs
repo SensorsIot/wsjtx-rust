@@ -52,6 +52,16 @@ fn buffers_not_taken_in_time_leave_one_mark_in_their_place() {
     assert!(matches!(captured.events[0].1, AudioInputEvent::Opened(_)));
 }
 
+#[test]
+fn an_outputs_wait_for_the_event_lasts_at_most_one_period_of_the_audio_endpoint() {
+    assert_eq!(wait_ms_of(100_000), 10);
+    assert_eq!(wait_ms_of(30_001), 4);
+    assert_eq!(wait_ms_of(0), 1);
+    assert_eq!(wait_ms_of(-1), 1);
+    assert_eq!(wait_ms_of(1_000_000), WAIT_MS);
+    assert_eq!(wait_ms_of(10_000_000), WAIT_MS);
+}
+
 const NOWHERE: &str = "{0.0.1.00000000}.{00000000-0000-0000-0000-000000000000}";
 
 fn wait_until(what: &str, mut there: impl FnMut() -> bool) {
