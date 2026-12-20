@@ -59,12 +59,25 @@ fn a_wide_window_shows_the_four_parts_in_their_places_without_scrolling() {
 // Factor: window=narrow
 #[test]
 fn a_window_of_a_phone_stacks_the_parts_and_never_scrolls_sideways() {
-    let opening = Opening::new(shack_base(), station_base(A)).sized(layout::phone_width_px(), 800);
+    let opening = Opening::new(shack_base(), station_base(A))
+        .sized(layout::phone_width_px(), layout::min_height_px());
     let mut page = Page::open(opening);
+    assert_stacked(&mut page);
+}
+
+/// The parts stack: Rx Frequency below Band Activity, and the page scrolls up and down, never
+/// sideways.
+#[track_caller]
+fn assert_stacked(page: &mut Page) {
     assert_eq!(page.attr("body", "data-layout").as_deref(), Some("stacked"));
-    let band = place(&mut page, &a(&part("band_activity")));
-    let rx = place(&mut page, &a(&part("rx_frequency")));
+    let band = place(page, &a(&part("band_activity")));
+    let rx = place(page, &a(&part("rx_frequency")));
     assert!(rx[1] + 0.5 >= band[3], "Rx Frequency below Band Activity");
+    assert_eq!(
+        page.eval("__wstx.scrollsDown()"),
+        Json::Bool(true),
+        "the page scrolls up and down"
+    );
     assert_eq!(page.eval("__wstx.scrollsSideways()"), Json::Bool(false));
 }
 
@@ -75,8 +88,17 @@ fn a_window_one_pixel_narrower_than_the_least_wide_stacks_the_parts() {
     let opening = Opening::new(shack_base(), station_base(A))
         .sized(layout::min_width_px() - 1, layout::min_height_px());
     let mut page = Page::open(opening);
-    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("stacked"));
-    assert_eq!(page.eval("__wstx.scrollsSideways()"), Json::Bool(false));
+    assert_stacked(&mut page);
+}
+
+// Proves: TC-007-002-E
+// Factor: window=low
+#[test]
+fn a_window_one_pixel_lower_than_the_least_high_stacks_the_parts() {
+    let opening = Opening::new(shack_base(), station_base(A))
+        .sized(layout::min_width_px(), layout::min_height_px() - 1);
+    let mut page = Page::open(opening);
+    assert_stacked(&mut page);
 }
 
 // Proves: TC-007-002-P

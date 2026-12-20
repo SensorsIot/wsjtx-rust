@@ -36,21 +36,46 @@ pub fn page_constant(object: &str, name: &str) -> f64 {
         .unwrap_or_else(|_| panic!("{object}.{name} is a number"))
 }
 
-/// WstxUI::ScreenLayout, in CSS pixels.
+/// An Integer attribute of an attribute def in a file of docs/sysml/.
+pub fn model_integer(file: &str, definition: &str, name: &str) -> i64 {
+    let path = format!("{}/../../docs/sysml/{file}", env!("CARGO_MANIFEST_DIR"));
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let (_, attributes) = text
+        .split_once(&format!("attribute def {definition} {{"))
+        .unwrap_or_else(|| panic!("{definition} in {path}"));
+    let (_, value) = attributes
+        .split_once(&format!("attribute {name} : Integer = "))
+        .unwrap_or_else(|| panic!("{name} in {definition}"));
+    let (value, _) = value.split_once(';').expect("the end of the value");
+    value.trim().parse().expect("an Integer")
+}
+
+/// WstxUI::ScreenLayout, in CSS pixels: the page's constant, which must be the SysmlModel's.
 pub mod layout {
-    use super::page_constant;
+    use super::{model_integer, page_constant};
+
+    #[track_caller]
+    fn bound(code: &str, model: &str) -> u32 {
+        let given = page_constant("SCREEN_LAYOUT", code);
+        let promised = model_integer("ui/UI.sysml", "ScreenLayout", model);
+        assert_eq!(
+            given, promised as f64,
+            "words.mjs SCREEN_LAYOUT.{code} is ScreenLayout::{model}"
+        );
+        given as u32
+    }
 
     /// minWidthPx.
     pub fn min_width_px() -> u32 {
-        page_constant("SCREEN_LAYOUT", "MIN_WIDTH_PX") as u32
+        bound("MIN_WIDTH_PX", "minWidthPx")
     }
     /// minHeightPx.
     pub fn min_height_px() -> u32 {
-        page_constant("SCREEN_LAYOUT", "MIN_HEIGHT_PX") as u32
+        bound("MIN_HEIGHT_PX", "minHeightPx")
     }
     /// phoneWidthPx.
     pub fn phone_width_px() -> u32 {
-        page_constant("SCREEN_LAYOUT", "PHONE_WIDTH_PX") as u32
+        bound("PHONE_WIDTH_PX", "phoneWidthPx")
     }
 }
 
