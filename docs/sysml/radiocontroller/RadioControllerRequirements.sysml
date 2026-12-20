@@ -729,9 +729,11 @@ package WstxRadioControllerRequirements {
              once when no key command went out, after the release where a halt is the reason; else
              after the confirmed release, also one that only a later release confirms. It comes
              before any other reading or setting of that slice and before any further key: the
-             dial is set to the slice twin's desired dial frequency as it then stands, and read
-             back (CL-044-09). A dial that cannot be set back is valueNotSetBack of that slice
-             twin (CL-044-10).
+             dial is set back to the slice twin's desired dial frequency as it then stands. Like
+             every setting back it reads the dial first, and sets it and reads it back only where
+             it differs (CL-044-09), so a dial the shift did not move, as at a shift the radio
+             refused, is read after the release of the halt and not set. A dial that cannot be
+             set back is valueNotSetBack of that slice twin (CL-044-10).
              Between the shift and the end of its setting back the slice twin of that slice reads
              and sets nothing of its slice, and its actualDialFrequency keeps the dial from
              before.
@@ -755,8 +757,9 @@ package WstxRadioControllerRequirements {
         enum def ShiftCourse {
             enum keyedAndReleased; enum notConfirmed;
             enum fakeItNotConfirmed {
-                doc /* The radio refuses the shift: no key command goes, and the dial is set back
-                       after the release of the halt; its run: splitChosen fakeIt. */
+                doc /* The radio refuses the shift: no key command goes, only the release of the
+                       halt; after it the dial is read and, still the desired one, not set; its
+                       run: splitChosen fakeIt. */
             }
             enum keyDropped {
                 doc /* The station gives the transmitter back after the shift and before the key
@@ -1068,6 +1071,8 @@ package WstxRadioControllerRequirements {
              order, so that the end of a QSO always ends the hold and the next takes its turn. A
              Tune and a level finding hold nothing after their end and wait nowhere. While no
              other station waits nothing changes hands.
+             A request from the station whose approval holds or whose Tune check runs changes
+             nothing and is not answered: the approval or the check goes on as it is.
              A request for the transmitter (RequestTransmitter) is refused, and nothing but the
              waiting changes, with the first of these that applies, in this order, and the order
              counts: otherStationTransmits while another station's approval holds or its Tune
@@ -1318,7 +1323,12 @@ package WstxRadioControllerRequirements {
         }
         enum def DriveReading {
             enum driveWithin; enum alcAboveLimit; enum alcZeroPoLow; enum raiseThenAboveLimit;
-            enum alcAbsent; enum whileFinding;
+            enum alcAbsent;
+            enum whileFinding {
+                doc /* A reading of a transmission is still in work when a level finding of the
+                       station's band starts, after the station has given the transmitter back: it
+                       corrects nothing. */
+            }
         }
         enum def LevelAsked { enum levelInRange; enum levelOutOfRange; enum whileAutomatic; }
         in bandEntry : BandEntry default BandEntry::withoutEntry {
