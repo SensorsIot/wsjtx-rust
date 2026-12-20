@@ -80,6 +80,8 @@ pub(super) struct World {
     pub(super) hangs: bool,
     /// What the radio got, without the readings of a poll.
     pub(super) commands: Vec<HamlibExchange>,
+    /// The times of the last exchange begun.
+    pub(super) times: Option<ExchangeTimes>,
     pub(super) opens: Vec<(String, i64)>,
     /// Where the serial port is open now.
     open_at: Option<(String, i64)>,
@@ -231,6 +233,7 @@ impl HamlibSeam for Fake {
             world.commands.push(exchange.clone());
         }
         let now = world.now;
+        world.times = Some(times);
         world.in_work = Some((exchange, now, times.answer_max_ms));
         world.given = false;
     }
@@ -578,6 +581,7 @@ impl Shack {
             rule: None,
             hangs: false,
             commands: Vec::new(),
+            times: None,
             opens: Vec::new(),
             open_at: None,
             in_work: None,

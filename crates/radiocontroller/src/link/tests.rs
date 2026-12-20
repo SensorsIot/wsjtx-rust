@@ -155,6 +155,28 @@ fn a_close_that_does_not_end_takes_the_slice_until_the_next_link() {
 }
 
 #[test]
+fn a_close_owed_goes_out_when_the_call_returns_in_the_wait_between_attempts() {
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    shack.world.borrow_mut().hangs = true;
+    shack.run_until("the link missing", |s| !is_linked(s));
+    shack.run_until("the second wait", |s| s.part.retry_after_ms() == Some(2000));
+    assert!(shack.commands().is_empty());
+    shack.world.borrow_mut().hangs = false;
+    let took = shack.run_until("the close", |s| s.part.link_closed());
+    assert!(took <= 20, "{took}");
+    assert_eq!(shack.commands(), [HamlibExchange::Close]);
+    let times = shack.world.borrow().times.expect("the Close's times");
+    let closing = crate::limits::keying_limits::CLOSING_RELEASE_MAX_MS;
+    assert_eq!(
+        (times.answer_max_ms, times.exchange_max_ms),
+        (closing, closing)
+    );
+    assert_eq!(shack.part.retry_after_ms(), Some(2000));
+    assert!(shack.world.borrow().opens.is_empty());
+    assert!(shack.world.borrow().causes.is_empty());
+}
+
+#[test]
 fn the_shacks_end_waits_for_a_call_that_hangs() {
     let mut shack = Shack::linked(cat_radio(), |_| ());
     shack.key();

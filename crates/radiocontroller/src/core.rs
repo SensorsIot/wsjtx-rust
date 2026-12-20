@@ -147,6 +147,8 @@ pub(crate) enum Port {
 /// The radio through CAT.
 pub(crate) struct Cat {
     pub(crate) port: Port,
+    /// When the Close owed was first asked for: its latest end counts from then ('CL-008-06').
+    pub(crate) close_asked_ms: Option<i64>,
     /// The serial port has failed.
     pub(crate) gone: bool,
     /// The time Hamlib gives the model for one answer.
@@ -287,6 +289,7 @@ impl Core {
             input: Input::default(),
             cat: Cat {
                 port: Port::Closed,
+                close_asked_ms: None,
                 gone: false,
                 timeout_ms: 0,
                 ptt_mic_and_data: false,

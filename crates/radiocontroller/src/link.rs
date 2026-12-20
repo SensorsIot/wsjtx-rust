@@ -215,7 +215,7 @@ impl Link {
 
     async fn course(self) {
         loop {
-            self.until(|core| {
+            self.until_closed(|core| {
                 core.life = Life::Idle;
                 (core.ending || core.relink).then_some(())
             })
@@ -305,12 +305,35 @@ impl Link {
         }
     }
 
-    async fn retry_is_due(&self) {
-        self.until(|core| {
-            if core.cat.port == Port::CloseCalled && core.seams.hamlib.ready() {
-                core.cat.port = Port::Closed;
-                core.link_closed = true;
+    /// Waits until `f` gives something. Meanwhile a Close still owed goes out as soon as the call
+    /// of Hamlib before it has returned, and not only with the next attempt ('CL-008-06').
+    async fn until_closed<T>(&self, mut f: impl FnMut(&mut Core) -> Option<T>) -> T {
+        loop {
+            let given = self
+                .until(|core| {
+                    if core.cat.port == Port::CloseCalled && core.seams.hamlib.ready() {
+                        core.cat.port = Port::Closed;
+                        core.link_closed = true;
+                    }
+                    match f(core) {
+                        Some(value) => Some(Some(value)),
+                        None => (core.cat.port == Port::Open && core.seams.hamlib.ready())
+                            .then_some(None),
+                    }
+                })
+                .await;
+            if let Some(value) = given {
+                return value;
             }
+            // It waits for the Close's own end and not for its call.
+            if self.close_port(|_| true).await {
+                self.with(|core| core.link_closed = true);
+            }
+        }
+    }
+
+    async fn retry_is_due(&self) {
+        self.until_closed(|core| {
             let session_error = core.flex.ended.is_some_and(cannot_be_cured)
                 && core.transmitter.link_errors[LinkPart::Session as usize].is_some();
             if session_error {

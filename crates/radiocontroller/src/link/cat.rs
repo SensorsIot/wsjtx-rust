@@ -196,9 +196,11 @@ impl Link {
     }
 
     /// Closes the serial port where a Close is owed; true once it is closed. `over` ends the wait
-    /// for it, and the port stays to be closed.
+    /// for it, and the port stays to be closed. The Close's latest end counts from when it was
+    /// first asked for; once that has passed, it still goes out when the call before has
+    /// returned, with closingReleaseMaxMs for its answer ('CL-008-06').
     pub(super) async fn close_port(&self, over: impl Fn(&Core) -> bool) -> bool {
-        let asked = self.now();
+        let asked = self.with(|core| *core.cat.close_asked_ms.get_or_insert(core.now()));
         loop {
             let port = self
                 .until(|core| {
@@ -216,11 +218,14 @@ impl Link {
                 Port::Open if self.with(|core| !core.seams.hamlib.ready()) => return false,
                 Port::Open => {
                     let left = asked + link_times::CONNECT_MAX_MS - self.now();
+                    let until = if left > 0 {
+                        Until::Within(left)
+                    } else {
+                        Until::Closing
+                    };
                     self.with(|core| core.cat.port = Port::CloseCalled);
                     // Whatever it returns, the port is closed once its call has returned.
-                    let _ = self
-                        .command(HamlibExchange::Close, Until::Within(left.max(1)))
-                        .await;
+                    let _ = self.command(HamlibExchange::Close, until).await;
                 }
             }
         }
@@ -234,6 +239,7 @@ impl Link {
             core.cat.timeout_ms = rig.timeout_ms;
             core.cat.gone = false;
             core.cat.port = Port::Open;
+            core.cat.close_asked_ms = None;
         });
         let open = HamlibExchange::Open {
             model: rig.model,
