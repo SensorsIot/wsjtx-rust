@@ -79,8 +79,9 @@ package WstxShack {
     part def Shack {
         @ImplementedIn {
             module = "crates/shack/src/lib.rs; crates/shack/src/main.rs; "
-                + "crates/shack/src/shack.rs; crates/shack/src/limits.rs; crates/shack/src/convert.rs; "
-                + "crates/shack/src/operating_system.rs; crates/shack/src/threads.rs; "
+                + "crates/shack/src/shack.rs; crates/shack/src/limits.rs; "
+                + "crates/shack/src/convert.rs; crates/shack/src/operating_system.rs; "
+                + "crates/shack/src/threads.rs; "
                 + "crates/shack/src/program.rs; crates/shack/src/program/shared.rs; "
                 + "crates/shack/src/program/shack.rs; crates/shack/src/program/radio.rs; "
                 + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
@@ -751,7 +752,7 @@ package WstxShack {
         attribute settingsBytes : Integer = 32768;
         attribute uploadChunkBytes : Integer = 16384;
         attribute uploadBytesMax : Integer = 67108864;
-        attribute maxCount : Integer = 2 ** 53 - 1;
+        attribute maxCount : Integer = 9007199254740991;
     }
 
     attribute def StatusRule {
