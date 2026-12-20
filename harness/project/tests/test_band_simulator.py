@@ -1,0 +1,188 @@
+"""harness/project/tools/band_simulator.py, the FT-8 Band Simulator around a suite's tests: each
+test runs with the band in its mode, the band is stopped after each run, also after an error, a
+band that cannot be prepared makes the run INCONCLUSIVE (77) and a test that fails stays a FAIL.
+
+The test programs are Python scripts that list and run nothing; a stand-in of the band
+simulator's MCP session records the calls, and settings files stand in a temporary folder. The
+run through cargo's runner variable needs rustc. No simulator, audio device, station, radio or
+network.
+"""
+import asyncio
+import contextlib
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+TOOL = ROOT / "harness" / "project" / "tools" / "band_simulator.py"
+spec = importlib.util.spec_from_file_location("band_simulator", TOOL)
+tool = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(tool)
+
+FT8 = "program::tc_005_008_simulator::the_program_on_the_simulators"
+FT4 = "program::tc_000_001_ft4_simulator::a_qso_in_ft4"
+DEVICES = {"inputs": [{"device_key": "in", "host_api": "Windows WASAPI", "name": "hears"}],
+           "outputs": [{"device_key": "out", "host_api": "Windows WASAPI", "name": "plays"},
+                       {"device_key": "mme", "host_api": "MME", "name": "plays"}]}
+SETTING = {"hears": "hears", "plays": "plays", "prepare": {"dut_call": "K1ABC"}, "server": {"command": "x"}}
+# A test program: lists its tests at --list, else writes its arguments to the file it is given.
+PROGRAM = """import json, sys
+if "--list" in sys.argv:
+    print("\\n".join(f"{n}: test" for n in json.loads(sys.argv[1])) + "\\n\\n0 benchmarks")
+else:
+    open(sys.argv[2], "a").write(json.dumps(sys.argv[3:]) + "\\n")
+    sys.exit(int(sys.argv[3]) if sys.argv[3:4] and sys.argv[3].isdigit() else 0)
+"""
+
+
+class Session:
+    """A stand-in of the MCP session: records each call; `devices` is what band_devices gives."""
+
+    def __init__(self, devices=DEVICES):
+        self.calls, self.devices = [], devices
+
+    @contextlib.asynccontextmanager
+    async def opened(self, server):
+        async def call(name, **values):
+            self.calls.append((name, values))
+            return self.devices if name == "band_devices" else {}
+        yield call
+
+    def names(self):
+        return [name for name, _ in self.calls if name != "band_devices"]
+
+
+class Runner(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory(prefix="band-simulator-")
+        self.addCleanup(self.dir.cleanup)
+        self.program = Path(self.dir.name) / "program.py"
+        self.program.write_text(PROGRAM, encoding="utf-8")
+        self.runs = Path(self.dir.name) / "runs.txt"
+
+    def argv(self, names, *args):
+        return [sys.executable, str(self.program), json.dumps(names), str(self.runs), *args]
+
+    def ran(self):
+        return [json.loads(line) for line in self.runs.read_text().splitlines()] if self.runs.exists() else []
+
+    def test_each_test_runs_with_the_band_in_its_mode_and_the_band_stops_after_each(self):
+        session = Session()
+        rc = tool.runner(SETTING, self.argv([FT8, FT4], "--ignored"), session.opened)
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.ran(), [["--ignored", "--skip", FT4], ["--ignored", "--skip", FT8]])
+        self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"] * 2)
+        modes = [values["mode"] for name, values in session.calls if name == "band_prepare"]
+        self.assertEqual(modes, ["FT8", "FT4"])
+        self.assertIn(("band_prepare", {"dut_call": "K1ABC", "mode": "FT8"}), session.calls)
+        self.assertIn(("band_start", {"input_device_key": "in", "output_device_key": "out"}), session.calls)
+
+    def test_a_test_whose_name_holds_ft4_in_any_case_runs_in_ft4(self):
+        self.assertEqual(tool.mode_of("program::TC_000_001_FT4_simulator::x"), "FT4")
+        self.assertEqual(tool.mode_of(FT4), "FT4")
+        self.assertEqual(tool.mode_of(FT8), "FT8")
+
+    def test_a_listing_and_a_program_without_tests_run_without_a_band(self):
+        session = Session()
+        self.assertEqual(tool.runner(SETTING, self.argv([FT8], "--list"), session.opened), 0)
+        self.assertEqual(tool.runner(SETTING, self.argv([], "--ignored"), session.opened), 0)
+        self.assertEqual(session.calls, [])
+        self.assertEqual(self.ran(), [["--ignored"]])
+
+    def test_a_failing_test_fails_the_run_and_the_other_mode_still_runs(self):
+        session = Session()
+        rc = tool.runner(SETTING, self.argv([FT8, FT4], "7"), session.opened)
+        self.assertEqual(rc, 7)
+        self.assertEqual(len(self.ran()), 2)
+        self.assertEqual(session.names().count("band_stop"), 2)
+
+    def test_the_band_stops_after_an_error_of_the_run(self):
+        session = Session()
+        with self.assertRaises(OSError):
+            asyncio.run(tool.with_band(SETTING, "FT8", [str(Path(self.dir.name) / "missing.exe")], session.opened))
+        self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"])
+
+    def test_a_device_that_is_not_there_leaves_the_band_unprepared_and_the_tests_unrun(self):
+        for devices in ({"inputs": [], "outputs": DEVICES["outputs"]},
+                        {"inputs": DEVICES["inputs"], "outputs": [d for d in DEVICES["outputs"] if d["host_api"] == "MME"]}):
+            session = Session(devices)
+            with self.assertRaises(tool.Unprepared):
+                tool.runner(SETTING, self.argv([FT8]), session.opened)
+            self.assertNotIn("band_start", session.names())
+            self.assertEqual(self.ran(), [])
+
+
+class Command(unittest.TestCase):
+    """The tool as the suites call it, on settings whose server is this Python."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory(prefix="band-simulator-")
+        self.addCleanup(self.dir.cleanup)
+
+    def config(self, folder=None, command=sys.executable, script="import sys; sys.exit(1)"):
+        folder = Path(folder or self.dir.name)
+        folder.mkdir(exist_ok=True)
+        server = folder / "server.py"
+        server.write_text(script, encoding="utf-8")
+        mcp = folder / "station.json"
+        mcp.write_text(json.dumps({"mcpServers": {"band": {"command": command, "args": [str(server)]}}}), encoding="utf-8")
+        config = folder / "config.yaml"
+        config.write_text(yaml.safe_dump({"simulator_runs": {"band": {
+            "mcp": str(mcp), "server": "band", "hears": "h", "plays": "p", "tone": "t",
+            "prepare": {}, "environment": {"WSTX_TEST_BAND_PLAY": "{play}"}}}}), encoding="utf-8")
+        return config
+
+    def run_tool(self, config, *argv):
+        return subprocess.run([sys.executable, str(TOOL), "--config", str(config), *argv],
+                              capture_output=True, text=True, timeout=120)
+
+    def test_a_band_server_that_does_not_start_is_inconclusive_and_the_marker_names_it(self):
+        marker = Path(self.dir.name) / "unprepared.txt"
+        program = [sys.executable, "-c", "print('program::one_test: test')"]
+        r = subprocess.run([sys.executable, str(TOOL), "--config", str(self.config()), "runner", *program,
+                            "--ignored"], capture_output=True, text=True, timeout=120,
+                           env={**os.environ, tool.UNPREPARED: str(marker)})
+        self.assertEqual(r.returncode, tool.INCONCLUSIVE, r.stderr)
+        self.assertIn("the band in FT8", marker.read_text(encoding="utf-8"))
+
+    def test_a_run_whose_runner_could_not_prepare_its_band_is_inconclusive(self):
+        code = ("import os, sys; print(os.environ['WSTX_TEST_BAND_PLAY']); runner = [v for k, v in os.environ.items()"
+                " if k.startswith('CARGO_TARGET_') and k.endswith('_RUNNER')]; assert runner, 'no runner';"
+                f" open(os.environ[{tool.UNPREPARED!r}], 'w').write('the band in FT8: no device'); sys.exit(101)")
+        r = self.run_tool(self.config(), "band", "--", sys.executable, "-c", code)
+        self.assertEqual(r.returncode, tool.INCONCLUSIVE, r.stderr)
+        self.assertIn("{play}", r.stdout)
+        self.assertIn("no device", r.stderr)
+
+    def test_a_run_that_fails_with_its_bands_prepared_stays_a_fail(self):
+        r = self.run_tool(self.config(), "band", "--", sys.executable, "-c", "import sys; sys.exit(101)")
+        self.assertEqual(r.returncode, 101, r.stderr)
+
+    def test_a_path_with_a_space_cannot_be_cargos_runner(self):
+        r = self.run_tool(self.config(Path(self.dir.name) / "with space"), "band", "--", sys.executable, "-c", "pass")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("space", r.stderr)
+
+    def test_a_band_simulator_whose_python_is_not_there_is_inconclusive(self):
+        config = self.config(command=str(Path(self.dir.name) / "python.exe"))
+        r = self.run_tool(config, "band", "--", sys.executable, "-c", "pass")
+        self.assertEqual(r.returncode, tool.INCONCLUSIVE, r.stderr)
+
+    def test_a_setting_without_its_server_is_a_fault_of_the_suite(self):
+        config = self.config()
+        data = yaml.safe_load(config.read_text(encoding="utf-8"))
+        data["simulator_runs"]["band"]["server"] = "other"
+        config.write_text(yaml.safe_dump(data), encoding="utf-8")
+        r = self.run_tool(config, "band", "--", sys.executable, "-c", "pass")
+        self.assertEqual(r.returncode, 2, r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
