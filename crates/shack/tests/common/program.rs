@@ -9,7 +9,8 @@
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
 //! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
 //!   the downloads never answer with content.
-//! - One TestClock gives the PC's time of day and the passed time; the test steps it.
+//! - One TestClock gives the PC's time of day and the passed time; the test steps it, and each
+//!   step waits for the shack's threads to follow it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -21,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wstx_bandpicture::NameResolutionSeam;
 use wstx_qso::{
@@ -921,19 +922,58 @@ impl FlexSessionSeam for FlexStandIn {
 // ---------------------------------------------------------------------------------------------
 // The PC.
 
-/// The thread pace: a test holds a thread of the shack, and the events sent to it wait.
+/// The thread pace: a test holds a thread of the shack, and the events sent to it wait. It also
+/// counts each thread's rounds, so that the clock goes on no faster than the threads follow it.
 #[derive(Default)]
 pub struct TestPace {
     held: Mutex<BTreeSet<String>>,
     waiting: Mutex<BTreeSet<String>>,
     changed: Condvar,
+    /// Each thread's rounds so far, and when it last came.
+    rounds: Mutex<BTreeMap<String, (u64, Instant)>>,
+    came: Condvar,
 }
+
+/// A thread that has not come for this long has ended, or is busy for longer than a step: the
+/// clock does not wait for it.
+const ROUND_GONE: Duration = Duration::from_millis(500);
+/// The longest a step of the clock waits for the threads.
+const STEP_WAIT_MAX: Duration = Duration::from_millis(250);
 
 fn thread_name(thread: ShackThread) -> String {
     format!("{thread:?}")
 }
 
 impl TestPace {
+    /// Takes the step of the clock, then waits until every thread that runs and is not held has
+    /// begun a new round, which reads the clock after the step; at most STEP_WAIT_MAX. With no
+    /// such thread the step takes its own length in real time.
+    fn follow(&self, step_ms: i64, step: impl FnOnce()) {
+        step();
+        let held = lock(&self.held).clone();
+        let started = Instant::now();
+        let rounds = lock(&self.rounds);
+        let before: Vec<(String, u64)> = rounds
+            .iter()
+            .filter(|(name, (_, at))| !held.contains(*name) && at.elapsed() < ROUND_GONE)
+            .map(|(name, (count, _))| (name.clone(), *count))
+            .collect();
+        if before.is_empty() {
+            drop(rounds);
+            thread::sleep(Duration::from_millis(step_ms as u64));
+            return;
+        }
+        let followed = |now: &BTreeMap<String, (u64, Instant)>| {
+            before.iter().all(|(name, count)| now[name].0 > *count)
+        };
+        let _ = self
+            .came
+            .wait_timeout_while(rounds, STEP_WAIT_MAX, |now| {
+                !followed(now) && started.elapsed() < STEP_WAIT_MAX
+            })
+            .unwrap_or_else(|p| p.into_inner());
+    }
+
     /// The thread waits before its next events until `release`.
     pub fn hold(&self, thread: ShackThread) {
         lock(&self.held).insert(thread_name(thread));
@@ -954,6 +994,12 @@ impl TestPace {
 impl ThreadPaceSeam for TestPace {
     fn before_events(&self, thread: ShackThread) {
         let name = thread_name(thread);
+        {
+            let mut rounds = lock(&self.rounds);
+            let round = rounds.entry(name.clone()).or_insert((0, Instant::now()));
+            *round = (round.0 + 1, Instant::now());
+        }
+        self.came.notify_all();
         let mut held = lock(&self.held);
         while held.contains(&name) {
             lock(&self.waiting).insert(name.clone());
@@ -1594,14 +1640,15 @@ impl TestProgram {
         self.program().start_refusal()
     }
 
-    /// The clock goes on by `ms`, a step at a time, so that every thread sees each step.
+    /// The clock goes on by `ms`, a step at a time, and each step waits until every thread of the
+    /// shack has begun a round after it ('TestPace'). The threads wait in real time between their
+    /// rounds, so a wait of the product in real time stays shorter than a step on the clock.
     pub fn run(&self, ms: i64) {
         let mut left = ms;
         while left > 0 {
             let step = left.min(STEP_MS);
-            self.clock.step(step);
+            self.pace.follow(step, || self.clock.step(step));
             left -= step;
-            thread::sleep(Duration::from_millis(3));
         }
     }
 
