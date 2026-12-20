@@ -373,9 +373,10 @@ fn a_missing_link_that_does_not_close_is_no_cause() {
 #[test]
 fn a_cause_in_the_shacks_startup_halts_and_then_the_station_works() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    // Held from the program's first moment: a hold after the start comes after the read.
+    start.hold_at_start = vec![ShackThread::Log];
     let program = TestProgram::start(&start);
-    program.pace.hold(ShackThread::Log);
     program.name_radio();
     program.run_until("A there", |p| p.stations().contains(&A));
     program.cat.set(|c| {
@@ -403,9 +404,9 @@ fn a_cause_in_the_shacks_startup_halts_and_then_the_station_works() {
 #[test]
 fn the_operators_halt_in_the_shacks_startup_switches_auto_off() {
     let folder = TestFolder::new();
-    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.hold_at_start = vec![ShackThread::Log];
     let program = TestProgram::start(&start);
-    program.pace.hold(ShackThread::Log);
     program.name_radio();
     program.run_until("A there", |p| p.stations().contains(&A));
     assert!(taken(&program.set_auto(A, true)));
