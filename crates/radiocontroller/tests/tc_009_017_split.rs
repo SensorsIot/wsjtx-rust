@@ -68,8 +68,11 @@ fn rig_sets_and_confirms_the_second_vfo_before_the_key() {
     let kinds = w.kinds(mark);
     let key = place(&kinds, X::Key);
     let set = place(&kinds, X::SetSecondVfo);
+    // The reading before the set (CL-044-09 step 1) and its readback after it (step 5).
     let read = place(&kinds, X::ReadSecondVfo);
-    assert!(set < read && read < key, "{kinds:?}");
+    let readback = kinds[set..].iter().position(|x| *x == X::ReadSecondVfo);
+    let readback = set + readback.unwrap_or_else(|| panic!("a readback in {kinds:?}"));
+    assert!(read < set && readback < key, "{kinds:?}");
     assert!(place(&kinds, X::SetSecondVfoRadioMode) < key, "{kinds:?}");
     let radio = w.radio.state.borrow();
     assert_eq!(radio.second_vfo_hz, SHIFTED_HZ);
@@ -137,14 +140,17 @@ fn a_shift_the_radio_refuses_is_a_key_that_fails() {
 // Factor: splitChosen=fakeIt shiftCourse=fakeItNotConfirmed
 // Proves: TC-009-017-P
 #[test]
-fn a_dial_whose_shift_is_refused_is_set_back_after_the_release_of_the_halt() {
+fn a_dial_whose_shift_is_refused_is_read_not_set_after_the_release_of_the_halt() {
     let mut w = linked(SplitOperation::FakeIt);
     w.radio.once(X::SetFrequency, REFUSED);
     let mark = w.mark();
     ask(&mut w);
     w.run_ms(3000);
-    let back = [X::SetFrequency, X::Release, X::SetFrequency];
-    assert_eq!(course(&w, mark), back);
+    assert_eq!(course(&w, mark), [X::SetFrequency, X::Release]);
+    let kinds = w.kinds(mark);
+    let release = place(&kinds, X::Release);
+    let read = kinds[release..].contains(&X::ReadFrequency);
+    assert!(read, "the dial read after the release: {kinds:?}");
     assert_eq!(dial(&w), DIAL_20M_FT8);
     assert_eq!(w.not_ready(), [RadioNotReady::KeyNotConfirmed]);
     assert_eq!(w.halt_causes(mark), [HaltCause::RadioError]);

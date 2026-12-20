@@ -1,0 +1,316 @@
+//! TC-057-004 'The latest even and odd periods' (CL-057-03, CL-113-01), in Band Activity.
+
+use crate::prelude::*;
+use wstx_qso::{FoxCheckResult, FoxVerificationResult};
+use wstx_radiocontroller::AudioCondition;
+use wstx_ranking::RankedMessage;
+use wstx_settings::Activity;
+use wstx_ui::StationItem;
+
+/// The rows of Band Activity, of any kind.
+fn rows() -> String {
+    a(&format!("{} [data-row]", part("band_activity")))
+}
+
+/// The texts of the messages of Band Activity, top first.
+fn messages(page: &mut Page) -> Vec<String> {
+    page.texts(&a(&format!(
+        "{} [data-row] [data-column=\"message\"]",
+        part("band_activity")
+    )))
+}
+
+/// One CQ of a period, its callsign naming the period.
+fn cq(number: u32, call: &str, start: i64) -> RankedMessage {
+    ranked(number, &format!("CQ {call} FN42"), start)
+}
+
+/// The page given these periods one after the other.
+fn periods(values: Vec<StationValue>, given: Vec<Vec<SourcedItem>>) -> Page {
+    let mut page = open(values);
+    for items in given {
+        for item in items {
+            page.item(A, item);
+        }
+    }
+    page
+}
+
+/// The base run: an even period, then an odd one: the odd on top, the even below a divider with
+/// its UTC.
+// Proves: TC-057-004-P
+#[test]
+fn the_latest_period_stands_on_top_and_the_other_parity_below_its_divider() {
+    let mut page = periods(
+        station_base(A),
+        vec![
+            period(T0, vec![cq(1, "K1EVN", T0)]),
+            period(T0 + 15_000, vec![cq(2, "K1ODD", T0 + 15_000)]),
+        ],
+    );
+    assert_eq!(messages(&mut page), vec!["CQ K1ODD FN42", "CQ K1EVN FN42"]);
+    let divider = a(&line("divider"));
+    let text = page.shown_text(&divider);
+    assert!(text.contains(&utc(T0)), "the divider with its UTC: {text}");
+    let [_, top, _, bottom] = place(&mut page, &divider);
+    let latest = place(&mut page, &message_row(2));
+    let other = place(&mut page, &message_row(1));
+    assert!(
+        latest[3] <= top + 0.5,
+        "the latest period above the divider"
+    );
+    assert!(other[1] + 0.5 >= bottom, "the other parity below it");
+    let latest_parity = page.attr(&message_row(2), "data-period");
+    let other_parity = page.attr(&message_row(1), "data-period");
+    assert!(latest_parity.is_some() && other_parity.is_some());
+    assert_ne!(latest_parity, other_parity, "two parities");
+}
+
+/// The received row of Band Activity of this message number.
+fn message_row(number: u32) -> String {
+    format!(
+        "{} {}[data-message=\"{number}\"]",
+        a(&part("band_activity")),
+        rows_of("received")
+    )
+}
+
+// Proves: TC-057-004-P
+// Factor: next=sameParity
+#[test]
+fn a_period_of_the_same_parity_takes_the_place_of_the_older() {
+    let mut page = periods(
+        station_base(A),
+        vec![
+            period(T0, vec![cq(1, "K1OLD", T0)]),
+            period(T0 + 15_000, vec![cq(2, "K1ODD", T0 + 15_000)]),
+            period(T0 + 30_000, vec![cq(3, "K1NEW", T0 + 30_000)]),
+        ],
+    );
+    assert_eq!(messages(&mut page), vec!["CQ K1NEW FN42", "CQ K1ODD FN42"]);
+}
+
+/// A period this station transmitted in.
+fn transmitted(start: i64) -> Vec<SourcedItem> {
+    let mut list = ranked_list(start, Vec::new());
+    list.period_decoded.transmit_period = true;
+    vec![sourced(StationItem::RankedList(Box::new(list)))]
+}
+
+// Proves: TC-057-004-P
+// Factor: next=transmitted
+#[test]
+fn a_transmit_period_shows_its_tx_row_and_header_until_the_next_period() {
+    let start = T0 + 15_000;
+    let mut page = periods(
+        station_base(A),
+        vec![period(T0, vec![cq(1, "K1EVN", T0)]), transmitted(start)],
+    );
+    let tx_row = a(&format!(
+        "{} {}",
+        part("band_activity"),
+        rows_of("tx_period")
+    ));
+    assert_eq!(
+        page.shown_text(&tx_row),
+        format!("Tx {} · this station transmitted · no decode", utc(start))
+    );
+    assert_eq!(
+        page.shown_text(&a(&line("header"))),
+        format!(
+            "Tx · FT8 period {} UTC · this station transmitted, no decode",
+            utc(start)
+        )
+    );
+    assert!(
+        messages(&mut page).contains(&"CQ K1EVN FN42".to_owned()),
+        "the period below stays"
+    );
+    assert!(!page
+        .shown_text(&a(&part("band_activity")))
+        .contains("No stations decoded"));
+    for item in period(T0 + 30_000, vec![cq(2, "K1NEW", T0 + 30_000)]) {
+        page.item(A, item);
+    }
+    assert!(!page.exists(&tx_row), "the Tx row goes at the next period");
+}
+
+// Proves: TC-057-004-P
+// Factor: next=late
+#[test]
+fn a_period_decoded_late_shows_decoding_fell_behind_until_one_in_time() {
+    let mut late = ranked_list(T0, vec![cq(1, "K1LTE", T0)]);
+    late.period_decoded.decoded_late = true;
+    let mut items = vec![sourced(StationItem::RankedMessage(Box::new(cq(
+        1, "K1LTE", T0,
+    ))))];
+    items.push(sourced(StationItem::RankedList(Box::new(late))));
+    let mut page = periods(station_base(A), vec![items]);
+    assert_eq!(page.shown_text(&a(&line("late"))), "Decoding fell behind");
+    for item in period(T0 + 15_000, vec![cq(2, "K1ONT", T0 + 15_000)]) {
+        page.item(A, item);
+    }
+    assert!(
+        page.text(&a(&line("late"))).unwrap_or_default().is_empty(),
+        "gone at a period decoded in time"
+    );
+}
+
+// Proves: TC-057-004-P
+// Factor: erased=true
+#[test]
+fn after_erase_only_the_periods_that_come_after_show() {
+    let mut page = periods(
+        station_base(A),
+        vec![
+            period(T0, vec![cq(1, "K1EVN", T0)]),
+            period(T0 + 15_000, vec![cq(2, "K1ODD", T0 + 15_000)]),
+        ],
+    );
+    page.double_click(&a(&control("erase")));
+    assert_eq!(page.count(&rows()), 0);
+    for item in period(T0 + 30_000, vec![cq(3, "K1NEW", T0 + 30_000)]) {
+        page.item(A, item);
+    }
+    assert_eq!(messages(&mut page), vec!["CQ K1NEW FN42"]);
+}
+
+// Proves: TC-057-004-P
+// Factor: source=bandOrOperatingMode
+#[test]
+fn a_new_band_begins_an_empty_band_activity() {
+    let mut page = periods(station_base(A), vec![period(T0, vec![cq(1, "K1EVN", T0)])]);
+    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
+    page.settle();
+    assert_eq!(page.count(&rows()), 0);
+}
+
+// Proves: TC-057-004-P
+// Factor: source=afterLoss
+#[test]
+fn a_loss_of_the_slice_audio_leaves_the_periods_shown() {
+    let mut page = periods(station_base(A), vec![period(T0, vec![cq(1, "K1EVN", T0)])]);
+    page.station(
+        A,
+        vec![
+            StationValue::AudioCondition(AudioCondition::AudioMissing),
+            StationValue::ReceiveReady(false),
+        ],
+    );
+    page.settle();
+    assert_eq!(messages(&mut page), vec!["CQ K1EVN FN42"]);
+}
+
+// Proves: TC-057-004-P
+// Factor: scrolled=true
+#[test]
+fn band_activity_jumps_to_the_top_at_a_new_period_wherever_it_was_scrolled() {
+    let many: Vec<RankedMessage> = (1..=60)
+        .map(|n| {
+            let mut m = cq(n, &format!("K{n}AA"), T0);
+            m.rank = Some(n);
+            m
+        })
+        .collect();
+    let mut page = periods(station_base(A), vec![period(T0, many)]);
+    let list = a(&part("band_activity"));
+    // How far the best-ranked row stands above the top of Band Activity: 0 at the top.
+    let first = |page: &mut Page, number: u32| {
+        let row = place(page, &message_row(number));
+        let box_ = place(page, &list);
+        box_[1] - row[1]
+    };
+    page.wheel(&format!("{list} [data-row]"), 400.0, 0);
+    let scrolled = first(&mut page, 1);
+    assert!(scrolled > 0.0, "the operator scrolled it");
+    page.advance(5_000);
+    assert_eq!(
+        first(&mut page, 1),
+        scrolled,
+        "between two periods it stays where he scrolled it"
+    );
+    for item in period(T0 + 15_000, vec![cq(61, "K1ODD", T0 + 15_000)]) {
+        page.item(A, item);
+    }
+    assert!(first(&mut page, 61) <= 0.5, "at the top at the new period");
+}
+
+/// Hound in force, with these results of the Fox verifier, and the period of the code's message.
+fn hound(results: Vec<FoxVerificationResult>) -> Page {
+    let values = with_station(
+        base_with(StationValue::ActivityInForce(Activity::Hound)),
+        StationValue::FoxVerificationResult(results),
+    );
+    let shack = with_shack(shack_base(), display_with(|d| d.show_fox_codes = true));
+    let mut message = ranked(1, "KH7Z.920749", T0);
+    message.decoded_message.frequency_hz = 750.0;
+    let other = {
+        let mut m = cq(2, "K1EVN", T0);
+        m.rank = Some(2);
+        m
+    };
+    Page::open(Opening::new(shack, values).items(period(T0, vec![message, other])))
+}
+
+fn result(result: FoxCheckResult, call: &str) -> FoxVerificationResult {
+    FoxVerificationResult {
+        result,
+        fox_callsign: call.into(),
+        period_start_ms: T0,
+        offset_hz: 750,
+    }
+}
+
+fn fox_rows(page: &mut Page) -> Vec<String> {
+    page.texts(&a(&format!(
+        "{} {} [data-column=\"message\"]",
+        part("band_activity"),
+        rows_of("fox_result")
+    )))
+}
+
+// Proves: TC-057-004-P
+// Factor: foxCode=verified
+#[test]
+fn a_verified_fox_shows_one_row_last_in_its_period() {
+    let mut page = hound(vec![result(FoxCheckResult::Verified, "KH7Z")]);
+    assert_eq!(fox_rows(&mut page), vec!["KH7Z verified"]);
+    let all = messages(&mut page);
+    assert_eq!(
+        all.last().map(String::as_str),
+        Some("KH7Z verified"),
+        "last: {all:?}"
+    );
+    let row = a(&format!(
+        "{} {}",
+        part("band_activity"),
+        rows_of("fox_result")
+    ));
+    assert_eq!(
+        page.text(&format!("{row} [data-column=\"freq\"]"))
+            .as_deref(),
+        Some("750")
+    );
+    assert_eq!(page.attr(&row, "data-highlight"), None, "no colour");
+    page.double_click(&row);
+    page.assert_no_post();
+}
+
+// Proves: TC-057-004-P
+// Factor: foxCode=invalid
+#[test]
+fn an_invalid_fox_shows_one_row_invalid() {
+    let mut page = hound(vec![result(FoxCheckResult::Invalid, "KH7Z")]);
+    assert_eq!(fox_rows(&mut page), vec!["KH7Z invalid"]);
+}
+
+// Proves: TC-057-004-P
+// Factor: foxCode=twoResults
+#[test]
+fn two_results_of_one_period_stand_in_the_order_they_came() {
+    let mut page = hound(vec![
+        result(FoxCheckResult::Invalid, "KH7Z"),
+        result(FoxCheckResult::Verified, "KH1"),
+    ]);
+    assert_eq!(fox_rows(&mut page), vec!["KH7Z invalid", "KH1 verified"]);
+}

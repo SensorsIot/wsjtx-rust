@@ -10,11 +10,22 @@ use std::time::{Duration, Instant};
 
 use common::gzip::{crc32, gunzip, unzlib};
 use common::link::Setup;
+use common::program::{
+    self, Band, CatRadio, FlexStandIn, Happened, Record, TestAudio, TestPace, TestStorage,
+};
 use common::uis::{ranked_list, ranked_message, thin_row, TestUis};
 use common::web::{self, Arrived, Connection, Request, Socket, StuckSocket};
-use common::{TestClock, TestFolder, T0};
+use common::{signal, TestClock, TestFolder, T0};
+use wstx_radiocontroller::{
+    AudioInputEvent, AudioInputSeam, AudioOutputSeam, AudioOutputState, ExchangeFailure,
+    ExchangeTimes, FlexCommand, FlexPlace, FlexReport, FlexSessionSeam, FlexSetup, HamlibAnswer,
+    HamlibExchange, HamlibSeam, RadioAbility,
+};
 use wstx_settings::StationLetter::{A, B};
-use wstx_shack::{PassedTimeMs, PassedTimeSeam, UiAct, UiChange, UisSeam};
+use wstx_settings::{KeptPart, KeptPartKind, KeptRead, OperatingMode, StorageSeam};
+use wstx_shack::{
+    PassedTimeMs, PassedTimeSeam, ShackThread, ThreadPaceSeam, UiAct, UiChange, UisSeam,
+};
 use wstx_shacktime::{PcTimeSeam, TimeOfDayMs};
 use wstx_ui::{ActAnswer, SetAuto, StationAct, StationValue};
 
@@ -130,6 +141,24 @@ fn gzip_is_read_with_its_sums() {
         0xCBF4_3926,
         "the check value of CRC-32"
     );
+}
+
+/// The test vectors of RFC 4648 section 10.
+#[test]
+fn base64_is_written_with_its_padding() {
+    let vectors = [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+        ("fooba", "Zm9vYmE="),
+        ("foobar", "Zm9vYmFy"),
+    ];
+    for (bytes, text) in vectors {
+        assert_eq!(common::base64(bytes.as_bytes()), text);
+    }
+    assert_eq!(common::base64(&[0xFB, 0xFF]), "+/8=");
 }
 
 #[test]
@@ -279,4 +308,230 @@ fn a_link_of_the_tests_listens_and_ends() {
     };
     assert!(link.address().starts_with("127.0.0.1:"));
     link.end();
+}
+
+// ---------------------------------------------------------------------------------------------
+// The TestFakes of the assembled program.
+
+fn times() -> ExchangeTimes {
+    ExchangeTimes {
+        answer_max_ms: 500,
+        exchange_max_ms: 2000,
+    }
+}
+
+fn open_at(port: &str) -> HamlibExchange {
+    HamlibExchange::Open {
+        model: program::ic_7300().model,
+        serial_port: port.into(),
+        serial_rate: 115_200,
+    }
+}
+
+#[test]
+fn the_radio_over_cat_opens_on_com4_alone_and_keeps_what_it_is_set_to() {
+    let clock = TestClock::at(T0);
+    let record = Record::default();
+    let mut cat = CatRadio::new(clock.clone(), record.clone());
+    cat.begin(open_at("COM3"), times());
+    assert_eq!(cat.ended(), Some(Err(ExchangeFailure::PortFailed)));
+    assert!(!cat.open());
+    cat.begin(open_at(program::COM4), times());
+    assert!(matches!(cat.ended(), Some(Ok(HamlibAnswer::Opened(_)))));
+    cat.begin(HamlibExchange::SetFrequency(7_074_000.0), times());
+    assert_eq!(cat.ended(), Some(Ok(HamlibAnswer::Done)));
+    cat.begin(HamlibExchange::ReadFrequency, times());
+    assert_eq!(cat.ended(), Some(Ok(HamlibAnswer::Frequency(7_074_000.0))));
+    // A difference it cannot set back: the command is taken and nothing changes.
+    cat.set(|c| {
+        c.takes_only
+            .push(|x| matches!(x, HamlibExchange::SetFrequency(_)))
+    });
+    cat.begin(HamlibExchange::SetFrequency(14_074_000.0), times());
+    assert_eq!(cat.ended(), Some(Ok(HamlibAnswer::Done)));
+    assert_eq!(cat.get(|c| c.dial_hz), 7_074_000.0);
+    cat.begin(HamlibExchange::Key { data_input: true }, times());
+    assert_eq!(cat.ended(), Some(Ok(HamlibAnswer::Done)));
+    assert!(cat.transmitting());
+    assert_eq!(record.count(program::is_key), 1);
+}
+
+#[test]
+fn a_silent_radio_times_out_and_a_close_that_hangs_holds_hamlib() {
+    let clock = TestClock::at(T0);
+    let mut cat = CatRadio::new(clock.clone(), Record::default());
+    cat.begin(open_at(program::COM4), times());
+    assert!(cat.ended().is_some());
+    cat.set(|c| c.silent = true);
+    cat.begin(HamlibExchange::ReadFrequency, times());
+    assert_eq!(cat.ended(), None);
+    clock.step(499);
+    assert_eq!(cat.ended(), None);
+    clock.step(1);
+    assert_eq!(cat.ended(), Some(Err(ExchangeFailure::Timeout)));
+    assert!(cat.ready());
+    cat.set(|c| c.close_hangs = true);
+    cat.begin(HamlibExchange::Close, times());
+    clock.step(1999);
+    assert_eq!(cat.ended(), None);
+    clock.step(1);
+    assert_eq!(cat.ended(), Some(Err(ExchangeFailure::Timeout)));
+    assert!(!cat.ready(), "Hamlib's call still runs");
+    cat.call_returns();
+    assert!(cat.ready());
+}
+
+#[test]
+fn the_band_gives_its_period_at_the_rate_of_the_audio_endpoint() {
+    let clock = TestClock::at(T0);
+    let band = Band::default();
+    band.put(
+        T0,
+        OperatingMode::Ft8,
+        &[signal::signal("CQ K1ABC FN42", 1500.0)],
+    );
+    let mut audio = TestAudio::new(clock.clone(), band, Record::default());
+    let mut input = AudioInputSeam::open(&mut audio, program::INPUT);
+    assert_eq!(
+        input.events(),
+        vec![AudioInputEvent::Opened(program::FLOAT_STEREO)]
+    );
+    clock.step(1000);
+    let events = input.events();
+    let [AudioInputEvent::Buffer(buffer)] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!((buffer.first_frame, buffer.frames), (0, 48_000));
+    assert_eq!(buffer.data.len(), 48_000 * 8);
+    let samples = |buffer: &wstx_radiocontroller::NativeBuffer| -> Vec<f32> {
+        let bytes = buffer.data.chunks_exact(4);
+        bytes
+            .map(|s| f32::from_le_bytes(s.try_into().expect("4 bytes")))
+            .collect()
+    };
+    assert!(samples(buffer).iter().any(|&s| s != 0.0), "the period put");
+    clock.step(15_000);
+    let events = input.events();
+    let [AudioInputEvent::Buffer(later)] = &events[..] else {
+        panic!("{events:?}");
+    };
+    let next_period = &samples(later)[2 * 14 * 48_000..];
+    assert!(
+        next_period.iter().all(|&s| s == 0.0),
+        "a period not put is still"
+    );
+    let mut other = AudioInputSeam::open(&mut audio, "{another}");
+    assert_eq!(other.events(), vec![AudioInputEvent::Missing]);
+}
+
+#[test]
+fn an_output_plays_what_it_is_given_as_the_clock_goes() {
+    let clock = TestClock::at(T0);
+    let record = Record::default();
+    let mut audio = TestAudio::new(clock.clone(), Band::default(), record.clone());
+    let mut output = AudioOutputSeam::open(&mut audio, program::OUTPUT, 48_000);
+    assert_eq!(
+        output.state(),
+        AudioOutputState::Open(program::FLOAT_STEREO)
+    );
+    output.write(&[0; 8 * 4800]);
+    clock.step(50);
+    assert_eq!(output.frames_played(), 2400);
+    output.drop_unplayed();
+    clock.step(50);
+    assert_eq!(output.frames_played(), 2400);
+    assert_eq!(record.count(|h| *h == Happened::OutputDropped), 1);
+    audio
+        .output_refuses
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let mut refused = AudioOutputSeam::open(&mut audio, program::OUTPUT, 48_000);
+    assert_eq!(refused.state(), AudioOutputState::Refused);
+}
+
+#[test]
+fn the_flex_stand_in_opens_slices_up_to_its_offer() {
+    let clock = TestClock::at(T0);
+    let record = Record::default();
+    let mut flex = FlexStandIn::new(2, clock, Band::default(), record.clone());
+    let place = FlexPlace {
+        flex_radio_address: None,
+        flex_discovery_address: None,
+    };
+    flex.begin_search(place.clone());
+    assert!(
+        matches!(&flex.reports()[..], [FlexReport::RadioFound(found)]
+        if found.slices_offered == 2)
+    );
+    flex.begin_attempt(FlexSetup {
+        place,
+        flex_register_port: None,
+        gui_client: None,
+        slices_before: Vec::new(),
+    });
+    let opened = flex.reports();
+    let Some(FlexReport::SessionOpened { abilities, .. }) = opened.last() else {
+        panic!("{opened:?}");
+    };
+    assert!(abilities.contains(&RadioAbility::KeyOverLink));
+    for _ in 0..2 {
+        flex.begin_command(FlexCommand::OpenSlice);
+        assert!(matches!(
+            &flex.reports()[..],
+            [FlexReport::SliceOpened(_), FlexReport::CommandEnded(Ok(()))]
+        ));
+    }
+    flex.begin_command(FlexCommand::OpenSlice);
+    assert!(matches!(
+        &flex.reports()[..],
+        [FlexReport::CommandEnded(Err(_))]
+    ));
+    assert_eq!(flex.slices(), vec!['A', 'B']);
+    flex.slice_goes('B');
+    assert_eq!(flex.reports(), vec![FlexReport::SliceGone('B')]);
+}
+
+#[test]
+fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
+    let folder = TestFolder::new();
+    let (ends, _kept) = std::sync::mpsc::channel();
+    let storage = TestStorage::new(folder.path().to_owned(), ends, Arc::default(), None);
+    let KeptRead::Read(KeptPart::ShackSettings(first)) =
+        storage.read(None, KeptPartKind::ShackSettings)
+    else {
+        panic!("the first settings");
+    };
+    assert_ne!(first.web_bind, wstx_settings::ShackSettings::WEB_BIND);
+    assert!(first.web_bind.starts_with("127.0.0.1:"));
+    assert_eq!(first.callsign, program::CALLSIGN);
+    // The settings a test puts are read back with the port of the run.
+    program::put_settings(
+        folder.path(),
+        program::first_settings("127.0.0.1:8080".into()),
+    );
+    let kept = program::kept_settings(folder.path()).expect("the settings kept");
+    assert_eq!(kept.web_bind, "127.0.0.1:8080");
+    let KeptRead::Read(KeptPart::ShackSettings(read)) =
+        storage.read(None, KeptPartKind::ShackSettings)
+    else {
+        panic!("the settings read");
+    };
+    assert_eq!(read.web_bind, first.web_bind);
+}
+
+#[test]
+fn the_thread_pace_holds_a_thread_until_released() {
+    let pace = Arc::new(TestPace::default());
+    pace.hold(ShackThread::Radio);
+    let (went, gone) = std::sync::mpsc::channel();
+    let held = Arc::clone(&pace);
+    thread::spawn(move || {
+        held.before_events(ShackThread::Radio);
+        let _ = went.send(());
+    });
+    pace.wait_held(ShackThread::Radio);
+    pace.before_events(ShackThread::Shack);
+    assert!(gone.recv_timeout(Duration::from_millis(100)).is_err());
+    pace.release(ShackThread::Radio);
+    gone.recv_timeout(common::HANGS)
+        .expect("the thread goes on");
 }

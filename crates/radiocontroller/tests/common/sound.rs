@@ -193,14 +193,28 @@ impl OutputStream {
         sample * usize::from(format.channels)
     }
 
-    /// The frames it has been given and not dropped.
+    /// The frames it has been given and not dropped; none in a format without channels.
     pub fn frames(&self) -> u64 {
-        (self.data.len() / self.frame_bytes()) as u64
+        match self.frame_bytes() {
+            0 => 0,
+            bytes => (self.data.len() / bytes) as u64,
+        }
+    }
+
+    /// Whether these bytes are whole frames; in a format without channels only no bytes are.
+    fn whole_frames(&self, bytes: usize) -> bool {
+        match self.frame_bytes() {
+            0 => bytes == 0,
+            frame => bytes % frame == 0,
+        }
     }
 
     /// The Float32 samples of one channel of the frames it has played.
     pub fn heard(&self, channel: usize) -> Vec<f32> {
         let bytes = self.frame_bytes();
+        if bytes == 0 {
+            return Vec::new();
+        }
         let frames = self.data.chunks_exact(bytes).take(self.played as usize);
         frames
             .map(|f| {
@@ -319,7 +333,7 @@ impl AudioOutputStream for OutputHandle {
         self.output.at(self.at, |s| {
             let open = matches!(s.state, AudioOutputState::Open(_));
             assert!(open, "written to {} while {:?}", s.id, s.state);
-            assert_eq!(data.len() % s.frame_bytes(), 0, "whole frames");
+            assert!(s.whole_frames(data.len()), "whole frames to {}", s.id);
             s.data.extend_from_slice(data);
         });
     }

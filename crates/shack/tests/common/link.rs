@@ -169,6 +169,24 @@ impl TestLink {
         }
     }
 
+    /// The clock goes on by `ms`, and the link's threads have seen it.
+    pub fn pass(&self, ms: i64) {
+        self.clock.step(ms);
+        std::thread::sleep(std::time::Duration::from_millis(
+            3 * OperatorLink::RUN_INTERVAL_MS,
+        ));
+    }
+
+    /// The socket asks this detail of the station's waterfall, and has its answer.
+    #[track_caller]
+    pub fn subscribe(&self, socket: &Socket, detail: &str, id: u64, station: &str) {
+        socket.send(&spectrum(detail, id, station));
+        let mut answer = socket.message_of("spectrum.subscription");
+        assert_eq!(answer.at(&["id"]).clone(), Json::Number(id.to_string()));
+        assert_eq!(answer.at(&["station"]).clone(), Json::text(station));
+        assert_eq!(answer.at(&["spectrum"]).clone(), Json::text(detail));
+    }
+
     /// The shack has ended.
     pub fn end(&mut self) {
         self.link.take().expect("the link has not ended").end();

@@ -1,0 +1,520 @@
+//! TC-005-004 'The start and the end of the shack' ('CL-005-09'), on the assembled program.
+//!
+//! The runs with more than one station use the stand-in FlexRadio at FlexSessionSeam
+//! ('flex-waits'); slicesOffered 1 is the IC-7300 stand-in over CAT.
+//!
+//! The order at the radio is read from the record of the OutsideThings: the release of the
+//! transmitter before the close of the link.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
+
+use wstx_radiocontroller::{HamlibExchange, SliceLostAnswer};
+use wstx_settings::StationLetter::{self, A, B, C, D};
+use wstx_settings::{OperatingMode, SettingChange};
+use wstx_shack::{
+    shack_end_limits, OperatingSystemOtherShack, OtherShackSeam, ShackLife, ShackStartRefusal,
+    ShackThread,
+};
+use wstx_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
+
+use crate::common::program::{
+    is_key, is_link_close, is_release, kept_record, kept_settings, log_file, taken, Happened,
+    RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
+};
+use crate::common::signal::signal;
+use crate::common::{wait_until, TestFolder, HANGS};
+
+fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
+    TestProgram::start_active(&Start::in_folder(folder, radio))
+}
+
+/// The release at the radio comes before the close of the link, both after `from`.
+#[track_caller]
+fn released_before_closed(program: &TestProgram, from: usize) {
+    let release = program.record.first_from(from, is_release);
+    let close = program.record.first_from(from, is_link_close);
+    let all = program.record.all();
+    assert!(release.is_some(), "a release at the end: {all:?}");
+    assert!(close.is_some(), "the link closed at the end: {all:?}");
+    assert!(release < close, "the release before the close: {all:?}");
+}
+
+#[track_caller]
+fn stations_are(program: &TestProgram, letters: &[StationLetter]) {
+    program.run_until("the stations", |p| p.stations() == letters);
+}
+
+// --- The start, by the slices the radio offers.
+
+fn starts_with_slices(radio: RadioSetup, letters: &[StationLetter]) {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, radio);
+    stations_are(&program, letters);
+    program.run(PERIOD_MS);
+    assert_eq!(program.record.first(is_key), None, "nothing keyed");
+    let from = program.record.len();
+    program.close();
+    released_before_closed(&program, from);
+}
+
+// Proves: TC-005-004-P
+// Factor: slicesOffered=2
+#[test]
+fn two_slices_give_two_stations_and_the_end_releases_before_it_closes() {
+    starts_with_slices(RadioSetup::Flex(2), &[A, B]);
+}
+
+// Proves: TC-005-004-P
+// Factor: slicesOffered=1
+#[test]
+fn one_slice_gives_one_station() {
+    starts_with_slices(RadioSetup::Cat, &[A]);
+}
+
+// Proves: TC-005-004-P
+// Factor: slicesOffered=4
+#[test]
+fn four_slices_give_four_stations() {
+    starts_with_slices(RadioSetup::Flex(4), &[A, B, C, D]);
+}
+
+// Proves: TC-005-004-P
+// Factor: slicesOffered=6
+#[test]
+fn six_slices_give_six_stations_at_most() {
+    starts_with_slices(RadioSetup::Flex(6), &LETTERS);
+}
+
+// --- A start that is refused.
+
+/// The name of the test that stands in for another shack's process.
+const OTHER_PROCESS: &str = "tc_005_004_start_end::another_process_holds_the_claim";
+const CLAIM_FILE: &str = "WSTX_TEST_CLAIM_FILE";
+
+/// Not a test of its own: the other process of `another_shack_on_the_pc_ends_the_start_at_once`.
+/// It claims the PC by the file the variable names, says so, and holds it until told.
+#[test]
+fn another_process_holds_the_claim() {
+    let Some(file) = std::env::var_os(CLAIM_FILE).map(PathBuf::from) else {
+        return;
+    };
+    let mut claim = OperatingSystemOtherShack::at(file.clone());
+    assert!(claim.claim(), "the other process claims the PC first");
+    fs::write(file.with_extension("claimed"), b"").expect("the sign of the claim");
+    let done = file.with_extension("done");
+    let start = Instant::now();
+    while !done.exists() && start.elapsed() < HANGS {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+// Proves: TC-005-004-N
+// Factor: shackStart=otherShack
+#[test]
+fn another_shack_on_the_pc_ends_the_start_at_once() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    // The read of the shack log never comes: the refusal must not wait for it.
+    start.hold_at_start = vec![ShackThread::Log];
+    let me = std::env::current_exe().expect("this test program");
+    let mut other = Command::new(me)
+        .args(["--exact", OTHER_PROCESS, "--test-threads=1"])
+        .env(CLAIM_FILE, &start.lock_file)
+        .spawn()
+        .expect("the other process");
+    let claimed = start.lock_file.with_extension("claimed");
+    wait_until("the other process's claim", || claimed.exists());
+    let program = TestProgram::start(&start);
+    program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
+    assert_eq!(program.start_refusal(), Some(ShackStartRefusal::OtherShack));
+    assert!(program.stations().is_empty(), "no station started");
+    assert_eq!(program.record.first(is_key), None, "nothing keyed");
+    fs::write(start.lock_file.with_extension("done"), b"").expect("the end of the other");
+    let _ = other.wait();
+}
+
+// Proves: TC-005-004-N
+// Factor: shackStart=shackLogUnusable
+#[test]
+fn a_log_file_that_cannot_be_read_ends_the_start_and_names_its_path() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    let log = log_file(&start.program_directory);
+    // A directory where the file should stand: it is there and cannot be read.
+    fs::create_dir_all(&log).expect("the unreadable log file");
+    let program = TestProgram::start(&start);
+    program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
+    assert_eq!(
+        program.start_refusal(),
+        Some(ShackStartRefusal::ShackLogUnusable)
+    );
+    let told = program.record.all();
+    assert!(
+        told.contains(&Happened::ReadError(log.clone())),
+        "the operator is told the path {}: {told:?}",
+        log.display()
+    );
+    assert!(program.stations().is_empty());
+    assert_eq!(program.record.first(is_key), None);
+}
+
+// Proves: TC-005-004-N
+// Factor: shackStart=listenerRefused
+#[test]
+fn a_listener_that_cannot_listen_ends_the_start_at_once() {
+    let folder = TestFolder::new();
+    let taken_port = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.web_bind = Some(taken_port.local_addr().expect("its address").to_string());
+    start.hold_at_start = vec![ShackThread::Log];
+    let program = TestProgram::start(&start);
+    program.run_until("the start ended", |p| p.life() == ShackLife::Ended);
+    assert_eq!(
+        program.start_refusal(),
+        Some(ShackStartRefusal::ListenerRefused)
+    );
+    assert!(program.stations().is_empty());
+    assert_eq!(program.record.first(is_key), None);
+}
+
+// Proves: TC-005-004-P
+// Factor: shackStart=alone
+#[test]
+fn a_start_without_a_log_file_is_in_service() {
+    let folder = TestFolder::new();
+    let start = Start::in_folder(&folder, RadioSetup::Cat);
+    assert!(!log_file(&start.program_directory).exists());
+    let program = TestProgram::start(&start);
+    program.wait_in_service();
+    assert_eq!(program.start_refusal(), None);
+}
+
+// --- The radio.
+
+// Proves: TC-005-004-P
+// Factor: radioAt=noRadio
+#[test]
+fn without_a_radio_the_stations_stay_in_startup() {
+    let folder = TestFolder::new();
+    let program = TestProgram::start(&Start::in_folder(&folder, RadioSetup::Cat));
+    program.wait_in_service();
+    // The IC-7300 stand-in is not named, and nothing answers a search for a FlexRadio.
+    program.cat.set(|c| c.silent = true);
+    program.run_until("noRadio shown", |p| {
+        p.shack_value(ShackValueName::NoRadio) == Some(ShackValue::NoRadio(true))
+    });
+    program.run(PERIOD_MS);
+    for letter in program.stations() {
+        assert!(!program.slice_live(letter), "{letter:?} in startup");
+    }
+    assert_eq!(program.record.first(is_key), None);
+}
+
+// Proves: TC-005-004-P
+// Factor: radioAt=otherAddress
+#[test]
+fn another_address_of_the_flexradio_takes_every_station_to_startup_and_back() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Flex(2));
+    assert!(taken(&program.set_mode(B, OperatingMode::Ft4)));
+    let answer = program.save(vec![SettingChange::FlexRadioAddress(Some(
+        "192.168.1.20".into(),
+    ))]);
+    assert!(taken(&answer), "{answer:?}");
+    program.run_until("every station in startup", |p| {
+        !p.slice_live(A) && !p.slice_live(B)
+    });
+    program.wait_stations_active();
+    assert_eq!(program.operating_mode(B), Some(OperatingMode::Ft4), "kept");
+    assert_eq!(program.record.first(is_key), None);
+}
+
+// Proves: TC-005-004-P
+// Factor: radioAt=otherRadio
+#[test]
+fn another_radio_starts_and_ends_stations_and_their_records_stay() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Flex(2));
+    program.flex.becomes(4);
+    program.name_radio_as(RadioSetup::Flex(4));
+    program.wait_stations_active_of(RadioSetup::Flex(4));
+    stations_are(&program, &[A, B, C, D]);
+    for letter in [B, C, D] {
+        assert!(taken(&program.set_mode(letter, OperatingMode::Ft4)));
+    }
+    let directory = program.program_directory.clone();
+    for letter in ["B", "C", "D"] {
+        program.run_until("the record kept", |_| {
+            kept_record(&directory, letter).is_some_and(|r| r.operating_mode == OperatingMode::Ft4)
+        });
+    }
+    program.name_radio_as(RadioSetup::Cat);
+    stations_are(&program, &[A]);
+    for letter in ["B", "C", "D"] {
+        let record = kept_record(&directory, letter).expect("the record stays");
+        assert_eq!(record.operating_mode, OperatingMode::Ft4);
+    }
+    assert_eq!(program.record.first(is_key), None);
+}
+
+// --- The slices.
+
+// Proves: TC-005-004-P
+// Factor: sliceEvent=sliceGone
+#[test]
+fn a_slice_gone_takes_its_station_to_startup_with_its_values() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Flex(2));
+    assert!(taken(&program.set_mode(B, OperatingMode::Ft4)));
+    program.flex.slice_goes('B');
+    program.run_until("B in startup", |p| !p.slice_live(B));
+    assert!(program.stations().contains(&B), "B is not shut down");
+    assert_eq!(program.operating_mode(B), Some(OperatingMode::Ft4));
+    assert!(program.slice_live(A), "A goes on");
+}
+
+// Proves: TC-005-004-P
+// Factor: sliceEvent=attachedAgain
+#[test]
+fn a_slice_attached_again_makes_its_station_active_with_its_values() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Flex(2));
+    assert!(taken(&program.set_mode(B, OperatingMode::Ft4)));
+    program.flex.slice_goes('B');
+    program.run_until("B in startup", |p| !p.slice_live(B));
+    let answer = program.shack_act(ShackAct::SliceLostAnswer(SliceLostAnswer {
+        letter: B,
+        open_new: true,
+    }));
+    assert!(taken(&answer), "{answer:?}");
+    program.run_until("B active again", |p| p.slice_live(B));
+    assert_eq!(program.operating_mode(B), Some(OperatingMode::Ft4));
+    assert_eq!(program.record.first(is_key), None, "nothing keyed");
+}
+
+// Proves: TC-005-004-N
+// Factor: sliceEvent=sliceGoneAtStart
+#[test]
+fn a_slice_gone_as_a_qso_starts_halts_it_and_nothing_transmits_later() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Flex(2));
+    // The radio thread is held, so that the QSO's start cannot reach the transmitter first.
+    program.pace.hold(ShackThread::Radio);
+    let _cq = program.act_later(wstx_shack::UiAct::Station(
+        B,
+        StationAct::StartCq(wstx_qso::StartCQ),
+    ));
+    program.flex.slice_goes('B');
+    program.pace.release(ShackThread::Radio);
+    program.run_until("B in startup without a QSO", |p| {
+        !p.slice_live(B) && p.message_to_send(B).is_none()
+    });
+    let answer = program.shack_act(ShackAct::SliceLostAnswer(SliceLostAnswer {
+        letter: B,
+        open_new: true,
+    }));
+    assert!(taken(&answer));
+    program.run_until("B active again", |p| p.slice_live(B));
+    program.run(2 * PERIOD_MS);
+    assert_eq!(program.record.first(is_key), None, "nothing transmits");
+    assert!(!program.logged(B), "not logged");
+}
+
+// --- The end.
+
+// Proves: TC-005-004-P
+// Factor: closeAnswer=pcEnds
+#[test]
+fn the_pcs_end_closes_without_a_question_and_releases_the_pc() {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, RadioSetup::Cat);
+    program.calls_cq_on_air(A);
+    let from = program.record.len();
+    program.session.ends.store(true, Ordering::SeqCst);
+    program.run_to_end();
+    released_before_closed(&program, from);
+    let released = program.record.first(|h| *h == Happened::PcReleased);
+    let closed = program.record.first_from(from, is_link_close);
+    assert!(released > closed, "released once the shack has ended");
+}
+
+// Proves: TC-005-004-P
+// Factor: closeAnswer=pcEndsInStartup
+#[test]
+fn the_pcs_end_in_startup_closes_and_releases_the_pc() {
+    let folder = TestFolder::new();
+    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
+    start.hold_at_start = vec![ShackThread::Log];
+    let mut program = TestProgram::start(&start);
+    program.run(500);
+    assert_eq!(program.life(), ShackLife::Startup);
+    program.session.ends.store(true, Ordering::SeqCst);
+    program.pace.release(ShackThread::Log);
+    program.run_to_end();
+    assert!(program.record.all().contains(&Happened::PcReleased));
+}
+
+// Proves: TC-005-004-P
+// Factor: linkAtEnd=notClosed
+#[test]
+fn a_link_that_does_not_close_is_waited_for_close_wait_ms() {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, RadioSetup::Cat);
+    program.cat.set(|c| c.close_hangs = true);
+    let ordered = program.clock.now();
+    let _closing = program.confirm_closing();
+    let just_before = ordered + shack_end_limits::CLOSE_WAIT_MS - STEP_MS;
+    program.run_until("the close begun", |p| {
+        p.record
+            .first(|h| *h == Happened::Exchange(HamlibExchange::Close))
+            .is_some()
+    });
+    assert!(program.clock.now() < just_before);
+    program.run(just_before - program.clock.now());
+    assert_ne!(
+        program.life(),
+        ShackLife::Ended,
+        "still running just before"
+    );
+    program.run(2 * STEP_MS);
+    program.run_until("ended at closeWaitMs", |p| p.life() == ShackLife::Ended);
+    assert!(
+        program.clock.now() <= ordered + shack_end_limits::CLOSE_WAIT_MS + 3 * STEP_MS,
+        "ended at closeWaitMs"
+    );
+    // The call of Hamlib that hangs is not waited for.
+    program.run_to_end();
+}
+
+// Proves: TC-005-004-P
+// Factor: linkAtEnd=missing
+#[test]
+fn a_missing_link_is_not_waited_for() {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, RadioSetup::Cat);
+    program.cat.set(|c| c.silent = true);
+    program.run_until("A in startup", |p| !p.slice_live(A));
+    program.cat.set(|c| c.close_hangs = true);
+    let ordered = program.clock.now();
+    let _closing = program.confirm_closing();
+    program.run_until("ended", |p| p.life() == ShackLife::Ended);
+    assert!(
+        program.clock.now() < ordered + shack_end_limits::CLOSE_WAIT_MS / 2,
+        "no wait for a link that is missing"
+    );
+    program.run_to_end();
+}
+
+// Proves: TC-005-004-P
+// Factor: lotwUploading=true
+#[test]
+fn the_end_waits_for_the_upload_to_lotw() {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, RadioSetup::Cat);
+    let answer = program.save(vec![SettingChange::LotwStationLocation(Some(
+        "Home".into(),
+    ))]);
+    assert!(taken(&answer), "{answer:?}");
+    program.qso_completed(A);
+    let _closing = program.confirm_closing();
+    program.run_until("the upload begun", |p| {
+        p.record.first(|h| *h == Happened::TqslStarted).is_some()
+    });
+    program.run(3 * shack_end_limits::CLOSE_WAIT_MS);
+    assert_ne!(program.life(), ShackLife::Ended, "the upload runs");
+    program.tqsl.ends.store(true, Ordering::SeqCst);
+    program.run_to_end();
+}
+
+// Proves: TC-005-004-P
+// Factor: settingsSaving=true
+#[test]
+fn the_end_waits_until_the_settings_have_kept() {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, RadioSetup::Cat);
+    program.storage_hold.store(true, Ordering::SeqCst);
+    let saved = program.act_later(wstx_shack::UiAct::Shack(ShackAct::SaveShack(
+        wstx_settings::SaveShack {
+            expected_revision: None,
+            changes: vec![SettingChange::CallFirst(false)],
+        },
+    )));
+    program.run(500);
+    let _closing = program.confirm_closing();
+    program.run(3 * shack_end_limits::CLOSE_WAIT_MS);
+    assert_ne!(program.life(), ShackLife::Ended, "the keeping runs");
+    program.storage_hold.store(false, Ordering::SeqCst);
+    program.run_to_end();
+    drop(saved);
+    let kept = kept_settings(&program.program_directory).expect("the settings kept");
+    assert!(!kept.call_first, "the change kept before the end");
+}
+
+// Proves: TC-005-004-P
+// Factor: handedOverLast=true
+#[test]
+fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, RadioSetup::Cat);
+    let answer = program.save(vec![SettingChange::LotwStationLocation(Some(
+        "Home".into(),
+    ))]);
+    assert!(taken(&answer));
+    program.qso_started(A);
+    // OTHER's report and 73 come, and the station's last handing over meets the closing: the log
+    // thread and the shack's thread wait while the closing is given and the record changes.
+    let mode = program.operating_mode(A).unwrap_or(OperatingMode::Ft8);
+    let at = program.period_start() + PERIOD_MS;
+    let report = format!("{CALLSIGN} {OTHER} RR73");
+    program
+        .band
+        .put(at, mode, &[signal(&report, 1200.0).snr(-5.0)]);
+    program.run_until("the QSO at its end", |p| {
+        p.message_to_send(A).is_some_and(|m| m.ends_with("73"))
+    });
+    program.pace.hold(ShackThread::Log);
+    let fields = SetLogFields {
+        tx_power: Some("100".into()),
+        propagation_mode: None,
+    };
+    let _fields = program.act_later(wstx_shack::UiAct::Station(
+        A,
+        StationAct::SetLogFields(fields),
+    ));
+    let _closing = program.confirm_closing();
+    program.run(PERIOD_MS);
+    program.pace.release(ShackThread::Log);
+    program.tqsl.ends.store(true, Ordering::SeqCst);
+    program.run_to_end();
+    let log = fs::read_to_string(log_file(&program.program_directory)).expect("the log file");
+    assert!(
+        log.contains(OTHER),
+        "the QSO handed over last is logged before the end"
+    );
+    let record = kept_record(&program.program_directory, "A").expect("A's record");
+    assert_eq!(record.tx_power.as_deref(), Some("100"), "the record kept");
+}
+
+// Proves: TC-005-004-N
+// Factor: closeAnswer=confirmed
+#[test]
+fn a_second_confirmed_closing_changes_nothing() {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, RadioSetup::Cat);
+    let from = program.record.len();
+    let _first = program.confirm_closing();
+    program.run(STEP_MS);
+    let _second = program.confirm_closing();
+    program.run_to_end();
+    assert_eq!(
+        program.record.count(is_link_close),
+        1,
+        "the link closed once: {:?}",
+        program.record.all()
+    );
+    released_before_closed(&program, from);
+}

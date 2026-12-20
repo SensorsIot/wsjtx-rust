@@ -38,7 +38,7 @@ pub use wstx_qso::Activity;
 pub use wstx_qso::PeriodParity::{Even, Odd};
 pub use wstx_settings::OperatingMode::{self, Ft4, Ft8};
 
-/// The start of an even period in FT8 and in FT4, and of a minute: 2025-08-12 12:00:00 UTC.
+/// The start of an even period in FT8 and in FT4, and of a minute, in ms since the Unix epoch.
 pub const T0: i64 = 1_755_000_000_000;
 pub const MINUTE_MS: i64 = 60_000;
 pub const OWN: &str = "HB9BLA";

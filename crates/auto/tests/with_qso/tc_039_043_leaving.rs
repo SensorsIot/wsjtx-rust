@@ -296,8 +296,11 @@ fn for_a_qso_in_progress_at_the_start_the_count_begins_at_zero() {
         q.transmit();
     };
     let mut b = Bench::with(keys(), |_| {}, |_| {}, in_progress);
-    assert_eq!(b.remaining(), 3);
-    nothing_for(&mut b, 2, &[]);
+    assert_eq!(b.auto.leave_count(), None, "absent at Auto's start");
+    nothing_for(&mut b, 1, &[]);
+    // Present from the first list: one unanswered call, counted from 0.
+    assert_eq!(b.remaining(), 2);
+    nothing_for(&mut b, 1, &[]);
     nothing_for(&mut b, 1, &[to_me("FN42")]);
     assert_eq!(b.remaining(), 3, "Auto did not call him");
     nothing_for(&mut b, 2, &[]);

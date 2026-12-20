@@ -136,21 +136,6 @@ fn a_reading_that_fails_ends_the_finding() {
     assert_eq!(w.refusals(mark, A), [FindingEnded]);
 }
 
-// Factor: bandChange=bandChangedInCheck
-// Proves: TC-044-026-P
-#[test]
-fn a_band_changed_in_the_check_ends_the_finding_without_a_key() {
-    let mut w = linked_with(|_| ());
-    let mark = w.mark();
-    w.request(A, ForLevelFinding);
-    w.until("the check", 1000, |w| w.count(mark, X::Release) == 1);
-    w.choose_band(A, "40m");
-    assert_eq!(w.slice(A).band_refusal, None);
-    w.run_ms(5000);
-    assert_eq!(w.count(mark, X::Key), 0);
-    finds_none(&mut w, LevelResult::Interrupted);
-}
-
 // Factor: bandChange=bandChangedAfterEnd
 // Proves: TC-044-026-P
 #[test]

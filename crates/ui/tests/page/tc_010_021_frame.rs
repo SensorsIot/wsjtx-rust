@@ -1,0 +1,394 @@
+//! TC-010-021 'The frame, its tabs and its Emergency halt' (CL-010-30, CL-037-03). A detached
+//! StationUI's window is the browser TestFake's: a frame of this origin, `[data-test-window]`,
+//! whose size stands for the window's; an act in it is a press of its element.
+
+use crate::prelude::*;
+use wstx_settings::{SettingChange, StationUIPlace};
+use wstx_ui::ShackAct;
+
+/// The tab of a station.
+fn tab(letter: &str) -> String {
+    shack_at(&format!("{}[data-station=\"{letter}\"]", control("tab")))
+}
+
+/// A control of a tab: detach, back_to_tabs or open_window.
+fn tab_control(name: &str, letter: &str) -> String {
+    format!("{}[data-station=\"{letter}\"]", control(name))
+}
+
+/// The StationUI of a station on the page itself.
+fn station_ui(letter: &str) -> String {
+    format!("[data-ui=\"station\"][data-station=\"{letter}\"]")
+}
+
+/// The letters of the tabs, in their order.
+fn tabs(page: &mut Page) -> Vec<String> {
+    match page.eval(&format!(
+        "__wstx.all({}).map(e => e.getAttribute('data-station'))",
+        quoted(&shack_at(&control("tab")))
+    )) {
+        Json::Array(letters) => letters.into_iter().map(|l| l.text()).collect(),
+        other => panic!("the tabs: {}", other.text()),
+    }
+}
+
+/// The shack with these letters active and the station values of each.
+fn shack_of(letters: &[StationLetter], shack: Vec<ShackValue>) -> Opening {
+    let names = letters.iter().map(|l| letter(*l).to_owned()).collect();
+    let mut opening = Opening::new(
+        with_shack(shack, ShackValue::AttachedLetters(names)),
+        station_base(A),
+    );
+    opening.stations = [StationLetter::A, StationLetter::B]
+        .into_iter()
+        .map(|l| (l, station_base(l), Vec::new()))
+        .collect();
+    opening
+}
+
+/// The one SaveShack the page gave, its changes.
+fn saved(page: &mut Page) -> Vec<SettingChange> {
+    match page.one_post().shack_act() {
+        ShackAct::SaveShack(save) => save.changes,
+        other => panic!("a SaveShack: {other:?}"),
+    }
+}
+
+/// The base run: tab A alone, chosen; the bar in its order, left to right; its Emergency halt
+/// gives the EmergencyHaltRequest at once, asking nothing.
+// Proves: TC-010-021-P
+#[test]
+fn tab_a_alone_and_the_emergency_halt_on_the_bar() {
+    let mut page = open_base();
+    assert_eq!(tabs(&mut page), vec![quoted("A")]);
+    assert!(page.visible(&station_ui("A")));
+    let label = page.shown_text(&tab("A"));
+    assert!(label.starts_with("A · 20m · "), "{label}");
+    let order: Vec<f64> = [
+        shack_at(&value("current_time_ms")),
+        shack_at(&value("meters")),
+        shack_at(&control("settings")),
+        shack_at(&act("emergency_halt_request")),
+        shack_at(&control("close")),
+    ]
+    .iter()
+    .map(|selector| place(&mut page, selector)[0])
+    .collect();
+    assert!(
+        order.windows(2).all(|two| two[0] < two[1]),
+        "left to right: {order:?}"
+    );
+    page.click(&shack_at(&act("emergency_halt_request")));
+    let post = page.one_post();
+    assert_eq!(post.name, "emergency_halt_request");
+    assert_eq!(post.station, None);
+    assert!(!page.exists("[data-overlay]"), "nothing asks");
+}
+
+// Proves: TC-010-021-P
+// Factor: tabs=aNotActive
+#[test]
+fn tab_a_stands_while_station_a_is_not_active() {
+    let mut page = Page::open(shack_of(&[StationLetter::B], shack_base()));
+    assert_eq!(tabs(&mut page), vec![quoted("A"), quoted("B")]);
+    assert!(
+        !page.visible(&station_ui("A")),
+        "not shown while not active"
+    );
+}
+
+// Proves: TC-010-021-P
+// Factor: tabs=several, shownAtStart=keptActive
+#[test]
+fn several_tabs_in_letter_order_the_kept_one_chosen_and_a_choice_saved() {
+    let shack = with_shack(shack_base(), ShackValue::StationUIShown(Some("B".into())));
+    let mut page = Page::open(shack_of(&[StationLetter::B, StationLetter::A], shack));
+    assert_eq!(tabs(&mut page), vec![quoted("A"), quoted("B")]);
+    assert!(page.visible(&station_ui("B")), "the kept tab");
+    assert!(!page.visible(&station_ui("A")));
+    page.click(&tab("A"));
+    assert_eq!(
+        saved(&mut page),
+        vec![SettingChange::StationUIShown(Some("A".into()))]
+    );
+    assert!(page.visible(&station_ui("A")));
+}
+
+// Proves: TC-010-021-P
+// Factor: shownAtStart=keptNotYetActive
+#[test]
+fn a_kept_tab_not_yet_active_is_chosen_once_its_station_is() {
+    let shack = with_shack(shack_base(), ShackValue::StationUIShown(Some("B".into())));
+    let mut page = Page::open(shack_of(&[StationLetter::A], shack));
+    assert!(page.visible(&station_ui("A")), "tab A until then");
+    page.shack(vec![ShackValue::AttachedLetters(vec![
+        "A".into(),
+        "B".into(),
+    ])]);
+    page.settle();
+    assert!(page.visible(&station_ui("B")));
+    page.assert_no_post();
+}
+
+/// A place of station A.
+fn place_a(detached: bool, window_place: Option<&str>) -> StationUIPlace {
+    StationUIPlace {
+        station_letter: "A".into(),
+        detached,
+        window_place: window_place.map(Into::into),
+    }
+}
+
+/// The page with station A detached by its control, its window open and the SaveShack given.
+fn detached() -> Page {
+    let mut page = open_base();
+    page.click(&shack_at(&tab_control("detach", "A")));
+    page
+}
+
+/// The windows the browser opened, as JSON records.
+fn windows(page: &mut Page) -> Vec<Json> {
+    match page.records("windows") {
+        Json::Array(windows) => windows,
+        other => panic!("the windows: {}", other.text()),
+    }
+}
+
+/// A script that finds an element inside A's window.
+fn in_window(selector: &str) -> String {
+    format!(
+        "document.querySelector('[data-test-window=\"A\"]').contentDocument.querySelector({})",
+        quoted(selector)
+    )
+}
+
+// Proves: TC-010-021-P
+// Factor: place=detached
+#[test]
+fn detach_shows_the_station_ui_in_its_own_window_and_saves_its_place() {
+    let mut page = detached();
+    let changes = saved(&mut page);
+    match changes.as_slice() {
+        [SettingChange::StationUIPlaces(places)] => {
+            assert!(
+                places.iter().any(|p| p.station_letter == "A" && p.detached),
+                "{places:?}"
+            );
+        }
+        other => panic!("one change of stationUIPlaces: {other:?}"),
+    }
+    let opened = windows(&mut page);
+    assert_eq!(opened.len(), 1);
+    assert_eq!(member(&opened[0], "letter"), Some(&string("A")));
+    assert_eq!(
+        page.eval(&format!("!!{}", in_window(&station_ui("A")))),
+        Json::Bool(true),
+        "the StationUI stands in its window"
+    );
+    assert!(page.exists(&tab("A")), "the tab stays");
+}
+
+/// The page after the detach, its SaveShack given and taken.
+fn detached_and_kept() -> Page {
+    let mut page = detached();
+    page.one_post();
+    page.shack(vec![ShackValue::StationUIPlaces(vec![place_a(
+        true,
+        Some("left=0,top=0,width=800,height=600"),
+    )])]);
+    page.settle();
+    page.eval("__wstx.records.posts.length = 0");
+    page
+}
+
+/// The SaveShack names station A as a tab again.
+#[track_caller]
+fn assert_back_to_tab(changes: Vec<SettingChange>) {
+    match changes.as_slice() {
+        [SettingChange::StationUIPlaces(places)] => assert!(
+            places
+                .iter()
+                .all(|p| p.station_letter != "A" || !p.detached),
+            "{places:?}"
+        ),
+        other => panic!("one change of stationUIPlaces: {other:?}"),
+    }
+}
+
+// Proves: TC-010-021-P
+// Factor: place=backToTabs
+#[test]
+fn back_to_the_tabs_in_the_window_shows_it_as_a_tab_again() {
+    let mut page = detached_and_kept();
+    page.eval(&format!(
+        "{}.click()",
+        in_window(&tab_control("back_to_tabs", "A"))
+    ));
+    assert_back_to_tab(saved(&mut page));
+    page.shack(vec![ShackValue::StationUIPlaces(vec![place_a(
+        false, None,
+    )])]);
+    page.settle();
+    assert!(page.visible(&station_ui("A")), "a tab again");
+    assert_eq!(
+        member(&windows(&mut page)[0], "closed"),
+        Some(&Json::Bool(true)),
+        "its window closes"
+    );
+}
+
+// Proves: TC-010-021-P
+// Factor: place=windowClosed
+#[test]
+fn closing_its_window_shows_it_as_a_tab_again() {
+    let mut page = detached_and_kept();
+    page.eval("document.querySelector('[data-test-window=\"A\"]').remove()");
+    page.advance(page_constant_ms("WINDOW_STILL_MS"));
+    assert_back_to_tab(saved(&mut page));
+}
+
+/// A constant of page.mjs, in ms.
+fn page_constant_ms(name: &str) -> u64 {
+    match page_module_constant(name) {
+        Some(ms) => ms,
+        None => panic!("page.mjs has {name}"),
+    }
+}
+
+/// A number page.mjs exports: `export const <name> = <number>;`.
+fn page_module_constant(name: &str) -> Option<u64> {
+    let file = wstx_ui::PAGE_FILES
+        .iter()
+        .find(|file| file.name == "page.mjs")?;
+    let text = std::str::from_utf8(file.bytes).ok()?;
+    let rest = text.split(&format!("export const {name} = ")).nth(1)?;
+    rest.split(';').next()?.trim().parse().ok()
+}
+
+// Proves: TC-010-021-P
+// Factor: place=moved
+#[test]
+fn the_end_of_a_resize_of_the_window_saves_its_place() {
+    let mut page = detached_and_kept();
+    page.eval("document.querySelector('[data-test-window=\"A\"]').style.width = '700px'");
+    let still = page_constant_ms("WINDOW_STILL_MS");
+    page.advance(still - 1);
+    page.assert_no_post();
+    page.advance(1);
+    match saved(&mut page).as_slice() {
+        [SettingChange::StationUIPlaces(places)] => {
+            let a = places.iter().find(|p| p.station_letter == "A").expect("A");
+            assert!(a.detached);
+            let at = a.window_place.clone().unwrap_or_default();
+            assert!(at.contains("width=700"), "{at}");
+        }
+        other => panic!("one change of stationUIPlaces: {other:?}"),
+    }
+}
+
+/// The page that opens with station A detached at a kept place.
+fn kept_detached() -> Page {
+    let shack = with_shack(
+        shack_base(),
+        ShackValue::StationUIPlaces(vec![place_a(
+            true,
+            Some("left=10,top=20,width=900,height=700"),
+        )]),
+    );
+    open_shack(shack)
+}
+
+// Proves: TC-010-021-P, TC-010-021-E
+// Factor: place=windowNotOpen
+#[test]
+fn a_detached_station_ui_without_its_window_here_shows_under_its_tab() {
+    let mut page = kept_detached();
+    assert!(windows(&mut page).is_empty(), "no window opens by itself");
+    assert!(page.visible(&station_ui("A")));
+    assert_eq!(
+        page.shown_text(&shack_at(&tab_control("open_window", "A"))),
+        "Open its window"
+    );
+    page.assert_no_post();
+}
+
+// Proves: TC-010-021-P
+// Factor: place=keptPlace
+#[test]
+fn open_its_window_opens_it_at_the_kept_place_and_a_tab_again_closes_it() {
+    let mut page = kept_detached();
+    page.click(&shack_at(&tab_control("open_window", "A")));
+    page.settle();
+    let opened = windows(&mut page);
+    assert_eq!(opened.len(), 1);
+    assert_eq!(
+        member(&opened[0], "place"),
+        Some(&string("left=10,top=20,width=900,height=700"))
+    );
+    page.shack(vec![ShackValue::StationUIPlaces(vec![place_a(
+        false, None,
+    )])]);
+    page.settle();
+    assert_eq!(
+        member(&windows(&mut page)[0], "closed"),
+        Some(&Json::Bool(true)),
+        "every page closes its window when the place names a tab"
+    );
+}
+
+// Proves: TC-010-021-N
+// Factor: place=notActive
+#[test]
+fn the_station_ui_of_a_station_not_active_is_not_shown_and_its_place_stays() {
+    let shack = with_shack(
+        shack_base(),
+        ShackValue::StationUIPlaces(vec![StationUIPlace {
+            station_letter: "B".into(),
+            detached: true,
+            window_place: Some("left=10,top=20,width=900,height=700".into()),
+        }]),
+    );
+    let mut page = Page::open(shack_of(&[StationLetter::A], shack));
+    assert!(!page.visible(&station_ui("B")));
+    assert!(windows(&mut page).is_empty());
+    page.assert_no_post();
+}
+
+// Proves: TC-010-021-P
+// Factor: halt=coveredOrScrolled
+#[test]
+fn while_an_overlay_covers_the_bar_a_second_emergency_halt_stands_at_the_top() {
+    let mut page = open_base();
+    page.click(&shack_at(&control("settings")));
+    let halts = page.eval(&format!(
+        "__wstx.all({}).filter(e => {{ const b = e.getBoundingClientRect(); \
+         const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); \
+         return top === e || e.contains(top); }}).length",
+        quoted(&act("emergency_halt_request"))
+    ));
+    assert!(
+        number(&halts) >= 1.0,
+        "an Emergency halt on top of the overlay"
+    );
+    page.eval(&format!(
+        "__wstx.all({}).find(e => {{ const b = e.getBoundingClientRect(); \
+         const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); \
+         return top === e || e.contains(top); }}).setAttribute('data-test-halt', '')",
+        quoted(&act("emergency_halt_request"))
+    ));
+    page.click("[data-test-halt]");
+    let post = page.one_post();
+    assert_eq!(post.name, "emergency_halt_request");
+}
+
+// Proves: TC-010-021-P
+// Factor: halt=inQuestion
+#[test]
+fn an_open_question_carries_an_emergency_halt_of_its_own() {
+    let mut page = open_base();
+    page.click(&shack_at(&control("close")));
+    let question = shack_at(&overlay("shack_close"));
+    page.click(&format!("{question} {}", act("emergency_halt_request")));
+    let post = page.one_post();
+    assert_eq!(post.name, "emergency_halt_request");
+}

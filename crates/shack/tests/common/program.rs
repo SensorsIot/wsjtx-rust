@@ -1,0 +1,1992 @@
+//! The assembled program for a test: ShackProgram::start with every part of the product, and
+//! TestFakes only at the OutsideThings and at the clock.
+//!
+//! - The radio over CAT answers at Hamlib on COM4 alone, and the list of serial ports holds COM4
+//!   alone, so that the program never reaches the real IC-7300 at COM3.
+//! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): it reports keyOverLink and
+//!   as many slices as the test gives it. It proves the stations, not the FlexRadio's link.
+//! - The settings are the product's files in the test's program directory. Only the listener's
+//!   port is the test's: a stand-in in front of the files gives a free one at each read.
+//! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
+//!   the downloads never answer with content.
+//! - One TestClock gives the PC's time of day and the passed time; the test steps it.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsString;
+use std::io::{self, Write};
+use std::net::{SocketAddr, TcpListener};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::thread;
+use std::time::Duration;
+
+use wstx_bandpicture::NameResolutionSeam;
+use wstx_qso::{
+    FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
+};
+use wstx_radiocontroller::ChooseBand;
+use wstx_radiocontroller::{
+    AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam, AudioOutputState,
+    AudioOutputStream, AudioPacket, ExchangeFailure, ExchangeTimes, FlexCommand, FlexPlace,
+    FlexReport, FlexSessionSeam, FlexSetup, FrequencyRange, HaltCause, HamlibAnswer,
+    HamlibExchange, HamlibRig, HamlibSeam, Meter, NativeBuffer, NativeFormat, PcSerialPort,
+    RadioAbility, RadioMode, RegisteredRig, RigCapabilities, RigModel, SampleEncoding,
+    SerialPortsSeam, SerialPortsUnreadable, Sideband,
+};
+use wstx_settings::{
+    AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
+    CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
+    KeptPartKind, KeptRead, KeptShackSettings, MostWantedDownload, MostWantedListSeam,
+    MostWantedQuery, NamedDirectory, OperatingMode, OperatingSystemTimer, PcAudioSeam, RadioChoice,
+    RadioKind, ReadAudioEndpoint, ReadAudioEndpoints, SaveShack, SettingChange, ShackSettings,
+    StationLetter, StationRecord, StorageSeam, WorkingFrequency,
+};
+use wstx_shack::{
+    AppWindowSeam, OperatingSystemOtherShack, PcSessionSeam, ProgramSeams, ReadErrorSeam,
+    ShackLife, ShackProgram, ShackStartRefusal, ShackThread, ThreadPaceSeam, UiAct, UiChange,
+    UisSeam,
+};
+use wstx_shacklog::{
+    LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
+};
+use wstx_shacktime::TimeOfDayMs;
+use wstx_transmit::SetTune;
+use wstx_ui::{
+    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode, ShackAct,
+    ShackCloseAnswer, ShackValue, ShackValueName, StationAct, StationItem, StationValue,
+    StationValueName,
+};
+
+use super::signal::{self, Signal, RATE};
+use super::{wait_for, wait_until, TestClock, TestFolder, HANGS, T0};
+
+pub const CALLSIGN: &str = "K1ABC";
+pub const GRID: &str = "FN42";
+/// The station that answers on the band.
+pub const OTHER: &str = "W9XYZ";
+pub const OTHER_GRID: &str = "EN37";
+pub const COM4: &str = "COM4";
+pub const INPUT: &str = "{test-input}";
+pub const OUTPUT: &str = "{test-output}";
+pub const DIAL_20M_FT8: f64 = 14_074_000.0;
+pub const DIAL_20M_FT4: f64 = 14_080_000.0;
+pub const DIAL_40M_FT8: f64 = 7_074_000.0;
+pub const PERIOD_MS: i64 = 15_000;
+/// How far the clock goes in one step of `TestProgram::run`.
+pub const STEP_MS: i64 = 100;
+/// The model under which the stand-in FlexRadio is found.
+pub const FLEX_6600: &str = "FLEX-6600";
+
+pub const USB_DATA: RadioMode = RadioMode {
+    sideband: Some(Sideband::Usb),
+    data: true,
+};
+pub const FLOAT_STEREO: NativeFormat = NativeFormat {
+    rate_hz: 48_000,
+    channels: 2,
+    encoding: SampleEncoding::Float32,
+};
+
+pub const LETTERS: [StationLetter; 6] = [
+    StationLetter::A,
+    StationLetter::B,
+    StationLetter::C,
+    StationLetter::D,
+    StationLetter::E,
+    StationLetter::F,
+];
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+// ---------------------------------------------------------------------------------------------
+// What happened at the OutsideThings, in one order.
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Happened {
+    PortsRead,
+    Exchange(HamlibExchange),
+    Flex(FlexCommand),
+    FlexSearch,
+    FlexAttempt,
+    FlexClose,
+    InputOpened(String),
+    InputClosed(String),
+    OutputOpened(String),
+    /// Written audio was dropped before it played.
+    OutputDropped,
+    OutputClosed(String),
+    PcReleased,
+    ReadError(PathBuf),
+    AppWindow(String),
+    TqslStarted,
+    TqslEnded,
+}
+
+#[derive(Clone, Default)]
+pub struct Record(Arc<Mutex<Vec<Happened>>>);
+
+impl Record {
+    pub fn push(&self, happened: Happened) {
+        lock(&self.0).push(happened);
+    }
+
+    pub fn all(&self) -> Vec<Happened> {
+        lock(&self.0).clone()
+    }
+
+    pub fn len(&self) -> usize {
+        lock(&self.0).len()
+    }
+
+    /// The place of the first that matches, from `from` on.
+    pub fn first_from(&self, from: usize, matches: impl Fn(&Happened) -> bool) -> Option<usize> {
+        let all = lock(&self.0);
+        (from..all.len()).find(|&at| matches(&all[at]))
+    }
+
+    pub fn first(&self, matches: impl Fn(&Happened) -> bool) -> Option<usize> {
+        self.first_from(0, matches)
+    }
+
+    pub fn count(&self, matches: impl Fn(&Happened) -> bool) -> usize {
+        lock(&self.0).iter().filter(|h| matches(h)).count()
+    }
+}
+
+pub fn is_key(h: &Happened) -> bool {
+    matches!(
+        h,
+        Happened::Exchange(HamlibExchange::Key { .. }) | Happened::Flex(FlexCommand::Key)
+    )
+}
+
+pub fn is_release(h: &Happened) -> bool {
+    matches!(
+        h,
+        Happened::Exchange(HamlibExchange::Release) | Happened::Flex(FlexCommand::Release)
+    )
+}
+
+pub fn is_link_close(h: &Happened) -> bool {
+    matches!(
+        h,
+        Happened::Exchange(HamlibExchange::Close) | Happened::FlexClose
+    )
+}
+
+// ---------------------------------------------------------------------------------------------
+// The radio over CAT.
+
+pub type ExchangeMatch = fn(&HamlibExchange) -> bool;
+
+pub struct Cat {
+    pub dial_hz: f64,
+    pub radio_mode: RadioMode,
+    pub split: bool,
+    pub vox: bool,
+    pub output_power: f64,
+    pub transmitting: bool,
+    pub swr: f64,
+    /// It answers no exchange after the opening: the link is missing.
+    pub silent: bool,
+    /// The exchanges it takes without any effect: a difference that cannot be set back.
+    pub takes_only: Vec<ExchangeMatch>,
+    /// The exchanges it refuses.
+    pub refuses: Vec<ExchangeMatch>,
+    /// Hamlib's call of the close does not return until `call_returns`.
+    pub close_hangs: bool,
+    pub open: bool,
+    in_work: Option<CatWork>,
+    call_held: bool,
+}
+
+struct CatWork {
+    exchange: HamlibExchange,
+    began_ms: i64,
+    times: ExchangeTimes,
+}
+
+#[derive(Clone)]
+pub struct CatRadio {
+    state: Arc<Mutex<Cat>>,
+    clock: TestClock,
+    record: Record,
+}
+
+pub fn ic_7300() -> RegisteredRig {
+    RegisteredRig {
+        model: RigModel(3073),
+        rig: HamlibRig {
+            manufacturer: "Icom".into(),
+            model_name: "IC-7300".into(),
+            on_serial_port: true,
+        },
+        lowest_serial_rate: 4800,
+        highest_serial_rate: 115_200,
+        timeout_ms: 1000,
+    }
+}
+
+fn range(low_hz: i64, high_hz: i64) -> FrequencyRange {
+    FrequencyRange { low_hz, high_hz }
+}
+
+pub fn capabilities() -> RigCapabilities {
+    let rx = vec![range(30_000, 74_800_000)];
+    let tx = vec![
+        range(3_500_000, 4_000_000),
+        range(7_000_000, 7_300_000),
+        range(14_000_000, 14_350_000),
+    ];
+    RigCapabilities {
+        abilities: vec![
+            RadioAbility::KeyOverLink,
+            RadioAbility::SetPower,
+            RadioAbility::Split,
+            RadioAbility::ReadAlc,
+            RadioAbility::ReadPower,
+            RadioAbility::ReadSwr,
+        ],
+        data_mode_in_ranges: true,
+        data_mode_in_filters: true,
+        rx_range_lists: [rx, Vec::new()],
+        tx_range_lists: [tx, Vec::new()],
+        ptt_mic_and_data: true,
+    }
+}
+
+impl CatRadio {
+    pub fn new(clock: TestClock, record: Record) -> Self {
+        let cat = Cat {
+            dial_hz: DIAL_20M_FT8,
+            radio_mode: USB_DATA,
+            split: false,
+            vox: false,
+            output_power: 1.0,
+            transmitting: false,
+            swr: 1.1,
+            silent: false,
+            takes_only: Vec::new(),
+            refuses: Vec::new(),
+            close_hangs: false,
+            open: false,
+            in_work: None,
+            call_held: false,
+        };
+        CatRadio {
+            state: Arc::new(Mutex::new(cat)),
+            clock,
+            record,
+        }
+    }
+
+    pub fn set(&self, change: impl FnOnce(&mut Cat)) {
+        change(&mut lock(&self.state));
+    }
+
+    pub fn get<T>(&self, read: impl FnOnce(&Cat) -> T) -> T {
+        read(&lock(&self.state))
+    }
+
+    pub fn transmitting(&self) -> bool {
+        self.get(|c| c.transmitting)
+    }
+
+    pub fn open(&self) -> bool {
+        self.get(|c| c.open)
+    }
+
+    /// The call of the close that hangs returns.
+    pub fn call_returns(&self) {
+        self.set(|c| c.call_held = false);
+    }
+
+    fn effect(cat: &mut Cat, exchange: &HamlibExchange) {
+        match exchange {
+            HamlibExchange::SetFrequency(hz) => cat.dial_hz = *hz,
+            HamlibExchange::SetRadioMode(mode) => cat.radio_mode = *mode,
+            HamlibExchange::SetSplit(split) => cat.split = *split,
+            HamlibExchange::Key { .. } => cat.transmitting = true,
+            HamlibExchange::Release => cat.transmitting = false,
+            HamlibExchange::SetVox(vox) => cat.vox = *vox,
+            HamlibExchange::SetOutputPower(power) => cat.output_power = *power,
+            HamlibExchange::Close => cat.open = false,
+            _ => {}
+        }
+    }
+
+    fn answer(cat: &Cat, exchange: &HamlibExchange) -> HamlibAnswer {
+        match exchange {
+            HamlibExchange::Open { .. } => HamlibAnswer::Opened(capabilities()),
+            HamlibExchange::ReadFrequency => HamlibAnswer::Frequency(cat.dial_hz),
+            HamlibExchange::ReadSecondVfo => HamlibAnswer::Frequency(cat.dial_hz),
+            HamlibExchange::ReadRadioMode => HamlibAnswer::RadioMode(cat.radio_mode),
+            HamlibExchange::ReadSplit => HamlibAnswer::Switch(cat.split),
+            HamlibExchange::ReadTransmitting => HamlibAnswer::Switch(cat.transmitting),
+            HamlibExchange::ReadVox => HamlibAnswer::Switch(cat.vox),
+            HamlibExchange::ReadOutputPower => HamlibAnswer::Level(cat.output_power),
+            HamlibExchange::ReadMeter(Meter::Swr) => HamlibAnswer::Level(cat.swr),
+            HamlibExchange::ReadMeter(Meter::Alc) => HamlibAnswer::Level(0.05),
+            HamlibExchange::ReadMeter(Meter::Po) => HamlibAnswer::Level(0.9),
+            _ => HamlibAnswer::Done,
+        }
+    }
+}
+
+impl HamlibSeam for CatRadio {
+    fn rigs(&self) -> Vec<RegisteredRig> {
+        vec![ic_7300()]
+    }
+
+    fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
+        assert!(self.ready(), "{exchange:?} begun while not ready");
+        self.record.push(Happened::Exchange(exchange.clone()));
+        let began_ms = self.clock.now();
+        self.set(|c| {
+            c.in_work = Some(CatWork {
+                exchange,
+                began_ms,
+                times,
+            })
+        });
+    }
+
+    fn ended(&mut self) -> Option<Result<HamlibAnswer, ExchangeFailure>> {
+        let now = self.clock.now();
+        let mut cat = lock(&self.state);
+        let work = cat.in_work.take()?;
+        let waited = now - work.began_ms;
+        let exchange = &work.exchange;
+        let end = match exchange {
+            HamlibExchange::Open { serial_port, .. } if serial_port != COM4 => {
+                Err(ExchangeFailure::PortFailed)
+            }
+            HamlibExchange::Open { .. } => {
+                cat.open = true;
+                Ok(Self::answer(&cat, exchange))
+            }
+            HamlibExchange::Close if cat.close_hangs => {
+                if waited < work.times.exchange_max_ms {
+                    cat.in_work = Some(work);
+                    return None;
+                }
+                cat.call_held = true;
+                cat.open = false;
+                Err(ExchangeFailure::Timeout)
+            }
+            HamlibExchange::Close => {
+                Self::effect(&mut cat, exchange);
+                Ok(HamlibAnswer::Done)
+            }
+            _ if cat.silent => {
+                if waited < work.times.answer_max_ms.min(work.times.exchange_max_ms) {
+                    cat.in_work = Some(work);
+                    return None;
+                }
+                Err(ExchangeFailure::Timeout)
+            }
+            _ if cat.refuses.iter().any(|m| m(exchange)) => Err(ExchangeFailure::Rejected),
+            _ if cat.takes_only.iter().any(|m| m(exchange)) => Ok(HamlibAnswer::Done),
+            _ => {
+                Self::effect(&mut cat, exchange);
+                Ok(Self::answer(&cat, exchange))
+            }
+        };
+        Some(end)
+    }
+
+    fn ready(&self) -> bool {
+        let cat = lock(&self.state);
+        cat.in_work.is_none() && !cat.call_held
+    }
+}
+
+/// The serial ports of the PC as a test gives them: COM4 alone.
+pub struct OnlyCom4 {
+    reading: bool,
+    record: Record,
+}
+
+impl SerialPortsSeam for OnlyCom4 {
+    fn begin_reading(&mut self) {
+        self.reading = true;
+        self.record.push(Happened::PortsRead);
+    }
+
+    fn reading(&mut self) -> Option<Result<Vec<PcSerialPort>, SerialPortsUnreadable>> {
+        if !std::mem::take(&mut self.reading) {
+            return None;
+        }
+        Some(Ok(vec![PcSerialPort {
+            name: COM4.into(),
+            friendly_name: Some("Silicon Labs CP210x USB to UART Bridge (COM4)".into()),
+            usb_vendor: Some("10C4".into()),
+            usb_product: Some("EA60".into()),
+            container: Some("{test-container}".into()),
+            usb_parent: Some("{test-parent}".into()),
+        }]))
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The band: the audio the radio hears, by period.
+
+/// What each period brings on the band, at the 12000 Hz of the signals; a period without audio is
+/// still. The stations' audio is made from it at the rate of the AudioEndpoint.
+#[derive(Clone, Default)]
+pub struct Band(Arc<Mutex<BTreeMap<i64, Arc<Vec<f32>>>>>);
+
+impl Band {
+    /// The signals in the period that begins at this time of day.
+    pub fn put(&self, period_start_ms: i64, mode: OperatingMode, signals: &[Signal]) {
+        assert_eq!(period_start_ms % PERIOD_MS, 0, "a period's start");
+        let mode = match mode {
+            OperatingMode::Ft8 => wstx_receive::OperatingMode::Ft8,
+            OperatingMode::Ft4 => wstx_receive::OperatingMode::Ft4,
+        };
+        let audio = signal::period(mode, signals, period_start_ms as u64);
+        lock(&self.0).insert(period_start_ms, Arc::new(audio));
+    }
+
+    /// The sample at this time of day, in µs.
+    fn sample_at(&self, us: i64) -> f32 {
+        let period = us.div_euclid(PERIOD_MS * 1000) * PERIOD_MS;
+        let at = ((us - period * 1000) * RATE as i64 / 1_000_000) as usize;
+        let band = lock(&self.0);
+        band.get(&period)
+            .and_then(|audio| audio.get(at).copied())
+            .unwrap_or(0.0)
+    }
+
+    /// `frames` frames from the frame `first` of a stream opened at `opened_ms`, at 48000 Hz on
+    /// two channels.
+    fn frames(&self, opened_ms: i64, first: u64, frames: usize) -> Vec<f32> {
+        let mut samples = Vec::with_capacity(frames * 2);
+        for frame in first..first + frames as u64 {
+            let us = opened_ms * 1000 + (frame as i64 * 1_000_000) / 48_000;
+            let sample = self.sample_at(us);
+            samples.push(sample);
+            samples.push(sample);
+        }
+        samples
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The AudioEndpoints of a radio over CAT.
+
+#[derive(Clone)]
+pub struct TestAudio {
+    clock: TestClock,
+    band: Band,
+    record: Record,
+    /// The output refuses the format when it opens.
+    pub output_refuses: Arc<AtomicBool>,
+    /// The frames written to an output, in all.
+    written: Arc<Mutex<u64>>,
+}
+
+impl TestAudio {
+    pub fn new(clock: TestClock, band: Band, record: Record) -> Self {
+        TestAudio {
+            clock,
+            band,
+            record,
+            output_refuses: Arc::default(),
+            written: Arc::default(),
+        }
+    }
+
+    pub fn frames_written(&self) -> u64 {
+        *lock(&self.written)
+    }
+}
+
+struct InputHandle {
+    audio: TestAudio,
+    id: String,
+    opened_ms: i64,
+    given: u64,
+    told_open: bool,
+}
+
+impl AudioInputSeam for TestAudio {
+    fn open(&mut self, audio_endpoint: &str) -> Box<dyn AudioInputStream> {
+        self.record
+            .push(Happened::InputOpened(audio_endpoint.into()));
+        Box::new(InputHandle {
+            audio: self.clone(),
+            id: audio_endpoint.into(),
+            opened_ms: self.clock.now(),
+            given: 0,
+            told_open: false,
+        })
+    }
+}
+
+impl AudioInputStream for InputHandle {
+    fn events(&mut self) -> Vec<AudioInputEvent> {
+        if self.id != INPUT {
+            if self.told_open {
+                return Vec::new();
+            }
+            self.told_open = true;
+            return vec![AudioInputEvent::Missing];
+        }
+        let mut events = Vec::new();
+        if !self.told_open {
+            self.told_open = true;
+            events.push(AudioInputEvent::Opened(FLOAT_STEREO));
+        }
+        let now = self.audio.clock.now();
+        let due = ((now - self.opened_ms).max(0) * 48) as u64;
+        if due > self.given {
+            let frames = (due - self.given) as usize;
+            let samples = self.audio.band.frames(self.opened_ms, self.given, frames);
+            let data = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+            events.push(AudioInputEvent::Buffer(NativeBuffer {
+                data,
+                frames,
+                first_frame: self.given,
+                age_ms: Some(frames as f64 / 48.0),
+                silent: false,
+                discontinuity: false,
+            }));
+            self.given = due;
+        }
+        events
+    }
+}
+
+impl Drop for InputHandle {
+    fn drop(&mut self) {
+        self.audio
+            .record
+            .push(Happened::InputClosed(self.id.clone()));
+    }
+}
+
+struct OutputHandle {
+    audio: TestAudio,
+    id: String,
+    state: AudioOutputState,
+    written: u64,
+    played: u64,
+    tick_ms: i64,
+}
+
+impl AudioOutputSeam for TestAudio {
+    fn open(&mut self, audio_endpoint: &str, _rate_hz: u32) -> Box<dyn AudioOutputStream> {
+        self.record
+            .push(Happened::OutputOpened(audio_endpoint.into()));
+        let state = if audio_endpoint != OUTPUT {
+            AudioOutputState::Missing
+        } else if self.output_refuses.load(Ordering::SeqCst) {
+            AudioOutputState::Refused
+        } else {
+            AudioOutputState::Open(FLOAT_STEREO)
+        };
+        Box::new(OutputHandle {
+            audio: self.clone(),
+            id: audio_endpoint.into(),
+            state,
+            written: 0,
+            played: 0,
+            tick_ms: self.clock.now(),
+        })
+    }
+}
+
+impl OutputHandle {
+    fn play(&mut self) {
+        let now = self.audio.clock.now();
+        let due = ((now - self.tick_ms).max(0) * 48) as u64;
+        self.tick_ms = now;
+        self.played = (self.played + due).min(self.written);
+    }
+}
+
+impl AudioOutputStream for OutputHandle {
+    fn state(&mut self) -> AudioOutputState {
+        self.state
+    }
+
+    fn write(&mut self, data: &[u8]) {
+        self.play();
+        if self.played == self.written {
+            // Nothing waited: it plays from now on.
+            self.tick_ms = self.audio.clock.now();
+        }
+        let frames = (data.len() / 8) as u64;
+        self.written += frames;
+        *lock(&self.audio.written) += frames;
+    }
+
+    fn frames_played(&mut self) -> u64 {
+        self.play();
+        self.played
+    }
+
+    fn drop_unplayed(&mut self) {
+        self.play();
+        self.written = self.played;
+        self.audio.record.push(Happened::OutputDropped);
+    }
+}
+
+impl Drop for OutputHandle {
+    fn drop(&mut self) {
+        self.audio
+            .record
+            .push(Happened::OutputClosed(self.id.clone()));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The stand-in FlexRadio at FlexSessionSeam.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FlexWork {
+    Nothing,
+    Search,
+    Attempt,
+    Session,
+}
+
+pub struct Flex {
+    /// There is a FlexRadio on the network; else a search and an attempt find none.
+    pub present: bool,
+    /// The model it is found as, and the slices it offers.
+    pub model: String,
+    pub slices_offered: i64,
+    /// The slices it has, with their dial and RadioMode.
+    pub slices: BTreeMap<char, (f64, RadioMode)>,
+    pub transmitting: bool,
+    /// The letters of the slices that are the shack's.
+    ours: BTreeSet<char>,
+    streams: BTreeMap<char, (i64, u64)>,
+    work: FlexWork,
+    reports: Vec<FlexReport>,
+}
+
+#[derive(Clone)]
+pub struct FlexStandIn {
+    state: Arc<Mutex<Flex>>,
+    clock: TestClock,
+    band: Band,
+    record: Record,
+}
+
+impl FlexStandIn {
+    /// The FlexRadio model of `flex_model(slices)`; with no slices there is none.
+    pub fn new(slices: i64, clock: TestClock, band: Band, record: Record) -> Self {
+        let (model, slices_offered) = flex_model(slices);
+        let flex = Flex {
+            present: slices > 0,
+            model: model.into(),
+            slices_offered,
+            slices: BTreeMap::new(),
+            transmitting: false,
+            ours: BTreeSet::new(),
+            streams: BTreeMap::new(),
+            work: FlexWork::Nothing,
+            reports: Vec::new(),
+        };
+        FlexStandIn {
+            state: Arc::new(Mutex::new(flex)),
+            clock,
+            band,
+            record,
+        }
+    }
+
+    pub fn set(&self, change: impl FnOnce(&mut Flex)) {
+        change(&mut lock(&self.state));
+    }
+
+    pub fn transmitting(&self) -> bool {
+        lock(&self.state).transmitting
+    }
+
+    /// The slice is closed at the radio, from outside the shack.
+    pub fn slice_goes(&self, letter: char) {
+        self.set(|f| {
+            f.slices.remove(&letter);
+            f.ours.remove(&letter);
+            f.streams.remove(&letter);
+            f.reports.push(FlexReport::SliceGone(letter));
+        });
+    }
+
+    /// The session ends by itself; the radio controller makes it anew.
+    pub fn session_ends(&self) {
+        self.set(|f| {
+            if f.work == FlexWork::Session {
+                f.work = FlexWork::Nothing;
+                f.streams.clear();
+                let end = wstx_radiocontroller::SessionEnd::TransportLost;
+                f.reports.push(FlexReport::Ended(end));
+            }
+        });
+    }
+
+    pub fn slices(&self) -> Vec<char> {
+        lock(&self.state).slices.keys().copied().collect()
+    }
+
+    /// The FlexRadio on the network is now the model of `flex_model(slices)`.
+    pub fn becomes(&self, slices: i64) {
+        let (model, offered) = flex_model(slices);
+        self.set(|f| {
+            f.present = true;
+            f.model = model.into();
+            f.slices_offered = offered;
+        });
+    }
+}
+
+fn not_found() -> FlexReport {
+    FlexReport::Ended(wstx_radiocontroller::SessionEnd::RadioNotFound)
+}
+
+impl FlexSessionSeam for FlexStandIn {
+    fn begin_search(&mut self, _place: FlexPlace) {
+        self.record.push(Happened::FlexSearch);
+        self.set(|f| {
+            f.work = FlexWork::Search;
+            if !f.present {
+                f.reports.push(not_found());
+                return;
+            }
+            let found = RadioChoice {
+                model: f.model.clone(),
+                kind: RadioKind::FlexRadio,
+                slices_offered: f.slices_offered,
+            };
+            f.reports.push(FlexReport::RadioFound(found));
+        });
+    }
+
+    fn begin_attempt(&mut self, setup: FlexSetup) {
+        self.record.push(Happened::FlexAttempt);
+        self.set(|f| {
+            f.work = FlexWork::Attempt;
+            if !f.present {
+                f.reports.push(not_found());
+                return;
+            }
+            f.ours = setup.slices_before.iter().copied().collect();
+            let slices: Vec<char> = f.slices.keys().copied().collect();
+            f.ours.retain(|l| slices.contains(l));
+            for letter in slices {
+                f.reports.push(FlexReport::SliceThere(letter));
+            }
+            f.reports.push(FlexReport::SessionOpened {
+                abilities: vec![RadioAbility::KeyOverLink, RadioAbility::DataRadioMode],
+                dial_range: Some(range(30_000, 54_000_000)),
+                tx_ranges: vec![range(14_000_000, 14_350_000), range(7_000_000, 7_300_000)],
+            });
+        });
+    }
+
+    fn begin_command(&mut self, command: FlexCommand) {
+        self.record.push(Happened::Flex(command));
+        let now = self.clock.now();
+        self.set(|f| {
+            let mut end = Ok(());
+            match command {
+                FlexCommand::OpenSlice => {
+                    let free = ('A'..='H').find(|l| !f.slices.contains_key(l));
+                    match free {
+                        Some(letter) if (f.slices.len() as i64) < f.slices_offered => {
+                            f.slices.insert(letter, (3_600_000.0, USB_DATA));
+                            f.ours.insert(letter);
+                            f.reports.push(FlexReport::SliceOpened(letter));
+                        }
+                        _ => end = Err(wstx_radiocontroller::FlexCommandFailure::Rejected),
+                    }
+                }
+                FlexCommand::CloseSlice(letter) => {
+                    f.slices.remove(&letter);
+                    f.ours.remove(&letter);
+                    f.streams.remove(&letter);
+                    f.reports.push(FlexReport::SliceGone(letter));
+                }
+                FlexCommand::OpenAudioStreams => {
+                    let ours: Vec<char> = f.ours.iter().copied().collect();
+                    for letter in ours {
+                        if !f.streams.contains_key(&letter) {
+                            f.streams.insert(letter, (now, 0));
+                            let there = true;
+                            f.reports.push(FlexReport::AudioStream { letter, there });
+                        }
+                    }
+                }
+                FlexCommand::ReadSlice(letter) | FlexCommand::TuneSlice { letter, .. } => {
+                    if let FlexCommand::TuneSlice {
+                        dial_frequency_hz,
+                        radio_mode,
+                        ..
+                    } = command
+                    {
+                        if let Some(slice) = f.slices.get_mut(&letter) {
+                            slice.0 = dial_frequency_hz.unwrap_or(slice.0);
+                            slice.1 = radio_mode;
+                        }
+                    }
+                    if let Some(&(dial_frequency_hz, radio_mode)) = f.slices.get(&letter) {
+                        f.reports.push(FlexReport::DialFrequency {
+                            letter,
+                            dial_frequency_hz,
+                        });
+                        f.reports.push(FlexReport::RadioMode { letter, radio_mode });
+                    }
+                }
+                FlexCommand::MoveTransmitter(letter) => {
+                    f.reports.push(FlexReport::TransmitterSlice(Some(letter)));
+                }
+                FlexCommand::Key => f.transmitting = true,
+                FlexCommand::Release => f.transmitting = false,
+                FlexCommand::ReadTransmitting => {
+                    f.reports.push(FlexReport::Transmitting(f.transmitting));
+                }
+            }
+            f.reports.push(FlexReport::CommandEnded(end));
+        });
+    }
+
+    fn close(&mut self) {
+        self.record.push(Happened::FlexClose);
+        self.set(|f| {
+            f.work = FlexWork::Nothing;
+            f.transmitting = false;
+            f.streams.clear();
+            f.reports.clear();
+            f.reports.push(FlexReport::Closed);
+        });
+    }
+
+    fn reports(&mut self) -> Vec<FlexReport> {
+        let mut flex = lock(&self.state);
+        let reports = std::mem::take(&mut flex.reports);
+        for report in &reports {
+            match report {
+                FlexReport::RadioFound(_) | FlexReport::Ended(_) | FlexReport::Closed => {
+                    flex.work = FlexWork::Nothing;
+                }
+                FlexReport::SessionOpened { .. } => flex.work = FlexWork::Session,
+                _ => {}
+            }
+        }
+        reports
+    }
+
+    fn audio_packets(&mut self, letter: char, now: TimeOfDayMs) -> Vec<AudioPacket> {
+        let mut flex = lock(&self.state);
+        let Some((opened_ms, given)) = flex.streams.get(&letter).copied() else {
+            return Vec::new();
+        };
+        let due = ((now.0 - opened_ms).max(0) * 48) as u64;
+        if due <= given {
+            return Vec::new();
+        }
+        let frames = (due - given) as usize;
+        flex.streams.insert(letter, (opened_ms, due));
+        drop(flex);
+        vec![AudioPacket {
+            samples: self.band.frames(opened_ms, given, frames),
+            first_frame: given,
+            arrival_time_ms: Some(now.0 as f64),
+            silent: false,
+            discontinuity: false,
+        }]
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The PC.
+
+/// The thread pace: a test holds a thread of the shack, and the events sent to it wait.
+#[derive(Default)]
+pub struct TestPace {
+    held: Mutex<BTreeSet<String>>,
+    waiting: Mutex<BTreeSet<String>>,
+    changed: Condvar,
+}
+
+fn thread_name(thread: ShackThread) -> String {
+    format!("{thread:?}")
+}
+
+impl TestPace {
+    /// The thread waits before its next events until `release`.
+    pub fn hold(&self, thread: ShackThread) {
+        lock(&self.held).insert(thread_name(thread));
+    }
+
+    /// Waits until the thread is held.
+    pub fn wait_held(&self, thread: ShackThread) {
+        let name = thread_name(thread);
+        wait_until("the thread held", || lock(&self.waiting).contains(&name));
+    }
+
+    pub fn release(&self, thread: ShackThread) {
+        lock(&self.held).remove(&thread_name(thread));
+        self.changed.notify_all();
+    }
+}
+
+impl ThreadPaceSeam for TestPace {
+    fn before_events(&self, thread: ShackThread) {
+        let name = thread_name(thread);
+        let mut held = lock(&self.held);
+        while held.contains(&name) {
+            lock(&self.waiting).insert(name.clone());
+            held = self
+                .changed
+                .wait_timeout(held, Duration::from_millis(20))
+                .unwrap_or_else(|p| p.into_inner())
+                .0;
+        }
+        lock(&self.waiting).remove(&name);
+    }
+}
+
+#[derive(Clone)]
+pub struct TestSession {
+    pub ends: Arc<AtomicBool>,
+    record: Record,
+}
+
+impl PcSessionSeam for TestSession {
+    fn ends(&self) -> bool {
+        self.ends.load(Ordering::SeqCst)
+    }
+
+    fn released(&mut self) {
+        self.record.push(Happened::PcReleased);
+    }
+}
+
+struct TestReadError(Record);
+
+impl ReadErrorSeam for TestReadError {
+    fn log_file_read_error(&mut self, log_file: &Path) {
+        self.0.push(Happened::ReadError(log_file.to_owned()));
+    }
+}
+
+struct TestAppWindow(Record);
+
+impl AppWindowSeam for TestAppWindow {
+    fn open(&mut self, origin: &str) {
+        self.0.push(Happened::AppWindow(origin.into()));
+    }
+}
+
+/// The standard output or error, kept as text.
+#[derive(Clone, Default)]
+pub struct Text(Arc<Mutex<Vec<u8>>>);
+
+impl Text {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&lock(&self.0)).into_owned()
+    }
+}
+
+impl Write for Text {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        lock(&self.0).extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+struct PcAudio(Sender<AudioEndpointsReading>);
+
+impl PcAudioSeam for PcAudio {
+    fn read_audio_endpoints(&mut self, read: ReadAudioEndpoints) {
+        let endpoint = |id: &str, name: &str, direction| ReadAudioEndpoint {
+            id: id.into(),
+            friendly_name: name.into(),
+            direction,
+            container_id: Some("{test-container}".into()),
+            usb_parent: Some("{test-parent}".into()),
+        };
+        let reading = AudioEndpointsReading {
+            read: read.read,
+            endpoints: vec![
+                endpoint(INPUT, "USB Audio CODEC (input)", AudioDirection::Input),
+                endpoint(OUTPUT, "USB Audio CODEC (output)", AudioDirection::Output),
+            ],
+            failed: false,
+        };
+        let _ = self.0.send(reading);
+    }
+}
+
+/// Club Log and country-files.com, never reached: no connection.
+struct NoDownload<A>(Sender<A>);
+
+impl MostWantedListSeam for NoDownload<MostWantedDownload> {
+    fn most_wanted_query(&mut self, query: MostWantedQuery) {
+        let download = MostWantedDownload {
+            query: query.query,
+            status: None,
+            body: None,
+        };
+        let _ = self.0.send(download);
+    }
+}
+
+impl CountryFileSeam for NoDownload<CountryFileDownload> {
+    fn country_file_query(&mut self, query: CountryFileQuery) {
+        let download = CountryFileDownload {
+            query: query.query,
+            status: None,
+            body: None,
+        };
+        let _ = self.0.send(download);
+    }
+}
+
+struct NoNames;
+
+impl NameResolutionSeam for NoNames {
+    fn resolve(&self, host: &str, _port: u16) -> io::Result<Vec<SocketAddr>> {
+        Err(io::Error::new(io::ErrorKind::NotFound, host.to_owned()))
+    }
+}
+
+struct NoFoxVerifier;
+
+impl FoxVerificationSeam for NoFoxVerifier {
+    fn query(&mut self, _url: &str, _query: FoxVerificationQuery) {}
+
+    fn answers(&mut self) -> Vec<FoxVerificationAnswer> {
+        Vec::new()
+    }
+}
+
+struct NoUdp;
+
+struct NoUdpOpening;
+
+impl UdpSeam for NoUdp {
+    fn open(&mut self, _opening: &LinkOpening) -> Box<dyn UdpOpening> {
+        Box::new(NoUdpOpening)
+    }
+}
+
+impl UdpOpening for NoUdpOpening {
+    fn ended(&mut self) -> Option<io::Result<Box<dyn wstx_shacklog::UdpLink>>> {
+        Some(Err(io::Error::new(
+            io::ErrorKind::Other,
+            "no UDP in a test",
+        )))
+    }
+}
+
+/// TQSL: its upload runs until the test lets it end.
+#[derive(Clone)]
+pub struct TestTqsl {
+    pub ends: Arc<AtomicBool>,
+    record: Record,
+}
+
+struct TqslRun(TestTqsl);
+
+impl TqslSeam for TestTqsl {
+    fn start(&mut self, _command: &TqslCommand) -> io::Result<Box<dyn TqslProcess>> {
+        self.record.push(Happened::TqslStarted);
+        Ok(Box::new(TqslRun(self.clone())))
+    }
+}
+
+impl TqslProcess for TqslRun {
+    fn exit_code(&mut self) -> Option<i32> {
+        if self.0.ends.load(Ordering::SeqCst) {
+            self.0.record.push(Happened::TqslEnded);
+            return Some(0);
+        }
+        None
+    }
+
+    fn end(&mut self) {
+        self.0.ends.store(true, Ordering::SeqCst);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The settings files.
+
+/// A port of the loopback no other listens on now.
+pub fn free_port() -> u16 {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    listener.local_addr().expect("its address").port()
+}
+
+/// The settings a test begins with, where the program's directory holds none: those of the first
+/// start, with our callsign, the test's AudioEndpoints and nothing that reaches the network.
+pub fn first_settings(web_bind: String) -> KeptShackSettings {
+    let frequency = |operating_mode, band: &str, hz| WorkingFrequency {
+        operating_mode,
+        band: band.into(),
+        dial_frequency_hz: hz,
+    };
+    KeptShackSettings {
+        callsign: CALLSIGN.into(),
+        grid_locator: GRID.into(),
+        operator_callsign: None,
+        qso_comment: None,
+        retain_qso_comment: ShackSettings::RETAIN_QSO_COMMENT,
+        retain_tx_power: ShackSettings::RETAIN_TX_POWER,
+        retain_propagation_mode: ShackSettings::RETAIN_PROPAGATION_MODE,
+        station_records: Vec::new(),
+        display_settings: DisplaySettings {
+            theme: DisplaySettings::THEME,
+            waterfall_rows: DisplaySettings::WATERFALL_ROWS,
+            zero_db: DisplaySettings::ZERO_DB,
+            gain_db: DisplaySettings::GAIN_DB,
+            speed: DisplaySettings::SPEED,
+            flatten: DisplaySettings::FLATTEN,
+            spectrum_line: DisplaySettings::SPECTRUM_LINE,
+            signal_height_px: None,
+            distance_in_miles: DisplaySettings::DISTANCE_IN_MILES,
+            alert_sound: DisplaySettings::ALERT_SOUND,
+            alert_notification: DisplaySettings::ALERT_NOTIFICATION,
+            tx_messages_to_rx_frequency: DisplaySettings::TX_MESSAGES_TO_RX_FREQUENCY,
+            show_fox_codes: DisplaySettings::SHOW_FOX_CODES,
+        },
+        radio: None,
+        slice_count: ShackSettings::SLICE_COUNT,
+        gui_client: None,
+        station_ui_places: Vec::new(),
+        station_ui_shown: None,
+        shack_id: "0a1b2c3".into(),
+        psk_spots_read: false,
+        psk_spots_used: false,
+        psk_spots_broker: None,
+        reception_reports_sent: false,
+        revision: ShackSettings::REVISION,
+        contest_keys: Vec::new(),
+        shack_continent: None,
+        cq_words: Vec::new(),
+        cabrillo_header: CabrilloHeader {
+            location: None,
+            contest_name: None,
+            header_callsign: None,
+            category_operator: None,
+            category_transmitter: None,
+            category_power: None,
+            category_assisted: None,
+            category_band: None,
+            claimed_score: None,
+            operators: None,
+            club: None,
+            operator_name: None,
+            address1: None,
+            address2: None,
+        },
+        working_frequencies: vec![
+            frequency(OperatingMode::Ft8, "20m", 14_074_000),
+            frequency(OperatingMode::Ft4, "20m", 14_080_000),
+            frequency(OperatingMode::Ft8, "40m", 7_074_000),
+            frequency(OperatingMode::Ft4, "40m", 7_047_500),
+        ],
+        call_first: ShackSettings::CALL_FIRST,
+        hold_tx: ShackSettings::HOLD_TX,
+        repetition_limit: ShackSettings::REPETITION_LIMIT,
+        fox_verification_url: ShackSettings::FOX_VERIFICATION_URL.into(),
+        enable_ap: ShackSettings::ENABLE_AP,
+        decode_depth: ShackSettings::DECODE_DEPTH,
+        super_fox_tolerance: ShackSettings::SUPER_FOX_TOLERANCE,
+        split: ShackSettings::SPLIT,
+        remember_tx_level: ShackSettings::REMEMBER_TX_LEVEL,
+        remember_tune_level: ShackSettings::REMEMBER_TUNE_LEVEL,
+        kept_tx_levels: Vec::new(),
+        kept_tune_levels: Vec::new(),
+        kept_tx_powers: Vec::new(),
+        kept_common_tx_level: ShackSettings::KEPT_COMMON_TX_LEVEL,
+        input_audio_endpoint: Some(INPUT.into()),
+        output_audio_endpoint: Some(OUTPUT.into()),
+        flex_radio_address: None,
+        flex_discovery_address: None,
+        flex_register_port: None,
+        udp_targets: Vec::new(),
+        tqsl_path: None,
+        lotw_station_location: None,
+        web_bind,
+        web_origin: None,
+        selected_contest: None,
+        contest_selected_at: None,
+    }
+}
+
+/// The product's settings files in the program's directory. A read of shackSettings has the
+/// test's listener port; where the directory holds none, the settings of `first_settings`. A
+/// keeping's end waits while the test holds it.
+pub struct TestStorage {
+    files: FileStorage,
+    web_bind: String,
+    pub hold: Arc<AtomicBool>,
+}
+
+impl TestStorage {
+    /// `web_bind`: the listener's address the test gives; none, a free port of the loopback.
+    pub fn new(
+        program_directory: PathBuf,
+        ends: Sender<(KeepingId, KeepOutcome)>,
+        hold: Arc<AtomicBool>,
+        web_bind: Option<String>,
+    ) -> Self {
+        let (own, kept) = mpsc::channel::<(KeepingId, KeepOutcome)>();
+        let held = Arc::clone(&hold);
+        thread::spawn(move || {
+            for end in kept {
+                while held.load(Ordering::SeqCst) {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                if ends.send(end).is_err() {
+                    return;
+                }
+            }
+        });
+        TestStorage {
+            files: FileStorage::new(program_directory, own),
+            web_bind: web_bind.unwrap_or_else(|| format!("127.0.0.1:{}", free_port())),
+            hold,
+        }
+    }
+}
+
+impl StorageSeam for TestStorage {
+    fn named_directory(&self) -> NamedDirectory {
+        self.files.named_directory()
+    }
+
+    fn holds_settings(&self, directory: Option<&str>) -> bool {
+        self.files.holds_settings(directory)
+    }
+
+    fn read(&self, directory: Option<&str>, part: KeptPartKind) -> KeptRead {
+        let read = self.files.read(directory, part);
+        if part != KeptPartKind::ShackSettings {
+            return read;
+        }
+        match read {
+            KeptRead::Read(KeptPart::ShackSettings(mut kept)) => {
+                kept.web_bind = self.web_bind.clone();
+                KeptRead::Read(KeptPart::ShackSettings(kept))
+            }
+            KeptRead::Absent => {
+                let first = first_settings(self.web_bind.clone());
+                KeptRead::Read(KeptPart::ShackSettings(Box::new(first)))
+            }
+            other => other,
+        }
+    }
+
+    fn keep(&mut self, keeping: KeepingId, step: KeepStep) {
+        self.files.keep(keeping, step);
+    }
+}
+
+/// What the product's settings files in the directory hold of shackSettings, read as the product
+/// reads them; none where the directory holds none.
+pub fn kept_settings(program_directory: &Path) -> Option<KeptShackSettings> {
+    let (ends, _) = mpsc::channel();
+    let files = FileStorage::new(program_directory.to_owned(), ends);
+    match files.read(None, KeptPartKind::ShackSettings) {
+        KeptRead::Read(KeptPart::ShackSettings(kept)) => Some(*kept),
+        _ => None,
+    }
+}
+
+/// Puts the settings into the program's directory before a start, as the product keeps them.
+pub fn put_settings(program_directory: &Path, kept: KeptShackSettings) {
+    let (ends, done) = mpsc::channel();
+    let mut files = FileStorage::new(program_directory.to_owned(), ends);
+    let step = KeepStep::Parts {
+        directory: None,
+        set_aside: Vec::new(),
+        removed: Vec::new(),
+        parts: vec![KeptPart::ShackSettings(Box::new(kept))],
+    };
+    files.keep(KeepingId(1), step);
+    let (_, outcome) = done.recv_timeout(HANGS).expect("the keeping's end");
+    assert_eq!(outcome, KeepOutcome::Kept, "the test's settings kept");
+}
+
+/// The record of the letter in the settings the directory holds.
+pub fn kept_record(program_directory: &Path, letter: &str) -> Option<StationRecord> {
+    let kept = kept_settings(program_directory)?;
+    kept.station_records
+        .into_iter()
+        .find(|r| r.station_letter == letter)
+}
+
+// ---------------------------------------------------------------------------------------------
+// The program.
+
+/// The radio the program meets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RadioSetup {
+    /// The IC-7300 stand-in over CAT on COM4, one station.
+    Cat,
+    /// The stand-in FlexRadio with this many slices offered.
+    Flex(i64),
+}
+
+/// What a test starts the program with; the folder and the lock file outlive a start, so that a
+/// second start meets the first's files.
+pub struct Start {
+    pub radio: RadioSetup,
+    pub program_directory: PathBuf,
+    /// The file by which a shack claims the PC.
+    pub lock_file: PathBuf,
+    /// The threads held from the program's first moment, until the test releases them.
+    pub hold_at_start: Vec<ShackThread>,
+    /// The listener's address; none, a free port of the loopback.
+    pub web_bind: Option<String>,
+}
+
+impl Start {
+    pub fn in_folder(folder: &TestFolder, radio: RadioSetup) -> Start {
+        let program_directory = folder.join("program");
+        std::fs::create_dir_all(&program_directory).expect("the program's directory");
+        Start {
+            radio,
+            program_directory,
+            lock_file: folder.join("shack.lock"),
+            hold_at_start: Vec::new(),
+            web_bind: None,
+        }
+    }
+}
+
+/// The FlexRadio model that offers this many slices, with the slices it offers ('defaults').
+pub fn flex_model(slices: i64) -> (&'static str, i64) {
+    match slices {
+        ..=2 => ("FLEX-6400", 2),
+        3..=4 => (FLEX_6600, 4),
+        _ => ("FLEX-6700", 8),
+    }
+}
+
+pub struct TestProgram {
+    pub program: Option<ShackProgram>,
+    pub uis: Arc<dyn UisSeam>,
+    pub clock: TestClock,
+    pub record: Record,
+    pub band: Band,
+    pub cat: CatRadio,
+    pub flex: FlexStandIn,
+    pub audio: TestAudio,
+    pub pace: Arc<TestPace>,
+    pub session: TestSession,
+    pub tqsl: TestTqsl,
+    pub storage_hold: Arc<AtomicBool>,
+    pub standard_output: Text,
+    pub standard_error: Text,
+    pub program_directory: PathBuf,
+    pub radio: RadioSetup,
+    shown: Arc<Mutex<Vec<Arc<UiChange>>>>,
+    _follow: Option<Sender<()>>,
+}
+
+impl TestProgram {
+    /// Starts the program and returns at once, the shack in startup.
+    pub fn start(start: &Start) -> TestProgram {
+        Self::start_at(start, TestClock::at(T0))
+    }
+
+    /// The same at a clock the test gives, for a second start later in the day.
+    pub fn start_at(start: &Start, clock: TestClock) -> TestProgram {
+        let record = Record::default();
+        let band = Band::default();
+        let cat = CatRadio::new(clock.clone(), record.clone());
+        let slices = match start.radio {
+            RadioSetup::Cat => 0,
+            RadioSetup::Flex(n) => n,
+        };
+        let flex = FlexStandIn::new(slices, clock.clone(), band.clone(), record.clone());
+        let audio = TestAudio::new(clock.clone(), band.clone(), record.clone());
+        let pace = Arc::new(TestPace::default());
+        let session = TestSession {
+            ends: Arc::default(),
+            record: record.clone(),
+        };
+        let tqsl = TestTqsl {
+            ends: Arc::default(),
+            record: record.clone(),
+        };
+        let storage_hold: Arc<AtomicBool> = Arc::default();
+        let standard_output = Text::default();
+        let standard_error = Text::default();
+        let directory = start.program_directory.clone();
+        let lock_file = start.lock_file.clone();
+        for &thread in &start.hold_at_start {
+            pace.hold(thread);
+        }
+        let seams = {
+            let (cat, flex, audio_in, audio_out) =
+                (cat.clone(), flex.clone(), audio.clone(), audio.clone());
+            let (session, tqsl, hold) = (session.clone(), tqsl.clone(), storage_hold.clone());
+            let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
+            let storage_directory = directory.clone();
+            let web_bind = start.web_bind.clone();
+            ProgramSeams {
+                program_directory: directory.clone(),
+                tls_cert: None,
+                tls_key: None,
+                standard_output: Box::new(standard_output.clone()),
+                standard_error: Box::new(standard_error.clone()),
+                pc_time: Box::new(clock.clone()),
+                passed_time: Arc::new(clock.clone()),
+                thread_pace: pace.clone(),
+                other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
+                pc_session: Box::new(move || Box::new(session)),
+                read_error: Box::new(move || Box::new(TestReadError(r1))),
+                app_window: Box::new(move || Box::new(TestAppWindow(r2))),
+                settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
+                settings_storage: Box::new(move |ends| {
+                    Box::new(TestStorage::new(storage_directory, ends, hold, web_bind))
+                }),
+                pc_audio: Box::new(|answers| Box::new(PcAudio(answers))),
+                most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
+                country_file: Box::new(|answers| Box::new(NoDownload(answers))),
+                hamlib: Box::new(move || Box::new(cat)),
+                serial_ports: Box::new(move || {
+                    Box::new(OnlyCom4 {
+                        reading: false,
+                        record: r3,
+                    })
+                }),
+                flex_session: Box::new(move || Box::new(flex)),
+                audio_input: Box::new(move || Box::new(audio_in)),
+                audio_output: Box::new(move || Box::new(audio_out)),
+                name_resolution: Arc::new(NoNames),
+                fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
+                udp: Box::new(|| Box::new(NoUdp)),
+                tqsl: Box::new(move || Box::new(tqsl)),
+            }
+        };
+        let program = ShackProgram::start(seams);
+        let uis = program.uis();
+        let shown = Arc::new(Mutex::new(Vec::new()));
+        let (changes, coming) = mpsc::channel();
+        let first = uis.follow(changes);
+        lock(&shown).extend(first);
+        let (stop, stopped) = mpsc::channel::<()>();
+        let kept = Arc::clone(&shown);
+        thread::spawn(move || loop {
+            match coming.recv_timeout(Duration::from_millis(20)) {
+                Ok(change) => lock(&kept).push(change),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            }
+            if !matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Empty)) {
+                return;
+            }
+        });
+        TestProgram {
+            program: Some(program),
+            uis,
+            clock,
+            record,
+            band,
+            cat,
+            flex,
+            audio,
+            pace,
+            session,
+            tqsl,
+            storage_hold,
+            standard_output,
+            standard_error,
+            program_directory: directory,
+            radio: start.radio,
+            shown,
+            _follow: Some(stop),
+        }
+    }
+
+    /// Starts the program, names the radio and waits until every station it offers is active.
+    pub fn start_active(start: &Start) -> TestProgram {
+        let program = Self::start(start);
+        program.wait_in_service();
+        program.name_radio();
+        program.wait_stations_active();
+        program
+    }
+
+    pub fn program(&self) -> &ShackProgram {
+        self.program.as_ref().expect("the program")
+    }
+
+    pub fn life(&self) -> ShackLife {
+        self.program().life()
+    }
+
+    pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
+        self.program().start_refusal()
+    }
+
+    /// The clock goes on by `ms`, a step at a time, so that every thread sees each step.
+    pub fn run(&self, ms: i64) {
+        let mut left = ms;
+        while left > 0 {
+            let step = left.min(STEP_MS);
+            self.clock.step(step);
+            left -= step;
+            thread::sleep(Duration::from_millis(3));
+        }
+    }
+
+    /// The clock goes on until `holds`, a step at a time.
+    #[track_caller]
+    pub fn run_until(&self, what: &str, mut holds: impl FnMut(&Self) -> bool) {
+        let limit = self.clock.now() + 20 * PERIOD_MS;
+        while !holds(self) {
+            assert!(self.clock.now() < limit, "{what} did not come");
+            self.run(STEP_MS);
+        }
+    }
+
+    /// The start of the period the clock stands in.
+    pub fn period_start(&self) -> i64 {
+        self.clock.now().div_euclid(PERIOD_MS) * PERIOD_MS
+    }
+
+    /// The clock goes on to the start of the next period.
+    pub fn to_next_period(&self) {
+        let next = self.period_start() + PERIOD_MS;
+        self.run(next - self.clock.now());
+    }
+
+    // --- What the UIs show.
+
+    pub fn shown(&self) -> Vec<Arc<UiChange>> {
+        lock(&self.shown).clone()
+    }
+
+    pub fn shack_value(&self, name: ShackValueName) -> Option<ShackValue> {
+        let shown = lock(&self.shown);
+        shown.iter().rev().find_map(|change| match &**change {
+            UiChange::ShackValue(value) if value.name() == name => Some(value.clone()),
+            _ => None,
+        })
+    }
+
+    pub fn station_value(
+        &self,
+        letter: StationLetter,
+        name: StationValueName,
+    ) -> Option<StationValue> {
+        let shown = lock(&self.shown);
+        shown.iter().rev().find_map(|change| match &**change {
+            UiChange::StationValue(at, value) if *at == letter && value.name() == name => {
+                Some(value.clone())
+            }
+            _ => None,
+        })
+    }
+
+    /// Every value of the name the station showed, in order.
+    pub fn station_values(
+        &self,
+        letter: StationLetter,
+        name: StationValueName,
+    ) -> Vec<StationValue> {
+        let shown = lock(&self.shown);
+        shown
+            .iter()
+            .filter_map(|change| match &**change {
+                UiChange::StationValue(at, value) if *at == letter && value.name() == name => {
+                    Some(value.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The stations of the shack, as the UIs show them now.
+    pub fn stations(&self) -> Vec<StationLetter> {
+        LETTERS
+            .into_iter()
+            .filter(|&l| self.uis.has_station(l))
+            .collect()
+    }
+
+    pub fn slice_live(&self, letter: StationLetter) -> bool {
+        self.station_value(letter, StationValueName::SliceLive)
+            == Some(StationValue::SliceLive(true))
+    }
+
+    pub fn on_air(&self, letter: StationLetter) -> bool {
+        self.station_value(letter, StationValueName::OnAir) == Some(StationValue::OnAir(true))
+    }
+
+    pub fn tune_on(&self, letter: StationLetter) -> bool {
+        self.station_value(letter, StationValueName::TuneOn) == Some(StationValue::TuneOn(true))
+    }
+
+    pub fn auto_on(&self, letter: StationLetter) -> bool {
+        self.station_value(letter, StationValueName::AutoOn) == Some(StationValue::AutoOn(true))
+    }
+
+    pub fn message_to_send(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::MessageToSend) {
+            Some(StationValue::MessageToSend(message)) => message,
+            _ => None,
+        }
+    }
+
+    pub fn halt_cause(&self, letter: StationLetter) -> Option<HaltCause> {
+        match self.station_value(letter, StationValueName::EmergencyHaltCause) {
+            Some(StationValue::EmergencyHaltCause(cause)) => cause,
+            _ => None,
+        }
+    }
+
+    pub fn operating_mode(&self, letter: StationLetter) -> Option<OperatingMode> {
+        match self.station_value(letter, StationValueName::OperatingMode) {
+            Some(StationValue::OperatingMode(mode)) => Some(mode),
+            _ => None,
+        }
+    }
+
+    pub fn band_of(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::Band) {
+            Some(StationValue::Band(band)) => band,
+            _ => None,
+        }
+    }
+
+    /// Whether anything is keyed at the radio now.
+    pub fn keyed(&self) -> bool {
+        self.cat.transmitting() || self.flex.transmitting()
+    }
+
+    // --- Acts.
+
+    /// Gives the act and returns the receiver of its answer at once.
+    pub fn act_later(&self, act: UiAct) -> Receiver<ActAnswer> {
+        let (answer, answered) = mpsc::channel();
+        self.uis.act(
+            act,
+            Box::new(move |a| {
+                let _ = answer.send(a);
+            }),
+        );
+        answered
+    }
+
+    /// Gives the act and waits for its answer, the clock going on meanwhile.
+    #[track_caller]
+    pub fn act(&self, act: UiAct) -> ActAnswer {
+        let answered = self.act_later(act);
+        wait_answer(self, &answered)
+    }
+
+    pub fn station_act(&self, letter: StationLetter, act: StationAct) -> ActAnswer {
+        self.act(UiAct::Station(letter, act))
+    }
+
+    pub fn shack_act(&self, act: ShackAct) -> ActAnswer {
+        self.act(UiAct::Shack(act))
+    }
+
+    /// A SaveShack in the ShackUI with these changes, against the revision shown.
+    pub fn save(&self, changes: Vec<SettingChange>) -> ActAnswer {
+        let expected_revision = match self.shack_value(ShackValueName::Revision) {
+            Some(ShackValue::Revision(revision)) => Some(revision),
+            _ => None,
+        };
+        let save = SaveShack {
+            expected_revision,
+            changes,
+        };
+        self.shack_act(ShackAct::SaveShack(save))
+    }
+
+    /// Names the radio of the setup, as the radio list offers it, with as many slices.
+    pub fn name_radio(&self) {
+        self.name_radio_as(self.radio);
+    }
+
+    /// The radio choice of a setup, as the radio list offers it.
+    pub fn radio_choice(&self, radio: RadioSetup) -> RadioChoice {
+        wait_for("the radio in the radio list", || {
+            let list = self.uis.radio_list();
+            list.into_iter().find(|c| match radio {
+                RadioSetup::Cat => c.kind == RadioKind::Cat && c.model.contains("IC-7300"),
+                RadioSetup::Flex(n) => c.kind == RadioKind::FlexRadio && c.model == flex_model(n).0,
+            })
+        })
+    }
+
+    /// Names this radio with as many slices as it has stations.
+    pub fn name_radio_as(&self, radio: RadioSetup) {
+        let slices = match radio {
+            RadioSetup::Cat => 1,
+            RadioSetup::Flex(n) => n,
+        };
+        let choice = self.radio_choice(radio);
+        let answer = self.save(vec![
+            SettingChange::Radio(Some(choice)),
+            SettingChange::SliceCount(slices),
+        ]);
+        assert!(taken(&answer), "the radio named: {answer:?}");
+    }
+
+    pub fn wait_in_service(&self) {
+        let program = self.program();
+        self.run_until("the shack in service", |_| {
+            program.life() == ShackLife::InService
+        });
+    }
+
+    /// Waits until each station the radio offers is there and active.
+    pub fn wait_stations_active(&self) {
+        self.wait_stations_active_of(self.radio);
+    }
+
+    /// Waits until the stations of this radio are there and active, and no other.
+    pub fn wait_stations_active_of(&self, radio: RadioSetup) {
+        let count = match radio {
+            RadioSetup::Cat => 1,
+            RadioSetup::Flex(n) => n.min(6) as usize,
+        };
+        self.run_until("every station active", |p| {
+            let stations = p.stations();
+            stations.len() == count && stations.iter().all(|&l| p.slice_live(l))
+        });
+    }
+
+    // --- What a station does.
+
+    /// The station calls CQ, and the clock goes on until it is on the air.
+    pub fn calls_cq_on_air(&self, letter: StationLetter) {
+        let answer = self.station_act(letter, StationAct::StartCq(StartCQ));
+        assert!(taken(&answer), "StartCQ: {answer:?}");
+        self.run_until("the CQ on the air", |p| p.on_air(letter));
+    }
+
+    /// The station calls CQ and has a QSO in progress, not yet on the air.
+    pub fn calls_cq(&self, letter: StationLetter) {
+        let answer = self.station_act(letter, StationAct::StartCq(StartCQ));
+        assert!(taken(&answer), "StartCQ: {answer:?}");
+        self.run_until("the CQ to send", |p| p.message_to_send(letter).is_some());
+    }
+
+    /// The station calls CQ and OTHER answers it: the QSO has started, with OTHER's report to
+    /// send.
+    pub fn qso_started(&self, letter: StationLetter) {
+        self.calls_cq_on_air(letter);
+        let reply_period = self.period_start() + PERIOD_MS;
+        let reply = format!("{CALLSIGN} {OTHER} {OTHER_GRID}");
+        let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
+        self.band.put(
+            reply_period,
+            mode,
+            &[signal::signal(&reply, 1200.0).snr(-5.0)],
+        );
+        let ours = format!("{OTHER} {CALLSIGN}");
+        self.run_until("the QSO started", |p| {
+            p.message_to_send(letter)
+                .is_some_and(|m| m.starts_with(&ours))
+        });
+    }
+
+    /// The QSO goes on to its end: OTHER gives its report and its 73, and the QSO is logged.
+    pub fn qso_completed(&self, letter: StationLetter) {
+        self.qso_started(letter);
+        let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
+        self.run_until("our report on the air", |p| p.on_air(letter));
+        let at = self.period_start() + PERIOD_MS;
+        let report = format!("{CALLSIGN} {OTHER} R-10");
+        self.band
+            .put(at, mode, &[signal::signal(&report, 1200.0).snr(-5.0)]);
+        self.run_until("our RR73", |p| {
+            p.message_to_send(letter)
+                .is_some_and(|m| m.contains("RR73"))
+        });
+        self.run_until("our RR73 on the air", |p| p.on_air(letter));
+        let at = self.period_start() + PERIOD_MS;
+        let end = format!("{CALLSIGN} {OTHER} 73");
+        self.band
+            .put(at, mode, &[signal::signal(&end, 1200.0).snr(-5.0)]);
+        self.run_until("the QSO ended", |p| {
+            p.message_to_send(letter).is_none() && !p.on_air(letter)
+        });
+    }
+
+    pub fn halt_qso(&self, letter: StationLetter) -> ActAnswer {
+        self.station_act(letter, StationAct::HaltQso(HaltQSO))
+    }
+
+    /// OTHER calls CQ in the next period, and the clock goes on until the station ranks it; the
+    /// RankedMessage as an act names it.
+    pub fn hears_cq(&self, letter: StationLetter) -> RankedMessageRef {
+        let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
+        let at = self.period_start() + PERIOD_MS;
+        let cq = format!("CQ {OTHER} {OTHER_GRID}");
+        self.band
+            .put(at, mode, &[signal::signal(&cq, 1200.0).snr(-5.0)]);
+        let mut found = None;
+        self.run_until("OTHER's CQ ranked", |p| {
+            found = p.ranked(letter, &cq);
+            found.is_some()
+        });
+        found.expect("the ranked CQ")
+    }
+
+    /// The last RankedMessage of the station whose content is `content`.
+    pub fn ranked(&self, letter: StationLetter, content: &str) -> Option<RankedMessageRef> {
+        let shown = lock(&self.shown);
+        shown.iter().rev().find_map(|change| match &**change {
+            UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                StationItem::RankedMessage(ranked) if ranked.decoded_message.content == content => {
+                    Some(RankedMessageRef {
+                        source: sourced.source.unwrap_or(0),
+                        message_number: ranked.decoded_message.message_number,
+                        dxpedition_addressee: ranked.dxpedition_addressee,
+                    })
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+    }
+
+    /// Whether the station was given a QsoKept: a QSO of it was logged.
+    pub fn logged(&self, letter: StationLetter) -> bool {
+        let shown = lock(&self.shown);
+        shown.iter().any(|change| {
+            matches!(&**change, UiChange::StationItem(at, sourced)
+                if *at == letter && matches!(sourced.item, StationItem::QsoKept(_)))
+        })
+    }
+
+    /// The station's Tune is switched on or off.
+    pub fn tune(&self, letter: StationLetter, enabled: bool) -> ActAnswer {
+        let set_tune = SetTune {
+            enabled,
+            tx_offset_hz: None,
+        };
+        self.station_act(letter, StationAct::SetTune(set_tune))
+    }
+
+    pub fn set_mode(&self, letter: StationLetter, operating_mode: OperatingMode) -> ActAnswer {
+        let set = SetOperatingMode { operating_mode };
+        self.station_act(letter, StationAct::SetOperatingMode(set))
+    }
+
+    pub fn choose_band(&self, letter: StationLetter, band: &str) -> ActAnswer {
+        let choose = ChooseBand { band: band.into() };
+        self.station_act(letter, StationAct::ChooseBand(choose))
+    }
+
+    pub fn set_auto(&self, letter: StationLetter, on: bool) -> ActAnswer {
+        self.station_act(letter, StationAct::SetAuto(SetAuto { on }))
+    }
+
+    pub fn emergency_halt(&self) -> ActAnswer {
+        self.shack_act(ShackAct::EmergencyHaltRequest(EmergencyHaltRequest))
+    }
+
+    /// The operator confirms the closing.
+    pub fn confirm_closing(&self) -> Receiver<ActAnswer> {
+        self.act_later(UiAct::Shack(ShackAct::ShackCloseAnswer(ShackCloseAnswer)))
+    }
+
+    /// The clock goes on until the shack has ended; then waits for the program's threads.
+    pub fn run_to_end(&mut self) -> ExitCode {
+        let program = self.program.take().expect("the program");
+        let limit = self.clock.now() + 4 * PERIOD_MS;
+        while program.life() != ShackLife::Ended {
+            assert!(self.clock.now() < limit, "the shack did not end");
+            self.run(STEP_MS);
+        }
+        program.wait()
+    }
+
+    /// The operator closes the program, and it ends.
+    pub fn close(&mut self) -> ExitCode {
+        let _answer = self.confirm_closing();
+        self.run_to_end()
+    }
+}
+
+/// Waits for an answer, the clock of the program going on meanwhile.
+#[track_caller]
+pub fn wait_answer(program: &TestProgram, answered: &Receiver<ActAnswer>) -> ActAnswer {
+    let limit = program.clock.now() + 4 * PERIOD_MS;
+    loop {
+        match answered.recv_timeout(Duration::from_millis(5)) {
+            Ok(answer) => return answer,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                assert!(program.clock.now() < limit, "no answer came");
+                program.run(STEP_MS);
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => panic!("the act was dropped"),
+        }
+    }
+}
+
+/// Whether the answer takes the act: Given, or a SettingsTaken.
+pub fn taken(answer: &ActAnswer) -> bool {
+    match answer {
+        ActAnswer::Given => true,
+        ActAnswer::Item(item) => matches!(**item, wstx_ui::AnswerItem::SettingsTaken(_)),
+        ActAnswer::NotFound => false,
+    }
+}
+
+impl Drop for TestProgram {
+    fn drop(&mut self) {
+        // A test that failed leaves a program that runs: it is closed so that its threads end and
+        // its folder can go. Each step lets the threads see the time go on.
+        let Some(program) = self.program.take() else {
+            return;
+        };
+        if program.life() != ShackLife::Ended {
+            self.session.ends.store(true, Ordering::SeqCst);
+            self.tqsl.ends.store(true, Ordering::SeqCst);
+            self.storage_hold.store(false, Ordering::SeqCst);
+            self.cat.call_returns();
+            for _ in 0..600 {
+                if program.life() == ShackLife::Ended {
+                    break;
+                }
+                self.clock.step(STEP_MS);
+                thread::sleep(Duration::from_millis(2));
+            }
+        }
+        if program.life() == ShackLife::Ended {
+            let _ = program.wait();
+        }
+    }
+}
+
+/// The path of the shack log's file in the program's directory.
+pub fn log_file(program_directory: &Path) -> PathBuf {
+    LogFolder::new(program_directory.to_owned()).log_file()
+}
+
+/// A file name the test's OsString form of.
+pub fn os(text: &str) -> OsString {
+    OsString::from(text)
+}

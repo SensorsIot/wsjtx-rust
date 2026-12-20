@@ -298,6 +298,25 @@ fn a_choice_is_refused_while_the_radio_is_keyed_before_the_later_refusals() {
     refuses_before(ON_AIR, BandRefusal::OnAir, &later);
 }
 
+// Factor: refusal=onAirBeforeKey
+// Proves: TC-009-008-N
+#[test]
+fn a_choice_is_refused_from_the_request_taken_before_the_key_goes_out() {
+    let mut w = World::linked(Setup::cat().direct());
+    w.radio.once(X::ReadFrequency, Does::AnswersAfter(300));
+    w.until("the reading in work", 2000, |w| {
+        w.radio.in_work(X::ReadFrequency)
+    });
+    let mark = w.mark();
+    w.request(A, ForMessage);
+    w.run_ms(50);
+    assert_eq!(w.count(mark, X::Key), 0, "the key has not gone out");
+    w.choose_band(A, "40m");
+    assert_eq!(w.slice(A).band_refusal, Some(BandRefusal::OnAir));
+    has(&w, Some("20m"), Some(DIAL_20M_FT8));
+    assert_eq!(w.count(mark, X::Key), 0);
+}
+
 // Factor: refusal=noWorkingFrequency
 // Proves: TC-009-008-N
 #[test]

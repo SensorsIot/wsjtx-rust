@@ -5,6 +5,10 @@
 //! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
 //! - `link`: an operator link that listens, over `uis`.
+//! - `mcp`: an agent of the tests' own, and an agent link over `uis`.
+//! - `relay`: the network between a browser and the link, which a test can cut.
+//! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
+//! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
 
 #![allow(dead_code)]
 
@@ -13,6 +17,12 @@ pub mod gzip;
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
 pub mod link;
+pub mod mcp;
+pub mod program;
+pub mod relay;
+/// The FT8 and FT4 coder of the receive tests, so that the product's audio is judged by another.
+#[path = "../../../receive/tests/common/signal.rs"]
+pub mod signal;
 pub mod uis;
 pub mod web;
 
@@ -36,6 +46,25 @@ pub const SILENCE: Duration = Duration::from_millis(5 * OperatorLink::RUN_INTERV
 
 /// A shack time at noon UTC, the start of an even FT8 and FT4 period.
 pub const T0: i64 = 1_797_249_600_000;
+
+/// The base64 text of the bytes (RFC 4648 section 4), with its padding.
+pub fn base64(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for three in bytes.chunks(3) {
+        let at = |i: usize| u32::from(*three.get(i).unwrap_or(&0));
+        let word = at(0) << 16 | at(1) << 8 | at(2);
+        for place in 0..4 {
+            if place <= three.len() {
+                let digit = (word >> (18 - 6 * place)) & 63;
+                text.push(char::from(DIGITS[digit as usize]));
+            } else {
+                text.push('=');
+            }
+        }
+    }
+    text
+}
 
 /// Waits until `look` gives something.
 #[track_caller]

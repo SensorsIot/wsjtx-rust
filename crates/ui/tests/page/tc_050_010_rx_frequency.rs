@@ -1,0 +1,352 @@
+//! TC-050-010 'The messages of Rx Frequency' (CL-050-09).
+//!
+//! The base run opens the page with what the real StationUI gives a BrowserPage at its opening
+//! (StationUI::shown), so that the rows it begins with are the StationUI's own. Its owners and its
+//! links are TestFakes that take nothing: no act is given in that run.
+
+use crate::prelude::*;
+use wstx_bandpicture::{DecodedMessage, FeedCondition, HearingCondition, OtherStationHearing};
+use wstx_qso::Message;
+use wstx_ui::{
+    rx_frequency_rows, ActAnswer, ActId, LinksSeam, StationAct, StationLinksSeam,
+    StationOwnersSeam, StationUI, StationUISeams,
+};
+
+/// The rows of Rx Frequency of a kind.
+fn rows(kind: &str) -> String {
+    a(&format!("{} {}", part("rx_frequency"), rows_of(kind)))
+}
+
+/// The received row of this message number.
+fn row(number: u32) -> String {
+    format!("{}[data-message=\"{number}\"]", rows("received"))
+}
+
+/// A decoded message receive marked for Rx Frequency, at 1500 Hz, of this number and period.
+fn marked(number: u32, content: &str, start: i64) -> DecodedMessage {
+    DecodedMessage {
+        content: content.into(),
+        frequency_hz: 1500.0,
+        period_start_ms: start,
+        snr_db: -12,
+        dt_s: 0.1,
+        a_priori: None,
+        low_confidence: false,
+        family: None,
+        fields: None,
+        message_number: number,
+        for_rx_frequency: true,
+    }
+}
+
+fn decoded_item(message: DecodedMessage) -> SourcedItem {
+    sourced(StationItem::DecodedMessage(Box::new(message)))
+}
+
+/// The RankedMessage of a marked message, its colour that of a call to the shack.
+fn its_ranked(message: &DecodedMessage) -> SourcedItem {
+    let mut ranked = ranked(
+        message.message_number,
+        &message.content,
+        message.period_start_ms,
+    );
+    ranked.decoded_message.frequency_hz = message.frequency_hz;
+    ranked.highlight = Some(wstx_ranking::Highlight::MyCall);
+    sourced(StationItem::RankedMessage(Box::new(ranked)))
+}
+
+/// The page with these items given after its opening.
+fn with_items(values: Vec<StationValue>, shack: Vec<ShackValue>, items: Vec<SourcedItem>) -> Page {
+    let mut page = Page::open(Opening::new(shack, values));
+    for item in items {
+        page.item(A, item);
+    }
+    page
+}
+
+/// The message to the shack, received, and its RankedMessage.
+fn a_call() -> Vec<SourcedItem> {
+    let message = marked(7, "HB9BLA K1ABC FN42", T0);
+    vec![its_ranked(&message), decoded_item(message)]
+}
+
+/// The owners and the links of the StationUI in the base run: they take nothing.
+struct Quiet;
+
+impl StationOwnersSeam for Quiet {
+    fn request(&mut self, _id: ActId, act: StationAct) {
+        panic!("no act is given in this run: {act:?}");
+    }
+}
+
+impl LinksSeam<StationValue> for Quiet {
+    fn shown_value(&mut self, _value: &StationValue) {}
+    fn act_answer(&mut self, _id: ActId, _answer: ActAnswer) {}
+}
+
+impl StationLinksSeam for Quiet {
+    fn shown_item(&mut self, _item: &SourcedItem) {}
+}
+
+/// What the real StationUI gives a BrowserPage that opens after this many marked messages, one a
+/// period, numbered from 1, the last with its RankedMessage.
+fn opening_after(count: u32) -> Vec<SourcedItem> {
+    let mut ui = StationUI::new(StationUISeams {
+        owners: Box::new(Quiet),
+        links: Box::new(Quiet),
+    });
+    for value in station_base(A) {
+        ui.value(value);
+    }
+    for number in 1..=count {
+        let start = T0 + 15_000 * i64::from(number);
+        let message = marked(number, &format!("HB9BLA K{number}AA FN42"), start);
+        if number == count {
+            ui.item(its_ranked(&message).item);
+        }
+        ui.item(StationItem::DecodedMessage(Box::new(message)));
+    }
+    let (_, items) = ui.shown();
+    items.into_iter().cloned().collect()
+}
+
+/// The station in a QSO with K1ABC, heard by two, whether K1ABC hears it unknown.
+fn in_qso_heard_by_two() -> Vec<StationValue> {
+    let mut values = station_base(A);
+    for value in [
+        StationValue::MessageToSend(Some("K1ABC HB9BLA -12".into())),
+        StationValue::OtherStationHearing(Some(OtherStationHearing {
+            callsign: "K1ABC".into(),
+            condition: HearingCondition::Unknown,
+            spot_seconds: None,
+            snr_db: None,
+        })),
+        StationValue::HeardBy(vec!["W1AW".into(), "JA1AAA".into()]),
+        StationValue::HeardByCount(2),
+        StationValue::FeedCondition(FeedCondition::Connected),
+    ] {
+        values = with_station(values, value);
+    }
+    values
+}
+
+/// The base run: a page that opens late begins with the latest rows, at most
+/// rxFrequencyRows::atOpening, oldest first and newest at the bottom, a marked row in the colour of
+/// its RankedMessage; a single click on a row gives nothing. Above them 'Heard by 2', the callsigns
+/// on the pointer, and 'Hears us: unknown'.
+// Proves: TC-050-010-P, TC-050-010-E
+#[test]
+fn a_page_opened_later_begins_with_the_latest_rows_oldest_first() {
+    let limit = rx_frequency_rows::AT_OPENING as u32;
+    let all = Page::open(Opening::new(shack_base(), station_base(A)).items(opening_after(limit)))
+        .count(&rows("received"));
+    assert_eq!(all, limit as usize, "at the limit every row");
+    let mut page = Page::open(
+        Opening::new(shack_base(), in_qso_heard_by_two()).items(opening_after(limit + 1)),
+    );
+    assert_eq!(page.count(&rows("received")), limit as usize);
+    assert_eq!(
+        page.attr(&row(limit + 1), "data-highlight").as_deref(),
+        Some("my_call")
+    );
+    let heard = a(&line("heard"));
+    let text = page.shown_text(&heard);
+    assert!(text.contains("Heard by 2"), "{text}");
+    assert!(text.contains("Hears us: unknown"), "{text}");
+    let on_pointer = page.eval(&format!(
+        "[...__wstx.one({0}).querySelectorAll('[title]'), __wstx.one({0})].map(e => e.title).join(' ')",
+        quoted(&heard)
+    ));
+    let titles = match on_pointer {
+        Json::String(text) => text,
+        other => other.text(),
+    };
+    assert!(
+        titles.contains("W1AW") && titles.contains("JA1AAA"),
+        "the callsigns on the pointer: {titles}"
+    );
+    assert!(!page.exists(&row(1)), "the oldest goes");
+    let first = place(&mut page, &row(2));
+    let last = place(&mut page, &row(limit + 1));
+    assert!(first[1] < last[1], "oldest first, newest at the bottom");
+    let cells = page.texts(&format!("{} [data-column]", row(limit + 1)));
+    assert_eq!(cells.len(), 5, "UTC, dB, DT, Freq and Message: {cells:?}");
+    let start = T0 + 15_000 * i64::from(limit + 1);
+    assert_eq!(
+        cells,
+        vec![
+            utc(start),
+            "-12".to_owned(),
+            "+0.1".into(),
+            "1500".into(),
+            format!("HB9BLA K{}AA FN42", limit + 1)
+        ]
+    );
+    page.click(&row(limit + 1));
+    page.assert_no_post();
+}
+
+// Proves: TC-050-010-P
+// Factor: row=withoutRankedMessage
+#[test]
+fn a_row_without_a_ranked_message_has_no_colour_and_takes_no_double_click() {
+    let mut page = with_items(
+        station_base(A),
+        shack_base(),
+        vec![decoded_item(marked(8, "HB9BLA DL1XYZ JO62", T0))],
+    );
+    assert_eq!(page.attr(&row(8), "data-highlight"), None);
+    page.double_click(&row(8));
+    page.assert_no_post();
+}
+
+/// HB9BLA's own message on the air at 12:00:15.
+fn sent() -> SourcedItem {
+    sourced(StationItem::SentMessage(Message {
+        content: "K1ABC HB9BLA -12".into(),
+        frequency_hz: 1500.0,
+        period_start_ms: T0 + 15_000,
+        snr_db: None,
+    }))
+}
+
+// Proves: TC-050-010-P
+// Factor: row=ownTransmission
+#[test]
+fn an_own_transmission_shows_as_one_row_at_its_period() {
+    let mut items = a_call();
+    items.push(sent());
+    let mut page = with_items(station_base(A), shack_base(), items);
+    assert_eq!(page.count(&rows("sent")), 1);
+    let text = page.shown_text(&rows("sent"));
+    for part in [utc(T0 + 15_000).as_str(), "Tx", "1500", "K1ABC HB9BLA -12"] {
+        assert!(text.contains(part), "{part} in {text}");
+    }
+    let received = place(&mut page, &row(7));
+    let own = place(&mut page, &rows("sent"));
+    assert!(received[1] < own[1], "at its period, after the one before");
+    page.double_click(&rows("sent"));
+    page.assert_no_post();
+}
+
+// Proves: TC-050-010-N
+// Factor: row=ownTransmission, txMessages=off
+#[test]
+fn with_tx_messages_off_no_own_transmission_shows() {
+    let shack = with_shack(
+        shack_base(),
+        display_with(|d| d.tx_messages_to_rx_frequency = false),
+    );
+    let mut page = with_items(station_base(A), shack, vec![sent()]);
+    assert_eq!(page.count(&rows("sent")), 0);
+}
+
+// Proves: TC-050-010-P
+// Factor: erased=true
+#[test]
+fn after_erase_only_the_rows_that_come_after_show() {
+    let mut page = with_items(station_base(A), shack_base(), a_call());
+    page.click(&a(&control("erase")));
+    assert_eq!(
+        page.count(&a(&format!("{} [data-row]", part("rx_frequency")))),
+        0
+    );
+    page.item(
+        A,
+        decoded_item(marked(9, "HB9BLA JA1AAA PM95", T0 + 15_000)),
+    );
+    assert_eq!(page.count(&rows("received")), 1);
+    assert!(page.exists(&row(9)));
+}
+
+// Proves: TC-050-010-P
+// Factor: doubleClick=true
+#[test]
+fn a_double_click_on_a_marked_row_gives_station_chosen_alone() {
+    let mut page = with_items(station_base(A), shack_base(), a_call());
+    page.double_click(&row(7));
+    let post = page.one_post();
+    assert_eq!(post.name, "station_chosen");
+    let (source, number, _) = named_message(&post);
+    assert_eq!(
+        (source.as_deref(), number.as_deref()),
+        (Some("1"), Some("7"))
+    );
+    page.settle();
+    assert_eq!(page.posts().len(), 1, "no DX call from Rx Frequency");
+}
+
+// Proves: TC-050-010-N
+// Factor: doubleClick=true
+#[test]
+fn while_auto_is_on_a_double_click_gives_nothing() {
+    let mut page = with_items(
+        base_with(StationValue::AutoOn(true)),
+        shack_base(),
+        a_call(),
+    );
+    page.double_click(&row(7));
+    page.double_tap(&row(7));
+    page.assert_no_post();
+}
+
+/// The line of who hears the station, while K1ABC is in a QSO with it.
+fn hearing(condition: HearingCondition, spot: Option<i64>, snr: Option<i32>) -> String {
+    let values = with_station(
+        base_with(StationValue::OtherStationHearing(Some(
+            OtherStationHearing {
+                callsign: "K1ABC".into(),
+                condition,
+                spot_seconds: spot,
+                snr_db: snr,
+            },
+        ))),
+        StationValue::MessageToSend(Some("K1ABC HB9BLA -12".into())),
+    );
+    open(values).shown_text(&a(&line("heard")))
+}
+
+/// 12:00:20, as seconds.
+const SPOT: i64 = T0 / 1000 + 20;
+
+// Proves: TC-050-010-P
+// Factor: hearing=heard
+#[test]
+fn heard_shows_the_time_of_the_spot_and_its_snr() {
+    let line = hearing(HearingCondition::Heard, Some(SPOT), Some(-14));
+    assert!(line.contains("Hears us at 12:00:20 · -14 dB"), "{line}");
+}
+
+// Proves: TC-050-010-E
+// Factor: hearing=heard
+#[test]
+fn heard_without_an_snr_shows_the_time_alone() {
+    let line = hearing(HearingCondition::Heard, Some(SPOT), None);
+    assert!(line.contains("Hears us at 12:00:20"), "{line}");
+    assert!(!line.contains("dB"), "{line}");
+}
+
+// Proves: TC-050-010-P
+// Factor: hearing=notHeard
+#[test]
+fn not_heard_shows_no() {
+    let line = hearing(HearingCondition::No, None, None);
+    assert!(line.contains("Hears us: no"), "{line}");
+}
+
+// Proves: TC-050-010-P
+// Factor: hearing=doesNotReport
+#[test]
+fn a_station_not_reporting_shows_so() {
+    let line = hearing(HearingCondition::NotReporting, None, None);
+    assert!(line.contains("Does not report"), "{line}");
+}
+
+// Proves: TC-050-010-P
+// Factor: reportLost=true
+#[test]
+fn a_lost_reception_report_shows() {
+    let mut page = open(base_with(StationValue::ReceptionReportLost(true)));
+    let text = page.shown_text(&a(&part("rx_frequency")));
+    assert!(text.contains("Reception report lost"), "{text}");
+}

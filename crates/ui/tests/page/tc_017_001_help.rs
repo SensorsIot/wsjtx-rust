@@ -1,0 +1,114 @@
+//! TC-017-001 'Help, notices and what the radio cannot do' (CL-017-01).
+
+use crate::prelude::*;
+use crate::server::PAGE_BUILD;
+use wstx_radiocontroller::{BandOffer, RadioAbility};
+
+/// The base run: Help opens over the screen with the keys, the pointer's acts, the version and
+/// build, the notice, the licence with its text, the sources and the links to the User Guide.
+// Proves: TC-017-001-P
+#[test]
+fn help_shows_keys_pointer_version_notice_licence_and_sources() {
+    let mut page = open_base();
+    page.click(&a(&control("help")));
+    let help = a(&overlay("help"));
+    assert!(page.visible(&help));
+    let text = page.shown_text(&help);
+    for part in [
+        "Tab",
+        "Enter",
+        "Esc",
+        "0.1.0",
+        PAGE_BUILD,
+        "independent port of WSJT-X",
+        "GPL-3.0-only",
+        "GNU GENERAL PUBLIC LICENSE",
+        "AD1C",
+        "Club Log",
+        "PSK Reporter",
+    ] {
+        assert!(text.contains(part), "{part} in the help");
+    }
+    for part in ["waterfall", "Band Activity", "Rx Frequency"] {
+        assert!(text.contains(part), "what the pointer does in {part}");
+    }
+    let guide = page.eval(&format!(
+        "[...__wstx.one({}).querySelectorAll('a[href]')].some(l => \
+         /User Guide/.test(l.textContent) && l.href.startsWith('https://'))",
+        quoted(&help)
+    ));
+    assert_eq!(
+        guide,
+        Json::Bool(true),
+        "a link to WSJT-X's online User Guide"
+    );
+    page.assert_no_post();
+}
+
+/// The controls of station A whose help says the radio cannot do this.
+fn cannot(page: &mut Page, what: &str) -> Vec<bool> {
+    match page.eval(&format!(
+        "__wstx.all({}).filter(e => e.title === {}).map(e => e.disabled === true || \
+         e.getAttribute('aria-disabled') === 'true')",
+        quoted(&a("[title]")),
+        quoted(&format!("The radio cannot {what}"))
+    )) {
+        Json::Array(flags) => flags.into_iter().map(|f| f == Json::Bool(true)).collect(),
+        other => panic!("the controls: {}", other.text()),
+    }
+}
+
+// Proves: TC-017-001-N
+// Factor: radio=lacksFunction
+#[test]
+fn a_function_the_radio_cannot_do_disables_its_control_until_it_can() {
+    let mut abilities = vec![
+        RadioAbility::KeyOverLink,
+        RadioAbility::SetPower,
+        RadioAbility::Split,
+        RadioAbility::DataRadioMode,
+        RadioAbility::ReadAlc,
+        RadioAbility::ReadPower,
+        RadioAbility::ReadSwr,
+    ];
+    abilities.retain(|a| *a != RadioAbility::KeyOverLink);
+    let mut page = open(base_with(StationValue::RadioAbilities(abilities.clone())));
+    let function = in_words(&mut page, "radio_abilities", "key_over_link");
+    let lacking = cannot(&mut page, &function);
+    assert!(
+        !lacking.is_empty(),
+        "a control says the radio cannot {function}"
+    );
+    assert!(lacking.iter().all(|d| *d), "and is disabled");
+    abilities.push(RadioAbility::KeyOverLink);
+    page.station(A, vec![StationValue::RadioAbilities(abilities)]);
+    page.settle();
+    assert!(cannot(&mut page, &function).is_empty(), "enabled anew");
+}
+
+// Proves: TC-017-001-N
+// Factor: radio=bandOutside
+#[test]
+fn a_band_outside_the_radio_is_disabled_until_it_is_offered_inside() {
+    let offers = |outside: bool| {
+        StationValue::BandOffers(
+            [("40m", false), ("20m", false), ("15m", outside)]
+                .iter()
+                .map(|(band, outside_radio)| BandOffer {
+                    band: (*band).into(),
+                    outside_radio: *outside_radio,
+                })
+                .collect(),
+        )
+    };
+    let mut page = open(base_with(offers(true)));
+    let fifteen = format!("{} option[value=\"15m\"]", a(&act("choose_band")));
+    assert_eq!(page.disabled(&fifteen), Some(true));
+    assert_eq!(
+        page.help(&fifteen).as_deref(),
+        Some("The radio cannot transmit on 15m")
+    );
+    page.station(A, vec![offers(false)]);
+    page.settle();
+    assert_eq!(page.disabled(&fifteen), Some(false), "enabled anew");
+}

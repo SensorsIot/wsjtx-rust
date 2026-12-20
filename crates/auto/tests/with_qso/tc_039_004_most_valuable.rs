@@ -218,6 +218,18 @@ fn nobody_is_called_without_a_standard_callsign_or_without_a_grid_locator() {
     waits_for(&mut b, WaitReason::CallsignOrGridUnusable);
 }
 
+// Factor: contextReason=callsignNotStandard
+// Proves: TC-039-004-P
+#[test]
+fn a_standard_callsign_with_p_or_r_is_standard() {
+    for callsign in ["HB9BLA/P", "HB9BLA/R"] {
+        let mut b = Bench::with(keys(), |_| {}, |v| v.callsign = callsign.into(), |_| {});
+        assert_eq!(b.auto.wait_reason(), None, "{callsign}");
+        b.list(vec![cq(HIS)]);
+        assert_eq!(b.asked(), [called(HIS)], "{callsign}");
+    }
+}
+
 // Factor: contextReason=gridTooShort
 // Proves: TC-039-004-N
 #[test]

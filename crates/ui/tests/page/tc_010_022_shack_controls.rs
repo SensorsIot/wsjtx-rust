@@ -1,0 +1,394 @@
+//! TC-010-022 'The shack's own controls and its problems' (CL-010-31, CL-010-07, CL-010-16). The
+//! texts of the entries are the page's own ERROR_ENTRIES filled in as the requirement says, a value
+//! in words the page's `words`.
+
+use crate::prelude::*;
+use wstx_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
+use wstx_settings::{
+    RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart, SettingChange,
+};
+use wstx_shacklog::{LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogQSO};
+use wstx_shacktime::ShackTimeCondition;
+use wstx_ui::ShackAct;
+
+/// An entry below the ShackUI's bar.
+fn shack_entry(name: &str) -> String {
+    shack_at(&entry(name))
+}
+
+/// The slice count on the bar.
+fn slice_count() -> String {
+    shack_at(&act_choice("save_shack", "slice_count"))
+}
+
+/// The meters the transmitter twin gives: ALC 10, power 80 %, SWR 1.3.
+fn meters(swr_times_ten: i64) -> ShackValue {
+    ShackValue::Meters(Some(MeterReadings {
+        alc: Some(10),
+        po_pct: Some(80),
+        swr_times_ten: Some(swr_times_ten),
+    }))
+}
+
+/// The fixed state of the SWR's colour, on the meters or inside them.
+fn swr_state(page: &mut Page) -> Option<String> {
+    match page.eval(&format!(
+        "(() => {{ const m = __wstx.one({}); if (!m) return null; \
+         const e = m.hasAttribute('data-state') ? m : m.querySelector('[data-state]'); \
+         return e ? e.getAttribute('data-state') : null; }})()",
+        quoted(&shack_at(&value("meters")))
+    )) {
+        Json::String(state) => Some(state),
+        _ => None,
+    }
+}
+
+/// The page of the base shack with the meters given and these values anew.
+fn shack_page(values: Vec<ShackValue>) -> Page {
+    let shack = values
+        .into_iter()
+        .fold(with_shack(shack_base(), meters(13)), with_shack);
+    open_shack(shack)
+}
+
+/// The base run: the shack time as UTC, the meters with the SWR to one decimal and no colour, no
+/// slice count while the radio offers one slice, no problem; the closing offered.
+// Proves: TC-010-022-P
+#[test]
+fn the_bar_shows_the_shack_time_and_the_meters_and_no_problem() {
+    let mut page = shack_page(Vec::new());
+    assert_eq!(
+        page.shown_text(&shack_at(&value("current_time_ms"))),
+        utc(T0 + 3_000)
+    );
+    let meters = page.shown_text(&shack_at(&value("meters")));
+    assert!(meters.contains("1.3"), "the SWR: {meters}");
+    assert_eq!(swr_state(&mut page), None);
+    assert!(!page.visible(&slice_count()), "one slice: no slice count");
+    assert_eq!(page.count(&shack_at("[data-entry]")), 0);
+    assert!(page.visible(&shack_at(&control("close"))));
+}
+
+// Proves: TC-010-022-P
+// Factor: slicesOffered=2
+#[test]
+fn two_slices_offered_show_the_slice_count_whose_choice_is_saved() {
+    let mut page = shack_page(vec![ShackValue::SlicesOffered(2)]);
+    assert_eq!(option_texts(&mut page, &slice_count()), ["1", "2"]);
+    assert_eq!(chosen_text(&mut page, &slice_count()), "1");
+    pick(&mut page, &slice_count(), "2");
+    assert_eq!(
+        page.one_post().shack_act(),
+        ShackAct::SaveShack(wstx_settings::SaveShack {
+            expected_revision: None,
+            changes: vec![SettingChange::SliceCount(2)],
+        })
+    );
+}
+
+/// The closing's question, opened.
+fn closing_question() -> (Page, String) {
+    let mut page = shack_page(Vec::new());
+    page.click(&shack_at(&control("close")));
+    let question = shack_at(&overlay("shack_close"));
+    let text = page.shown_text(&question);
+    assert!(
+        text.contains("Close the program? Every station shuts down."),
+        "{text}"
+    );
+    page.assert_no_post();
+    (page, question)
+}
+
+// Proves: TC-010-022-P
+// Factor: closing=confirmed
+#[test]
+fn yes_gives_the_shack_close_answer() {
+    let (mut page, question) = closing_question();
+    page.click(&format!("{question} {}", control("yes")));
+    assert_eq!(page.one_post().name, "shack_close_answer");
+}
+
+// Proves: TC-010-022-N
+// Factor: closing=notConfirmed
+#[test]
+fn no_closes_the_question_and_gives_nothing() {
+    let (mut page, question) = closing_question();
+    page.click(&format!("{question} {}", control("no")));
+    page.assert_no_post();
+    assert!(!page.exists(&question));
+}
+
+// Proves: TC-010-022-P
+// Factor: barLine=closing
+#[test]
+fn while_the_shack_closes_the_bar_shows_closing_and_the_question_goes() {
+    let (mut page, question) = closing_question();
+    page.shack(vec![ShackValue::ShackClosing(true)]);
+    page.settle();
+    assert!(!page.exists(&question));
+    assert!(!page.visible(&shack_at(&control("close"))));
+    assert!(page.shown_text(&shack_at("")).contains("Closing"));
+}
+
+// Proves: TC-010-022-P
+// Factor: barLine=starting
+#[test]
+fn before_the_log_is_read_the_bar_shows_starting_without_the_closing() {
+    let mut page = shack_page(vec![ShackValue::LogFileRead(None)]);
+    assert!(!page.visible(&shack_at(&control("close"))));
+    assert!(page.shown_text(&shack_at("")).contains("Starting"));
+}
+
+// Proves: TC-010-022-P
+// Factor: swr=high, problem=swrHigh
+#[test]
+fn swr_high_shows_the_swr_in_the_error_colour_and_its_entry() {
+    let mut page = shack_page(vec![
+        meters(25),
+        ShackValue::Warnings(vec![LevelWarning::SwrHigh]),
+    ]);
+    assert_eq!(swr_state(&mut page).as_deref(), Some("error"));
+    assert_shack_entry(&mut page, "swr_high", &[]);
+}
+
+// Proves: TC-010-022-P
+// Factor: swr=fault, problem=swrFault
+#[test]
+fn swr_fault_shows_the_swr_in_the_error_colour_and_its_entry() {
+    let mut page = shack_page(vec![
+        meters(40),
+        ShackValue::Warnings(vec![LevelWarning::SwrFault]),
+    ]);
+    assert_eq!(swr_state(&mut page).as_deref(), Some("error"));
+    assert_shack_entry(&mut page, "swr_fault", &[]);
+}
+
+// Proves: TC-010-022-P
+// Factor: swr=notGiven
+#[test]
+fn meters_not_given_show_as_not_known() {
+    let mut page = shack_page(vec![ShackValue::Meters(None)]);
+    let text = page.shown_text(&shack_at(&value("meters")));
+    assert!(text.contains("not known"), "{text}");
+}
+
+/// The entry shows with its severity and its template filled in with these texts.
+#[track_caller]
+fn assert_shack_entry(page: &mut Page, name: &str, parts: &[&str]) {
+    let (severity, template) = error_entry(page, name);
+    let selector = shack_entry(name);
+    let text = page.shown_text(&selector);
+    assert!(
+        text.starts_with(&filled(&template, parts)),
+        "{text} for {template}"
+    );
+    assert_eq!(page.attr(&selector, "data-severity"), Some(severity));
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=radioNotReady
+#[test]
+fn radio_not_ready_shows_its_reasons_in_words() {
+    let mut page = shack_page(vec![
+        ShackValue::RadioNotReady(vec![RadioNotReady::LinkMissing]),
+        ShackValue::RetryAfterMs(Some(5_000)),
+    ]);
+    let reason = in_words(&mut page, "radio_not_ready", "link_missing");
+    assert_shack_entry(&mut page, "radio_not_ready", &[&reason]);
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=shackTimeOff
+#[test]
+fn an_unsynchronized_shack_time_blocks_tx() {
+    let mut page = shack_page(vec![ShackValue::TimeCondition(
+        ShackTimeCondition::Unsynchronized,
+    )]);
+    let condition = in_words(&mut page, "time_condition", "unsynchronized");
+    assert_shack_entry(&mut page, "shack_time_off", &[&condition]);
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=otherRadioFound
+#[test]
+fn another_radio_found_names_both_models() {
+    let mut page = shack_page(vec![
+        ShackValue::RadioDiffers(true),
+        ShackValue::RadioFound(Some(RadioChoice {
+            model: "IC-705".into(),
+            kind: RadioKind::Cat,
+            slices_offered: 1,
+        })),
+    ]);
+    assert_shack_entry(&mut page, "other_radio_found", &["IC-705", "IC-7300"]);
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=alcHigh
+#[test]
+fn alc_high_shows_its_entry() {
+    let mut page = shack_page(vec![ShackValue::Warnings(vec![LevelWarning::AlcHigh])]);
+    assert_shack_entry(&mut page, "alc_high", &[]);
+    assert_eq!(swr_state(&mut page), None, "the SWR keeps its colour");
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=poLow
+#[test]
+fn po_low_shows_its_entry() {
+    let mut page = shack_page(vec![ShackValue::Warnings(vec![LevelWarning::PoLow])]);
+    assert_shack_entry(&mut page, "po_low", &[]);
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=noLogFile
+#[test]
+fn no_log_file_shows_its_entry() {
+    let mut page = shack_page(vec![ShackValue::LogFileRead(Some(LogFileRead::NoLogFile))]);
+    assert_shack_entry(&mut page, "no_log_file", &[]);
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=logWriteError
+#[test]
+fn each_qso_not_logged_shows_one_entry() {
+    let qso = |call: &str, time_on: &str| LogQSO {
+        contact_id: format!("c-{call}"),
+        station_letter: "A".into(),
+        call: call.into(),
+        qso_date: "20261220".into(),
+        time_on: time_on.into(),
+    };
+    let mut page = shack_page(vec![ShackValue::NotLoggedQsos(vec![
+        qso("K1ABC", "120130"),
+        qso("DL1XYZ", "120415"),
+    ])]);
+    let (_, template) = error_entry(&mut page, "log_write_error");
+    assert_eq!(
+        page.texts(&shack_entry("log_write_error")),
+        vec![
+            filled(&template, &["A", "K1ABC", "20261220", "120130"]),
+            filled(&template, &["A", "DL1XYZ", "20261220", "120415"]),
+        ],
+        "the oldest first"
+    );
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=lotwUploadFailed
+#[test]
+fn a_failed_upload_to_lotw_shows_what_was_not_sent_and_why() {
+    let mut page = shack_page(vec![ShackValue::LotwUploadFailure(Some(
+        LoTWUploadFailure {
+            cause: LoTWUploadCause::TqslNotFound,
+            not_sent: 4,
+        },
+    ))]);
+    let cause = in_words(&mut page, "lotw_upload_failure", "tqsl_not_found");
+    assert_shack_entry(&mut page, "lotw_upload_failed", &["4", &cause]);
+}
+
+fn directory_missing() -> ShackValue {
+    ShackValue::RunDirectory(RunDirectory {
+        path: Some("D:/WstxSettings".into()),
+        missing: true,
+    })
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=settingsDirectoryMissing
+#[test]
+fn a_missing_settings_directory_shows_its_path() {
+    let mut page = shack_page(vec![directory_missing()]);
+    assert_shack_entry(
+        &mut page,
+        "settings_directory_missing",
+        &["D:/WstxSettings"],
+    );
+}
+
+fn not_usable() -> ShackValue {
+    ShackValue::UnusableSaved(vec![SavedPart::WantedList])
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=savedNotUsable
+#[test]
+fn saved_data_not_usable_shows_its_parts_in_words() {
+    let mut page = shack_page(vec![not_usable()]);
+    let part = in_words(&mut page, "unusable_saved", "wanted_list");
+    assert_shack_entry(&mut page, "saved_not_usable", &[&part]);
+}
+
+fn renamed() -> ShackValue {
+    ShackValue::RenamedStrategies(vec![RenamedStrategy {
+        saved_name: "DX hunt".into(),
+        read_name: "DX hunt (2)".into(),
+    }])
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=strategyRenamed
+#[test]
+fn a_renamed_strategy_shows_both_names() {
+    let mut page = shack_page(vec![renamed()]);
+    assert_shack_entry(&mut page, "strategy_renamed", &["DX hunt", "DX hunt (2)"]);
+}
+
+/// A click on the entry opens the shack's Settings at this section, in view.
+#[track_caller]
+fn assert_opens_at(values: Vec<ShackValue>, name: &str, section: &str) {
+    let mut page = shack_page(values);
+    page.click(&shack_entry(name));
+    let drawer = shack_at(&overlay("settings"));
+    assert!(page.visible(&drawer), "Settings opens");
+    let at = format!("{drawer} [data-section=\"{section}\"]");
+    let in_view = page.eval(&format!(
+        "(() => {{ const b = __wstx.one({}).getBoundingClientRect(); \
+         return b.top >= 0 && b.top < innerHeight; }})()",
+        quoted(&at)
+    ));
+    assert_eq!(in_view, Json::Bool(true), "at {section}");
+    page.assert_no_post();
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=settingsDirectoryMissing, clicked=opensFiles
+#[test]
+fn a_click_on_settings_directory_missing_opens_settings_at_files() {
+    assert_opens_at(
+        vec![directory_missing()],
+        "settings_directory_missing",
+        "files",
+    );
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=strategyRenamed, clicked=opensStrategies
+#[test]
+fn a_click_on_strategy_renamed_opens_settings_at_strategies() {
+    assert_opens_at(vec![renamed()], "strategy_renamed", "strategies");
+}
+
+// Proves: TC-010-022-P
+// Factor: problem=radioNotReady, clicked=opensRadio
+#[test]
+fn a_click_on_radio_not_ready_opens_settings_at_radio() {
+    assert_opens_at(
+        vec![ShackValue::RadioNotReady(vec![RadioNotReady::LinkMissing])],
+        "radio_not_ready",
+        "radio",
+    );
+}
+
+// Proves: TC-010-022-N
+// Factor: problem=savedNotUsable, clicked=doesNothing
+#[test]
+fn a_click_on_saved_not_usable_does_nothing() {
+    let mut page = shack_page(vec![not_usable()]);
+    page.click(&shack_entry("saved_not_usable"));
+    page.settle();
+    assert!(!page.exists(&shack_at(&overlay("settings"))));
+    page.assert_no_post();
+}

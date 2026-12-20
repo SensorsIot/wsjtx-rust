@@ -224,6 +224,21 @@ fn the_offset_keeps_the_clearance_from_his_signal() {
     chosen((Ft8, TX, 1700.0), Some(above), (1800, Some(5)));
 }
 
+// Factor: otherStationPlace=withinClearanceOfTx
+// Proves: TC-039-010-E
+#[test]
+fn his_signal_less_than_100_hz_from_the_tx_offset_in_ft8_moves_it_and_at_100_hz_not() {
+    let quieter = [(TX, 0), (1500, 3)];
+    for (his, chosen_one) in [
+        (1799.0, (1500, Some(3))),
+        (1800.0, (TX, Some(0))),
+        (1601.0, (1500, Some(3))),
+        (1600.0, (TX, Some(0))),
+    ] {
+        chosen((Ft8, TX, his), Some(all_free(&quieter)), chosen_one);
+    }
+}
+
 // Factor: floorLevels=belowFloor
 // Proves: TC-039-010-P
 #[test]

@@ -100,7 +100,7 @@ fn no_start_is_taken_while_the_slice_is_not_live_and_none_waits() {
 #[test]
 fn a_cq_needs_a_callsign_a_grid_locator_and_the_exchange_and_no_hound() {
     type Change = fn(&mut Start);
-    let cases: [(&str, Change); 5] = [
+    let cases: [(&str, Change); 6] = [
         ("no callsign", |s| {
             s.settings.remove(0);
         }),
@@ -112,6 +112,10 @@ fn a_cq_needs_a_callsign_a_grid_locator_and_the_exchange_and_no_hound() {
         }),
         ("no RTTY exchange", |s| s.values.activity = Activity::Rtty),
         ("the Hound", |s| s.values.activity = Activity::Hound),
+        ("a grid locator of 4 characters under euVHF", |s| {
+            s.values.activity = Activity::EuVhf;
+            s.settings[1] = SettingChange::GridLocator("JN47".into());
+        }),
     ];
     for (why, change) in cases {
         let mut b = Bench::with(change);
@@ -119,4 +123,14 @@ fn a_cq_needs_a_callsign_a_grid_locator_and_the_exchange_and_no_hound() {
         assert_eq!(b.text(), None, "{why}");
         assert!(!b.active(), "{why}");
     }
+}
+
+// Factor: trigger=byStartCQ; the grid locator under euVHF, from the requirement
+// Proves: TC-111-002-P
+#[test]
+fn under_eu_vhf_a_cq_starts_with_a_grid_locator_of_6_characters() {
+    let mut b = Bench::with(|s| s.values.activity = Activity::EuVhf);
+    b.start_cq();
+    assert!(b.active());
+    assert!(b.text().is_some());
 }

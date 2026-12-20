@@ -1,0 +1,713 @@
+//! The BrowserPage in the browser without a window, started with the TestFakes of the operator link
+//! and of the browser (setup P). What the shack sends is made by the real `json` of the UIs' lists,
+//! in the envelope of WstxShack's socket; the pointer, the keys and the touches are real input
+//! events of the DevTools protocol.
+
+use std::time::{Duration, Instant};
+
+use wstx_settings::{Json, StationLetter};
+use wstx_ui::{ShackValue, SourcedItem, StationValue};
+
+use crate::browser::{member, object, string, Browser, HANGS};
+use crate::server::{Server, PAGE_BUILD};
+
+/// A constant of the page, as `words.mjs` states it for the SysmlModel's value:
+/// `export const <object> = Object.freeze({ ... <name>: <number>, ... })`.
+pub fn page_constant(object: &str, name: &str) -> f64 {
+    let file = wstx_ui::PAGE_FILES
+        .iter()
+        .find(|file| file.name == "words.mjs")
+        .expect("words.mjs is built in");
+    let text = std::str::from_utf8(file.bytes).expect("words.mjs is text");
+    let head = format!("export const {object} = Object.freeze(");
+    let block = text
+        .split(&head)
+        .nth(1)
+        .and_then(|rest| rest.split(')').next())
+        .unwrap_or_else(|| panic!("words.mjs has {object}"));
+    let value = block
+        .split(&format!("{name}:"))
+        .nth(1)
+        .and_then(|rest| rest.split([',', '}']).next())
+        .unwrap_or_else(|| panic!("{object} has {name}"));
+    value
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("{object}.{name} is a number"))
+}
+
+/// WstxUI::ScreenLayout, in CSS pixels.
+pub mod layout {
+    use super::page_constant;
+
+    /// minWidthPx.
+    pub fn min_width_px() -> u32 {
+        page_constant("SCREEN_LAYOUT", "MIN_WIDTH_PX") as u32
+    }
+    /// minHeightPx.
+    pub fn min_height_px() -> u32 {
+        page_constant("SCREEN_LAYOUT", "MIN_HEIGHT_PX") as u32
+    }
+    /// phoneWidthPx.
+    pub fn phone_width_px() -> u32 {
+        page_constant("SCREEN_LAYOUT", "PHONE_WIDTH_PX") as u32
+    }
+}
+
+/// The letter as the link writes it.
+pub fn letter(station: StationLetter) -> &'static str {
+    match station {
+        StationLetter::A => "A",
+        StationLetter::B => "B",
+        StationLetter::C => "C",
+        StationLetter::D => "D",
+        StationLetter::E => "E",
+        StationLetter::F => "F",
+    }
+}
+
+/// A selector inside the StationUI of a station.
+pub fn at(station: StationLetter, inside: &str) -> String {
+    format!(
+        "[data-ui=\"station\"][data-station=\"{}\"] {inside}",
+        letter(station)
+    )
+}
+
+/// A selector inside the ShackUI.
+pub fn shack_at(inside: &str) -> String {
+    format!("[data-ui=\"shack\"] {inside}")
+}
+
+/// A selector as a JSON string, for a script.
+pub fn quoted(text: &str) -> String {
+    string(text).text()
+}
+
+/// One act the page gave, as the operator link's TestFake recorded it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Post {
+    /// The station's letter; none for the ShackUI.
+    pub station: Option<String>,
+    /// The act's name, the last step of its route.
+    pub name: String,
+    /// Its body.
+    pub body: Json,
+}
+
+impl Post {
+    /// A member of the body.
+    pub fn get(&self, name: &str) -> Option<&Json> {
+        member(&self.body, name)
+    }
+
+    /// The body's members without `v`, as the operator link hands them on.
+    fn features(&self) -> Vec<(String, Json)> {
+        match &self.body {
+            Json::Object(members) => members
+                .iter()
+                .filter(|(name, _)| name != "v")
+                .cloned()
+                .collect(),
+            other => panic!("an act's body is an object: {}", other.text()),
+        }
+    }
+
+    /// The act of the ShackUI as the operator link reads it (wstx_ui::ShackAct::read).
+    #[track_caller]
+    pub fn shack_act(&self) -> wstx_ui::ShackAct {
+        assert_eq!(self.station, None, "an act of the ShackUI");
+        let name = wstx_ui::ShackActName::from_link(&self.name).expect("a ShackAct's name");
+        wstx_ui::ShackAct::read(name, self.features())
+            .unwrap_or_else(|fault| panic!("{} reads: {fault:?}", self.name))
+    }
+
+    /// The act of a StationUI as the operator link reads it (wstx_ui::StationAct::read).
+    #[track_caller]
+    pub fn station_act(&self) -> wstx_ui::StationAct {
+        let station = [
+            StationLetter::A,
+            StationLetter::B,
+            StationLetter::C,
+            StationLetter::D,
+            StationLetter::E,
+            StationLetter::F,
+        ]
+        .into_iter()
+        .find(|s| Some(letter(*s)) == self.station.as_deref())
+        .unwrap_or_else(|| panic!("an act of a StationUI: {:?}", self.station));
+        let name = wstx_ui::StationActName::from_link(&self.name).expect("a StationAct's name");
+        wstx_ui::StationAct::read(name, station, self.features())
+            .unwrap_or_else(|fault| panic!("{} reads: {fault:?}", self.name))
+    }
+}
+
+/// A key, as the DevTools protocol sends it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Key {
+    Tab,
+    Enter,
+    Space,
+    Escape,
+    ArrowUp,
+    ArrowDown,
+    Char(char),
+}
+
+/// What the page is given at its socket's opening.
+pub struct Opening {
+    pub width: u32,
+    pub height: u32,
+    /// The build station.status names.
+    pub build: String,
+    pub shack: Vec<ShackValue>,
+    pub stations: Vec<(StationLetter, Vec<StationValue>, Vec<SourcedItem>)>,
+}
+
+impl Opening {
+    /// A window of ScreenLayout's least wide size, the page's own build, and these values.
+    pub fn new(shack: Vec<ShackValue>, station: Vec<StationValue>) -> Self {
+        Opening {
+            width: layout::min_width_px(),
+            height: layout::min_height_px(),
+            build: PAGE_BUILD.to_owned(),
+            shack,
+            stations: vec![(StationLetter::A, station, Vec::new())],
+        }
+    }
+
+    /// The items of station A at the opening.
+    pub fn items(mut self, items: Vec<SourcedItem>) -> Self {
+        self.stations[0].2 = items;
+        self
+    }
+
+    /// A window of this size.
+    pub fn sized(mut self, width: u32, height: u32) -> Self {
+        self.width = width;
+        self.height = height;
+        self
+    }
+}
+
+/// The message `values` of one UI.
+pub fn values_message(station: Option<StationLetter>, values: Vec<(&str, Json)>) -> Json {
+    let mut members = vec![("v", Json::Number("1".into())), ("type", string("values"))];
+    if let Some(station) = station {
+        members.push(("station", string(letter(station))));
+    }
+    members.push(("values", object(values)));
+    object(members)
+}
+
+/// The message `item` of a StationUI.
+pub fn item_message(station: StationLetter, item: &SourcedItem) -> Json {
+    object(vec![
+        ("v", Json::Number("1".into())),
+        ("type", string("item")),
+        ("station", string(letter(station))),
+        ("name", string(item.item.name().as_str())),
+        ("item", Json::Object(item.json())),
+    ])
+}
+
+/// The BrowserPage, started.
+pub struct Page {
+    pub browser: Browser,
+    _server: Server,
+}
+
+impl Page {
+    /// Loads the BrowserPage, starts it with the TestFakes, opens its socket and gives it the
+    /// opening.
+    pub fn open(opening: Opening) -> Self {
+        let server = Server::start();
+        let browser = Browser::start(&server.url(), opening.width, opening.height);
+        let mut page = Page {
+            browser,
+            _server: server,
+        };
+        page.eval("__wstx.start()");
+        page.eval("__wstx.open()");
+        page.give_opening(&opening);
+        page
+    }
+
+    /// Gives the opening on the socket that is open: station.status, every value, the items and
+    /// values.whole.
+    pub fn give_opening(&mut self, opening: &Opening) {
+        self.push(&object(vec![
+            ("v", Json::Number("1".into())),
+            ("type", string("station.status")),
+            ("version", string("0.1.0")),
+            ("build", string(&opening.build)),
+        ]));
+        self.shack(opening.shack.clone());
+        for (station, values, items) in &opening.stations {
+            self.station(*station, values.clone());
+            for item in items {
+                self.item(*station, item.clone());
+            }
+        }
+        self.push(&object(vec![
+            ("v", Json::Number("1".into())),
+            ("type", string("values.whole")),
+        ]));
+        self.settle();
+    }
+
+    /// The shack sends a message.
+    pub fn push(&mut self, message: &Json) {
+        self.eval(&format!("__wstx.push({})", message.text()));
+    }
+
+    /// The shack sends values of the ShackUI.
+    pub fn shack(&mut self, values: Vec<ShackValue>) {
+        let named: Vec<(&str, Json)> = values
+            .iter()
+            .map(|v| (v.name().as_str(), v.json()))
+            .collect();
+        self.push(&values_message(None, named));
+    }
+
+    /// The shack sends values of a StationUI.
+    pub fn station(&mut self, station: StationLetter, values: Vec<StationValue>) {
+        let named: Vec<(&str, Json)> = values
+            .iter()
+            .map(|v| (v.name().as_str(), v.json()))
+            .collect();
+        self.push(&values_message(Some(station), named));
+    }
+
+    /// The shack sends an item of a StationUI.
+    pub fn item(&mut self, station: StationLetter, item: SourcedItem) {
+        self.push(&item_message(station, &item));
+        self.settle();
+    }
+
+    /// Evaluates a script in the page.
+    pub fn eval(&mut self, script: &str) -> Json {
+        self.browser.eval(script)
+    }
+
+    /// A constant of words.mjs, as the page itself imports it.
+    pub fn words(&mut self, name: &str) -> Json {
+        self.eval(&format!("import('/words.mjs').then(m => m.{name})"))
+    }
+
+    /// A text of a constant of words.mjs: `<object>.<name>`.
+    pub fn word(&mut self, object: &str, name: &str) -> String {
+        match member(&self.words(object), name) {
+            Some(Json::String(text)) => text.clone(),
+            _ => panic!("words.mjs has the text {object}.{name}"),
+        }
+    }
+
+    /// The page's promises and two frames of the browser have run.
+    pub fn settle(&mut self) {
+        self.eval("__wstx.settle()");
+    }
+
+    /// The page's timers have run for this long.
+    pub fn advance(&mut self, ms: u64) {
+        self.eval(&format!("__wstx.clock.advance({ms})"));
+        self.settle();
+    }
+
+    /// Waits until the script is true; a hang guard, no time of the product.
+    #[track_caller]
+    pub fn wait(&mut self, script: &str, what: &str) {
+        let started = Instant::now();
+        loop {
+            if self.eval(&format!("Boolean({script})")) == Json::Bool(true) {
+                return;
+            }
+            assert!(started.elapsed() < HANGS, "{what}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// The text of an element; none where there is no such element.
+    pub fn text(&mut self, selector: &str) -> Option<String> {
+        match self.eval(&format!("__wstx.text({})", quoted(selector))) {
+            Json::String(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The text of an element that must be there.
+    #[track_caller]
+    pub fn shown_text(&mut self, selector: &str) -> String {
+        self.text(selector)
+            .unwrap_or_else(|| panic!("the page shows {selector}"))
+    }
+
+    /// The texts of every such element, in the order of the page.
+    pub fn texts(&mut self, selector: &str) -> Vec<String> {
+        match self.eval(&format!("__wstx.texts({})", quoted(selector))) {
+            Json::Array(texts) => texts
+                .into_iter()
+                .map(|t| match t {
+                    Json::String(t) => t,
+                    other => other.text(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// An attribute of an element.
+    pub fn attr(&mut self, selector: &str, name: &str) -> Option<String> {
+        match self.eval(&format!(
+            "__wstx.attr({}, {})",
+            quoted(selector),
+            quoted(name)
+        )) {
+            Json::String(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    /// The count of such elements.
+    pub fn count(&mut self, selector: &str) -> usize {
+        match self.eval(&format!("__wstx.all({}).length", quoted(selector))) {
+            Json::Number(n) => n.parse().expect("a count"),
+            other => panic!("a count: {}", other.text()),
+        }
+    }
+
+    /// Whether such an element is there.
+    pub fn exists(&mut self, selector: &str) -> bool {
+        self.count(selector) > 0
+    }
+
+    /// Whether the element is there and visible.
+    pub fn visible(&mut self, selector: &str) -> bool {
+        self.eval(&format!("__wstx.shown({})", quoted(selector))) == Json::Bool(true)
+    }
+
+    /// Whether the control is disabled; none where it is not there.
+    pub fn disabled(&mut self, selector: &str) -> Option<bool> {
+        match self.eval(&format!("__wstx.disabled({})", quoted(selector))) {
+            Json::Bool(disabled) => Some(disabled),
+            _ => None,
+        }
+    }
+
+    /// The short help of a control, on hover and on focus: its title.
+    pub fn help(&mut self, selector: &str) -> Option<String> {
+        self.attr(selector, "title")
+    }
+
+    /// The acts the page gave, in order.
+    pub fn posts(&mut self) -> Vec<Post> {
+        let Json::Array(posts) = self.eval("__wstx.records.posts") else {
+            panic!("the records of the acts");
+        };
+        posts
+            .into_iter()
+            .map(|post| Post {
+                station: match member(&post, "station") {
+                    Some(Json::String(s)) => Some(s.clone()),
+                    _ => None,
+                },
+                name: match member(&post, "name") {
+                    Some(Json::String(s)) => s.clone(),
+                    _ => String::new(),
+                },
+                body: member(&post, "body").cloned().unwrap_or(Json::Null),
+            })
+            .collect()
+    }
+
+    /// The one act the page gave, once it has given it.
+    #[track_caller]
+    pub fn one_post(&mut self) -> Post {
+        self.wait("__wstx.records.posts.length > 0", "the page gives an act");
+        self.settle();
+        let posts = self.posts();
+        assert_eq!(posts.len(), 1, "one act: {posts:?}");
+        posts.into_iter().next().expect("one")
+    }
+
+    /// The page gave no act.
+    #[track_caller]
+    pub fn assert_no_post(&mut self) {
+        self.settle();
+        let posts = self.posts();
+        assert!(posts.is_empty(), "no act: {posts:?}");
+    }
+
+    /// The next act of this name is answered with this status and body.
+    pub fn answer(&mut self, name: &str, status: u16, body: Json) {
+        let answer = object(vec![
+            ("status", Json::Number(status.to_string())),
+            ("body", body),
+        ]);
+        self.eval(&format!(
+            "__wstx.answer({}, {})",
+            quoted(name),
+            answer.text()
+        ));
+    }
+
+    /// The next act of this name is refused with this code and message.
+    pub fn refuse(&mut self, name: &str, status: u16, code: &str, message: &str) {
+        let body = object(vec![
+            ("v", Json::Number("1".into())),
+            ("code", string(code)),
+            ("message", string(message)),
+        ]);
+        self.answer(name, status, body);
+    }
+
+    /// The next act of this name gets no answer: the link fails before it comes.
+    pub fn no_answer(&mut self, name: &str) {
+        let answer = object(vec![("fail", Json::Bool(true))]);
+        self.eval(&format!(
+            "__wstx.answer({}, {})",
+            quoted(name),
+            answer.text()
+        ));
+    }
+
+    /// The records of the browser's own acts: sounds, notes, windows, reloads, files.
+    pub fn records(&mut self, name: &str) -> Json {
+        self.eval(&format!("__wstx.records.{name}"))
+    }
+
+    fn centre(&mut self, selector: &str) -> (f64, f64) {
+        let centre = self.eval(&format!("__wstx.centre({})", quoted(selector)));
+        let number = |name| match member(&centre, name) {
+            Some(Json::Number(n)) => n.parse::<f64>().expect("a coordinate"),
+            _ => panic!("a coordinate of {selector}"),
+        };
+        (number("x"), number("y"))
+    }
+
+    fn mouse(&mut self, kind: &str, x: f64, y: f64, button: &str, clicks: u32, modifiers: u32) {
+        let number = |n: f64| Json::Number(format!("{n}"));
+        self.browser.page(
+            "Input.dispatchMouseEvent",
+            object(vec![
+                ("type", string(kind)),
+                ("x", number(x)),
+                ("y", number(y)),
+                ("button", string(button)),
+                (
+                    "buttons",
+                    number(if kind == "mousePressed" { 1.0 } else { 0.0 }),
+                ),
+                ("clickCount", number(f64::from(clicks))),
+                ("modifiers", number(f64::from(modifiers))),
+            ]),
+        );
+    }
+
+    /// A click at a place of the window, with these modifiers (8 Shift, 2 Ctrl, 1 Alt).
+    pub fn click_at(&mut self, x: f64, y: f64, button: &str, modifiers: u32) {
+        self.mouse("mouseMoved", x, y, "none", 0, modifiers);
+        self.mouse("mousePressed", x, y, button, 1, modifiers);
+        self.mouse("mouseReleased", x, y, button, 1, modifiers);
+        self.settle();
+    }
+
+    /// A click of the first button in the middle of the element.
+    pub fn click(&mut self, selector: &str) {
+        let (x, y) = self.centre(selector);
+        self.click_at(x, y, "left", 0);
+    }
+
+    /// A click with Shift held.
+    pub fn shift_click(&mut self, selector: &str) {
+        let (x, y) = self.centre(selector);
+        self.click_at(x, y, "left", 8);
+    }
+
+    /// A click of the other button.
+    pub fn right_click(&mut self, selector: &str) {
+        let (x, y) = self.centre(selector);
+        self.click_at(x, y, "right", 0);
+    }
+
+    /// A double-click: two clicks, the second with the count 2.
+    pub fn double_click(&mut self, selector: &str) {
+        let (x, y) = self.centre(selector);
+        self.mouse("mouseMoved", x, y, "none", 0, 0);
+        for clicks in [1, 2] {
+            self.mouse("mousePressed", x, y, "left", clicks, 0);
+            self.mouse("mouseReleased", x, y, "left", clicks, 0);
+        }
+        self.settle();
+    }
+
+    /// The first click of a double-click alone; `second_click` completes it.
+    pub fn first_click(&mut self, selector: &str) -> (f64, f64) {
+        let (x, y) = self.centre(selector);
+        self.mouse("mouseMoved", x, y, "none", 0, 0);
+        self.mouse("mousePressed", x, y, "left", 1, 0);
+        self.mouse("mouseReleased", x, y, "left", 1, 0);
+        self.settle();
+        (x, y)
+    }
+
+    /// The second click of a double-click at the place of the first.
+    pub fn second_click(&mut self, (x, y): (f64, f64)) {
+        self.mouse("mousePressed", x, y, "left", 2, 0);
+        self.mouse("mouseReleased", x, y, "left", 2, 0);
+        self.settle();
+    }
+
+    fn touch(&mut self, kind: &str, x: f64, y: f64) {
+        let number = |n: f64| Json::Number(format!("{n}"));
+        let points = if kind == "touchEnd" {
+            Json::Array(Vec::new())
+        } else {
+            Json::Array(vec![object(vec![("x", number(x)), ("y", number(y))])])
+        };
+        self.browser.page(
+            "Input.dispatchTouchEvent",
+            object(vec![("type", string(kind)), ("touchPoints", points)]),
+        );
+    }
+
+    /// A tap on the element, with touch on.
+    pub fn tap(&mut self, selector: &str) {
+        self.browser.page(
+            "Emulation.setTouchEmulationEnabled",
+            object(vec![("enabled", Json::Bool(true))]),
+        );
+        let (x, y) = self.centre(selector);
+        self.touch("touchStart", x, y);
+        self.touch("touchEnd", x, y);
+        self.settle();
+    }
+
+    /// A double tap on the element.
+    pub fn double_tap(&mut self, selector: &str) {
+        self.browser.page(
+            "Emulation.setTouchEmulationEnabled",
+            object(vec![("enabled", Json::Bool(true))]),
+        );
+        let (x, y) = self.centre(selector);
+        for _ in 0..2 {
+            self.touch("touchStart", x, y);
+            self.touch("touchEnd", x, y);
+        }
+        self.settle();
+    }
+
+    /// A turn of the wheel over the element: up is negative.
+    pub fn wheel(&mut self, selector: &str, delta_y: f64, modifiers: u32) {
+        let (x, y) = self.centre(selector);
+        let number = |n: f64| Json::Number(format!("{n}"));
+        self.browser.page(
+            "Input.dispatchMouseEvent",
+            object(vec![
+                ("type", string("mouseWheel")),
+                ("x", number(x)),
+                ("y", number(y)),
+                ("deltaX", number(0.0)),
+                ("deltaY", number(delta_y)),
+                ("modifiers", number(f64::from(modifiers))),
+            ]),
+        );
+        self.settle();
+    }
+
+    /// A drag of the first button from the middle of the element by this many pixels down.
+    pub fn drag(&mut self, selector: &str, down: f64) {
+        let (x, y) = self.centre(selector);
+        self.mouse("mouseMoved", x, y, "none", 0, 0);
+        self.mouse("mousePressed", x, y, "left", 1, 0);
+        for step in 1..=4 {
+            let at = y + down * f64::from(step) / 4.0;
+            self.browser.page(
+                "Input.dispatchMouseEvent",
+                object(vec![
+                    ("type", string("mouseMoved")),
+                    ("x", Json::Number(format!("{x}"))),
+                    ("y", Json::Number(format!("{at}"))),
+                    ("button", string("left")),
+                    ("buttons", Json::Number("1".into())),
+                ]),
+            );
+        }
+        self.mouse("mouseReleased", x, y + down, "left", 1, 0);
+        self.settle();
+    }
+
+    /// A key pressed and let go, with these modifiers (8 Shift).
+    pub fn key(&mut self, key: Key, modifiers: u32) {
+        let (name, code, number, text) = match key {
+            Key::Tab => ("Tab", "Tab", 9, ""),
+            Key::Enter => ("Enter", "Enter", 13, "\r"),
+            Key::Space => (" ", "Space", 32, " "),
+            Key::Escape => ("Escape", "Escape", 27, ""),
+            Key::ArrowUp => ("ArrowUp", "ArrowUp", 38, ""),
+            Key::ArrowDown => ("ArrowDown", "ArrowDown", 40, ""),
+            Key::Char(_) => ("", "", 0, ""),
+        };
+        let own;
+        let (name, code, number, text) = match key {
+            Key::Char(c) => {
+                own = c.to_string();
+                let upper = c.to_ascii_uppercase();
+                (own.as_str(), "", upper as u32, own.as_str())
+            }
+            _ => (name, code, number, text),
+        };
+        let event = |kind: &str| {
+            let mut members = vec![
+                ("type", string(kind)),
+                ("key", string(name)),
+                ("code", string(code)),
+                ("windowsVirtualKeyCode", Json::Number(number.to_string())),
+                ("modifiers", Json::Number(modifiers.to_string())),
+            ];
+            if kind == "keyDown" && !text.is_empty() {
+                members.push(("text", string(text)));
+            }
+            object(members)
+        };
+        self.browser
+            .page("Input.dispatchKeyEvent", event("keyDown"));
+        self.browser.page("Input.dispatchKeyEvent", event("keyUp"));
+        self.settle();
+    }
+
+    /// Text typed into the element that has the focus.
+    pub fn type_text(&mut self, text: &str) {
+        self.browser
+            .page("Input.insertText", object(vec![("text", string(text))]));
+        self.settle();
+    }
+
+    /// The element is given the focus and its value is replaced by typing this text.
+    pub fn fill(&mut self, selector: &str, text: &str) {
+        self.eval(&format!(
+            "(() => {{ const e = __wstx.one({}); e.focus(); if ('select' in e) e.select(); }})()",
+            quoted(selector)
+        ));
+        self.type_text(text);
+    }
+
+    /// The element's control is set to this choice, as the operator chooses it, and the browser
+    /// tells the page.
+    pub fn choose(&mut self, selector: &str, value: &str) {
+        self.eval(&format!(
+            "(() => {{ const e = __wstx.one({}); e.focus(); e.value = {}; \
+             e.dispatchEvent(new Event('input', {{bubbles: true}})); \
+             e.dispatchEvent(new Event('change', {{bubbles: true}})); }})()",
+            quoted(selector),
+            quoted(value)
+        ));
+        self.settle();
+    }
+
+    /// The window has this size from now on.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.browser.size(width, height);
+        self.settle();
+    }
+}

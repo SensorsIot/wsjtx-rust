@@ -1,0 +1,99 @@
+//! The self-tests of the helpers and the TestFakes of the page's tests; no VerificationCase.
+
+use wstx_settings::{Json, StationLetter};
+use wstx_ui::{ShackValue, StationValue};
+
+use crate::browser::{member, string};
+use crate::give::{shack_base, station_base, utc, with_station, T0};
+use crate::page::{layout, page_constant, values_message, Opening, Page};
+use crate::server::test_index;
+
+#[test]
+fn utc_writes_hours_minutes_and_seconds() {
+    assert_eq!(utc(T0), "12:00:00");
+    assert_eq!(utc(T0 + 7_500), "12:00:07");
+    assert_eq!(utc(T0 - 1_000), "11:59:59");
+}
+
+#[test]
+fn the_page_constants_are_read_from_words_mjs() {
+    assert!(layout::min_width_px() > layout::phone_width_px());
+    assert!(layout::min_height_px() > 0);
+    assert!(page_constant("MESSAGE_LINES", "LOGGED_SECONDS") > 0.0);
+}
+
+#[test]
+fn the_test_index_starts_nothing_and_carries_the_build() {
+    let index = test_index();
+    assert!(!index.contains("main.mjs\"></script>"));
+    assert!(index.contains("/test_fakes.js"));
+    assert!(index.contains(crate::server::PAGE_BUILD));
+}
+
+#[test]
+fn a_value_replaced_keeps_one_of_its_name() {
+    let values = with_station(station_base(StationLetter::A), StationValue::RxOffset(800));
+    let offsets: Vec<_> = values
+        .iter()
+        .filter(|v| matches!(v, StationValue::RxOffset(_)))
+        .collect();
+    assert_eq!(offsets, vec![&StationValue::RxOffset(800)]);
+}
+
+#[test]
+fn the_values_message_names_its_station_or_none() {
+    let message = values_message(Some(StationLetter::B), vec![("band", string("20m"))]);
+    assert_eq!(member(&message, "station"), Some(&string("B")));
+    assert_eq!(member(&message, "type"), Some(&string("values")));
+    let shack = values_message(None, Vec::new());
+    assert_eq!(member(&shack, "station"), None);
+}
+
+/// The browser answers, the fakes record and the clock runs only when stepped. The page itself is
+/// not started: its modules may not be built yet.
+#[test]
+fn the_browser_and_the_fakes_work() {
+    let server = crate::server::Server::start();
+    let mut browser = crate::browser::Browser::start(&server.url(), 800, 600);
+    assert_eq!(browser.eval("1 + 1"), Json::Number("2".into()));
+    let order = browser.eval(
+        "(() => { const seen = []; const w = __wstx.window; \
+         w.setTimeout(() => seen.push('b'), 20); w.setTimeout(() => seen.push('a'), 10); \
+         const every = w.setInterval(() => seen.push('i'), 15); \
+         __wstx.clock.advance(9); seen.push('9'); __wstx.clock.advance(21); \
+         w.clearInterval(every); __wstx.clock.advance(100); return seen.join(''); })()",
+    );
+    assert_eq!(order, string("9aibi"));
+    let posted = browser.eval(
+        "(async () => { __wstx.answer('choose_band', {status: 409, body: {v: 1, code: 'x'}}); \
+         const a = await __wstx.window.fetch('/stations/A/choose_band', \
+           {method: 'POST', body: JSON.stringify({v: 1, band: '20m'})}); \
+         const b = await __wstx.window.fetch('/shack/save_shack', {method: 'POST', body: '{\"v\":1}'}); \
+         return [a.status, b.status, __wstx.records.posts.length, __wstx.records.posts[0].station, \
+           __wstx.records.posts[1].station]; })()",
+    );
+    assert_eq!(posted.text(), "[409,200,2,\"A\",null]");
+    let socket = browser.eval(
+        "(() => { const s = new __wstx.window.WebSocket('ws://x/ws', 'wstx.v1'); const got = []; \
+         s.onmessage = (e) => got.push(e.data); s.addEventListener('message', (e) => got.push('l')); \
+         __wstx.open(); __wstx.push({v: 1}); s.send('out'); __wstx.lose(); \
+         return [got.length, s.readyState, __wstx.records.sent.length]; })()",
+    );
+    assert_eq!(socket.text(), "[2,3,1]");
+    let window = browser.eval(
+        "(() => { const w = __wstx.browser.openWindow('B', null); const ok = w.document.body !== null; \
+         w.close(); return [ok, __wstx.records.windows[0].closed]; })()",
+    );
+    assert_eq!(window.text(), "[true,true]");
+}
+
+/// The page opens with the base values; a self-test of the opening, no VerificationCase.
+#[test]
+fn the_page_opens_with_the_base_values() {
+    let mut page = Page::open(Opening::new(shack_base(), station_base(StationLetter::A)));
+    assert_eq!(
+        page.eval("__wstx.records.sockets.length"),
+        Json::Number("1".into())
+    );
+    page.shack(vec![ShackValue::SliceCount(1)]);
+}
