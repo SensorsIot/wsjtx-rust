@@ -37,6 +37,9 @@ pub(super) fn run(
     fillers: LogFillers,
 ) {
     let _ends_all = EndsAllAtPanic(Arc::clone(&shared));
+    // The shack log reads its file as it is made: a hold from the program's first moment comes
+    // before it (ThreadPaceSeam).
+    shared.thread_pace.before_events(ShackThread::Log);
     let mut log = LogThread::new(Arc::clone(&shared), folder, fillers);
     log.publish();
     while !shared.ended() {
