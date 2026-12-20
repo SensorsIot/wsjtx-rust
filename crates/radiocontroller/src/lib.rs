@@ -18,16 +18,21 @@
 
 mod audio;
 mod bands;
+mod core;
 mod flex_radio;
 mod flex_session;
 mod hamlib;
+mod input;
 mod levels;
 mod limits;
+mod link;
+mod output;
 mod part;
 mod port;
 mod seams;
 mod serial_ports;
 mod slice_audio;
+mod transmitter;
 mod values;
 mod windows_audio;
 mod windows_serial_ports;

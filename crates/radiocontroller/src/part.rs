@@ -1,15 +1,20 @@
 //! WstxRadioController::RadioController: the part with its twins, its CodeSeams filled, its values
 //! and the items it takes.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use wstx_settings::{HamlibRig, RadioChoice, RadioPlace, StationLetter};
 use wstx_transmit::{
     HaltAudio, PassedTimeSeam, ReleaseTransmitter, RequestTransmitter, Tone, TransmitterNeed,
-    Waveform,
+    TransmitterRefusal, Waveform,
 };
 
 use crate::audio::{AudioInputSeam, AudioOutputSeam};
+use crate::core::Core;
 use crate::flex_session::FlexSessionSeam;
 use crate::hamlib::HamlibSeam;
+use crate::link::LinkCourse;
 use crate::port::{ChooseBand, HaltTransmitter, SetTxLevel, SetTxPower, SliceLostAnswer};
 use crate::seams::{ReceiveSeam, SettingsSeam, ShackSeam, SliceTwinTimeSeam, TransmitSeam};
 use crate::serial_ports::{SerialPortEntry, SerialPortsSeam};
@@ -46,7 +51,28 @@ pub struct RadioControllerSeams {
 }
 
 /// WstxRadioController::RadioController, with its slice twins and its transmitter twin.
-pub struct RadioController {}
+pub struct RadioController {
+    core: Rc<RefCell<Core>>,
+    link: LinkCourse,
+    shown: Shown,
+}
+
+/// The values the radio controller lends, as they stood after the last operation.
+#[derive(Default)]
+struct Shown {
+    radio_found: Option<RadioChoice>,
+    hamlib_rigs: Vec<HamlibRig>,
+    radio_place: Option<RadioPlace>,
+    abilities: Vec<RadioAbility>,
+    tx_ranges: Vec<FrequencyRange>,
+    serial_ports: Vec<SerialPortEntry>,
+}
+
+fn renew<T: Clone + PartialEq>(shown: &mut T, value: &T) {
+    if shown != value {
+        shown.clone_from(value);
+    }
+}
 
 impl RadioController {
     /// The longest time between two calls of `run`, in ms.
@@ -56,14 +82,28 @@ impl RadioController {
     /// It searches for no radio and makes no radio link until `shack_in_service_changed` gives true
     /// ('CL-008-04').
     pub fn new(seams: RadioControllerSeams, settings: RadioControllerSettings) -> Self {
-        let _ = (seams, settings);
-        todo!()
+        let core = Rc::new(RefCell::new(Core::new(seams, settings)));
+        let mut radio_controller = RadioController {
+            link: LinkCourse::new(Rc::clone(&core)),
+            core,
+            shown: Shown::default(),
+        };
+        radio_controller.show();
+        radio_controller
     }
 
     /// Takes the radio controller on to the present: the radio link, the twins, the audio and every
     /// limit of time. It waits for nothing.
     pub fn run(&mut self) {
-        todo!()
+        {
+            let core = &mut *self.core.borrow_mut();
+            core.serve_output();
+            core.serve_inputs();
+            core.follow_meter_reading();
+            core.settle();
+        }
+        self.link.run();
+        self.change(|_| ());
     }
 
     /// The settings have changed, or a setting was named again with the value it has.
@@ -82,47 +122,45 @@ impl RadioController {
         settings: RadioControllerSettings,
         named: NamedAudioEndpoints,
     ) {
-        let _ = (settings, named);
-        todo!()
+        self.change(|core| core.settings_changed(settings, named));
     }
 
     /// A change of RadioController::shackInService.
     pub fn shack_in_service_changed(&mut self, shack_in_service: bool) {
-        let _ = shack_in_service;
-        todo!()
+        // It is out of service again only at its end, which shack_ends gives.
+        if shack_in_service {
+            self.change(Core::came_into_service);
+        }
     }
 
     /// RadioHaltPort::haltTransmitter. After it each station's requests are refused until its
     /// `release_transmitter` with `at_halt` true, also after a halt that comes before the shack is
     /// in service ('CL-008-09').
     pub fn halt_transmitter(&mut self, halt_transmitter: HaltTransmitter) {
-        let _ = halt_transmitter;
-        todo!()
+        let HaltTransmitter = halt_transmitter;
+        self.change(|core| core.halt(TransmitterRefusal::RadioNotReady));
     }
 
     /// The shack ends: the radio controller goes to closing. It goes on being run until
     /// `link_closed` is true or the shack's own bound has passed ('CL-005-09'): a close may not
     /// end.
     pub fn shack_ends(&mut self) {
-        todo!()
+        self.change(Core::shack_ends);
     }
 
     /// RadioControllerPort::sliceLostAnswer.
     pub fn slice_lost_answer(&mut self, slice_lost_answer: SliceLostAnswer) {
-        let _ = slice_lost_answer;
-        todo!()
+        self.change(|core| core.slice_lost_answer(slice_lost_answer));
     }
 
     /// A change of the out attributes of SlicePort; the first one gives the station its slice twin.
     pub fn station_changed(&mut self, letter: StationLetter, values: StationValues) {
-        let _ = (letter, values);
-        todo!()
+        self.change(|core| core.station_changed(letter, values));
     }
 
     /// BandChoicePort::chooseBand.
     pub fn choose_band(&mut self, letter: StationLetter, choose_band: ChooseBand) {
-        let _ = (letter, choose_band);
-        todo!()
+        self.change(|core| core.choose_band(letter, choose_band));
     }
 
     /// A change of TransmitterSlicePort::transmitterNeed, with the new value; every change comes,
@@ -132,8 +170,7 @@ impl RadioController {
         letter: StationLetter,
         transmitter_need: Option<TransmitterNeed>,
     ) {
-        let _ = (letter, transmitter_need);
-        todo!()
+        self.change(|core| core.transmitter_need_changed(letter, transmitter_need));
     }
 
     /// TransmitterSlicePort::requestTransmitter.
@@ -142,8 +179,7 @@ impl RadioController {
         letter: StationLetter,
         request_transmitter: RequestTransmitter,
     ) {
-        let _ = (letter, request_transmitter);
-        todo!()
+        self.change(|core| core.request_transmitter(letter, request_transmitter));
     }
 
     /// TransmitterSlicePort::releaseTransmitter. One with `at_halt` true comes at every halt of the
@@ -154,126 +190,145 @@ impl RadioController {
         letter: StationLetter,
         release_transmitter: ReleaseTransmitter,
     ) {
-        let _ = (letter, release_transmitter);
-        todo!()
+        self.change(|core| core.release_transmitter(letter, release_transmitter));
     }
 
     /// TransmissionAudioPort::waveform. On a FlexRadio it is dropped while 'CL-013-09' is
     /// NotStated: no AudioStarted, no AudioEnded, and the approval stays.
     pub fn waveform(&mut self, letter: StationLetter, waveform: Waveform) {
-        let _ = (letter, waveform);
-        todo!()
+        self.change(|core| core.waveform(letter, waveform));
     }
 
     /// TransmissionAudioPort::tone. On a FlexRadio it is dropped while 'CL-013-09' is NotStated: no
     /// AudioStarted, no AudioEnded, and the approval stays.
     pub fn tone(&mut self, letter: StationLetter, tone: Tone) {
-        let _ = (letter, tone);
-        todo!()
+        self.change(|core| core.tone(letter, tone));
     }
 
     /// TransmissionAudioPort::haltAudio.
     pub fn halt_audio(&mut self, letter: StationLetter, halt_audio: HaltAudio) {
-        let _ = (letter, halt_audio);
-        todo!()
+        let HaltAudio = halt_audio;
+        self.change(|core| core.halt_audio(letter));
     }
 
     /// TransmitterStatusPort::setTxLevel.
     pub fn set_tx_level(&mut self, set_tx_level: SetTxLevel) {
-        let _ = set_tx_level;
-        todo!()
+        self.change(|core| core.levels.set_tx_level(&set_tx_level));
     }
 
     /// TransmitterStatusPort::setTxPower.
     pub fn set_tx_power(&mut self, set_tx_power: SetTxPower) {
-        let _ = set_tx_power;
-        todo!()
+        self.change(|core| core.levels.set_tx_power(&set_tx_power));
     }
 
     /// RadioController::radioFound.
     pub fn radio_found(&self) -> Option<&RadioChoice> {
-        todo!()
+        self.shown.radio_found.as_ref()
     }
 
     /// RadioController::radioDiffers.
     pub fn radio_differs(&self) -> bool {
-        todo!()
+        self.core.borrow().radio_differs()
     }
 
     /// RadioController::noRadio.
     pub fn no_radio(&self) -> bool {
-        todo!()
+        self.core.borrow().no_radio()
     }
 
     /// RadioController::slicesLost: the letters of the slices lost from outside and not answered
     /// yet with `slice_lost_answer` ('CL-008-04').
     pub fn slices_lost(&self) -> Vec<StationLetter> {
-        todo!()
+        self.core.borrow().slices_lost.clone()
     }
 
     /// RadioController::slicesOffered.
     pub fn slices_offered(&self) -> i64 {
-        todo!()
+        self.core.borrow().slices_offered()
     }
 
     /// RadioController::hamlibRigs, in Hamlib's order.
     pub fn hamlib_rigs(&self) -> &[HamlibRig] {
-        todo!()
+        &self.shown.hamlib_rigs
     }
 
     /// RadioController::radioPlace.
     pub fn radio_place(&self) -> Option<&RadioPlace> {
-        todo!()
+        self.shown.radio_place.as_ref()
     }
 
     /// RadioController::attachedLetters.
     pub fn attached_letters(&self) -> Vec<StationLetter> {
-        todo!()
+        let core = self.core.borrow();
+        let mut letters = core.attached();
+        letters.retain(|letter| core.slice_of(*letter).live);
+        letters
     }
 
     /// RadioController::retryAfterMs.
     pub fn retry_after_ms(&self) -> Option<i64> {
-        todo!()
+        self.core.borrow().retry_after_ms
     }
 
     /// RadioController::linkClosed: true exactly while no link is open, before the first attempt
     /// and from the end of a close, also that of a link that went missing and of an attempt that
     /// failed, until the next attempt. It is false while a close has not ended ('CL-008-04').
     pub fn link_closed(&self) -> bool {
-        todo!()
+        self.core.borrow().link_closed
     }
 
     /// RadioController::abilities.
     pub fn abilities(&self) -> &[RadioAbility] {
-        todo!()
+        &self.shown.abilities
     }
 
     /// RadioController::dialRange, from the lowest to the highest end of the receive ranges the
     /// radio found last names. None until a radio is found in this run of the shack, and for one
     /// that names no receive range; no band is then outsideRadio for it ('CL-044-15').
     pub fn dial_range(&self) -> Option<FrequencyRange> {
-        todo!()
+        self.core.borrow().dial_range
     }
 
     /// RadioController::txRanges. Empty where the radio names none, and then no band is refused for
     /// it ('CL-044-15').
     pub fn tx_ranges(&self) -> &[FrequencyRange] {
-        todo!()
+        &self.shown.tx_ranges
     }
 
     /// CatLink::serialPorts, in their order; empty while they could not be read ('CL-044-22').
     pub fn serial_ports(&self) -> &[SerialPortEntry] {
-        todo!()
+        &self.shown.serial_ports
     }
 
     /// The slice twin of the station; none before the station's first `station_changed`.
     pub fn slice_twin(&self, letter: StationLetter) -> Option<SliceTwinValues> {
-        let _ = letter;
-        todo!()
+        self.core.borrow().slice_twin(letter)
     }
 
     /// The transmitter twin.
     pub fn transmitter_twin(&self) -> TransmitterTwinValues {
-        todo!()
+        self.core.borrow().transmitter_twin()
+    }
+
+    /// One operation, with what follows from it at once.
+    fn change(&mut self, operation: impl FnOnce(&mut Core)) {
+        {
+            let core = &mut *self.core.borrow_mut();
+            operation(core);
+            core.settle();
+        }
+        self.show();
+    }
+
+    fn show(&mut self) {
+        let core = self.core.borrow();
+        if self.shown.hamlib_rigs.is_empty() {
+            self.shown.hamlib_rigs = core.rigs.iter().map(|r| r.rig.clone()).collect();
+        }
+        renew(&mut self.shown.radio_found, &core.radio_found);
+        renew(&mut self.shown.radio_place, &core.radio_place);
+        renew(&mut self.shown.abilities, &core.abilities);
+        renew(&mut self.shown.tx_ranges, &core.tx_ranges);
+        renew(&mut self.shown.serial_ports, &core.serial_ports);
     }
 }
