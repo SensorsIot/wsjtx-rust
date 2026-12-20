@@ -53,6 +53,9 @@ pub struct Exchanged {
     pub times: ExchangeTimes,
     pub begun: Instant,
     pub end: Option<(Instant, Result<HamlibAnswer, ExchangeFailure>)>,
+    /// When Hamlib's call of the exchange was first seen returned (`ready` true after its end).
+    /// A call can return after the exchange has ended with timeout ('CL-008-06').
+    pub returned: Option<Instant>,
 }
 
 impl Exchanged {
@@ -70,17 +73,40 @@ impl Exchanged {
     }
 }
 
-/// Every exchange, in order.
-#[derive(Clone, Default)]
-pub struct Log(Rc<RefCell<Vec<Exchanged>>>);
+/// Every exchange, in order, and the product's Hamlib, so that the test sees each call return.
+#[derive(Clone)]
+pub struct Log {
+    exchanges: Rc<RefCell<Vec<Exchanged>>>,
+    hamlib: Rc<RefCell<LinkedHamlib>>,
+}
 
 impl Log {
     pub fn mark(&self) -> usize {
-        self.0.borrow().len()
+        self.exchanges.borrow().len()
     }
 
     pub fn since(&self, mark: usize) -> Vec<Exchanged> {
-        self.0.borrow()[mark..].to_vec()
+        self.exchanges.borrow()[mark..].to_vec()
+    }
+
+    /// Looks whether Hamlib's call of the last exchange has returned, and writes down when it was
+    /// first seen so. A test calls it at every step of a wait: the radio controller may look
+    /// later than the call returns.
+    pub fn look(&self) {
+        let ready = self.hamlib.borrow().ready();
+        self.seen(ready);
+    }
+
+    fn seen(&self, ready: bool) {
+        if !ready {
+            return;
+        }
+        let mut exchanges = self.exchanges.borrow_mut();
+        if let Some(last) = exchanges.last_mut() {
+            if last.end.is_some() && last.returned.is_none() {
+                last.returned = Some(Instant::now());
+            }
+        }
     }
 
     /// Those of the kind that have ended.
@@ -106,7 +132,6 @@ impl Log {
 
 /// The product's Hamlib, with every exchange written down.
 struct Watched {
-    hamlib: LinkedHamlib,
     log: Log,
     /// The time Hamlib gives every model for one answer, in place of its own.
     model_ms: Option<i64>,
@@ -114,7 +139,7 @@ struct Watched {
 
 impl HamlibSeam for Watched {
     fn rigs(&self) -> Vec<RegisteredRig> {
-        let mut rigs = self.hamlib.rigs();
+        let mut rigs = self.log.hamlib.borrow().rigs();
         for rig in &mut rigs {
             rig.timeout_ms = self.model_ms.unwrap_or(rig.timeout_ms);
         }
@@ -128,26 +153,32 @@ impl HamlibSeam for Watched {
         if real::on_the_real_radio() {
             within_the_safety_limit(&exchange);
         }
-        self.log.0.borrow_mut().push(Exchanged {
+        self.log.exchanges.borrow_mut().push(Exchanged {
             exchange: exchange.clone(),
             times,
             begun: Instant::now(),
             end: None,
+            returned: None,
         });
-        self.hamlib.begin(exchange, times);
+        self.log.hamlib.borrow_mut().begin(exchange, times);
     }
 
     fn ended(&mut self) -> Option<Result<HamlibAnswer, ExchangeFailure>> {
-        let end = self.hamlib.ended()?;
-        let mut log = self.log.0.borrow_mut();
-        let last = log.last_mut().expect("an exchange begun");
-        assert!(last.end.is_none(), "two ends of {:?}", last.exchange);
-        last.end = Some((Instant::now(), end.clone()));
+        let end = self.log.hamlib.borrow_mut().ended()?;
+        {
+            let mut log = self.log.exchanges.borrow_mut();
+            let last = log.last_mut().expect("an exchange begun");
+            assert!(last.end.is_none(), "two ends of {:?}", last.exchange);
+            last.end = Some((Instant::now(), end.clone()));
+        }
+        self.log.look();
         Some(end)
     }
 
     fn ready(&self) -> bool {
-        self.hamlib.ready()
+        let ready = self.log.hamlib.borrow().ready();
+        self.log.seen(ready);
+        ready
     }
 }
 
@@ -188,9 +219,11 @@ pub fn on_the_radio(
         serial_ports: vec![real::port()],
         ..setup
     };
-    let log = Log::default();
+    let log = Log {
+        exchanges: Rc::default(),
+        hamlib: Rc::new(RefCell::new(LinkedHamlib::new())),
+    };
     let watched = Watched {
-        hamlib: LinkedHamlib::new(),
         log: log.clone(),
         model_ms,
     };

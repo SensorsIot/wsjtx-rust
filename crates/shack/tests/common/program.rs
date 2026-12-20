@@ -1598,8 +1598,37 @@ pub struct TestProgram {
     pub standard_error: Text,
     pub program_directory: PathBuf,
     pub radio: RadioSetup,
-    shown: Arc<Mutex<Vec<Arc<UiChange>>>>,
+    shown: Arc<Mutex<Shown>>,
     _follow: Option<Sender<()>>,
+}
+
+/// What the UIs have shown, and the changes on their way to it. A read takes in every change the
+/// program has sent before it, so that it is in step with the program's answers: the program
+/// sends a change to every follower before it answers the act that made it.
+struct Shown {
+    changes: Vec<Arc<UiChange>>,
+    coming: Receiver<Arc<UiChange>>,
+}
+
+impl Shown {
+    /// Takes in what has come; false once the program has closed the channel.
+    fn take_in(&mut self) -> bool {
+        loop {
+            match self.coming.try_recv() {
+                Ok(change) => self.changes.push(change),
+                Err(mpsc::TryRecvError::Empty) => return true,
+                Err(mpsc::TryRecvError::Disconnected) => return false,
+            }
+        }
+    }
+}
+
+impl std::ops::Deref for Shown {
+    type Target = Vec<Arc<UiChange>>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.changes
+    }
 }
 
 impl TestProgram {
@@ -1700,21 +1729,22 @@ impl TestProgram {
         };
         let program = ShackProgram::start(seams);
         let uis = program.uis();
-        let shown = Arc::new(Mutex::new(Vec::new()));
         let (changes, coming) = mpsc::channel();
         let first = uis.follow(changes);
-        lock(&shown).extend(first);
+        let shown = Arc::new(Mutex::new(Shown {
+            changes: first,
+            coming,
+        }));
         let (stop, stopped) = mpsc::channel::<()>();
         let kept = Arc::clone(&shown);
         thread::spawn(move || loop {
-            match coming.recv_timeout(Duration::from_millis(20)) {
-                Ok(change) => lock(&kept).push(change),
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
-                Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            if !lock(&kept).take_in() {
+                return;
             }
             if !matches!(stopped.try_recv(), Err(mpsc::TryRecvError::Empty)) {
                 return;
             }
+            thread::sleep(Duration::from_millis(20));
         });
         TestProgram {
             program: Some(program),
@@ -1796,11 +1826,18 @@ impl TestProgram {
     // --- What the UIs show.
 
     pub fn shown(&self) -> Vec<Arc<UiChange>> {
-        lock(&self.shown).clone()
+        self.seen().changes.clone()
+    }
+
+    /// What the UIs have shown up to now, every change the program sent before taken in.
+    fn seen(&self) -> MutexGuard<'_, Shown> {
+        let mut shown = lock(&self.shown);
+        shown.take_in();
+        shown
     }
 
     pub fn shack_value(&self, name: ShackValueName) -> Option<ShackValue> {
-        let shown = lock(&self.shown);
+        let shown = self.seen();
         shown.iter().rev().find_map(|change| match &**change {
             UiChange::ShackValue(value) if value.name() == name => Some(value.clone()),
             _ => None,
@@ -1812,7 +1849,7 @@ impl TestProgram {
         letter: StationLetter,
         name: StationValueName,
     ) -> Option<StationValue> {
-        let shown = lock(&self.shown);
+        let shown = self.seen();
         shown.iter().rev().find_map(|change| match &**change {
             UiChange::StationValue(at, value) if *at == letter && value.name() == name => {
                 Some(value.clone())
@@ -1827,7 +1864,7 @@ impl TestProgram {
         letter: StationLetter,
         name: StationValueName,
     ) -> Vec<StationValue> {
-        let shown = lock(&self.shown);
+        let shown = self.seen();
         shown
             .iter()
             .filter_map(|change| match &**change {
@@ -2078,7 +2115,7 @@ impl TestProgram {
 
     /// The contents of the sentMessages the station has shown, in order.
     pub fn sent(&self, letter: StationLetter) -> Vec<String> {
-        let shown = lock(&self.shown);
+        let shown = self.seen();
         shown
             .iter()
             .filter_map(|change| match &**change {
@@ -2164,7 +2201,7 @@ impl TestProgram {
 
     /// The last RankedMessage of the station whose content is `content`.
     pub fn ranked(&self, letter: StationLetter, content: &str) -> Option<RankedMessageRef> {
-        let shown = lock(&self.shown);
+        let shown = self.seen();
         shown.iter().rev().find_map(|change| match &**change {
             UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
                 StationItem::RankedMessage(ranked) if ranked.decoded_message.content == content => {
@@ -2182,7 +2219,7 @@ impl TestProgram {
 
     /// Whether the station was given a QsoKept: a QSO of it was logged.
     pub fn logged(&self, letter: StationLetter) -> bool {
-        let shown = lock(&self.shown);
+        let shown = self.seen();
         shown.iter().any(|change| {
             matches!(&**change, UiChange::StationItem(at, sourced)
                 if *at == letter && matches!(sourced.item, StationItem::QsoKept(_)))
