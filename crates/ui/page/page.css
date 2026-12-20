@@ -375,7 +375,8 @@ body.detached[data-layout="wide"] {
 
 .list {
   flex: 1;
-  min-height: calc(26 * 1.35em);
+  /* The head and 25 rows of one line (CL-113-01), with the head's border. */
+  min-height: calc(26 * 1.35em + 2px);
   overflow-y: auto;
   overflow-x: hidden;
   font-size: 13px;
@@ -1004,6 +1005,14 @@ body[data-layout="stacked"] .period-bar {
 body[data-layout="stacked"] .list {
   max-height: 60vh;
   min-height: 8em;
+}
+
+/* Band Activity keeps 25 rows here too (CL-113-01): a stacked row takes two lines, its message
+   on the second, and the page scrolls instead of the list. */
+body[data-layout="stacked"] .band-activity .list {
+  flex: none;
+  max-height: none;
+  min-height: calc(25 * 2 * 1.35em + 2px);
 }
 
 body[data-layout="stacked"] .list .row.head {
