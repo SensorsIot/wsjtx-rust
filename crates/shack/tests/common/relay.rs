@@ -104,26 +104,26 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
             let mut head_done = false;
             let mut bytes = [0; 16_384];
             while let Ok(count @ 1..) = from.read(&mut bytes) {
+                seen.extend_from_slice(&bytes[..count]);
+                // The kind is known before the head reaches the shack, so before its answer.
+                if !head_done {
+                    if let Some(end) = find(&seen, b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
+                        let socket =
+                            head.starts_with("get /ws ") && head.contains("upgrade: websocket");
+                        *is_socket.lock().expect("the kind") = Some(socket);
+                        if socket {
+                            shared.openings.fetch_add(1, Ordering::SeqCst);
+                        }
+                        head_done = true;
+                        seen.drain(..end + 4);
+                    }
+                }
                 if into.write_all(&bytes[..count]).is_err() {
                     break;
                 }
-                seen.extend_from_slice(&bytes[..count]);
                 if !head_done {
-                    let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") else {
-                        continue;
-                    };
-                    let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
-                    let socket =
-                        head.starts_with("get /ws ") && head.contains("upgrade: websocket");
-                    *is_socket.lock().expect("the kind") = Some(socket);
-                    if socket {
-                        shared.openings.fetch_add(1, Ordering::SeqCst);
-                    }
-                    head_done = true;
-                    seen.drain(..end + 4);
-                    if !socket {
-                        seen.clear();
-                    }
+                    continue;
                 }
                 if *is_socket.lock().expect("the kind") == Some(true) {
                     while let Some((text, used)) = client_text(&seen) {
@@ -139,29 +139,42 @@ fn carry(shared: Arc<Shared>, near: TcpStream, far: TcpStream) {
             let _ = into.shutdown(Shutdown::Both);
         });
     }
-    // The shack's way, with the build swapped on a socket.
+    // The shack's way. On a socket it goes in whole frames, so that a swap sees each frame whole
+    // and holds back no frame that is whole.
     thread::spawn(move || {
         let (mut from, mut into) = (far, near);
         let mut waiting: Vec<u8> = Vec::new();
+        let mut head_left = true;
         let mut bytes = [0; 16_384];
         while let Ok(count @ 1..) = from.read(&mut bytes) {
             waiting.extend_from_slice(&bytes[..count]);
-            let swap = shared.swap.lock().expect("the swap").clone();
             let socket = *is_socket.lock().expect("the kind") == Some(true);
-            let keep = match (&swap, socket) {
-                (Some((old, new)), true) => {
+            let out = if socket {
+                let mut whole = 0;
+                if head_left {
+                    if let Some(end) = find(&waiting, b"\r\n\r\n") {
+                        whole = end + 4;
+                        head_left = false;
+                    }
+                }
+                if !head_left {
+                    while let Some((_, used)) = client_text(&waiting[whole..]) {
+                        whole += used;
+                    }
+                }
+                let swap = shared.swap.lock().expect("the swap").clone();
+                if let Some((old, new)) = swap {
                     let mut at = 0;
-                    while let Some(found) = find(&waiting[at..], old) {
+                    while let Some(found) = find(&waiting[at..whole], &old) {
                         let place = at + found;
-                        waiting[place..place + old.len()].copy_from_slice(new);
+                        waiting[place..place + old.len()].copy_from_slice(&new);
                         at = place + old.len();
                     }
-                    // A part of `from` at the end may be cut; it waits for the rest.
-                    old.len().saturating_sub(1).min(waiting.len())
                 }
-                _ => 0,
+                whole
+            } else {
+                waiting.len()
             };
-            let out = waiting.len() - keep;
             if into.write_all(&waiting[..out]).is_err() {
                 break;
             }
@@ -188,8 +201,8 @@ fn find(bytes: &[u8], part: &[u8]) -> Option<usize> {
     bytes.windows(part.len()).position(|w| w == part)
 }
 
-/// The first frame a page sent, unmasked: its text where it is a text frame, and its length; none
-/// while it is not whole.
+/// The first frame of a socket, a page's unmasked: its text where it is a text frame, and its
+/// length; none while it is not whole.
 fn client_text(bytes: &[u8]) -> Option<(Option<String>, usize)> {
     if bytes.len() < 2 {
         return None;
