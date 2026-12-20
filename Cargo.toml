@@ -24,3 +24,7 @@ rust-version = "1.75"
 # The decoder keeps the pace of the periods in an unoptimized build too.
 [profile.dev.package.wstx-receive]
 opt-level = 3
+
+# The resampling of the slice audio keeps the pace of the audio in an unoptimized build too.
+[profile.dev.package.wstx-radiocontroller]
+opt-level = 3
