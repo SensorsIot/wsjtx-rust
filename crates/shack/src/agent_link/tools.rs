@@ -237,8 +237,8 @@ pub(super) fn call(
                 let (status, result) = refuse(LinkAnswer::refusal(REQUEST_TOO_LARGE, None));
                 return finish(status, result);
             }
-            let answered =
-                move |answer: LinkAnswer| finish(answer.status, Json::Object(answer.features));
+            // The owner's answer as it came: the body the operator link gives it.
+            let answered = move |answer: LinkAnswer| finish(answer.status, answer.json());
             give(uis, log_upload, name, body, Box::new(answered));
         }
     }

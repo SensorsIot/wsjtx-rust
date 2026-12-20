@@ -99,9 +99,14 @@ impl LinkAnswer {
 
     /// The body of the operator link's answer: `v` and the features.
     pub(crate) fn body(self) -> String {
+        self.json().text()
+    }
+
+    /// The same body as JSON.
+    pub(crate) fn json(self) -> Json {
         let mut members = vec![("v".to_owned(), Json::Number("1".to_owned()))];
         members.extend(self.features);
-        Json::Object(members).text()
+        Json::Object(members)
     }
 }
 
