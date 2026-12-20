@@ -1070,7 +1070,9 @@ export function buildShackUI(place, act) {
     for (const [name, title] of SECTIONS) {
       nav.append(button(document, title, `Goes to ${title}.`, { "data-control": "section", "data-choice": name }, () => openSettings(name)));
     }
-    const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give) }, [
+    // A close drops what is typed and not given: its fields go with the drawer ('CL-227-01').
+    const closing = () => typed.clear();
+    const handle = openOverlay(ui, { name: "settings", title: "Settings", halt: haltButton(document, give), closing }, [
       lineText,
       nav,
       shackSection,
