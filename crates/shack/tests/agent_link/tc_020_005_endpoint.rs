@@ -123,7 +123,7 @@ fn a_request_without_origin_passes_and_no_authorization_is_asked() {
 }
 
 // Proves: TC-020-005-P
-// Factor: version=legacy
+// Factor: version=handshake
 // Factor: method=toolsCall
 #[test]
 fn a_tools_call_of_each_legacy_version_is_answered() {
@@ -233,7 +233,7 @@ fn a_request_without_id_of_another_method_is_invalid() {
 
 // Proves: TC-020-005-P
 // Factor: method=initialize
-// Factor: version=legacy
+// Factor: version=handshake
 #[test]
 fn initialize_is_answered_with_the_legacy_version_it_asks_for() {
     let link = TestLink::start();
@@ -256,7 +256,7 @@ fn initialize_is_answered_with_the_legacy_version_it_asks_for() {
 
 // Proves: TC-020-005-P
 // Factor: method=initializeOther
-// Factor: version=legacy
+// Factor: version=handshake
 #[test]
 fn initialize_of_another_version_is_answered_with_the_first_legacy_one() {
     let link = TestLink::start();
