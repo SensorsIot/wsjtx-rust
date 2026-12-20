@@ -1,8 +1,10 @@
 //! What the shack and the operator link need of the PC, as the product fills it.
 
 use std::cell::RefCell;
+use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+use std::os::windows::ffi::OsStringExt;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -13,11 +15,14 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use windows_sys::core::PWSTR;
 use windows_sys::w;
 use windows_sys::Win32::Foundation::{ERROR_SHARING_VIOLATION, HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Shutdown::ShutdownBlockReasonCreate;
 use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
+use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, SHGetKnownFolderPath};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, PostMessageW,
     PostQuitMessage, RegisterClassW, MSG, WM_CLOSE, WM_DESTROY, WM_ENDSESSION, WM_QUERYENDSESSION,
@@ -39,8 +44,7 @@ pub struct OperatingSystemOtherShack {
 impl OperatingSystemOtherShack {
     /// The product's file, the same for every user of the PC. Nothing is claimed yet.
     pub fn new() -> Self {
-        let every_users = std::env::var_os("ProgramData")
-            .map_or_else(|| PathBuf::from(r"C:\ProgramData"), PathBuf::from);
+        let every_users = program_data().unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
         Self::at(every_users.join("WstxRust").join("shack.lock"))
     }
 
@@ -74,6 +78,25 @@ impl OperatingSystemOtherShack {
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => read(),
             created => created,
         }
+    }
+}
+
+/// The folder of every user's program data, as Windows knows it (FOLDERID_ProgramData).
+fn program_data() -> Option<PathBuf> {
+    let mut path: PWSTR = std::ptr::null_mut();
+    // SAFETY: the GUID lives as long as the program, and `path` receives a string the call
+    // allocates, which is read up to its terminating zero and freed once, also on failure.
+    unsafe {
+        let result =
+            SHGetKnownFolderPath(&FOLDERID_ProgramData, 0, std::ptr::null_mut(), &mut path);
+        let folder = (result >= 0 && !path.is_null()).then(|| {
+            let length = (0..).take_while(|&at| *path.add(at) != 0).count();
+            PathBuf::from(OsString::from_wide(std::slice::from_raw_parts(
+                path, length,
+            )))
+        });
+        CoTaskMemFree(path as *const _);
+        folder
     }
 }
 

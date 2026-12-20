@@ -47,8 +47,7 @@ fn nonstandard(content: &str, hashed: &str, hash_second: bool) -> DecodedMessage
 #[test]
 fn the_standard_calls_of_the_protocol() {
     for callsign in [
-        "K1ABC", "W9XYZ", "HB9BLA", "2E0ABC", "4X1AB", "9A1A", "A1B", "K1A", "HB9BLA/P",
-        "K1ABC/R",
+        "K1ABC", "W9XYZ", "HB9BLA", "2E0ABC", "4X1AB", "9A1A", "A1B", "K1A", "HB9BLA/P", "K1ABC/R",
     ] {
         assert!(is_standard_callsign(callsign), "{callsign}");
     }
