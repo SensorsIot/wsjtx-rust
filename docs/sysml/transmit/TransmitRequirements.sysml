@@ -140,7 +140,8 @@ package WstxTransmitRequirements {
              (RequestTransmitter with txOffset and forMessage), and sends only while the
              transmitter twin's approval holds (approved). The transmitter twin keys the radio
              and releases it ('CL-008-09'). Transmit does not wait for the radio's key: with the
-             approval it gives the audio at the start CL-009-02 gives.
+             approval it gives the audio at the start CL-009-02 gives; the transmitter twin plays
+             it from the confirmed key ('CL-009-06').
              The message transmitted is messageToSend as it stands when the audio starts: a
              change before that moment is the one transmitted, without a new request for the
              transmitter; a change after it goes in the next own period. A messageToSend taken
@@ -206,8 +207,9 @@ package WstxTransmitRequirements {
         @DiffersFromSource {
             what = "WSJT-X starts the audio TxDelay after its radio reports the PTT command "
                 + "carried out (MainWindow::handle_transceiver_update, "
-                + "startTxAudioAfterPttDelay); the station starts it at the start 'CL-009-02' "
-                + "gives and does not wait for the key ('CL-009-03').";
+                + "startTxAudioAfterPttDelay); the transmitter twin plays it from the confirmed "
+                + "key without a TxDelay ('CL-009-06'), at the place in the period 'CL-009-02' "
+                + "gives.";
         }
         @CoderChoice { what = "a transmission whose AudioStarted does not come"; }
         @CoderChoice { what = "a change of ownParity or operatingMode before the waveform"; }
@@ -313,6 +315,8 @@ package WstxTransmitRequirements {
 
     verification <'TC-006-006'> 'A message of the QSO on the band' {
         subject transmit : WstxTransmit::Transmit;
+        doc /* With every split, no sample of the waveform reaches the radio's audio input before
+               the radio reports that it transmits. */
         @CaseLevel { level = 3; }
         enum def RadioWay { enum catLink; enum flexRadio; }
         in splitChosen : WstxRadioController::SplitOperation
@@ -355,7 +359,8 @@ package WstxTransmitRequirements {
              limit of its own: the transmitter twin makes its Tune check first ('CL-009-11'),
              approves when the check passes, keys the radio and releases it ('CL-008-09').
              With the approval transmit gives the tone at once (Tone, with the played
-             frequency): a check that passes always gives the tone.
+             frequency); the transmitter twin plays it from the confirmed key ('CL-009-06'), and
+             its limit counts from there: a check that passes always gives the tone.
              The tune ends: at a SetTune that switches off, which is always taken, also during
              the check; when the transmitter twin refuses the transmitter or takes its approval
              back (TransmitterRefused: the Tune check failed, the radio link is missing, an SWR
@@ -429,6 +434,9 @@ package WstxTransmitRequirements {
 
     verification <'TC-111-022'> 'A Tune tone of the operator on the radio' {
         subject transmit : WstxTransmit::Transmit;
+        doc /* With every split, no sample of the tone reaches the radio's audio input before the
+               radio reports that it transmits; the tone lasts from that report until it is
+               switched off. */
         @CaseLevel { level = 3; }
         enum def RadioWay { enum catLink; enum flexRadio; }
         in splitChosen : WstxRadioController::SplitOperation
