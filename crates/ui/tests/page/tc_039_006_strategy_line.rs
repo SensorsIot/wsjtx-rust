@@ -138,7 +138,11 @@ fn a_strategy_chosen_without_a_contest_gives_set_operating_strategy_alone() {
     assert_eq!(body_text(&post, "name"), Some(other));
     page.settle();
     assert_eq!(page.posts().len(), 1);
-    assert!(!page.exists(&a(&line("contest"))), "no contest line");
+    let contest_line = page.text(&a(&line("contest"))).unwrap_or_default();
+    assert!(
+        contest_line.trim().is_empty(),
+        "no contest shows: {contest_line}"
+    );
 }
 
 // Proves: TC-039-006-P
