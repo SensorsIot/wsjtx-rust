@@ -4,4 +4,5 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod tc_003_001_flows;
 mod tc_003_002_listener;
