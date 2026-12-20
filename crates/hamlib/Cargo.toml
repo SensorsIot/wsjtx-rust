@@ -23,3 +23,8 @@ wstx-qso = { path = "../qso" }
 wstx-receive = { path = "../receive" }
 wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
+
+# The tests of Transmit on a radio, with the IC-7300 simulator; they stand with Transmit's tests.
+[[test]]
+name = "transmit_on_the_radio"
+path = "../transmit/tests/with_radio/main_radio.rs"
