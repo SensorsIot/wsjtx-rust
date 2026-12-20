@@ -10,13 +10,13 @@
 use std::sync::mpsc::Receiver;
 
 use wstx_qso::StartCQ;
-use wstx_radiocontroller::{HaltCause, HamlibExchange, RadioMode, Sideband};
+use wstx_radiocontroller::{HaltCause, HamlibExchange, RadioMode, Sideband, SliceLostAnswer};
 use wstx_settings::StationLetter::{self, A, B, C};
 use wstx_shack::{ShackLife, ShackThread, UiAct};
 use wstx_transmit::{FindLevel, SetTune};
 use wstx_ui::{
-    ActAnswer, EmergencyHaltRequest, OffReason, SetAuto, StationAct, StationChosen, StationValue,
-    StationValueName,
+    ActAnswer, EmergencyHaltRequest, OffReason, SetAuto, ShackAct, StationAct, StationChosen,
+    StationValue, StationValueName,
 };
 
 use crate::common::program::{
@@ -364,38 +364,40 @@ fn a_missing_link_that_does_not_close_is_no_cause() {
     assert!(!program.keyed());
 }
 
-// --- In the shack's startup: the shack log is held at its read, so the shack stays in startup.
+// --- A station in startup while the shack is in service: its slice was closed outside.
 
 // Proves: TC-009-015-P
-// Factor: occasion=causeInShackStartup
+// Factor: occasion=causeWithStationInStartup
 // Factor: stationAtHalt=inStartup
 #[test]
-fn a_cause_in_the_shacks_startup_halts_and_then_the_station_works() {
+fn a_cause_at_another_slice_halts_a_station_in_startup_and_then_it_works() {
     let folder = TestFolder::new();
-    let mut start = Start::in_folder(&folder, RadioSetup::Cat);
-    // Held from the program's first moment: a hold after the start comes after the read.
-    start.hold_at_start = vec![ShackThread::Log];
-    let program = TestProgram::start(&start);
-    program.name_radio();
-    program.run_until("A there", |p| p.stations().contains(&A));
-    program.cat.set(|c| {
-        c.takes_only
-            .push(|x| matches!(x, HamlibExchange::SetFrequency(_)));
-        c.dial_hz = 14_100_000.0;
-    });
+    let program = active(&folder, RadioSetup::Flex(2));
+    program.flex.slice_goes('B');
+    program.run_until("B in startup", |p| !p.slice_live(B));
+    let from = program.record.len();
+    program.flex.dial_kept('A', 14_100_000.0);
     every_station_shows(&program, HaltCause::RadioDiffers);
-    assert_ne!(program.life(), ShackLife::InService, "still in startup");
-    // The difference can be set back from now on.
-    program.cat.set(|c| c.takes_only.clear());
-    program.pace.release(ShackThread::Log);
-    program.wait_in_service();
-    program.wait_stations_active();
-    assert!(taken(&program.tune(A, true)), "the Tune taken");
-    program.run_until("the Tune on the air", |p| p.tune_on(A) && p.keyed());
-    assert!(taken(&program.tune(A, false)));
-    program.run_until("the Tune off", |p| !p.tune_on(A) && !p.keyed());
-    program.calls_cq_on_air(A);
+    nothing_keyed_from(&program, from);
+    assert!(!program.slice_live(B), "B stays in startup");
+    assert_eq!(program.halt_cause(B), Some(HaltCause::RadioDiffers));
+    // A's dial can be set back from now on.
+    program.flex.set(|f| f.dial_kept.clear());
+    let answer = program.shack_act(ShackAct::SliceLostAnswer(SliceLostAnswer {
+        letter: B,
+        open_new: true,
+    }));
+    assert!(taken(&answer), "{answer:?}");
+    program.run_until("B active again", |p| p.slice_live(B));
+    assert!(taken(&program.tune(B, true)), "the Tune taken");
+    program.run_until("the Tune on the air", |p| p.tune_on(B) && p.keyed());
+    assert!(taken(&program.tune(B, false)));
+    program.run_until("the Tune off", |p| !p.tune_on(B) && !p.keyed());
+    program.calls_cq_on_air(B);
+    assert!(program.flex.transmitting(), "B's QSO keys the radio");
 }
+
+// --- In the shack's startup: the shack log is held at its read, so the shack stays in startup.
 
 // Proves: TC-009-015-P
 // Factor: occasion=operatorInShackStartup

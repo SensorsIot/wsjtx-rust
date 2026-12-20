@@ -5,5 +5,6 @@
   {"path": "crates/ranking/tests/fakes.rs", "text": "2000-03-01", "kind": "D3"},
   {"path": "crates/ranking/tests/tc_011_003_worked_set.rs", "text": "2026-12-14", "kind": "D3"},
   {"path": "crates/ranking/tests/tc_011_003_worked_set.rs", "text": "2026-12-15", "kind": "D3"},
-  {"path": "crates/ranking/tests/tc_124_001_wanted_first.rs", "text": "2026-12-14", "kind": "D3"}
+  {"path": "crates/ranking/tests/tc_124_001_wanted_first.rs", "text": "2026-12-14", "kind": "D3"},
+  {"path": "crates/shack/tests/agent_link/tc_020_005_endpoint.rs", "text": "legacy", "kind": "M"}
 ]

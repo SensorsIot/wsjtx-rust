@@ -676,6 +676,8 @@ pub struct Flex {
     /// The slices it has, with their dial and RadioMode.
     pub slices: BTreeMap<char, (f64, RadioMode)>,
     pub transmitting: bool,
+    /// The dial a slice keeps whatever the shack tunes it to.
+    pub dial_kept: BTreeMap<char, f64>,
     /// The letters of the slices that are the shack's.
     ours: BTreeSet<char>,
     streams: BTreeMap<char, (i64, u64)>,
@@ -701,6 +703,7 @@ impl FlexStandIn {
             slices_offered,
             slices: BTreeMap::new(),
             transmitting: false,
+            dial_kept: BTreeMap::new(),
             ours: BTreeSet::new(),
             streams: BTreeMap::new(),
             work: FlexWork::Nothing,
@@ -729,6 +732,21 @@ impl FlexStandIn {
             f.ours.remove(&letter);
             f.streams.remove(&letter);
             f.reports.push(FlexReport::SliceGone(letter));
+        });
+    }
+
+    /// The dial of the slice is changed at the radio, which reports it by itself, and the slice
+    /// keeps it whatever the shack tunes it to.
+    pub fn dial_kept(&self, letter: char, dial_frequency_hz: f64) {
+        self.set(|f| {
+            f.dial_kept.insert(letter, dial_frequency_hz);
+            if let Some(slice) = f.slices.get_mut(&letter) {
+                slice.0 = dial_frequency_hz;
+            }
+            f.reports.push(FlexReport::DialFrequency {
+                letter,
+                dial_frequency_hz,
+            });
         });
     }
 
@@ -845,8 +863,9 @@ impl FlexSessionSeam for FlexStandIn {
                         ..
                     } = command
                     {
+                        let kept = f.dial_kept.get(&letter).copied();
                         if let Some(slice) = f.slices.get_mut(&letter) {
-                            slice.0 = dial_frequency_hz.unwrap_or(slice.0);
+                            slice.0 = kept.or(dial_frequency_hz).unwrap_or(slice.0);
                             slice.1 = radio_mode;
                         }
                     }

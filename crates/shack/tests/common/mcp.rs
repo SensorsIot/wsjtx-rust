@@ -2,8 +2,8 @@
 //! sent over the operator link's listener or handed to an AgentLink directly.
 //!
 //! The names of the modern version's headers and of its key in `_meta` stand here once, as the
-//! ExternalSource (Model Context Protocol 2026-07-28) names them; the SysmlModel names only
-//! MCP-Protocol-Version.
+//! ExternalSource (Model Context Protocol, at ProtocolVersions::modern) names them; the SysmlModel
+//! names only MCP-Protocol-Version.
 
 use std::sync::mpsc::channel;
 use std::sync::Arc;
@@ -44,7 +44,7 @@ pub const VERSION_NOT_OFFERED: i64 = -32022;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Version {
     Modern,
-    /// The legacy version of this place in ProtocolVersions::legacy.
+    /// An older version the endpoint offers, by its place in their list after the modern one.
     Legacy(usize),
 }
 
