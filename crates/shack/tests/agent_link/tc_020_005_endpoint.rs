@@ -65,7 +65,7 @@ fn assert_modern_result(result: &Json) {
     assert_server_info(result.at(&["_meta", SERVER_INFO_KEY]).clone());
 }
 
-/// A result of a legacy version: no resultType and no _meta.
+/// A result of an offered version other than the modern one: no resultType and no _meta.
 #[track_caller]
 fn assert_legacy_result(result: &Json) {
     let mut result = result.clone();
@@ -123,7 +123,7 @@ fn a_request_without_origin_passes_and_no_authorization_is_asked() {
 }
 
 // Proves: TC-020-005-P
-// Factor: version=legacy
+// Factor: version=handshake
 // Factor: method=toolsCall
 #[test]
 fn a_tools_call_of_each_legacy_version_is_answered() {
@@ -175,7 +175,8 @@ fn assert_names_the_shack(mut result: Json) {
     assert!(instructions.contains("K1ABC"), "{instructions}");
 }
 
-/// A modern ping gives resultType and serverInfo alone; a legacy one an empty object.
+/// A modern ping gives resultType and serverInfo alone; one of another offered version an
+/// empty object.
 // Proves: TC-020-005-P
 // Factor: method=ping
 #[test]
@@ -232,7 +233,7 @@ fn a_request_without_id_of_another_method_is_invalid() {
 
 // Proves: TC-020-005-P
 // Factor: method=initialize
-// Factor: version=legacy
+// Factor: version=handshake
 #[test]
 fn initialize_is_answered_with_the_legacy_version_it_asks_for() {
     let link = TestLink::start();
@@ -255,7 +256,7 @@ fn initialize_is_answered_with_the_legacy_version_it_asks_for() {
 
 // Proves: TC-020-005-P
 // Factor: method=initializeOther
-// Factor: version=legacy
+// Factor: version=handshake
 #[test]
 fn initialize_of_another_version_is_answered_with_the_first_legacy_one() {
     let link = TestLink::start();
@@ -505,7 +506,7 @@ fn headers_that_do_not_match_are_refused() {
             "{rpc:?}"
         );
     }
-    // Without the version in _meta: a legacy request with no header, or the modern one in it.
+    // Without the version in _meta: a request with no header, or with the modern version in it.
     let mut legacy = Rpc::new("tools/list", OLD);
     legacy.bare = true;
     let answer = ask(&link, &legacy);
@@ -516,8 +517,8 @@ fn headers_that_do_not_match_are_refused() {
     link.uis.assert_no_request();
 }
 
-/// A method not found: 404 in the modern version, 200 in a legacy one; discover is no legacy
-/// method.
+/// A method not found: 404 in the modern version, 200 in another offered one; discover is a
+/// method of the modern version alone.
 // Proves: TC-020-005-N
 // Factor: refusal=methodNotFound
 #[test]
