@@ -142,7 +142,7 @@ fn the_field_day_messages_carry_the_station_s_exchange_and_fd() {
 fn the_rtty_messages_carry_the_rst_with_the_station_s_exchange_and_ru() {
     let his = |ack| rtty(OWN, HIS, ack, 579, "MA");
     let cq = "CQ RU HB9BLA JN47";
-    written_exchange(Activity::Rtty, "DX", cq, "549 DX", his);
+    written_exchange(Activity::Rtty, "CT", cq, "549 CT", his);
 }
 
 // Factor: activity=rttySerial
@@ -152,6 +152,7 @@ fn the_rtty_messages_carry_the_contest_serial_or_a_fixed_one() {
     let his = |ack| rtty(OWN, HIS, ack, 579, "0013");
     let cq = "CQ RU HB9BLA JN47";
     written_exchange(Activity::Rtty, "#", cq, "549 0001", his);
+    written_exchange(Activity::Rtty, "DX", cq, "549 0001", his);
     written_exchange(Activity::Rtty, "0123", cq, "549 0123", his);
 }
 
@@ -188,9 +189,9 @@ fn the_digit_of_the_rst_follows_the_report_from_2_to_9() {
         (18, 9),
         (49, 9),
     ] {
-        let mut b = Bench::exchanging(Activity::Rtty, "DX");
+        let mut b = Bench::exchanging(Activity::Rtty, "CT");
         b.call(his_cq().snr(snr));
-        assert_eq!(text(&b), format!("K1ABC HB9BLA 5{digit}9 DX"), "{snr} dB");
+        assert_eq!(text(&b), format!("K1ABC HB9BLA 5{digit}9 CT"), "{snr} dB");
     }
 }
 
@@ -200,7 +201,7 @@ fn tx3_after(mode: OperatingMode, transmission_ms: i64, rr73_ms: i64) -> String 
     let mut b = Bench::with(|s| {
         s.values.mode = mode;
         s.values.activity = Activity::Rtty;
-        s.values.qso_exchange = Some("DX".into());
+        s.values.qso_exchange = Some("CT".into());
     });
     let at_call = T0 + b.period_ms();
     b.values.borrow_mut().last_transmission_start_ms = Some(at_call - transmission_ms);
@@ -217,7 +218,7 @@ const RR73_MS: i64 = LAST_RR73_S * 1000;
 #[test]
 fn tx3_to_the_next_station_in_time_begins_with_the_thanks_to_the_previous_one() {
     let tx3 = tx3_after(Ft4, TRANSMISSION_MS, RR73_MS);
-    assert_eq!(tx3, "TU; K1ABC HB9BLA R 549 DX");
+    assert_eq!(tx3, "TU; K1ABC HB9BLA R 549 CT");
 }
 
 // Factor: activity=rttyTu, stationOperatingMode=ft4; outside a time of the window, and in FT8; from the requirement
@@ -230,7 +231,7 @@ fn tx3_thanks_nobody_outside_either_time_or_in_ft8() {
         (Ft8, TRANSMISSION_MS, RR73_MS),
     ] {
         let tx3 = tx3_after(mode, transmission_ms, rr73_ms);
-        assert_eq!(tx3, "K1ABC HB9BLA R 549 DX", "{transmission_ms} {rr73_ms}");
+        assert_eq!(tx3, "K1ABC HB9BLA R 549 CT", "{transmission_ms} {rr73_ms}");
     }
 }
 
@@ -241,7 +242,7 @@ fn a_transmission_and_a_counted_rr73_set_the_times_the_station_keeps() {
     let mut b = Bench::with(|s| {
         s.values.mode = Ft4;
         s.values.activity = Activity::Rtty;
-        s.values.qso_exchange = Some("DX".into());
+        s.values.qso_exchange = Some("CT".into());
     });
     b.call(rtty(OWN, HIS, false, 579, "MA"));
     b.transmit();
