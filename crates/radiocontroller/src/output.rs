@@ -384,7 +384,7 @@ impl Core {
         let Some(since) = playing.waiting_since_ms else {
             return;
         };
-        if keyed.is_none_or(|a| a.letter != playing.letter) {
+        if !keyed.is_some_and(|a| a.letter == playing.letter) {
             return;
         }
         let mut read_after = None;
