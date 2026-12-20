@@ -324,7 +324,7 @@ impl Core {
         }
     }
 
-    /// An approval the radio can no longer transmit for is taken back.
+    /// An approval the radio cannot transmit for now is taken back.
     pub(crate) fn follow_approval(&mut self) {
         let approval = self.transmitter.approval.as_ref();
         if approval.is_some_and(|a| !self.ready_for(a.letter)) {

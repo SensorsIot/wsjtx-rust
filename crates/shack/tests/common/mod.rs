@@ -34,7 +34,7 @@ pub const HANGS: Duration = Duration::from_secs(60);
 /// time. A shorter or longer time never makes a correct product fail.
 pub const SILENCE: Duration = Duration::from_millis(5 * OperatorLink::RUN_INTERVAL_MS);
 
-/// Noon UTC of 2026-12-14, the start of an even FT8 and FT4 period.
+/// A shack time at noon UTC, the start of an even FT8 and FT4 period.
 pub const T0: i64 = 1_797_249_600_000;
 
 /// Waits until `look` gives something.

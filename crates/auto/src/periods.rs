@@ -24,8 +24,8 @@ pub(crate) fn parity(period_start_ms: i64, mode: OperatingMode) -> PeriodParity 
 }
 
 /// The starts of the station's latest transmissions. The list of a period can come after the
-/// station's next transmission has started, when lastTransmissionStartMs no longer tells of the
-/// period before the list's.
+/// station's next transmission has started; lastTransmissionStartMs then tells of that one and not
+/// of the period before the list's.
 #[derive(Debug, Default)]
 pub(crate) struct Transmissions {
     starts_ms: VecDeque<i64>,
