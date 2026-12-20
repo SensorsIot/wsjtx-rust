@@ -389,7 +389,13 @@ fn a_reading_of_a_transmission_corrects_nothing_while_a_level_is_found() {
     w.keyed_for(A, ForMessage);
     w.waveform(A, TRANSMISSION_MS, 0);
     w.until("the reading", 3000, |w| w.radio.in_work(X::ReadMeter));
+    w.release(A, false);
+    let mark = w.mark();
     w.request(A, ForLevelFinding);
+    w.until("the finding", 10_000, |w| {
+        assert_eq!(w.refusals(mark, A), []);
+        w.twin().finding
+    });
     w.run_ms(200);
     assert_eq!(common_level(&w), KEPT_DB);
 }
