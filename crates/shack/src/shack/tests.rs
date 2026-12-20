@@ -166,6 +166,16 @@ fn a_session_end_seen_in_startup_closes_in_the_call_that_leaves_startup() {
 }
 
 #[test]
+fn the_stations_start_in_startup_while_the_read_waits() {
+    let parts = Rc::new(Parts::default());
+    parts.slices_offered.set(2);
+    let (mut shack, _) = shack(&parts);
+    assert!(shack.run().is_empty());
+    assert_eq!(shack.life(), ShackLife::Startup);
+    assert_eq!(*parts.told.borrow(), ["add A", "add B"]);
+}
+
+#[test]
 fn stations_follow_the_slices_offered_up_to_six_and_the_last_letter_ends_first() {
     let parts = Rc::new(Parts::default());
     let (mut shack, _) = in_service(&parts);
@@ -181,12 +191,12 @@ fn stations_follow_the_slices_offered_up_to_six_and_the_last_letter_ends_first()
 }
 
 #[test]
-fn no_station_starts_before_the_start_is_sure() {
+fn a_start_ended_at_once_starts_no_station() {
     let parts = Rc::new(Parts::default());
     parts.slices_offered.set(2);
     let (mut shack, _) = shack(&parts);
-    shack.run();
     shack.listener_refused();
+    shack.run();
     parts.log_file_read.set(Some(LogFileRead::RecordsRead));
     assert!(shack.run().is_empty());
     assert_eq!(shack.life(), ShackLife::Ended);

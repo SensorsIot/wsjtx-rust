@@ -199,11 +199,11 @@ impl Shack {
         if self.life == ShackLife::Startup {
             self.run_startup();
         }
-        if self.life == ShackLife::InService {
+        if matches!(self.life, ShackLife::Startup | ShackLife::InService) {
             self.follow_slices();
-            if self.seams.pc_session.ends() {
-                self.close();
-            }
+        }
+        if self.life == ShackLife::InService && self.seams.pc_session.ends() {
+            self.close();
         }
         if self.life == ShackLife::Ending && self.seams.stations.all_in_shutdown() {
             self.seams.shack_log.shack_ends();
@@ -274,7 +274,8 @@ impl Shack {
         }
     }
 
-    /// stationsAsSlices. The stations start only here, once the start is sure.
+    /// stationsAsSlices, in startup and in service: a start ended at once, before the first run,
+    /// starts no station ('CL-005-09').
     fn follow_slices(&mut self) {
         let offered = usize::try_from(self.seams.radio_controller.slices_offered())
             .unwrap_or(0)
