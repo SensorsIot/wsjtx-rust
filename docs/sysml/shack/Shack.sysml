@@ -681,7 +681,7 @@ package WstxShack {
         doc /* The versions of the Model Context Protocol the agent link speaks, in their order:
                the modern one, then the handshake ones, which open by the initialize handshake. */
         attribute modern : String = "2026-07-28";
-        attribute legacy : String[2] ordered = ("2025-11-25", "2025-06-18");
+        attribute handshake : String[2] ordered = ("2025-11-25", "2025-06-18");
     }
 
     attribute def MCPRequestFields {
