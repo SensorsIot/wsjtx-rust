@@ -304,10 +304,9 @@ package WstxTransmit {
     }
 
     attribute def ReleaseLimits {
-        doc /* By when a transmission has ended and the transmitter is given back at the latest. */
+        doc /* The margin after the last sample of a transmission by which it has ended and the
+               transmitter is given back at the latest. */
         attribute releaseMarginMs : Integer = 1000;
-        attribute releaseBoundFT8Ms : Integer = 14500;
-        attribute releaseBoundFT4Ms : Integer = 7000;
     }
 
     attribute def TuneTone {
