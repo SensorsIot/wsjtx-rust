@@ -128,15 +128,16 @@ fn the_serial_ports_of_the_pc_are_read() {
     assert_eq!(read(&mut WindowsSerialPorts::new()), expected);
 }
 
-/// Needed: the com0com pair COM4/COM5 with COM4 free; no simulator. The test holds COM4 open, so
-/// that nobody else can open it.
+/// Needed: the com0com pair COM4/COM5 with COM4 free, no simulator; or the real IC-7300's port,
+/// free (common::real). The test holds that port open, so that nobody else can open it.
 // Proves: TC-044-025-N
 #[test]
-#[ignore = "needs COM4 of the com0com pair, free; runs in the suite hamlib-simulator"]
+#[ignore = "needs COM4 of the com0com pair or the real IC-7300's port, free; see common::real"]
 fn a_port_another_program_has_open_is_read_like_the_others() {
     let mut ports = WindowsSerialPorts::new();
     let free = read(&mut ports);
-    assert!(free.iter().any(|p| p.name == "COM4"), "{free:#?}");
+    let port = common::real::port();
+    assert!(free.iter().any(|p| p.name == port), "{free:#?}");
     let held = civ::open_port();
     assert_eq!(read(&mut ports), free);
     drop(held);

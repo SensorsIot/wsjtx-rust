@@ -8,9 +8,15 @@
 //! opened. Without the cable the tests fail: the VerificationCase is inconclusive then.
 //!
 //! What is played is heard at the other end of the cable through the product's input
-//! AudioEndpoint, which TC-002-002 proves with a sound the product did not make.
+//! AudioEndpoint, which TC-002-002 proves with a sound the product did not make. In a TestRun on
+//! the real IC-7300 (common::real) the tests skip: they hear what is transmitted on the cable.
 
 mod common;
+
+use common::real::skips_on_the_real_radio;
+
+/// Why the tests skip on the real radio.
+const ON_THE_CABLE: &str = "hears the transmitted audio on the Hi-Fi Cable";
 
 use common::cables::{
     heard, id_of, ms_of, peak_of, played_peak, samples_of, tone_of, within_1_db, HIFI_IN, HIFI_OUT,
@@ -131,6 +137,9 @@ fn stops_at(w: &mut World, end: impl FnOnce(&mut World)) {
 #[test]
 #[ignore = "needs the Hi-Fi Cable, free; runs in the suite hamlib-simulator"]
 fn the_output_named_by_its_id_plays_what_it_is_given() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, _) = linked_on_the_cable();
     plays_to_the_end(&mut w);
     assert_eq!(w.not_ready(), []);
@@ -141,6 +150,9 @@ fn the_output_named_by_its_id_plays_what_it_is_given() {
 #[test]
 #[ignore = "needs the Hi-Fi Cable, free; runs in the suite hamlib-simulator"]
 fn an_output_closed_while_it_opens_stays_closed_and_opens_again_when_named() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, output) = on_the_cable();
     w.in_service();
     w.name_output(None);
@@ -157,6 +169,9 @@ fn an_output_closed_while_it_opens_stays_closed_and_opens_again_when_named() {
 #[test]
 #[ignore = "needs the Hi-Fi Cable, free; runs in the suite hamlib-simulator"]
 fn an_open_output_is_closed_and_opens_again_when_named() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, output) = linked_on_the_cable();
     w.name_output(None);
     w.run_ms(1000);
@@ -170,6 +185,9 @@ fn an_open_output_is_closed_and_opens_again_when_named() {
 #[test]
 #[ignore = "needs the Hi-Fi Cable, free; runs in the suite hamlib-simulator"]
 fn two_transmissions_each_play_to_their_end() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, _) = linked_on_the_cable();
     plays_to_the_end(&mut w);
     w.until_released();
@@ -181,6 +199,9 @@ fn two_transmissions_each_play_to_their_end() {
 #[test]
 #[ignore = "needs the Hi-Fi Cable, free; runs in the suite hamlib-simulator"]
 fn a_halt_ends_the_sound_at_once_without_an_end() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, _) = linked_on_the_cable();
     stops_at(&mut w, |w| {
         w.halt_audio(A);
@@ -193,6 +214,9 @@ fn a_halt_ends_the_sound_at_once_without_an_end() {
 #[test]
 #[ignore = "needs the Hi-Fi Cable, free; runs in the suite hamlib-simulator"]
 fn a_close_of_the_output_ends_the_sound_at_once_without_an_end() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, _) = linked_on_the_cable();
     stops_at(&mut w, |w| w.name_output(None));
 }

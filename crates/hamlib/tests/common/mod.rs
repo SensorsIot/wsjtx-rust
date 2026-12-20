@@ -1,13 +1,15 @@
 //! The real RadioController, as crates/radiocontroller/tests/common connects it, with the real
 //! Hamlib or the PC's real AudioEndpoints at its CodeSeams, in the PC's own time.
 //!
-//! Every test that opens a serial port gets a list of serial ports that holds COM4 alone, and
-//! `Watched` lets no other port through to Hamlib.
+//! Every test that opens a serial port gets a list of serial ports that holds the one port of
+//! `real::port` alone, and `Watched` lets no other port through to Hamlib. How a TestRun on the
+//! real IC-7300 is started stands in `real`.
 
 #![allow(dead_code)]
 
 pub mod cables;
 pub mod civ;
+pub mod real;
 #[path = "../../../radiocontroller/tests/common/mod.rs"]
 pub mod shack;
 
@@ -30,6 +32,18 @@ pub const TESTER_MS: i64 = 180_000;
 /// What the tester does now. The text goes past the capture of the test's output.
 pub fn tester(does: &str) {
     let _ = writeln!(stderr(), "TESTER: {does}");
+}
+
+/// What the tester does, or the principal at the real radio, when the radio does not answer.
+pub fn wake_the_radio() {
+    if real::on_the_real_radio() {
+        let port = real::port();
+        tester(&format!(
+            "the real IC-7300 on {port}: on, CI-V 115200 baud, address 94"
+        ));
+    } else {
+        tester("transport_start of the IC-7300 simulator on COM5, if it does not run");
+    }
 }
 
 /// One exchange with the radio through Hamlib.
@@ -109,7 +123,10 @@ impl HamlibSeam for Watched {
 
     fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
         if let HamlibExchange::Open { serial_port, .. } = &exchange {
-            assert_eq!(serial_port, COM4, "the port of the simulator alone");
+            assert_eq!(serial_port, real::port(), "the one port given alone");
+        }
+        if real::on_the_real_radio() {
+            within_the_safety_limit(&exchange);
         }
         self.log.0.borrow_mut().push(Exchanged {
             exchange: exchange.clone(),
@@ -134,15 +151,43 @@ impl HamlibSeam for Watched {
     }
 }
 
-/// A shack whose radio is the IC-7300 simulator behind COM4, before it is in service. The time
+/// The RF POWER `0003` of the real IC-7300 as the part of the full power Hamlib sets.
+const LOWEST_POWER: f64 = 3.0 / 255.0;
+
+/// On the real radio no exchange reaches Hamlib that could break its SafetyLimit: a key only
+/// under `civ::keying`, a dial only on 10, 15, 20 or 40 m, RF POWER `0003` at the most. The test
+/// fails at such an exchange; `civ::Kept` then sets the radio back.
+#[track_caller]
+fn within_the_safety_limit(exchange: &HamlibExchange) {
+    match exchange {
+        HamlibExchange::Key { .. } => {
+            assert!(civ::keying_armed(), "SAFETY: a key without civ::keying");
+        }
+        HamlibExchange::SetFrequency(hz) | HamlibExchange::SetSecondVfo(hz) => {
+            assert!(real::keying_allowed_at(*hz), "SAFETY: a dial of {hz} Hz");
+        }
+        HamlibExchange::SetOutputPower(part) => {
+            assert!(*part <= LOWEST_POWER + 1e-6, "SAFETY: RF POWER {part}");
+        }
+        // VOX keys the radio at any audio.
+        HamlibExchange::SetVox(on) => assert!(!on, "SAFETY: VOX on"),
+        _ => {}
+    }
+}
+
+/// A shack whose radio is the one behind `real::port`, before it is in service. The time
 /// Hamlib gives the model is `model_ms` where given; `fill` puts in the other CodeSeams that are
 /// not TestFakes.
-pub fn on_com4(
+pub fn on_the_radio(
     setup: Setup,
     model_ms: Option<i64>,
     fill: impl FnOnce(&mut RadioControllerSeams),
 ) -> (World, Log) {
     assert_eq!(setup.serial_ports, [COM4]);
+    let setup = Setup {
+        serial_ports: vec![real::port()],
+        ..setup
+    };
     let log = Log::default();
     let watched = Watched {
         hamlib: LinkedHamlib::new(),
@@ -160,10 +205,10 @@ pub fn on_com4(
     (world, log)
 }
 
-/// The shack in service with the simulator linked and at rest.
+/// The shack in service with the radio linked and at rest.
 #[track_caller]
 pub fn linked(setup: Setup, model_ms: Option<i64>) -> (World, Log) {
-    let (mut w, log) = on_com4(setup, model_ms, |_| ());
+    let (mut w, log) = on_the_radio(setup, model_ms, |_| ());
     w.in_service();
     until_linked(&mut w);
     (w, log)
@@ -174,7 +219,7 @@ pub fn linked(setup: Setup, model_ms: Option<i64>) -> (World, Log) {
 #[track_caller]
 pub fn until_linked(w: &mut World) {
     w.run_ms(1000);
-    tester("transport_start of the IC-7300 simulator on COM5, if it does not run");
+    wake_the_radio();
     w.until("the radio link", TESTER_MS, |w| w.not_ready().is_empty());
     w.run_ms(1000);
 }
@@ -190,7 +235,7 @@ pub fn until_slice_live(w: &mut World, letter: wstx_settings::StationLetter) {
     });
 }
 
-/// The shack ends and closes COM4, so that the test can ask the radio itself.
+/// The shack ends and closes the port, so that the test can ask the radio itself.
 #[track_caller]
 pub fn ends(mut w: World) {
     w.shack_ends();
