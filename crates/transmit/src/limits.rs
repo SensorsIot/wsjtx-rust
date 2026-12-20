@@ -26,10 +26,6 @@ pub mod tx_offset_range {
 pub mod release_limits {
     /// releaseMarginMs.
     pub const RELEASE_MARGIN_MS: i64 = 1000;
-    /// releaseBoundFT8Ms.
-    pub const RELEASE_BOUND_FT8_MS: i64 = 14_500;
-    /// releaseBoundFT4Ms.
-    pub const RELEASE_BOUND_FT4_MS: i64 = 7000;
 }
 
 /// WstxTransmit::TuneTone.

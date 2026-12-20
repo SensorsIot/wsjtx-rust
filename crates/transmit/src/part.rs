@@ -645,7 +645,6 @@ impl Transmit {
         }
         let late_ms = gone_ms - timing.audio_delay_ms;
         let audio_ms = timing.frame_ms - late_ms;
-        let bound_ms = period_start_ms + timing.release_bound_ms;
         asked.given = Some(Given {
             message: Message {
                 content: text.packed.text,
@@ -653,7 +652,7 @@ impl Transmit {
                 period_start_ms: period.start_ms,
                 snr_db: None,
             },
-            deadline_ms: (now_ms + audio_ms + release_limits::RELEASE_MARGIN_MS).min(bound_ms),
+            deadline_ms: now_ms + audio_ms + release_limits::RELEASE_MARGIN_MS,
         });
         self.seams.transmitter_twin.waveform(Waveform {
             samples,

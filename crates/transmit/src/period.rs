@@ -3,7 +3,7 @@
 use wstx_receive::{operating_mode_figures, PeriodParity};
 use wstx_settings::OperatingMode;
 
-use crate::limits::{release_limits, start_window, transmit};
+use crate::limits::{start_window, transmit};
 
 #[cfg(test)]
 mod tests;
@@ -20,8 +20,6 @@ pub struct Timing {
     pub audio_delay_ms: i64,
     /// The length of the waveform.
     pub frame_ms: i64,
-    /// How long after the period start the transmitter is given back at the latest.
-    pub release_bound_ms: i64,
 }
 
 /// The figures of `operating_mode`.
@@ -32,14 +30,12 @@ pub fn timing(operating_mode: OperatingMode) -> Timing {
             audio_delay_ms: start_window::FT8_AUDIO_DELAY_MS,
             // 79 symbols of 160 ms.
             frame_ms: 12_640,
-            release_bound_ms: release_limits::RELEASE_BOUND_FT8_MS,
         },
         OperatingMode::Ft4 => Timing {
             period_ms: operating_mode_figures::FT4_PERIOD_MS,
             audio_delay_ms: start_window::FT4_AUDIO_DELAY_MS,
             // 103 symbols and two ramp symbols of 48 ms.
             frame_ms: 5040,
-            release_bound_ms: release_limits::RELEASE_BOUND_FT4_MS,
         },
     }
 }
