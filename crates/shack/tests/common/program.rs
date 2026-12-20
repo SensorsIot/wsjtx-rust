@@ -1914,7 +1914,8 @@ impl TestProgram {
         });
     }
 
-    /// The QSO goes on to its end: OTHER gives its report and its 73, and the QSO is logged.
+    /// The QSO goes on to its end: OTHER gives its report, our Tx4 goes out, OTHER gives its 73,
+    /// and the QSO is logged.
     pub fn qso_completed(&self, letter: StationLetter) {
         self.qso_started(letter);
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
@@ -1923,11 +1924,12 @@ impl TestProgram {
         let report = format!("{CALLSIGN} {OTHER} R-10");
         self.band
             .put(at, mode, &[signal::signal(&report, 1200.0).snr(-5.0)]);
-        self.run_until("our RR73", |p| {
+        // Tx4: RRR in a new FT8 QSO, RR73 in FT4 ('CL-010-12').
+        self.run_until("our Tx4", |p| {
             p.message_to_send(letter)
-                .is_some_and(|m| m.contains("RR73"))
+                .is_some_and(|m| m.ends_with(" RRR") || m.ends_with(" RR73"))
         });
-        self.run_until("our RR73 on the air", |p| p.on_air(letter));
+        self.run_until("our Tx4 on the air", |p| p.on_air(letter));
         let at = self.period_start() + PERIOD_MS;
         let end = format!("{CALLSIGN} {OTHER} 73");
         self.band
