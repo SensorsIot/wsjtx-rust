@@ -33,13 +33,28 @@ DEVICES = {"inputs": [{"device_key": "in", "host_api": "Windows WASAPI", "name":
            "outputs": [{"device_key": "out", "host_api": "Windows WASAPI", "name": "plays"},
                        {"device_key": "mme", "host_api": "MME", "name": "plays"}]}
 SETTING = {"hears": "hears", "plays": "plays", "prepare": {"dut_call": "K1ABC"}, "server": {"command": "x"}}
-# A test program: lists its tests at --list, else writes its arguments to the file it is given.
+# A test program that selects its tests as libtest does: a name filter or a --skip matches a
+# substring of a test's path, or the whole path under --exact, given once. It lists them at
+# --list, else writes the tests it ran; a test whose name holds `fails` fails.
 PROGRAM = """import json, sys
-if "--list" in sys.argv:
-    print("\\n".join(f"{n}: test" for n in json.loads(sys.argv[1])) + "\\n\\n0 benchmarks")
+names, args = json.loads(sys.argv[1]), sys.argv[3:]
+if args.count("--exact") > 1:
+    sys.exit("error: Option 'exact' given more than once")
+filters, skips, i = [], [], 0
+while i < len(args):
+    if args[i] == "--skip":
+        skips.append(args[i + 1])
+        i += 1
+    elif not args[i].startswith("-"):
+        filters.append(args[i])
+    i += 1
+match = (lambda f, n: f == n) if "--exact" in args else (lambda f, n: f in n)
+chosen = [n for n in names if (not filters or any(match(f, n) for f in filters)) and not any(match(s, n) for s in skips)]
+if "--list" in args:
+    print("\\n".join(f"{n}: test" for n in chosen) + "\\n\\n0 benchmarks")
 else:
-    open(sys.argv[2], "a").write(json.dumps(sys.argv[3:]) + "\\n")
-    sys.exit(int(sys.argv[3]) if sys.argv[3:4] and sys.argv[3].isdigit() else 0)
+    open(sys.argv[2], "a").write(json.dumps(chosen) + "\\n")
+    sys.exit(101 if any("fails" in n for n in chosen) else 0)
 """
 
 
@@ -74,16 +89,31 @@ class Runner(unittest.TestCase):
     def ran(self):
         return [json.loads(line) for line in self.runs.read_text().splitlines()] if self.runs.exists() else []
 
+    def modes(self, session):
+        return [values["mode"] for name, values in session.calls if name == "band_prepare"]
+
     def test_each_test_runs_with_the_band_in_its_mode_and_the_band_stops_after_each(self):
         session = Session()
         rc = tool.runner(SETTING, self.argv([FT8, FT4], "--ignored"), session.opened)
         self.assertEqual(rc, 0)
-        self.assertEqual(self.ran(), [["--ignored", "--skip", FT4], ["--ignored", "--skip", FT8]])
+        self.assertEqual(self.ran(), [[FT8], [FT4]])
         self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"] * 2)
-        modes = [values["mode"] for name, values in session.calls if name == "band_prepare"]
-        self.assertEqual(modes, ["FT8", "FT4"])
+        self.assertEqual(self.modes(session), ["FT8", "FT4"])
         self.assertIn(("band_prepare", {"dut_call": "K1ABC", "mode": "FT8"}), session.calls)
         self.assertIn(("band_start", {"input_device_key": "in", "output_device_key": "out"}), session.calls)
+
+    def test_a_test_whose_name_holds_another_modes_test_name_runs_in_its_own_mode(self):
+        session, ft8, ft4 = Session(), "m::a_qso", "m::a_qso_in_ft4"
+        self.assertEqual(tool.runner(SETTING, self.argv([ft8, ft4], "--ignored"), session.opened), 0)
+        self.assertEqual(self.ran(), [[ft8], [ft4]])
+        self.assertEqual(self.modes(session), ["FT8", "FT4"])
+
+    def test_a_name_filter_of_the_command_narrows_each_mode_and_an_exact_one_holds(self):
+        session = Session()
+        self.assertEqual(tool.runner(SETTING, self.argv([FT8, FT4, "m::other"], "tc_"), session.opened), 0)
+        self.assertEqual(self.ran(), [[FT8], [FT4]])
+        self.assertEqual(tool.runner(SETTING, self.argv([FT8, FT4], "--exact", FT4), session.opened), 0)
+        self.assertEqual(self.ran()[2:], [[FT4]])
 
     def test_a_test_whose_name_holds_ft4_in_any_case_runs_in_ft4(self):
         self.assertEqual(tool.mode_of("program::TC_000_001_FT4_simulator::x"), "FT4")
@@ -95,16 +125,16 @@ class Runner(unittest.TestCase):
         self.assertEqual(tool.runner(SETTING, self.argv([FT8], "--list"), session.opened), 0)
         self.assertEqual(tool.runner(SETTING, self.argv([], "--ignored"), session.opened), 0)
         self.assertEqual(session.calls, [])
-        self.assertEqual(self.ran(), [["--ignored"]])
+        self.assertEqual(self.ran(), [[]])
 
     def test_a_failing_test_fails_the_run_is_reported_and_the_other_mode_still_runs(self):
         session, said = Session(), Path(self.dir.name) / "report.txt"
         with mock.patch.dict(os.environ, {tool.REPORT: str(said)}):
-            rc = tool.runner(SETTING, self.argv([FT8, FT4], "7"), session.opened)
-        self.assertEqual(rc, 7)
+            rc = tool.runner(SETTING, self.argv([FT8 + "_fails", FT4 + "_fails"]), session.opened)
+        self.assertEqual(rc, 101)
         self.assertEqual(len(self.ran()), 2)
         self.assertEqual(session.names().count("band_stop"), 2)
-        self.assertEqual(said.read_text().splitlines(), [f"failed: {sys.executable} exit 7"] * 2)
+        self.assertEqual(said.read_text().splitlines(), [f"failed: {sys.executable} exit 101"] * 2)
 
     def test_the_band_stops_after_an_error_of_the_run(self):
         session = Session()

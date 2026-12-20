@@ -18,8 +18,8 @@ of the band's cables.
 band: COMMAND's test programs run through this tool as their cargo runner
 (CARGO_TARGET_<host>_RUNNER). For each program it lists the tests the program would run; a test
 whose name holds `ft4` runs with the band in FT4, every other in FT8. For each mode that has a test,
-the band is prepared and started, the program runs those tests, and the band is stopped. A
-program with no test to run, and a listing (`--list`), run without a band.
+the band is prepared and started, the program runs those tests by their exact names, and the band
+is stopped. A program with no test to run, and a listing (`--list`), run without a band.
 tone: a tone of 1000 Hz at -24 dBFS plays on the `tone` device while COMMAND runs.
 
 At the end, also after an error or Ctrl-C, the band is stopped and its server ended, or the
@@ -182,8 +182,10 @@ def runner(s, argv, opened=session):
         modes.setdefault(mode_of(name), []).append(name)
     rc = 0
     for mode, chosen in modes.items():
+        # By their exact names: a name filter and --skip are substrings without --exact.
         skipped = [x for name in names if name not in chosen for x in ("--skip", name)]
-        rc = ran(asyncio.run(with_band(s, mode, [*argv, *skipped], opened)), argv) or rc
+        exact = [*argv, *([] if "--exact" in argv else ["--exact"]), *chosen, *skipped]
+        rc = ran(asyncio.run(with_band(s, mode, exact, opened)), argv) or rc
     return rc
 
 
