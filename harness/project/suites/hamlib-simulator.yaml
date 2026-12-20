@@ -10,6 +10,7 @@
   paths:
   - harness/project/tools/ic7300_simulator.py
   - harness/project/tools/band_simulator.py
+  - harness/project/mcp/station.json
   - crates/hamlib/
   - crates/radiocontroller/
   - crates/bandpicture/
@@ -25,6 +26,7 @@
   select:
   - harness/project/tools/ic7300_simulator.py
   - harness/project/tools/band_simulator.py
+  - harness/project/mcp/station.json
   - crates/hamlib/
   - crates/radiocontroller/
   - crates/bandpicture/
