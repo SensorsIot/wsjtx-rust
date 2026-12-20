@@ -730,11 +730,7 @@ impl ShackThreadParts {
         if now.udp_targets != before.udp_targets {
             let _ = shared.to_log.send(LogEvent::UdpTargetsChanged);
         }
-        let contest_id = |values: &SettingsValues| {
-            let contest = values.selected_contest.as_ref();
-            contest.map(|contest| contest.id.clone())
-        };
-        if contest_id(now) != contest_id(before)
+        if now.selected_contest != before.selected_contest
             || now.contest_selected_at != before.contest_selected_at
         {
             let _ = shared.to_log.send(LogEvent::ContestSelectionChanged {

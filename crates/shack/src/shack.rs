@@ -274,7 +274,7 @@ impl Shack {
         }
     }
 
-    /// stationsAsSlices. The stations start only here, once nothing can refuse the start any more.
+    /// stationsAsSlices. The stations start only here, once the start is sure.
     fn follow_slices(&mut self) {
         let offered = usize::try_from(self.seams.radio_controller.slices_offered())
             .unwrap_or(0)

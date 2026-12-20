@@ -57,7 +57,7 @@ impl Hub {
         }
     }
 
-    /// The station is one of the shack's, or none of them any more.
+    /// The station joins the shack, or leaves it.
     pub fn station(&self, letter: StationLetter, there: bool) {
         let mut state = self.lock();
         state.stations[index_of(letter)] = there.then(ShownStation::default);
@@ -94,7 +94,7 @@ impl Hub {
         }
     }
 
-    /// The shack has ended: nothing changes any more.
+    /// The shack has ended: no change follows.
     pub fn end(&self) {
         self.lock().followers.clear();
     }
@@ -217,7 +217,7 @@ impl<A, C> UiEnds<A, C> {
         }
     }
 
-    /// The owners give no answer any more: each act that waits for one has reached its owner.
+    /// No answer of an owner follows: each act that waits for one has reached its owner.
     pub fn give_up(&self) {
         self.give_answers();
         for (_, answered) in self.waiting.take() {

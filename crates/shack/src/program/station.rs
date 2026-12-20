@@ -57,7 +57,7 @@ const SHOW_INTERVAL: Duration = Duration::from_millis(100);
 pub(super) struct StationStart {
     pub letter: StationLetter,
     pub place: Arc<StationPlace>,
-    /// The emergency halts its Transmit was given before and no station will be given any more.
+    /// The emergency halts its Transmit was given before this station, which takes none of them.
     pub halts: u64,
     /// The thread of the station that had the letter before; the two never run together.
     pub before: Option<JoinHandle<()>>,
@@ -540,7 +540,7 @@ impl StationThread {
         self.at_own(OwnStation::run);
     }
 
-    /// The slice of the station is no longer offered: it halts, and each act that waits is answered.
+    /// The station leaves the shack: it halts, and each act that waits is answered.
     fn end(&mut self) {
         self.at_own(OwnStation::shut_down_station);
         let ended = SliceAudioValues {

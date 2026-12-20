@@ -176,7 +176,7 @@ impl StationPlace {
         }
     }
 
-    /// The station is none of the shack's any more; its thread ends.
+    /// The station leaves the shack; its thread ends.
     pub fn end(&self) {
         self.ends.store(true, Ordering::Release);
     }
