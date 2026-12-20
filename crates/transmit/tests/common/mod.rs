@@ -307,11 +307,7 @@ pub fn waveform_ms(mode: OperatingMode) -> i64 {
 /// The passed time from the period start to the release deadline of a transmission whose audio
 /// starts on time.
 pub fn deadline_ms(mode: OperatingMode) -> i64 {
-    let bound = match mode {
-        Ft8 => release_limits::RELEASE_BOUND_FT8_MS,
-        Ft4 => release_limits::RELEASE_BOUND_FT4_MS,
-    };
-    (audio_delay_ms(mode) + waveform_ms(mode) + release_limits::RELEASE_MARGIN_MS).min(bound)
+    audio_delay_ms(mode) + waveform_ms(mode) + release_limits::RELEASE_MARGIN_MS
 }
 
 /// A request for a transmission at this Tx offset.
