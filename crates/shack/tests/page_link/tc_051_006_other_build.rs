@@ -5,12 +5,13 @@
 //! program would.
 
 use std::thread;
+use std::time::Instant;
 
 use wstx_settings::Json;
 use wstx_settings::StationLetter::A;
 use wstx_ui::StationValue;
 
-use crate::common::SILENCE;
+use crate::common::{HANGS, SILENCE};
 use crate::{shows, swr_text, LinkedPage, FIRST_SWR, SHACK_TIME_SHOWN};
 
 const UPDATED: &str = "document.querySelector('[data-entry=\"shack_updated\"]') !== null";
@@ -36,11 +37,26 @@ fn other_build_seen(page: &mut LinkedPage) {
     page.relay.cut_all();
 }
 
-/// Not reloaded for a while.
+/// The shack's time goes on by this much at each step: the link gives its station.tick as it
+/// passes, as the program's clock does.
+const TIME_STEP_MS: i64 = 5_000;
+
+/// Not reloaded for a while, as the shack's time goes on.
 fn stays(page: &mut LinkedPage) {
     for _ in 0..4 {
+        page.clock.step(TIME_STEP_MS);
         thread::sleep(SILENCE);
         assert!(page.marked(), "no reload");
+    }
+}
+
+/// Waits for the reload as the shack's time goes on.
+fn reloads(page: &mut LinkedPage, what: &str) {
+    let start = Instant::now();
+    while page.eval("window.wstxTestMark === undefined") != Json::Bool(true) {
+        assert!(start.elapsed() < HANGS, "{what}");
+        page.clock.step(TIME_STEP_MS);
+        thread::sleep(SILENCE);
     }
 }
 
@@ -117,10 +133,7 @@ fn waits_for_the_act(begin: impl FnOnce(&mut LinkedPage), end: impl FnOnce(&mut 
     page.wait("the entry shackUpdated", UPDATED);
     stays(&mut page);
     end(&mut page);
-    page.wait(
-        "reloaded at the end of the act",
-        "window.wstxTestMark === undefined",
-    );
+    reloads(&mut page, "reloaded at the end of the act");
 }
 
 /// The page sees a QSO in work by the message the station will send.
@@ -196,7 +209,7 @@ fn a_typed_setting_not_given_holds_the_reload() {
             );
         },
         |page| {
-            page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"cancel\"]').click()");
+            page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"close\"]').click()");
         },
     );
 }
