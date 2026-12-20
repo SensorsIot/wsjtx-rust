@@ -640,10 +640,13 @@ package WstxShack {
 
     attribute def MCPEndpoint {
         doc /* The endpoint of the agent link on the operator link's listener: its path, the
-               largest body it takes, and the name it gives itself in its answers. */
+               largest body it takes, the name it gives itself in its answers, and the caching
+               hints of its answers to server/discover and tools/list. */
         attribute path : String = "/mcp";
         attribute bodyBytesMax : Integer = 65536;
         attribute serverName : String = "wstx-rust";
+        attribute ttlMs : Integer = 0;
+        attribute cacheScope : String = "private";
     }
 
     attribute def ProtocolVersions {
@@ -665,6 +668,10 @@ package WstxShack {
         attribute metaVersionGiven : Boolean {
             doc /* The params of the body carry _meta with the key of the protocol version, as
                    the modern version names it. */
+        }
+        attribute metaCapabilitiesGiven : Boolean {
+            doc /* The _meta of the params carries the client's capabilities, under the key the
+                   modern version names. */
         }
         attribute metaVersion : String[0..1] {
             doc /* The protocol version under that key, where it is a string. */
@@ -758,7 +765,10 @@ package WstxShack {
                countdownThinMs at thin and off; a station.tick goes once per tickDetailMs at detail
                and tickThinMs at thin and off; a station's rows go not at all at off, at most once
                per thinRowMs at thin and each detailed row at detail, waiting for a slow socket up
-               to detailRecentRows. */
+               to detailRecentRows. A station.tick carries the shack time (currentTimeMs) and the
+               periodGonePct of each station whose detail has it due and that transmit has given
+               it; a station whose periodGonePct has never been given is left out, so its period
+               bar shows not known ('CL-010-16'). */
         @FollowsSource { reference = "RFC 6455; RFC 4648 section 4"; }
         attribute socketsMax : Integer = 16;
         attribute outputMs : Integer = 2000;
