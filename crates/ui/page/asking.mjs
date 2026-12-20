@@ -2,7 +2,7 @@
 // Emergency halt and a question.
 
 import { ask, button, make, openOverlay, setMark, setRows, setText } from "./dom.mjs";
-import { ERROR_ENTRIES } from "./words.mjs";
+import { ERROR_ENTRIES, words } from "./words.mjs";
 
 /** What shows where a refusal would, when the link fails before the answer comes ('CL-073-01'). */
 export const NO_ANSWER = "No answer from the shack";
@@ -27,7 +27,10 @@ export function buildAsking(document, act) {
       } catch {
         answer = { taken: false, features: {}, code: "noAnswer", message: NO_ANSWER };
       }
-      if (!answer.taken) refused(answer.message, answer);
+      // A refusal while something uses the value says what runs ('CL-227-01', 'CL-097-12').
+      const runs = answer.features?.what_runs;
+      const text = runs && !answer.taken ? `${answer.message} · ${words("what_runs", runs)}` : answer.message;
+      if (!answer.taken) refused(text, answer);
       return answer;
     },
   };

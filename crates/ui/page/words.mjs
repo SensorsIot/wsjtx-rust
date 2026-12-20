@@ -149,6 +149,13 @@ const WORDS = {
     no_audio_endpoint: "no audio input chosen; choose it in the shack's Settings",
   },
   not_ready_reason: { no_slice_audio: "no slice audio" },
+  what_runs: {
+    auto: "Auto runs at a station",
+    qso: "a QSO runs",
+    transmission: "a transmission runs",
+    tune: "a Tune runs",
+    selection: "a station has it selected",
+  },
   wait_reason: {
     no_receive: "no slice audio",
     callsign_or_grid_unusable: "callsign or grid locator not usable",

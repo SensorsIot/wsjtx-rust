@@ -143,9 +143,7 @@ export function buildStationUI(place, letter, act) {
   });
   const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
   const rxFrequency = buildRxFrequency(rxPlace, (met) => choose(met, false));
-  const periodBar = el("div", { class: "period-bar", "data-value": "period_gone_pct", role: "progressbar" });
-  const periodFill = el("div", { class: "fill" });
-  periodBar.append(periodFill);
+  const periodBar = el("progress", { class: "period-bar", "data-value": "period_gone_pct", max: "100", value: "0" });
   setHelp(periodBar, "The part of the current period gone by, on the shack time; red while this station transmits.");
   const lists = el("div", { class: "lists" }, bandPlace, periodBar, rxPlace);
 
@@ -380,6 +378,9 @@ export function buildStationUI(place, letter, act) {
       const answer = await give("ignore_command", { ignore_entry: entry, ignore: true }, refused);
       if (answer.taken) field.value = "";
     });
+    field.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.repeat) add.click();
+    });
     const clear = button(document, "Clear", "Empties the ignore list.", { "data-act": "clear_ignore_list" }, () => {
       setText(reason, "");
       give("clear_ignore_list", {}, refused);
@@ -396,7 +397,7 @@ export function buildStationUI(place, letter, act) {
         key: entry,
         content: entry,
         build: () => {
-          const remove = button(document, "Remove", `Takes ${entry} off the ignore list.`, { "data-act": "ignore_command", "data-choice": "remove" }, () => {
+          const remove = button(document, "Remove", `Takes ${entry} off the ignore list.`, { "data-act": "ignore_command", "data-choice": entry }, () => {
             setText(reason, "");
             give("ignore_command", { ignore_entry: entry, ignore: false }, refused);
           });
@@ -481,7 +482,14 @@ export function buildStationUI(place, letter, act) {
     const levelState = el("div", { class: "line", "data-value": "transmitter_refusal" });
     function showFields(always) {
       const txPower = value("tx_power");
-      if (always || document.activeElement !== power) power.value = txPower ?? "";
+      // A value given anew shows; one the operator types stays until then.
+      const given = txPower ?? "";
+      const isTyping = document.activeElement === power && power.value !== power.wstxShown;
+      if (always || !isTyping || given !== power.wstxGiven) {
+        power.value = given;
+        power.wstxShown = given;
+      }
+      power.wstxGiven = given;
       power.placeholder = txPower === undefined ? NOT_KNOWN : "";
       showChoice(mode, modeChoices, value("propagation_mode") ?? (value("propagation_mode") === null ? "" : undefined));
       for (const control of [power, mode]) setDisabled(control, isAuto() ? AUTO_HOLDS : null);
@@ -511,7 +519,7 @@ export function buildStationUI(place, letter, act) {
     const item = (text) => el("li", { text });
     const section = (title, ...children) => el("section", {}, el("h3", { text: title }), ...children);
     const versionLine = el("p", { "data-text": "version" });
-    const licence = el("details", {}, el("summary", { text: "GPL-3.0-only: the text of the licence" }), el("pre", { class: "licence", text: LICENCE_TEXT }));
+    const licence = el("details", { open: true }, el("summary", { text: "GPL-3.0-only: the text of the licence" }), el("pre", { class: "licence", text: LICENCE_TEXT }));
     const guide = el("a", { href: USER_GUIDE_URL, target: "_blank", rel: "noopener", text: "WSJT-X's online User Guide" });
     helpDrawer = openOverlay(layer, { name: "help", title: "Help", halt: haltButton(document, give) }, [
       section(
@@ -519,7 +527,7 @@ export function buildStationUI(place, letter, act) {
         el(
           "ul",
           {},
-          item("Waterfall: a click sets the Rx offset, a Shift-click the Tx offset; drag the divider below it to set its height."),
+          item("The waterfall: a click sets the Rx offset, a Shift-click the Tx offset; drag the divider below it to set its height."),
           item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button offers to ignore it."),
           item("Rx Frequency: a double-click or a double tap on a received row calls its station."),
           item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
@@ -629,7 +637,7 @@ export function buildStationUI(place, letter, act) {
     setDisabled(exchange, isAuto() ? AUTO_HOLDS : null);
     const special = value("special_activity");
     activityMark.hidden = !special || special === "none";
-    setText(activityMark, special ? words("special_activity", special) : "");
+    setText(activityMark, activityMark.hidden ? "" : words("special_activity", special));
     const isHound = special === "hound";
     setMark(activityMark, "data-state", isHound ? (value("hound_verified") === true ? "green" : "red") : null);
   }
@@ -705,7 +713,7 @@ export function buildStationUI(place, letter, act) {
 
   function showLines() {
     const message = value("message_to_send");
-    setText(messageLine, message ? `Next: ${message}` : "");
+    setText(messageLine, message ?? "");
     const waiting = value("waiting_start");
     let after = "";
     if (waiting) after = waiting.other_callsign ? `After this QSO: call ${waiting.other_callsign}` : "After this QSO: CQ";
@@ -747,8 +755,7 @@ export function buildStationUI(place, letter, act) {
   function showPeriod() {
     const gone = value("period_gone_pct");
     const isKnown = Number.isFinite(gone);
-    periodFill.style.setProperty("--gone", `${isKnown ? Math.min(100, Math.max(0, gone)) : 0}%`);
-    setMark(periodBar, "aria-valuenow", isKnown ? String(gone) : null);
+    periodBar.value = isKnown ? Math.min(100, Math.max(0, gone)) : 0;
     setMark(periodBar, "data-state", value("on_air") === true ? "red" : "green");
   }
 
@@ -779,8 +786,7 @@ export function buildStationUI(place, letter, act) {
       add("audio_not_ready", filled(ERROR_ENTRIES.audio_not_ready.text, words("audio_condition", audio)));
     }
     for (const target of value("udp_conditions") ?? []) {
-      const address = Number.isFinite(target.port) ? `${target.address}:${target.port}` : target.address;
-      add("external_log_failed", filled(ERROR_ENTRIES.external_log_failed.text, address, words("udp_conditions", target.condition)));
+      add("external_log_failed", filled(ERROR_ENTRIES.external_log_failed.text, target.address, words("udp_conditions", target.condition)));
     }
     problems.show(withLinkEntries(ui, link, entries));
   }
@@ -865,11 +871,11 @@ export function buildStationUI(place, letter, act) {
       const one = { call: item.qso.call };
       logged.push(one);
       showLines();
-      const view = document.defaultView;
-      view.setTimeout(() => {
+      const call = () => {
         logged.splice(logged.indexOf(one), 1);
         showLines();
-      }, MESSAGE_LINES.LOGGED_SECONDS * 1000);
+      };
+      ask(ui, "after", { call, ms: MESSAGE_LINES.LOGGED_SECONDS * 1000 });
     }
   });
   hear(place, "updated", ({ isUpdated }) => {
