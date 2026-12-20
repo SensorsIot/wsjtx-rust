@@ -193,7 +193,7 @@ package WstxUI {
     attribute def ScreenLayout {
         doc /* The window sizes of 'CL-010-16', in CSS pixels. */
         attribute minWidthPx : Integer = 1366;
-        attribute minHeightPx : Integer = 800;
+        attribute minHeightPx : Integer = 768;
         attribute phoneWidthPx : Integer = 360;
     }
 

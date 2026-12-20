@@ -11,15 +11,3 @@ publish = false
 wstx-qso = { path = "../qso" }
 wstx-radiocontroller = { path = "../radiocontroller" }
 wstx-ranking = { path = "../ranking" }
-
-# The neighbours of the real QSO, over which the tests run the manual selector.
-[dev-dependencies]
-wstx-bandpicture = { path = "../bandpicture" }
-wstx-receive = { path = "../receive" }
-wstx-settings = { path = "../settings" }
-wstx-shacklog = { path = "../shacklog" }
-wstx-shacktime = { path = "../shacktime" }
-
-[[test]]
-name = "with_qso"
-path = "tests/with_qso/main_manual.rs"

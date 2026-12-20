@@ -322,12 +322,7 @@ fn for_a_qso_in_progress_at_the_start_the_count_begins_at_zero() {
 fn a_qso_that_sends_no_more_at_the_start_is_halted_at_the_first_list() {
     let mut b = Bench::with(
         keys(),
-        |s| {
-            s.settings.push(SettingChange::RepetitionLimit(1));
-            // Else the start before Auto moves the Tx offset onto HIS signal, where OTHER is heard
-            // too, and Auto asks for one clear of him before the call.
-            s.settings[3] = SettingChange::HoldTx(true);
-        },
+        |s| s.settings.push(SettingChange::RepetitionLimit(1)),
         |_| {},
         |q| {
             q.call(cq(HIS).message);

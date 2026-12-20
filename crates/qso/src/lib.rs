@@ -15,20 +15,13 @@
 
 #![forbid(unsafe_code)]
 
-mod active;
-mod dialogue;
-mod fox_code;
 mod fox_verification_link;
 mod limits;
-mod messages;
 mod operating_system;
 mod part;
 mod port;
-mod reading;
-mod record;
 mod seams;
 mod tx_offset_choice;
-mod utc;
 
 pub use fox_verification_link::FoxVerificationLink;
 pub use limits::{

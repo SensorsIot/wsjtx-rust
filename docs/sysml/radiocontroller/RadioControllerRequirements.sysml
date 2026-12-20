@@ -1001,20 +1001,9 @@ package WstxRadioControllerRequirements {
              counts for the station ('CL-044-12') until all of a waveform is played or the audio
              is halted, and tell the station when it has started and when it has ended.
              A waveform plays from its sample skipSamples to its last. A tone plays until it is
-             halted. With the first sample played the twin gives AudioStarted, with the last
-             sample of a waveform AudioEnded (CL-009-15). A HaltAudio ends the audio at once, and
-             nothing more of it plays.
-             A waveform or a tone given before the key is confirmed (CL-008-09) waits; on a radio
-             whose reading is unavailable, the key command taken is the confirmation. At the
-             confirmation a tone plays from its start, and a waveform from the sample that would
-             play at that moment had it started when it was given: the time passed since then, in
-             samples of its rate, added to skipSamples and rounded down. So the transmission
-             keeps its place in the period, as at a late approval ('CL-009-02'). AudioStarted
-             thus comes with the first sample played, and a Tune's limit and
-             tuneRemainingSeconds count from the key. A waveform whose remaining samples have all
-             passed by the confirmation plays nothing and gives no AudioStarted; transmit ends it
-             at its release deadline ('CL-009-03'). After a HaltAudio, an approval taken back or a
-             key that fails before the confirmation nothing plays.
+             halted. With the first sample the twin gives AudioStarted, with the last sample of a
+             waveform AudioEnded (CL-009-15). A HaltAudio ends the audio at once, and nothing
+             more of it plays.
              A waveform or a tone of a station whose approval does not hold is not played.
              The audio goes out as transmit gives it, multiplied by the scale of the audio drive
              (txLevel::playbackScale at 0 dB) and limited to full scale, each sample to every
@@ -1037,12 +1026,6 @@ package WstxRadioControllerRequirements {
                 + "(SoundOutput::setFormat, Modulator::start); the transmitter twin ends it at "
                 + "once ('CL-009-06').";
         }
-        @FollowsSource {
-            reference = "WSJT-X at the behaviour baseline: guiUpdate keys (transceiver_ptt) and "
-                + "startTx2 plays the audio only after the radio has reported the PTT "
-                + "(handle_transceiver_update, startTxAudioAfterPttDelay), for a Tune and a "
-                + "message alike";
-        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -1055,20 +1038,6 @@ package WstxRadioControllerRequirements {
             enum audioEndpointChanged; enum lateFrames;
         }
         enum def Channels { enum one; enum two; }
-        enum def KeyAtAudio {
-            enum keyedBefore {
-                doc /* The key is confirmed before the audio is given: it plays at once. */
-            }
-            enum keyedAfter {
-                doc /* The key is confirmed after the audio is given: no sample reaches the output
-                       AudioEndpoint before the confirmation; then a tone plays from its start, a
-                       waveform from the sample of that moment, and AudioStarted comes at the
-                       confirmation. */
-            }
-            enum keyFails {
-                doc /* The key fails: nothing plays, and no AudioStarted comes. */
-            }
-        }
         in audioKind : AudioKind default AudioKind::waveform {
             ref :> transmitterTwin.transmissionAudioPort.waveform;
             ref :> transmitterTwin.transmissionAudioPort.tone; }
@@ -1078,11 +1047,6 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.transmissionAudioPort.haltAudio;
             ref :> transmitterTwin.radioNotReady; ref :> transmitterTwin.outputAudioEndpoint;
             ref :> transmitterTwin.transmissionAudioPort.waveform; }
-        in keyAtAudio : KeyAtAudio default KeyAtAudio::keyedBefore {
-            ref :> transmitterTwin.transmissionAudioPort.audioStarted;
-            ref :> transmitterTwin.life; }
-        assert constraint keyFailsAlone {
-            keyAtAudio != KeyAtAudio::keyFails or during == DuringAudio::nothingDuring }
         objective { verify 'CL-009-06'; }
     }
 
@@ -1200,11 +1164,11 @@ package WstxRadioControllerRequirements {
              gives it with its approval (shiftHz). The played frequency is the audio frequency in
              the audio transmit gives: the Tx offset less the shift ('CL-009-03', 'CL-111-06').
              While the radio is keyed neither the shift nor the radio's frequency changes: a
-             message that changes before transmit gives its audio (Waveform) gets no key of its
-             own. With rig or fakeIt it goes out at the Tx offset the transmitter was asked for,
-             its waveform at the played frequency of that request, and a new txOffset counts from
-             the next transmission; with noSplit it goes out at txOffset as it stands when
-             transmit gives its audio (Waveform). */
+             message that changes before its audio starts gets no key of its own. With rig or
+             fakeIt it goes out at the Tx offset the transmitter was asked for, its waveform at
+             the played frequency of that request, and a new txOffset counts from the next
+             transmission; with noSplit it goes out at txOffset as it stands when its audio
+             starts. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: MainWindow::setXIT, "
                 + "requested_xit = (n/500)*500 - 1500";

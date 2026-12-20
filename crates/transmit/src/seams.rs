@@ -28,7 +28,7 @@ pub trait PassedTimeSeam {
 
 impl PassedTimeSeam for OperatingSystemPassedTime {
     fn read(&self) -> PassedTimeMs {
-        wstx_receive::PassedTimeSeam::read(self)
+        todo!()
     }
 }
 
