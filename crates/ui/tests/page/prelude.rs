@@ -209,6 +209,19 @@ pub fn sounds(page: &mut Page) -> Vec<String> {
     }
 }
 
+/// A literal of an enumeration in the page's own words (`words` of words.mjs), by the name of the
+/// value it comes in and the literal, both in snake case.
+pub fn in_words(page: &mut Page, value: &str, literal: &str) -> String {
+    match page.eval(&format!(
+        "import('/words.mjs').then(m => m.words({}, {}))",
+        quoted(value),
+        quoted(literal)
+    )) {
+        Json::String(text) => text,
+        other => panic!("words of {value}.{literal}: {}", other.text()),
+    }
+}
+
 /// A number of the JSON.
 pub fn number(json: &Json) -> f64 {
     match json {
