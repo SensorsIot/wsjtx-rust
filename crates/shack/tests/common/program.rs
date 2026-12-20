@@ -678,11 +678,29 @@ pub struct Flex {
     pub transmitting: bool,
     /// The dial a slice keeps whatever the shack tunes it to.
     pub dial_kept: BTreeMap<char, f64>,
+    /// How long a search takes on the clock before it answers; 0 answers at once.
+    pub search_takes_ms: i64,
     /// The letters of the slices that are the shack's.
     ours: BTreeSet<char>,
     streams: BTreeMap<char, (i64, u64)>,
     work: FlexWork,
+    /// When the search under way answers.
+    search_answers_at: Option<i64>,
     reports: Vec<FlexReport>,
+}
+
+impl Flex {
+    /// The answer of a search: the radio found, or none on the network.
+    fn search_answer(&self) -> FlexReport {
+        if !self.present {
+            return not_found();
+        }
+        FlexReport::RadioFound(RadioChoice {
+            model: self.model.clone(),
+            kind: RadioKind::FlexRadio,
+            slices_offered: self.slices_offered,
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -704,9 +722,11 @@ impl FlexStandIn {
             slices: BTreeMap::new(),
             transmitting: false,
             dial_kept: BTreeMap::new(),
+            search_takes_ms: 0,
             ours: BTreeSet::new(),
             streams: BTreeMap::new(),
             work: FlexWork::Nothing,
+            search_answers_at: None,
             reports: Vec::new(),
         };
         FlexStandIn {
@@ -784,18 +804,15 @@ fn not_found() -> FlexReport {
 impl FlexSessionSeam for FlexStandIn {
     fn begin_search(&mut self, _place: FlexPlace) {
         self.record.push(Happened::FlexSearch);
+        let now = self.clock.now();
         self.set(|f| {
             f.work = FlexWork::Search;
-            if !f.present {
-                f.reports.push(not_found());
+            if f.search_takes_ms > 0 {
+                f.search_answers_at = Some(now + f.search_takes_ms);
                 return;
             }
-            let found = RadioChoice {
-                model: f.model.clone(),
-                kind: RadioKind::FlexRadio,
-                slices_offered: f.slices_offered,
-            };
-            f.reports.push(FlexReport::RadioFound(found));
+            let answer = f.search_answer();
+            f.reports.push(answer);
         });
     }
 
@@ -896,13 +913,20 @@ impl FlexSessionSeam for FlexStandIn {
             f.work = FlexWork::Nothing;
             f.transmitting = false;
             f.streams.clear();
+            f.search_answers_at = None;
             f.reports.clear();
             f.reports.push(FlexReport::Closed);
         });
     }
 
     fn reports(&mut self) -> Vec<FlexReport> {
+        let now = self.clock.now();
         let mut flex = lock(&self.state);
+        if flex.search_answers_at.is_some_and(|at| now >= at) {
+            flex.search_answers_at = None;
+            let answer = flex.search_answer();
+            flex.reports.push(answer);
+        }
         let reports = std::mem::take(&mut flex.reports);
         for report in &reports {
             match report {
@@ -1958,11 +1982,36 @@ impl TestProgram {
 
     // --- What a station does.
 
-    /// The station calls CQ, and the clock goes on until it is on the air.
+    /// The station calls CQ, and the clock goes on until its transmission has started: the
+    /// approval holds (onAir) and the audio plays from the confirmed key, which the station shows
+    /// as its sentMessage ('CL-009-03', 'CL-009-06'). onAir alone is the approval, before the audio.
     pub fn calls_cq_on_air(&self, letter: StationLetter) {
+        let sent = self.sent_messages(letter);
         let answer = self.station_act(letter, StationAct::StartCq(StartCQ));
         assert!(taken(&answer), "StartCQ: {answer:?}");
-        self.run_until("the CQ on the air", |p| p.on_air(letter));
+        self.run_until("the CQ on the air", |p| {
+            p.on_air(letter) && p.sent_messages(letter) > sent
+        });
+    }
+
+    /// How many sentMessages the station has shown: one at the start of each transmission.
+    pub fn sent_messages(&self, letter: StationLetter) -> usize {
+        self.sent(letter).len()
+    }
+
+    /// The contents of the sentMessages the station has shown, in order.
+    pub fn sent(&self, letter: StationLetter) -> Vec<String> {
+        let shown = lock(&self.shown);
+        shown
+            .iter()
+            .filter_map(|change| match &**change {
+                UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                    StationItem::SentMessage(message) => Some(message.content.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
     }
 
     /// The station calls CQ and has a QSO in progress, not yet on the air.
