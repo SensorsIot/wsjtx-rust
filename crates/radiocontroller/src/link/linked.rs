@@ -28,8 +28,12 @@ impl Core {
         let transmitter = &self.transmitter;
         let can_key = self.can(RadioAbility::KeyOverLink);
         let without_approval = transmitter.may_be_keyed && transmitter.approval.is_none();
+        let checks = transmitter.check.as_ref().is_some_and(|c| c.link_checked);
         if can_key && (transmitter.release_wanted || without_approval) {
-            return Some(Job::Release);
+            // The release of a check that is due serves every release that waits; a shifted dial
+            // is set back before the check reads anything.
+            let served = checks && transmitter.shifted.is_none();
+            return Some(if served { Job::Check } else { Job::Release });
         }
         if transmitter.may_be_keyed {
             return self.meter_reading_due().then_some(Job::Meters);
@@ -47,7 +51,7 @@ impl Core {
         if let Some(approval) = transmitter.approval.as_ref().filter(|a| !a.keyed) {
             return Some(Job::Key(approval.number));
         }
-        if transmitter.check.as_ref().is_some_and(|c| c.link_checked) {
+        if checks {
             return Some(Job::Check);
         }
         if self.slices_to_keep() {

@@ -311,8 +311,10 @@ impl Link {
     }
 
     /// One attempt ('CL-008-04'): at the port and the rate at which the radio last answered, then,
-    /// unless a search has just been made, by one search.
-    pub(super) async fn attempt_cat(&self, after_search: bool) -> bool {
+    /// unless a search has just been made, by one search. `searched` comes in true after a search,
+    /// and goes out true where this attempt failed after a search of its own.
+    pub(super) async fn attempt_cat(&self, searched: &mut bool) -> bool {
+        let after_search = std::mem::replace(searched, false);
         let deadline = self.now() + link_times::CONNECT_MAX_MS;
         let late = move |core: &Core| core.closing() || core.now() >= deadline;
         let free = self.close_port(late).await;
@@ -339,7 +341,10 @@ impl Link {
         }
         let found = self.search_ports(true).await;
         self.with(|core| core.failed_at_ms = core.now());
-        let Some(found) = found else { return false };
+        let Some(found) = found else {
+            *searched = true;
+            return false;
+        };
         self.with(|core| {
             let radio = core.settings.radio.clone();
             core.search_ended(radio, Some(found.place));

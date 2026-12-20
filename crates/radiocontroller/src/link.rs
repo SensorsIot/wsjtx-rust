@@ -283,11 +283,12 @@ impl Link {
         while !self.with(|core| core.closing()) {
             self.with(Core::attempt_begins);
             let linked = if self.with(|core| core.on_cat()) {
-                self.attempt_cat(after_search).await
+                // The attempt that follows a search makes none.
+                self.attempt_cat(&mut after_search).await
             } else {
+                after_search = false;
                 self.attempt_flex().await
             };
-            after_search = false;
             if linked {
                 let missing = self.linked().await == Stop::Lost;
                 self.close_link(missing).await;
