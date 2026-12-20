@@ -8,8 +8,9 @@ use wstx_ui::ShackValue;
 use crate::common::json::Json;
 use crate::common::link::{assert_answer_headers, TestLink};
 use crate::common::mcp::{
-    as_agent_answer, body_json, result, rpc_error, Rpc, Version, INVALID_PARAMS, INVALID_REQUEST,
-    METHOD_HEADER, METHOD_NOT_FOUND, PARSE_ERROR, VERSION_HEADER,
+    as_agent_answer, body_json, result, rpc_error, Rpc, Version, HEADERS_DIFFER, INVALID_PARAMS,
+    INVALID_REQUEST, METHOD_HEADER, METHOD_NOT_FOUND, PARSE_ERROR, SERVER_INFO_KEY, VERSION_HEADER,
+    VERSION_NOT_OFFERED,
 };
 use crate::common::web::{Answer, Request};
 
@@ -45,6 +46,56 @@ fn assert_endpoint_refusal(answer: &Answer, status: u16, code: &str) {
     assert!(text.contains(&format!("\"{code}\"")), "{text}");
 }
 
+/// The endpoint's name and the program's version, as a result names its server.
+#[track_caller]
+fn assert_server_info(mut info: Json) {
+    assert_eq!(info.at(&["name"]).clone(), Json::text(SERVER_NAME));
+    assert!(matches!(info.at(&["version"]), Json::Text(v) if !v.is_empty()));
+}
+
+/// A result of the modern version: resultType "complete" and serverInfo in its _meta.
+#[track_caller]
+fn assert_modern_result(result: &Json) {
+    let mut result = result.clone();
+    assert_eq!(
+        result.at(&["resultType"]).clone(),
+        Json::text("complete"),
+        "{result:?}"
+    );
+    assert_server_info(result.at(&["_meta", SERVER_INFO_KEY]).clone());
+}
+
+/// A result of a legacy version: no resultType and no _meta.
+#[track_caller]
+fn assert_legacy_result(result: &Json) {
+    let mut result = result.clone();
+    let members = result.members();
+    assert!(!members.contains_key("resultType"), "{members:?}");
+    assert!(!members.contains_key("_meta"), "{members:?}");
+}
+
+/// The code of a refusal as a version not offered, with its data: the versions offered in their
+/// order and the version the request named.
+#[track_caller]
+fn assert_version_not_offered(answer: &Answer, requested: &str) {
+    assert_eq!(answer.status, 400, "{answer:?}");
+    let mut json = body_json(&answer.body);
+    let mut error = json.at(&["error"]).clone();
+    assert_eq!(
+        error.at(&["code"]).clone(),
+        Json::Number(VERSION_NOT_OFFERED.to_string())
+    );
+    let supported = [MODERN, LEGACY[0], LEGACY[1]].map(Json::text).to_vec();
+    assert_eq!(
+        error.at(&["data", "supported"]).clone(),
+        Json::Array(supported)
+    );
+    assert_eq!(
+        error.at(&["data", "requested"]).clone(),
+        Json::text(requested)
+    );
+}
+
 // ---------------------------------------------------------------------------------------------
 // Answered.
 
@@ -58,6 +109,7 @@ fn a_tools_call_of_the_modern_version_is_answered() {
     assert_fields(&answer);
     let mut result = result(&as_agent_answer(&answer));
     assert_eq!(result.at(&["isError"]).clone(), Json::Bool(false));
+    assert_modern_result(&result);
 }
 
 /// Without an Origin it passes, as with the shack's own; an Authorization is not read.
@@ -78,7 +130,7 @@ fn a_tools_call_of_each_legacy_version_is_answered() {
     let link = TestLink::start();
     for at in 0..LEGACY.len() {
         let answer = ask(&link, &Rpc::read("radio_list", None, Version::Legacy(at)));
-        result(&as_agent_answer(&answer));
+        assert_legacy_result(&result(&as_agent_answer(&answer)));
     }
 }
 
@@ -101,9 +153,15 @@ fn discover_lists_the_versions_in_their_order_and_names_the_shack() {
         })
         .collect();
     assert!(places[0] < places[1] && places[1] < places[2], "{text}");
+    assert_modern_result(&result);
+    assert!(
+        !result.clone().members().contains_key("serverInfo"),
+        "serverInfo under _meta, not at the top: {text}"
+    );
     assert_names_the_shack(result);
 }
 
+/// The capabilities and the instructions with the shack's callsign.
 #[track_caller]
 fn assert_names_the_shack(mut result: Json) {
     let tools = result.at(&["capabilities", "tools"]).clone();
@@ -111,21 +169,25 @@ fn assert_names_the_shack(mut result: Json) {
         tools.clone().at(&["listChanged"]).clone(),
         Json::Bool(false)
     );
-    let mut info = result.at(&["serverInfo"]).clone();
-    assert_eq!(info.at(&["name"]).clone(), Json::text(SERVER_NAME));
-    assert!(matches!(info.at(&["version"]), Json::Text(v) if !v.is_empty()));
     let Json::Text(instructions) = result.at(&["instructions"]).clone() else {
         panic!("instructions");
     };
     assert!(instructions.contains("K1ABC"), "{instructions}");
 }
 
+/// A modern ping gives resultType and serverInfo alone; a legacy one an empty object.
 // Proves: TC-020-005-P
 // Factor: method=ping
 #[test]
 fn a_ping_is_answered_in_each_version() {
     let link = TestLink::start();
-    for version in [NEW, OLD, Version::Legacy(1)] {
+    let mut modern = result(&as_agent_answer(&ask(&link, &Rpc::new("ping", NEW))));
+    assert_modern_result(&modern);
+    let keys: Vec<String> = modern.members().keys().cloned().collect();
+    assert_eq!(keys, ["_meta", "resultType"], "these two alone");
+    let meta: Vec<String> = modern.at(&["_meta"]).members().keys().cloned().collect();
+    assert_eq!(meta, [SERVER_INFO_KEY]);
+    for version in [OLD, Version::Legacy(1)] {
         let answer = ask(&link, &Rpc::new("ping", version));
         assert_eq!(
             result(&as_agent_answer(&answer)),
@@ -185,6 +247,8 @@ fn initialize_is_answered_with_the_legacy_version_it_asks_for() {
         let rpc = rpc.with(VERSION_HEADER, MODERN);
         let mut result = result(&as_agent_answer(&ask(&link, &rpc)));
         assert_eq!(result.at(&["protocolVersion"]).clone(), Json::text(version));
+        assert_legacy_result(&result);
+        assert_server_info(result.at(&["serverInfo"]).clone());
         assert_names_the_shack(result);
     }
 }
@@ -376,15 +440,28 @@ fn a_version_not_offered_is_refused_with_the_versions_offered() {
     let mut in_header = Rpc::new("ping", OLD);
     in_header.bare = true;
     let in_header = in_header.with(VERSION_HEADER, "2024-11-05");
-    for rpc in [in_meta, in_header] {
-        let answer = ask(&link, &rpc);
-        assert_eq!(answer.status, 400, "{answer:?}");
-        let text = answer.text();
-        assert!(text.contains("\"error\""), "{text}");
-        for version in [MODERN, LEGACY[0], LEGACY[1]] {
-            assert!(text.contains(version), "{text}");
-        }
+    for (rpc, requested) in [(in_meta, "2099-01-01"), (in_header, "2024-11-05")] {
+        assert_version_not_offered(&ask(&link, &rpc), requested);
     }
+}
+
+/// With the version in _meta and no client capabilities there: invalid params, status 400.
+// Proves: TC-020-005-N
+// Factor: refusal=noClientCapabilities
+#[test]
+fn a_modern_request_without_client_capabilities_is_invalid_params() {
+    let link = TestLink::start();
+    for method in ["ping", "tools/list", "server/discover"] {
+        let mut rpc = Rpc::new(method, NEW);
+        rpc.no_capabilities = true;
+        let answer = ask(&link, &rpc);
+        assert_eq!(
+            rpc_error(&as_agent_answer(&answer), 400).0,
+            INVALID_PARAMS,
+            "{method}"
+        );
+    }
+    link.uis.assert_no_request();
 }
 
 /// Headers that do not match the body; an absent value differs from a present one.
@@ -422,15 +499,20 @@ fn headers_that_do_not_match_are_refused() {
     ];
     for rpc in rows {
         let answer = ask(&link, &rpc);
-        assert_eq!(answer.status, 400, "{rpc:?}");
-        assert!(answer.text().contains("\"error\""));
+        assert_eq!(
+            rpc_error(&as_agent_answer(&answer), 400).0,
+            HEADERS_DIFFER,
+            "{rpc:?}"
+        );
     }
     // Without the version in _meta: a legacy request with no header, or the modern one in it.
     let mut legacy = Rpc::new("tools/list", OLD);
     legacy.bare = true;
-    assert_eq!(ask(&link, &legacy).status, 400);
+    let answer = ask(&link, &legacy);
+    assert_eq!(rpc_error(&as_agent_answer(&answer), 400).0, HEADERS_DIFFER);
     let legacy = legacy.with(VERSION_HEADER, MODERN);
-    assert_eq!(ask(&link, &legacy).status, 400);
+    let answer = ask(&link, &legacy);
+    assert_eq!(rpc_error(&as_agent_answer(&answer), 400).0, HEADERS_DIFFER);
     link.uis.assert_no_request();
 }
 
@@ -497,14 +579,18 @@ fn of_two_neighbouring_checks_the_first_decides() {
     // 7 and 8: a version not offered and a method not found.
     let mut both = Rpc::new("resources/list", NEW);
     both.raw_body = Some(both.body_text().replace(MODERN, "2099-01-01").into_bytes());
-    let answer = ask(&link, &both);
-    assert_eq!(answer.status, 400);
+    assert_version_not_offered(&ask(&link, &both), "2099-01-01");
     // Within 7, with the version in _meta: a version not offered before headers that differ.
     let mut both = Rpc::new("ping", NEW);
     both.bare = true;
     both.raw_body = Some(both.body_text().replace(MODERN, "2099-01-01").into_bytes());
     let both = both.with(VERSION_HEADER, LEGACY[1]);
+    assert_version_not_offered(&ask(&link, &both), "2099-01-01");
+    // Within 7, with the version in _meta: no client capabilities before a version not offered.
+    let mut both = Rpc::new("ping", NEW);
+    both.no_capabilities = true;
+    both.bare = true;
+    both.raw_body = Some(both.body_text().replace(MODERN, "2099-01-01").into_bytes());
     let answer = ask(&link, &both);
-    assert_eq!(answer.status, 400);
-    assert!(answer.text().contains(LEGACY[0]), "the versions offered");
+    assert_eq!(rpc_error(&as_agent_answer(&answer), 400).0, INVALID_PARAMS);
 }
