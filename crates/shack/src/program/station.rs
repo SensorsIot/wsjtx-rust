@@ -298,7 +298,7 @@ const NO_QSO: APrioriContext = APrioriContext {
 
 /// The end of QSO::startPort: none in shutdown.
 enum Selector {
-    Auto(Auto),
+    Auto(Box<Auto>),
     Manual(ManualSelector),
     None,
 }
@@ -760,13 +760,13 @@ impl StationThread {
         self.tell_slice_twin();
         if !self.own.in_shutdown() {
             self.selector = if auto_on {
-                Selector::Auto(Auto::new(AutoSeams {
+                Selector::Auto(Box::new(Auto::new(AutoSeams {
                     qso: Ends::of(&self.ctx),
                     settings: Ends::of(&self.ctx),
                     receive: Ends::of(&self.ctx),
                     transmit: Ends::of(&self.ctx),
                     station: Ends::of(&self.ctx),
-                }))
+                })))
             } else {
                 let mut manual_selector = new_manual_selector(&self.ctx);
                 manual_selector
@@ -1223,7 +1223,7 @@ impl StationThread {
             ]);
         });
         let auto = match &self.selector {
-            Selector::Auto(auto) => Some(auto),
+            Selector::Auto(auto) => Some(&**auto),
             Selector::Manual(_) | Selector::None => None,
         };
         let waiting_start = match &self.selector {
