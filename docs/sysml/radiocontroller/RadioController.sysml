@@ -18,6 +18,14 @@ package WstxRadioController {
     private import WstxCarriers::*;
 
     part def RadioController {
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/lib.rs; crates/radiocontroller/src/bands.rs; "
+                + "crates/radiocontroller/src/core.rs; crates/radiocontroller/src/levels.rs; "
+                + "crates/radiocontroller/src/limits.rs; crates/radiocontroller/src/link.rs; "
+                + "crates/radiocontroller/src/link/linked.rs; crates/radiocontroller/src/part.rs; "
+                + "crates/radiocontroller/src/port.rs; crates/radiocontroller/src/seams.rs; "
+                + "crates/radiocontroller/src/transmitter.rs; crates/radiocontroller/src/values.rs";
+        }
         @DiffersFromSource {
             what = "WSJT-X also runs a radio without CAT (its rig None); the shack works only "
                 + "with a radio it controls, over CAT or a FlexRadio's own API, because it is "
@@ -884,6 +892,17 @@ package WstxRadioController {
     }
 
     connection def CatLink :> RadioControlCarrier {
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/link/cat.rs; "
+                + "crates/radiocontroller/src/hamlib.rs; "
+                + "crates/radiocontroller/src/serial_ports.rs; "
+                + "crates/radiocontroller/src/windows_serial_ports.rs; "
+                + "crates/radiocontroller/src/link/flex.rs; "
+                + "crates/radiocontroller/src/flex_radio.rs; "
+                + "crates/radiocontroller/src/flex_session.rs; crates/hamlib/src/lib.rs; "
+                + "crates/hamlib/src/ffi.rs; crates/hamlib/src/rig.rs; "
+                + "crates/hamlib/src/caps_shim.c";
+        }
         doc /* The one control link between the radio controller and the radio, carried by CAT for
                a radio through CAT and by the FlexRadioAPI for a FlexRadio. On a FlexRadio it is
                one session, which also sets up the DAX receive streams of the shack's slices. */
@@ -955,6 +974,12 @@ package WstxRadioController {
     }
 
     connection def SliceAudioLink :> AudioCarrier {
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/input.rs; "
+                + "crates/radiocontroller/src/slice_audio.rs; "
+                + "crates/radiocontroller/src/audio.rs; "
+                + "crates/radiocontroller/src/windows_audio.rs";
+        }
         doc /* The audio of one slice to its slice twin, as AudioPackets: carried by the input
                AudioEndpoint of a SoundDevice for a radio through CAT, and by the slice's DAX
                receive stream for a FlexRadio. */
@@ -977,6 +1002,10 @@ package WstxRadioController {
     }
 
     connection def TransmitterAudioLink :> AudioCarrier {
+        @ImplementedIn {
+            module = "crates/radiocontroller/src/output.rs; crates/radiocontroller/src/audio.rs; "
+                + "crates/radiocontroller/src/windows_audio.rs";
+        }
         doc /* The audio of the transmitter twin to the radio's transmitter, as frames: carried by
                the output AudioEndpoint of a SoundDevice for a radio through CAT; on a FlexRadio
                as 'CL-013-09' says. */

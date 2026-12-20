@@ -4,6 +4,7 @@ package WstxUI {
     private import ScalarValues::Integer;
     private import ScalarValues::String;
     private import ScalarValues::Real;
+    private import WstxMarks::*;
     private import WstxSettings::OperatingMode;
     private import WstxSettings::DisplaySettings;
     private import WstxQSO::QSO::Activity;
@@ -32,6 +33,18 @@ package WstxUI {
     private import WstxSettings::SettingsPort;
 
     abstract part def UI {
+        @ImplementedIn {
+            module = "crates/ui/src/lib.rs; crates/ui/src/flows.rs; crates/ui/src/form.rs; "
+                + "crates/ui/src/form/message.rs; crates/ui/src/form/read.rs; "
+                + "crates/ui/src/form/written.rs; crates/ui/src/limits.rs; "
+                + "crates/ui/src/neighbours.rs; crates/ui/src/page.rs; crates/ui/src/part.rs; "
+                + "crates/ui/src/part/shown.rs; crates/ui/src/port.rs; crates/ui/page/index.html; "
+                + "crates/ui/page/page.css; crates/ui/page/asking.mjs; crates/ui/page/dom.mjs; "
+                + "crates/ui/page/licence.mjs; crates/ui/page/link.mjs; crates/ui/page/lists.mjs; "
+                + "crates/ui/page/main.mjs; crates/ui/page/page.mjs; crates/ui/page/shack_ui.mjs; "
+                + "crates/ui/page/station_ui.mjs; crates/ui/page/waterfall.mjs; "
+                + "crates/ui/page/words.mjs";
+        }
         doc /* What the operator sees and works the shack in: the ShackUI or a StationUI. */
         port uiPort : UIPort;
     }

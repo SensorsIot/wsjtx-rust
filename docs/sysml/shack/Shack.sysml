@@ -77,6 +77,15 @@ package WstxShack {
     private import WstxNeeds::BehaviorBaseline;
 
     part def Shack {
+        @ImplementedIn {
+            module = "crates/shack/src/lib.rs; crates/shack/src/main.rs; "
+                + "crates/shack/src/shack.rs; crates/shack/src/limits.rs; crates/shack/src/convert.rs; "
+                + "crates/shack/src/operating_system.rs; crates/shack/src/threads.rs; "
+                + "crates/shack/src/program.rs; crates/shack/src/program/shared.rs; "
+                + "crates/shack/src/program/shack.rs; crates/shack/src/program/radio.rs; "
+                + "crates/shack/src/program/no_flex_radio.rs; crates/shack/src/program/log.rs; "
+                + "crates/shack/src/program/uis.rs";
+        }
         part stations : OwnStation[1..6] {
             doc /* As many stations as the radio offers slices at that moment, at most six, each
                    named by its letter, A to F ('CL-005-09'). */
@@ -607,6 +616,21 @@ package WstxShack {
     }
 
     connection def OperatorLink :> HTTP {
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link.rs; crates/shack/src/operator_link/accept.rs; "
+                + "crates/shack/src/operator_link/answers.rs; "
+                + "crates/shack/src/operator_link/connection.rs; "
+                + "crates/shack/src/operator_link/http.rs; "
+                + "crates/shack/src/operator_link/listener.rs; "
+                + "crates/shack/src/operator_link/page_feed.rs; "
+                + "crates/shack/src/operator_link/page_files.rs; "
+                + "crates/shack/src/operator_link/page_socket.rs; "
+                + "crates/shack/src/operator_link/requests.rs; "
+                + "crates/shack/src/operator_link/websocket.rs; "
+                + "crates/shack/src/operator_link/wire.rs; "
+                + "crates/shack/src/socket.rs; crates/shack/src/log_import.rs; "
+                + "crates/shack/src/log_import/base64.rs";
+        }
         doc /* The operator link: every flow between the operator and the ShackUI and each
                StationUI, carried by HTTP between the shack and each BrowserPage: the operator's
                acts as requests and their answers, the BrowserPage's own files, and one socket for
@@ -625,6 +649,9 @@ package WstxShack {
     }
 
     connection def AgentLink :> MCP {
+        @ImplementedIn {
+            module = "crates/shack/src/agent_link.rs; crates/shack/src/agent_link/tools.rs";
+        }
         doc /* The agent link: every flow between the agent and the ShackUI and each StationUI,
                carried by MCP at its endpoint on the operator link's listener: the operator's acts
                as the agent's tool calls and their answers, and the values the UIs show as the
@@ -809,6 +836,10 @@ package WstxShack {
     }
 
     part def OwnStation {
+        @ImplementedIn {
+            module = "crates/shack/src/station.rs; crates/shack/src/program/station.rs; "
+                + "crates/shack/src/program/station/ends.rs";
+        }
         attribute letter : String {
             doc /* The station's letter, A to F: the letter of the slice that attaches to it. */
         }
