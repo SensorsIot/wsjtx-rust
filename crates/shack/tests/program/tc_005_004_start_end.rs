@@ -439,7 +439,8 @@ fn the_end_waits_until_the_settings_have_kept() {
     program.storage_hold.store(true, Ordering::SeqCst);
     let saved = program.act_later(wstx_shack::UiAct::Shack(ShackAct::SaveShack(
         wstx_settings::SaveShack {
-            expected_revision: None,
+            // Not a view change: it carries the revision shown ('CL-005-07').
+            expected_revision: program.revision(),
             changes: vec![SettingChange::CallFirst(false)],
         },
     )));
@@ -510,11 +511,13 @@ fn a_second_confirmed_closing_changes_nothing() {
     program.run(STEP_MS);
     let _second = program.confirm_closing();
     program.run_to_end();
+    // Counted from the closing on: the radio controller's probe of the port at the start closes
+    // the link too.
+    let since = program.record.all().split_off(from);
     assert_eq!(
-        program.record.count(is_link_close),
+        since.iter().filter(|h| is_link_close(h)).count(),
         1,
-        "the link closed once: {:?}",
-        program.record.all()
+        "the link closed once: {since:?}"
     );
     released_before_closed(&program, from);
 }
