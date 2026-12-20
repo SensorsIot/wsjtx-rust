@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Event, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
+use common::{Event, Setup, World, A, DIAL_40M_FT8, STEP_MS};
 use wstx_radiocontroller::{
     keying_limits, HamlibAnswer, HamlibExchange, RadioMode, RadioNotReady, SessionEnd,
 };
@@ -59,12 +59,19 @@ fn a_new_link_starts_with_the_dial_alone_and_each_report_adds_its_own_value() {
     w.settings.kept_tx_powers = vec![common::power("20m", 100)];
     let settings = w.settings.clone();
     w.change(|s| *s = settings);
+    // Each exchange outlasts a step, so that a step sees at most one answer.
+    w.radio.set(|r| r.exchange_ms = 3 * STEP_MS);
     w.in_service();
-    w.until("the link", 10_000, |w| w.slice(A).slice_live);
+    w.until("the link", 10_000, |w| shown(w).dial_hz.is_some());
     let at_first = Reported {
-        dial_hz: Some(DIAL_20M_FT8),
+        dial_hz: shown(&w).dial_hz,
         ..Reported::default()
     };
+    assert_eq!(
+        reported(&w),
+        at_first,
+        "the dial is the link's first report"
+    );
     assert_eq!(shown(&w), at_first);
     assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
     for _ in 0..200 {

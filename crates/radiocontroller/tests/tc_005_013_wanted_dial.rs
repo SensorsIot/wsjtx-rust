@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::radio::{LSB, X};
+use common::radio::{kind, LSB, X};
 use common::{working_frequency, Event, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, DIAL_80M_FT8};
 use wstx_radiocontroller::FlexCommand;
 use wstx_settings::OperatingMode::Ft8;
@@ -17,6 +17,22 @@ fn until_live(w: &mut World, mark: usize) {
             _ => None,
         });
         live.last() == Some(&true)
+    });
+    assert!(w.slice(A).slice_live);
+}
+
+/// Runs until the station's slice becomes live on a link begun since the mark, and stops there.
+#[track_caller]
+fn until_live_on_a_new_link(w: &mut World, mark: usize) {
+    w.until("a slice that is live on the new link", 10_000, |w| {
+        let seen = w.since(mark, |_, e| match e {
+            Event::Exchange(exchange, _) if kind(exchange) == X::Open => Some(None),
+            Event::FlexAttempt(_) => Some(None),
+            Event::SliceAudio(A, values) => Some(Some(values.slice_live)),
+            _ => None,
+        });
+        let attempt = seen.iter().rposition(Option::is_none);
+        attempt.and_then(|at| seen[at + 1..].last().copied()) == Some(Some(true))
     });
     assert!(w.slice(A).slice_live);
 }
@@ -85,7 +101,7 @@ fn a_change_of_the_radio_settings_gives_the_edited_dial() {
         assert_eq!(desired, Some(DIAL_40M_FT8));
         let mark = w.mark();
         w.change_radio_settings();
-        until_live(&mut w, mark);
+        until_live_on_a_new_link(&mut w, mark);
         let slice = w.slice(A);
         assert_eq!(slice.desired_dial_frequency_hz, Some(edited));
         assert_eq!(slice.actual_dial_frequency_hz, Some(edited));

@@ -70,6 +70,13 @@ fn until_attached(w: &mut World, letters: &[StationLetter]) {
     });
 }
 
+/// Until the slice of A is live: after the first poll of the link has set its values
+/// ('CL-005-15', CL-044-10), which may be after the radio is ready.
+#[track_caller]
+fn until_live(w: &mut World) {
+    w.until("the slice live", 10_000, |w| w.slice(A).slice_live);
+}
+
 fn answer(w: &mut World, letter: StationLetter, open_new: bool) {
     w.rc.slice_lost_answer(SliceLostAnswer { letter, open_new });
     w.pump();
@@ -227,7 +234,8 @@ fn a_close_that_does_not_end_takes_the_slice_away_until_a_new_link() {
     assert_eq!(w.halt_causes(mark), []);
     w.radio.call_returns();
     w.until_ready();
-    assert!(w.slice(A).slice_live && w.audio_ready(A));
+    until_live(&mut w);
+    assert!(w.audio_ready(A));
     assert_eq!(w.rc.attached_letters(), [A]);
 }
 
@@ -329,6 +337,7 @@ fn a_radio_through_cat_is_linked_with_its_one_slice() {
     let mark = w.mark();
     w.in_service();
     w.until_ready();
+    until_live(&mut w);
     assert_eq!(w.rc.attached_letters(), [A]);
     assert_eq!(w.rc.radio_found(), Some(&cat_choice("IC-7300")));
     assert_eq!(w.rc.slices_offered(), 1);
