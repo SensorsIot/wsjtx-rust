@@ -99,9 +99,20 @@ pub fn sound(samples: &[f32]) -> Option<(usize, usize)> {
     Some((first, last))
 }
 
-/// The first whole symbol of a transmission whose first `missed` samples did not play.
+/// The steps in which the reading looks for the start of the symbols, 5 ms.
+const SEARCH_STEP: usize = RATE_HZ / 200;
+/// How far a miss estimated by the test may be from the one on the cable: the reading looks for
+/// the symbols that far before and after where the estimate puts them.
+pub const MISS_UNSURE: usize = 4 * SEARCH_STEP;
+
+/// The first symbol that played whole of a transmission whose first `missed` samples did not play,
+/// where that estimate may be MISS_UNSURE off: a symbol that begins within it of the miss may have
+/// lost its start, so it is not judged. None missed is sure: the key came before the waveform.
 pub fn first_whole_symbol(missed: usize) -> usize {
-    missed.div_ceil(SYMBOL)
+    match missed {
+        0 => 0,
+        _ => (missed + MISS_UNSURE).div_ceil(SYMBOL),
+    }
 }
 
 /// How many symbols of the one FT8 transmission in these samples are the tones expected, with tone
@@ -113,8 +124,8 @@ pub fn symbols_heard(samples: &[f32], tones: &[u8], tone_zero_hz: f64, missed: u
     let whole = first_whole_symbol(missed);
     let first = first + whole * SYMBOL - missed;
     let tones = tones.get(whole..).unwrap_or_default();
-    let step = RATE_HZ / 200;
-    let starts = (-4i64..=4).filter_map(|n| usize::try_from(first as i64 + n * step as i64).ok());
+    let (step, reach) = (SEARCH_STEP as i64, (MISS_UNSURE / SEARCH_STEP) as i64);
+    let starts = (-reach..=reach).filter_map(|n| usize::try_from(first as i64 + n * step).ok());
     let heard = starts.map(|start| {
         let symbols = samples.get(start..).unwrap_or_default();
         let symbols = symbols.chunks_exact(SYMBOL).zip(tones);

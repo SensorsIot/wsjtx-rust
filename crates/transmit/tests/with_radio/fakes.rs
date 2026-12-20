@@ -7,7 +7,7 @@ use wstx_radiocontroller::{NativeFormat, SampleEncoding};
 use crate::common::audio::{samples_of, vector};
 use crate::common::Ft8;
 use crate::ear::{
-    first_channel, first_whole_symbol, share_at, sound, symbols_heard, RATE_HZ, SYMBOL,
+    first_channel, first_whole_symbol, share_at, sound, symbols_heard, MISS_UNSURE, RATE_HZ, SYMBOL,
 };
 
 const TEXT: &str = "CQ HB9BLA JN47";
@@ -38,16 +38,33 @@ fn a_transmission_without_its_start_is_read_from_its_first_whole_symbol() {
     // 300 ms missed: symbols 0 and 1 are not whole, 77 are.
     let missed = RATE_HZ * 300 / 1000;
     assert_eq!(first_whole_symbol(missed), 2);
-    assert_eq!(first_whole_symbol(2 * SYMBOL), 2);
-    assert_eq!(first_whole_symbol(2 * SYMBOL + 1), 3);
+    assert_eq!(first_whole_symbol(0), 0);
+    assert_eq!(first_whole_symbol(1), 1);
+    // The edge: a symbol that begins within MISS_UNSURE after the miss estimated is not judged.
+    assert_eq!(first_whole_symbol(2 * SYMBOL - MISS_UNSURE), 2);
+    assert_eq!(first_whole_symbol(2 * SYMBOL - MISS_UNSURE + 1), 3);
     let (samples, tones) = on_the_cable(1900.0, missed);
     assert_eq!(symbols_heard(&samples, &tones, 1900.0, missed), 77);
     // Read as if nothing were missed, the symbols are out of step.
     assert!(symbols_heard(&samples, &tones, 1900.0, 0) < 40);
-    // A miss estimated 10 ms short or long still finds every whole symbol.
+    // A miss estimated 10 ms short or long still finds every symbol from the first judged.
     let ms10 = RATE_HZ / 100;
-    assert_eq!(symbols_heard(&samples, &tones, 1900.0, missed - ms10), 77);
-    assert_eq!(symbols_heard(&samples, &tones, 1900.0, missed + ms10), 77);
+    let short = missed - ms10;
+    assert_eq!(first_whole_symbol(short), 2);
+    assert_eq!(symbols_heard(&samples, &tones, 1900.0, short), 77);
+    let long = missed + ms10;
+    assert_eq!(first_whole_symbol(long), 3);
+    assert_eq!(symbols_heard(&samples, &tones, 1900.0, long), 76);
+}
+
+#[test]
+fn a_symbol_at_the_edge_of_the_miss_is_not_judged() {
+    // On the cable symbol 2 lost its first 5 ms; the estimate says 5 ms before its start.
+    let ms5 = RATE_HZ / 200;
+    let (samples, tones) = on_the_cable(1900.0, 2 * SYMBOL + ms5);
+    let estimated = 2 * SYMBOL - ms5;
+    assert_eq!(first_whole_symbol(estimated), 3);
+    assert_eq!(symbols_heard(&samples, &tones, 1900.0, estimated), 76);
 }
 
 #[test]
