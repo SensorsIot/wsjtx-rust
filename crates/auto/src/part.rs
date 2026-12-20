@@ -512,8 +512,11 @@ impl Auto {
                 qso.moved();
             }
         } else if heard.his_parity {
+            // The clearance of the Tx offset choice ('CL-039-09'): lower edges less than
+            // clearanceHz plus the signal's width apart.
+            let clearance_hz = (CLEARANCE_HZ + self.signal_width_hz()) as f64;
             let on_him =
-                newest_hz.is_some_and(|hz| (hz - self.tx_offset_hz()).abs() <= CLEARANCE_HZ as f64);
+                newest_hz.is_some_and(|hz| (hz - self.tx_offset_hz()).abs() < clearance_hz);
             let on_another = !heard.progress
                 && !self.hears_clearly()
                 && self.another_on_offset(&list, Some(&qso.other));
@@ -636,16 +639,21 @@ impl Auto {
 
     /// Whether the signal of a callsign other than the QSO's overlaps the signal of the Tx offset.
     fn another_on_offset(&self, list: &RankedList, other: Option<&str>) -> bool {
-        let width_hz = match self.seams.station.operating_mode() {
-            OperatingMode::Ft8 => FT8_SIGNAL_HZ,
-            OperatingMode::Ft4 => FT4_SIGNAL_HZ,
-        } as f64;
+        let width_hz = self.signal_width_hz() as f64;
         let tx_offset_hz = self.tx_offset_hz();
         list.ranked_messages.iter().any(|ranked| {
             let message = &ranked.decoded_message;
             (message.frequency_hz - tx_offset_hz).abs() < width_hz
                 && sender(message).is_some_and(|callsign| Some(callsign.as_str()) != other)
         })
+    }
+
+    /// The width of a signal of the OperatingMode.
+    fn signal_width_hz(&self) -> i64 {
+        match self.seams.station.operating_mode() {
+            OperatingMode::Ft8 => FT8_SIGNAL_HZ,
+            OperatingMode::Ft4 => FT4_SIGNAL_HZ,
+        }
     }
 
     /// The Tx offset: transmit's, or the one asked for since while transmit has not published it.
