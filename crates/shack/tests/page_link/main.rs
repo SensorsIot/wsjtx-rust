@@ -89,11 +89,18 @@ impl LinkedPage {
     }
 }
 
-/// A link of a shack with stations A and B under this origin.
+/// A link of a shack with stations A and B under this origin, both active ('CL-005-09').
 pub fn listen(folder: &TestFolder, origin: &str, clock: &TestClock) -> TestLink {
     let mut setup = Setup::plain(folder);
     setup.listening.web_origin = Some(origin.into());
-    setup.listen(clock).expect("the link listens")
+    let link = setup.listen(clock).expect("the link listens");
+    link.uis.shack_value(attached(&["A", "B"]));
+    link
+}
+
+/// The radio controller's attachedLetters: the active stations.
+pub fn attached(letters: &[&str]) -> ShackValue {
+    ShackValue::AttachedLetters(letters.iter().map(|l| l.to_string()).collect())
 }
 
 /// The SWR times ten of the meters at the opening, and of a change while the page waits.

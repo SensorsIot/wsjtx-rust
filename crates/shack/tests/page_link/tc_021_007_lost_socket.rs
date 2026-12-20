@@ -12,7 +12,8 @@ use wstx_ui::StationValue;
 use crate::browser::Browser;
 use crate::common::TestClock;
 use crate::{
-    listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR, SHACK_TIME_SHOWN,
+    attached, listen, meters, shows, swr_text, wait, LinkedPage, CHANGED_SWR, FIRST_SWR,
+    SHACK_TIME_SHOWN,
 };
 
 const STALE: &str = "document.querySelectorAll('[data-ui][data-stale]').length";
@@ -57,6 +58,7 @@ fn a_lost_socket_is_stale_with_link_lost_and_the_new_one_shows_its_own() {
     assert_lost(&mut page);
     // While it is lost the shack goes on: a value changes and B is gone.
     page.link.uis.shack_value(meters(CHANGED_SWR));
+    page.link.uis.shack_value(attached(&["A"]));
     page.link.uis.remove_station(B);
     let openings = page.relay.socket_openings();
     page.relay.refuse_next(0);
