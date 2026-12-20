@@ -1,0 +1,513 @@
+use std::cell::{RefCell, RefMut};
+use std::rc::Rc;
+
+use wstx_bandpicture::{
+    CallsignField, CallsignFieldKind, FreeTextFields, QSOExchangeKind, StandardFields,
+};
+use wstx_receive::FreeSlotStatus;
+use wstx_settings::Contest;
+use wstx_shacklog::CompletedQSO;
+use wstx_shacktime::CurrentTimeMs;
+
+use super::*;
+use crate::port::{FoxVerificationAnswer, FoxVerificationQuery, Message};
+
+#[derive(Debug, Clone, PartialEq)]
+enum Out {
+    Transmit(Option<String>, Option<String>),
+    Parity(PeriodParity),
+    TxOffset(f64),
+    RxOffset(f64),
+    Context,
+    Ended { was_logged: bool },
+    Serial(i64),
+    Completed(Box<CompletedQSO>),
+    Query(FoxVerificationQuery),
+}
+
+struct State {
+    out: Vec<Out>,
+    now_ms: i64,
+    mode: OperatingMode,
+    activity: Activity,
+    auto_on: bool,
+    own_parity: PeriodParity,
+    last_transmission_start_ms: Option<i64>,
+    previous_rr73_ms: Option<i64>,
+    fox_verified_minute_ms: Option<i64>,
+    repetition_limit: i64,
+    tx_offset_hz: f64,
+    contest_serial: i64,
+    qso_exchange: Option<String>,
+    answers: Vec<FoxVerificationAnswer>,
+}
+
+#[derive(Clone)]
+struct World(Rc<RefCell<State>>);
+
+impl World {
+    fn set(&self) -> RefMut<'_, State> {
+        self.0.borrow_mut()
+    }
+
+    fn give(&self, out: Out) {
+        self.set().out.push(out);
+    }
+
+    /// What the QSO has given since the last call.
+    fn taken(&self) -> Vec<Out> {
+        std::mem::take(&mut self.set().out)
+    }
+}
+
+impl SettingsSeam for World {
+    fn callsign(&self) -> String {
+        "HB9BLA".to_string()
+    }
+    fn grid_locator(&self) -> String {
+        "JN47PM".to_string()
+    }
+    fn operator_callsign(&self) -> Option<String> {
+        None
+    }
+    fn qso_comment(&self) -> Option<String> {
+        None
+    }
+    fn call_first(&self) -> bool {
+        true
+    }
+    fn hold_tx(&self) -> bool {
+        false
+    }
+    fn repetition_limit(&self) -> i64 {
+        self.0.borrow().repetition_limit
+    }
+    fn fox_verification_url(&self) -> String {
+        String::new()
+    }
+    fn selected_contest(&self) -> Option<Contest> {
+        None
+    }
+}
+
+impl StationSeam for World {
+    fn operating_mode(&self) -> OperatingMode {
+        self.0.borrow().mode
+    }
+    fn activity_in_force(&self) -> Activity {
+        self.0.borrow().activity
+    }
+    fn qso_exchange(&self) -> Option<String> {
+        self.0.borrow().qso_exchange.clone()
+    }
+    fn auto_on(&self) -> bool {
+        self.0.borrow().auto_on
+    }
+    fn tx_power(&self) -> Option<String> {
+        None
+    }
+    fn propagation_mode(&self) -> Option<String> {
+        None
+    }
+    fn own_parity(&self) -> PeriodParity {
+        self.0.borrow().own_parity
+    }
+    fn last_transmission_start_ms(&self) -> Option<i64> {
+        self.0.borrow().last_transmission_start_ms
+    }
+    fn previous_rr73_ms(&self) -> Option<i64> {
+        self.0.borrow().previous_rr73_ms
+    }
+    fn fox_verified_minute_ms(&self) -> Option<i64> {
+        self.0.borrow().fox_verified_minute_ms
+    }
+    fn set_own_parity(&mut self, own_parity: PeriodParity) {
+        self.set().own_parity = own_parity;
+    }
+    fn set_last_transmission_start_ms(&mut self, start_ms: i64) {
+        self.set().last_transmission_start_ms = Some(start_ms);
+    }
+    fn set_previous_rr73_ms(&mut self, rr73_ms: i64) {
+        self.set().previous_rr73_ms = Some(rr73_ms);
+    }
+    fn set_fox_verified_minute_ms(&mut self, minute_ms: Option<i64>) {
+        self.set().fox_verified_minute_ms = minute_ms;
+    }
+}
+
+impl SelectorSeam for World {
+    fn qso_ended(&mut self, qso_ended: QSOEnded) {
+        self.give(Out::Ended {
+            was_logged: qso_ended.was_logged,
+        });
+    }
+}
+
+impl TransmitSeam for World {
+    fn message_to_send_changed(&mut self, message: Option<String>, other: Option<String>) {
+        self.give(Out::Transmit(message, other));
+    }
+    fn own_parity_changed(&mut self, own_parity: PeriodParity) {
+        self.give(Out::Parity(own_parity));
+    }
+    fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset) {
+        self.give(Out::TxOffset(set_tx_offset.frequency_hz));
+    }
+    fn tx_offset_hz(&self) -> f64 {
+        self.0.borrow().tx_offset_hz
+    }
+}
+
+impl ReceiveSeam for World {
+    fn slice_live(&self) -> bool {
+        true
+    }
+    fn actual_dial_frequency_hz(&self) -> Option<f64> {
+        Some(14_074_000.0)
+    }
+    fn free_slot_status(&self) -> Option<FreeSlotStatus> {
+        None
+    }
+    fn set_rx_offset(&mut self, set_rx_offset: SetRxOffset) {
+        self.give(Out::RxOffset(set_rx_offset.frequency_hz));
+    }
+    fn a_priori_context_changed(&mut self) {
+        self.give(Out::Context);
+    }
+}
+
+impl ShackLogSeam for World {
+    fn next_contest_serial(&self) -> i64 {
+        self.0.borrow().contest_serial
+    }
+    fn contest_serial_sent(&mut self, sent: ContestSerialSent) {
+        self.give(Out::Serial(sent.serial));
+    }
+    fn completed_qso(&mut self, completed_qso: CompletedQSO) {
+        self.give(Out::Completed(Box::new(completed_qso)));
+    }
+}
+
+impl ShackTimeSeam for World {
+    fn current_time(&self) -> CurrentTimeMs {
+        CurrentTimeMs(self.0.borrow().now_ms)
+    }
+}
+
+impl FoxVerificationSeam for World {
+    fn query(&mut self, url: &str, query: FoxVerificationQuery) {
+        assert_eq!(url, ShackSettings::FOX_VERIFICATION_URL);
+        self.give(Out::Query(query));
+    }
+    fn answers(&mut self) -> Vec<FoxVerificationAnswer> {
+        std::mem::take(&mut self.set().answers)
+    }
+}
+
+impl RandomSeam for World {
+    fn random_u64(&mut self) -> u64 {
+        7
+    }
+}
+
+/// A QSO in starting at the shack time 0, in FT8 and odd own periods.
+fn qso(activity: Activity) -> (QSO, World) {
+    let world = World(Rc::new(RefCell::new(State {
+        out: Vec::new(),
+        now_ms: 0,
+        mode: OperatingMode::Ft8,
+        activity,
+        auto_on: false,
+        own_parity: PeriodParity::Odd,
+        last_transmission_start_ms: None,
+        previous_rr73_ms: None,
+        fox_verified_minute_ms: None,
+        repetition_limit: 3,
+        tx_offset_hz: 1500.0,
+        contest_serial: 7,
+        qso_exchange: None,
+        answers: Vec::new(),
+    })));
+    let qso = QSO::new(QSOSeams {
+        settings: Box::new(world.clone()),
+        station: Box::new(world.clone()),
+        selector: Box::new(world.clone()),
+        transmit: Box::new(world.clone()),
+        receive: Box::new(world.clone()),
+        shack_log: Box::new(world.clone()),
+        shack_time: Box::new(world.clone()),
+        fox_verification: Box::new(world.clone()),
+        random: Box::new(world.clone()),
+    });
+    (qso, world)
+}
+
+fn decoded(content: &str, period_start_ms: i64, fields: PayloadFields) -> DecodedMessage {
+    DecodedMessage {
+        content: content.to_string(),
+        frequency_hz: 1200.4,
+        period_start_ms,
+        snr_db: -5,
+        dt_s: 0.1,
+        a_priori: None,
+        low_confidence: false,
+        family: None,
+        fields: Some(fields),
+        message_number: 1,
+        for_rx_frequency: false,
+    }
+}
+
+/// A standard message "TO FROM WORD" of plain callsigns.
+fn standard(content: &str, period_start_ms: i64) -> DecodedMessage {
+    let mut words = content.split(' ');
+    let mut callsign = || {
+        let text = words.next().unwrap();
+        CallsignField {
+            callsign_kind: if text == "CQ" {
+                CallsignFieldKind::IsToken
+            } else {
+                CallsignFieldKind::IsCallsign
+            },
+            text: Some(text.to_string()),
+            hash_bits: None,
+            hash_value: None,
+        }
+    };
+    let (to_callsign, from_callsign) = (callsign(), callsign());
+    let word = words.next().unwrap();
+    let report = word.strip_prefix('R').unwrap_or(word).parse().ok();
+    let (exchange_kind, text_value, numeric_value) = match (word, report) {
+        ("RRR" | "RR73" | "73", _) => (QSOExchangeKind::RogerOr73, Some(word.to_string()), None),
+        (_, Some(report_db)) => (QSOExchangeKind::Report, None, Some(report_db)),
+        _ => (QSOExchangeKind::Grid, Some(word.to_string()), None),
+    };
+    decoded(
+        content,
+        period_start_ms,
+        PayloadFields::Standard(StandardFields {
+            to_callsign,
+            from_callsign,
+            ack: report.is_some() && word.starts_with('R'),
+            exchange: QSOExchange {
+                exchange_kind,
+                text_value,
+                numeric_value,
+            },
+        }),
+    )
+}
+
+fn call(qso: &mut QSO, content: &str, period_start_ms: i64) {
+    qso.call_station(CallStation {
+        received_message: standard(content, period_start_ms),
+    });
+}
+
+/// The start of a transmission of a message in the period that holds the shack time.
+fn transmit(qso: &mut QSO, world: &World, content: &str, period_start_ms: i64) {
+    world.set().now_ms = period_start_ms + 500;
+    qso.transmission_started(TransmissionStarted {
+        sent_message: Message {
+            content: content.to_string(),
+            frequency_hz: 1500.0,
+            period_start_ms,
+            snr_db: None,
+        },
+    });
+}
+
+fn completed(out: &[Out]) -> Vec<&CompletedQSO> {
+    out.iter()
+        .filter_map(|out| match out {
+            Out::Completed(record) => Some(record.as_ref()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_qso_runs_from_the_call_to_the_log() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "CQ K1ABC FN42", 0);
+    let tx1 = "K1ABC HB9BLA JN47".to_string();
+    assert_eq!(
+        world.taken(),
+        [
+            Out::RxOffset(1200.0),
+            Out::TxOffset(1200.0),
+            Out::Transmit(Some(tx1.clone()), Some("K1ABC".to_string())),
+            Out::Context
+        ]
+    );
+    transmit(&mut qso, &world, &tx1, 15_000);
+    qso.decoded_message(standard("HB9BLA K1ABC -12", 30_000));
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA R-05"));
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 45_000);
+    qso.decoded_message(standard("HB9BLA K1ABC RR73", 60_000));
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA 73"));
+    assert!(qso.started());
+    world.taken();
+    transmit(&mut qso, &world, "K1ABC HB9BLA 73", 75_000);
+
+    let out = world.taken();
+    let records = completed(&out);
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].gridsquare.as_deref(), Some("FN42"));
+    assert_eq!(records[0].rst_sent.as_deref(), Some("-05"));
+    assert_eq!(records[0].rst_rcvd.as_deref(), Some("-12"));
+    // One period before the first Tx3.
+    assert_eq!(records[0].time_on, "000030");
+    assert_eq!(records[0].time_off, "000115");
+    assert_eq!(records[0].freq.as_deref(), Some("14.075500"));
+    // Its neighbours know of the end before the selector can start the next one.
+    assert_eq!(
+        out[1..],
+        [
+            Out::Transmit(None, None),
+            Out::Context,
+            Out::Ended { was_logged: true }
+        ]
+    );
+    assert!(!qso.a_priori_context().qso_active);
+}
+
+#[test]
+fn a_transmission_of_the_message_before_is_entered_and_completes_nothing() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "HB9BLA K1ABC R-05", 0);
+    qso.decoded_message(standard("HB9BLA K1ABC RR73", 30_000));
+    assert_eq!(qso.a_priori_context().step, 5);
+    transmit(&mut qso, &world, "K1ABC HB9BLA RRR", 45_000);
+    assert!(qso.a_priori_context().qso_active);
+    assert_eq!(qso.dialogue().last().unwrap().text, "K1ABC HB9BLA RRR");
+    transmit(&mut qso, &world, "W1AW HB9BLA 73", 45_000);
+    assert_eq!(qso.dialogue().len(), 3);
+}
+
+#[test]
+fn a_message_decoded_twice_counts_once() {
+    let (mut qso, _world) = qso(Activity::None);
+    call(&mut qso, "CQ K1ABC FN42", 0);
+    for _ in 0..2 {
+        qso.decoded_message(standard("HB9BLA K1ABC -12", 30_000));
+    }
+    assert_eq!(qso.dialogue()[0].count, 1);
+    qso.decoded_message(standard("HB9BLA K1ABC -12", 60_000));
+    assert_eq!(qso.dialogue()[0].count, 2);
+    // In the own parity nothing of his counts.
+    qso.decoded_message(standard("HB9BLA K1ABC RR73", 75_000));
+    assert_eq!(qso.a_priori_context().step, 3);
+}
+
+#[test]
+fn a_halted_sending_begins_again_only_where_the_state_changes() {
+    let (mut qso, world) = qso(Activity::None);
+    world.set().repetition_limit = 1;
+    call(&mut qso, "HB9BLA K1ABC -12", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
+    assert_eq!(qso.message_to_send(), None);
+    qso.decoded_message(standard("HB9BLA K1ABC -12", 30_000));
+    qso.run();
+    assert_eq!(qso.message_to_send(), None);
+    qso.decoded_message(standard("HB9BLA K1ABC RRR", 60_000));
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA 73"));
+}
+
+#[test]
+fn the_contest_serial_stays_with_the_qso_once_it_is_sent() {
+    let (mut qso, world) = qso(Activity::Rtty);
+    world.set().qso_exchange = Some("DX".to_string());
+    call(&mut qso, "CQ K1ABC FN42", 0);
+    world.set().contest_serial = 8;
+    qso.run();
+    let sent = "K1ABC HB9BLA 559 0008";
+    assert_eq!(qso.message_to_send(), Some(sent));
+    world.taken();
+    transmit(&mut qso, &world, sent, 15_000);
+    world.set().contest_serial = 9;
+    qso.run();
+    transmit(&mut qso, &world, sent, 45_000);
+    assert_eq!(qso.message_to_send(), Some(sent));
+    assert_eq!(world.taken(), [Out::Serial(8)]);
+}
+
+#[test]
+fn a_hound_is_moved_up_once_for_each_time_it_is_low() {
+    let (mut qso, world) = qso(Activity::Hound);
+    world.set().tx_offset_hz = 700.0;
+    call(&mut qso, "CQ KH7Z BL11", 0);
+    qso.run();
+    let moves = |world: &World| {
+        let is_move = |out: &&Out| matches!(out, Out::TxOffset(_));
+        world.taken().iter().filter(is_move).cloned().collect()
+    };
+    let moved: Vec<Out> = moves(&world);
+    assert_eq!(moved, [Out::TxOffset(1007.0)]);
+    world.set().tx_offset_hz = 1007.0;
+    qso.run();
+    world.set().tx_offset_hz = 998.0;
+    qso.run();
+    qso.run();
+    let moved: Vec<Out> = moves(&world);
+    assert_eq!(moved, [Out::TxOffset(1007.0)]);
+}
+
+#[test]
+fn a_fox_is_asked_for_once_and_not_listened_to_after_the_hound() {
+    let (mut qso, world) = qso(Activity::Hound);
+    let code = || {
+        let fields = PayloadFields::FreeText(FreeTextFields {
+            value: "K8R.920749".to_string(),
+        });
+        decoded("K8R.920749", 30_000, fields)
+    };
+    world.set().now_ms = 45_000;
+    qso.decoded_message(code());
+    let asked = world.taken();
+    let [Out::Query(query)] = asked.as_slice() else {
+        panic!("one query, not {asked:?}");
+    };
+    let answer = FoxVerificationAnswer {
+        query: query.clone(),
+        status: 200,
+        body: "K8R VERIFIED".to_string(),
+    };
+    world.set().answers.push(answer.clone());
+    qso.run();
+    assert!(qso.hound_verified());
+    qso.decoded_message(code());
+    assert_eq!(world.taken(), []);
+    world.set().now_ms = 119_999;
+    assert!(qso.hound_verified());
+    world.set().now_ms = 120_000;
+    assert!(!qso.hound_verified());
+
+    world.set().activity = Activity::None;
+    world.set().answers.push(answer);
+    qso.station_changed(StationAttribute::ActivityInForce);
+    qso.run();
+    assert_eq!(world.set().fox_verified_minute_ms, None);
+    assert_eq!(qso.fox_verification_result().len(), 1);
+}
+
+#[test]
+fn a_free_text_near_him_ends_his_other_qso() {
+    let (mut qso, _world) = qso(Activity::None);
+    call(&mut qso, "CQ K1ABC FN42", 0);
+    qso.decoded_message(standard("W1AW K1ABC -12", 30_000));
+    assert_eq!(qso.busy_with(), Some("W1AW"));
+    let free_text = |frequency_hz| {
+        let fields = PayloadFields::FreeText(FreeTextFields {
+            value: "TNX BOB".to_string(),
+        });
+        DecodedMessage {
+            frequency_hz,
+            ..decoded("TNX BOB", 60_000, fields)
+        }
+    };
+    qso.decoded_message(free_text(1211.0));
+    assert_eq!(qso.busy_with(), Some("W1AW"));
+    qso.decoded_message(free_text(1210.0));
+    assert_eq!(qso.busy_with(), None);
+}
