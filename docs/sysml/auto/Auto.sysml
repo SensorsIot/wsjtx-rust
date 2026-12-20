@@ -44,8 +44,9 @@ package WstxAuto {
             doc /* The retry pauses that run. Auto owns them. */
         }
         attribute leaveCount : LeaveCount[0..1] {
-            doc /* How far the QSO in progress is from being left; absent without one. Auto owns
-                   it. */
+            doc /* How far the QSO in progress is from being left; absent without one, and from
+                   Auto's start or a change of the selection to the first list it takes
+                   ('CL-097-04'). Auto owns it. */
         }
         attribute cqPauseLeft : Integer[0..1] {
             doc /* The lists left of the CQ pause; absent without one. Auto owns it. */

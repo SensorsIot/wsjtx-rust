@@ -696,9 +696,10 @@ package WstxRadioControllerRequirements {
              percent divided by 100. A meter the radio
              refuses to give is absent from the reading, and the reading goes on: a refusal is no
              failure of the reading.
-             A key or a release that comes during a reading ends it as failed
-             (meterReadFailed); so does a reading not ended within txLevel::meterReadMaxMs, and a
-             reading that fails otherwise. A reading ends at the first of these.
+             A release that comes during a reading ends it as failed (meterReadFailed); so does a
+             reading not ended within txLevel::meterReadMaxMs, and a reading that fails
+             otherwise. A reading ends at the first of these. Only a release ends a reading so: a
+             key cannot come during one, since a release always comes first.
              A reading that fails leaves the link as it is. */
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -1541,7 +1542,13 @@ package WstxRadioControllerRequirements {
         enum def TuneCourse {
             enum clean; enum faultAgain; enum tuneReadingFails; enum readingFailsUnderFault;
         }
-        enum def DueWhileOpen { enum notDue; enum due; }
+        enum def DueWhileOpen {
+            enum notDue;
+            enum due {
+                doc /* A reading falls due while one is open: a Hamlib call of the last reading
+                       hangs past the end of that reading. */
+            }
+        }
         enum def BandLevelAtTune { enum aboveStart; enum belowStart; }
         in faultPresent : Boolean default false { ref :> transmitterTwin.warnings; }
         in tuneCourse : TuneCourse default TuneCourse::clean { ref :> transmitterTwin.meters; }
@@ -1794,9 +1801,9 @@ package WstxRadioControllerRequirements {
              way; audioRunning while the input AudioEndpoint is open, also when it gives no
              buffers (CL-008-14), or while the FlexRadio's session gives the slice's stream;
              audioMissing at every other moment: in the wait between two openings, before the
-             shack is in service, while noRadio is true, while the radio controller is closing,
-             on a FlexRadio without a session, and for a slice without a DAX channel (CL-013-02,
-             step 8).
+             shack is in service, while noRadio is true, while the radio controller is closing
+             and no stream is given any more, on a FlexRadio without a session, and for a slice
+             without a DAX channel (CL-013-02, step 8).
              No part switches the audio on or off: it follows from the settings and from the
              carrier. */
         require 'CL-008-14' { in :>> link = link; }
@@ -1863,7 +1870,7 @@ package WstxRadioControllerRequirements {
              receiveAudio connection MUST give the slice twin its slice's DAX receive stream as
              AudioPackets of the form the input AudioEndpoint gives (CL-008-14), with every loss
              it can tell from the count or from a pause marked; the slice twin gives whether the
-             stream comes (audioCondition) (streamIntake).
+             stream is there (audioCondition) (streamIntake).
              It takes only the session's own streams (CL-013-04) and one format: two channels of
              32-bit float at 24 kHz; a packet of another format is dropped. Each frame stands
              twice in the packet given, one after the other, so that the packets come at

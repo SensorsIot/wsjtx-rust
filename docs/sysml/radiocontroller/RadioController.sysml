@@ -492,7 +492,8 @@ package WstxRadioController {
             doc /* None of the others applies: its input AudioEndpoint or its DAX receive stream is
                    missing and waits to be opened again by itself, or there is nothing to open yet,
                    as before the shack is in service, without a radio, while the radio controller is
-                   closing, without a session or without a DAX channel ('CL-008-08'). */
+                   closing and no stream is given any more, without a session or without a DAX
+                   channel ('CL-008-08'). */
         }
         enum audioRefused {
             doc /* Its input AudioEndpoint refused the format, and since then it was not opened
@@ -898,8 +899,14 @@ package WstxRadioController {
         attribute name : String;
         attribute number : Integer;
         attribute friendlyName : String[0..1];
-        attribute usbVendor : String[0..1];
-        attribute usbProduct : String[0..1];
+        attribute usbVendor : String[0..1] {
+            doc /* The USB vendor id as four hexadecimal digits ('10C4'); letter case carries no
+                   meaning. */
+        }
+        attribute usbProduct : String[0..1] {
+            doc /* The USB product id as four hexadecimal digits; letter case carries no meaning.
+                   */
+        }
         attribute container : String[0..1] {
             doc /* The port's container, present and absent as RadioPlace::container. */
         }

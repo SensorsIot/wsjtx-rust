@@ -184,7 +184,8 @@ package WstxShack {
             doc /* The band the operator chooses in a station's controls goes to the slice twin of
                    the station; the slice twin gives the controls the station's band, the
                    dial frequency its slice actually has, why a choice was not taken, and whether
-                   its slice audio comes and why not. It flows both ways. */
+                   the AudioEndpoint or the stream of its slice audio is there and why not. It
+                   flows both ways. */
         }
         connection receiveShackTime connect [1] shackTime.receiveShackTimePort
             to [1..6] stations.receive.receiveShackTimePort {
@@ -875,9 +876,10 @@ package WstxShack {
                    to it. */
         }
         attribute previousRr73Ms : Integer[0..1] {
-            doc /* The shack time of the last RR73 the QSO counted from its other station; absent
-                   before the first. The station owns it, so that the next QSO reads it; the QSO is
-                   bound to it and sets it. */
+            doc /* The shack time of the last RR73 of the QSO's other station to the shack's
+                   callsign, counted or in the received message of the CallStation that started
+                   the QSO ('CL-010-12'); absent before the first. The station owns it, so that
+                   the next QSO reads it; the QSO is bound to it and sets it. */
         }
         attribute foxVerifiedMinuteMs : Integer[0..1] {
             doc /* The start of the UTC minute of the shack time in which the Fox verifier last said
