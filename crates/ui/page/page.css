@@ -383,7 +383,7 @@ body.detached[data-layout="wide"] {
 
 .list .row {
   display: grid;
-  grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr) minmax(4em, 9em) 7em;
+  grid-template-columns: 6.2em 2.8em 3.4em 3.6em minmax(10em, 1fr) minmax(4em, 9em) 9em;
   gap: 0 6px;
   flex-wrap: nowrap;
   padding: 0 4px;
@@ -921,7 +921,52 @@ body[data-layout="stacked"] {
   overflow-x: hidden;
 }
 
+body[data-layout="stacked"] .shack,
+body[data-layout="stacked"] .station,
+body[data-layout="stacked"] .part,
+body[data-layout="stacked"] .waterfall > *,
+body[data-layout="stacked"] .panels,
+body[data-layout="stacked"] .panel {
+  min-width: 0;
+  max-width: 100%;
+}
+
+body[data-layout="stacked"] .station {
+  padding: 4px 4px 6px;
+}
+
+body[data-layout="stacked"] .bar {
+  gap: 6px;
+  padding: 4px;
+}
+
+body[data-layout="stacked"] .ticks .tick:nth-child(even) {
+  visibility: hidden;
+}
+
+body[data-layout="stacked"] .corner {
+  left: 30px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+body[data-layout="stacked"] .list .row:not(.head) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+body[data-layout="stacked"] .list .cell {
+  text-align: left !important;
+}
+
+body[data-layout="stacked"] .list .cell.message {
+  order: 10;
+  flex-basis: 100%;
+}
+
 body[data-layout="stacked"] .lists {
+  flex: none;
   display: flex;
   flex-direction: column;
 }
@@ -944,19 +989,6 @@ body[data-layout="stacked"] .list {
 
 body[data-layout="stacked"] .list .row.head {
   display: none;
-}
-
-body[data-layout="stacked"] .list .row {
-  grid-template-columns: auto auto auto auto 1fr;
-}
-
-body[data-layout="stacked"] .list .cell.message {
-  grid-column: 1 / -1;
-}
-
-body[data-layout="stacked"] .list .cell.dxcc,
-body[data-layout="stacked"] .list .cell.distance {
-  grid-row: 1;
 }
 
 body[data-layout="stacked"] .editor {

@@ -178,11 +178,12 @@ export function buildShackUI(place, act) {
   const panels = el("div", { class: "panels" });
   ui.append(topHalt, bar, el("div", { class: "below-bar" }, problems.element, asking.line), tabs, panels);
 
-  // A second Emergency halt while the bar is covered or scrolled away ('CL-037-03').
+  // A second Emergency halt while the bar is scrolled away ('CL-037-03'); an overlay that covers the
+  // bar carries its own.
   let isBarSeen = true;
   const showTopHalt = () => {
-    const isCovered = document.querySelector(".overlay:not([data-question])") !== null;
-    topHalt.hidden = isBarSeen && !isCovered;
+    const isCovered = document.querySelector("[data-overlay]") !== null;
+    topHalt.hidden = isBarSeen || isCovered;
   };
   if (view?.IntersectionObserver) {
     new view.IntersectionObserver((seen) => {
@@ -577,7 +578,10 @@ export function buildShackUI(place, act) {
     const radioSelect = el("select", { "data-setting": "radio", "aria-label": "Radio" });
     setHelp(radioSelect, "The radio of the shack: Hamlib's rigs and the FlexRadio models.");
     let radioList = null;
+    let isLoading = false;
     const loadRadios = async () => {
+      if (isLoading) return;
+      isLoading = true;
       try {
         radioList = await ask(ui, "radio_list");
       } catch {
@@ -586,9 +590,6 @@ export function buildShackUI(place, act) {
       }
       showAll();
     };
-    radioSelect.addEventListener("focus", () => {
-      if (radioList === null) loadRadios();
-    });
     radioSelect.addEventListener("change", () => {
       const entry = (radioList ?? []).find((one) => `${one.kind}/${one.model}` === radioSelect.value);
       if (entry) giveSetting("radio", { model: entry.model, kind: entry.kind, slices_offered: entry.slices_offered });
