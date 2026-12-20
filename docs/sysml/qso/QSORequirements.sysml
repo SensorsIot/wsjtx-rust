@@ -33,22 +33,29 @@ package WstxQSORequirements {
              euVHF needs a grid locator of 6 characters, a callsign of at most 11 characters and
              the two callsigns of the QSO together at most 16. The digit n of 5n9 and of 5n is the
              signal report plus 36, divided by 6 and cut to a whole number, at least 2 and at most
-             9. Under fieldDay or rtty without a QSO exchange no message can be made.
+             9. Under fieldDay or rtty without a QSO exchange, or with one that is none of the
+             forms above, no message can be made.
              In FT4 under rtty a QSO started by CallStation within tuWindow::lastTransmissionS of
              lastTransmissionStartMs and within tuWindow::lastRr73S of previousRr73Ms, by the
              shack time, makes Tx3 "TU; " followed by its text. At each TransmissionStarted the
              QSO sets lastTransmissionStartMs to the shack time, and at each counted RR73 of its
-             other station previousRr73Ms; the station keeps both from one QSO to the next.
+             other station previousRr73Ms; the station keeps both from one QSO to the next. The
+             received message of a CallStation that starts a QSO counts here as one of his
+             messages: an RR73 of the other station to the shack's callsign in it sets
+             previousRr73Ms.
              One of the two callsigns of a QSO may be nonstandard or compound. The nonstandard
              callsign is written in full and the other in angle brackets where WSJT-X does: a
              nonstandard other station DX gets Tx1 "<DX> MY GRID", Tx2 "<DX> MY report", Tx3 "<DX>
              MY R report", Tx4 "DX <MY> RRR", Tx5 "DX <MY> 73"; a nonstandard own callsign MY gets
              Tx1 "<DX> MY", Tx2 "DX <MY> report", Tx3 "DX <MY> R report", Tx4 "<DX> MY RRR", Tx5
              "<DX> MY 73" and Tx6 "CQ MY" without the grid locator. With both callsigns
-             nonstandard no message can be made. Under fieldDay and rtty Tx2 and Tx3 write the
-             callsigns so too, with the QSO exchange after them, in the form WSJT-X's packer gives
-             them ('CL-009-10').
-             A QSO whose messages cannot be made does not start (CL-010-01, CL-111-02).
+             nonstandard no message can be made. Under fieldDay and rtty messageToSend holds Tx2
+             and Tx3 with a nonstandard callsign without angle brackets, the QSO exchange after
+             the callsigns; the brackets stand in the Message on the air, which 'CL-009-10' gives
+             in the form WSJT-X's packer gives it.
+             A QSO whose messages cannot be made does not start (CL-010-01, CL-111-02), and a CQ
+             whose messages to a station that answers could not be made does not start
+             (CL-111-02).
              A change of activityInForce or of qsoExchange makes the messages of the active QSO
              anew at once; where they cannot be made, the QSO keeps its messages. A halted sending
              stays halted (CL-010-03). A change of the shack's callsign or grid locator changes
@@ -70,6 +77,10 @@ package WstxQSORequirements {
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp genStdMsgs, "
                 + "the RS of the 77-bit messages, and compound and nonstandard callsigns";
+        }
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: RecordRr73Received in "
+                + "planProcessMessage, also at a double-click";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
@@ -441,9 +452,9 @@ package WstxQSORequirements {
              gridsquare his grid locator; mode FT8, or MFSK with submode FT4, as operatingMode
              is; 'rst_sent' the signal report of the last transmitted Tx2 or Tx3 (RTTY Roundup:
              the 5n9 transmitted; EU VHF: the RS transmitted), 'rst_rcvd' likewise of the
-             received; 'qso_date' (YYYYMMDD) and 'time_on' (HHMMSS) from the start,
-             'qso_date_off' and 'time_off' from the end, each in UTC by the shack time, the
-             milliseconds cut off; freq the dial frequency receive gives
+             received, both absent under fieldDay; 'qso_date' (YYYYMMDD) and 'time_on' (HHMMSS)
+             from the start, 'qso_date_off' and 'time_off' from the end, each in UTC by the shack
+             time, the milliseconds cut off; freq the dial frequency receive gives
              (qsoReceivePort.actualDialFrequency) plus txOffset at the hand-over, in MHz with six
              decimals, and band that dial frequency's band in lower case (both absent while
              receive gives none); 'station_callsign' and 'my_gridsquare' the shack's callsign and
@@ -457,8 +468,9 @@ package WstxQSORequirements {
              activityInForce but none and hound, 'stx_string' is qsoExchangeSent and 'srx_string'
              qsoExchangeRcvd, each absent while the QSO has none; besides, a QSO exchange of a
              word and a serial gives stx or srx; fieldDay gives for the received QSO exchange
-             'class' and 'arrl_sect'; rtty gives the 5n9 as
-             'rst_sent' and 'rst_rcvd', and 'state' of a received state or province; euVHF gives
+             'class' and 'arrl_sect'; rtty gives the 5n9 as 'rst_sent' and 'rst_rcvd', a contest
+             serial as stx and srx in the four digits transmitted ('0001'), and 'state' of a
+             received state or province; euVHF gives
              the four serial digits as stx and srx and the RS as 'rst_sent' and 'rst_rcvd'; naVHF,
              wwDigi and arrlDigi give the QSO with the grid locator and without signal reports.
              'contest_id' is, while a contest is selected (settingsPort.selectedContest), its
@@ -582,9 +594,12 @@ package WstxQSORequirements {
              place of the CQ (cqCall and the five beside it, CL-010-01), with no QSOEnded. While a
              QSO with a station is active the selectors give no start, but after its QSOEnded
              ('CL-010-29', 'CL-039-05'); a CallStation that came then would change nothing.
-             Under the Hound StartCQ starts nothing: the Hound transmits no CQ. Without the
-             shack's callsign or grid locator, or under fieldDay or rtty without the station's
-             qsoExchange, StartCQ starts nothing.
+             Under the Hound StartCQ starts nothing: the Hound transmits no CQ. StartCQ also
+             starts nothing when the activity's messages to a station that answers could not be
+             made (CL-010-12): without the shack's callsign or grid locator; under fieldDay and
+             rtty without the station's qsoExchange or with one that cannot be sent; under euVHF
+             without a grid locator of 6 characters, with a shack's callsign of more than 11
+             characters or with a contest serial above 2047.
              A start takes the station's life to transmit, so that transmitting is allowed;
              transmit sends the message in its next own period ('CL-009-03'). What a start does
              to the repetition count is CL-039-06's, and to the Hound's calling limit
@@ -727,12 +742,15 @@ package WstxQSORequirements {
              A start gives Tx3 for a signal report to the shack's callsign and Tx1 for every
              other message. Of the counted messages only the Fox's signal report, which takes the
              QSO to rogerSignalReport, and his RR73 change the state.
-             Its Tx offset follows its own rules, never a start (CL-010-11): before a
-             transmission of Tx1 while txOffset is below 999 Hz, the QSO asks transmit
-             (SetTxOffset) for a random whole offset from 1000 Hz to 2998 Hz, as WSJT-X's Hound
-             draws it. After the Fox's signal report it asks for the Fox's frequency; at a
-             repeated signal report of the Fox for 300 Hz above it (a Fox at or below 600 Hz) or
-             300 Hz below it, and at the next back for the Fox's frequency.
+             Its Tx offset follows its own rules: before a transmission of Tx1 while txOffset is
+             below 999 Hz, the QSO asks transmit (SetTxOffset) for a random whole offset from 1000
+             Hz to 2998 Hz, as WSJT-X's Hound draws it. After the Fox's signal report it asks for
+             the Fox's frequency; at a repeated signal report of the Fox for 300 Hz above it (a
+             Fox at or below 600 Hz) or 300 Hz below it, and at the next back for the Fox's
+             frequency. A start on the Fox's signal report to the shack's callsign, which gives
+             Tx3, asks for the Fox's frequency as after his report during the QSO, and counts as
+             his first signal report for the rule of the repeated one. Every other start moves
+             no Tx offset (CL-010-11).
              A CallStation starts nothing when the period of its received message starts at :15 or
              :45, or it is another Hound's R and signal report; a multi-message names no
              other station (CL-010-01). tx1Skip is false (CL-010-12).
@@ -751,6 +769,7 @@ package WstxQSORequirements {
                 + "(planClassicTxStart, planFoxReportReply); widgets/mainwindow.cpp, "
                 + "hound_reply and the Hound's Tx frequency (bounded from 1000 to 2999)";
         }
+        @CoderChoice { what = "the Tx offset at a start on the Fox's signal report"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -849,14 +868,17 @@ package WstxQSORequirements {
              code among the decoded messages whether the code is valid, and keep what the Fox
              verifier says (foxVerificationResult, houndVerified).
              Each query names the station, not WSJT-X, in its User-Agent, as the station's other
-             requests to a service on the internet do, and the QSO checks the Fox verifier's
-             certificate: a query whose certificate fails the check gives the Fox as not
-             verified, as one whose Fox verifier cannot be reached.
+             requests to a service on the internet do. It goes by the scheme of the URL: for an
+             https address over HTTPS, and the QSO checks the Fox verifier's certificate, a query
+             whose certificate fails the check giving the Fox as not verified, as one whose Fox
+             verifier cannot be reached; for an http address, which foxVerificationURL allows,
+             over HTTP without TLS.
              A code is in a decoded message: a free text of a Fox, its callsign of 2 to 6 letters
              and digits, a full halt and six digits ('K8R.920749'), or the verification of a
              SuperFox, '$VERIFY$', its callsign of 2 to 13 letters, digits and slashes and six
              digits ('CL-007-16'). A code 000000 is asked nothing. For each other code the QSO
-             sends one FoxVerificationQuery, at once; nothing else goes to the Fox verifier, and
+             sends one FoxVerificationQuery, at once; a code decoded again in the same period with
+             the same text is asked once. Nothing else goes to the Fox verifier, and
              nothing goes there while another activity is in force.
              A FoxVerificationQuery carries the Fox's callsign (foxCallsign), the period start of
              the code's message (periodStartUTC) and the code; it is one HTTP GET of
@@ -868,7 +890,7 @@ package WstxQSORequirements {
              "WSTX-Rust/<version> (+https://github.com/SensorsIot/wsjtx-rust)", where <version> is
              the version of the program, and Accept for any media type. A redirect is followed
              unless it leads from https to http. Nothing else is sent. Each query goes on a
-             request of its own, over HTTPS, and its answer comes on it; several may be open.
+             request of its own, and its answer comes on it; several may be open.
              A FoxVerificationAnswer carries its query, the HTTP status and the first 1024 bytes
              of the body. One with a status from 200 to 299 whose body ends with ' VERIFIED'
              gives verified, one whose body ends with ' INVALID' gives invalid: each such answer
@@ -876,7 +898,9 @@ package WstxQSORequirements {
              Fox's callsign, the period start of the code's message and its offset (750 Hz for a
              SuperFox, else the frequency of the code's message, rounded). Every other answer, an
              error of the connection, a certificate that fails the check and no answer within
-             foxVerificationLimits::answerMaxMs change nothing and are shown nowhere.
+             foxVerificationLimits::answerMaxMs change nothing and are shown nowhere. An answer
+             that comes after the Hound has ended adds no result and does not set
+             foxVerifiedMinuteMs.
              The QSO keeps the results of the latest period of each parity that has one, the
              period being that of the code's message: a result of a later period takes the place
              of those of the earlier one of its parity, an answer for an earlier period than the
@@ -916,6 +940,8 @@ package WstxQSORequirements {
                 + "the platform); the station sends the User-Agent of its other requests to a "
                 + "service, since it is not WSJT-X ('CL-024-07').";
         }
+        @CoderChoice { what = "a code decoded again in the same period with the same text"; }
+        @CoderChoice { what = "an answer that comes after the Hound has ended"; }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
