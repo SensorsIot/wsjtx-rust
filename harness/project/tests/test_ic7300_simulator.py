@@ -117,6 +117,14 @@ class Settings(unittest.TestCase):
                 self.assertIn(name, r.stderr)
                 self.assertFalse(self.marker.exists())
 
+    def test_a_port_of_the_real_radio_or_of_the_product_is_refused(self):
+        for port in ("COM3", "com4"):
+            with self.subTest(port=port):
+                r = self.run_tool(self.entry(port=port))
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(port, r.stderr)
+                self.assertFalse(self.marker.exists())
+
     def test_a_setting_without_a_port_is_a_fault_of_the_suite(self):
         entry = self.entry()
         del entry["port"]

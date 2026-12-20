@@ -9,7 +9,8 @@ Used by: gate, tester, TestWriter
 
 `simulator_runs: ic7300` of the project's settings (FILE, default harness/project/config.yaml)
 names the simulator's checkout (`folder`) and its Python (`python`), the serial port the
-simulator serves (`port`, its end of the com0com pair; the product's tests open the other end)
+simulator serves (`port`, its end of the com0com pair, never COM3 of the real IC-7300 nor COM4,
+which the product's tests open)
 at `baud`, and the `environment` COMMAND gets: the AudioEndpoint ids of the virtual cable. COMMAND
 never gets a variable WSTX_TEST_RADIO_* or WSTX_TEST_IC7300_*, which would point a test at the
 real IC-7300, and the setting may not give one.
@@ -41,6 +42,7 @@ INCONCLUSIVE = 77     # the suite's exit code that gate.py reads as INCONCLUSIVE
 CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 GATE_TOOLS = Path(__file__).resolve().parents[2] / "general" / "core" / "tools"
 WITHHELD = ("WSTX_TEST_RADIO_", "WSTX_TEST_IC7300_")   # they point a test at the real IC-7300
+REFUSED_PORTS = {"COM3": "the real IC-7300's", "COM4": "the product's end of the pair"}
 OPEN_SECONDS = 10     # how long the first opening of the port is tried
 ALC_SECONDS = 60      # how long a raised ALC stays
 
@@ -60,6 +62,8 @@ def settings(config):
     for key in ("folder", "python", "port"):
         if not isinstance(entry.get(key), str) or not entry[key]:
             raise Fault(f"simulator_runs: ic7300: {key} is not a text")
+    if entry["port"].upper() in REFUSED_PORTS:
+        raise Fault(f"simulator_runs: ic7300: port {entry['port']} is {REFUSED_PORTS[entry['port'].upper()]}")
     if not isinstance(entry.get("baud"), int):
         raise Fault("simulator_runs: ic7300: baud is not a number")
     given = entry.get("environment") or {}
