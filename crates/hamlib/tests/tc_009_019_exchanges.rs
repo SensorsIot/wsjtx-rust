@@ -283,7 +283,7 @@ impl Drop for AnswersAgain {
 #[track_caller]
 fn stops_answering(model_ms: Option<i64>) {
     let (mut w, log) = linked(Setup::cat(), model_ms);
-    let (mark, events) = (log.mark(), w.mark());
+    let (mark, events) = (in_work_or_mark(&log), w.mark());
     tester("the simulator answers nothing more, its transport on COM5 still open");
     let mut silent = AnswersAgain { asked: false };
     w.until("the link missing", TESTER_MS, |w| {
@@ -304,6 +304,15 @@ fn stops_answering(model_ms: Option<i64>) {
     silent.ask();
     until_linked(&mut w);
     ends(w);
+}
+
+/// The mark of the log, or of the exchange still in work at it: the radio may fall silent while
+/// that one waits for its answer, and it is the exchange that ends with timeout then.
+fn in_work_or_mark(log: &Log) -> usize {
+    let mark = log.mark();
+    let last = log.since(mark.saturating_sub(1));
+    let in_work = last.first().is_some_and(|e| e.end.is_none());
+    mark - usize::from(in_work)
 }
 
 #[track_caller]
