@@ -12,7 +12,6 @@ use crate::values::{
     AudioCondition, LevelResult, NamedAudioEndpoints, RadioAbility, RadioNotReady, Sideband,
 };
 
-use super::*;
 use world::{cat_radio, flex_radio, Got, Rule, Shack, FORMAT, MODEL, STATION};
 
 mod world;
@@ -220,7 +219,7 @@ fn a_halt_holds_the_station_back_until_its_own_halt() {
 fn a_radio_found_transmitting_is_released() {
     let mut shack = Shack::new(Some(cat_radio()), |w| w.transmitting = true);
     shack.part.shack_in_service_changed(true);
-    shack.run_until("the link", is_linked);
+    shack.run_until("the slice live", |s| s.part.attached_letters() == [A]);
     let commands = shack.commands();
     assert!(!commands.contains(&KEY));
     let releases = commands.iter().filter(|c| **c == HamlibExchange::Release);
@@ -264,7 +263,7 @@ fn a_radio_that_cannot_be_keyed_gets_no_key_and_no_release() {
     shack.part.release_transmitter(A, AT_HALT);
     shack.request(A, TransmitterUse::ForTune);
     shack.run_ms(1000);
-    assert!(shack.commands().is_empty());
+    assert_eq!(shack.commands(), []);
     assert_eq!(shack.got(), [NOT_READY]);
     assert!(shack.world.borrow().causes.is_empty());
 }

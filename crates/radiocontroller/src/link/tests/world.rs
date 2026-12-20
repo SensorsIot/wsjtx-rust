@@ -81,6 +81,8 @@ pub(super) struct World {
     /// What the radio got, without the readings of a poll.
     pub(super) commands: Vec<HamlibExchange>,
     pub(super) opens: Vec<(String, i64)>,
+    /// Where the serial port is open now.
+    open_at: Option<(String, i64)>,
     in_work: Option<(HamlibExchange, i64, i64)>,
     given: bool,
     // The FlexRadio.
@@ -117,6 +119,7 @@ impl World {
                 ..
             } => {
                 self.opens.push((serial_port.clone(), *serial_rate));
+                self.open_at = Some((serial_port.clone(), *serial_rate));
                 if serial_port == "COM9" {
                     return Err(ExchangeFailure::PortFailed);
                 }
@@ -130,9 +133,12 @@ impl World {
                     ptt_mic_and_data: true,
                 }))
             }
-            HamlibExchange::Close => done,
+            HamlibExchange::Close => {
+                self.open_at = None;
+                done
+            }
             HamlibExchange::ReadFrequency => {
-                let here = self.opens.last() == Some(&(self.port.to_owned(), self.rate));
+                let here = self.open_at == Some((self.port.to_owned(), self.rate));
                 if here {
                     Ok(HamlibAnswer::Frequency(self.dial_hz))
                 } else {
@@ -572,6 +578,7 @@ impl Shack {
             hangs: false,
             commands: Vec::new(),
             opens: Vec::new(),
+            open_at: None,
             in_work: None,
             given: false,
             flex_there: false,
