@@ -8,7 +8,7 @@
 // The functions below the builder have no DOM, so that node runs them alone. A width and a height are
 // in CSS pixels, a colour is [red, green, blue], each 0 to 255.
 
-import { button, make, setDisabled, setHelp, setMark, setText } from "./dom.mjs";
+import { ask, button, make, NOT_KNOWN, setDisabled, setHelp, setMark, setText } from "./dom.mjs";
 import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs";
 
 /** The end of the frequency scale ('CL-006-08'), in Hz. */
@@ -44,11 +44,13 @@ export const AUTO_HOLDS = "Auto is on: only the halts act";
 /** Builds the waterfall.
  * @param {HTMLElement} place
  * @param {(name: string, features: object) => Promise<object>} act
- * @param {(text: string) => void} [say] shows a text in the result line
  * @returns {{row(row: object): void, show(shown: import("./link.mjs").Shown,
  *   shack: import("./link.mjs").Shown, names: string[]): void}} */
-export function buildWaterfall(place, act, say = () => {}) {
+export function buildWaterfall(place, act) {
   const document = place.ownerDocument;
+  /** The window the waterfall stands in now: a detached StationUI takes it along. */
+  const here = () => place.ownerDocument.defaultView;
+  const say = (text) => ask(place, "say", { text });
   const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
 
   const slots = el("div", { class: "slots" });
@@ -131,14 +133,14 @@ export function buildWaterfall(place, act, say = () => {}) {
   function redraw() {
     if (dirty) return;
     dirty = true;
-    const frame = document.defaultView?.requestAnimationFrame;
     const draw = () => {
       dirty = false;
       drawRows();
       drawLine();
     };
     // A hidden page gets no frame; it is drawn when it is shown again.
-    if (frame && document.visibilityState !== "hidden") document.defaultView.requestAnimationFrame(draw);
+    const isShown = place.ownerDocument.visibilityState !== "hidden";
+    if (isShown && here()?.requestAnimationFrame) here().requestAnimationFrame(draw);
     else draw();
   }
 
@@ -178,7 +180,7 @@ export function buildWaterfall(place, act, say = () => {}) {
     const width = Math.round(stage.clientWidth);
     const context = canvas.getContext?.("2d");
     if (!context || width === 0) return;
-    const ratio = document.defaultView?.devicePixelRatio || 1;
+    const ratio = here()?.devicePixelRatio || 1;
     const wide = Math.round(width * ratio);
     const high = Math.round(full * ratio);
     if (canvas.width !== wide || canvas.height !== high) {
@@ -248,7 +250,7 @@ export function buildWaterfall(place, act, say = () => {}) {
     const width = lineCanvas.clientWidth;
     const full = lineCanvas.clientHeight;
     if (!context || width === 0) return;
-    const ratio = document.defaultView?.devicePixelRatio || 1;
+    const ratio = here()?.devicePixelRatio || 1;
     lineCanvas.width = Math.round(width * ratio);
     lineCanvas.height = Math.round(full * ratio);
     const row = rows.findLast((one) => !one.gap && !one.transmit);
@@ -317,7 +319,7 @@ export function buildWaterfall(place, act, say = () => {}) {
   function showView() {
     for (const { input, path } of views) {
       const value = settings?.[path];
-      if (document.activeElement === input && input.value !== String(input.wstxShown)) continue;
+      if (place.ownerDocument.activeElement === input && input.value !== String(input.wstxShown)) continue;
       input.wstxShown = value ?? "";
       input.value = value ?? "";
     }
@@ -356,9 +358,10 @@ export function buildWaterfall(place, act, say = () => {}) {
   function showReceive(values) {
     const ready = values.get("receive_ready");
     const reason = values.get("not_ready_reason");
-    notReady.hidden = ready !== false;
+    notReady.hidden = ready === true;
     const why = reason ? ` · ${words("not_ready_reason", reason)}` : "";
-    setText(notReady, ready === false ? `Receive not ready${why}` : "");
+    if (ready === undefined) setText(notReady, `Receive readiness ${NOT_KNOWN}`);
+    else setText(notReady, ready ? "" : `Receive not ready${why}`);
     const db = values.get("receive_level_db");
     const mark = values.get("level_mark");
     const text = Number.isFinite(db) ? `${db} dB` : "— dB";
@@ -393,7 +396,8 @@ export function buildWaterfall(place, act, say = () => {}) {
     }
     const row = rowAt(event.clientY - box.top);
     const cells = row?.levels;
-    const cell = cells && !row.transmit ? cells[Math.min(cells.length - 1, Math.floor((hz / SCALE_HZ) * cells.length))] : null;
+    const at = cells ? Math.min(cells.length - 1, Math.floor((hz / SCALE_HZ) * cells.length)) : 0;
+    const cell = cells && !row.transmit ? cells[at] : null;
     setMark(pointer, "data-hz", hz);
     setMark(pointer, "data-level", cell);
     setText(pointer, cell === null ? `${hz} Hz` : `${hz} Hz · level ${cell}`);
@@ -474,7 +478,6 @@ export function buildWaterfall(place, act, say = () => {}) {
         set(which, Number(text));
       });
       field.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") field.dispatchEvent(new (document.defaultView.Event)("change"));
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
         event.preventDefault();
         step(which, event.key === "ArrowUp" ? stepOf(event) : -stepOf(event));
@@ -510,7 +513,7 @@ export function buildWaterfall(place, act, say = () => {}) {
     function showField(which, always) {
       const field = fields[which];
       const text = Number.isFinite(offsets[which]) ? String(Math.round(offsets[which])) : "";
-      const isTyping = document.activeElement === field && field.value !== field.wstxShown;
+      const isTyping = place.ownerDocument.activeElement === field && field.value !== field.wstxShown;
       if (isTyping && !always) return;
       field.wstxShown = text;
       if (field.value !== text) field.value = text;

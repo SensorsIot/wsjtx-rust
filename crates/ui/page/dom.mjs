@@ -1,4 +1,55 @@
-// The elements the UIs are built of: a control with its help, a list of keyed rows, an overlay.
+// The elements the UIs are built of: a control with its help, a list of keyed rows, an overlay; and
+// the messages between the modules of the page that their builders' arguments do not carry.
+//
+// A UI asks upwards (ask), and what holds it answers (answerTo):
+//   say { text }            shows a text in the result line
+//   reload                  loads the BrowserPage again
+//   radio_list              gives a promise of the list of radios
+//   save_file { name, text }   gives a file to the browser as a download
+//   play_sound { name }     plays an OperatorAlertSound
+//   open_window { letter, place }   opens the window of a StationUI, or brings an open one to the
+//                           front; gives whether it is open
+//   tab_chosen              another tab is shown
+// What holds a UI tells it downwards (tell):
+//   item { name, item }     an item of its station, as it came
+//   updated { isUpdated }   the program is of another build than the page
+//   status { version, build }   the program's version and build
+//   window { letter, isOpen }   whether this page has the window of a StationUI open
+//   window_back { letter }  the operator has put a StationUI back to the tabs
+//   window_moved { letter, place }   a detached window has come to rest at another place
+
+const eventOf = (element, name, bubbles, detail) => {
+  const Event = element.ownerDocument.defaultView?.CustomEvent ?? CustomEvent;
+  return new Event(`wstx-${name}`, { bubbles, detail });
+};
+
+/** Asks what holds the element.
+ * @returns {unknown} its answer; undefined where nothing answers */
+export function ask(element, name, detail = {}) {
+  const asked = { ...detail, answer: undefined };
+  element.dispatchEvent(eventOf(element, name, true, asked));
+  return asked.answer;
+}
+
+/** Answers what an element inside this one asks. */
+export function answerTo(element, name, give) {
+  element.addEventListener(`wstx-${name}`, (event) => {
+    event.stopPropagation();
+    event.detail.answer = give(event.detail);
+  });
+}
+
+/** Tells the UI built in this place. */
+export function tell(place, name, detail) {
+  place.dispatchEvent(eventOf(place, name, false, detail));
+}
+
+/** Hears what the UI in this place is told. */
+export function hear(place, name, take) {
+  place.addEventListener(`wstx-${name}`, (event) => {
+    if (event.target === place) take(event.detail);
+  });
+}
 
 /** Builds an element.
  * @param {Document} document
@@ -72,7 +123,7 @@ export function setChoices(select, choices) {
       value: choice.value,
       text: choice.text,
       disabled: choice.off !== undefined,
-      title: choice.off,
+      title: choice.off || undefined,
       ...choice.marks,
     });
     if (choice.group === undefined) {
@@ -88,11 +139,21 @@ export function setChoices(select, choices) {
   }
 }
 
-/** Shows a value in a select; one that is no choice shows as none chosen. */
-export function setChosen(select, value) {
-  if (value === null || value === undefined) select.selectedIndex = -1;
-  else if (select.value !== value) select.value = value;
+/** Shows a value in a select, first of its choices; a value not given yet shows as not known, an
+ * absent one as `none`, and one that is no choice by its own name. */
+export function showChoice(select, choices, value, none = "none") {
+  const known = choices.some((choice) => choice.value === value);
+  const first = [];
+  if (value === undefined) first.push({ value: "", text: NOT_KNOWN, off: "" });
+  else if (value === null) first.push({ value: "", text: none, off: "" });
+  else if (!known) first.push({ value, text: value, off: "" });
+  setChoices(select, known ? choices : [...first, ...choices]);
+  const wanted = value ?? "";
+  if (select.value !== wanted) select.value = wanted;
 }
+
+/** What stands in place of a value that is not given yet. */
+export const NOT_KNOWN = "not known";
 
 /** Puts keyed rows into a place in their order; a row that stays keeps its element, and with it the
  * focus.
