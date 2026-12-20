@@ -8,10 +8,11 @@
 
 use wstx_radiocontroller::{split_rule, SplitOperation};
 
-use crate::bench::Bench;
+use crate::bench::{Bench, ON_THE_CABLE};
 use crate::common::audio::vector;
 use crate::common::Ft8;
 use crate::ear::{sound, symbols_heard, RATE_HZ};
+use crate::real::skips_on_the_real_radio;
 use crate::world::{A, FT8_PERIOD_MS};
 
 const TEXT: &str = "CQ HB9BLA JN47";
@@ -20,6 +21,9 @@ const TX_OFFSET_HZ: i64 = 2400;
 
 #[track_caller]
 fn on_the_band(split: SplitOperation, shift_hz: i64) {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let mut b = Bench::new(split, TX_OFFSET_HZ);
     b.message(TEXT);
     let keyed_at = b.until_keyed_before_any_audio();

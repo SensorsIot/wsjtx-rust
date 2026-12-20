@@ -13,12 +13,12 @@
 //! - its USB MOD input taken from USB in the data mode, for the level finding;
 //! - no simulator and no virtual cable: the tests that need them skip with a line `SKIPPED`.
 //!
-//! The command, from the worktree, in PowerShell (`WSTX_TEST_RADIO_PLAY` is the id of the
-//! CODEC's render AudioEndpoint, "Speakers"):
+//! The command, from the worktree, in PowerShell (`WSTX_TEST_IC7300_PLAY` is the id of the
+//! CODEC's render AudioEndpoint, "Speakers", as for TC-005-008 of crates/shack):
 //!
 //! ```text
 //! $env:WSTX_TEST_RADIO_PORT = 'COM3'
-//! $env:WSTX_TEST_RADIO_PLAY = '{0.0.0.00000000}.{6af6d44e-2898-4a56-b799-1f1ecdcc6631}'
+//! $env:WSTX_TEST_IC7300_PLAY = '{0.0.0.00000000}.{6af6d44e-2898-4a56-b799-1f1ecdcc6631}'
 //! python harness/general/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wstx-hamlib -- --ignored --show-output --test-threads=1
 //! ```
 //!
@@ -26,6 +26,9 @@
 //! read-back, and only on 10, 15, 20 or 40 m; every test that opens it sets back the dial, the
 //! mode, the data mode, split, VOX and RF POWER it found, also when it fails (`civ::kept` and
 //! `civ::keying`). A setting that could not be set back is named in a line `SAFETY:`.
+
+// The tests of Transmit on a radio use a part of it.
+#![allow(dead_code)]
 
 use std::io::{stderr, Write};
 use std::sync::OnceLock;
@@ -35,7 +38,7 @@ pub const SIMULATOR_PORT: &str = "COM4";
 /// The name of the environment variable that gives the real radio's port.
 pub const PORT_VARIABLE: &str = "WSTX_TEST_RADIO_PORT";
 /// The name of the one that gives the id of the real radio's render AudioEndpoint.
-pub const PLAY_VARIABLE: &str = "WSTX_TEST_RADIO_PLAY";
+pub const PLAY_VARIABLE: &str = "WSTX_TEST_IC7300_PLAY";
 
 /// The lowest and the highest dial in Hz of 40, 20, 15 and 10 m, the bands a test may key on.
 pub const BANDS_HZ: [(f64, f64); 4] = [

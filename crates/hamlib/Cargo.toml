@@ -17,3 +17,8 @@ wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
 wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
+
+# The tests of Transmit on a radio, which need this crate's linked Hamlib.
+[[test]]
+name = "transmit_on_the_radio"
+path = "../transmit/tests/with_radio/main_radio.rs"

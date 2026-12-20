@@ -6,8 +6,9 @@
 use wstx_radiocontroller::{split_rule, SplitOperation};
 use wstx_transmit::tune_tone;
 
-use crate::bench::Bench;
+use crate::bench::{Bench, ON_THE_CABLE};
 use crate::ear::{share_at, sound, RATE_HZ};
+use crate::real::skips_on_the_real_radio;
 use crate::world::{Event, A};
 
 /// How long the test lets the tone play.
@@ -17,6 +18,9 @@ const TONE_MS: i64 = 2000;
 /// `played_hz`.
 #[track_caller]
 fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_hz: f64) {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let mut b = Bench::new(split, 1000);
     b.tune(true, tx_offset_hz);
     assert!(b.transmit.tune_on());
