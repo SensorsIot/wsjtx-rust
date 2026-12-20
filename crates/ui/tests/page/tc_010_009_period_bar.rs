@@ -46,7 +46,7 @@ fn the_bar_is_red_while_the_station_is_on_the_air() {
 }
 
 // Proves: TC-010-009-P
-// Factor: stationOperatingMode=ft4
+// Factor: stationOperatingMode=ft4, periodGone=50
 #[test]
 fn in_ft4_the_bar_fills_the_share_transmit_gives() {
     let values = with_station(

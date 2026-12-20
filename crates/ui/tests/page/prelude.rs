@@ -5,7 +5,7 @@ pub use crate::browser::{member, object, string};
 pub use crate::give::*;
 pub use crate::page::*;
 pub use wstx_settings::{Json, StationLetter};
-pub use wstx_ui::{ShackValue, StationValue};
+pub use wstx_ui::{ShackValue, SourcedItem, StationItem, StationValue};
 
 /// Station A, the one of the base shack.
 pub const A: StationLetter = StationLetter::A;

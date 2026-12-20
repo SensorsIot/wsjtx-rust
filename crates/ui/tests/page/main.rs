@@ -15,6 +15,8 @@ mod server;
 
 mod tc_007_002_screen;
 mod tc_007_003_buttons;
+mod tc_007_006_row;
 mod tc_007_009_keys;
 mod tc_010_009_period_bar;
+mod tc_057_004_periods;
 mod tc_111_023_tx_line;
