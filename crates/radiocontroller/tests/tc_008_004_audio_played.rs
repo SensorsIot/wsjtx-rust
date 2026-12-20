@@ -2,9 +2,13 @@
 
 mod common;
 
-use common::sound::{Opens, FLOAT_STEREO};
-use common::{waveform_of, Event, Setup, World, A, OUT, TRANSMISSION_MS};
-use wstx_radiocontroller::{output_limits, tx_level, AudioOutputState, NativeFormat};
+use common::radio::{Does, X};
+use common::sound::{FakeOutput, Opens, FLOAT_STEREO};
+use common::{waveform_of, Clock, Event, Events, Setup, World, A, OUT, TRANSMISSION_MS};
+use wstx_radiocontroller::{
+    keying_limits, output_limits, tx_level, AudioOutputSeam, AudioOutputState, HamlibAnswer,
+    HamlibExchange, NativeFormat,
+};
 use wstx_transmit::TransmitterRefusal::RadioNotReady as NotReady;
 use wstx_transmit::TransmitterUse::{ForMessage, ForTune};
 use wstx_transmit::Waveform;
@@ -292,7 +296,163 @@ fn silence_is_written_no_further_ahead_than_its_time() {
     assert!(sound(&w, 0, 0).is_empty());
 }
 
+/// How long the radio takes to show that it transmits after it took the key: four readings.
+const KEY_SHOWS_MS: i64 = 4 * keying_limits::SWITCH_SETTLE_MS;
+
+/// Every frame written to the last opening, played or not, is silence on both channels.
+fn only_silence_written(output: &FakeOutput) -> bool {
+    output.last(|s| {
+        let played = s.played;
+        s.played = s.frames();
+        let silent = [0, 1].iter().all(|c| s.heard(*c).iter().all(|x| *x == 0.0));
+        s.played = played;
+        silent
+    })
+}
+
+/// When the radio reported that it transmits.
+fn confirmed_at(w: &World, mark: usize) -> Vec<i64> {
+    let transmits = Ok(HamlibAnswer::Switch(true));
+    w.since(mark, |at, e| match e {
+        Event::ExchangeEnd(HamlibExchange::ReadTransmitting, answer) if *answer == transmits => {
+            Some(at)
+        }
+        _ => None,
+    })
+}
+
+/// A direct World approved for a message whose radio has taken the key and does not yet show
+/// that it transmits.
+#[track_caller]
+fn approved_not_yet_keyed(key: Does) -> World {
+    let mut w = World::linked(Setup::cat().direct());
+    w.radio.once(X::Key, key);
+    let mark = w.mark();
+    w.request(A, ForMessage);
+    w.until("the approval", 10_000, |w| {
+        assert_eq!(w.refusals(mark, A), []);
+        !w.approvals(mark, A).is_empty()
+    });
+    assert_ne!(
+        w.twin().transmitting,
+        Some(true),
+        "the key is not confirmed yet"
+    );
+    w
+}
+
+/// Steps until the radio reports that it transmits; until then nothing but silence is written
+/// and no AudioStarted comes.
+#[track_caller]
+fn silent_until_confirmed(w: &mut World, mark: usize) -> i64 {
+    let from = w.clock.passed_ms();
+    while confirmed_at(w, mark).is_empty() {
+        assert!(
+            only_silence_written(&w.output),
+            "audio before the key is confirmed"
+        );
+        assert_eq!(w.happened(mark, &Event::AudioStarted(A)), 0);
+        w.step();
+        let waited = w.clock.passed_ms() - from;
+        assert!(
+            waited < 10 * keying_limits::SWITCH_MAX_MS,
+            "the key is confirmed"
+        );
+    }
+    confirmed_at(w, mark)[0]
+}
+
+// Factor: keyAtAudio=keyedAfter
+// Proves: TC-008-004-P
+#[test]
+fn a_waveform_given_before_the_key_is_confirmed_plays_from_the_sample_of_the_confirmation() {
+    let mut w = approved_not_yet_keyed(Does::ShowsAfter(KEY_SHOWS_MS));
+    let mark = w.mark();
+    let skip = 2_400;
+    let given = w.clock.passed_ms();
+    let samples = w.waveform(A, TRANSMISSION_MS, skip);
+    let confirmed = silent_until_confirmed(&mut w, mark);
+    assert!(
+        confirmed > given,
+        "the key is confirmed after the waveform is given"
+    );
+    until_ended(&mut w, mark);
+    let from = skip + ((confirmed - given) * 48) as usize;
+    same(&sound(&w, 0, 0), &samples[from..], scale(KEPT_DB));
+    assert_eq!(w.when(mark, &Event::AudioStarted(A)), [confirmed]);
+}
+
+// Factor: audioKind=tone, keyAtAudio=keyedAfter
+// Proves: TC-008-004-P
+#[test]
+fn a_tone_given_before_the_key_is_confirmed_plays_from_the_confirmation() {
+    let mut w = approved_not_yet_keyed(Does::ShowsAfter(KEY_SHOWS_MS));
+    let mark = w.mark();
+    w.tone(A, 1500.0);
+    let confirmed = silent_until_confirmed(&mut w, mark);
+    assert_eq!(w.when(mark, &Event::AudioStarted(A)), [confirmed]);
+    w.run_ms(2000);
+    let mut tone = w.output.last(|s| s.heard(0));
+    let first = tone.iter().position(|s| *s != 0.0).expect("the tone plays");
+    let tone = tone.split_off(first);
+    assert!(breaks(&tone).is_empty(), "a steady tone from its start");
+}
+
+// Factor: keyAtAudio=keyFails
+// Proves: TC-008-004-N
+#[test]
+fn a_key_that_fails_plays_nothing_and_gives_no_audio_started() {
+    let mut w = approved_not_yet_keyed(Does::TakesOnly);
+    let mark = w.mark();
+    w.waveform(A, TRANSMISSION_MS, 0);
+    w.run_ms(keying_limits::SWITCH_MAX_MS + 5000);
+    assert!(confirmed_at(&w, mark).is_empty(), "the key failed");
+    assert!(only_silence_written(&w.output));
+    assert_eq!(w.happened(mark, &Event::AudioStarted(A)), 0);
+    assert_eq!(w.happened(mark, &Event::AudioEnded(A)), 0);
+}
+
+// Factor: keyAtAudio=keyedAfter
+// Proves: TC-008-004-E
+#[test]
+fn a_waveform_whose_samples_have_all_passed_by_the_confirmation_plays_nothing() {
+    let mut w = approved_not_yet_keyed(Does::ShowsAfter(KEY_SHOWS_MS));
+    let mark = w.mark();
+    w.waveform(A, KEY_SHOWS_MS / 2, 0);
+    silent_until_confirmed(&mut w, mark);
+    w.run_ms(2000);
+    assert!(only_silence_written(&w.output));
+    assert_eq!(w.happened(mark, &Event::AudioStarted(A)), 0);
+}
+
+// Factor: keyAtAudio=keyedAfter, during=halted
+// Proves: TC-008-004-N
+#[test]
+fn a_halt_before_the_key_is_confirmed_leaves_nothing_to_play() {
+    let mut w = approved_not_yet_keyed(Does::ShowsAfter(KEY_SHOWS_MS));
+    let mark = w.mark();
+    w.waveform(A, TRANSMISSION_MS, 0);
+    w.halt_audio(A);
+    silent_until_confirmed(&mut w, mark);
+    w.run_ms(TRANSMISSION_MS + 1000);
+    assert!(only_silence_written(&w.output));
+    assert_eq!(w.happened(mark, &Event::AudioStarted(A)), 0);
+}
+
 #[test]
 fn every_sample_of_the_test_waveform_sounds() {
     assert!(waveform_of(100).iter().all(|s| *s > 0.0));
+}
+
+#[test]
+fn only_silence_written_sees_a_sample_not_yet_played() {
+    let mut output = FakeOutput::new(Events::new(Clock::new()));
+    let mut stream = output.open(OUT, output_limits::SAMPLE_RATE_HZ);
+    stream.write(&[0; 8 * 10]);
+    output.plays(1);
+    assert!(only_silence_written(&output));
+    let mut frame = 0.5_f32.to_le_bytes().to_vec();
+    frame.extend(0.0_f32.to_le_bytes());
+    stream.write(&frame);
+    assert!(!only_silence_written(&output), "a sample not yet played");
 }
