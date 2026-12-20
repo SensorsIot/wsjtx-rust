@@ -512,12 +512,12 @@ fn headers_that_do_not_match_are_refused() {
         );
     }
     // Without the version in _meta: a request with no header, or with the modern version in it.
-    let mut legacy = Rpc::new("tools/list", OLD);
-    legacy.bare = true;
-    let answer = ask(&link, &legacy);
+    let mut handshake = Rpc::new("tools/list", OLD);
+    handshake.bare = true;
+    let answer = ask(&link, &handshake);
     assert_eq!(rpc_error(&as_agent_answer(&answer), 400).0, HEADERS_DIFFER);
-    let legacy = legacy.with(VERSION_HEADER, MODERN);
-    let answer = ask(&link, &legacy);
+    let handshake = handshake.with(VERSION_HEADER, MODERN);
+    let answer = ask(&link, &handshake);
     assert_eq!(rpc_error(&as_agent_answer(&answer), 400).0, HEADERS_DIFFER);
     link.uis.assert_no_request();
 }
