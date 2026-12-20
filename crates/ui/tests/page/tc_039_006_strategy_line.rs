@@ -1,0 +1,337 @@
+//! TC-039-006 'The operating strategy line' (CL-039-04), of a StationUI.
+
+use crate::prelude::*;
+use wstx_ranking::{
+    ContestTally, IgnoreCommand, RankingRefusalReason, RankingRefused, RankingRequest,
+};
+use wstx_settings::{
+    builtin_operating_strategies, contest_table, Contest, SelectContest, SelectionEnd,
+    SettingsRefusal, SettingsRefused, SettingsRequest, SettingsTaken,
+};
+use wstx_ui::AnswerItem;
+
+/// The selector of the strategy and the contest, in the controls.
+fn selector() -> String {
+    a(&format!("{} select", part("controls")))
+}
+
+/// The texts of the selector's options in their order, with the label of their group.
+fn options(page: &mut Page) -> Vec<(String, String)> {
+    let found = page.eval(&format!(
+        "[...__wstx.one({}).options].map(o => [o.parentElement.label || '', o.text.trim()])",
+        quoted(&selector())
+    ));
+    let Json::Array(pairs) = found else {
+        panic!("the selector's options")
+    };
+    pairs
+        .into_iter()
+        .map(|pair| match pair {
+            Json::Array(two) => (two[0].text_of(), two[1].text_of()),
+            other => panic!("an option: {}", other.text()),
+        })
+        .collect()
+}
+
+trait TextOf {
+    fn text_of(&self) -> String;
+}
+
+impl TextOf for Json {
+    fn text_of(&self) -> String {
+        match self {
+            Json::String(text) => text.clone(),
+            other => other.text(),
+        }
+    }
+}
+
+/// The option of the selector with this text is chosen, as the operator chooses it.
+fn choose_option(page: &mut Page, text: &str) {
+    let chosen = page.eval(&format!(
+        "(() => {{ const s = __wstx.one({}); const o = [...s.options].find(o => o.text.trim() === {}); \
+         if (!o) return false; s.value = o.value; \
+         s.dispatchEvent(new Event('input', {{ bubbles: true }})); \
+         s.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()",
+        quoted(&selector()),
+        quoted(text)
+    ));
+    assert_eq!(chosen, Json::Bool(true), "the selector offers {text}");
+    page.settle();
+}
+
+/// The text the selector shows as chosen.
+fn chosen(page: &mut Page) -> String {
+    page.eval(&format!(
+        "(() => {{ const s = __wstx.one({}); return s.options[s.selectedIndex].text.trim(); }})()",
+        quoted(&selector())
+    ))
+    .text_of()
+}
+
+/// The first contest of the contest table, the one the tests select.
+fn contest() -> Contest {
+    contest_table().into_iter().next().expect("a contest")
+}
+
+/// A strategy other than Default.
+fn other_strategy() -> String {
+    builtin_operating_strategies()
+        .into_iter()
+        .map(|s| s.name)
+        .find(|name| name != "Default")
+        .expect("a second strategy")
+}
+
+/// The shack with the first contest selected at 11:00:00.
+fn under_contest() -> Vec<ShackValue> {
+    with_shack(
+        with_shack(
+            shack_base(),
+            ShackValue::SelectedContest(Box::new(Some(contest()))),
+        ),
+        ShackValue::ContestSelectedAt(Some("2026-12-20T11:00:00Z".into())),
+    )
+}
+
+/// The base run: the operating strategies, Default first, and the contests, each grouped, the
+/// station's strategy shown; another chosen gives the station its SetOperatingStrategy alone.
+// Proves: TC-039-006-P
+#[test]
+fn a_strategy_chosen_without_a_contest_gives_set_operating_strategy_alone() {
+    let mut page = open_base();
+    let offered = options(&mut page);
+    let strategies = builtin_operating_strategies();
+    let contests = contest_table();
+    assert_eq!(
+        offered.len(),
+        strategies.len() + contests.len(),
+        "{offered:?}"
+    );
+    assert_eq!(offered[0], ("Strategy".to_owned(), "Default".to_owned()));
+    for strategy in &strategies {
+        assert!(
+            offered.contains(&("Strategy".to_owned(), strategy.name.clone())),
+            "{}",
+            strategy.name
+        );
+    }
+    for contest in &contests {
+        assert!(
+            offered.contains(&("Contest".to_owned(), contest.name.clone())),
+            "{}",
+            contest.name
+        );
+    }
+    assert_eq!(chosen(&mut page), "Default");
+    let other = other_strategy();
+    choose_option(&mut page, &other);
+    let post = page.one_post();
+    assert_eq!(post.name, "set_operating_strategy");
+    assert_eq!(post.station.as_deref(), Some("A"));
+    assert_eq!(body_text(&post, "name"), Some(other));
+    page.settle();
+    assert_eq!(page.posts().len(), 1);
+    assert!(!page.exists(&a(&line("contest"))), "no contest line");
+}
+
+// Proves: TC-039-006-P
+// Factor: selection=contest
+#[test]
+fn a_contest_chosen_gives_select_contest_with_its_id_and_the_line_shows_its_tally() {
+    let mut page = open_base();
+    choose_option(&mut page, &contest().name);
+    let post = page.one_post();
+    assert_eq!(post.name, "select_contest");
+    assert_eq!(body_text(&post, "contest_id"), Some(contest().id));
+    page.shack(under_contest());
+    let mut list = ranked_list(T0, three_cqs(T0, 1));
+    list.tally = Some(ContestTally {
+        qsos: 17,
+        multipliers: 9,
+        points: 34,
+        score: 306,
+    });
+    page.item(A, sourced(StationItem::RankedList(Box::new(list))));
+    assert_eq!(
+        chosen(&mut page),
+        contest().name,
+        "the contest selected shows"
+    );
+    let line = page.shown_text(&a(&line("contest")));
+    for part in [
+        contest().name,
+        "11:00".to_owned(),
+        "17".into(),
+        "9".into(),
+        "306".into(),
+    ] {
+        assert!(line.contains(&part), "{part} in {line}");
+    }
+}
+
+// Proves: TC-039-006-P
+// Factor: ranked=notYet, selection=contest
+#[test]
+fn under_a_contest_before_any_ranked_list_the_line_shows_the_contest() {
+    let mut page = open_shack(under_contest());
+    let line = page.shown_text(&a(&line("contest")));
+    assert!(line.contains(&contest().name), "{line}");
+    assert!(line.contains("11:00"), "{line}");
+}
+
+// Proves: TC-039-006-P
+// Factor: selection=contestEnded
+#[test]
+fn a_selection_end_shows_that_the_contest_ended() {
+    let shack = with_shack(
+        shack_base(),
+        ShackValue::SelectionEnd(Some(SelectionEnd::ContestLeftOut)),
+    );
+    let mut page = open_shack(shack);
+    let line = page.shown_text(&a(&line("contest")));
+    assert!(
+        line.contains("Contest ended · not in the contest file"),
+        "{line}"
+    );
+}
+
+fn select_contest_without_id() -> SettingsRequest {
+    SettingsRequest::SelectContest(SelectContest { contest_id: None })
+}
+
+// Proves: TC-039-006-P
+// Factor: selection=strategyAfterContest
+#[test]
+fn a_strategy_chosen_under_a_contest_first_ends_the_selection_then_sets_the_strategy() {
+    let mut page = open_shack(under_contest());
+    let taken = AnswerItem::SettingsTaken(SettingsTaken {
+        request: select_contest_without_id(),
+    });
+    hold_with(&mut page, "select_contest", &taken);
+    let other = other_strategy();
+    choose_option(&mut page, &other);
+    let first = page.one_post();
+    assert_eq!(first.name, "select_contest");
+    assert_eq!(
+        first.get("contest_id").cloned().unwrap_or(Json::Null),
+        Json::Null,
+        "without an id"
+    );
+    page.settle();
+    assert_eq!(page.posts().len(), 1, "nothing before it is taken");
+    release(&mut page);
+    page.wait("__wstx.records.posts.length >= 2", "the strategy follows");
+    let posts = page.posts();
+    assert_eq!(posts[1].name, "set_operating_strategy");
+    assert_eq!(body_text(&posts[1], "name"), Some(other));
+}
+
+// Proves: TC-039-006-N
+// Factor: selection=strategyAfterContestRefused
+#[test]
+fn where_the_end_of_the_selection_is_refused_the_station_gets_no_strategy() {
+    let mut page = open_shack(under_contest());
+    let refused = AnswerItem::SettingsRefused(SettingsRefused {
+        request: select_contest_without_id(),
+        reason: SettingsRefusal::InvalidSettings,
+        field: None,
+        what_runs: None,
+    });
+    answer_with(&mut page, "select_contest", &refused);
+    choose_option(&mut page, &other_strategy());
+    page.one_post();
+    page.settle();
+    let posts = page.posts();
+    assert_eq!(posts.len(), 1, "{posts:?}");
+    assert!(
+        !page.shown_text(&result_a()).is_empty(),
+        "the refusal shows"
+    );
+}
+
+/// The ignore list opened, with these entries.
+fn ignored(entries: &[&str]) -> Page {
+    let list = entries.iter().map(|e| (*e).to_owned()).collect();
+    let mut page = open(base_with(StationValue::IgnoreList(list)));
+    page.click(&a(&control("ignored")));
+    page
+}
+
+fn ignore_list() -> String {
+    a(&overlay("ignored"))
+}
+
+// Proves: TC-039-006-P
+// Factor: ignore=added
+#[test]
+fn an_entry_added_gives_an_ignore_command_with_ignore_true() {
+    let mut page = ignored(&["K1ABC", "DL*"]);
+    let text = page.shown_text(&ignore_list());
+    let k1 = text.find("K1ABC").expect("K1ABC listed");
+    let dl = text.find("DL*").expect("DL* listed");
+    assert!(k1 < dl, "in their order: {text}");
+    page.fill(&format!("{} input", ignore_list()), "JA1AAA");
+    page.key(Key::Enter, 0);
+    let post = page.one_post();
+    assert_eq!(post.name, "ignore_command");
+    assert_eq!(body_text(&post, "ignore_entry").as_deref(), Some("JA1AAA"));
+    assert_eq!(body_text(&post, "ignore").as_deref(), Some("true"));
+}
+
+// Proves: TC-039-006-P
+// Factor: ignore=removed
+#[test]
+fn an_entry_removed_gives_an_ignore_command_with_ignore_false() {
+    let mut page = ignored(&["K1ABC", "DL*"]);
+    page.click(&format!(
+        "{} {}",
+        ignore_list(),
+        act_choice("ignore_command", "DL*")
+    ));
+    let post = page.one_post();
+    assert_eq!(post.name, "ignore_command");
+    assert_eq!(body_text(&post, "ignore_entry").as_deref(), Some("DL*"));
+    assert_eq!(body_text(&post, "ignore").as_deref(), Some("false"));
+}
+
+// Proves: TC-039-006-P
+// Factor: ignore=cleared
+#[test]
+fn clear_gives_clear_ignore_list() {
+    let mut page = ignored(&["K1ABC"]);
+    page.click(&format!("{} {}", ignore_list(), act("clear_ignore_list")));
+    assert_eq!(page.one_post().name, "clear_ignore_list");
+}
+
+// Proves: TC-039-006-N
+// Factor: ignore=refused
+#[test]
+fn a_refused_entry_shows_its_reason() {
+    let mut page = ignored(&[]);
+    let refused = AnswerItem::RankingRefused(RankingRefused {
+        request: RankingRequest::IgnoreCommand(IgnoreCommand {
+            ignore_entry: "K1A?C**".into(),
+            ignore: true,
+        }),
+        refusal_reason: RankingRefusalReason::InvalidEntry,
+    });
+    answer_with(&mut page, "ignore_command", &refused);
+    let before = page.shown_text(&ignore_list());
+    page.fill(&format!("{} input", ignore_list()), "K1A?C**");
+    page.key(Key::Enter, 0);
+    page.one_post();
+    page.settle();
+    let after = page.shown_text(&ignore_list());
+    assert_ne!(after, before, "the reason shows");
+    assert!(!after.contains("K1A?C**\n"), "not listed: {after}");
+}
+
+// Proves: TC-039-006-P
+// Factor: continentGiven=false
+#[test]
+fn without_an_own_continent_the_line_asks_for_it() {
+    let mut page = open(base_with(StationValue::OwnContinent(None)));
+    let text = page.shown_text(&a(&line("strategy")));
+    assert!(text.contains("Set the station's continent"), "{text}");
+}

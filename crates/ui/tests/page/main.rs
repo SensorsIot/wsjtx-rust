@@ -19,6 +19,8 @@ mod tc_007_006_row;
 mod tc_007_009_keys;
 mod tc_010_009_period_bar;
 mod tc_037_004_row_acts;
+mod tc_039_006_strategy_line;
+mod tc_050_010_rx_frequency;
 mod tc_055_006_order;
 mod tc_057_001_at_once;
 mod tc_057_004_periods;
