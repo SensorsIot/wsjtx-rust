@@ -23,7 +23,7 @@ use common::link::{Setup, TestLink};
 use common::relay::Relay;
 use common::{TestClock, TestFolder, HANGS, T0};
 use wstx_radiocontroller::MeterReadings;
-use wstx_settings::Json;
+use wstx_settings::{DisplaySettings, Json};
 use wstx_ui::ShackValue;
 
 /// A page in the browser, reached through the relay, of a link over the real UIs.
@@ -33,6 +33,8 @@ pub struct LinkedPage {
     pub link: TestLink,
     pub browser: Browser,
     pub folder: TestFolder,
+    /// The link's clock: it stands still until a test steps it.
+    pub clock: TestClock,
 }
 
 impl LinkedPage {
@@ -42,7 +44,8 @@ impl LinkedPage {
         let folder = TestFolder::new();
         let (relay, address) = Relay::to("127.0.0.1:9");
         let origin = format!("http://{address}");
-        let link = listen(&folder, &origin, &TestClock::at(T0));
+        let clock = TestClock::at(T0);
+        let link = listen(&folder, &origin, &clock);
         relay.retarget(&link.address());
         link.uis.shack_value(meters(FIRST_SWR));
         let mut browser = Browser::start(&format!("{origin}/"), 1280, 800);
@@ -58,6 +61,7 @@ impl LinkedPage {
             link,
             browser,
             folder,
+            clock,
         }
     }
 
@@ -89,13 +93,35 @@ impl LinkedPage {
     }
 }
 
-/// A link of a shack with stations A and B under this origin, both active ('CL-005-09').
+/// A link of a shack with stations A and B under this origin, both active ('CL-005-09'), and the
+/// displaySettings of the first start, which the program always gives.
 pub fn listen(folder: &TestFolder, origin: &str, clock: &TestClock) -> TestLink {
     let mut setup = Setup::plain(folder);
     setup.listening.web_origin = Some(origin.into());
     let link = setup.listen(clock).expect("the link listens");
     link.uis.shack_value(attached(&["A", "B"]));
+    link.uis
+        .shack_value(ShackValue::DisplaySettings(first_display_settings()));
     link
+}
+
+/// WstxSettings::DisplaySettings at the first start.
+pub fn first_display_settings() -> DisplaySettings {
+    DisplaySettings {
+        theme: DisplaySettings::THEME,
+        waterfall_rows: DisplaySettings::WATERFALL_ROWS,
+        zero_db: DisplaySettings::ZERO_DB,
+        gain_db: DisplaySettings::GAIN_DB,
+        speed: DisplaySettings::SPEED,
+        flatten: DisplaySettings::FLATTEN,
+        spectrum_line: DisplaySettings::SPECTRUM_LINE,
+        signal_height_px: None,
+        distance_in_miles: DisplaySettings::DISTANCE_IN_MILES,
+        alert_sound: DisplaySettings::ALERT_SOUND,
+        alert_notification: DisplaySettings::ALERT_NOTIFICATION,
+        tx_messages_to_rx_frequency: DisplaySettings::TX_MESSAGES_TO_RX_FREQUENCY,
+        show_fox_codes: DisplaySettings::SHOW_FOX_CODES,
+    }
 }
 
 /// The radio controller's attachedLetters: the active stations.

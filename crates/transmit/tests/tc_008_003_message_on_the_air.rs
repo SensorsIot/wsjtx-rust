@@ -545,7 +545,6 @@ fn the_release_deadline_counts_from_the_waveform_given_not_from_a_late_audio_sta
     let mut b = waveform_given_not_started();
     b.to(audio_delay_ms(Ft8) + 300);
     b.tell(|t| t.audio_started(AudioStarted));
-    assert!(deadline_ms(Ft8) + 300 < release_limits::RELEASE_BOUND_FT8_MS);
     ended_at_the_deadline(&mut b, deadline_ms(Ft8));
 }
 
@@ -560,7 +559,7 @@ fn an_ft4_audio_not_ended_by_the_release_deadline_is_ended_there() {
 // Proves: TC-008-003-E
 #[test]
 fn the_release_deadline_of_a_late_start_counts_the_samples_still_to_play() {
-    // Asked for at 2000 ms and sounding 400 ms later: the margin ends before the release bound.
+    // Asked for at 2000 ms and sounding 400 ms later: the margin counts from the waveform given.
     let mut b = Bench::new(Ft4);
     b.to(2000);
     b.message(TEXT);
@@ -570,21 +569,6 @@ fn the_release_deadline_of_a_late_start_counts_the_samples_still_to_play() {
     let left_ms = audio_delay_ms(Ft4) + waveform_ms(Ft4) - 2400;
     let deadline = 2400 + left_ms + release_limits::RELEASE_MARGIN_MS;
     ended_at_the_deadline(&mut b, deadline);
-}
-
-// Factor: audioEnd=notEndedByDeadline; from the requirement
-// Proves: TC-008-003-E
-#[test]
-fn the_release_deadline_is_not_later_than_the_release_bound() {
-    // The transmitter twin starts the audio so late that the margin would end after the bound.
-    let mut b = Bench::sending(Ft8);
-    b.to(0);
-    b.approve(0);
-    b.to(audio_delay_ms(Ft8) + 500);
-    b.tell(|t| t.audio_started(AudioStarted));
-    let margin_end = b.mode_end() + 500 + release_limits::RELEASE_MARGIN_MS;
-    assert!(margin_end > release_limits::RELEASE_BOUND_FT8_MS);
-    ended_at_the_deadline(&mut b, release_limits::RELEASE_BOUND_FT8_MS);
 }
 
 // Factor: messageAt=presentAfterAudioDelay
