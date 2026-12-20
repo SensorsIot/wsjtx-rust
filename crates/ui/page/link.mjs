@@ -19,6 +19,9 @@
 /** The version of the messages of the link (WstxShack::SocketProtocol). */
 const VERSION = 1;
 
+/** The subprotocol the socket offers (WstxShack::SocketProtocol). */
+export const SUBPROTOCOL = "wstx.v1";
+
 /** The wait before a new socket, in ms: short at first, since a new start of the program takes a
  * moment, then longer, and never given up. */
 const RETRY_MS = Object.freeze([500, 1000, 2000, 5000]);

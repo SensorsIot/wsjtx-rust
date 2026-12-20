@@ -62,7 +62,7 @@
 //                                       where no row lies under it
 
 import { answerTo, ask, button, closeByEscape, helpOnFocus, make, tell } from "./dom.mjs";
-import { getRadioList, giveAct, openLink, uploadLogFile } from "./link.mjs";
+import { getRadioList, giveAct, openLink, SUBPROTOCOL, uploadLogFile } from "./link.mjs";
 import { buildShackUI } from "./shack_ui.mjs";
 import { buildStationUI } from "./station_ui.mjs";
 import { SCREEN_LAYOUT } from "./words.mjs";
@@ -253,7 +253,7 @@ export function start(document, window, browser) {
   const link = openLink({
     openSocket: () => {
       const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-      return new window.WebSocket(`${scheme}://${window.location.host}/ws`);
+      return new window.WebSocket(`${scheme}://${window.location.host}/ws`, SUBPROTOCOL);
     },
     after: (call, ms) => {
       const timer = window.setTimeout(call, ms);
