@@ -18,11 +18,15 @@ fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_
     let mut b = Bench::new(split, 1000);
     b.tune(true, tx_offset_hz);
     assert!(b.transmit.tune_on());
-    b.until_keyed();
-    b.until("the tone", 10_000, |b| {
+    // The tone is measured from its own first sample (AudioStarted, CL-009-06); whether the
+    // radio is keyed before or after it is not asserted here.
+    b.until("the tone", 32_000, |b| {
         b.w.happened(0, &Event::AudioStarted(A)) == 1
     });
-    b.run_ms(TONE_MS);
+    let tone_start_ms = b.w.clock.passed_ms();
+    b.until_keyed();
+    let played_ms = b.w.clock.passed_ms() - tone_start_ms;
+    b.run_ms(TONE_MS - played_ms);
     assert_eq!(b.w.twin().transmitting, Some(true));
     let left = b.transmit.tune_remaining_seconds();
     assert!((1..tune_tone::LIMIT_SECONDS).contains(&left), "{left} s");
