@@ -1291,10 +1291,24 @@ impl TqslProcess for TqslRun {
 // ---------------------------------------------------------------------------------------------
 // The settings files.
 
-/// A port of the loopback no other listens on now.
+/// The ports `free_port` takes from: below Windows' dynamic range 49152-65535, so that the PC
+/// hands none of them to another socket between the test's choice and the shack's bind.
+const TEST_PORTS: std::ops::Range<u32> = 20_000..49_000;
+
+/// A port of the loopback no other listens on now, from TEST_PORTS: each process begins at its
+/// own place by its process id, and each call of a process takes the next one.
 pub fn free_port() -> u16 {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-    listener.local_addr().expect("its address").port()
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let count = TEST_PORTS.end - TEST_PORTS.start;
+    let first = std::process::id().wrapping_mul(7919) % count;
+    for _ in 0..count {
+        let next = NEXT.fetch_add(1, Ordering::SeqCst) as u32;
+        let port = (TEST_PORTS.start + first.wrapping_add(next) % count) as u16;
+        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+            return port;
+        }
+    }
+    panic!("no free port in {TEST_PORTS:?}");
 }
 
 /// The settings a test begins with, where the program's directory holds none: those of the first
@@ -2059,10 +2073,18 @@ impl TestProgram {
         }
     }
 
+    /// Waits until the shack is in service; fails at once where its start was refused.
+    #[track_caller]
     pub fn wait_in_service(&self) {
         let program = self.program();
         self.run_until("the shack in service", |_| {
-            program.life() == ShackLife::InService
+            let life = program.life();
+            assert!(
+                life != ShackLife::Ended,
+                "the shack ended before it was in service, its start refused: {:?}",
+                program.start_refusal()
+            );
+            life == ShackLife::InService
         });
     }
 
