@@ -1,6 +1,7 @@
 package WstxAuto {
     doc /* Auto. */
     private import ScalarValues::*;
+    private import WstxMarks::*;
     private import WstxQSO::StartPort;
     private import WstxQSO::PeriodParity;
     private import WstxQSO::TxChoice;

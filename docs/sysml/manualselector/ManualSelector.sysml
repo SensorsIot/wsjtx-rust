@@ -1,6 +1,7 @@
 package WstxManualSelector {
     doc /* The manual selector. */
     private import ScalarValues::*;
+    private import WstxMarks::*;
     private import WstxQSO::StartPort;
     private import WstxQSO::StartCQ;
     private import WstxRanking::RankedMessage;
