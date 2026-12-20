@@ -22,7 +22,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::real::{baud, port, skips_on_the_real_radio};
-use common::shack::radio::X;
+use common::shack::radio::{kind, X};
 use common::shack::{Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
 use common::{civ, ends, linked, tester, until_linked, Log, TESTER_MS};
 
@@ -298,7 +298,12 @@ impl Drop for AnswersAgain {
     }
 }
 
-/// The radio stops answering under a link, with this time of the model for one answer.
+/// What a time the test measures in the PC's own time may be late by: the steps of the test.
+const SLACK: Duration = Duration::from_millis(100);
+
+/// The radio stops answering under a link, with this time of the model for one answer. One call
+/// of Hamlib can send several commands, each waiting the model's time, so it can last after the
+/// exchange has ended with timeout; the close goes out when it has returned ('CL-008-06').
 #[track_caller]
 fn stops_answering(model_ms: Option<i64>) {
     let (mut w, log) = linked(Setup::cat(), model_ms);
@@ -306,18 +311,32 @@ fn stops_answering(model_ms: Option<i64>) {
     tester("the simulator answers nothing more, its transport on COM5 still open");
     let mut silent = AnswersAgain { asked: false };
     w.until("the link missing", TESTER_MS, |w| {
+        log.look();
         w.not_ready().contains(&RadioNotReady::LinkMissing)
     });
-    let failed = log.failed(mark);
-    let first = failed.first().expect("an exchange that failed");
-    assert!(first.timed_out(), "{first:?}");
     let connect_max = Duration::from_millis(link_times::CONNECT_MAX_MS as u64);
-    assert!(first.took() <= connect_max + Duration::from_millis(100));
+    let first_failed = || {
+        log.failed(mark)
+            .first()
+            .cloned()
+            .expect("an exchange that failed")
+    };
+    let first = first_failed();
+    assert!(first.timed_out(), "{first:?}");
+    assert!(first.took() <= connect_max + SLACK, "{first:?}");
     until_closed_after(&mut w, &log, mark);
-    let close = &log.of(mark, X::Close)[0];
+    let first = first_failed();
+    let returned = first.returned.expect("its call returned before the close");
+    let after = log.since(mark);
+    let close = after
+        .iter()
+        .find(|e| e.begun >= returned && kind(&e.exchange) == X::Close)
+        .expect("a close");
+    let closing_max = keying_limits::CLOSING_RELEASE_MAX_MS;
+    assert!(close.times.answer_max_ms <= closing_max, "{close:?}");
+    assert!(close.begun - returned <= SLACK, "at once: {close:?}");
     let closed = close.end.as_ref().expect("its end").0;
-    let timed_out = first.end.as_ref().expect("its end").0;
-    assert!(closed - timed_out <= connect_max, "{close:?}");
+    assert!(closed - returned <= connect_max, "{close:?}");
     assert_eq!(w.halt_causes(events), [], "no fault");
     assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
     silent.ask();
@@ -334,10 +353,14 @@ fn in_work_or_mark(log: &Log) -> usize {
     mark - usize::from(in_work)
 }
 
+/// Until the link is closed. A call that outlasts its exchange can send several commands, each
+/// waiting up to connectMaxMs (12.7 s were measured for one call on the IC-7300), and the close
+/// comes only after it.
 #[track_caller]
 fn until_closed_after(w: &mut World, log: &Log, mark: usize) {
-    let max_ms = 2 * link_times::CONNECT_MAX_MS;
+    let max_ms = 8 * link_times::CONNECT_MAX_MS;
     w.until("the link closed", max_ms, |_| {
+        log.look();
         !log.of(mark, X::Close).is_empty()
     });
 }
