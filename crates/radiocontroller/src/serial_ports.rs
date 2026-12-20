@@ -1,5 +1,9 @@
 //! The CodeSeam to the serial ports of the PC ('CL-044-22').
 
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+
+use crate::windows_serial_ports;
+
 /// WstxRadioController::SerialPortEntry.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SerialPortEntry {
@@ -41,6 +45,35 @@ pub struct PcSerialPort {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SerialPortsUnreadable;
 
+/// CatLink::serialPorts of the ports the PC names.
+pub(crate) fn entries(ports: Vec<PcSerialPort>) -> Vec<SerialPortEntry> {
+    let mut entries: Vec<SerialPortEntry> = ports
+        .into_iter()
+        .filter_map(|port| {
+            Some(SerialPortEntry {
+                number: com_number(&port.name)?,
+                name: port.name,
+                friendly_name: port.friendly_name,
+                usb_vendor: port.usb_vendor,
+                usb_product: port.usb_product,
+                container: port.container,
+                usb_parent: port.usb_parent,
+            })
+        })
+        .collect();
+    entries.sort_by_key(|entry| entry.number);
+    entries
+}
+
+/// The n of COMn, from 1 to 256.
+fn com_number(name: &str) -> Option<i64> {
+    let digits = name.strip_prefix("COM")?;
+    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok().filter(|n| (1..=256).contains(n))
+}
+
 /// The list of the PC's serial ports. Reading it opens no port. No operation waits.
 pub trait SerialPortsSeam {
     /// Begins a reading. The radio controller begins one only when the one before has ended.
@@ -50,22 +83,41 @@ pub trait SerialPortsSeam {
 }
 
 /// The filler of SerialPortsSeam on a Windows PC.
-pub struct WindowsSerialPorts {}
+#[derive(Default)]
+pub struct WindowsSerialPorts {
+    reading: Option<Receiver<Result<Vec<PcSerialPort>, SerialPortsUnreadable>>>,
+}
 
 impl WindowsSerialPorts {
     /// It reads nothing before the first reading begins.
-    #[allow(clippy::new_without_default)] // Its body is not built.
     pub fn new() -> Self {
-        todo!()
+        WindowsSerialPorts::default()
     }
 }
 
 impl SerialPortsSeam for WindowsSerialPorts {
     fn begin_reading(&mut self) {
-        todo!()
+        let (ended, reading) = channel();
+        self.reading = Some(reading);
+        // Where no thread can begin, the sender is gone and the reading ends as unreadable.
+        let _ = std::thread::Builder::new()
+            .name("serial-ports".to_owned())
+            .spawn(move || {
+                // Nobody waits for it once the radio controller is gone.
+                let _ = ended.send(windows_serial_ports::read());
+            });
     }
 
     fn reading(&mut self) -> Option<Result<Vec<PcSerialPort>, SerialPortsUnreadable>> {
-        todo!()
+        let end = match self.reading.as_ref()?.try_recv() {
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err(SerialPortsUnreadable),
+            Ok(end) => end,
+        };
+        self.reading = None;
+        Some(end)
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -17,15 +17,20 @@
 #![forbid(unsafe_code)]
 
 mod audio;
+mod bands;
 mod flex_radio;
 mod flex_session;
 mod hamlib;
+mod levels;
 mod limits;
 mod part;
 mod port;
 mod seams;
 mod serial_ports;
+mod slice_audio;
 mod values;
+mod windows_audio;
+mod windows_serial_ports;
 
 pub use audio::{
     audio_packet, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,

@@ -192,40 +192,49 @@ pub trait FlexSessionSeam {
     fn audio_packets(&mut self, letter: char, now: TimeOfDayMs) -> Vec<AudioPacket>;
 }
 
-/// The filler of FlexSessionSeam over the network. Its bodies wait for a named source of the
-/// FlexRadio's wire format.
-pub struct FlexSession {}
+/// The filler of FlexSessionSeam over the network. It waits for a named source of the FlexRadio's
+/// wire format; until then it finds no FlexRadio, in a search and in an attempt alike.
+pub struct FlexSession {
+    reports: Vec<FlexReport>,
+}
 
 impl FlexSession {
     /// It opens no socket before the first search or attempt begins.
     pub fn new(flex_radio: Box<dyn FlexRadioSeam>) -> Self {
         let _ = flex_radio;
-        todo!()
+        FlexSession {
+            reports: Vec::new(),
+        }
     }
 }
 
 impl FlexSessionSeam for FlexSession {
     fn begin_search(&mut self, _place: FlexPlace) {
-        todo!()
+        self.reports
+            .push(FlexReport::Ended(SessionEnd::RadioNotFound));
     }
 
     fn begin_attempt(&mut self, _setup: FlexSetup) {
-        todo!()
+        self.reports
+            .push(FlexReport::Ended(SessionEnd::RadioNotFound));
     }
 
     fn begin_command(&mut self, _command: FlexCommand) {
-        todo!()
+        // Without a session there is none to take it; the end of the attempt has been reported.
     }
 
     fn close(&mut self) {
-        todo!()
+        self.reports = vec![FlexReport::Closed];
     }
 
     fn reports(&mut self) -> Vec<FlexReport> {
-        todo!()
+        std::mem::take(&mut self.reports)
     }
 
     fn audio_packets(&mut self, _letter: char, _now: TimeOfDayMs) -> Vec<AudioPacket> {
-        todo!()
+        Vec::new()
     }
 }
+
+#[cfg(test)]
+mod tests;
