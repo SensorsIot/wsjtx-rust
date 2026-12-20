@@ -96,7 +96,8 @@ pub(super) struct World {
     // The AudioEndpoints.
     pub(super) input: VecDeque<AudioInputEvent>,
     pub(super) output: AudioOutputState,
-    written: Vec<(i64, f32)>,
+    /// Each sample written to the output AudioEndpoint, with when it was written.
+    pub(super) written: Vec<(i64, f32)>,
     playing_from: i64,
     // The neighbours.
     pub(super) transmit: Vec<(StationLetter, Got)>,

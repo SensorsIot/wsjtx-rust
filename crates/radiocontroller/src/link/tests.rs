@@ -526,6 +526,104 @@ fn a_waveform_is_started_read_once_and_ended() {
     assert_eq!(twin.meters.and_then(|m| m.swr_times_ten), Some(12));
 }
 
+/// Runs until the radio transmits; when it began.
+fn until_transmitting(shack: &mut Shack) -> i64 {
+    shack.run_until("the key", |s| s.world.borrow().transmitting);
+    shack.world.borrow().now
+}
+
+/// The audio written, without its silence: when each sample was written.
+fn sounding(shack: &Shack) -> Vec<i64> {
+    let world = shack.world.borrow();
+    world
+        .written
+        .iter()
+        .filter(|w| w.1 != 0.0)
+        .map(|w| w.0)
+        .collect()
+}
+
+#[test]
+fn a_waveform_given_before_the_key_waits_and_keeps_its_place_in_the_period() {
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    shack.request(A, TransmitterUse::ForMessage);
+    let given = shack.world.borrow().now;
+    let samples = vec![1.0; 48_000 * 2];
+    let len = samples.len();
+    shack.part.waveform(
+        A,
+        Waveform {
+            samples,
+            skip_samples: 0,
+        },
+    );
+    assert_eq!(shack.got(), [Got::Approved(0)]);
+    let keyed = until_transmitting(&mut shack);
+    shack.run_until("the end", |s| s.got().last() == Some(&Got::Ended));
+    assert_eq!(shack.got(), [Got::Approved(0), Got::Started, Got::Ended]);
+    let sounding = sounding(&shack);
+    let first = sounding[0];
+    assert!(first >= keyed && first > given, "{given} {keyed} {first}");
+    let passed = usize::try_from((first - given) * 48).expect("a time");
+    assert_eq!(sounding.len(), len - passed);
+}
+
+#[test]
+fn a_waveform_whose_samples_passed_before_the_key_plays_nothing() {
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    shack.request(A, TransmitterUse::ForMessage);
+    let samples = vec![1.0; 48];
+    shack.part.waveform(
+        A,
+        Waveform {
+            samples,
+            skip_samples: 0,
+        },
+    );
+    until_transmitting(&mut shack);
+    shack.run_ms(1000);
+    assert_eq!(shack.got(), [Got::Approved(0)]);
+    assert!(sounding(&shack).is_empty());
+}
+
+#[test]
+fn a_tone_given_before_the_key_starts_with_the_key() {
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    shack.request(A, TransmitterUse::ForTune);
+    shack.run_until("the approval", |s| s.got() == [Got::Approved(0)]);
+    let played_frequency_hz = 1500.0;
+    shack.part.tone(
+        A,
+        Tone {
+            played_frequency_hz,
+        },
+    );
+    let keyed = until_transmitting(&mut shack);
+    assert_eq!(shack.got(), [Got::Approved(0)]);
+    shack.run_ms(500);
+    assert_eq!(shack.got(), [Got::Approved(0), Got::Started]);
+    assert!(sounding(&shack)[0] >= keyed);
+}
+
+#[test]
+fn a_waveform_given_before_a_key_that_fails_plays_nothing() {
+    let key = refuses(KEY, ExchangeFailure::Rejected);
+    let mut shack = Shack::linked(cat_radio(), |_| ());
+    shack.world.borrow_mut().rule = Some(key);
+    shack.request(A, TransmitterUse::ForMessage);
+    let samples = vec![1.0; 48_000 * 2];
+    shack.part.waveform(
+        A,
+        Waveform {
+            samples,
+            skip_samples: 0,
+        },
+    );
+    shack.run_ms(3000);
+    assert_eq!(shack.got(), [Got::Approved(0), NOT_READY]);
+    assert!(sounding(&shack).is_empty());
+}
+
 #[test]
 fn an_swr_fault_halts_and_lasts_for_messages() {
     let mut shack = Shack::linked(cat_radio(), |_| ());

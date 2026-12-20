@@ -538,6 +538,7 @@ impl Core {
     }
 
     pub(crate) fn key_fails(&mut self) {
+        self.key_failed_for_audio();
         self.fault_begins(Fault::KeyNotConfirmed);
     }
 

@@ -173,7 +173,10 @@ impl Link {
             let approval = core.transmitter.approval.as_mut();
             let approval = approval.filter(|a| a.number == number);
             match (end, approval) {
-                (Ok(()), Some(approval)) => approval.keyed = true,
+                (Ok(()), Some(approval)) => {
+                    approval.keyed = true;
+                    core.audio_keyed();
+                }
                 // One whose approval has ended does not itself count as not confirmed.
                 (Err(Stop::NotSet | Stop::Lost), Some(_)) => core.key_fails(),
                 _ => {}
