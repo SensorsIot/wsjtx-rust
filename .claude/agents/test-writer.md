@@ -33,7 +33,7 @@ hooks:
 <!-- source harness/general/core/skills/test-writing/SKILL.md sha256=7e7537bd9e534cca703b9167df6468e946f93382fbb1966517fffe4f73a0df0c -->
 <!-- source harness/general/core/skills/sysml-reading/SKILL.md sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
 <!-- source harness/general/core/skills/outside-thing-testing/SKILL.md sha256=cecda90efaff4acd8b2e2dcfee6e6269965dc133ef51753d71c3987ed52f36fd -->
-<!-- source harness/project/docs/Skills.md sha256=2b83d55b87b9cae85df2be10a2ca7cc3845613bbdf6823ee1180be5d4d4786ce -->
+<!-- source harness/project/docs/Skills.md sha256=f500f4c770d90ffb9f1cd5764dae7afc0bed27f4b0271c7263ba99c9b3546cc9 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=468cfd07a16e876f45af211d877944feb2d91d1354b9d362ebf3f75f057573f9 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
@@ -652,4 +652,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/wstx-tmp/live/{issue}/**`, `D:/Github/wsjtx/**`, `D:/Github/FT-8-Simulator/skills/**`, `D:/Github/FT-8-Simulator/docs/**`
 - You write (`!`: not): `{worktree}/**`, `!{worktree}/docs/sysml/**`, `!{worktree}/tools/sysml/architecture-oracle.json`, `!{worktree}/docs/sysml/ontology.yaml`, `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `D:/wstx-tmp/live/{issue}/**`
 
-<!-- harness-agent-v1 sha256=9031230e0a5b17ad5bf5793d405c982d50e1219bb0322e519abbc6d5eef49d93 -->
+<!-- harness-agent-v1 sha256=e3cc762c568adbe69e4a57bb565e41a5df3465e58ef7386021bfd7d6c86de316 -->

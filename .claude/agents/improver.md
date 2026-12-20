@@ -29,7 +29,7 @@ hooks:
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
 <!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
 <!-- source harness/general/core/skills/improvement/SKILL.md sha256=4410a6f6000d9aeda03fee4815a002974ce2c91bf506a397f3c58057ed792ad5 -->
-<!-- source harness/project/docs/Skills.md sha256=2b83d55b87b9cae85df2be10a2ca7cc3845613bbdf6823ee1180be5d4d4786ce -->
+<!-- source harness/project/docs/Skills.md sha256=f500f4c770d90ffb9f1cd5764dae7afc0bed27f4b0271c7263ba99c9b3546cc9 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=87a5d4bd7de40e9582ef6317a2eb0038ab115079b9cf776d7a2ad277cdf68c03 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=280672ffe3e32a4c0ba24ce97803c9591baa8362f4791d75d939ceae502286c8 -->
@@ -493,4 +493,4 @@ Your last message is the answer to whoever asked: what you did or found, the com
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`
 - No web query or URL holds: `DESKTOP-HB9BLA`, `HB9BLA`, `wsjtx-rust`
 
-<!-- harness-agent-v1 sha256=2b3423d0ead3b097ad630b6db2ec30b97f11424acc798b6de7d673f64b1ded33 -->
+<!-- harness-agent-v1 sha256=514175822d3d5077c3cecea2298d5ee1cb4539903621430da82aa443f8380152 -->
