@@ -12,6 +12,7 @@
 
 #![allow(dead_code)]
 
+pub mod capture;
 pub mod flex;
 pub mod radio;
 pub mod sound;
