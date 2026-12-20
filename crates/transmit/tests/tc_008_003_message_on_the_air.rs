@@ -82,31 +82,103 @@ fn a_message_changed_before_the_period_start_goes_out_as_changed() {
     assert_eq!(next_text(&mut b, 0), NEXT_TEXT);
 }
 
-// Factor: messageChangeAt=beforeAudioStart
-// Proves: TC-008-003-P
-#[test]
-fn a_message_changed_before_the_audio_starts_goes_out_as_changed_without_a_new_request() {
+/// Asked for and approved in the period at T0, 1 ms before transmit gives the waveform.
+fn approved_before_the_waveform() -> Bench {
     let mut b = Bench::sending(Ft8);
-    b.to(100);
-    b.take();
-    b.message(NEXT_TEXT);
+    b.to(0);
+    b.approve(0);
     b.to(audio_delay_ms(Ft8) - 1);
+    b.take();
+    no_audio(&b);
+    b
+}
+
+/// The same 1 ms later: the waveform of TEXT is given, and AudioStarted has not come, as while
+/// the transmitter twin waits for the key.
+fn waveform_given_not_started() -> Bench {
+    let mut b = approved_before_the_waveform();
+    b.to(audio_delay_ms(Ft8));
+    assert_eq!(b.take_course(), [Call::Waveform { skip_samples: 0 }]);
+    b
+}
+
+/// The content of the Message transmit gives at AudioStarted.
+#[track_caller]
+fn sent_at_audio_started(b: &mut Bench) -> String {
+    b.tell(|t| t.audio_started(AudioStarted));
+    let sent = b.take().into_iter().find_map(|c| match c {
+        Call::Sent(message) => Some(message.content),
+        _ => None,
+    });
+    sent.expect("a transmission has started")
+}
+
+// Factor: messageChangeAt=beforeAudioStart
+// Proves: TC-008-003-E
+#[test]
+fn a_message_changed_just_before_the_waveform_is_given_goes_out_as_changed_without_a_new_request() {
+    let mut b = approved_before_the_waveform();
+    b.message(NEXT_TEXT);
     assert_eq!(b.take_course(), [], "no new request");
-    assert_eq!(next_text(&mut b, 0), NEXT_TEXT);
+    b.to(audio_delay_ms(Ft8));
+    assert_eq!(b.take_course(), [Call::Waveform { skip_samples: 0 }]);
+    let given = &b.waveforms()[0].samples;
+    audio::assert_same_audio(
+        given,
+        &expected_audio(NEXT_TEXT, OFFSET),
+        "the changed text",
+    );
+    assert_eq!(sent_at_audio_started(&mut b), NEXT_TEXT);
 }
 
 // Factor: messageChangeAt=afterAudioStart
-// Proves: TC-008-003-P
+// Proves: TC-008-003-E
 #[test]
-fn a_message_changed_after_the_audio_started_goes_out_in_the_next_own_period() {
-    let mut b = Bench::on_the_air(Ft8);
-    b.take();
+fn a_message_changed_once_the_waveform_is_given_leaves_it_and_goes_out_in_the_next_own_period() {
+    let mut b = waveform_given_not_started();
     b.message(NEXT_TEXT);
+    assert_eq!(
+        b.take_course(),
+        [],
+        "neither a halt nor another waveform while the twin waits for the key"
+    );
+    assert_eq!(sent_at_audio_started(&mut b), TEXT);
     b.to(audio_delay_ms(Ft8) + waveform_ms(Ft8));
     assert_eq!(b.take_course(), [], "the running transmission is left");
     b.end_audio();
+    assert_eq!(b.take_course(), [RELEASE]);
     b.to(2 * period_ms(Ft8));
     assert_eq!(next_text(&mut b, 2 * period_ms(Ft8)), NEXT_TEXT);
+}
+
+// Factor: takenAwayAt=whileAsking
+// Proves: TC-008-003-E
+#[test]
+fn a_message_taken_away_just_before_the_waveform_is_given_gives_the_transmitter_back_unsent() {
+    let mut b = approved_before_the_waveform();
+    b.no_message();
+    let calls = b.take_course();
+    assert!(calls.contains(&Call::Need(None)), "{calls:?}");
+    assert!(calls.contains(&RELEASE), "{calls:?}");
+    b.to(period_ms(Ft8));
+    assert_eq!(b.take_course(), []);
+    no_audio(&b);
+    assert!(!b.transmit.on_air());
+}
+
+// Factor: takenAwayAt=whileSending
+// Proves: TC-008-003-E
+#[test]
+fn a_message_taken_away_once_the_waveform_is_given_leaves_the_transmission_to_its_end() {
+    let mut b = waveform_given_not_started();
+    b.no_message();
+    assert_eq!(b.take_course(), [Call::Need(None)], "no halt, no release");
+    assert!(b.transmit.on_air());
+    assert_eq!(sent_at_audio_started(&mut b), TEXT);
+    b.to(audio_delay_ms(Ft8) + waveform_ms(Ft8));
+    assert_eq!(b.take_course(), []);
+    b.end_audio();
+    assert_eq!(b.take_course(), [RELEASE]);
 }
 
 // Factor: takenAwayAt=whileAwaitingPeriod
@@ -464,6 +536,17 @@ fn ended_at_the_deadline(b: &mut Bench, deadline: i64) {
 #[test]
 fn an_audio_not_ended_by_the_release_deadline_is_ended_there() {
     ended_at_the_deadline(&mut Bench::on_the_air(Ft8), deadline_ms(Ft8));
+}
+
+// Factor: audioEnd=notEndedByDeadline; from the requirement
+// Proves: TC-008-003-E
+#[test]
+fn the_release_deadline_counts_from_the_waveform_given_not_from_a_late_audio_started() {
+    let mut b = waveform_given_not_started();
+    b.to(audio_delay_ms(Ft8) + 300);
+    b.tell(|t| t.audio_started(AudioStarted));
+    assert!(deadline_ms(Ft8) + 300 < release_limits::RELEASE_BOUND_FT8_MS);
+    ended_at_the_deadline(&mut b, deadline_ms(Ft8));
 }
 
 // Factor: stationOperatingMode=ft4, audioEnd=notEndedByDeadline; from the requirement
