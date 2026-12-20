@@ -19,6 +19,11 @@ const GRID_CHARACTERS: usize = 4;
 /// The highest serial of an RTTY Roundup message.
 const RTTY_HIGHEST_SERIAL: i64 = 7999;
 
+/// The shortest standard callsign, for a station that answers a CQ or for the shack, where the
+/// messages are made only to learn whether they can be.
+const STAND_IN_CALLSIGN: &str = "K1A";
+const STAND_IN_GRID_LOCATOR: &str = "AA00";
+
 /// QSO::Tx4Form.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tx4Form {
@@ -96,6 +101,29 @@ pub fn exchanges_grids(activity: Activity) -> bool {
     )
 }
 
+/// Whether the messages of a QSO under `activity` can carry the station's qsoExchange
+/// ('CL-010-12'). Under fieldDay and rtty it must be present and one the messages can send;
+/// under every other activity it plays no part. A contest serial it stands for (DX or #) is taken
+/// as one the messages can send.
+pub fn qso_exchange_sendable(activity: Activity, qso_exchange: Option<&str>) -> bool {
+    if !matches!(activity, Activity::FieldDay | Activity::Rtty) {
+        return true;
+    }
+    let own = Own {
+        callsign: STAND_IN_CALLSIGN.to_string(),
+        grid_locator: STAND_IN_GRID_LOCATOR.to_string(),
+    };
+    let basis = Basis {
+        activity,
+        qso_exchange: qso_exchange.map(str::to_string),
+        contest_serial: 1,
+        report_db: 0,
+        tx4_form: Tx4Form::Rrr,
+        with_thanks: false,
+    };
+    with_station(&own, STAND_IN_CALLSIGN, &basis).is_some()
+}
+
 /// A signal report as a message writes it.
 pub fn report_text(report_db: i32) -> String {
     format!("{report_db:+03}")
@@ -134,12 +162,15 @@ pub fn cq(own: &Own, basis: &Basis) -> Option<Text> {
         // The Hound transmits no CQ.
         Activity::Hound => return None,
     };
-    // What a call could not send, the CQ does not offer.
-    let exchange_there = match basis.activity {
-        Activity::FieldDay | Activity::Rtty => exchange(own, basis).is_some(),
+    // What a call could not send, the CQ does not offer ('CL-111-02'): the messages to a station
+    // that answers must be made, under euVHF also with its grid locator, callsign and serial.
+    let answerable = match basis.activity {
+        Activity::FieldDay | Activity::Rtty | Activity::EuVhf => {
+            with_station(own, STAND_IN_CALLSIGN, basis).is_some()
+        }
         _ => true,
     };
-    if !exchange_there {
+    if !answerable {
         return None;
     }
     let callsign = &own.callsign;
