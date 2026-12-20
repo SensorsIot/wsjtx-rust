@@ -10,7 +10,7 @@ use crate::hamlib::{
 };
 use crate::limits::{keying_limits, link_times};
 use crate::serial_ports::{entries, SerialPortEntry};
-use crate::values::MeterReadings;
+use crate::values::{MeterReadings, RadioAbility};
 
 /// The one slice of a radio through CAT.
 const SLICE: StationLetter = StationLetter::A;
@@ -40,6 +40,16 @@ enum Asked {
 fn percent(level: f64) -> i64 {
     (level * 100.0).round() as i64
 }
+
+/// What the twins keep.
+const KEPT: [Kept; 6] = [
+    Kept::RadioMode,
+    Kept::Dial,
+    Kept::Split,
+    Kept::Vox,
+    Kept::Power,
+    Kept::SecondVfo,
+];
 
 fn reading_of(kept: Kept) -> HamlibExchange {
     match kept {
@@ -155,12 +165,22 @@ impl Link {
         self.exchange(exchange, until).await.map(|_| ())
     }
 
-    /// Reads a value. One that is unavailable is not read again on this link.
+    /// Reads a value. One that is unavailable is not read again on this link. Each reading of a kept
+    /// value counts as its reading of the period, also one of a setting ('CL-044-10').
     pub(super) async fn read(&self, reading: HamlibExchange, until: Until) -> Result<Value, Fail> {
         if self.with(|core| core.cat.unreadable.contains(&reading)) {
             return Err(Fail::Unavailable);
         }
-        match self.exchange(reading.clone(), until).await {
+        let at = self.now();
+        let read = self.exchange(reading.clone(), until).await;
+        let kept = KEPT.into_iter().find(|k| reading_of(*k) == reading);
+        if let (Ok(_), Some(kept)) = (&read, kept) {
+            self.with(|core| {
+                core.cat.read_at.retain(|(k, _)| *k != kept);
+                core.cat.read_at.push((kept, at));
+            });
+        }
+        match read {
             Ok(HamlibAnswer::Frequency(hz)) => Ok(Value::Hz(hz)),
             Ok(HamlibAnswer::RadioMode(mode)) => Ok(Value::RadioMode(mode)),
             Ok(HamlibAnswer::Switch(on)) => Ok(Value::Switch(on)),
@@ -386,13 +406,8 @@ impl Link {
             if !due {
                 continue;
             }
-            let at = self.now();
             match self.judged(by, self.read(reading_of(kept), OTHER).await)? {
-                Ok(_) => self.with(|core| {
-                    core.cat.read_at.retain(|(k, _)| *k != kept);
-                    core.cat.read_at.push((kept, at));
-                }),
-                Err(Fail::Unavailable) => {}
+                Ok(_) | Err(Fail::Unavailable) => {}
                 Err(Fail::Refused | Fail::Mismatch) => return Err(Stop::NotSet),
                 Err(Fail::NoAnswer | Fail::Gone) => return Err(Stop::Lost),
             }
@@ -415,6 +430,10 @@ impl Link {
         let Some(setting) = setting_of(kept, desired) else {
             return Err(Stop::NotSet);
         };
+        // Split on that the radio cannot make by its abilities counts as rejected ('CL-044-10').
+        if kept == Kept::Split && !self.with(|core| core.can(RadioAbility::Split)) {
+            return Err(Stop::NotSet);
+        }
         let begun = self.now();
         match self.judged(by, self.command(setting, OTHER).await)? {
             Ok(()) => {}
@@ -445,7 +464,12 @@ impl Link {
             if has.is(desired) {
                 return Ok(());
             }
-            let wait = again(self.now(), begun).ok_or(Stop::NotSet)?;
+            let Some(wait) = again(self.now(), begun) else {
+                // Only once switchMaxMs has passed since the value was set ('CL-044-09').
+                let left = begun + keying_limits::SWITCH_MAX_MS - self.now();
+                self.wait(left, by).await?;
+                return Err(Stop::NotSet);
+            };
             self.wait(wait, by).await?;
         }
     }

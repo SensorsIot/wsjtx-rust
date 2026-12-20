@@ -6,7 +6,7 @@ use wstx_settings::{SplitOperation, StationLetter};
 use super::{again, By, Fail, Kept, Link, Stop, Until, OTHER};
 use crate::core::{Core, Fault};
 use crate::limits::{keying_limits, link_times, tx_level};
-use crate::transmitter::MeterReading;
+use crate::transmitter::{MeterReading, ReadingOf};
 use crate::values::RadioAbility;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -347,7 +347,17 @@ impl Link {
 
     async fn read_meters(&self) -> Result<(), Stop> {
         let due: Option<MeterReading> = self.with(|core| core.transmitter.meter_reading.take());
-        let Some(reading) = due else { return Ok(()) };
+        let Some(mut reading) = due else {
+            return Ok(());
+        };
+        // The readings of a tone that fell due before this one could be made are this one
+        // ('CL-044-21').
+        if reading.of == ReadingOf::Tone {
+            let now = self.now();
+            while reading.due_ms + tx_level::TUNE_READ_MS <= now {
+                reading.due_ms += tx_level::TUNE_READ_MS;
+            }
+        }
         let until = Until::At(self.now() + tx_level::METER_READ_MAX_MS);
         let meters = self.ask_meters(until).await;
         self.with(|core| {
