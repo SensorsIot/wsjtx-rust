@@ -24,7 +24,7 @@ tone: a tone of 1000 Hz at -24 dBFS plays on the `tone` device while COMMAND run
 
 At the end, also after an error or Ctrl-C, the band is stopped and its server ended, or the
 tone stops. Exit: COMMAND's exit code; 77 (INCONCLUSIVE, gate.py) when a band or the tone could
-not be prepared; 2 for a setting it cannot read.
+not be prepared and no test program failed; 2 for a setting it cannot read.
 """
 import argparse
 import asyncio
@@ -47,7 +47,7 @@ HOST_API = "Windows WASAPI"
 MODES = (("ft4", "FT4"),)     # a word of a test's name, and the band's mode for it
 OTHER_MODE = "FT8"
 TONE_HZ, TONE_DBFS, RATE = 1000, -24, 48000
-UNPREPARED = "BAND_SIMULATOR_UNPREPARED"   # the file a runner names a band it could not prepare in
+REPORT = "BAND_SIMULATOR_REPORT"   # the file the runners write a failed program and an unprepared band to
 
 
 class Fault(Exception):
@@ -155,21 +155,35 @@ async def with_band(s, mode, argv, opened=session):
         raise Unprepared(f"the band in {mode}: {e}") from e
 
 
+def report(line):
+    """Write a line to the run's report, where the tool that set the runner reads it."""
+    if os.environ.get(REPORT):
+        with open(os.environ[REPORT], "a", encoding="utf-8") as out:
+            out.write(line + "\n")
+
+
+def ran(rc, argv):
+    """rc of the test program argv[0], reported when it failed."""
+    if rc:
+        report(f"failed: {argv[0]} exit {rc}")
+    return rc
+
+
 def runner(s, argv, opened=session):
     """cargo's runner: the exit code of the test program argv[0] with its arguments argv[1:]."""
     if "--list" in argv[1:]:
-        return subprocess.call(argv)
+        return ran(subprocess.call(argv), argv)
     listing = subprocess.run([*argv, "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace")
     names = [line[:-len(": test")] for line in listing.stdout.splitlines() if line.endswith(": test")]
     if listing.returncode or not names:
-        return subprocess.call(argv)
+        return ran(subprocess.call(argv), argv)
     modes = {}
     for name in names:
         modes.setdefault(mode_of(name), []).append(name)
     rc = 0
     for mode, chosen in modes.items():
         skipped = [x for name in names if name not in chosen for x in ("--skip", name)]
-        rc = asyncio.run(with_band(s, mode, [*argv, *skipped], opened)) or rc
+        rc = ran(asyncio.run(with_band(s, mode, [*argv, *skipped], opened)), argv) or rc
     return rc
 
 
@@ -180,7 +194,7 @@ def tone(device, command, env):
         import sounddevice as sd
     except (ImportError, OSError) as e:
         raise Unprepared(f"the tone cannot be played: {e}") from e
-    wasapi ={i for i, h in enumerate(sd.query_hostapis()) if h["name"] == HOST_API}
+    wasapi = {i for i, h in enumerate(sd.query_hostapis()) if h["name"] == HOST_API}
     found = [i for i, d in enumerate(sd.query_devices())
              if d["hostapi"] in wasapi and d["max_output_channels"] >= 2 and d["name"] == device]
     if len(found) != 1:
@@ -206,16 +220,18 @@ def tone(device, command, env):
 
 def with_runner(config, command, env):
     """COMMAND's exit code, its test programs run by this tool as cargo's runner; 77 when one of
-    them could not prepare its band."""
+    them could not prepare its band and none failed."""
     runner_line = [sys.executable, str(TOOL), "--config", str(Path(config).resolve()), "runner"]
     if any(any(c.isspace() for c in part) for part in runner_line):
         raise Fault(f"cargo's runner cannot hold a path with a space: {runner_line}")
     with tempfile.TemporaryDirectory(prefix="band-simulator-") as folder:
-        unprepared = Path(folder) / "unprepared.txt"
+        said = Path(folder) / "report.txt"
         rc = subprocess.call(resolved(command), env={**env, runner_variable(): " ".join(runner_line),
-                                                     UNPREPARED: str(unprepared)})
-        if unprepared.exists():
-            raise Unprepared(unprepared.read_text(encoding="utf-8").strip())
+                                                     REPORT: str(said)})
+        lines = said.read_text(encoding="utf-8").splitlines() if said.exists() else []
+        unprepared = [line.split(": ", 1)[1] for line in lines if line.startswith("unprepared: ")]
+        if unprepared and not any(line.startswith("failed: ") for line in lines):
+            raise Unprepared("; ".join(unprepared))
         return rc
 
 
@@ -259,8 +275,8 @@ def main(argv=None):
         print(f"band_simulator: {e}", file=sys.stderr)
         return 2
     except Unprepared as e:
-        if args.way == "runner" and os.environ.get(UNPREPARED):
-            Path(os.environ[UNPREPARED]).write_text(str(e), encoding="utf-8")
+        if args.way == "runner":
+            report(f"unprepared: {e}")
         print(f"band_simulator: INCONCLUSIVE: {e}", file=sys.stderr, flush=True)
         return INCONCLUSIVE
 

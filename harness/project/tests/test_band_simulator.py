@@ -17,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -96,12 +97,14 @@ class Runner(unittest.TestCase):
         self.assertEqual(session.calls, [])
         self.assertEqual(self.ran(), [["--ignored"]])
 
-    def test_a_failing_test_fails_the_run_and_the_other_mode_still_runs(self):
-        session = Session()
-        rc = tool.runner(SETTING, self.argv([FT8, FT4], "7"), session.opened)
+    def test_a_failing_test_fails_the_run_is_reported_and_the_other_mode_still_runs(self):
+        session, said = Session(), Path(self.dir.name) / "report.txt"
+        with mock.patch.dict(os.environ, {tool.REPORT: str(said)}):
+            rc = tool.runner(SETTING, self.argv([FT8, FT4], "7"), session.opened)
         self.assertEqual(rc, 7)
         self.assertEqual(len(self.ran()), 2)
         self.assertEqual(session.names().count("band_stop"), 2)
+        self.assertEqual(said.read_text().splitlines(), [f"failed: {sys.executable} exit 7"] * 2)
 
     def test_the_band_stops_after_an_error_of_the_run(self):
         session = Session()
@@ -143,23 +146,33 @@ class Command(unittest.TestCase):
         return subprocess.run([sys.executable, str(TOOL), "--config", str(config), *argv],
                               capture_output=True, text=True, timeout=120)
 
-    def test_a_band_server_that_does_not_start_is_inconclusive_and_the_marker_names_it(self):
-        marker = Path(self.dir.name) / "unprepared.txt"
+    def test_a_band_server_that_does_not_start_is_inconclusive_and_the_report_names_it(self):
+        marker = Path(self.dir.name) / "report.txt"
         program = [sys.executable, "-c", "print('program::one_test: test')"]
         r = subprocess.run([sys.executable, str(TOOL), "--config", str(self.config()), "runner", *program,
                             "--ignored"], capture_output=True, text=True, timeout=120,
-                           env={**os.environ, tool.UNPREPARED: str(marker)})
+                           env={**os.environ, tool.REPORT: str(marker)})
         self.assertEqual(r.returncode, tool.INCONCLUSIVE, r.stderr)
-        self.assertIn("the band in FT8", marker.read_text(encoding="utf-8"))
+        self.assertIn("unprepared: the band in FT8", marker.read_text(encoding="utf-8"))
+
+    def reporting(self, *lines):
+        """A command that checks it has cargo's runner, writes these lines to the report and fails."""
+        return ("import os, sys; print(os.environ['WSTX_TEST_BAND_PLAY']); runner = [v for k, v in os.environ.items()"
+                " if k.startswith('CARGO_TARGET_') and k.endswith('_RUNNER')]; assert runner, 'no runner';"
+                f" open(os.environ[{tool.REPORT!r}], 'a').write({''.join(line + chr(10) for line in lines)!r});"
+                " sys.exit(101)")
 
     def test_a_run_whose_runner_could_not_prepare_its_band_is_inconclusive(self):
-        code = ("import os, sys; print(os.environ['WSTX_TEST_BAND_PLAY']); runner = [v for k, v in os.environ.items()"
-                " if k.startswith('CARGO_TARGET_') and k.endswith('_RUNNER')]; assert runner, 'no runner';"
-                f" open(os.environ[{tool.UNPREPARED!r}], 'w').write('the band in FT8: no device'); sys.exit(101)")
-        r = self.run_tool(self.config(), "band", "--", sys.executable, "-c", code)
+        r = self.run_tool(self.config(), "band", "--", sys.executable, "-c",
+                          self.reporting("unprepared: the band in FT8: no device"))
         self.assertEqual(r.returncode, tool.INCONCLUSIVE, r.stderr)
         self.assertIn("{play}", r.stdout)
         self.assertIn("no device", r.stderr)
+
+    def test_a_test_program_that_failed_stays_a_fail_beside_an_unprepared_band(self):
+        r = self.run_tool(self.config(), "band", "--", sys.executable, "-c",
+                          self.reporting("failed: program.exe exit 101", "unprepared: the band in FT4: no device"))
+        self.assertEqual(r.returncode, 101, r.stderr)
 
     def test_a_run_that_fails_with_its_bands_prepared_stays_a_fail(self):
         r = self.run_tool(self.config(), "band", "--", sys.executable, "-c", "import sys; sys.exit(101)")
