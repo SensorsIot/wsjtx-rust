@@ -2165,6 +2165,132 @@ impl Drop for TestProgram {
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// The program on the simulators, in the PC's own time.
+
+/// One exchange of the linked Hamlib as it ended.
+pub type HamlibEnd = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
+
+/// The linked Hamlib, each exchange written down as it ends; it opens COM4 alone.
+pub struct WrittenDown {
+    hamlib: Box<dyn HamlibSeam>,
+    running: Option<HamlibExchange>,
+    ends: Arc<Mutex<Vec<HamlibEnd>>>,
+}
+
+impl WrittenDown {
+    pub fn new(hamlib: Box<dyn HamlibSeam>, ends: Arc<Mutex<Vec<HamlibEnd>>>) -> Self {
+        WrittenDown {
+            hamlib,
+            running: None,
+            ends,
+        }
+    }
+}
+
+impl HamlibSeam for WrittenDown {
+    fn rigs(&self) -> Vec<RegisteredRig> {
+        self.hamlib.rigs()
+    }
+
+    fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
+        if let HamlibExchange::Open { serial_port, .. } = &exchange {
+            assert_eq!(serial_port, COM4, "no other port is opened");
+        }
+        self.running = Some(exchange.clone());
+        self.hamlib.begin(exchange, times);
+    }
+
+    fn ended(&mut self) -> Option<Result<HamlibAnswer, ExchangeFailure>> {
+        let end = self.hamlib.ended()?;
+        if let Some(exchange) = self.running.take() {
+            lock(&self.ends).push((exchange, end.clone()));
+        }
+        Some(end)
+    }
+
+    fn ready(&self) -> bool {
+        self.hamlib.ready()
+    }
+}
+
+/// What the program on the simulators is started with, and what the test reads of it.
+pub struct OnThePc {
+    pub seams: ProgramSeams,
+    pub hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>>,
+    pub standard_output: Text,
+    pub standard_error: Text,
+}
+
+/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
+/// `hamlib` and written down, and the list of serial ports that holds COM4 alone. Nothing reaches
+/// the network, and the settings are the product's files in the program's directory, which the
+/// test fills before.
+pub fn on_the_pc(
+    program_directory: PathBuf,
+    lock_file: PathBuf,
+    hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
+) -> OnThePc {
+    let record = Record::default();
+    let hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>> = Arc::default();
+    let standard_output = Text::default();
+    let standard_error = Text::default();
+    let session = TestSession {
+        ends: Arc::default(),
+        record: record.clone(),
+    };
+    let tqsl = TestTqsl {
+        ends: Arc::default(),
+        record: record.clone(),
+    };
+    let (r1, r2, r3) = (record.clone(), record.clone(), record);
+    let ends = Arc::clone(&hamlib_ends);
+    let storage_directory = program_directory.clone();
+    let seams = ProgramSeams {
+        program_directory,
+        tls_cert: None,
+        tls_key: None,
+        standard_output: Box::new(standard_output.clone()),
+        standard_error: Box::new(standard_error.clone()),
+        pc_time: Box::new(wstx_shacktime::OperatingSystemPcTime),
+        passed_time: Arc::new(wstx_shack::OperatingSystemPassedTime::new()),
+        thread_pace: Arc::new(TestPace::default()),
+        other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
+        pc_session: Box::new(move || Box::new(session)),
+        read_error: Box::new(move || Box::new(TestReadError(r1))),
+        app_window: Box::new(move || Box::new(TestAppWindow(r2))),
+        settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
+        settings_storage: Box::new(move |ends| Box::new(FileStorage::new(storage_directory, ends))),
+        pc_audio: Box::new(|answers| Box::new(wstx_settings::OperatingSystemPcAudio::new(answers))),
+        most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
+        country_file: Box::new(|answers| Box::new(NoDownload(answers))),
+        hamlib: Box::new(move || Box::new(WrittenDown::new(hamlib(), ends))),
+        serial_ports: Box::new(move || {
+            Box::new(OnlyCom4 {
+                reading: false,
+                record: r3,
+            })
+        }),
+        // No FlexRadio on the network: a search finds none at once.
+        flex_session: Box::new(|| {
+            let none = FlexStandIn::new(0, TestClock::at(T0), Band::default(), Record::default());
+            Box::new(none)
+        }),
+        audio_input: Box::new(|| Box::new(wstx_radiocontroller::WindowsAudio)),
+        audio_output: Box::new(|| Box::new(wstx_radiocontroller::WindowsAudio)),
+        name_resolution: Arc::new(NoNames),
+        fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
+        udp: Box::new(|| Box::new(NoUdp)),
+        tqsl: Box::new(move || Box::new(tqsl)),
+    };
+    OnThePc {
+        seams,
+        hamlib_ends,
+        standard_output,
+        standard_error,
+    }
+}
+
 /// The path of the shack log's file in the program's directory.
 pub fn log_file(program_directory: &Path) -> PathBuf {
     LogFolder::new(program_directory.to_owned()).log_file()
