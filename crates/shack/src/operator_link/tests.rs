@@ -16,6 +16,7 @@ use super::{
     ShackTimeSeam, TrafficLine, TrafficLogSeam, UiAct, UiChange, UisSeam,
 };
 use crate::agent_link::AgentLink;
+use crate::limits::socket_protocol::{HEARTBEAT_MS, OUTPUT_MS};
 use crate::log_import::{base64, LogUpload};
 use crate::shack::{PassedTimeMs, PassedTimeSeam};
 
@@ -129,7 +130,10 @@ impl Setup {
     }
 
     fn open_socket(&self) -> TcpStream {
-        let mut stream = self.connect();
+        self.open_socket_on(self.connect())
+    }
+
+    fn open_socket_on<S: Read + Write>(&self, mut stream: S) -> S {
         let request = format!(
             "GET /ws HTTP/1.1\r\nHost: x\r\nOrigin: {}\r\nUpgrade: websocket\r\n\
              Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\n\
@@ -160,7 +164,7 @@ fn asked(request: &str, headers: &str, body: &str) -> String {
 }
 
 /// The next frame of the socket: its first byte and its payload.
-fn frame(stream: &mut TcpStream) -> (u8, String) {
+fn frame(stream: &mut impl Read) -> (u8, String) {
     let mut head = [0; 2];
     stream.read_exact(&mut head).unwrap();
     let length = match head[1] {
@@ -335,6 +339,58 @@ fn a_change_while_the_socket_is_open_reaches_it() {
 }
 
 #[test]
+fn the_answer_of_an_upload_comes_back() {
+    let setup = listen(plain()).unwrap();
+    let headers = format!(
+        "Origin: {}\r\nContent-Type: application/json\r\n",
+        setup.link.origin()
+    );
+    let upload = r#""id":"0f8fad5b-d9cb-469f-a165-70867728950e","total_bytes":3"#;
+    let body = format!(r#"{{"v":1,{upload}}}"#);
+    let answer = setup.ask("POST /shack/log_import", &headers, &body);
+    assert!(answer.starts_with("HTTP/1.1 201 "), "{answer}");
+    let taken = format!("\r\n\r\n{{\"v\":1,{upload},\"taken\":0}}");
+    assert!(answer.ends_with(&taken), "{answer}");
+}
+
+#[test]
+fn a_page_that_takes_nothing_loses_its_socket_and_delays_no_other() {
+    // Their answers are more than the buffers of the connection hold.
+    const MESSAGES: usize = 5000;
+    let setup = listen(plain()).unwrap();
+    let mut slow = setup.open_socket();
+    socket2::SockRef::from(&slow)
+        .set_recv_buffer_size(4096)
+        .unwrap();
+    frame(&mut slow);
+    frame(&mut slow);
+    let mut other = setup.open_socket();
+    frame(&mut other);
+    frame(&mut other);
+    // Each is an empty text, masked with zeros, and is answered by a refusal.
+    slow.write_all(&[0x81, 0x80, 0, 0, 0, 0].repeat(MESSAGES))
+        .unwrap();
+
+    let to_slow = setup.uis.followers.lock().unwrap()[0].clone();
+    let nothing = Arc::new(UiChange::Station(StationLetter::A, true));
+    let begun = Instant::now();
+    // The time goes on until the socket has ended, at most to the heartbeat.
+    while to_slow.send(Arc::clone(&nothing)).is_ok() {
+        assert!(begun.elapsed() < Duration::from_secs(10), "it stays open");
+        if setup.time.0.load(Ordering::SeqCst) < HEARTBEAT_MS - 1 {
+            setup.time.0.fetch_add(1, Ordering::SeqCst);
+        }
+        std::thread::sleep(Duration::from_micros(100));
+    }
+    assert!(setup.time.0.load(Ordering::SeqCst) >= OUTPUT_MS);
+    // The two openings, and not every answer.
+    assert!(setup.log.0.lock().unwrap().len() < MESSAGES);
+
+    setup.time.0.store(HEARTBEAT_MS, Ordering::SeqCst);
+    assert_eq!(frame(&mut other).1, r#"{"v":1,"type":"heartbeat"}"#);
+}
+
+#[test]
 fn the_end_ends_every_connection_at_once() {
     let setup = listen(plain()).unwrap();
     let mut idle = setup.connect();
@@ -398,12 +454,11 @@ impl Drop for Files {
     }
 }
 
-#[test]
-fn the_link_speaks_tls_with_the_files_named() {
-    let files = Files::new("tls");
-    let setup = listen(files.listening("own.crt", "own.key")).unwrap();
-    assert!(setup.link.address().starts_with("https://127.0.0.1:"));
-
+/// A connection over TLS that trusts the certificate of the files.
+fn connect_tls(
+    setup: &Setup,
+    files: &Files,
+) -> rustls::StreamOwned<rustls::ClientConnection, TcpStream> {
     let mut roots = rustls::RootCertStore::empty();
     let cert = CertificateDer::from_pem_file(files.0.join("own.crt")).unwrap();
     roots.add(cert).unwrap();
@@ -415,12 +470,44 @@ fn the_link_speaks_tls_with_the_files_named() {
         .with_no_client_auth();
     let name = ServerName::try_from("localhost").unwrap();
     let client = rustls::ClientConnection::new(Arc::new(config), name).unwrap();
-    let mut stream = rustls::StreamOwned::new(client, setup.connect());
+    rustls::StreamOwned::new(client, setup.connect())
+}
+
+#[test]
+fn the_link_speaks_tls_with_the_files_named() {
+    let files = Files::new("tls");
+    let setup = listen(files.listening("own.crt", "own.key")).unwrap();
+    assert!(setup.link.address().starts_with("https://127.0.0.1:"));
+
+    let mut stream = connect_tls(&setup, &files);
     let request = asked("GET /shack/radio_list", "", "");
     stream.write_all(request.as_bytes()).unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
     assert!(answer.ends_with(r#"{"v":1,"radio_list":[]}"#), "{answer}");
+}
+
+#[test]
+fn a_socket_speaks_tls_both_ways() {
+    let files = Files::new("tls-socket");
+    let setup = listen(files.listening("own.crt", "own.key")).unwrap();
+    let mut socket = setup.open_socket_on(connect_tls(&setup, &files));
+    assert!(frame(&mut socket).1.contains("station.status"));
+    assert!(frame(&mut socket).1.contains("values.whole"));
+
+    // A ping, masked with zeros, in two records; its answer carries the same bytes.
+    socket.write_all(&[0x89, 0x82, 0, 0]).unwrap();
+    socket.write_all(&[0, 0, b'h', b'i']).unwrap();
+    assert_eq!(frame(&mut socket), (0x8a, "hi".to_owned()));
+
+    // More answers than one record of TLS holds.
+    let messages = 500;
+    socket
+        .write_all(&[0x81, 0x80, 0, 0, 0, 0].repeat(messages))
+        .unwrap();
+    for _ in 0..messages {
+        assert!(frame(&mut socket).1.contains("invalidJSON"));
+    }
 }
 
 #[test]
