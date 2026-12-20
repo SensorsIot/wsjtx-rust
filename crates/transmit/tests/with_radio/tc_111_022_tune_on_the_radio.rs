@@ -1,5 +1,7 @@
 //! TC-111-022 "A Tune tone of the operator on the radio". Base run: without a split operation the
-//! radio on CAT transmits an unmodulated tone while the Tune is on.
+//! radio on CAT transmits an unmodulated tone while the Tune is on. With every split no sample of
+//! the tone reaches the cable before the radio reports that it transmits, and the tone lasts from
+//! that report until it is switched off.
 
 use wstx_radiocontroller::{split_rule, SplitOperation};
 use wstx_transmit::tune_tone;
@@ -18,15 +20,12 @@ fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_
     let mut b = Bench::new(split, 1000);
     b.tune(true, tx_offset_hz);
     assert!(b.transmit.tune_on());
-    // The tone is measured from its own first sample (AudioStarted, CL-009-06); whether the
-    // radio is keyed before or after it is not asserted here.
-    b.until("the tone", 32_000, |b| {
+    let keyed_at = b.until_keyed_before_any_audio();
+    b.until("the tone", 5_000, |b| {
         b.w.happened(0, &Event::AudioStarted(A)) == 1
     });
-    let tone_start_ms = b.w.clock.passed_ms();
-    b.until_keyed();
-    let played_ms = b.w.clock.passed_ms() - tone_start_ms;
-    b.run_ms(TONE_MS - played_ms);
+    let tone_start_ms = b.w.when(0, &Event::AudioStarted(A))[0];
+    b.run_ms(tone_start_ms + TONE_MS - b.w.clock.passed_ms());
     assert_eq!(b.w.twin().transmitting, Some(true));
     let left = b.transmit.tune_remaining_seconds();
     assert!((1..tune_tone::LIMIT_SECONDS).contains(&left), "{left} s");
@@ -39,6 +38,10 @@ fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_
 
     let samples = &b.ear.samples;
     let (first, last) = sound(samples).expect("the tone on the cable");
+    assert!(
+        first >= keyed_at,
+        "the tone on the cable before the radio reported that it transmits"
+    );
     let length_ms = ((last - first) * 1000 / RATE_HZ) as i64;
     assert!((TONE_MS - 500..=TONE_MS + 500).contains(&length_ms));
     // Every tenth of a second of it, without its two ends, is that one tone.

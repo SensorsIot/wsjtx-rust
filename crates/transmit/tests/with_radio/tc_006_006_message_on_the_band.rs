@@ -1,5 +1,6 @@
 //! TC-006-006 "A message of the QSO on the band". Base run: without a split operation the radio on
-//! CAT transmits the message at the dial and the Tx offset.
+//! CAT transmits the message at the dial and the Tx offset. With every split no sample of the
+//! waveform reaches the cable before the radio reports that it transmits.
 //!
 //! On the band the message is at the frequency the radio transmits on plus the frequency of its
 //! audio. The first the simulator says, the second is read from the cable, symbol by symbol, with
@@ -21,9 +22,10 @@ const TX_OFFSET_HZ: i64 = 2400;
 fn on_the_band(split: SplitOperation, shift_hz: i64) {
     let mut b = Bench::new(split, TX_OFFSET_HZ);
     b.message(TEXT);
-    b.until_keyed();
+    let keyed_at = b.until_keyed_before_any_audio();
     assert!(b.transmit.on_air());
-    // The message is taken away while it is on the air: it ends, and no other follows.
+    // The message is taken away while it is on the air: the transmission runs to its end, and
+    // no other follows.
     b.run_ms(2000);
     b.transmit.message_to_send_changed(None, None);
     b.until_released();
@@ -34,6 +36,10 @@ fn on_the_band(split: SplitOperation, shift_hz: i64) {
     assert_eq!(b.w.halt_causes(0), []);
 
     let (first, last) = sound(&b.ear.samples).expect("the transmission on the cable");
+    assert!(
+        first >= keyed_at,
+        "the waveform on the cable before the radio reported that it transmits"
+    );
     let length_ms = (last - first) * 1000 / RATE_HZ;
     assert!((12_500..=12_700).contains(&length_ms), "{length_ms} ms");
     let tones = vector(Ft8, TEXT).tones;

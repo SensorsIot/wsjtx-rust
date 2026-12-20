@@ -311,6 +311,29 @@ impl Bench {
         });
     }
 
+    /// Until the radio says that it transmits, with no AudioStarted before and the cable silent
+    /// until then; gives how many samples the cable had recorded at that moment. Audio that
+    /// reaches the cable later than that may still have been played before it by less than the
+    /// cable's delay: the length of the sound tells that apart.
+    #[track_caller]
+    pub fn until_keyed_before_any_audio(&mut self) -> usize {
+        self.until("the radio transmits or the audio starts", 32_000, |b| {
+            let started = b.w.happened(0, &Event::AudioStarted(A)) > 0;
+            b.w.twin().transmitting == Some(true) || started
+        });
+        assert_eq!(
+            self.w.twin().transmitting,
+            Some(true),
+            "AudioStarted before the radio reported that it transmits"
+        );
+        assert_eq!(
+            crate::ear::sound(&self.ear.samples),
+            None,
+            "audio on the cable before the radio reported that it transmits"
+        );
+        self.ear.samples.len()
+    }
+
     /// Until the radio says that it receives, and 1 s more, in which every value is set back.
     #[track_caller]
     pub fn until_released(&mut self) {
