@@ -18,6 +18,7 @@ mod tc_007_003_buttons;
 mod tc_007_006_row;
 mod tc_007_009_keys;
 mod tc_010_009_period_bar;
+mod tc_010_021_frame;
 mod tc_010_024_station_settings;
 mod tc_024_006_special_activity;
 mod tc_037_002_problems;
