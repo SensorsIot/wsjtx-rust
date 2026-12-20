@@ -1,5 +1,7 @@
 //! The self-tests of the helpers and the TestFakes of the page's tests; no VerificationCase.
 
+use wstx_ranking::band_picture::{MessageFamily, PayloadFields};
+use wstx_ranking::qso::QSOExchangeKind;
 use wstx_settings::{Json, StationLetter};
 use wstx_ui::{ShackValue, StationValue};
 
@@ -13,6 +15,51 @@ fn utc_writes_hours_minutes_and_seconds() {
     assert_eq!(utc(T0), "12:00:00");
     assert_eq!(utc(T0 + 7_500), "12:00:07");
     assert_eq!(utc(T0 - 1_000), "11:59:59");
+}
+
+/// The sender and the receiver of the fields the fixture gives a content.
+fn from_and_to(content: &str) -> Option<(String, String, QSOExchangeKind)> {
+    match crate::give::decoded(1, content, T0).fields? {
+        PayloadFields::Standard(f) => Some((
+            f.from_callsign.text?,
+            f.to_callsign.text?,
+            f.exchange.exchange_kind,
+        )),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_decoded_standard_message_carries_its_sender_and_exchange() {
+    use QSOExchangeKind::*;
+    let s = |a: &str, b: &str, k| Some((a.to_string(), b.to_string(), k));
+    assert_eq!(from_and_to("CQ K1ABC FN42"), s("K1ABC", "CQ", Grid));
+    assert_eq!(from_and_to("CQ K1ABC"), s("K1ABC", "CQ", Blank));
+    assert_eq!(from_and_to("CQ NA W1AW FN31"), s("W1AW", "CQ NA", Grid));
+    assert_eq!(
+        from_and_to("K1ABC DL1XYZ -05"),
+        s("DL1XYZ", "K1ABC", Report)
+    );
+    assert_eq!(
+        from_and_to("K1ABC DL1XYZ R+03"),
+        s("DL1XYZ", "K1ABC", Report)
+    );
+    assert_eq!(
+        from_and_to("K1ABC DL1XYZ 73"),
+        s("DL1XYZ", "K1ABC", RogerOr73)
+    );
+    assert_eq!(
+        from_and_to("CQ <PJ4/K1ABC> FK52"),
+        s("PJ4/K1ABC", "CQ", Grid)
+    );
+    assert_eq!(
+        from_and_to("KH7Z.920749"),
+        None,
+        "other content has no fields"
+    );
+    assert_eq!(from_and_to("TNX BOB 73 GL"), None);
+    let cq = crate::give::decoded(1, "CQ K1ABC FN42", T0);
+    assert_eq!(cq.family, Some(MessageFamily::Standard));
 }
 
 #[test]
