@@ -2331,6 +2331,10 @@ package WstxRadioControllerRequirements {
              - for the release and for the setting back of a shifted dial that CL-008-09 makes
              before a link is closed keyingLimits::closingReleaseMaxMs, each;
              - for every other one linkTimes::connectMaxMs.
+             One call of Hamlib can send the radio several commands, as many as its backend sends
+             for that function, that radio and its state. The time Hamlib gives the model bounds
+             each of their answers, not the call, so a call can last after the exchange's latest
+             end.
              For every close of a serial port, that of a link and that where an attempt or a
              search found no radio alike, and for the release and the setting back of a shifted
              dial before the close of a link, each answer of the radio has
@@ -2338,12 +2342,16 @@ package WstxRadioControllerRequirements {
              Hamlib's is longer. An answer that does not come to the close within it ends the
              close, and the port, with its link, is closed all the same (CL-008-04); the latest
              end of the close is what is left of linkTimes::connectMaxMs since it was asked for,
-             as CL-008-04 counts it.
+             as CL-008-04 counts it. A close that waits for a call of Hamlib still in work goes
+             out at once when that call has returned, also after its latest end has passed, and
+             not only with the next attempt.
              An exchange keeps the bounds it was begun with: nothing that arrives meanwhile
              extends or shortens them, the beginning of closing neither.
              Hamlib's call can return after the exchange has ended: what it then returns counts
              for nothing, the next exchange goes out to the radio only when the call has returned,
-             and its bounds count from then.
+             and its bounds count from then; a close alone keeps its latest end counted from when
+             it was asked for, and each of its answers has closingReleaseMaxMs from when its
+             command goes out.
              An exchange in work when the closing begins, whatever it belongs to, still lasts
              until the first of these ends, and the next exchange begins only then. Its outcome
              counts for nothing: it has ended with cancelled, in place of that end.
@@ -2434,9 +2442,12 @@ package WstxRadioControllerRequirements {
                        has the new one. */
             }
             enum noAnswer {
-                doc /* The exchange ends with timeout; the link is then closed within
-                       linkTimes::connectMaxMs and no fault begins, also where the time Hamlib gives
-                       the model is above half of it. */
+                doc /* The exchange ends with timeout by its latest end, also while Hamlib's call
+                       still runs, and no fault begins. The close goes out at once when that call
+                       has returned, with each answer within keyingLimits::closingReleaseMaxMs,
+                       and the link is closed within linkTimes::connectMaxMs from then. This holds
+                       also where the time Hamlib gives the model is above half of
+                       linkTimes::connectMaxMs and one call sends the radio several commands. */
             }
         }
         in exchange : ExchangeKind default ExchangeKind::poll {
