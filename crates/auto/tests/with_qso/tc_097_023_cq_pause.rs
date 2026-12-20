@@ -33,7 +33,7 @@ fn after_two_lists_of_pause_the_next_one_brings_the_cq() {
     b.list(vec![]);
     assert_eq!(b.auto.cq_pause_left(), Some(1));
     b.list(vec![]);
-    assert_eq!(b.auto.cq_pause_left().unwrap_or(0), 0);
+    assert_eq!(b.auto.cq_pause_left(), None, "after the last list of the pause");
     assert_eq!(b.asked(), []);
     b.list(vec![]);
     assert_eq!(b.asked(), [Asked::StartCq], "the CQ wait does not add");
@@ -109,8 +109,10 @@ fn with_no_quiet_periods_there_is_no_pause() {
         cq_quiet_periods: 0,
         ..cq_keys()
     }));
-    assert_eq!(b.auto.cq_pause_left().unwrap_or(0), 0);
+    assert_eq!(b.auto.cq_pause_left(), None);
+    // The list at which the CQ ended is not the first of the CQ wait.
     b.list(vec![]);
+    assert_eq!(b.asked(), [], "the first list of the CQ wait");
     b.list(vec![]);
-    assert_eq!(b.asked(), [Asked::StartCq], "within the CQ wait");
+    assert_eq!(b.asked(), [Asked::StartCq], "the second");
 }
