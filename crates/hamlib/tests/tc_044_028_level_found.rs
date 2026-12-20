@@ -53,6 +53,14 @@ fn the_level_below_the_first_alc_of_the_radio_is_found_and_set() {
     let mark = log.mark();
     w.find_level(A);
     w.until("the finding", 10_000, |w| w.twin().finding);
+    // The ALC at levelFinding::startDb is read before the tester raises it: the first step's
+    // reading is that of startDb.
+    let alc_read = |log: &common::Log| {
+        log.of(mark, X::ReadMeter)
+            .iter()
+            .any(|e| e.exchange == HamlibExchange::ReadMeter(Meter::Alc))
+    };
+    w.until("the first ALC reading", 10_000, |_| alc_read(&log));
     if !on_the_real_radio() {
         tester("raise the ALC of the simulator above 0 now, if it does not follow the audio");
     }

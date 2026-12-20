@@ -99,15 +99,25 @@ pub fn sound(samples: &[f32]) -> Option<(usize, usize)> {
     Some((first, last))
 }
 
+/// The first whole symbol of a transmission whose first `missed` samples did not play.
+pub fn first_whole_symbol(missed: usize) -> usize {
+    missed.div_ceil(SYMBOL)
+}
+
 /// How many symbols of the one FT8 transmission in these samples are the tones expected, with tone
-/// 0 at this frequency. Each symbol's tone is the strongest of those two below tone 0 to two above
-/// tone 7, so that a transmission one tone off has none.
-pub fn symbols_heard(samples: &[f32], tones: &[u8], tone_zero_hz: f64) -> usize {
+/// 0 at this frequency, counted from its first whole symbol when its first `missed` samples did
+/// not play. Each symbol's tone is the strongest of those two below tone 0 to two above tone 7, so
+/// that a transmission one tone off has none.
+pub fn symbols_heard(samples: &[f32], tones: &[u8], tone_zero_hz: f64, missed: usize) -> usize {
     let (first, _) = sound(samples).expect("a sound on the cable");
+    let whole = first_whole_symbol(missed);
+    let first = first + whole * SYMBOL - missed;
+    let tones = tones.get(whole..).unwrap_or_default();
     let step = RATE_HZ / 200;
     let starts = (-4i64..=4).filter_map(|n| usize::try_from(first as i64 + n * step as i64).ok());
     let heard = starts.map(|start| {
-        let symbols = samples[start..].chunks_exact(SYMBOL).zip(tones);
+        let symbols = samples.get(start..).unwrap_or_default();
+        let symbols = symbols.chunks_exact(SYMBOL).zip(tones);
         symbols
             .filter(|(symbol, tone)| strongest(symbol, tone_zero_hz) == i32::from(**tone))
             .count()

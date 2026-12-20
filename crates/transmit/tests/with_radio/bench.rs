@@ -144,6 +144,10 @@ pub struct Bench {
     pc: Arc<AtomicI64>,
     /// The events of the radio controller already given to transmit.
     given: usize,
+    /// When the last waveform was given to the transmitter twin, and its skipSamples.
+    waveform_given: Option<(i64, usize)>,
+    /// When the radio was seen to transmit by until_keyed_before_any_audio.
+    keyed_ms: Option<i64>,
 }
 
 impl Bench {
@@ -192,6 +196,8 @@ impl Bench {
             to_twin,
             pc,
             given: 0,
+            waveform_given: None,
+            keyed_ms: None,
         };
         b.w.in_service();
         b.hand_on();
@@ -247,7 +253,11 @@ impl Bench {
                     ToTwin::Need(need) => self.w.rc.transmitter_need_changed(A, need),
                     ToTwin::Request(request) => self.w.rc.request_transmitter(A, request),
                     ToTwin::Release(release) => self.w.rc.release_transmitter(A, release),
-                    ToTwin::Waveform(waveform) => self.w.rc.waveform(A, waveform),
+                    ToTwin::Waveform(waveform) => {
+                        let at_ms = self.w.clock.passed_ms();
+                        self.waveform_given = Some((at_ms, waveform.skip_samples));
+                        self.w.rc.waveform(A, waveform);
+                    }
                     ToTwin::Tone(tone) => self.w.rc.tone(A, tone),
                     ToTwin::HaltAudio(halt_audio) => self.w.rc.halt_audio(A, halt_audio),
                 }
@@ -326,7 +336,20 @@ impl Bench {
             None,
             "audio on the cable before the radio reported that it transmits"
         );
+        self.keyed_ms = Some(self.w.clock.passed_ms());
         self.ear.samples.len()
+    }
+
+    /// The samples at the start of the last waveform that do not play ('CL-009-06'): its
+    /// skipSamples, and those that passed from the moment it was given to the key that
+    /// until_keyed_before_any_audio saw, none when the key came first. The key is seen at most
+    /// one step after the transmitter twin took it.
+    #[track_caller]
+    pub fn missed_at_key(&self) -> usize {
+        let (given_ms, skip) = self.waveform_given.expect("a waveform given");
+        let keyed_ms = self.keyed_ms.expect("the key seen");
+        let waited_ms = usize::try_from(keyed_ms - given_ms).unwrap_or(0);
+        skip + waited_ms * crate::ear::RATE_HZ / 1000
     }
 
     /// Until the radio says that it receives, and 1 s more, in which every value is set back.
