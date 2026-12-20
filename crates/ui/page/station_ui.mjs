@@ -3,6 +3,7 @@
 
 import { buildAsking, buildProblems, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
 import {
+  answerTo,
   ask,
   button,
   hear,
@@ -848,6 +849,7 @@ export function buildStationUI(place, letter, act) {
   }
 
   // --- What holds the UI tells it ----------------------------------------------------------------
+  answerTo(ui, "say", ({ text }) => asking.say(text));
   hear(place, "item", ({ name, item }) => {
     if (name === "spectrum_row" || name === "detailed_spectrum_row") {
       waterfall.row(item);

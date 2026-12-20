@@ -5,6 +5,7 @@
 //   say { text }            shows a text in the result line
 //   reload                  loads the BrowserPage again
 //   radio_list              gives a promise of the list of radios
+//   upload_log { file, progress }   uploads a log file; gives a promise of its answer
 //   save_file { name, text }   gives a file to the browser as a download
 //   play_sound { name }     plays an OperatorAlertSound
 //   notify { title, body }  shows a notification of the browser
