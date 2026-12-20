@@ -716,6 +716,27 @@ impl Bench {
     }
 }
 
+/// A free slot status of FT8 whose grid offsets from `low` to `high` are free of decoded stations,
+/// each at LOUD_DB but these at their own level.
+pub fn free_slots(low: i64, high: i64, quieter: &[(i64, i32)]) -> rx::FreeSlotStatus {
+    let offsets = (low..=high).step_by(rx::free_slot_limits::STEP_HZ as usize);
+    let grid_offsets = offsets.map(|hz| {
+        let own = quieter.iter().find(|(at, _)| *at == hz);
+        rx::FreeSlotGridOffset {
+            tx_offset_hz: hz,
+            level_db: Some(own.map_or(LOUD_DB, |(_, level)| *level)),
+            decoded: false,
+        }
+    });
+    rx::FreeSlotStatus {
+        slots: Vec::new(),
+        grid_offsets: grid_offsets.collect(),
+    }
+}
+
+/// The level of every offset of `free_slots` that the test does not name.
+pub const LOUD_DB: i32 = 20;
+
 /// The CompletedQSOs among these calls.
 pub fn completed(calls: &[Call]) -> Vec<CompletedQSO> {
     let each = calls.iter().filter_map(|c| match c {
