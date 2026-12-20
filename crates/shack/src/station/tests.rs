@@ -158,6 +158,26 @@ fn a_record_sent_before_the_twin_gives_a_band_keeps_the_kept_band() {
 }
 
 #[test]
+fn without_a_record_the_twins_first_band_sends_none_and_the_next_does() {
+    let parts = Parts::new();
+    let mut station = station(&parts);
+    station.run();
+    station.band_changed(Some("20m".to_owned()));
+    assert!(
+        parts.records.borrow().is_empty(),
+        "the band taken up at the start"
+    );
+    station.band_changed(Some("40m".to_owned()));
+    let bands: Vec<_> = parts
+        .records
+        .borrow()
+        .iter()
+        .map(|record| record.band.clone())
+        .collect();
+    assert_eq!(bands, [Some("40m".to_owned())]);
+}
+
+#[test]
 fn starting_and_a_changed_key_send_no_record() {
     let parts = Parts::new();
     parts.tx_offset_hz.set(1720.4);

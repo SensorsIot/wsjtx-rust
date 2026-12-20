@@ -298,6 +298,11 @@ impl OwnStation {
     /// SlicePort::band, as the slice twin gives it.
     pub fn band_changed(&mut self, band: Option<String>) {
         if band.is_some() {
+            // The first band of a station that keeps none is the one the slice twin takes up at
+            // the start (CL-045-01): no change, so the record waits for the next one.
+            if self.record_band.is_none() {
+                self.sent.band.clone_from(&band);
+            }
             self.record_band.clone_from(&band);
         }
         self.own.band = band;
