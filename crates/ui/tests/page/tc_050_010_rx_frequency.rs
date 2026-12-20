@@ -43,14 +43,25 @@ fn decoded_item(message: DecodedMessage) -> SourcedItem {
     sourced(StationItem::DecodedMessage(Box::new(message)))
 }
 
-/// The RankedMessage of a marked message, its colour that of a call to the shack.
+/// The RankedMessage of a marked message, its colour that of a call to the shack. Its
+/// DecodedMessage is that message: the same frequency, SNR, DT and marks, and like it without
+/// family and fields.
 fn its_ranked(message: &DecodedMessage) -> SourcedItem {
     let mut ranked = ranked(
         message.message_number,
         &message.content,
         message.period_start_ms,
     );
-    ranked.decoded_message.frequency_hz = message.frequency_hz;
+    let same = &mut ranked.decoded_message;
+    same.frequency_hz = message.frequency_hz;
+    same.snr_db = message.snr_db;
+    same.dt_s = message.dt_s;
+    same.a_priori = message.a_priori;
+    same.low_confidence = message.low_confidence;
+    same.for_rx_frequency = message.for_rx_frequency;
+    same.family = None;
+    same.fields = None;
+    assert!(message.family.is_none() && message.fields.is_none());
     ranked.highlight = Some(wstx_ranking::Highlight::MyCall);
     sourced(StationItem::RankedMessage(Box::new(ranked)))
 }
