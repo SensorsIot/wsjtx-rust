@@ -257,6 +257,26 @@ fn a_transmission_and_a_counted_rr73_set_the_times_the_station_keeps() {
     assert_eq!(b.values.borrow().last_transmission_start_ms, Some(started));
 }
 
+// Factor: activity=rttyTu, stationOperatingMode=ft4; an RR73 in the received message of a start, from the requirement
+// Proves: TC-007-016-P
+#[test]
+fn an_rr73_to_the_station_in_the_received_message_of_a_start_opens_the_window() {
+    let mut b = Bench::with(|s| {
+        s.values.mode = Ft4;
+        s.values.activity = Activity::Rtty;
+        s.values.qso_exchange = Some("CT".into());
+    });
+    let period = b.next_period(Even);
+    let at_call = T0 + period + b.period_ms();
+    b.values.borrow_mut().last_transmission_start_ms = Some(at_call - TRANSMISSION_MS);
+    b.call_of(to_me("RR73"), period);
+    assert!(b.active(), "the start on his RR73");
+    assert_eq!(b.values.borrow().previous_rr73_ms, Some(at_call));
+    b.halt();
+    b.call_of(rtty(OWN, OTHER, false, 579, "MA"), period);
+    assert_eq!(text(&b), "TU; W9XYZ HB9BLA R 549 CT");
+}
+
 // Factor: callsignForm=otherStationNonstandard
 // Proves: TC-007-016-P
 #[test]

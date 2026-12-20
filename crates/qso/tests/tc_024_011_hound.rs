@@ -238,11 +238,16 @@ fn a_cq_ends_unlogged_when_hound_comes_into_force() {
 // Factor: calledOn=signalReportToShack
 // Proves: TC-024-011-P
 #[test]
-fn a_call_on_a_report_to_the_shack_gives_tx3() {
+fn a_call_on_a_report_to_the_shack_gives_tx3_on_his_frequency_as_his_first_report() {
     let mut b = Bench::under(Activity::Hound);
-    b.call(to_me("-12"));
+    b.call(to_me("-12").hz(740.0));
     assert_eq!(b.step(), State::RogerSignalReport.step());
     assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
+    assert_eq!(tx_offsets(&b.take()), [740.0], "the Fox's frequency");
+    b.transmit();
+    b.hear(to_me("-12").hz(740.0));
+    let asked = tx_offsets(&b.take());
+    assert_eq!(asked, [440.0], "his second report, 300 Hz below him");
 }
 
 // Factor: calledOn=otherToShack
