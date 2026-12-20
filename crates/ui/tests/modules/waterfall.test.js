@@ -76,7 +76,7 @@ test("a higher Zero lowers black and brightens", () => {
 });
 
 /** At Gain 10 the scale ends at the level 10: just before it, at it and above it. */
-// Proves: TC-010-006-P
+// Proves: TC-010-006-E
 // Factor: gain=10
 test("Gain 10 spans ten dB above black", () => {
   const gain10 = { ...BASE, gain_db: 10 };
