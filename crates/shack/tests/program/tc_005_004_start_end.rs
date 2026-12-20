@@ -479,8 +479,14 @@ fn the_end_waits_until_the_settings_have_kept() {
         },
     )));
     // The closing is asked once the change is being kept, not at a time on the clock: a save
-    // still on its way at the closing is not this run.
+    // still on its way at the closing is not this run. A refused save is never kept: it fails
+    // here with its answer.
+    let mut answer = None;
     program.run_until("the change being kept", |p| {
+        if let Ok(given) = saved.try_recv() {
+            assert!(taken(&given), "the save: {given:?}");
+            answer = Some(given);
+        }
         p.storage_ends_held.load(Ordering::SeqCst) > held
     });
     let _closing = program.confirm_closing();
@@ -488,7 +494,8 @@ fn the_end_waits_until_the_settings_have_kept() {
     assert_ne!(program.life(), ShackLife::Ended, "the keeping runs");
     program.storage_hold.store(false, Ordering::SeqCst);
     program.run_to_end();
-    drop(saved);
+    let answer = answer.or_else(|| saved.recv_timeout(HANGS).ok());
+    assert!(answer.as_ref().is_some_and(taken), "the save: {answer:?}");
     let kept = kept_settings(&program.program_directory).expect("the settings kept");
     assert!(!kept.call_first, "the change kept before the end");
 }
