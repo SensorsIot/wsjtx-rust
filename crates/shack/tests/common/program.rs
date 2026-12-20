@@ -38,7 +38,7 @@ use wstx_radiocontroller::{
 };
 use wstx_settings::{
     Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
-    SettingsRefused,
+    SettingsRefusal, SettingsRefused,
 };
 use wstx_settings::{
     AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
@@ -1759,17 +1759,26 @@ impl TestProgram {
         self.act(UiAct::Shack(act))
     }
 
-    /// A SaveShack in the ShackUI with these changes, against the revision shown.
+    /// A SaveShack in the ShackUI with these changes, as the operator gives it: a view change
+    /// without a revision, any other against the revision shown ('CL-005-07').
     pub fn save(&self, changes: Vec<SettingChange>) -> ActAnswer {
-        let expected_revision = match self.shack_value(ShackValueName::Revision) {
-            Some(ShackValue::Revision(revision)) => Some(revision),
-            _ => None,
+        let expected_revision = match is_view_change(&changes) {
+            true => None,
+            false => self.revision(),
         };
         let save = SaveShack {
             expected_revision,
             changes,
         };
         self.shack_act(ShackAct::SaveShack(save))
+    }
+
+    /// The revision of the settings the ShackUI shows.
+    pub fn revision(&self) -> Option<i64> {
+        match self.shack_value(ShackValueName::Revision) {
+            Some(ShackValue::Revision(revision)) => Some(revision),
+            _ => None,
+        }
     }
 
     /// Names the radio of the setup, as the radio list offers it, with as many slices.
@@ -1789,17 +1798,61 @@ impl TestProgram {
     }
 
     /// Names this radio with as many slices as it has stations.
+    ///
+    /// A sliceCount is judged against the slices of the radio the radio controller gives now
+    /// ('CL-005-02'): more slices than shown follow once the radio named is the controller's.
     pub fn name_radio_as(&self, radio: RadioSetup) {
         let slices = match radio {
             RadioSetup::Cat => 1,
             RadioSetup::Flex(n) => n,
         };
-        let choice = self.radio_choice(radio);
-        let answer = self.save(vec![
-            SettingChange::Radio(Some(choice)),
-            SettingChange::SliceCount(slices),
-        ]);
+        let choice = SettingChange::Radio(Some(self.radio_choice(radio)));
+        let more = self.slice_count().map_or(true, |shown| slices > shown);
+        if !more {
+            let answer = self.save_anew(vec![choice, SettingChange::SliceCount(slices)]);
+            assert!(taken(&answer), "the radio named: {answer:?}");
+            return;
+        }
+        let answer = self.save_anew(vec![choice]);
         assert!(taken(&answer), "the radio named: {answer:?}");
+        self.run_until("the slices of the radio named", |p| {
+            let answer = p.save_anew(vec![SettingChange::SliceCount(slices)]);
+            let Some(refused) = settings_refused(&answer) else {
+                assert!(taken(&answer), "the slices named: {answer:?}");
+                return true;
+            };
+            let by_slices = refused.reason == SettingsRefusal::InvalidSettings
+                && refused.field.as_deref() == Some("sliceCount");
+            assert!(by_slices, "the slices named: {answer:?}");
+            false
+        });
+    }
+
+    /// The sliceCount the ShackUI shows.
+    pub fn slice_count(&self) -> Option<i64> {
+        match self.shack_value(ShackValueName::SliceCount) {
+            Some(ShackValue::SliceCount(count)) => Some(count),
+            _ => None,
+        }
+    }
+
+    /// `save`, read anew and given again after a revisionConflict: the radio controller saves
+    /// its own Radio choice after its search ('CL-044-15'), so the revision read may be gone by
+    /// the save, and the operator reads it anew.
+    pub fn save_anew(&self, changes: Vec<SettingChange>) -> ActAnswer {
+        let mut conflicts = 0;
+        loop {
+            let read = self.revision();
+            let answer = self.save(changes.clone());
+            let conflict = settings_refused(&answer)
+                .is_some_and(|r| r.reason == SettingsRefusal::RevisionConflict);
+            if !conflict {
+                return answer;
+            }
+            conflicts += 1;
+            assert!(conflicts < 5, "the revision keeps changing: {answer:?}");
+            self.run_until("the revision anew", |p| p.revision() != read);
+        }
     }
 
     pub fn wait_in_service(&self) {
@@ -2027,6 +2080,13 @@ impl TestProgram {
         }
     }
 
+    pub fn wanted_list_revision(&self) -> Option<i64> {
+        match self.shack_value(ShackValueName::WantedListRevision) {
+            Some(ShackValue::WantedListRevision(revision)) => Some(revision),
+            _ => None,
+        }
+    }
+
     pub fn activity_in_force(&self, letter: StationLetter) -> Option<Activity> {
         match self.station_value(letter, StationValueName::ActivityInForce) {
             Some(StationValue::ActivityInForce(activity)) => Some(activity),
@@ -2128,6 +2188,23 @@ pub fn settings_refused(answer: &ActAnswer) -> Option<SettingsRefused> {
         },
         _ => None,
     }
+}
+
+/// Whether these changes are a view change: one view value at least and no other
+/// ('CL-005-02': stationUIShown, stationUIPlaces and the waterfall's Zero, Gain, Speed and height).
+pub fn is_view_change(changes: &[SettingChange]) -> bool {
+    use wstx_settings::DisplaySettingChange as D;
+    !changes.is_empty()
+        && changes.iter().all(|change| {
+            matches!(
+                change,
+                SettingChange::StationUIShown(_)
+                    | SettingChange::StationUIPlaces(_)
+                    | SettingChange::DisplaySetting(
+                        D::ZeroDb(_) | D::GainDb(_) | D::Speed(_) | D::SignalHeightPx(_)
+                    )
+            )
+        })
 }
 
 /// Whether the answer takes the act: Given, or a SettingsTaken.
