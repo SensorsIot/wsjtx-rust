@@ -976,7 +976,16 @@ package WstxRadioControllerRequirements {
                 + "('CL-009-09') the twin, while the link is there, refuses each request for the "
                 + "transmitter with radioNotReady (cannotKey), and a Tune check fails at its "
                 + "first step ('TC-009-011'); the twin has no rule of its own for a FlexRadio; "
-                + "'TC-009-018' waits for this";
+                + "'TC-009-018' waits for this, and so does the part that reaches the air of two "
+                + "runs of 'TC-009-015', which need a FlexRadio, since only one adds a station "
+                + "(slicesOffered grows) or has a station in startup (its slice gone): with "
+                + "stationAdded true the added station's QSO keys the radio, and with occasion "
+                + "causeWithStationInStartup the station's Tune and its QSO key the radio once "
+                + "its slice is attached again; meanwhile the request for the transmitter of "
+                + "the added station, and of the station in startup once its slice is attached, "
+                + "reaches the transmitter twin, which refuses it with radioNotReady (cannotKey), "
+                + "and the halt does not drop that request, an act given after it standing "
+                + "('CL-008-20')";
         }
         @BuildStatus { build = BuildProgress::planned; }
     }
