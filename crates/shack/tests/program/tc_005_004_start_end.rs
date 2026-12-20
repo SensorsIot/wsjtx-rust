@@ -221,6 +221,9 @@ fn another_address_of_the_flexradio_takes_every_station_to_startup_and_back() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Flex(2));
     assert!(taken(&program.set_mode(B, OperatingMode::Ft4)));
+    // The search at the new address takes its time, as on a network, so that the stations are
+    // seen in startup before the radio is linked again.
+    program.flex.set(|f| f.search_takes_ms = 10 * STEP_MS);
     let answer = program.save(vec![SettingChange::FlexRadioAddress(Some(
         "192.168.1.20".into(),
     ))]);
@@ -396,13 +399,19 @@ fn a_link_that_does_not_close_is_waited_for_close_wait_ms() {
 fn a_missing_link_is_not_waited_for() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
-    // A link that goes missing and closes keeps sliceLive; it goes false only when the close of
-    // the missing link does not end ('CL-008-04').
-    program.cat.set(|c| {
-        c.silent = true;
-        c.close_hangs = true;
+    // The link goes missing and its close ends: linkClosed is true from then until the next
+    // attempt, while the radio controller waits for it (retryAfterMs, 'CL-008-04'). A close that
+    // has not ended is the case notClosed.
+    let from = program.record.len();
+    program.cat.set(|c| c.silent = true);
+    program.run_until("the missing link closed, the next attempt awaited", |p| {
+        let closed = p.record.first_from(from, is_link_close).is_some();
+        let waiting = matches!(
+            p.shack_value(ShackValueName::RetryAfterMs),
+            Some(ShackValue::RetryAfterMs(Some(_)))
+        );
+        closed && waiting
     });
-    program.run_until("A in startup", |p| !p.slice_live(A));
     let ordered = program.clock.now();
     let _closing = program.confirm_closing();
     program.run_until("ended", |p| p.life() == ShackLife::Ended);
@@ -470,8 +479,8 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     ))]);
     assert!(taken(&answer));
     program.qso_started(A);
-    // OTHER's report and 73 come, and the station's last handing over meets the closing: the log
-    // thread and the shack's thread wait while the closing is given and the record changes.
+    // OTHER's RR73 comes, our 73 completes the QSO, and the station's last handing over meets the
+    // closing: the log thread waits while the closing is given and the record changes.
     // OTHER answers in the period after our report, which is OTHER's.
     let mode = program.operating_mode(A).unwrap_or(OperatingMode::Ft8);
     program.run_until("our report on the air", |p| p.on_air(A));
@@ -483,7 +492,13 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     program.run_until("the QSO at its end", |p| {
         p.message_to_send(A).is_some_and(|m| m.ends_with("73"))
     });
+    // The QSO completes, and hands its CompletedQSO over, when its Tx5 starts ('CL-010-02'); the
+    // log thread is held from before, so that what was handed over waits there for the closing.
     program.pace.hold(ShackThread::Log);
+    let sent = program.sent_messages(A);
+    program.run_until("the QSO completed", |p| {
+        p.message_to_send(A).is_none() && p.sent(A)[sent..].iter().any(|m| m.ends_with(" 73"))
+    });
     let fields = SetLogFields {
         tx_power: Some("100".into()),
         propagation_mode: None,

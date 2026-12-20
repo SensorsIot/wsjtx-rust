@@ -7,7 +7,7 @@ use wstx_ui::{ShackValue, StationValue};
 
 use crate::browser::{member, string};
 use crate::give::{shack_base, station_base, utc, with_station, T0};
-use crate::page::{layout, page_constant, values_message, Opening, Page};
+use crate::page::{layout, model_integer, page_constant, values_message, Opening, Page};
 use crate::server::test_index;
 
 #[test]
@@ -67,6 +67,13 @@ fn the_page_constants_are_read_from_words_mjs() {
     assert!(layout::min_width_px() > layout::phone_width_px());
     assert!(layout::min_height_px() > 0);
     assert!(page_constant("MESSAGE_LINES", "LOGGED_SECONDS") > 0.0);
+}
+
+#[test]
+fn an_integer_of_the_sysml_model_is_read_from_its_attribute_def() {
+    assert!(model_integer("ui/UI.sysml", "ScreenLayout", "minWidthPx") > 0);
+    let read = std::panic::catch_unwind(|| model_integer("ui/UI.sysml", "ScreenLayout", "none"));
+    assert!(read.is_err(), "a name that is not there fails");
 }
 
 #[test]

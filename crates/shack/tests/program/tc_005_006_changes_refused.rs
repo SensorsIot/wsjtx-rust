@@ -8,6 +8,7 @@ use wstx_settings::{
     CreateEntry, DeleteEntry, ListAudioEndpoints, OperatingMode, ReplaceContestFile, SettingChange,
     SettingsCollection, SettingsRefusal, UpdateMostWanted, WantedEntry, WhatRuns,
 };
+use wstx_shack::ShackThread;
 use wstx_shacklog::ExportLog;
 use wstx_ui::{ActAnswer, AnswerItem, OperatingModeRefused, ShackAct, StationValue};
 use wstx_ui::{EmergencyHaltRequest, StationValueName};
@@ -193,9 +194,19 @@ fn auto_on_at_another_station_refuses_a_contest() {
 fn radio_setting_refused(what: WhatRuns) {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Flex(2));
+    // A tune is on the air (onAir) from its approval on, and a transmission on the air comes
+    // before a tune in WhatRuns ('CL-005-02'): tune alone runs from the SetTune taken until the
+    // approval. The radio thread is held, so that the approval waits while the change is asked.
+    if what == WhatRuns::Tune {
+        program.pace.hold(ShackThread::Radio);
+    }
     runs(&program, B, what);
     let change = SettingChange::FlexRadioAddress(Some("192.168.1.20".into()));
     let answer = program.save(vec![change]);
+    if what == WhatRuns::Tune {
+        assert!(!program.on_air(B), "the tune not approved yet");
+        program.pace.release(ShackThread::Radio);
+    }
     settings_refused_by(&answer, Some(what));
     if what == WhatRuns::Transmission {
         assert!(program.on_air(B), "the transmission runs on");

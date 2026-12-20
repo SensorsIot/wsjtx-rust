@@ -37,8 +37,9 @@ fn periods(values: Vec<StationValue>, given: Vec<Vec<SourcedItem>>) -> Page {
 }
 
 /// The base run: an even period, then an odd one: the odd on top, the even below a divider with
-/// its UTC.
-// Proves: TC-057-004-P
+/// its UTC. In a window of exactly minWidthPx by minHeightPx, the four parts stand side by side
+/// and Band Activity, given more, shows at least 25 rows without scrolling.
+// Proves: TC-057-004-P, TC-057-004-E
 #[test]
 fn the_latest_period_stands_on_top_and_the_other_parity_below_its_divider() {
     let mut page = periods(
@@ -64,6 +65,73 @@ fn the_latest_period_stands_on_top_and_the_other_parity_below_its_divider() {
     let other_parity = page.attr(&message_row(1), "data-period");
     assert!(latest_parity.is_some() && other_parity.is_some());
     assert_ne!(latest_parity, other_parity, "two parities");
+    let mut full = many_rows(layout::min_height_px());
+    assert_eq!(full.attr("body", "data-layout").as_deref(), Some("wide"));
+    assert_eq!(full.eval("__wstx.scrollsDown()"), Json::Bool(false));
+    let shown = rows_shown_whole(&mut full);
+    assert!(
+        shown >= LEAST_ROWS,
+        "{shown} rows shown, at least {LEAST_ROWS}"
+    );
+}
+
+/// The rows Band Activity shows at least, at the default text size ('CL-113-01').
+const LEAST_ROWS: usize = 25;
+
+/// Band Activity given 60 messages of one period, in a window of this height and the least wide.
+fn many_rows(height: u32) -> Page {
+    let many: Vec<RankedMessage> = (1..=60)
+        .map(|n| {
+            let mut m = cq(n, &format!("K{n}AA"), T0);
+            m.rank = Some(n);
+            m
+        })
+        .collect();
+    Page::open(
+        Opening::new(shack_base(), station_base(A))
+            .items(period(T0, many))
+            .sized(layout::min_width_px(), height),
+    )
+}
+
+/// The received rows of Band Activity shown whole, with Band Activity at the top of its own
+/// scrolling and the page scrolled, where it scrolls, until Band Activity's top is at the top of
+/// the window: rows inside every box that clips them up to Band Activity, and inside the window.
+fn rows_shown_whole(page: &mut Page) -> usize {
+    let shown = page.eval(&format!(
+        "(() => {{ const part = __wstx.one({}); const first = part.querySelector('[data-row]'); \
+         for (let e = first.parentElement; e && e !== part.parentElement; e = e.parentElement) \
+           e.scrollTop = 0; \
+         window.scrollTo(0, window.scrollY + part.getBoundingClientRect().top); \
+         let top = 0, bottom = window.innerHeight; \
+         for (let e = first.parentElement; e && e !== part.parentElement; e = e.parentElement) {{ \
+           if (getComputedStyle(e).overflowY !== 'visible') {{ \
+             const b = e.getBoundingClientRect(); \
+             top = Math.max(top, b.top + e.clientTop); \
+             bottom = Math.min(bottom, b.top + e.clientTop + e.clientHeight); }} }} \
+         return [...part.querySelectorAll({})].filter((r) => {{ \
+           const b = r.getBoundingClientRect(); \
+           return b.height > 0 && b.top >= top - 0.5 && b.bottom <= bottom + 0.5; }}).length; }})()",
+        quoted(&a(&part("band_activity"))),
+        quoted(&rows_of("received"))
+    ));
+    match shown {
+        Json::Number(n) => n.parse().expect("a count"),
+        other => panic!("a count: {}", other.text()),
+    }
+}
+
+// Proves: TC-057-004-E
+// Factor: windowHeight=belowMinHeight
+#[test]
+fn a_window_one_pixel_lower_stacks_the_parts_and_band_activity_keeps_25_rows() {
+    let mut page = many_rows(layout::min_height_px() - 1);
+    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("stacked"));
+    let shown = rows_shown_whole(&mut page);
+    assert!(
+        shown >= LEAST_ROWS,
+        "{shown} rows shown, at least {LEAST_ROWS}"
+    );
 }
 
 /// The received row of Band Activity of this message number.

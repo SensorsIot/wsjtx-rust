@@ -491,6 +491,28 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
 }
 
 #[test]
+fn a_flex_search_that_takes_time_answers_at_its_time_and_not_after_a_close() {
+    let clock = TestClock::at(T0);
+    let mut flex = FlexStandIn::new(2, clock.clone(), Band::default(), Record::default());
+    flex.set(|f| f.search_takes_ms = 1000);
+    let place = FlexPlace {
+        flex_radio_address: None,
+        flex_discovery_address: None,
+    };
+    flex.begin_search(place.clone());
+    clock.step(999);
+    assert!(flex.reports().is_empty(), "nothing before its time");
+    clock.step(1);
+    assert!(matches!(&flex.reports()[..], [FlexReport::RadioFound(_)]));
+    assert!(flex.reports().is_empty(), "answered once");
+    flex.begin_search(place);
+    flex.close();
+    assert_eq!(flex.reports(), vec![FlexReport::Closed]);
+    clock.step(2000);
+    assert!(flex.reports().is_empty(), "a closed search does not answer");
+}
+
+#[test]
 fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
     let folder = TestFolder::new();
     let (ends, _kept) = std::sync::mpsc::channel();

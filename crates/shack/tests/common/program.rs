@@ -676,11 +676,31 @@ pub struct Flex {
     /// The slices it has, with their dial and RadioMode.
     pub slices: BTreeMap<char, (f64, RadioMode)>,
     pub transmitting: bool,
+    /// The dial a slice keeps whatever the shack tunes it to.
+    pub dial_kept: BTreeMap<char, f64>,
+    /// How long a search takes on the clock before it answers; 0 answers at once.
+    pub search_takes_ms: i64,
     /// The letters of the slices that are the shack's.
     ours: BTreeSet<char>,
     streams: BTreeMap<char, (i64, u64)>,
     work: FlexWork,
+    /// When the search under way answers.
+    search_answers_at: Option<i64>,
     reports: Vec<FlexReport>,
+}
+
+impl Flex {
+    /// The answer of a search: the radio found, or none on the network.
+    fn search_answer(&self) -> FlexReport {
+        if !self.present {
+            return not_found();
+        }
+        FlexReport::RadioFound(RadioChoice {
+            model: self.model.clone(),
+            kind: RadioKind::FlexRadio,
+            slices_offered: self.slices_offered,
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -701,9 +721,12 @@ impl FlexStandIn {
             slices_offered,
             slices: BTreeMap::new(),
             transmitting: false,
+            dial_kept: BTreeMap::new(),
+            search_takes_ms: 0,
             ours: BTreeSet::new(),
             streams: BTreeMap::new(),
             work: FlexWork::Nothing,
+            search_answers_at: None,
             reports: Vec::new(),
         };
         FlexStandIn {
@@ -729,6 +752,21 @@ impl FlexStandIn {
             f.ours.remove(&letter);
             f.streams.remove(&letter);
             f.reports.push(FlexReport::SliceGone(letter));
+        });
+    }
+
+    /// The dial of the slice is changed at the radio, which reports it by itself, and the slice
+    /// keeps it whatever the shack tunes it to.
+    pub fn dial_kept(&self, letter: char, dial_frequency_hz: f64) {
+        self.set(|f| {
+            f.dial_kept.insert(letter, dial_frequency_hz);
+            if let Some(slice) = f.slices.get_mut(&letter) {
+                slice.0 = dial_frequency_hz;
+            }
+            f.reports.push(FlexReport::DialFrequency {
+                letter,
+                dial_frequency_hz,
+            });
         });
     }
 
@@ -766,18 +804,15 @@ fn not_found() -> FlexReport {
 impl FlexSessionSeam for FlexStandIn {
     fn begin_search(&mut self, _place: FlexPlace) {
         self.record.push(Happened::FlexSearch);
+        let now = self.clock.now();
         self.set(|f| {
             f.work = FlexWork::Search;
-            if !f.present {
-                f.reports.push(not_found());
+            if f.search_takes_ms > 0 {
+                f.search_answers_at = Some(now + f.search_takes_ms);
                 return;
             }
-            let found = RadioChoice {
-                model: f.model.clone(),
-                kind: RadioKind::FlexRadio,
-                slices_offered: f.slices_offered,
-            };
-            f.reports.push(FlexReport::RadioFound(found));
+            let answer = f.search_answer();
+            f.reports.push(answer);
         });
     }
 
@@ -845,8 +880,9 @@ impl FlexSessionSeam for FlexStandIn {
                         ..
                     } = command
                     {
+                        let kept = f.dial_kept.get(&letter).copied();
                         if let Some(slice) = f.slices.get_mut(&letter) {
-                            slice.0 = dial_frequency_hz.unwrap_or(slice.0);
+                            slice.0 = kept.or(dial_frequency_hz).unwrap_or(slice.0);
                             slice.1 = radio_mode;
                         }
                     }
@@ -877,13 +913,20 @@ impl FlexSessionSeam for FlexStandIn {
             f.work = FlexWork::Nothing;
             f.transmitting = false;
             f.streams.clear();
+            f.search_answers_at = None;
             f.reports.clear();
             f.reports.push(FlexReport::Closed);
         });
     }
 
     fn reports(&mut self) -> Vec<FlexReport> {
+        let now = self.clock.now();
         let mut flex = lock(&self.state);
+        if flex.search_answers_at.is_some_and(|at| now >= at) {
+            flex.search_answers_at = None;
+            let answer = flex.search_answer();
+            flex.reports.push(answer);
+        }
         let reports = std::mem::take(&mut flex.reports);
         for report in &reports {
             match report {
@@ -1914,25 +1957,61 @@ impl TestProgram {
         self.wait_stations_active_of(self.radio);
     }
 
-    /// Waits until the stations of this radio are there and active, and no other.
+    /// Waits until the stations of this radio are there, as many as it offers slices, and those
+    /// of the slice count `name_radio_as` gives are active and no other ('CL-005-09').
     pub fn wait_stations_active_of(&self, radio: RadioSetup) {
-        let count = match radio {
-            RadioSetup::Cat => 1,
-            RadioSetup::Flex(n) => n.min(6) as usize,
+        let (offered, count) = match radio {
+            RadioSetup::Cat => (1, 1),
+            RadioSetup::Flex(n) => (flex_model(n).1, n),
         };
-        self.run_until("every station active", |p| {
-            let stations = p.stations();
-            stations.len() == count && stations.iter().all(|&l| p.slice_live(l))
+        self.wait_stations_live(offered, count);
+    }
+
+    /// Waits until the stations are the first `offered` letters, at most six, and the first
+    /// `live` of them are active and the others in startup.
+    pub fn wait_stations_live(&self, offered: i64, live: i64) {
+        let letters = &LETTERS[..offered.min(6) as usize];
+        self.run_until("the stations, active as many as the slice count", |p| {
+            p.stations() == letters
+                && letters
+                    .iter()
+                    .enumerate()
+                    .all(|(at, &l)| p.slice_live(l) == ((at as i64) < live))
         });
     }
 
     // --- What a station does.
 
-    /// The station calls CQ, and the clock goes on until it is on the air.
+    /// The station calls CQ, and the clock goes on until its transmission has started: the
+    /// approval holds (onAir) and the audio plays from the confirmed key, which the station shows
+    /// as its sentMessage ('CL-009-03', 'CL-009-06'). onAir alone is the approval, before the audio.
     pub fn calls_cq_on_air(&self, letter: StationLetter) {
+        let sent = self.sent_messages(letter);
         let answer = self.station_act(letter, StationAct::StartCq(StartCQ));
         assert!(taken(&answer), "StartCQ: {answer:?}");
-        self.run_until("the CQ on the air", |p| p.on_air(letter));
+        self.run_until("the CQ on the air", |p| {
+            p.on_air(letter) && p.sent_messages(letter) > sent
+        });
+    }
+
+    /// How many sentMessages the station has shown: one at the start of each transmission.
+    pub fn sent_messages(&self, letter: StationLetter) -> usize {
+        self.sent(letter).len()
+    }
+
+    /// The contents of the sentMessages the station has shown, in order.
+    pub fn sent(&self, letter: StationLetter) -> Vec<String> {
+        let shown = lock(&self.shown);
+        shown
+            .iter()
+            .filter_map(|change| match &**change {
+                UiChange::StationItem(at, sourced) if *at == letter => match &sourced.item {
+                    StationItem::SentMessage(message) => Some(message.content.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
     }
 
     /// The station calls CQ and has a QSO in progress, not yet on the air.

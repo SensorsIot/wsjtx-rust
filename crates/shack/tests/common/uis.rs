@@ -228,7 +228,7 @@ impl TestUis {
         });
     }
 
-    /// The station leaves the shack.
+    /// The station stops being one of the shack's.
     pub fn remove_station(&self, letter: StationLetter) {
         self.letters
             .lock()
