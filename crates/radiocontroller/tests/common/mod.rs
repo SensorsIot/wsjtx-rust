@@ -28,10 +28,10 @@ use wstx_qso::{Message, PeriodParity, TransmissionStarted};
 use wstx_radiocontroller::{
     AudioBlock, BandLevel, BandPower, ChooseBand, ExchangeFailure, ExchangeTimes, FlexCommand,
     FlexPlace, FlexSetup, HaltCause, HaltCauseSeen, HaltTransmitter, HamlibAnswer, HamlibExchange,
-    NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
-    RadioNotReady, ReceiveSeam, RegisteredRig, SettingsSeam, ShackSeam, SliceAudioValues,
-    SliceTwinTimeSeam, SliceTwinValues, SplitOperation, StationValues, TransmitSeam,
-    TransmitterTwinValues,
+    LevelMode, NamedAudioEndpoints, RadioController, RadioControllerSeams, RadioControllerSettings,
+    RadioNotReady, ReceiveSeam, RegisteredRig, SetTxLevel, SetTxPower, SettingsSeam, ShackSeam,
+    SliceAudioValues, SliceTwinTimeSeam, SliceTwinValues, SplitOperation, StationValues,
+    TransmitSeam, TransmitterTwinValues,
 };
 use wstx_settings::{
     OperatingMode, RadioChoice, RadioKind, SaveShack, SettingChange, StationLetter,
@@ -62,6 +62,8 @@ pub const IN: &str = "{0.0.1.00000000}.{in}";
 pub const OUT: &str = "{0.0.0.00000000}.{out}";
 /// The length of a period of FT8 in ms.
 pub const FT8_PERIOD_MS: i64 = 15_000;
+/// The length of a transmission the test gives itself.
+pub const TRANSMISSION_MS: i64 = 3000;
 /// How far one step of the test takes the clocks.
 pub const STEP_MS: i64 = RadioController::RUN_INTERVAL_MS as i64;
 
@@ -1172,6 +1174,75 @@ impl World {
         self.until("the tone", 10_000, |w| {
             w.happened(mark, &Event::AudioStarted(letter)) == 1
         });
+    }
+
+    /// In a direct World: the station is approved and the radio keyed for it.
+    #[track_caller]
+    pub fn keyed_for(&mut self, letter: StationLetter, transmitter_use: TransmitterUse) {
+        let mark = self.mark();
+        self.request(letter, transmitter_use);
+        self.until("the approval", 10_000, |w| {
+            assert_eq!(w.refusals(mark, letter), []);
+            !w.approvals(mark, letter).is_empty()
+        });
+        self.until_keyed();
+    }
+
+    /// In a direct World: a transmission of TRANSMISSION_MS with its one reading of the meters,
+    /// from its request to its confirmed release.
+    #[track_caller]
+    pub fn transmission(&mut self, letter: StationLetter) {
+        self.keyed_for(letter, TransmitterUse::ForMessage);
+        let mark = self.mark();
+        self.waveform(letter, TRANSMISSION_MS, 0);
+        self.until("the end of the audio", 2 * TRANSMISSION_MS, |w| {
+            w.happened(mark, &Event::AudioEnded(letter)) == 1
+        });
+        self.release(letter, false);
+        self.until_released();
+    }
+
+    /// In a direct World: a tone of 1500 Hz plays for the station.
+    #[track_caller]
+    pub fn tone_for(&mut self, letter: StationLetter, transmitter_use: TransmitterUse) {
+        self.keyed_for(letter, transmitter_use);
+        let mark = self.mark();
+        self.tone(letter, 1500.0);
+        self.until("the tone", 1000, |w| {
+            w.happened(mark, &Event::AudioStarted(letter)) == 1
+        });
+    }
+
+    /// In a direct World: the tone of the station ends, and the radio is released.
+    #[track_caller]
+    pub fn tone_off(&mut self, letter: StationLetter) {
+        self.halt_audio(letter);
+        self.release(letter, false);
+        self.until_released();
+    }
+
+    /// In a direct World: a tune has shown that the radio does not give its ALC, so that the
+    /// level is the operator's.
+    #[track_caller]
+    pub fn becomes_manual(&mut self) {
+        self.radio.set(|r| r.alc = None);
+        self.tone_for(A, TransmitterUse::ForTune);
+        self.until("the level in manual", 2000, |w| {
+            w.twin().level_mode == LevelMode::Manual
+        });
+        self.tone_off(A);
+    }
+
+    pub fn set_level(&mut self, band: &str, drive_db: i64) {
+        let band = band.into();
+        self.rc.set_tx_level(SetTxLevel { band, drive_db });
+        self.pump();
+    }
+
+    pub fn set_power(&mut self, band: &str, power_pct: i64) {
+        let band = band.into();
+        self.rc.set_tx_power(SetTxPower { band, power_pct });
+        self.pump();
     }
 
     /// The radio is confirmed released after what ran.

@@ -1,0 +1,286 @@
+//! TC-044-026: the level of a band found with the Tune tone, and how the finding ended
+//! ('CL-044-23').
+
+mod common;
+
+use common::radio::{Does, X};
+use common::{Setup, World, A};
+use wstx_radiocontroller::{
+    level_finding, tx_level, ExchangeFailure, HaltCause, LevelResult, LevelWarning,
+    RadioControllerSettings,
+};
+use wstx_transmit::TransmitterRefusal::{
+    self, BandUnknown, FindingEnded, NotAutomatic, RadioNotReady as NotReady, SwrFaultLasts,
+};
+use wstx_transmit::TransmitterUse::ForLevelFinding;
+
+const KEPT_DB: i64 = -10;
+const START_DB: i64 = level_finding::START_DB;
+const STEP_DB: i64 = tx_level::STEP_DB;
+const FAULT_SWR: f64 = level_finding::SWR_FAULT_X10 as f64 / 10.0;
+
+fn linked_with(change: impl FnOnce(&mut RadioControllerSettings)) -> World {
+    let w = World::linked(Setup::cat().with(change).direct());
+    w.radio.set(|r| r.alc = Some(0.0));
+    w
+}
+
+/// A radio without ALC for now, and the tone of a finding.
+#[track_caller]
+fn finding() -> World {
+    let mut w = linked_with(|_| ());
+    w.tone_for(A, ForLevelFinding);
+    w
+}
+
+/// The finding ends so, and the radio is released.
+#[track_caller]
+fn ends(w: &mut World, result: LevelResult) {
+    w.until("the end of the finding", 30_000, |w| !w.twin().finding);
+    assert_eq!(w.twin().result, Some(result));
+    w.until_released();
+    assert!(!w.radio.transmitting());
+    assert_eq!(w.twin().tone_level, None);
+}
+
+/// The finding ended and no level was found.
+#[track_caller]
+fn finds_none(w: &mut World, result: LevelResult) {
+    ends(w, result);
+    assert_eq!(w.twin().common_tx_level, KEPT_DB);
+}
+
+#[track_caller]
+fn asked_is_refused(w: &mut World, reason: TransmitterRefusal) {
+    let mark = w.mark();
+    w.request(A, ForLevelFinding);
+    w.until("the refusal", 10_000, |w| !w.refusals(mark, A).is_empty());
+    assert_eq!(w.refusals(mark, A), [reason]);
+    assert_eq!(w.count(mark, X::Key), 0);
+    assert!(!w.twin().finding);
+}
+
+// Proves: TC-044-026-P
+#[test]
+fn the_level_one_step_below_the_first_alc_is_found_and_set() {
+    let mut w = linked_with(|_| ());
+    let mark = w.mark();
+    w.tone_for(A, ForLevelFinding);
+    let started = w.clock.passed_ms();
+    let twin = w.twin();
+    assert_eq!(twin.tone_level, Some(START_DB));
+    assert_eq!((twin.finding, twin.result), (true, None));
+    let rises_at = START_DB + 4 * STEP_DB;
+    w.until("the fourth step", 5000, |w| {
+        w.twin().tone_level == Some(rises_at)
+    });
+    w.radio.set(|r| r.alc = Some(0.01));
+    ends(&mut w, LevelResult::LevelSet);
+    assert_eq!(w.twin().common_tx_level, rises_at - STEP_DB);
+    assert_eq!(w.refusals(mark, A), [FindingEnded]);
+    assert_eq!(w.halt_causes(mark), []);
+
+    let reads = w.times_of(mark, X::ReadMeter);
+    let begun: Vec<i64> = reads.iter().step_by(3).copied().collect();
+    assert_eq!(begun.len(), 5, "one reading at each level");
+    let settle = level_finding::SETTLE_MS;
+    assert!((settle - 10..settle + 50).contains(&(begun[0] - started)));
+    for pair in begun.windows(2) {
+        let gap = pair[1] - pair[0];
+        assert!((settle..settle + 100).contains(&gap), "{gap}");
+    }
+}
+
+// Factor: alcCourse=neverRises
+// Proves: TC-044-026-P
+#[test]
+fn without_an_alc_up_to_the_top_the_top_is_found() {
+    let mut w = finding();
+    ends(&mut w, LevelResult::MaxWithoutAlc);
+    assert_eq!(w.twin().common_tx_level, tx_level::LEVEL_MAX_DB);
+}
+
+// Factor: alcCourse=alcValueAbsent
+// Proves: TC-044-026-P
+#[test]
+fn a_radio_without_an_alc_value_ends_the_finding() {
+    let mut w = linked_with(|_| ());
+    w.radio.set(|r| r.alc = None);
+    let mark = w.mark();
+    w.tone_for(A, ForLevelFinding);
+    finds_none(&mut w, LevelResult::NoAlc);
+    assert_eq!(w.refusals(mark, A), [FindingEnded]);
+}
+
+// Factor: alcCourse=swrAtFault
+// Proves: TC-044-026-P
+#[test]
+fn a_fault_level_swr_ends_the_finding_and_halts() {
+    let mut w = finding();
+    w.radio.set(|r| r.swr = Some(FAULT_SWR));
+    let mark = w.mark();
+    finds_none(&mut w, LevelResult::HighSwr);
+    assert_eq!(w.halt_causes(mark), [HaltCause::SwrFault]);
+    assert_eq!(w.refusals(mark, A), [SwrFaultLasts]);
+    assert!(w.twin().warnings.contains(&LevelWarning::SwrFault));
+}
+
+// Factor: alcCourse=readingFails
+// Proves: TC-044-026-P
+#[test]
+fn a_reading_that_fails_ends_the_finding() {
+    let mut w = finding();
+    w.radio.once(X::ReadMeter, Does::NoAnswer);
+    let mark = w.mark();
+    finds_none(&mut w, LevelResult::MetersNotRead);
+    assert_eq!(w.refusals(mark, A), [FindingEnded]);
+}
+
+// Factor: bandChange=bandChangedInCheck
+// Proves: TC-044-026-P
+#[test]
+fn a_band_changed_in_the_check_ends_the_finding_without_a_key() {
+    let mut w = linked_with(|_| ());
+    let mark = w.mark();
+    w.request(A, ForLevelFinding);
+    w.until("the check", 1000, |w| w.count(mark, X::Release) == 1);
+    w.choose_band(A, "40m");
+    assert_eq!(w.slice(A).band_refusal, None);
+    w.run_ms(5000);
+    assert_eq!(w.count(mark, X::Key), 0);
+    finds_none(&mut w, LevelResult::Interrupted);
+}
+
+// Factor: bandChange=bandChangedAfterEnd
+// Proves: TC-044-026-P
+#[test]
+fn a_band_changed_after_the_end_leaves_the_result() {
+    let mut w = finding();
+    w.radio.set(|r| r.alc = Some(0.1));
+    ends(&mut w, LevelResult::LevelSet);
+    w.choose_band(A, "40m");
+    w.run_ms(1000);
+    assert_eq!(w.slice(A).band.as_deref(), Some("40m"));
+    assert_eq!(w.twin().result, Some(LevelResult::LevelSet));
+}
+
+// Factor: toneEnded=endedByHalt
+// Proves: TC-044-026-P
+#[test]
+fn a_halt_interrupts_the_finding() {
+    let mut w = finding();
+    let mark = w.mark();
+    w.halt_transmitter();
+    finds_none(&mut w, LevelResult::Interrupted);
+    assert_eq!(w.refusals(mark, A), [NotReady]);
+}
+
+// Factor: toneEnded=endedByHalt
+// Proves: TC-044-026-N
+#[test]
+fn every_other_end_of_its_tone_interrupts_the_finding() {
+    let mut w = finding();
+    w.tone_off(A);
+    finds_none(&mut w, LevelResult::Interrupted);
+
+    let mut w = linked_with(|_| ());
+    let refused = Does::Fails(ExchangeFailure::Rejected);
+    w.radio.once(X::ReadVox, refused);
+    w.request(A, ForLevelFinding);
+    w.run_ms(3000);
+    finds_none(&mut w, LevelResult::Interrupted);
+
+    let mut w = finding();
+    let port_failed = Does::Fails(ExchangeFailure::PortFailed);
+    w.radio.once(X::ReadMeter, port_failed);
+    w.until("the link missing", 5000, |w| w.twin().result.is_some());
+    assert_eq!(w.twin().common_tx_level, KEPT_DB);
+}
+
+// Proves: TC-044-026-N
+#[test]
+fn a_finding_is_refused_in_manual_and_without_a_band_the_first_before_the_second() {
+    let mut w = linked_with(|_| ());
+    w.becomes_manual();
+    asked_is_refused(&mut w, NotAutomatic);
+
+    let mut w = linked_with(|s| s.working_frequencies = Vec::new());
+    asked_is_refused(&mut w, BandUnknown);
+    w.becomes_manual();
+    asked_is_refused(&mut w, NotAutomatic);
+    w.halt_transmitter();
+    asked_is_refused(&mut w, NotReady);
+}
+
+// Factor: alcCourse=alcValueAbsent
+// Proves: TC-044-026-N
+#[test]
+fn a_missing_alc_value_is_named_before_a_fault_that_holds_all_the_same() {
+    let mut w = finding();
+    w.radio.set(|r| {
+        r.alc = None;
+        r.swr = Some(FAULT_SWR);
+    });
+    let mark = w.mark();
+    finds_none(&mut w, LevelResult::NoAlc);
+    assert_eq!(w.halt_causes(mark), [HaltCause::SwrFault]);
+    assert_eq!(w.refusals(mark, A), [SwrFaultLasts]);
+}
+
+// Factor: alcCourse=swrAtFault
+// Proves: TC-044-026-E
+#[test]
+fn an_swr_just_below_the_fault_ends_no_finding_and_one_at_it_goes_before_the_alc() {
+    let mut w = finding();
+    w.radio.set(|r| r.swr = Some(FAULT_SWR - 0.1));
+    w.run_ms(1000);
+    assert!(w.twin().finding);
+    w.radio.set(|r| {
+        r.alc = Some(0.5);
+        r.swr = Some(FAULT_SWR);
+    });
+    finds_none(&mut w, LevelResult::HighSwr);
+}
+
+// Proves: TC-044-026-E
+#[test]
+fn a_power_above_the_bands_is_found_as_an_alc_is() {
+    let mut w = linked_with(|_| ());
+    w.set_power("20m", 50);
+    w.radio.set(|r| r.po = Some(0.5));
+    w.run_ms(1000);
+    w.tone_for(A, ForLevelFinding);
+    w.run_ms(1000);
+    assert!(w.twin().finding, "at the band's power the level rises");
+    let reached = w.twin().tone_level.expect("a tone");
+    assert!(reached > START_DB);
+    w.until("a step", 1000, |w| w.twin().tone_level > Some(reached));
+    w.radio.set(|r| r.po = Some(0.51));
+    ends(&mut w, LevelResult::LevelSet);
+    assert_eq!(w.twin().common_tx_level, reached);
+}
+
+// Proves: TC-044-026-E
+#[test]
+fn an_alc_at_the_top_is_found_one_step_below_it() {
+    let mut w = finding();
+    let top = tx_level::LEVEL_MAX_DB;
+    w.until("the top", 30_000, |w| w.twin().tone_level == Some(top));
+    w.radio.set(|r| r.alc = Some(0.01));
+    ends(&mut w, LevelResult::LevelSet);
+    assert_eq!(w.twin().common_tx_level, top - STEP_DB);
+}
+
+// Proves: TC-044-026-N
+#[test]
+fn a_refused_finding_changes_nothing() {
+    let mut w = finding();
+    w.radio.set(|r| r.alc = Some(0.1));
+    ends(&mut w, LevelResult::LevelSet);
+    let before = w.twin();
+    w.radio.set(|r| r.alc = None);
+    w.becomes_manual();
+    asked_is_refused(&mut w, NotAutomatic);
+    assert_eq!(w.twin().result, before.result);
+    assert_eq!(w.twin().common_tx_level, before.common_tx_level);
+}
