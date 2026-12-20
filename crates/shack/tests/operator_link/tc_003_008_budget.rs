@@ -1,8 +1,9 @@
 //! TC-003-008: two BrowserPages on one thin link, measured by the link byte log against
 //! ThinLinkBudget ('CL-003-10').
 //!
-//! The shack's side is driven on the test's clock: every step of the clock is a step of the band.
-//! The thin link itself takes real time, as a link does.
+//! The shack's side is driven on the test's clock: every step of the clock is a step of the band,
+//! and takes at least as much real time. The thin link itself takes real time, as a link does.
+//! Each page answers pings by itself, as the BrowserPage's browser does.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -37,10 +38,13 @@ fn two_pages(link: &TestLink) -> [Socket; 2] {
     })
 }
 
-/// Lets the link's threads see a step of the clock.
+/// Lets the link's threads see a step of the clock, and lets the step take its real time: the thin
+/// link carries its bitsPerSecond in real time, so a clock faster than that would narrow the link
+/// and hold back the pages' pongs beyond silentMs.
 fn step(link: &TestLink) {
     link.clock.step(STEP_MS);
-    thread::sleep(Duration::from_millis(OperatorLink::RUN_INTERVAL_MS));
+    let real = STEP_MS.max(OperatorLink::RUN_INTERVAL_MS as i64);
+    thread::sleep(Duration::from_millis(real as u64));
 }
 
 /// The bytes of the link byte log of messages that went out after `from`, to `to`.
