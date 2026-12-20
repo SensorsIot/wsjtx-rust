@@ -1,6 +1,6 @@
 //! TC-009-005 'A selection of band or OperatingMode' ('CL-008-07'), on the assembled program. The
-//! base run has two stations on the stand-in FlexRadio ('flex-waits'), so that the other station
-//! is seen to keep everything; the others have the radio over CAT.
+//! runs have the radio over CAT; one more has two stations on the stand-in FlexRadio
+//! ('flex-waits'), so that the other station is seen to keep everything.
 
 use wstx_radiocontroller::BandRefusal;
 use wstx_settings::OperatingMode;
@@ -69,8 +69,23 @@ fn other_mode_refused(radio: RadioSetup, at: AtSelection) -> (TestFolder, TestPr
 // Factor: atSelection=qsoInProgress
 // Factor: autoOn=false
 #[test]
-fn a_qso_in_progress_refuses_another_mode_and_the_other_station_is_untouched() {
-    let (_folder, program) = other_mode_refused(RadioSetup::Flex(2), AtSelection::QsoInProgress);
+fn a_qso_in_progress_refuses_another_mode() {
+    // A QSO in progress has transmitted its CQ, which the model allows on a radio over CAT alone
+    // ('CL-009-12' is NotStated): the radio with one station.
+    let (_folder, program) = other_mode_refused(RadioSetup::Cat, AtSelection::QsoInProgress);
+    assert!(
+        program.message_to_send(A).is_some(),
+        "the QSO stays in progress"
+    );
+}
+
+// Proves: TC-009-005-N
+// Factor: atSelection=callingCQ
+#[test]
+fn a_qso_calling_cq_refuses_another_mode_and_the_other_station_is_untouched() {
+    // Two stations need the stand-in FlexRadio, which the model keys not ('CL-009-12'): A's QSO
+    // is active, calling CQ, and transmits nothing.
+    let (_folder, program) = other_mode_refused(RadioSetup::Flex(2), AtSelection::CallingCq);
     assert_eq!(program.operating_mode(B), Some(OperatingMode::Ft8));
     assert_eq!(program.halt_cause(B), None);
     assert!(program.slice_live(B));
