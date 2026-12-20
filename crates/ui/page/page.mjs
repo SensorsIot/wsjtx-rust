@@ -374,19 +374,20 @@ export function start(document, window, browser) {
     answerAll(doc.body);
     prepare(doc, opened);
     // The place a move or a resize ended at: the same at two readings in a row, and another than the
-    // one the window has kept.
-    let last = null;
-    let kept = null;
+    // one the window has kept, which is its place at the opening until the first end.
+    const placeNow = () => `left=${opened.screenX},top=${opened.screenY},width=${opened.innerWidth},height=${opened.innerHeight}`;
+    let last = placeNow();
+    let kept = last;
     const watch = window.setInterval(() => {
       if (opened.closed) {
         closeStationWindow(letter, true);
         return;
       }
-      const now = `left=${opened.screenX},top=${opened.screenY},width=${opened.innerWidth},height=${opened.innerHeight}`;
+      const now = placeNow();
       const isStill = now === last;
       last = now;
       if (!isStill || now === kept) return;
-      if (kept !== null) tell(shackPlace, "window_moved", { letter, place: now });
+      tell(shackPlace, "window_moved", { letter, place: now });
       kept = now;
     }, WINDOW_STILL_MS);
     windows.set(letter, { window: opened, body, watch });
