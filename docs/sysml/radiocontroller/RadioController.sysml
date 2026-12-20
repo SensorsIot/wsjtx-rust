@@ -107,17 +107,14 @@ package WstxRadioController {
         attribute abilities : RadioAbility[0..*] {
             doc /* What the radio can do over its link, as the cat connection reports it for the
                    radio found. The radio controller owns it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute dialRange : FrequencyRange[0..1] {
             doc /* The dial frequencies the radio can be set to; absent until a radio found names
                    receive ranges ('CL-044-15'). The radio controller owns it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute txRanges : FrequencyRange[0..*] {
             doc /* The ranges the radio may transmit in, where it names them. The radio controller
                    owns it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute linkTimes : LinkTimes;
         bind sliceTwins.split = settingsPort.split;
@@ -178,12 +175,9 @@ package WstxRadioController {
             doc /* A slice of the shack with the slice twin's letter is attached and the radio has
                    it; false from when a radio link that does not close counts as missing until a
                    new link is there ('CL-008-04'). */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         bind sliceAudioPort.sliceLive = sliceLive;
-        attribute split : SplitOperation {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute split : SplitOperation;
         attribute workingFrequencies : WorkingFrequency[*] ordered;
         attribute stationRecords : StationRecord[0..6] {
             doc /* The StationRecords the settings keep, as the radio controller gives them; the
@@ -300,7 +294,6 @@ package WstxRadioController {
             doc /* The level of a Tune tone on each band while rememberTuneLevel is on, at most one
                    entry for a band; the tone of a band without one plays at the band's level, which
                    becomes its entry when the tone ends. The transmitter twin owns it. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute txPowers : BandPower[0..*] {
             doc /* The output power of each band, at most one entry for a band, which the
@@ -588,9 +581,7 @@ package WstxRadioController {
     attribute def BandPower {
         doc /* The output power of one band. */
         attribute band : String;
-        attribute powerPct : Integer {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute powerPct : Integer;
         assert constraint powerRange { powerPct >= 1 and powerPct <= 100 }
     }
 
@@ -608,7 +599,6 @@ package WstxRadioController {
 
     enum def LevelResult {
         doc /* How a level finding ended. */
-        @BuildStatus { build = BuildProgress::planned; }
         enum levelSet;
         enum maxWithoutALC;
         enum noALC;
@@ -659,25 +649,17 @@ package WstxRadioController {
                fault. */
         attribute startDb : Integer = -30;
         attribute settleMs : Integer = 400;
-        attribute swrFaultX10 : Integer = 30 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute swrFaultX10 : Integer = 30;
     }
 
     attribute def LevelMonitor {
         doc /* The limits of the watch of a transmission by the radio's meters. */
         attribute meterMinRemainingMs : Integer = 2000;
-        attribute alcLimitPct : Integer = 8 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
-        attribute alcHighPct : Integer = 50 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute alcLimitPct : Integer = 8;
+        attribute alcHighPct : Integer = 50;
         attribute stepUpBelowPct : Integer = 80;
         attribute poLowPct : Integer = 50;
-        attribute swrHighX10 : Integer = 20 {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute swrHighX10 : Integer = 20;
         attribute consecutiveReadings : Integer = 3;
     }
 

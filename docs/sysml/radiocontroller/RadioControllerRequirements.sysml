@@ -112,7 +112,7 @@ package WstxRadioControllerRequirements {
                 + "count and opens none again that was closed outside before the operator says "
                 + "so ('CL-008-04').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-003'> 'The radio link and the shack\'s slices kept by themselves' {
@@ -271,7 +271,7 @@ package WstxRadioControllerRequirements {
                 + "every other serial setting from Hamlib, names the radio while none is named, "
                 + "and warns when the one found is another ('CL-044-15').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-008-05'> 'Only what the radio answered' {
@@ -283,7 +283,7 @@ package WstxRadioControllerRequirements {
              none. The report of one value leaves the others as they are.
              A new link starts with the dial frequency the radio reported as its first reported
              value and every other one absent. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-006'> 'Values only from the radio\'s answers' {
@@ -333,7 +333,7 @@ package WstxRadioControllerRequirements {
              The output power is read and set as 'CL-008-17' gives it. Keying the transmitter is
              no setting of a value (CL-008-09). */
         require 'CL-008-05' { in :>> radioController = radioController; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-012'> 'A value changed only where it differs, by its readback' {
@@ -422,7 +422,7 @@ package WstxRadioControllerRequirements {
                 + "The twins keep each value at its desired value and set back every change "
                 + "made at the radio ('CL-044-10').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-009'> 'The kept values' {
@@ -569,7 +569,7 @@ package WstxRadioControllerRequirements {
                 + "(TransceiverBase::shutdown); the transmitter twin shows it at a change of the "
                 + "radio settings ('CL-008-09').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-007'> 'Keying and releasing' {
@@ -702,7 +702,7 @@ package WstxRadioControllerRequirements {
              key cannot come during one, since a release always comes first.
              A reading that fails leaves the link as it is. */
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-013'> 'The meters read while keyed' {
@@ -748,7 +748,7 @@ package WstxRadioControllerRequirements {
                 + "MainWindow::setXIT; HamlibTransceiver::do_tx_frequency "
                 + "(rig_set_split_freq_mode)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-017'> 'The shift confirmed before the key' {
@@ -840,7 +840,7 @@ package WstxRadioControllerRequirements {
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-009-11' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-010'> 'The radio ready to transmit or not' {
@@ -932,7 +932,7 @@ package WstxRadioControllerRequirements {
         require 'CL-008-04' { in :>> radioController = transmitterTwin.that as RadioController; }
         require 'CL-008-09' { in :>> transmitterTwin = transmitterTwin; }
         require 'CL-044-10' { in :>> radioController = transmitterTwin.that as RadioController; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-011'> 'The Tune check on request' {
@@ -1052,7 +1052,7 @@ package WstxRadioControllerRequirements {
                 + "(handle_transceiver_update, startTxAudioAfterPttDelay), for a Tune and a "
                 + "message alike";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-008-004'> 'A waveform and a tone played' {
@@ -1145,7 +1145,7 @@ package WstxRadioControllerRequirements {
                 + "transmitter, which the transmitter twin gives to one station at a time and "
                 + "keeps with its QSO ('CL-009-17').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-016'> 'One station at a time' {
@@ -1229,7 +1229,7 @@ package WstxRadioControllerRequirements {
                 + "TxPathCorrection, and Configuration.cpp, TxQSYAllowed false by default: "
                 + "no change of the radio's transmit frequency while it transmits";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-009'> 'The shift in the key and in the audio' {
@@ -1342,7 +1342,7 @@ package WstxRadioControllerRequirements {
                 + "MainWindow::on_outAttenuation_valueChanged, no Transmit level remembered "
                 + "while a Tune plays";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-013'> 'The audio drive in a transmission and a tone' {
@@ -1459,7 +1459,7 @@ package WstxRadioControllerRequirements {
              the last finding since the shack's start, whatever band it was found on; a change of
              a station's band leaves it as it is. */
         require 'CL-044-12' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-026'> 'A level found and its result' {
@@ -1524,7 +1524,7 @@ package WstxRadioControllerRequirements {
              From an SWR fault the transmitter twin refuses every request for a message with
              swrFaultLasts, on every band, and shows the warning swrFault, until a Tune tone runs
              clean (CL-044-21). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-017'> 'The meters read in a transmission' {
@@ -1582,7 +1582,7 @@ package WstxRadioControllerRequirements {
              While an SWR fault lasts, a reading that fails ends the tone (TransmitterRefused
              with swrFaultLasts); at other times it changes nothing but meterReadFailed. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-029'> 'A tune under an SWR fault' {
@@ -1675,7 +1675,7 @@ package WstxRadioControllerRequirements {
                 + "(MainWindow::nominalFrequencyChangeAllowed); the slice twin refuses a band "
                 + "also while Auto is on or the station's QSO is active ('CL-008-11').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-008'> 'The station\'s band taken up and chosen' {
@@ -1749,7 +1749,7 @@ package WstxRadioControllerRequirements {
                 + "slice twin gives the radio the dial of the band and OperatingMode its station "
                 + "kept ('CL-005-15').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-013'> 'The wanted dial given to the radio' {
@@ -1798,7 +1798,7 @@ package WstxRadioControllerRequirements {
              end of this connection (sliceTwinTimePort), absent where the AudioEndpoint marks
              that time as wrong; it keeps the AudioEndpoint's marks silent and discontinuity
              (AudioPacket). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-002-002'> 'An input AudioEndpoint opened by its id' {
@@ -1878,7 +1878,7 @@ package WstxRadioControllerRequirements {
                 + "only when its AudioEndpoint changed (Configuration::impl::accept, "
                 + "MainWindow::on_actionSettings_triggered, SoundInput::start)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-002-003'> 'The slice audio\'s condition, its loss and its reopening' {
@@ -1984,7 +1984,7 @@ package WstxRadioControllerRequirements {
              of it plays after. A close releases it in the same way.
              The AudioEndpoint plays the frames in their order; one that has played every frame
              before the next come plays silence until they come. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-008-006'> 'An output AudioEndpoint opened by its id' {
@@ -2040,7 +2040,7 @@ package WstxRadioControllerRequirements {
             reference = "WSJT-X at the behaviour baseline: accepted settings take up the "
                 + "output AudioEndpoint only when it changed (Configuration::impl::accept)";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-008-007'> 'The output AudioEndpoint\'s state, its loss and its reopening' {
@@ -2375,7 +2375,7 @@ package WstxRadioControllerRequirements {
              In closing (CL-008-04) the end of an exchange ends nothing more: the release and the
              setting back still follow (CL-008-09). Only a serial port that fails, also under the
              exchange in work, ends the link there too. cancelled comes only in closing. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-001'> 'The CAT exchanges with the radio' {
@@ -2472,7 +2472,7 @@ package WstxRadioControllerRequirements {
              be read is absent. A port whose name is not COMn with n from 1 to 256 is left out.
              The ports stand in the order of their numbers. Ports that cannot be read give none,
              so the search finds no radio. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-025'> 'The serial ports read, none opened' {
@@ -2495,7 +2495,7 @@ package WstxRadioControllerRequirements {
              the model found (radioFound). It is absent while the last search found no radio
              through CAT on a serial port, also for a FlexRadio. */
         require 'CL-044-22' { in :>> link = link; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-027'> 'The place of the radio read' {
@@ -2536,7 +2536,7 @@ package WstxRadioControllerRequirements {
              A packet marked as a discontinuity that goes on from the one before in place and
              within glitchToleranceMs in time stays in the stream without a mark. */
         require 'CL-007-11' { in :>> sliceTwin = sliceTwin; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-002-001'> 'The slice audio from packets' {
@@ -2558,7 +2558,7 @@ package WstxRadioControllerRequirements {
              stopbandLowHz upward, and put each sample at its place in the packets to within one
              sample of the slice audio (CaptureStream). */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-002-004'> 'The conversion of the slice audio' {
@@ -2581,7 +2581,7 @@ package WstxRadioControllerRequirements {
              tie; when that distance has moved by more than reanchorMs since the tie was last
              set, the tie moves by it. So does it at a move of the PC clock, with no new
              start. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-011'> 'The tie of the slice audio to the PC clock' {
@@ -2610,7 +2610,7 @@ package WstxRadioControllerRequirements {
              a waveform. After a loss or a close nothing of it plays and no end is given. At a
              HaltAudio the frames written and not played are dropped, and no end is given for
              them. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-008-008'> 'The frames of a transmission\'s audio played to their end' {
