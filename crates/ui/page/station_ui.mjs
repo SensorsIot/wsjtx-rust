@@ -1,6 +1,74 @@
 // WstxUI::StationUI on the page: BandActivity, RxFrequency and Controls, with the Waterfall of
 // waterfall.mjs.
 
+import { buildAsking, buildProblems, haltButton, openQuestion, withLinkEntries } from "./asking.mjs";
+import {
+  ask,
+  button,
+  hear,
+  make,
+  NOT_KNOWN,
+  openOverlay,
+  setDisabled,
+  setHelp,
+  setMark,
+  setRows,
+  setText,
+  showChoice,
+} from "./dom.mjs";
+import { LICENCE_TEXT } from "./licence.mjs";
+import { buildBandActivity, buildRxFrequency } from "./lists.mjs";
+import { AUTO_HOLDS, buildWaterfall } from "./waterfall.mjs";
+import { ERROR_ENTRIES, filled, megahertz, MESSAGE_LINES, TX_LINE, utc, words } from "./words.mjs";
+
+/** The special activities in the order the choice offers them ('CL-111-09'). */
+const ACTIVITIES = Object.freeze([
+  "none",
+  "na_vhf",
+  "eu_vhf",
+  "ww_digi",
+  "arrl_digi",
+  "field_day",
+  "rtty",
+  "hound",
+]);
+
+/** The activities whose QSO exchange stands beside the choice. */
+const WITH_EXCHANGE = Object.freeze(["field_day", "rtty"]);
+
+/** The ADIF enumeration Propagation Mode (WstxShack::OwnStation::propagationMode). */
+const PROPAGATION_MODES = Object.freeze([
+  "AS", "AUE", "AUR", "BS", "ECH", "EME", "ES", "F2", "FAI", "GWAVE", "INTERNET", "ION", "IRL",
+  "LOS", "MS", "RPT", "RS", "SAT", "TEP", "TR",
+]);
+
+/** The refusals of transmit that the error field lists (ErrorEntry::txRefused). */
+const LISTED_REFUSALS = Object.freeze([
+  "shack_time_not_synchronized",
+  "pack_refused",
+  "frequency_out_of_range",
+]);
+
+/** What clears an emergency halt, by its cause ('CL-037-02'); none for operator_asked. */
+const HALT_CLEARED_BY = Object.freeze({
+  swr_fault: "a Tune tone that runs clean clears it",
+  radio_differs: "a Tune clears it",
+  radio_error: "a Tune clears it",
+});
+
+/** The functions of the radio the controls need, by the control ('CL-017-01'). */
+const NEEDS = Object.freeze({
+  cq: ["key_over_link"],
+  auto: ["key_over_link"],
+  tune: ["key_over_link"],
+  find_level: ["key_over_link", "read_alc"],
+});
+
+const CONTEST_ACTIVITY = "The contest's activity is in force";
+
+/** WSJT-X's online User Guides. */
+const USER_GUIDE_URL = "https://wsjt.sourceforge.io/wsjtx.html";
+
 /** Builds a StationUI. It reads the settings from the ShackUI's values: they cross the link once.
  * @param {HTMLElement} place
  * @param {string} letter
@@ -8,5 +76,823 @@
  * @returns {{show(shown: import("./link.mjs").Shown, shack: import("./link.mjs").Shown,
  *   names: string[]): void, stale(stale: boolean): void}} */
 export function buildStationUI(place, letter, act) {
-  throw new Error("not built");
+  const document = place.ownerDocument;
+  const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
+  const asking = buildAsking(document, act);
+  const give = asking.give;
+
+  const ui = el("section", { class: "station", "data-ui": "station", "data-station": letter });
+  const layer = ui;
+  place.append(ui);
+
+  let shown = null;
+  let shack = null;
+  const link = { isStale: false, isUpdated: false };
+  let version = null;
+  /** The highest id of an OperatorAlert this page has been given on this socket; null until the
+   * socket's opening has given the history. */
+  let highestAlert = null;
+  let isOpening = true;
+  /** Whether this page gave a ChooseBand whose refusal it has not shown. */
+  let isBandAsked = false;
+  const logged = [];
+
+  const value = (name) => shown?.values.get(name);
+  const shackValue = (name) => shack?.values.get(name);
+  const isAuto = () => value("auto_on") === true;
+
+  // --- The waterfall -----------------------------------------------------------------------------
+  const waterfallPlace = el("div", { class: "part waterfall", "data-part": "waterfall" });
+  const waterfall = buildWaterfall(waterfallPlace, (name, features) => give(name, features));
+
+  // --- The lists ---------------------------------------------------------------------------------
+  const strategyText = el("span", { class: "strategy", "data-text": "strategy" });
+  const contestText = el("span", { class: "contest", "data-text": "contest" });
+  const lateText = el("span", { class: "late", "data-text": "late" });
+  const ignoredButton = button(
+    document,
+    "Ignored",
+    "Opens the ignore list: the callsigns and patterns Band Activity leaves out.",
+    { "data-control": "ignored" },
+    () => openIgnored(),
+  );
+  const alertsButton = button(
+    document,
+    "Alerts",
+    "Opens the OperatorAlerts of this station, newest first.",
+    { "data-control": "alerts" },
+    () => openAlerts(),
+  );
+  const strategyLine = el(
+    "div",
+    { class: "strategy-line" },
+    strategyText,
+    contestText,
+    lateText,
+    el("span", { class: "spacer" }),
+    ignoredButton,
+    alertsButton,
+  );
+  const bandPlace = el("div", { class: "part band-activity", "data-part": "band_activity" });
+  bandPlace.append(strategyLine);
+  const bandActivity = buildBandActivity(bandPlace, {
+    giveDxCall: (callsign) => give("dx_call_given", { station_letter: letter, callsign }),
+    call: (met) => choose(met, false),
+    offerIgnore: (callsign, event) => offerIgnore(callsign, event),
+  });
+  const rxPlace = el("div", { class: "part rx-frequency", "data-part": "rx_frequency" });
+  const rxFrequency = buildRxFrequency(rxPlace, (met) => choose(met, false));
+  const periodBar = el("div", { class: "period-bar", "data-value": "period_gone_pct", role: "progressbar" });
+  const periodFill = el("div", { class: "fill" });
+  periodBar.append(periodFill);
+  setHelp(periodBar, "The part of the current period gone by, on the shack time; red while this station transmits.");
+  const lists = el("div", { class: "lists" }, bandPlace, periodBar, rxPlace);
+
+  // --- The controls ------------------------------------------------------------------------------
+  const controls = el("div", { class: "part controls", "data-part": "controls" });
+
+  const select = (attributes, label, help) => {
+    const control = el("select", { "aria-label": label, ...attributes });
+    setHelp(control, help);
+    return control;
+  };
+  const bandSelect = select(
+    { "data-act": "choose_band" },
+    "Band",
+    "Chooses the band of this station's slice; the radio moves to its working frequency.",
+  );
+  bandSelect.addEventListener("change", () => {
+    const band = bandSelect.value;
+    showBand();
+    if (!band) return;
+    isBandAsked = true;
+    give("choose_band", { band });
+  });
+  const modeSelect = select(
+    { "data-act": "set_operating_mode" },
+    "Mode",
+    "Chooses the OperatingMode of this station, FT8 or FT4.",
+  );
+  modeSelect.addEventListener("change", () => {
+    const mode = modeSelect.value;
+    showMode();
+    if (mode) give("set_operating_mode", { operating_mode: mode });
+  });
+  const dial = el("span", { class: "dial mono", "data-value": "actual_dial_frequency" });
+  setHelp(dial, "The dial frequency the slice has.");
+  const strategySelect = select(
+    { "data-act": "set_operating_strategy" },
+    "Operating strategy or contest",
+    "Chooses this station's operating strategy, or a contest for the whole shack.",
+  );
+  strategySelect.addEventListener("change", () => {
+    const chosen = strategySelect.value;
+    showStrategy();
+    chooseStrategy(chosen);
+  });
+  const activitySelect = select(
+    { "data-act": "set_special_activity" },
+    "Special activity",
+    "Chooses this station's special activity.",
+  );
+  activitySelect.addEventListener("change", () => {
+    const activity = activitySelect.value;
+    showActivity();
+    if (activity) giveActivity(activity, value("qso_exchange") ?? null);
+  });
+  const exchange = el("input", {
+    type: "text",
+    size: "12",
+    "aria-label": "QSO exchange",
+    "data-act": "set_special_activity",
+    "data-choice": "qso_exchange",
+    hidden: true,
+  });
+  setHelp(exchange, "The QSO exchange this station sends under Field Day or RTTY Roundup.");
+  exchange.addEventListener("change", () => {
+    const text = exchange.value.trim();
+    exchange.wstxShown = undefined;
+    showActivity();
+    const activity = value("special_activity");
+    if (activity) giveActivity(activity, text === "" ? null : text);
+  });
+  const activityMark = el("span", { class: "activity-mark", "data-value": "special_activity", hidden: true });
+  const sliceReady = el("span", { class: "readiness", "data-value": "slice_live" });
+
+  const press = (label, help, attributes, pressed) => button(document, label, help, attributes, pressed);
+  const cq = press("CQ", "Calls CQ; during a QSO the CQ starts once it has ended.", { "data-act": "start_cq" }, () =>
+    give("start_cq", {}),
+  );
+  const auto = press(
+    "Auto",
+    "Switches Auto on or off. Auto off lets a QSO already started run to its end.",
+    { "data-act": "set_auto", "aria-pressed": "false" },
+    () => give("set_auto", { on: !isAuto() }),
+  );
+  const tune = press(
+    "Tune",
+    "Sends a Tune tone, or ends the one that runs.",
+    { "data-act": "set_tune" },
+    () => give("set_tune", { enabled: value("tune_on") !== true }),
+  );
+  const haltQso = press("Halt QSO", "Halts this station's QSO and its transmission at once.", { "data-act": "halt_qso" }, () =>
+    give("halt_qso", {}),
+  );
+  const logAgain = press(
+    "Log again",
+    "Gives the last QSO this station kept to the external logs again; it logs nothing.",
+    { "data-act": "log_again" },
+    async () => {
+      const answer = await give("log_again", { station_letter: letter });
+      if (!answer.taken) return;
+      const text = answer.features.given
+        ? "Log again: sent again"
+        : "Log again: no QSO of this station kept in this run";
+      asking.say(text);
+    },
+  );
+  const erase = press(
+    "Erase",
+    "Empties Rx Frequency; a double-click empties Band Activity too. On this page only.",
+    { "data-control": "erase" },
+    () => rxFrequency.erase(),
+  );
+  erase.addEventListener("dblclick", () => {
+    rxFrequency.erase();
+    bandActivity.erase();
+  });
+  const halt = haltButton(document, give);
+  const settings = press(
+    "Settings",
+    "Opens this station's settings: its Tx power, its propagation mode and Set level.",
+    { "data-control": "settings" },
+    () => openSettings(),
+  );
+  const help = press("Help", "Opens the help: the pointer, the keys, the version and the licence.", { "data-control": "help" }, () =>
+    openHelp(),
+  );
+
+  const txLine = el("div", { class: "tx-line", "data-text": "tx_line", role: "status" });
+  const autoLine = el("div", { class: "auto-line", "data-text": "auto" });
+  const messageLine = el("div", { class: "line mono", "data-text": "message_to_send" });
+  const afterLine = el("div", { class: "line", "data-text": "after_this_qso" });
+  const loggedLine = el("div", { class: "line", "data-text": "logged" });
+  const problems = buildProblems(document);
+
+  controls.append(
+    el(
+      "div",
+      { class: "row selectors" },
+      el("label", { class: "field" }, "Band ", bandSelect),
+      el("label", { class: "field" }, "Mode ", modeSelect),
+      dial,
+      el("label", { class: "field" }, "Strategy ", strategySelect),
+      el("label", { class: "field" }, "Activity ", activitySelect),
+      exchange,
+      activityMark,
+      sliceReady,
+    ),
+    el("div", { class: "row buttons" }, cq, auto, tune, haltQso, logAgain, erase, halt, settings, help),
+    txLine,
+    autoLine,
+    el("div", { class: "lines" }, messageLine, afterLine, loggedLine, asking.line),
+    problems.element,
+  );
+
+  ui.append(waterfallPlace, lists, controls);
+
+  // --- What the controls give --------------------------------------------------------------------
+  async function choose(met, confirmed) {
+    if (isAuto() || !met?.ranked) return;
+    const ranked = { source: met.message.source, message_number: met.message.message_number };
+    if (met.ranked.dxpedition_addressee) ranked.dxpedition_addressee = met.ranked.dxpedition_addressee;
+    const features = { ranked_message: ranked, cq_directive_confirmed: confirmed };
+    const answer = await give("station_chosen", features, (text, refused) => {
+      if (refused.code !== "notForStation") asking.say(text);
+    });
+    if (answer.taken || answer.code !== "notForStation") return;
+    const why = met.ranked.why ? `${met.ranked.why} · ` : "";
+    openQuestion(layer, {
+      name: "answer_anyway",
+      text: `${why}Answer anyway?`,
+      halt: haltButton(document, give),
+      answers: [
+        { control: "yes", label: "Answer anyway", help: "Calls this station all the same.", press: () => choose(met, true) },
+        { control: "cancel", label: "Cancel", help: "Calls nobody." },
+      ],
+    });
+  }
+
+  function offerIgnore(callsign, event) {
+    const choice = button(
+      document,
+      `Ignore ${callsign}`,
+      `Puts ${callsign} on the ignore list: Band Activity leaves it out.`,
+      { "data-act": "ignore_command" },
+      () => {
+        menu.close();
+        give("ignore_command", { ignore_entry: callsign, ignore: true });
+      },
+    );
+    const menu = openOverlay(layer, { name: "ignore", question: true }, [choice]);
+    const panel = menu.element.firstChild;
+    panel.classList.add("menu");
+    const box = ui.getBoundingClientRect();
+    panel.style.left = `${Math.max(0, event.clientX - box.left)}px`;
+    panel.style.top = `${Math.max(0, event.clientY - box.top)}px`;
+  }
+
+  async function chooseStrategy(chosen) {
+    const [kind, ...rest] = chosen.split(":");
+    const name = rest.join(":");
+    if (kind === "contest") {
+      give("select_contest", { contest_id: name });
+      return;
+    }
+    if (kind !== "strategy") return;
+    if (shackValue("selected_contest")) {
+      const ended = await give("select_contest", {});
+      if (!ended.taken) return;
+    }
+    give("set_operating_strategy", { name });
+  }
+
+  function giveActivity(activity, qsoExchange) {
+    const features = { special_activity: activity };
+    if (qsoExchange !== null) features.qso_exchange = qsoExchange;
+    give("set_special_activity", features);
+  }
+
+  // --- The overlays ------------------------------------------------------------------------------
+  let ignored = null;
+  function openIgnored() {
+    if (ignored?.isOpen()) return;
+    const entries = el("ul", { class: "entries mono" });
+    const field = el("input", { type: "text", size: "14", "aria-label": "Callsign or pattern" });
+    setHelp(field, "A callsign or a pattern with * and ?, 1 to 13 characters.");
+    const reason = el("div", { class: "refusal", "data-refusal": "ignore_entry" });
+    const refused = (text) => setText(reason, text);
+    const add = button(document, "Add", "Adds the entry to the ignore list.", { "data-act": "ignore_command" }, async () => {
+      const entry = field.value.trim().toUpperCase();
+      if (entry === "") return;
+      setText(reason, "");
+      const answer = await give("ignore_command", { ignore_entry: entry, ignore: true }, refused);
+      if (answer.taken) field.value = "";
+    });
+    const clear = button(document, "Clear", "Empties the ignore list.", { "data-act": "clear_ignore_list" }, () => {
+      setText(reason, "");
+      give("clear_ignore_list", {}, refused);
+    });
+    const form = el("div", { class: "row" }, field, add, clear);
+    ignored = openOverlay(layer, { name: "ignored", title: "Ignored", halt: haltButton(document, give) }, [
+      form,
+      reason,
+      entries,
+    ]);
+    ignored.show = () => {
+      const list = value("ignore_list");
+      const rows = (list ?? []).map((entry) => ({
+        key: entry,
+        content: entry,
+        build: () => {
+          const remove = button(document, "Remove", `Takes ${entry} off the ignore list.`, { "data-act": "ignore_command", "data-choice": "remove" }, () => {
+            setText(reason, "");
+            give("ignore_command", { ignore_entry: entry, ignore: false }, refused);
+          });
+          if (isAuto()) setDisabled(remove, AUTO_HOLDS);
+          return el("li", { "data-entry": entry }, el("span", { text: entry }), remove);
+        },
+      }));
+      if (list === undefined) rows.push({ key: "-", content: "", build: () => el("li", { text: `The ignore list is ${NOT_KNOWN}` }) });
+      else if (rows.length === 0) rows.push({ key: "-", content: "", build: () => el("li", { text: "The ignore list is empty" }) });
+      setRows(entries, rows);
+      for (const control of [field, add, clear]) setDisabled(control, isAuto() ? AUTO_HOLDS : null);
+      for (const remove of entries.querySelectorAll("button")) setDisabled(remove, isAuto() ? AUTO_HOLDS : null);
+    };
+    ignored.show();
+    field.focus();
+  }
+
+  let alerts = null;
+  function openAlerts() {
+    if (alerts?.isOpen()) return;
+    const entries = el("ul", { class: "entries mono" });
+    const clear = button(document, "Clear", "Empties this station's list of OperatorAlerts.", { "data-act": "clear_operator_alerts" }, () =>
+      give("clear_operator_alerts", {}),
+    );
+    alerts = openOverlay(layer, { name: "alerts", title: "Alerts", halt: haltButton(document, give) }, [
+      el("div", { class: "row" }, clear),
+      entries,
+    ]);
+    alerts.show = () => {
+      const history = value("operator_alert_history");
+      const rows = [...(history ?? [])].reverse().map((entry) => ({
+        key: String(entry.id),
+        content: entry,
+        build: () => el("li", { "data-alert": String(entry.id), text: alertText(entry) }),
+      }));
+      if (history === undefined) rows.push({ key: "-", content: "", build: () => el("li", { text: `The alerts are ${NOT_KNOWN}` }) });
+      else if (rows.length === 0) rows.push({ key: "-", content: "", build: () => el("li", { text: "No alerts" }) });
+      setRows(entries, rows);
+      setDisabled(clear, isAuto() ? AUTO_HOLDS : null);
+    };
+    alerts.show();
+  }
+
+  let settingsDrawer = null;
+  function openSettings() {
+    if (settingsDrawer?.isOpen()) return;
+    const power = el("input", { type: "text", size: "8", inputmode: "decimal", "data-setting": "tx_power", "aria-label": "Tx Power (W)" });
+    setHelp(power, "The Tx power this station's QSOs are logged with, in W.");
+    const mode = el("select", { "data-setting": "propagation_mode", "aria-label": "Propagation Mode" });
+    setHelp(mode, "The propagation mode this station's QSOs are logged with.");
+    const modeChoices = [{ value: "", text: "none" }, ...PROPAGATION_MODES.map((one) => ({ value: one, text: one }))];
+    const powerRefusal = el("div", { class: "refusal", "data-refusal": "tx_power" });
+    const modeRefusal = el("div", { class: "refusal", "data-refusal": "propagation_mode" });
+    const giveFields = async (changed) => {
+      const fields = {};
+      const txPower = value("tx_power");
+      const propagation = value("propagation_mode");
+      if (txPower) fields.tx_power = txPower;
+      if (propagation) fields.propagation_mode = propagation;
+      Object.assign(fields, changed);
+      for (const [name, one] of Object.entries(fields)) if (one === null) delete fields[name];
+      setText(powerRefusal, "");
+      setText(modeRefusal, "");
+      await give("set_log_fields", fields, (text, answer) => {
+        const at = answer.field === "propagation_mode" ? modeRefusal : powerRefusal;
+        setText(at, text);
+      });
+      showFields(true);
+    };
+    power.addEventListener("change", () => {
+      const text = power.value.trim();
+      giveFields({ tx_power: text === "" ? null : text });
+    });
+    mode.addEventListener("change", () => giveFields({ propagation_mode: mode.value === "" ? null : mode.value }));
+    const level = button(
+      document,
+      "Set level",
+      "Finds the audio drive of this station's band by a Tune: the shack raises it until the ALC shows.",
+      { "data-act": "find_level" },
+      () => give("find_level", {}),
+    );
+    const levelState = el("div", { class: "line", "data-value": "transmitter_refusal" });
+    function showFields(always) {
+      const txPower = value("tx_power");
+      if (always || document.activeElement !== power) power.value = txPower ?? "";
+      power.placeholder = txPower === undefined ? NOT_KNOWN : "";
+      showChoice(mode, modeChoices, value("propagation_mode") ?? (value("propagation_mode") === null ? "" : undefined));
+      for (const control of [power, mode]) setDisabled(control, isAuto() ? AUTO_HOLDS : null);
+      setDisabled(level, disabledReason("find_level", true));
+      const refusal = value("transmitter_refusal");
+      setText(levelState, refusal ? `Set level: ${words("transmitter_refusal", refusal)}` : "");
+    }
+    settingsDrawer = openOverlay(layer, { name: "settings", station: letter, title: `Station ${letter} · Settings`, halt: haltButton(document, give) }, [
+      el(
+        "section",
+        { "data-section": "log_fields" },
+        el("h3", { text: "Log fields" }),
+        el("label", { class: "field" }, "Tx Power (W) ", power),
+        powerRefusal,
+        el("label", { class: "field" }, "Propagation Mode ", mode),
+        modeRefusal,
+      ),
+      el("section", { "data-section": "level" }, el("h3", { text: "Level" }), el("p", { text: "For this station's band." }), level, levelState),
+    ]);
+    settingsDrawer.show = () => showFields(false);
+    showFields(true);
+  }
+
+  let helpDrawer = null;
+  function openHelp() {
+    if (helpDrawer?.isOpen()) return;
+    const item = (text) => el("li", { text });
+    const section = (title, ...children) => el("section", {}, el("h3", { text: title }), ...children);
+    const versionLine = el("p", { "data-text": "version" });
+    const licence = el("details", {}, el("summary", { text: "GPL-3.0-only: the text of the licence" }), el("pre", { class: "licence", text: LICENCE_TEXT }));
+    const guide = el("a", { href: USER_GUIDE_URL, target: "_blank", rel: "noopener", text: "WSJT-X's online User Guide" });
+    helpDrawer = openOverlay(layer, { name: "help", title: "Help", halt: haltButton(document, give) }, [
+      section(
+        "The pointer",
+        el(
+          "ul",
+          {},
+          item("Waterfall: a click sets the Rx offset, a Shift-click the Tx offset; drag the divider below it to set its height."),
+          item("Band Activity: a click, a tap or Enter on a row gives its callsign as the DX call; a double-click or a double tap calls the station once its QSO has ended; the other button offers to ignore it."),
+          item("Rx Frequency: a double-click or a double tap on a received row calls its station."),
+          item("Erase: a click empties Rx Frequency, a double-click Band Activity too."),
+          item("The offset fields: the wheel steps the offset; with Shift by ten."),
+        ),
+      ),
+      section(
+        "The keys",
+        el(
+          "ul",
+          {},
+          item("Tab moves from control to control; Enter and Space press the one that has the focus."),
+          item("The arrow keys step the offset field that has the focus, with Shift by ten."),
+          item("Esc closes the open question, else the open overlay."),
+          item("No other key does anything of its own."),
+        ),
+      ),
+      section("The program", versionLine),
+      section(
+        "Notice",
+        el("p", { text: "This program is an independent port of WSJT-X. It is not made or endorsed by the authors of WSJT-X." }),
+        el("p", { text: "Its licence is GPL-3.0-only." }),
+        licence,
+      ),
+      section(
+        "Sources",
+        el(
+          "ul",
+          {},
+          item("WSJT-X, by Joe Taylor, K1JT, and the WSJT Development Group"),
+          item("AD1C's country file (country-files.com)"),
+          item("Club Log's most-wanted list"),
+          item("PSK Reporter"),
+        ),
+        el("p", {}, guide),
+      ),
+    ]);
+    helpDrawer.show = () => {
+      const text = version ? `Version ${version.version} · build ${version.build}` : `Version ${NOT_KNOWN}`;
+      setText(versionLine, text);
+    };
+    helpDrawer.show();
+  }
+
+  // --- What the station gives --------------------------------------------------------------------
+  /** Why a control is disabled: the radio's lack first, then Auto; null where it acts. */
+  function disabledReason(control, isHeldByAuto) {
+    const abilities = value("radio_abilities");
+    if (Array.isArray(abilities)) {
+      const missing = (NEEDS[control] ?? []).find((ability) => !abilities.includes(ability));
+      if (missing) return `The radio cannot ${words("radio_abilities", missing)}`;
+    }
+    return isHeldByAuto && isAuto() ? AUTO_HOLDS : null;
+  }
+
+  function showBand() {
+    const offers = value("band_offers") ?? [];
+    const choices = offers.map((offer) => ({
+      value: offer.band,
+      text: offer.band,
+      off: offer.outside_radio ? `The radio cannot transmit on ${offer.band}` : undefined,
+    }));
+    showChoice(bandSelect, choices, value("band"), "no band");
+    setDisabled(bandSelect, isAuto() ? AUTO_HOLDS : null);
+  }
+
+  function showMode() {
+    const choices = [
+      { value: "ft8", text: "FT8" },
+      { value: "ft4", text: "FT4" },
+    ];
+    showChoice(modeSelect, choices, value("operating_mode"));
+    setDisabled(modeSelect, isAuto() ? AUTO_HOLDS : null);
+  }
+
+  function showStrategy() {
+    const strategies = shackValue("operating_strategies") ?? [];
+    const contests = shackValue("contests") ?? [];
+    const choices = [
+      ...strategies.map((one) => ({ value: `strategy:${one.name}`, text: one.name, group: "Strategy" })),
+      ...contests.map((one) => ({ value: `contest:${one.id}`, text: one.name, group: "Contest" })),
+    ];
+    const contest = shackValue("selected_contest");
+    const selected = value("selected_strategy");
+    let chosen;
+    if (contest) chosen = `contest:${contest.id}`;
+    else if (selected) chosen = `strategy:${selected.name}`;
+    else if (contest === undefined || selected === undefined) chosen = undefined;
+    else chosen = null;
+    showChoice(strategySelect, choices, chosen);
+    setDisabled(strategySelect, isAuto() ? AUTO_HOLDS : null);
+  }
+
+  function showActivity() {
+    const contest = shackValue("selected_contest");
+    const shownActivity = contest ? value("activity_in_force") : value("special_activity");
+    const choices = ACTIVITIES.map((one) => ({ value: one, text: words("special_activity", one) }));
+    showChoice(activitySelect, choices, shownActivity);
+    setDisabled(activitySelect, contest ? CONTEST_ACTIVITY : isAuto() ? AUTO_HOLDS : null);
+    exchange.hidden = !WITH_EXCHANGE.includes(shownActivity);
+    const given = value("qso_exchange") ?? "";
+    const isTyping = document.activeElement === exchange && exchange.value !== exchange.wstxShown;
+    if (!isTyping) {
+      exchange.value = given;
+      exchange.wstxShown = given;
+    }
+    setDisabled(exchange, isAuto() ? AUTO_HOLDS : null);
+    const special = value("special_activity");
+    activityMark.hidden = !special || special === "none";
+    setText(activityMark, special ? words("special_activity", special) : "");
+    const isHound = special === "hound";
+    setMark(activityMark, "data-state", isHound ? (value("hound_verified") === true ? "green" : "red") : null);
+  }
+
+  function showButtons() {
+    const isOn = isAuto();
+    setMark(auto, "aria-pressed", isOn ? "true" : "false");
+    setText(auto, isOn ? "Auto on" : "Auto");
+    setDisabled(auto, isOn ? null : disabledReason("auto", false));
+    setDisabled(cq, disabledReason("cq", true));
+    const tuneOn = value("tune_on") === true;
+    const remaining = value("tune_remaining_seconds");
+    setText(tune, tuneOn && Number.isFinite(remaining) ? `Tune · ${remaining} s` : "Tune");
+    setMark(tune, "aria-pressed", tuneOn ? "true" : "false");
+    setDisabled(tune, tuneOn ? null : disabledReason("tune", true));
+    const isSwrFault =
+      value("emergency_halt_cause") === "swr_fault" || value("transmitter_refusal") === "swr_fault_lasts";
+    setMark(tune, "data-state", isSwrFault ? "red" : null);
+  }
+
+  /** The text of txLine of the TransmitCondition; null while it is not given. */
+  function txText() {
+    const condition = value("transmit_condition");
+    if (condition === undefined || !(condition in TX_LINE)) return null;
+    const cause = value("emergency_halt_cause");
+    return filled(TX_LINE[condition], cause ? words("emergency_halt_cause", cause) : NOT_KNOWN);
+  }
+
+  function showTxLine() {
+    const base = txText();
+    if (base === null) {
+      setText(txLine, `Tx ${NOT_KNOWN}`);
+      return;
+    }
+    let text = base;
+    const refusals = [];
+    if (value("refusal")) refusals.push(words("refusal", value("refusal")));
+    if (value("transmitter_refusal")) refusals.push(words("transmitter_refusal", value("transmitter_refusal")));
+    if (refusals.length > 0) text += ` · not sent: ${refusals.join("; ")}`;
+    if (value("tune_on") === true) text += " · Tune";
+    if (value("on_air") === true) text += " · on the air";
+    setText(txLine, text);
+  }
+
+  function showAutoLine() {
+    const on = value("auto_on");
+    const parts = [];
+    if (on === undefined) parts.push(`Auto ${NOT_KNOWN}`);
+    else if (on) {
+      const wait = value("wait_reason");
+      parts.push(wait ? `Auto on · waiting: ${words("wait_reason", wait)}` : "Auto on");
+    } else {
+      const reason = value("off_reason");
+      parts.push(reason ? `Auto off · ${words("off_reason", reason)}` : "Auto off");
+    }
+    const left = value("left");
+    if (left) parts.push(`left ${left.other_callsign}: ${words("left", left.leave_reason)}`);
+    for (const pause of value("retry_pauses") ?? []) {
+      const where = [pause.band, words("operating_mode", pause.operating_mode)].filter(Boolean).join(" ");
+      parts.push(`no call to ${pause.other_callsign} on ${where} before ${utc(pause.end_ms)}`);
+    }
+    const cqLeft = value("cq_pause_left");
+    if (Number.isFinite(cqLeft)) parts.push(`CQ pause · ${cqLeft} periods left`);
+    const count = value("leave_count");
+    if (count) parts.push(`leaves after ${count.remaining} more${count.staying ? " · staying" : ""}`);
+    const choice = value("tx_choice");
+    if (choice) {
+      const level = Number.isFinite(choice.level_db) ? ` at ${choice.level_db} dB` : "";
+      parts.push(`Tx offset chosen: ${choice.tx_offset_hz} Hz${level}`);
+    }
+    setText(autoLine, parts.join(" · "));
+  }
+
+  function showLines() {
+    const message = value("message_to_send");
+    setText(messageLine, message ? `Next: ${message}` : "");
+    const waiting = value("waiting_start");
+    let after = "";
+    if (waiting) after = waiting.other_callsign ? `After this QSO: call ${waiting.other_callsign}` : "After this QSO: CQ";
+    setText(afterLine, after);
+    setText(loggedLine, logged.map((one) => `✓ Logged ${one.call}`).join(" · "));
+  }
+
+  function showStrategyLine() {
+    const contest = shackValue("selected_contest");
+    const selected = value("selected_strategy");
+    const continent = value("own_continent");
+    let strategy = "";
+    if (!contest) strategy = selected ? `Strategy: ${selected.name}` : selected === undefined ? `Strategy ${NOT_KNOWN}` : "";
+    if (continent === null) strategy = [strategy, "Set the station's continent"].filter(Boolean).join(" · ");
+    setText(strategyText, strategy);
+    let contestLine = "";
+    if (shackValue("selection_end")) contestLine = "Contest ended · not in the contest file";
+    else if (contest) {
+      const parts = [contest.name];
+      const at = shackValue("contest_selected_at");
+      if (at) parts.push(`selected ${at}`);
+      const tally = latestList()?.tally;
+      if (tally) parts.push(`${tally.qsos} QSOs · ${tally.multipliers} multipliers · score ${tally.score}`);
+      contestLine = parts.join(" · ");
+    }
+    setText(contestText, contestLine);
+    const late = latestList()?.period_decoded?.decoded_late === true;
+    setText(lateText, late ? "Decoding fell behind" : "");
+  }
+
+  function latestList() {
+    let latest = null;
+    for (const list of shown?.ranked_lists ?? []) {
+      if (!latest || list.period_decoded.period_start_ms >= latest.period_decoded.period_start_ms) latest = list;
+    }
+    return latest;
+  }
+
+  function showPeriod() {
+    const gone = value("period_gone_pct");
+    const isKnown = Number.isFinite(gone);
+    periodFill.style.setProperty("--gone", `${isKnown ? Math.min(100, Math.max(0, gone)) : 0}%`);
+    setMark(periodBar, "aria-valuenow", isKnown ? String(gone) : null);
+    setMark(periodBar, "data-state", value("on_air") === true ? "red" : "green");
+  }
+
+  function showReadiness() {
+    const dialHz = value("actual_dial_frequency");
+    let dialText = `Dial ${NOT_KNOWN}`;
+    if (dialHz === null) dialText = "No dial";
+    else if (Number.isFinite(dialHz)) dialText = `${megahertz(dialHz)} MHz`;
+    setText(dial, dialText);
+    const live = value("slice_live");
+    setText(sliceReady, live === undefined ? `Slice ${NOT_KNOWN}` : live ? "Slice live" : "Slice not live");
+    setMark(sliceReady, "data-state", live === false ? "error" : null);
+  }
+
+  function showProblems() {
+    const entries = [];
+    const add = (name, text) => entries.push({ name, text });
+    const cause = value("emergency_halt_cause");
+    if (cause) {
+      const cleared = HALT_CLEARED_BY[cause];
+      add("emergency_halt", ["Emergency halt", words("emergency_halt_cause", cause), cleared].filter(Boolean).join(" · "));
+    }
+    if (value("slice_live") === false) add("slice_not_live", ERROR_ENTRIES.slice_not_live.text);
+    const refusal = value("refusal");
+    if (LISTED_REFUSALS.includes(refusal)) add("tx_refused", filled(ERROR_ENTRIES.tx_refused.text, words("refusal", refusal)));
+    const audio = value("audio_condition");
+    if (audio && audio !== "audio_running") {
+      add("audio_not_ready", filled(ERROR_ENTRIES.audio_not_ready.text, words("audio_condition", audio)));
+    }
+    for (const target of value("udp_conditions") ?? []) {
+      const address = Number.isFinite(target.port) ? `${target.address}:${target.port}` : target.address;
+      add("external_log_failed", filled(ERROR_ENTRIES.external_log_failed.text, address, words("udp_conditions", target.condition)));
+    }
+    problems.show(withLinkEntries(ui, link, entries));
+  }
+
+  function showLabel() {
+    const band = value("band");
+    const bandText = band === undefined ? NOT_KNOWN : band ?? "no band";
+    const label = `${letter} · ${bandText} · ${txText() ?? `Tx ${NOT_KNOWN}`}`;
+    if (label === ui.wstxLabel) return;
+    ui.wstxLabel = label;
+    ask(ui, "label", { letter, text: label });
+  }
+
+  function announce() {
+    const history = value("operator_alert_history");
+    if (!Array.isArray(history)) return;
+    const highest = history.reduce((most, entry) => Math.max(most, entry.id), -1);
+    if (isOpening || highestAlert === null) {
+      isOpening = false;
+      highestAlert = highest;
+      return;
+    }
+    const display = shackValue("display_settings");
+    const isShown = document.visibilityState !== "hidden";
+    for (const entry of history) {
+      if (entry.id <= highestAlert) continue;
+      if (entry.calls_own_station) {
+        if (display?.alert_sound && isShown) ask(ui, "play_sound", { name: "old_phone" });
+        if (display?.alert_notification) ask(ui, "notify", { title: `${entry.callsign} calls you`, body: entry.message_text });
+      } else {
+        if (display?.alert_sound && isShown && entry.sound) ask(ui, "play_sound", { name: entry.sound });
+        if (display?.alert_notification) {
+          ask(ui, "notify", { title: `Alert ${entry.callsign}`, body: `${entry.message_text} · ${entry.selection_name}` });
+        }
+      }
+    }
+    highestAlert = Math.max(highestAlert, highest);
+  }
+
+  function showAll(names) {
+    if (!shown || !shack) return;
+    const shackShown = shack;
+    bandActivity.show(shown, shackShown);
+    rxFrequency.show(shown, shackShown);
+    waterfall.show(shown, shackShown, names);
+    showBand();
+    showMode();
+    showStrategy();
+    showActivity();
+    showButtons();
+    showTxLine();
+    showAutoLine();
+    showLines();
+    showStrategyLine();
+    showPeriod();
+    showReadiness();
+    showProblems();
+    showLabel();
+    setDisabled(haltQso, null);
+    for (const overlay of [ignored, alerts, settingsDrawer, helpDrawer]) if (overlay?.isOpen()) overlay.show();
+    if (names.includes("operator_alert_history")) announce();
+    if (names.includes("band_refusal") && isBandAsked && value("band_refusal")) {
+      isBandAsked = false;
+      asking.say(words("band_refusal", value("band_refusal")));
+    }
+  }
+
+  // --- What holds the UI tells it ----------------------------------------------------------------
+  hear(place, "item", ({ name, item }) => {
+    if (name === "spectrum_row" || name === "detailed_spectrum_row") {
+      waterfall.row(item);
+      return;
+    }
+    if (name === "qso_kept" && item?.qso?.station_letter === letter) {
+      const one = { call: item.qso.call };
+      logged.push(one);
+      showLines();
+      const view = document.defaultView;
+      view.setTimeout(() => {
+        logged.splice(logged.indexOf(one), 1);
+        showLines();
+      }, MESSAGE_LINES.LOGGED_SECONDS * 1000);
+    }
+  });
+  hear(place, "updated", ({ isUpdated }) => {
+    link.isUpdated = isUpdated;
+    showProblems();
+  });
+  hear(place, "status", (status) => {
+    version = status;
+    if (helpDrawer?.isOpen()) helpDrawer.show();
+  });
+
+  return {
+    show(nextShown, nextShack, names) {
+      shown = nextShown;
+      shack = nextShack;
+      showAll(names);
+    },
+    stale(stale) {
+      link.isStale = stale;
+      setMark(ui, "data-stale", stale);
+      if (!stale) isOpening = true;
+      showProblems();
+    },
+  };
+}
+
+/** An OperatorAlert in the history's words ('CL-042-07'). */
+function alertText(entry) {
+  const mode = words("operating_mode", entry.operating_mode);
+  const where = [entry.band, mode].filter(Boolean).join(" ");
+  const snr = Number.isFinite(entry.snr_db) ? `${entry.snr_db} dB` : "";
+  const head = `${utc(entry.period_start_ms)} ${entry.callsign} ${entry.message_text}`;
+  return [head, entry.selection_name, where, snr].filter(Boolean).join(" · ");
 }

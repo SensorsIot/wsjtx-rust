@@ -7,6 +7,8 @@
 //   radio_list              gives a promise of the list of radios
 //   save_file { name, text }   gives a file to the browser as a download
 //   play_sound { name }     plays an OperatorAlertSound
+//   notify { title, body }  shows a notification of the browser
+//   label { letter, text }  the label of a StationUI: its tab's, and its window's title
 //   open_window { letter, place }   opens the window of a StationUI, or brings an open one to the
 //                           front; gives whether it is open
 //   tab_chosen              another tab is shown
