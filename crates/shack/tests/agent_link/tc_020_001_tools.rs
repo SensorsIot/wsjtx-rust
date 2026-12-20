@@ -335,7 +335,11 @@ fn a_tool_that_is_none_is_refused_as_an_unknown_tool() {
     let agent = agent();
     let modern = Rpc::call("wstx_other", r#"{"view":"callsign"}"#, MODERN);
     assert_eq!(rpc_error(&agent.ask(&modern), 400).0, INVALID_PARAMS);
-    let legacy = Rpc::call("wstx_other", r#"{"view":"callsign"}"#, Version::Legacy(0));
+    let legacy = Rpc::call(
+        "wstx_other",
+        r#"{"view":"callsign"}"#,
+        Version::Handshake(0),
+    );
     assert_eq!(rpc_error(&agent.ask(&legacy), 200).0, INVALID_PARAMS);
     agent.uis.assert_no_request();
 }

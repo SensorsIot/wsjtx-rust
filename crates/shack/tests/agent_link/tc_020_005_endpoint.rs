@@ -2,7 +2,7 @@
 //! the order of their checks ('CL-012-01').
 
 use wstx_shack::mcp_endpoint::{BODY_BYTES_MAX, PATH, SERVER_NAME};
-use wstx_shack::protocol_versions::{LEGACY, MODERN};
+use wstx_shack::protocol_versions::{HANDSHAKE, MODERN};
 use wstx_ui::ShackValue;
 
 use crate::common::json::Json;
@@ -15,7 +15,7 @@ use crate::common::mcp::{
 use crate::common::web::{Answer, Request};
 
 const NEW: Version = Version::Modern;
-const OLD: Version = Version::Legacy(0);
+const OLD: Version = Version::Handshake(0);
 
 /// The answer of the endpoint to the request from the shack's own origin.
 fn ask(link: &TestLink, rpc: &Rpc) -> Answer {
@@ -67,7 +67,7 @@ fn assert_modern_result(result: &Json) {
 
 /// A result of an offered version other than the modern one: no resultType and no _meta.
 #[track_caller]
-fn assert_legacy_result(result: &Json) {
+fn assert_handshake_result(result: &Json) {
     let mut result = result.clone();
     let members = result.members();
     assert!(!members.contains_key("resultType"), "{members:?}");
@@ -85,7 +85,9 @@ fn assert_version_not_offered(answer: &Answer, requested: &str) {
         error.at(&["code"]).clone(),
         Json::Number(VERSION_NOT_OFFERED.to_string())
     );
-    let supported = [MODERN, LEGACY[0], LEGACY[1]].map(Json::text).to_vec();
+    let supported = [MODERN, HANDSHAKE[0], HANDSHAKE[1]]
+        .map(Json::text)
+        .to_vec();
     assert_eq!(
         error.at(&["data", "supported"]).clone(),
         Json::Array(supported)
@@ -126,11 +128,14 @@ fn a_request_without_origin_passes_and_no_authorization_is_asked() {
 // Factor: version=handshake
 // Factor: method=toolsCall
 #[test]
-fn a_tools_call_of_each_legacy_version_is_answered() {
+fn a_tools_call_of_each_handshake_version_is_answered() {
     let link = TestLink::start();
-    for at in 0..LEGACY.len() {
-        let answer = ask(&link, &Rpc::read("radio_list", None, Version::Legacy(at)));
-        assert_legacy_result(&result(&as_agent_answer(&answer)));
+    for at in 0..HANDSHAKE.len() {
+        let answer = ask(
+            &link,
+            &Rpc::read("radio_list", None, Version::Handshake(at)),
+        );
+        assert_handshake_result(&result(&as_agent_answer(&answer)));
     }
 }
 
@@ -145,7 +150,7 @@ fn discover_lists_the_versions_in_their_order_and_names_the_shack() {
     let answer = ask(&link, &Rpc::new("server/discover", NEW));
     let result = result(&as_agent_answer(&answer));
     let text = result.write();
-    let places: Vec<usize> = [MODERN, LEGACY[0], LEGACY[1]]
+    let places: Vec<usize> = [MODERN, HANDSHAKE[0], HANDSHAKE[1]]
         .iter()
         .map(|v| {
             text.find(&format!("\"{v}\""))
@@ -188,7 +193,7 @@ fn a_ping_is_answered_in_each_version() {
     assert_eq!(keys, ["_meta", "resultType"], "these two alone");
     let meta: Vec<String> = modern.at(&["_meta"]).members().keys().cloned().collect();
     assert_eq!(meta, [SERVER_INFO_KEY]);
-    for version in [OLD, Version::Legacy(1)] {
+    for version in [OLD, Version::Handshake(1)] {
         let answer = ask(&link, &Rpc::new("ping", version));
         assert_eq!(
             result(&as_agent_answer(&answer)),
@@ -235,10 +240,10 @@ fn a_request_without_id_of_another_method_is_invalid() {
 // Factor: method=initialize
 // Factor: version=handshake
 #[test]
-fn initialize_is_answered_with_the_legacy_version_it_asks_for() {
+fn initialize_is_answered_with_the_handshake_version_it_asks_for() {
     let link = TestLink::start();
     link.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
-    for version in LEGACY {
+    for version in HANDSHAKE {
         let mut rpc = Rpc::new("initialize", OLD);
         rpc.params = format!(
             r#""protocolVersion":"{version}","capabilities":{{}},"clientInfo":{{"name":"t","version":"1"}}"#
@@ -248,7 +253,7 @@ fn initialize_is_answered_with_the_legacy_version_it_asks_for() {
         let rpc = rpc.with(VERSION_HEADER, MODERN);
         let mut result = result(&as_agent_answer(&ask(&link, &rpc)));
         assert_eq!(result.at(&["protocolVersion"]).clone(), Json::text(version));
-        assert_legacy_result(&result);
+        assert_handshake_result(&result);
         assert_server_info(result.at(&["serverInfo"]).clone());
         assert_names_the_shack(result);
     }
@@ -258,7 +263,7 @@ fn initialize_is_answered_with_the_legacy_version_it_asks_for() {
 // Factor: method=initializeOther
 // Factor: version=handshake
 #[test]
-fn initialize_of_another_version_is_answered_with_the_first_legacy_one() {
+fn initialize_of_another_version_is_answered_with_the_first_handshake_one() {
     let link = TestLink::start();
     for asked in ["2024-11-05", MODERN, "nonsense"] {
         let mut rpc = Rpc::new("initialize", OLD);
@@ -268,7 +273,7 @@ fn initialize_of_another_version_is_answered_with_the_first_legacy_one() {
         let mut result = result(&as_agent_answer(&ask(&link, &rpc)));
         assert_eq!(
             result.at(&["protocolVersion"]).clone(),
-            Json::text(LEGACY[0]),
+            Json::text(HANDSHAKE[0]),
             "{asked}"
         );
     }
@@ -480,7 +485,7 @@ fn headers_that_do_not_match_are_refused() {
     let rows = [
         // Another version in the header.
         modern(call.clone())
-            .with(VERSION_HEADER, LEGACY[0])
+            .with(VERSION_HEADER, HANDSHAKE[0])
             .with(METHOD_HEADER, "tools/call")
             .with(crate::common::mcp::NAME_HEADER, "wstx_read"),
         // No method header.
@@ -522,7 +527,7 @@ fn headers_that_do_not_match_are_refused() {
 // Proves: TC-020-005-N
 // Factor: refusal=methodNotFound
 #[test]
-fn a_method_not_found_is_404_modern_and_200_legacy() {
+fn a_method_not_found_is_404_modern_and_200_handshake() {
     let link = TestLink::start();
     let answer = ask(&link, &Rpc::new("resources/list", NEW));
     assert_eq!(
@@ -585,7 +590,7 @@ fn of_two_neighbouring_checks_the_first_decides() {
     let mut both = Rpc::new("ping", NEW);
     both.bare = true;
     both.raw_body = Some(both.body_text().replace(MODERN, "2099-01-01").into_bytes());
-    let both = both.with(VERSION_HEADER, LEGACY[1]);
+    let both = both.with(VERSION_HEADER, HANDSHAKE[1]);
     assert_version_not_offered(&ask(&link, &both), "2099-01-01");
     // Within 7, with the version in _meta: no client capabilities before a version not offered.
     let mut both = Rpc::new("ping", NEW);
