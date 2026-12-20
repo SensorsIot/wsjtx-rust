@@ -1878,7 +1878,7 @@ package WstxRadioControllerRequirements {
                 + "only when its AudioEndpoint changed (Configuration::impl::accept, "
                 + "MainWindow::on_actionSettings_triggered, SoundInput::start)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-002-003'> 'The slice audio\'s condition, its loss and its reopening' {
