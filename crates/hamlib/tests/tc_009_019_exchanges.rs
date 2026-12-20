@@ -13,7 +13,7 @@
 //! radio itself over CI-V before and after the product (common::civ) and leaves it released on
 //! 14.074 MHz.
 //!
-//! On the real IC-7300 (common::real) the tests of the readings, the dial set, the key and the
+//! On the real IC-7300 (common::real), at the rate of `WSTX_TEST_RADIO_BAUD`, the tests of the readings, the dial set, the key and the
 //! release, the meters and the search run, each under the guard of common::civ that sets the
 //! radio back; those that need a fault of the simulator or a dial turned by the tester skip.
 
@@ -21,7 +21,7 @@ mod common;
 
 use std::time::{Duration, Instant};
 
-use common::real::{port, skips_on_the_real_radio};
+use common::real::{baud, port, skips_on_the_real_radio};
 use common::shack::radio::X;
 use common::shack::{Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
 use common::{civ, ends, linked, tester, until_linked, Log, TESTER_MS};
@@ -186,7 +186,7 @@ fn the_search_finds_the_radio_named_by_its_dial() {
     else {
         panic!("{last:?}");
     };
-    assert_eq!((serial_port.as_str(), *serial_rate), (port(), 115_200));
+    assert_eq!((serial_port.as_str(), *serial_rate), (port(), baud()));
     for ability in [
         RadioAbility::KeyOverLink,
         RadioAbility::SetPower,

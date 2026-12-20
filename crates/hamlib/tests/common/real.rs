@@ -7,7 +7,8 @@
 //! **On the real IC-7300**, only while the principal is present and nobody else operates the radio
 //! (the official WSJT-X beside it with Rig=None does not count), and with the reservation
 //! IC-7300 held by the run:
-//! - the radio on, at its USB port COM3 with the USB Audio CODEC; CI-V 115200 baud, address 94;
+//! - the radio on, at its USB port COM3 with the USB Audio CODEC; CI-V address 94, at the rate
+//!   `WSTX_TEST_RADIO_BAUD` gives (115200 when unset; the principal's IC-7300 answers at 9600);
 //!   USB SEND and USB Keying (CW and RTTY) OFF, so that a port opened does not key it; a dummy
 //!   load or an antenna with an SWR near 1 on it;
 //! - its USB MOD input taken from USB in the data mode, for the level finding;
@@ -18,6 +19,7 @@
 //!
 //! ```text
 //! $env:WSTX_TEST_RADIO_PORT = 'COM3'
+//! $env:WSTX_TEST_RADIO_BAUD = '9600'
 //! $env:WSTX_TEST_IC7300_PLAY = '{0.0.0.00000000}.{6af6d44e-2898-4a56-b799-1f1ecdcc6631}'
 //! python harness/general/core/tools/reserve.py run IC-7300 --by tester -- cargo test --locked -p wstx-hamlib -- --ignored --show-output --test-threads=1
 //! ```
@@ -37,6 +39,10 @@ use std::sync::OnceLock;
 pub const SIMULATOR_PORT: &str = "COM4";
 /// The name of the environment variable that gives the real radio's port.
 pub const PORT_VARIABLE: &str = "WSTX_TEST_RADIO_PORT";
+/// The name of the one that gives the real radio's CI-V rate in baud.
+pub const BAUD_VARIABLE: &str = "WSTX_TEST_RADIO_BAUD";
+/// The CI-V rate where `BAUD_VARIABLE` is unset: the simulator's.
+pub const DEFAULT_BAUD: i64 = 115_200;
 /// The name of the one that gives the id of the real radio's render AudioEndpoint.
 pub const PLAY_VARIABLE: &str = "WSTX_TEST_IC7300_PLAY";
 
@@ -52,6 +58,18 @@ pub const BANDS_HZ: [(f64, f64); 4] = [
 pub fn port() -> &'static str {
     static PORT: OnceLock<String> = OnceLock::new();
     PORT.get_or_init(|| std::env::var(PORT_VARIABLE).unwrap_or_else(|_| SIMULATOR_PORT.into()))
+}
+
+/// The CI-V rate in baud the radio answers at.
+pub fn baud() -> i64 {
+    static BAUD: OnceLock<i64> = OnceLock::new();
+    *BAUD.get_or_init(|| match std::env::var(BAUD_VARIABLE) {
+        Ok(rate) => rate
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("inconclusive: {BAUD_VARIABLE} = {rate:?}, no rate")),
+        Err(_) => DEFAULT_BAUD,
+    })
 }
 
 /// Whether the radio is the real IC-7300: any port but the simulator's.

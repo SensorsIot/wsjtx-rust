@@ -37,9 +37,9 @@ pub fn tester(does: &str) {
 /// What the tester does, or the principal at the real radio, when the radio does not answer.
 pub fn wake_the_radio() {
     if real::on_the_real_radio() {
-        let port = real::port();
+        let (port, baud) = (real::port(), real::baud());
         tester(&format!(
-            "the real IC-7300 on {port}: on, CI-V 115200 baud, address 94"
+            "the real IC-7300 on {port}: on, CI-V {baud} baud, address 94"
         ));
     } else {
         tester("transport_start of the IC-7300 simulator on COM5, if it does not run");

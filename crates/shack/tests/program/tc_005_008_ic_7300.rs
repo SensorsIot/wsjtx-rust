@@ -15,6 +15,9 @@
 //! Nothing reaches the network: no logbook but the program's own in the test's folder, no logger
 //! over UDP, no Club Log, no PSK Reporter, no LoTW.
 //!
+//! The radio's CI-V rate is `WSTX_TEST_RADIO_BAUD` (115200 when unset; the principal's IC-7300
+//! answers at 9600), set before the command with `$env:WSTX_TEST_RADIO_BAUD = '9600'`.
+//!
 //! The suite `shack-simulator` runs every ignored test of wstx-shack; without the variables of
 //! the IC-7300 this test opens no port and only says that it was skipped.
 
@@ -43,9 +46,11 @@ use crate::common::program::{
 };
 use crate::common::TestFolder;
 
-/// The real IC-7300: its serial port, its CI-V rate and its name in Hamlib's list.
+/// The real IC-7300: its serial port, the variable of its CI-V rate with the rate where it is
+/// unset, and its name in Hamlib's list.
 const PORT: &str = "COM3";
-const SERIAL_RATE: i64 = 115_200;
+const BAUD: &str = "WSTX_TEST_RADIO_BAUD";
+const DEFAULT_BAUD: i64 = 115_200;
 const MANUFACTURER: &str = "Icom";
 const MODEL: &str = "IC-7300";
 
@@ -56,8 +61,8 @@ const RECORD: &str = "WSTX_TEST_IC7300_RECORD";
 const PLAY: &str = "WSTX_TEST_IC7300_PLAY";
 
 const PREPARE: &str = "inconclusive: prepare, under the reservation IC-7300 and with the \
-    principal present, the IC-7300 switched on at COM3 (CI-V 115200 baud), nothing else holding \
-    COM3, and the variables WSTX_TEST_LIVE_FOLDER (an existing folder the live run may write \
+    principal present, the IC-7300 switched on at COM3 (CI-V at WSTX_TEST_RADIO_BAUD baud, 115200 \
+    when unset), nothing else holding COM3, and the variables WSTX_TEST_LIVE_FOLDER (an existing folder the live run may write \
     below), WSTX_TEST_IC7300_RECORD (the capture AudioEndpoint id of its USB Audio CODEC) and \
     WSTX_TEST_IC7300_PLAY (its render AudioEndpoint id)";
 
@@ -94,6 +99,17 @@ fn prepared() -> Option<(PathBuf, String, String)> {
         folder.display()
     );
     Some((folder, missing(record, RECORD), missing(play, PLAY)))
+}
+
+/// The radio's CI-V rate in baud: `WSTX_TEST_RADIO_BAUD`, DEFAULT_BAUD when unset.
+fn serial_rate() -> i64 {
+    match std::env::var(BAUD) {
+        Ok(rate) => rate
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("{PREPARE}. {BAUD} = {rate:?}, no rate")),
+        Err(_) => DEFAULT_BAUD,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -133,7 +149,7 @@ impl OwnLink {
         let open = HamlibExchange::Open {
             model: rig.model,
             serial_port: PORT.into(),
-            serial_rate: SERIAL_RATE,
+            serial_rate: serial_rate(),
         };
         let opened = exchange(&mut *hamlib, open);
         let link = OwnLink(hamlib);
