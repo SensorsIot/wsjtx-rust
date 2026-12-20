@@ -1,0 +1,226 @@
+//! What every test of a VerificationCase uses: the fixtures, the page, and the names page.mjs gives
+//! the places of the page.
+
+pub use crate::browser::{member, object, string};
+pub use crate::give::*;
+pub use crate::page::*;
+pub use wstx_settings::{Json, StationLetter};
+pub use wstx_ui::{ShackValue, StationValue};
+
+/// Station A, the one of the base shack.
+pub const A: StationLetter = StationLetter::A;
+
+/// The page with the base shack and these values of station A.
+pub fn open(values: Vec<StationValue>) -> Page {
+    Page::open(Opening::new(shack_base(), values))
+}
+
+/// The page with the base shack and station A, and these values of the shack.
+pub fn open_shack(shack: Vec<ShackValue>) -> Page {
+    Page::open(Opening::new(shack, station_base(A)))
+}
+
+/// The page of the base shack and station.
+pub fn open_base() -> Page {
+    open(station_base(A))
+}
+
+/// The base station with one value given anew.
+pub fn base_with(value: StationValue) -> Vec<StationValue> {
+    with_station(station_base(A), value)
+}
+
+/// A selector inside station A's StationUI.
+pub fn a(inside: &str) -> String {
+    at(A, inside)
+}
+
+/// A part of a StationUI.
+pub fn part(name: &str) -> String {
+    format!("[data-part=\"{name}\"]")
+}
+
+/// The control that gives an act.
+pub fn act(name: &str) -> String {
+    format!("[data-act=\"{name}\"]")
+}
+
+/// The control of an act with this choice.
+pub fn act_choice(name: &str, choice: &str) -> String {
+    format!("[data-act=\"{name}\"][data-choice=\"{choice}\"]")
+}
+
+/// The place that shows a value.
+pub fn value(name: &str) -> String {
+    format!("[data-value=\"{name}\"]")
+}
+
+/// A line made of several values.
+pub fn line(name: &str) -> String {
+    format!("[data-text=\"{name}\"]")
+}
+
+/// A control without an act of its own.
+pub fn control(name: &str) -> String {
+    format!("[data-control=\"{name}\"]")
+}
+
+/// An entry of an error field.
+pub fn entry(name: &str) -> String {
+    format!("[data-entry=\"{name}\"]")
+}
+
+/// An overlay or a question that is open.
+pub fn overlay(name: &str) -> String {
+    format!("[data-overlay=\"{name}\"]")
+}
+
+/// The rows of a kind.
+pub fn rows_of(kind: &str) -> String {
+    format!("[data-row=\"{kind}\"]")
+}
+
+/// The result line of station A.
+pub fn result_a() -> String {
+    a(&line("result"))
+}
+
+/// The value of a form control: an input's or a select's.
+pub fn control_value(page: &mut Page, selector: &str) -> Option<String> {
+    match page.eval(&format!(
+        "(() => {{ const e = __wstx.one({}); return e ? String(e.value) : null; }})()",
+        quoted(selector)
+    )) {
+        Json::String(value) => Some(value),
+        _ => None,
+    }
+}
+
+/// The box of an element: left, top, right, bottom, in CSS pixels.
+pub fn place(page: &mut Page, selector: &str) -> [f64; 4] {
+    let found = page.eval(&format!(
+        "(() => {{ const e = __wstx.one({}); if (!e) return null; const b = e.getBoundingClientRect(); \
+         return [b.left, b.top, b.right, b.bottom]; }})()",
+        quoted(selector)
+    ));
+    let Json::Array(numbers) = found else {
+        panic!("the page shows {selector}");
+    };
+    let mut out = [0.0; 4];
+    for (at, number) in numbers.into_iter().enumerate() {
+        out[at] = match number {
+            Json::Number(n) => n.parse().expect("a coordinate"),
+            other => panic!("a coordinate: {}", other.text()),
+        };
+    }
+    out
+}
+
+/// WstxShack::StatusRule: the status of a refusal by its code.
+pub fn status_of(code: &str) -> u16 {
+    match code {
+        "invalidRequest" | "unsupportedVersion" | "outOfRange" => 400,
+        c if c.starts_with("invalid") => 400,
+        "forbiddenOrigin" => 403,
+        "notFound" => 404,
+        "requestTooLarge" => 413,
+        "unsupportedMediaType" => 415,
+        "storageUnavailable" => 503,
+        _ => 409,
+    }
+}
+
+/// The body and the status with which the operator link answers an act with this item: v and the
+/// item's features, with its code and message where it is a refusal or a failure ('CL-003-08').
+pub fn answer_body(item: &wstx_ui::AnswerItem) -> (u16, Json) {
+    let mut members = vec![("v".to_owned(), Json::Number("1".into()))];
+    members.extend(item.json());
+    let status = match item.code() {
+        Some(code) => {
+            members.push(("code".into(), string(&code)));
+            if let Some(message) = item.message() {
+                members.push(("message".into(), string(message)));
+            }
+            status_of(&code)
+        }
+        None => 200,
+    };
+    (status, Json::Object(members))
+}
+
+/// The next act of this name is answered with this item.
+pub fn answer_with(page: &mut Page, name: &str, item: &wstx_ui::AnswerItem) {
+    let (status, body) = answer_body(item);
+    page.answer(name, status, body);
+}
+
+/// The next act of this name is answered with this item only when `release` is called.
+pub fn hold_with(page: &mut Page, name: &str, item: &wstx_ui::AnswerItem) {
+    let (status, body) = answer_body(item);
+    let then = object(vec![
+        ("status", Json::Number(status.to_string())),
+        ("body", body),
+    ]);
+    let answer = object(vec![("hold", Json::Bool(true)), ("then", then)]);
+    page.eval(&format!(
+        "__wstx.answer({}, {})",
+        quoted(name),
+        answer.text()
+    ));
+}
+
+/// The held answers come.
+pub fn release(page: &mut Page) {
+    page.eval("__wstx.release()");
+    page.settle();
+}
+
+/// The RankedMessage an act names: source, message_number and dxpedition_addressee, at the top of
+/// the body or under ranked_message.
+pub fn named_message(post: &Post) -> (Option<String>, Option<String>, Option<String>) {
+    let inside = post
+        .get("ranked_message")
+        .cloned()
+        .unwrap_or(post.body.clone());
+    let text = |name: &str| {
+        member(&inside, name).map(|v| match v {
+            Json::String(t) => t.clone(),
+            other => other.text(),
+        })
+    };
+    (
+        text("source"),
+        text("message_number"),
+        text("dxpedition_addressee"),
+    )
+}
+
+/// The page's own record of the browser's sounds, as names.
+pub fn sounds(page: &mut Page) -> Vec<String> {
+    match page.records("sounds") {
+        Json::Array(names) => names
+            .into_iter()
+            .map(|n| match n {
+                Json::String(n) => n,
+                other => other.text(),
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// A number of the JSON.
+pub fn number(json: &Json) -> f64 {
+    match json {
+        Json::Number(n) => n.parse().expect("a number"),
+        other => panic!("a number: {}", other.text()),
+    }
+}
+
+/// A member of an act's body as text: a string as it is, any other as JSON.
+pub fn body_text(post: &Post, name: &str) -> Option<String> {
+    post.get(name).map(|value| match value {
+        Json::String(text) => text.clone(),
+        other => other.text(),
+    })
+}

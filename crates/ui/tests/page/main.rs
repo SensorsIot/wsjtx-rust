@@ -9,5 +9,12 @@
 mod browser;
 mod give;
 mod page;
+mod prelude;
 mod self_tests;
 mod server;
+
+mod tc_007_002_screen;
+mod tc_007_003_buttons;
+mod tc_007_009_keys;
+mod tc_010_009_period_bar;
+mod tc_111_023_tx_line;

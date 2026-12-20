@@ -1,0 +1,392 @@
+//! TC-007-002 'The operating screen and its readinesses' (CL-010-16, CL-010-07), on the page.
+
+use crate::prelude::*;
+use wstx_radiocontroller::{BandRefusal, HaltCause};
+use wstx_receive::ReceiveNotReady;
+use wstx_settings::{OperatingMode, Theme};
+use wstx_ui::{StationItem, StationValueName, TransmitCondition};
+
+/// The four parts stand where CL-010-16 puts them: the waterfall across the top, Band Activity
+/// below it with Rx Frequency to its right, the controls below the two lists.
+fn assert_wide_places(page: &mut Page) {
+    let ui = place(page, "[data-ui=\"station\"][data-station=\"A\"]");
+    let waterfall = place(page, &a(&part("waterfall")));
+    let band = place(page, &a(&part("band_activity")));
+    let rx = place(page, &a(&part("rx_frequency")));
+    let controls = place(page, &a(&part("controls")));
+    assert!(
+        waterfall[3] <= band[1] + 0.5,
+        "the waterfall above Band Activity"
+    );
+    assert!(
+        waterfall[3] <= rx[1] + 0.5,
+        "the waterfall above Rx Frequency"
+    );
+    assert!(
+        waterfall[2] - waterfall[0] >= 0.9 * (ui[2] - ui[0]),
+        "the waterfall across the width"
+    );
+    assert!(
+        band[2] <= rx[0] + 0.5,
+        "Rx Frequency to the right of Band Activity"
+    );
+    assert!(
+        controls[1] + 0.5 >= band[3].max(rx[3]),
+        "the controls below the lists"
+    );
+}
+
+/// The base run, in a window exactly of ScreenLayout's least wide size: the four parts in their
+/// places without scrolling, the tab label of Tx on, the theme dark.
+// Proves: TC-007-002-P, TC-007-002-E
+#[test]
+fn a_wide_window_shows_the_four_parts_in_their_places_without_scrolling() {
+    let mut page = open_base();
+    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("wide"));
+    assert_wide_places(&mut page);
+    assert_eq!(page.eval("__wstx.scrollsDown()"), Json::Bool(false));
+    assert_eq!(page.eval("__wstx.scrollsSideways()"), Json::Bool(false));
+    let on = page.word("TX_LINE", "on");
+    assert_eq!(
+        page.shown_text(&format!("{}[data-station=\"A\"]", control("tab"))),
+        format!("A · 20m · {on}")
+    );
+    assert_eq!(page.attr("body", "data-theme").as_deref(), Some("dark"));
+    assert!(!page.visible(&a(&line("not_ready"))), "receive is ready");
+}
+
+// Proves: TC-007-002-P
+// Factor: window=narrow
+#[test]
+fn a_window_of_a_phone_stacks_the_parts_and_never_scrolls_sideways() {
+    let opening = Opening::new(shack_base(), station_base(A)).sized(layout::phone_width_px(), 800);
+    let mut page = Page::open(opening);
+    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("stacked"));
+    let band = place(&mut page, &a(&part("band_activity")));
+    let rx = place(&mut page, &a(&part("rx_frequency")));
+    assert!(rx[1] + 0.5 >= band[3], "Rx Frequency below Band Activity");
+    assert_eq!(page.eval("__wstx.scrollsSideways()"), Json::Bool(false));
+}
+
+// Proves: TC-007-002-E
+// Factor: window=narrow
+#[test]
+fn a_window_one_pixel_narrower_than_the_least_wide_stacks_the_parts() {
+    let opening = Opening::new(shack_base(), station_base(A))
+        .sized(layout::min_width_px() - 1, layout::min_height_px());
+    let mut page = Page::open(opening);
+    assert_eq!(page.attr("body", "data-layout").as_deref(), Some("stacked"));
+    assert_eq!(page.eval("__wstx.scrollsSideways()"), Json::Bool(false));
+}
+
+// Proves: TC-007-002-P
+// Factor: readiness=receiveNotReady
+#[test]
+fn receive_not_ready_shows_with_its_reason_and_no_other_readiness_follows() {
+    let values = with_station(
+        base_with(StationValue::ReceiveReady(false)),
+        StationValue::NotReadyReason(Some(ReceiveNotReady::NoSliceAudio)),
+    );
+    let mut page = open(values);
+    let shown = page.shown_text(&a(&line("not_ready")));
+    let reason = shown
+        .strip_prefix("Receive not ready · ")
+        .unwrap_or_else(|| panic!("the readiness of receive: {shown}"));
+    assert!(!reason.trim().is_empty(), "with its reason in words");
+    assert!(!reason.contains("noSliceAudio"), "in words: {reason}");
+    for other in ["slice_not_live", "audio_not_ready", "tx_refused"] {
+        assert!(
+            !page.exists(&a(&entry(other))),
+            "no {other} follows from it"
+        );
+    }
+}
+
+// Proves: TC-007-002-N
+// Factor: readiness=notGivenYet
+#[test]
+fn a_readiness_not_given_yet_shows_as_not_known_and_never_as_ready() {
+    let values = without_station(
+        without_station(station_base(A), StationValueName::ReceiveReady),
+        StationValueName::NotReadyReason,
+    );
+    let mut page = open(values);
+    let shown = page.shown_text(&a(&value("receive_ready")));
+    assert!(shown.contains("not known"), "not known: {shown}");
+    assert!(
+        !page.visible(&a(&line("not_ready"))) || {
+            let text = page.shown_text(&a(&line("not_ready")));
+            !text.starts_with("Receive not ready")
+        }
+    );
+}
+
+// Proves: TC-007-002-P
+// Factor: selection=bandTaken
+#[test]
+fn a_band_chosen_asks_the_slice_twin_and_shows_the_band_only_once_given() {
+    let mut page = open_base();
+    page.choose(&a(&act("choose_band")), "40m");
+    let post = page.one_post();
+    assert_eq!(
+        (post.station.as_deref(), post.name.as_str()),
+        (Some("A"), "choose_band")
+    );
+    assert_eq!(body_text(&post, "band").as_deref(), Some("40m"));
+    assert_eq!(
+        control_value(&mut page, &a(&act("choose_band"))).as_deref(),
+        Some("20m")
+    );
+    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
+    page.settle();
+    assert_eq!(
+        control_value(&mut page, &a(&act("choose_band"))).as_deref(),
+        Some("40m")
+    );
+    assert!(
+        page.text(&result_a()).unwrap_or_default().is_empty(),
+        "nothing more in the result line"
+    );
+}
+
+// Proves: TC-007-002-P
+// Factor: selection=modeTaken
+#[test]
+fn an_operating_mode_chosen_asks_the_station_and_shows_only_once_given() {
+    let mut page = open_base();
+    page.choose(&a(&act("set_operating_mode")), "ft4");
+    let post = page.one_post();
+    assert_eq!(post.name, "set_operating_mode");
+    assert_eq!(body_text(&post, "operating_mode").as_deref(), Some("ft4"));
+    assert_eq!(
+        control_value(&mut page, &a(&act("set_operating_mode"))).as_deref(),
+        Some("ft8")
+    );
+    page.station(A, vec![StationValue::OperatingMode(OperatingMode::Ft4)]);
+    page.settle();
+    assert_eq!(
+        control_value(&mut page, &a(&act("set_operating_mode"))).as_deref(),
+        Some("ft4")
+    );
+}
+
+// Proves: TC-007-002-N
+// Factor: selection=bandRefused
+#[test]
+fn a_band_refused_shows_in_words_in_the_result_line_until_the_next_request() {
+    let mut page = open_base();
+    page.choose(&a(&act("choose_band")), "40m");
+    page.station(
+        A,
+        vec![StationValue::BandRefusal(Some(BandRefusal::QsoActive))],
+    );
+    page.settle();
+    let refusal = page.shown_text(&result_a());
+    assert!(
+        !refusal.is_empty() && !refusal.contains("qsoActive"),
+        "in words: {refusal}"
+    );
+    assert_eq!(
+        control_value(&mut page, &a(&act("choose_band"))).as_deref(),
+        Some("20m")
+    );
+    page.choose(&a(&act("set_operating_mode")), "ft4");
+    page.wait("__wstx.records.posts.length == 2", "the next request");
+    assert!(
+        page.text(&result_a()).unwrap_or_default().is_empty(),
+        "gone at the next request"
+    );
+}
+
+// Proves: TC-007-002-N
+// Factor: selection=modeRefused
+#[test]
+fn an_operating_mode_refused_shows_its_refusal_in_the_result_line() {
+    let mut page = open_base();
+    page.refuse(
+        "set_operating_mode",
+        409,
+        "operatingModeRefused",
+        "A QSO runs: the mode stays",
+    );
+    page.choose(&a(&act("set_operating_mode")), "ft4");
+    page.wait(
+        &format!("__wstx.text({}) !== ''", quoted(&result_a())),
+        "the refusal shows",
+    );
+    assert_eq!(page.shown_text(&result_a()), "A QSO runs: the mode stays");
+    assert_eq!(
+        control_value(&mut page, &a(&act("set_operating_mode"))).as_deref(),
+        Some("ft8")
+    );
+}
+
+/// The text a control disabled by Auto carries ('CL-010-16').
+const AUTO_TITLE: &str = "Auto is on: only the halts act";
+
+// Proves: TC-007-002-P
+// Factor: autoOn=true
+#[test]
+fn with_auto_on_the_refused_controls_are_disabled_and_the_halts_and_auto_off_stay() {
+    let mut page = open(base_with(StationValue::AutoOn(true)));
+    for refused in [
+        "start_cq",
+        "choose_band",
+        "set_operating_mode",
+        "set_tx_offset",
+    ] {
+        let selector = a(&act(refused));
+        assert_eq!(page.disabled(&selector), Some(true), "{refused} disabled");
+        assert_eq!(
+            page.help(&selector).as_deref(),
+            Some(AUTO_TITLE),
+            "{refused} titled"
+        );
+    }
+    for stays in ["halt_qso", "set_auto", "emergency_halt_request"] {
+        assert_eq!(page.disabled(&a(&act(stays))), Some(false), "{stays} stays");
+    }
+    page.click(&a(&act("start_cq")));
+    page.assert_no_post();
+}
+
+/// Station A with one row in Rx Frequency and one period in Band Activity.
+fn with_rows() -> Page {
+    let cqs = three_cqs(T0, 1);
+    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(period(T0, cqs)));
+    let heard = wstx_bandpicture::DecodedMessage {
+        content: "HB9BLA K1ABC FN42".into(),
+        frequency_hz: 1500.0,
+        period_start_ms: T0,
+        snr_db: -3,
+        dt_s: 0.1,
+        a_priori: None,
+        low_confidence: false,
+        family: None,
+        fields: None,
+        message_number: 4,
+        for_rx_frequency: true,
+    };
+    page.item(A, sourced(StationItem::DecodedMessage(Box::new(heard))));
+    assert!(page.exists(&a(&format!(
+        "{} {}",
+        part("rx_frequency"),
+        rows_of("received")
+    ))));
+    page
+}
+
+// Proves: TC-007-002-P
+// Factor: erase=click
+#[test]
+fn erase_empties_rx_frequency_alone() {
+    let mut page = with_rows();
+    let before = page.count(&a(&format!(
+        "{} {}",
+        part("band_activity"),
+        rows_of("received")
+    )));
+    page.click(&a(&control("erase")));
+    assert_eq!(
+        page.count(&a(&format!("{} [data-row]", part("rx_frequency")))),
+        0
+    );
+    assert_eq!(
+        page.count(&a(&format!(
+            "{} {}",
+            part("band_activity"),
+            rows_of("received")
+        ))),
+        before
+    );
+    page.assert_no_post();
+}
+
+// Proves: TC-007-002-P
+// Factor: erase=doubleClick
+#[test]
+fn a_double_click_on_erase_empties_band_activity_too() {
+    let mut page = with_rows();
+    page.double_click(&a(&control("erase")));
+    assert_eq!(
+        page.count(&a(&format!("{} [data-row]", part("rx_frequency")))),
+        0
+    );
+    assert_eq!(
+        page.count(&a(&format!("{} [data-row]", part("band_activity")))),
+        0
+    );
+    page.assert_no_post();
+}
+
+/// The tab of station A, and what it must show: '<letter> · <band> · <text of TX_LINE>'.
+fn tab_label(
+    condition: TransmitCondition,
+    cause: Option<HaltCause>,
+    name: &str,
+) -> (String, String) {
+    let mut values = base_with(StationValue::TransmitCondition(condition));
+    values = with_station(values, StationValue::EmergencyHaltCause(cause));
+    let mut page = open(values);
+    let shown = page.shown_text(&format!("{}[data-station=\"A\"]", control("tab")));
+    (shown, format!("A · 20m · {}", page.word("TX_LINE", name)))
+}
+
+// Proves: TC-007-002-P
+// Factor: tabLabel=onAuto
+#[test]
+fn the_tab_label_shows_tx_on_auto() {
+    let (shown, expected) = tab_label(TransmitCondition::OnAuto, None, "on_auto");
+    assert_eq!(shown, expected);
+}
+
+// Proves: TC-007-002-P
+// Factor: tabLabel=off
+#[test]
+fn the_tab_label_shows_tx_off() {
+    let (shown, expected) = tab_label(TransmitCondition::Off, None, "off");
+    assert_eq!(shown, expected);
+}
+
+// Proves: TC-007-002-P
+// Factor: tabLabel=halted
+#[test]
+fn the_tab_label_shows_halted_with_its_cause_in_words() {
+    let (shown, template) = tab_label(
+        TransmitCondition::Halted,
+        Some(HaltCause::OperatorAsked),
+        "halted",
+    );
+    let head = template.trim_end_matches("<cause>");
+    let cause = shown
+        .strip_prefix(head)
+        .unwrap_or_else(|| panic!("{shown} begins {head}"));
+    assert!(!cause.is_empty() && !cause.contains('<') && !cause.contains("operatorAsked"));
+}
+
+// Proves: TC-007-002-P
+// Factor: tabLabel=sliceNotLive
+#[test]
+fn the_tab_label_shows_slice_not_live() {
+    let (shown, expected) = tab_label(TransmitCondition::SliceNotLive, None, "slice_not_live");
+    assert_eq!(shown, expected);
+}
+
+fn theme_shown(theme: Theme) -> Option<String> {
+    let mut page = open_shack(with_shack(shack_base(), crate::give::theme(theme)));
+    page.attr("body", "data-theme")
+}
+
+// Proves: TC-007-002-P
+// Factor: theme=day
+#[test]
+fn the_theme_day_is_the_setting_day() {
+    assert_eq!(theme_shown(Theme::Day).as_deref(), Some("day"));
+}
+
+// Proves: TC-007-002-P
+// Factor: theme=night
+#[test]
+fn the_theme_night_is_the_setting_night() {
+    assert_eq!(theme_shown(Theme::Night).as_deref(), Some("night"));
+}
