@@ -100,6 +100,46 @@ impl Post {
     pub fn get(&self, name: &str) -> Option<&Json> {
         member(&self.body, name)
     }
+
+    /// The body's members without `v`, as the operator link hands them on.
+    fn features(&self) -> Vec<(String, Json)> {
+        match &self.body {
+            Json::Object(members) => members
+                .iter()
+                .filter(|(name, _)| name != "v")
+                .cloned()
+                .collect(),
+            other => panic!("an act's body is an object: {}", other.text()),
+        }
+    }
+
+    /// The act of the ShackUI as the operator link reads it (wstx_ui::ShackAct::read).
+    #[track_caller]
+    pub fn shack_act(&self) -> wstx_ui::ShackAct {
+        assert_eq!(self.station, None, "an act of the ShackUI");
+        let name = wstx_ui::ShackActName::from_link(&self.name).expect("a ShackAct's name");
+        wstx_ui::ShackAct::read(name, self.features())
+            .unwrap_or_else(|fault| panic!("{} reads: {fault:?}", self.name))
+    }
+
+    /// The act of a StationUI as the operator link reads it (wstx_ui::StationAct::read).
+    #[track_caller]
+    pub fn station_act(&self) -> wstx_ui::StationAct {
+        let station = [
+            StationLetter::A,
+            StationLetter::B,
+            StationLetter::C,
+            StationLetter::D,
+            StationLetter::E,
+            StationLetter::F,
+        ]
+        .into_iter()
+        .find(|s| Some(letter(*s)) == self.station.as_deref())
+        .unwrap_or_else(|| panic!("an act of a StationUI: {:?}", self.station));
+        let name = wstx_ui::StationActName::from_link(&self.name).expect("a StationAct's name");
+        wstx_ui::StationAct::read(name, station, self.features())
+            .unwrap_or_else(|fault| panic!("{} reads: {fault:?}", self.name))
+    }
 }
 
 /// A key, as the DevTools protocol sends it.
