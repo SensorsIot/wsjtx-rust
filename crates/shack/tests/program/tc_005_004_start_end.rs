@@ -4,7 +4,7 @@
 //! ('flex-waits'); slicesOffered 1 is the IC-7300 stand-in over CAT.
 //!
 //! The order at the radio is read from the record of the OutsideThings: the release of the
-//! transmitter before the close of the link.
+//! transmitter before the close of the link, where the link can key the radio ('CL-008-09').
 
 use std::fs;
 use std::path::PathBuf;
@@ -43,6 +43,22 @@ fn released_before_closed(program: &TestProgram, from: usize) {
     assert!(release < close, "the release before the close: {all:?}");
 }
 
+/// A radio that cannot be keyed over its link is sent no release, also at the end
+/// ('CL-008-09'); its link is closed all the same.
+#[track_caller]
+fn closed_without_a_release(program: &TestProgram, from: usize) {
+    let all = program.record.all();
+    assert_eq!(
+        program.record.first_from(from, is_release),
+        None,
+        "no release to a radio that cannot be keyed: {all:?}"
+    );
+    assert!(
+        program.record.first_from(from, is_link_close).is_some(),
+        "the link closed at the end: {all:?}"
+    );
+}
+
 #[track_caller]
 fn stations_are(program: &TestProgram, letters: &[StationLetter]) {
     program.run_until("the stations", |p| p.stations() == letters);
@@ -58,13 +74,17 @@ fn starts_with_slices(radio: RadioSetup, letters: &[StationLetter]) {
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
     let from = program.record.len();
     program.close();
-    released_before_closed(&program, from);
+    match radio {
+        // The FlexRadio stand-in reports no keyOverLink (CL-013-09 is NotStated).
+        RadioSetup::Flex(_) => closed_without_a_release(&program, from),
+        RadioSetup::Cat => released_before_closed(&program, from),
+    }
 }
 
 // Proves: TC-005-004-P
 // Factor: slicesOffered=2
 #[test]
-fn two_slices_give_two_stations_and_the_end_releases_before_it_closes() {
+fn two_slices_give_two_stations_and_the_end_closes_the_link() {
     starts_with_slices(RadioSetup::Flex(2), &[A, B]);
 }
 
