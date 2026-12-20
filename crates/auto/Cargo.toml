@@ -12,3 +12,13 @@ wstx-qso = { path = "../qso" }
 wstx-ranking = { path = "../ranking" }
 wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
+
+# The neighbours of the real QSO, over which the tests run Auto.
+[dev-dependencies]
+wstx-bandpicture = { path = "../bandpicture" }
+wstx-shacklog = { path = "../shacklog" }
+wstx-shacktime = { path = "../shacktime" }
+
+[[test]]
+name = "with_qso"
+path = "tests/with_qso/main_auto.rs"

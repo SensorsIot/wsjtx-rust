@@ -14,3 +14,18 @@ wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
 wstx-shacklog = { path = "../shacklog" }
 wstx-shacktime = { path = "../shacktime" }
+# TLS to the Fox verifier.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+[dev-dependencies]
+# The certificate of a Fox verifier on this PC.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
+
+# The tests with a Fox verifier on this PC.
+[[test]]
+name = "tc_024_016_fox_code"
+path = "tests/with_tls/tc_024_016_fox_code.rs"
+
+[[test]]
+name = "with_tls_fakes"
+path = "tests/with_tls/fakes.rs"

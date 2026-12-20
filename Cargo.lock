@@ -667,10 +667,13 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 name = "wstx-auto"
 version = "0.1.0"
 dependencies = [
+ "wstx-bandpicture",
  "wstx-qso",
  "wstx-ranking",
  "wstx-receive",
  "wstx-settings",
+ "wstx-shacklog",
+ "wstx-shacktime",
 ]
 
 [[package]]
@@ -700,15 +703,22 @@ dependencies = [
 name = "wstx-manualselector"
 version = "0.1.0"
 dependencies = [
+ "wstx-bandpicture",
  "wstx-qso",
  "wstx-radiocontroller",
  "wstx-ranking",
+ "wstx-receive",
+ "wstx-settings",
+ "wstx-shacklog",
+ "wstx-shacktime",
 ]
 
 [[package]]
 name = "wstx-qso"
 version = "0.1.0"
 dependencies = [
+ "rcgen",
+ "rustls",
  "wstx-bandpicture",
  "wstx-receive",
  "wstx-settings",

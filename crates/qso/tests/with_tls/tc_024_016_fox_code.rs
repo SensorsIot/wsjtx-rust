@@ -9,13 +9,18 @@
 mod common;
 mod fox_verifier;
 
+use std::cell::Cell;
 use std::net::TcpListener;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use common::*;
-use fox_verifier::{accepted_roots, ok, until, FoxVerifier, Reply, Shown};
+use fox_verifier::{accepted_roots, ok, until, FoxVerifier, Reply, Request, Shown};
 use wstx_qso::fox_verification_limits::ANSWER_MAX_MS;
-use wstx_qso::{FoxCheckResult, FoxVerificationLink, FoxVerificationResult};
+use wstx_qso::{
+    FoxCheckResult, FoxVerificationAnswer, FoxVerificationLink, FoxVerificationQuery,
+    FoxVerificationResult, FoxVerificationSeam,
+};
 use wstx_settings::SettingChange;
 
 const FOX: &str = "K8R";
@@ -27,15 +32,54 @@ const SUPER_FOX_HZ: i64 = 750;
 const VERIFIED: &str = "K8R 2025-08-12T12:00:00Z 920749 VERIFIED";
 const INVALID: &str = "K8R 2025-08-12T12:00:00Z 920749 INVALID";
 
-/// The shack under this activity whose Fox verifier is `server`.
-fn shack(server: &FoxVerifier, activity: Activity) -> Bench {
-    Bench::with(|s| {
+/// How many queries the QSO has given its link. The requests of several queries arrive in any
+/// order, so only this says how many are still to come.
+type Queries = Rc<Cell<usize>>;
+
+/// The real link, with its queries counted.
+struct CountedLink {
+    link: FoxVerificationLink,
+    queries: Queries,
+}
+
+impl FoxVerificationSeam for CountedLink {
+    fn query(&mut self, url: &str, query: FoxVerificationQuery) {
+        self.queries.set(self.queries.get() + 1);
+        self.link.query(url, query);
+    }
+    fn answers(&mut self) -> Vec<FoxVerificationAnswer> {
+        self.link.answers()
+    }
+}
+
+/// The shack under this activity whose Fox verifier is `server`, and the count of its queries.
+fn counted_shack(server: &FoxVerifier, activity: Activity) -> (Bench, Queries) {
+    let queries = Queries::default();
+    let link = CountedLink {
+        link: FoxVerificationLink::new(VERSION, accepted_roots()),
+        queries: queries.clone(),
+    };
+    let bench = Bench::with(|s| {
         s.values.activity = activity;
         s.settings
             .push(SettingChange::FoxVerificationUrl(server.url()));
-        let link = FoxVerificationLink::new(VERSION, accepted_roots());
         s.fox_verification = Some(Box::new(link));
-    })
+    });
+    (bench, queries)
+}
+
+fn shack(server: &FoxVerifier, activity: Activity) -> Bench {
+    counted_shack(server, activity).0
+}
+
+/// The requests of all queries so far, once each has arrived.
+#[track_caller]
+fn all_requests(b: &mut Bench, server: &FoxVerifier, queries: &Queries) -> Vec<Request> {
+    until("a request for each query", || {
+        b.run();
+        server.requests().len() >= queries.get()
+    });
+    server.requests()
 }
 
 fn result(result: FoxCheckResult, period: i64, offset_hz: i64) -> FoxVerificationResult {
@@ -78,13 +122,15 @@ fn asked(server: &FoxVerifier, message: wstx_bandpicture::DecodedMessage, reply:
 #[test]
 fn a_super_fox_s_code_is_asked_once_and_its_fox_is_verified() {
     let server = FoxVerifier::start();
-    let mut b = asked(&server, super_fox_code(FOX, CODE), ok(VERIFIED));
+    server.answer(CODE, ok(VERIFIED));
+    let (mut b, queries) = counted_shack(&server, Activity::Hound);
+    b.hear_of(super_fox_code(FOX, CODE), 0);
     let results = until_results(&mut b, 1);
     assert_eq!(results, [result(FoxCheckResult::Verified, 0, SUPER_FOX_HZ)]);
     assert!(b.qso.hound_verified());
     assert_eq!(b.values.borrow().fox_verified_minute_ms, Some(T0));
     b.to(b.now() + MINUTE_MS);
-    let requests = server.requests();
+    let requests = all_requests(&mut b, &server, &queries);
     assert_eq!(requests.len(), 1, "{requests:?}");
     let request = &requests[0];
     let path = "/check/K8R/2025-08-12T12:00:00Z/920749.text";
@@ -108,19 +154,21 @@ fn the_code_in_a_fox_s_free_text_is_asked_and_kept_at_its_frequency() {
     assert!(line.contains("/check/K8R/"), "{line}");
 }
 
-/// The requests of a shack that decodes this message and then one whose code is asked for.
+/// The requests for this message of a shack that decodes it and then one whose code is asked for.
+#[track_caller]
 fn asked_for(message: wstx_bandpicture::DecodedMessage) -> Vec<String> {
     let server = FoxVerifier::start();
+    server.answer(CODE, ok(VERIFIED));
     server.answer(NEXT_CODE, ok(VERIFIED));
-    let mut b = asked(&server, message, ok(VERIFIED));
+    let (mut b, queries) = counted_shack(&server, Activity::Hound);
+    b.hear_of(message, 0);
     b.hear_of(super_fox_code(FOX, NEXT_CODE), 60_000);
-    until("the next request", || {
-        b.run();
-        let requests = server.requests();
-        requests.iter().any(|r| r.line.contains(NEXT_CODE))
-    });
-    let requests = server.requests().into_iter().map(|r| r.line);
-    requests.filter(|line| !line.contains(NEXT_CODE)).collect()
+    let requests = all_requests(&mut b, &server, &queries).into_iter();
+    let (next, others): (Vec<_>, Vec<_>) = requests
+        .map(|r| r.line)
+        .partition(|line| line.contains(NEXT_CODE));
+    assert_eq!(next.len(), 1, "the next code is asked: {next:?}");
+    others
 }
 
 // Factor: form=zeroCode
@@ -331,13 +379,13 @@ fn no_code_is_asked_without_the_hound() {
     let server = FoxVerifier::start();
     server.answer(CODE, ok(VERIFIED));
     server.answer(NEXT_CODE, ok(VERIFIED));
-    let mut b = shack(&server, Activity::None);
+    let (mut b, queries) = counted_shack(&server, Activity::None);
     b.hear_of(super_fox_code(FOX, CODE), 0);
     b.hear_of(free_text("K8R.920749"), 30_000);
     b.set_activity(Activity::Hound);
     b.hear_of(super_fox_code(FOX, NEXT_CODE), 60_000);
     until_results(&mut b, 1);
-    let requests = server.requests();
+    let requests = all_requests(&mut b, &server, &queries);
     assert_eq!(requests.len(), 1, "{requests:?}");
     assert!(requests[0].line.contains(NEXT_CODE));
 }
