@@ -107,8 +107,6 @@ struct ReadyWaveform {
 /// The audio the transmitter twin has and has not started yet.
 struct Given {
     message: Message,
-    /// The length of the samples to play.
-    audio_ms: i64,
     /// By when the transmission is ended where its audio does not start, in passed time.
     deadline_ms: i64,
 }
@@ -262,7 +260,9 @@ impl Transmit {
                 .transmitter_twin
                 .transmitter_need_changed(transmitter_need);
         }
-        if self.message_to_send.is_none() {
+        // Once the waveform is given, the message taken away leaves the transmission ('CL-009-03').
+        let waveform_given = matches!(&self.course, Course::Asking(asked) if asked.given.is_some());
+        if self.message_to_send.is_none() && !waveform_given {
             self.give_back_what_is_asked();
         }
     }
@@ -362,15 +362,12 @@ impl Transmit {
         let now_ms = self.passed_ms();
         match &mut self.course {
             Course::Asking(Asked {
-                operating_mode,
                 period,
-                period_start_ms,
                 given: Some(given),
                 ..
             }) => {
-                let bound_ms = *period_start_ms + timing(*operating_mode).release_bound_ms;
-                let deadline_ms =
-                    (now_ms + given.audio_ms + release_limits::RELEASE_MARGIN_MS).min(bound_ms);
+                // The deadline fixed when the waveform was given: waiting for the key moves it not.
+                let deadline_ms = given.deadline_ms;
                 let sent_message = given.message.clone();
                 self.spent = Some(*period);
                 self.refusal = None;
@@ -656,7 +653,6 @@ impl Transmit {
                 period_start_ms: period.start_ms,
                 snr_db: None,
             },
-            audio_ms,
             deadline_ms: (now_ms + audio_ms + release_limits::RELEASE_MARGIN_MS).min(bound_ms),
         });
         self.seams.transmitter_twin.waveform(Waveform {

@@ -248,17 +248,18 @@ fn a_transmission_whose_audio_never_starts_ends_as_if_it_had() {
 }
 
 #[test]
-fn audio_that_starts_late_at_the_twin_ends_at_the_release_bound() {
+fn audio_that_starts_late_at_the_twin_keeps_the_deadline_fixed_with_the_waveform() {
     let (mut part, world) = transmit(OperatingMode::Ft8);
     cq(&mut part);
     part.run();
     part.approval_changed(true, 0);
     world.pass(500);
     part.run();
+    // The twin waits 1 s for the key: the deadline counts from the waveform given, not from here.
     world.pass(1000);
     part.audio_started(AudioStarted);
     world.taken();
-    world.pass(release_limits::RELEASE_BOUND_FT8_MS - 1501);
+    world.pass(12_640 + release_limits::RELEASE_MARGIN_MS - 1001);
     part.run();
     assert_eq!(world.taken(), []);
     world.pass(1);
@@ -333,7 +334,7 @@ fn with_a_shift_the_offset_of_the_request_goes_out() {
 }
 
 #[test]
-fn a_message_taken_away_gives_the_transmitter_back_in_every_stage_before_the_audio() {
+fn a_message_taken_away_gives_the_transmitter_back_before_the_waveform_is_given() {
     let (mut part, world) = transmit(OperatingMode::Ft8);
     cq(&mut part);
     part.run();
@@ -346,21 +347,31 @@ fn a_message_taken_away_gives_the_transmitter_back_in_every_stage_before_the_aud
     cq(&mut part);
     part.run();
     part.approval_changed(true, 0);
-    world.pass(500);
-    part.run();
     world.taken();
     part.message_to_send_changed(None, None);
     assert_eq!(
         world.taken(),
-        [
-            Out::Need(None),
-            Out::HaltAudio,
-            Out::Release { at_halt: false }
-        ]
+        [Out::Need(None), Out::Release { at_halt: false }]
     );
-    // The audio that had started meanwhile tells nobody of a transmission.
+}
+
+#[test]
+fn a_message_taken_away_after_the_waveform_is_given_leaves_the_transmission() {
+    let (mut part, world) = transmit(OperatingMode::Ft8);
+    cq(&mut part);
+    part.run();
+    part.approval_changed(true, 0);
+    world.pass(500);
+    part.run();
+    world.taken();
+    part.message_to_send_changed(None, None);
+    assert_eq!(world.taken(), [Out::Need(None)]);
+    // The audio that starts after the key tells of the transmission.
     part.audio_started(AudioStarted);
-    assert_eq!(world.taken(), []);
+    assert!(world
+        .taken()
+        .iter()
+        .any(|out| matches!(out, Out::Started(_))));
 }
 
 #[test]
