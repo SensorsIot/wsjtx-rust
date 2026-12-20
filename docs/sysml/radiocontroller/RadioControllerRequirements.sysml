@@ -1395,9 +1395,6 @@ package WstxRadioControllerRequirements {
              ('CL-009-16'); a SetTune that switches off; the tone's limit; the station's or the
              shack's end.
              A finding that ends with metersNotRead or interrupted finds no level.
-             A change of the station's band, also to unknown, while the level is found ends the
-             finding with interrupted; during its check the finding ends when the check ends,
-             and the radio is not keyed for it.
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
              CL-044-14).
@@ -1417,10 +1414,7 @@ package WstxRadioControllerRequirements {
             enum risesBelowTop; enum neverRises; enum alcValueAbsent; enum swrAtFault;
             enum readingFails;
         }
-        enum def BandChange {
-            enum bandKept; enum bandChangedInTone; enum bandChangedInCheck;
-            enum bandChangedAfterEnd;
-        }
+        enum def BandChange { enum bandKept; enum bandChangedAfterEnd; }
         enum def ToneEnded { enum toneKept; enum endedByHalt; }
         in alcCourse : AlcCourse default AlcCourse::risesBelowTop {
             ref :> transmitterTwin.meters; }
@@ -1584,9 +1578,12 @@ package WstxRadioControllerRequirements {
              A ChooseBand is refused, and nothing changes, with the first of these that applies,
              in this order, and the order counts, the first three by 'CL-119-09': autoOn while
              Auto is on at the station (stationPort); qsoActive while the station's QSO is active
-             (stationPort); onAir while a transmission or a Tune is on at the station
-             (transmitterKeyed); noWorkingFrequency when that
-             band has no dial frequency for the station's OperatingMode; outsideRadio when that
+             (stationPort); onAir while a transmission, a Tune or a level finding is on at the
+             station: from the moment the transmitter twin takes a request of the station for the
+             transmitter (RequestTransmitter), its Tune check included, until the transmitter is
+             released or the request is refused or given back (transmitterRequested), and while
+             the radio may be keyed for the station (transmitterKeyed); noWorkingFrequency when
+             that band has no dial frequency for the station's OperatingMode; outsideRadio when that
              dial frequency lies outside the radio's dial range while there is one (dialRange) or,
              while the radio names transmit ranges (txRanges), outside all of them. Each of the
              first three can apply with any later one, and the first decides; noWorkingFrequency
@@ -1642,8 +1639,13 @@ package WstxRadioControllerRequirements {
         }
         enum def ChosenAt { enum linkPresent; enum linkMissing; }
         enum def ChoiceRefusal {
-            enum notRefused; enum autoOn; enum qsoActive; enum onAir; enum noWorkingFrequency;
-            enum outsideRadio;
+            enum notRefused; enum autoOn; enum qsoActive; enum onAir;
+            enum onAirBeforeKey {
+                doc /* The ChooseBand comes after the transmitter twin has taken the station's
+                       request for the transmitter and before the key command goes out: it is
+                       refused with onAir. */
+            }
+            enum noWorkingFrequency; enum outsideRadio;
         }
         enum def OfferedBand {
             enum insideRadio; enum outsideRadio;
@@ -1662,7 +1664,8 @@ package WstxRadioControllerRequirements {
             ref :> sliceTwin.desiredDialFrequency; }
         in refusal : ChoiceRefusal default ChoiceRefusal::notRefused {
             ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.transmitterKeyed;
-            ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.bandChoicePort.bandRefusal; }
+            ref :> sliceTwin.transmitterRequested; ref :> sliceTwin.workingFrequencies;
+            ref :> sliceTwin.bandChoicePort.bandRefusal; }
         in offered : OfferedBand default OfferedBand::insideRadio {
             ref :> sliceTwin.bandOffers; ref :> sliceTwin.dialRange;
             ref :> sliceTwin.txRanges; }

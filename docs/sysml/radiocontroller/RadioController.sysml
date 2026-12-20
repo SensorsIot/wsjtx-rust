@@ -235,6 +235,11 @@ package WstxRadioController {
                    radio link has been closed or the next attempt begins ('CL-008-09'). The
                    transmitter twin sets it. */
         }
+        attribute transmitterRequested : Boolean {
+            doc /* The transmitter twin has taken a request of this slice's station for the
+                   transmitter, and the transmitter is neither released nor the request refused or
+                   given back ('CL-008-11'). The transmitter twin sets it. */
+        }
         attribute inputAudioEndpoint : String[0..1] {
             doc /* The id of the input AudioEndpoint the settings name for a radio through CAT;
                    absent while none is named. */
