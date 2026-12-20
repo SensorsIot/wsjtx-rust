@@ -12,14 +12,22 @@
 //! Without them the tests fail: the VerificationCase is inconclusive then. Each test asks the
 //! radio itself over CI-V before and after the product (common::civ) and leaves it released on
 //! 14.074 MHz.
+//!
+//! On the real IC-7300 (common::real), at the rate of `WSTX_TEST_RADIO_BAUD`, the tests of the readings, the dial set, the key and the
+//! release, the meters and the search run, each under the guard of common::civ that sets the
+//! radio back; those that need a fault of the simulator or a dial turned by the tester skip.
 
 mod common;
 
 use std::time::{Duration, Instant};
 
+use common::real::{baud, port, skips_on_the_real_radio};
 use common::shack::radio::X;
 use common::shack::{Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
 use common::{civ, ends, linked, tester, until_linked, Log, TESTER_MS};
+
+/// Why a test of a fault of the simulator skips on the real radio.
+const NEEDS_A_FAULT: &str = "needs a fault of the IC-7300 simulator";
 use wstx_radiocontroller::{
     keying_limits, link_times, HaltCause, HamlibAnswer, HamlibExchange, Meter, RadioAbility,
     RadioNotReady,
@@ -53,8 +61,9 @@ fn none_failed(log: &Log) {
 
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
 fn a_poll_reads_the_dial_the_radio_has() {
+    let _radio = civ::kept();
     let before_hz = DIAL_HZ + 300;
     civ::set_dial_hz(before_hz);
     let (mut w, log) = linked(Setup::cat(), None);
@@ -76,8 +85,9 @@ fn a_poll_reads_the_dial_the_radio_has() {
 // Factor: exchange=setting
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
 fn a_dial_that_is_set_is_the_radios() {
+    let _radio = civ::kept();
     civ::set_dial_hz(DIAL_HZ);
     let (mut w, log) = linked(Setup::cat(), None);
     let mark = log.mark();
@@ -98,8 +108,9 @@ fn a_dial_that_is_set_is_the_radios() {
 // Factor: exchange=keyAndRelease
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
 fn the_radio_is_keyed_and_released_and_read_so() {
+    let _radio = civ::keying();
     let (mut w, log) = linked(Setup::cat().direct(), None);
     let (mark, events) = (log.mark(), w.mark());
     w.keyed_for(A, ForMessage);
@@ -127,8 +138,9 @@ fn the_radio_is_keyed_and_released_and_read_so() {
 // Factor: exchange=meterRead
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
 fn the_meters_of_a_transmission_are_the_radios() {
+    let _radio = civ::keying();
     let (mut w, log) = linked(Setup::cat().direct(), None);
     let mark = log.mark();
     w.transmission(A);
@@ -158,8 +170,9 @@ fn the_meters_of_a_transmission_are_the_radios() {
 // Factor: exchange=search
 // Proves: TC-009-019-P
 #[test]
-#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+#[ignore = "needs the IC-7300 simulator behind COM4 or the real IC-7300; see common::real"]
 fn the_search_finds_the_radio_named_by_its_dial() {
+    let _radio = civ::kept();
     let (w, log) = linked(Setup::cat(), None);
     assert_eq!(w.rc.radio_found(), w.settings.radio.as_ref());
     assert!(!w.rc.radio_differs());
@@ -173,7 +186,7 @@ fn the_search_finds_the_radio_named_by_its_dial() {
     else {
         panic!("{last:?}");
     };
-    assert_eq!((serial_port.as_str(), *serial_rate), ("COM4", 115_200));
+    assert_eq!((serial_port.as_str(), *serial_rate), (port(), baud()));
     for ability in [
         RadioAbility::KeyOverLink,
         RadioAbility::SetPower,
@@ -197,6 +210,9 @@ fn the_search_finds_the_radio_named_by_its_dial() {
 #[test]
 #[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
 fn a_key_the_radio_does_not_carry_out_is_read_as_not_transmitting() {
+    if skips_on_the_real_radio(NEEDS_A_FAULT) {
+        return;
+    }
     tester("fault_inject: the simulator takes the key command (1C 00 01) and stays in receive");
     until_a_key_gives(false);
     let (mut w, log) = linked(Setup::cat().direct(), None);
@@ -241,6 +257,9 @@ fn until_a_key_gives(transmitting: bool) {
 #[test]
 #[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
 fn a_dial_changed_at_the_radio_is_in_the_next_reading() {
+    if skips_on_the_real_radio("needs the dial of the IC-7300 simulator turned by the tester") {
+        return;
+    }
     let changed_hz = 14_076_500.0;
     civ::set_dial_hz(DIAL_HZ);
     let (mut w, log) = linked(Setup::cat(), None);
@@ -330,6 +349,9 @@ fn until_closed_after(w: &mut World, log: &Log, mark: usize) {
 #[test]
 #[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
 fn a_radio_that_stops_answering_ends_the_exchange_and_the_link_is_closed() {
+    if skips_on_the_real_radio(NEEDS_A_FAULT) {
+        return;
+    }
     stops_answering(None);
 }
 
@@ -339,5 +361,8 @@ fn a_radio_that_stops_answering_ends_the_exchange_and_the_link_is_closed() {
 #[test]
 #[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
 fn a_model_with_a_time_above_half_of_the_longest_is_closed_in_time_too() {
+    if skips_on_the_real_radio(NEEDS_A_FAULT) {
+        return;
+    }
     stops_answering(Some(link_times::CONNECT_MAX_MS / 2 + 500));
 }

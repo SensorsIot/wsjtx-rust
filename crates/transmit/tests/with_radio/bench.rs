@@ -24,6 +24,9 @@ use crate::world::radio::COM4;
 use crate::world::{Event, Setup, World, A, DIAL_20M_FT8, FT8_PERIOD_MS};
 
 /// What these tests need, all of it on this PC.
+/// Why the tests skip on the real IC-7300.
+pub const ON_THE_CABLE: &str = "hears the transmitted audio on the virtual cable";
+
 pub const PREPARE: &str =
     "inconclusive: prepare the IC-7300 simulator on COM5 of the com0com pair \
     COM4/COM5 at 115200 baud, with an SWR near 1; a virtual audio cable at 48 kHz; and the \
@@ -301,14 +304,6 @@ impl Bench {
             self.transmit.transmit_allowed_changed(true);
         }
         self.hand_on();
-    }
-
-    /// Until the radio says that it transmits.
-    #[track_caller]
-    pub fn until_keyed(&mut self) {
-        self.until("the radio transmits", 32_000, |b| {
-            b.w.twin().transmitting == Some(true)
-        });
     }
 
     /// Until the radio says that it transmits, with no AudioStarted before and the cable silent

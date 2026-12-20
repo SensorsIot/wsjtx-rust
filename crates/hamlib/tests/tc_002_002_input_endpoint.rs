@@ -8,9 +8,15 @@
 //! (`signal_generate` of kind tones with frequencies_hz [1000] and peak_dbfs -24, `signal_start`
 //! to the WASAPI output of that name, repeated or started again until the tests have ended), and
 //! nobody else on that cable. No radio: a TestFake stands at HamlibSeam and no serial port is
-//! opened. Without them the tests fail: the VerificationCase is inconclusive then.
+//! opened. Without them the tests fail: the VerificationCase is inconclusive then. In a TestRun on
+//! the real IC-7300 (common::real) the tests skip: no band simulator plays then.
 
 mod common;
+
+use common::real::skips_on_the_real_radio;
+
+/// Why the tests skip on the real radio.
+const ON_THE_CABLE: &str = "hears the tone of the FT-8 Band Simulator on CABLE";
 
 use common::cables::{id_of, peak_of, samples_of, within_1_db, CABLE_OUT};
 use common::shack::{Setup, World, A};
@@ -68,6 +74,9 @@ fn hears_nothing(w: &mut World) {
 #[test]
 #[ignore = "needs the tone of the band simulator on CABLE; runs in the suite hamlib-simulator"]
 fn the_input_named_by_its_id_is_heard() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, _) = on_the_cable();
     w.in_service();
     hears_the_tone(&mut w);
@@ -84,6 +93,9 @@ fn the_input_named_by_its_id_is_heard() {
 #[test]
 #[ignore = "needs the tone of the band simulator on CABLE; runs in the suite hamlib-simulator"]
 fn an_input_closed_while_it_opens_gives_nothing_and_opens_again_when_named() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, input) = on_the_cable();
     w.in_service();
     w.name_input(None);
@@ -97,6 +109,9 @@ fn an_input_closed_while_it_opens_gives_nothing_and_opens_again_when_named() {
 #[test]
 #[ignore = "needs the tone of the band simulator on CABLE; runs in the suite hamlib-simulator"]
 fn an_open_input_is_closed_and_opens_again_when_named() {
+    if skips_on_the_real_radio(ON_THE_CABLE) {
+        return;
+    }
     let (mut w, input) = on_the_cable();
     w.in_service();
     hears_the_tone(&mut w);

@@ -1,6 +1,6 @@
 //! The radio asked by the test itself, over CI-V and without Hamlib: the DeviceFeedback of the
-//! tests with the IC-7300 simulator. It opens COM4, so it works only while the product has it
-//! closed.
+//! tests with a radio. It opens the one port of `real::port`, so it works only while the product
+//! has it closed.
 //!
 //! The frames are those of Icom's CI-V reference for the IC-7300: FE FE, the address of the
 //! radio (94) and of the controller (E0), the command, its data, FD; the answer has the addresses
@@ -8,14 +8,15 @@
 
 use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{stderr, Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 
-use super::{tester, TESTER_MS};
+use super::real::{keying_allowed_at, on_the_real_radio, port};
+use super::{tester, wake_the_radio, TESTER_MS};
 
-const PORT: &str = r"\\.\COM4";
 const TO_RADIO: [u8; 4] = [0xFE, 0xFE, 0x94, 0xE0];
 const FROM_RADIO: [u8; 4] = [0xFE, 0xFE, 0xE0, 0x94];
 const END: u8 = 0xFD;
@@ -24,8 +25,15 @@ const REFUSED: u8 = 0xFA;
 const READ_DIAL: &[u8] = &[0x03];
 const SET_DIAL: u8 = 0x05;
 const TRANSMITTING: &[u8] = &[0x1C, 0x00];
+const RF_POWER: &[u8] = &[0x14, 0x0A];
+/// RF POWER `0003`, the most a test keys the real radio at.
+const LOWEST_POWER: [u8; 2] = [0x00, 0x03];
+/// The dial the real radio is set to before a key where it is outside the bands allowed.
+const KEYING_DIAL_HZ: u64 = 14_074_000;
 /// The longest wait for one byte, and for a command to go out.
 const WAIT_MS: u32 = 50;
+/// The longest a setting back waits for the port and for each answer.
+const SET_BACK_MS: i64 = 10_000;
 
 /// Windows' COMMTIMEOUTS.
 #[repr(C)]
@@ -42,11 +50,10 @@ extern "system" {
     fn SetCommTimeouts(file: *mut c_void, timeouts: *const CommTimeouts) -> i32;
 }
 
-/// The test's own end of COM4, open for nobody else. A reading ends after WAIT_MS with nothing.
+/// The test's own end of the port, open for nobody else. A reading ends after WAIT_MS with nothing.
 pub fn open_port() -> File {
-    let options = &mut OpenOptions::new();
-    let options = options.read(true).write(true).share_mode(0);
-    let port = options.open(PORT).expect("COM4 is there and free");
+    let name = port();
+    let port = try_open_port().unwrap_or_else(|e| panic!("{name} is there and free: {e}"));
     let timeouts = CommTimeouts {
         read_interval: 0,
         read_multiplier: 0,
@@ -56,8 +63,14 @@ pub fn open_port() -> File {
     };
     // SAFETY: the handle is open, and Windows only reads the structure during the call.
     let set = unsafe { SetCommTimeouts(port.as_raw_handle(), &timeouts) };
-    assert_ne!(set, 0, "the timeouts of COM4");
+    assert_ne!(set, 0, "the timeouts of {name}");
     port
+}
+
+fn try_open_port() -> std::io::Result<File> {
+    let options = &mut OpenOptions::new();
+    let options = options.read(true).write(true).share_mode(0);
+    options.open(format!(r"\\.\{}", port()))
 }
 
 /// The dial frequency in Hz.
@@ -83,39 +96,48 @@ pub fn key(on: bool) {
 }
 
 /// The data of the radio's answer to the command, empty for a command taken. The command is
-/// given again each second, with the port kept open, until the tester has the simulator answer.
+/// given again each second, with the port kept open, until the radio answers.
 #[track_caller]
 fn ask(command: &[u8]) -> Vec<u8> {
     let mut port = open_port();
+    match within(&mut port, command, TESTER_MS) {
+        Ok(data) => data,
+        Err(e) => panic!("{e}"),
+    }
+}
+
+fn within(port: &mut File, command: &[u8], max_ms: i64) -> Result<Vec<u8>, String> {
     let sent = [&TO_RADIO, command, &[END]].concat();
-    let hangs = Instant::now() + Duration::from_millis(TESTER_MS as u64);
+    let hangs = Instant::now() + Duration::from_millis(max_ms as u64);
     let mut asked = 0;
     while Instant::now() < hangs {
         if asked == 2 {
-            tester("transport_start of the IC-7300 simulator on COM5, if it does not run");
+            wake_the_radio();
         }
         asked += 1;
         // A port with nobody behind it may take nothing: the command goes out again.
         let _ = port.write_all(&sent);
-        if let Some(data) = answer_within_a_second(&mut port, command) {
-            return data;
+        if let Some(answer) = answer_within_a_second(port, command) {
+            return answer;
         }
     }
-    panic!("the radio never answered {command:02X?}");
+    Err(format!("the radio never answered {command:02X?}"))
 }
 
-fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Vec<u8>> {
+fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Result<Vec<u8>, String>> {
     let until = Instant::now() + Duration::from_secs(1);
     let mut frame = Vec::new();
     let mut byte = [0];
     while Instant::now() < until {
-        if port.read(&mut byte).expect("COM4 is read") == 0 {
-            continue;
+        match port.read(&mut byte) {
+            Ok(0) => continue,
+            Ok(_) => {}
+            Err(e) => return Some(Err(format!("{} is read: {e}", super::real::port()))),
         }
         frame.push(byte[0]);
         if byte[0] == END {
-            if let Some(data) = answer_to(command, &frame) {
-                return Some(data);
+            if let Some(answer) = answer_to(command, &frame) {
+                return Some(answer);
             }
             frame.clear();
         }
@@ -124,13 +146,15 @@ fn answer_within_a_second(port: &mut File, command: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The data of a frame that is the radio's answer to this command; none for any other frame.
-fn answer_to(command: &[u8], frame: &[u8]) -> Option<Vec<u8>> {
+fn answer_to(command: &[u8], frame: &[u8]) -> Option<Result<Vec<u8>, String>> {
     let body = frame.strip_prefix(&FROM_RADIO)?.strip_suffix(&[END])?;
-    assert_ne!(body, [REFUSED], "the radio refused {command:02X?}");
-    if body == [TAKEN] {
-        return Some(Vec::new());
+    if body == [REFUSED] {
+        return Some(Err(format!("the radio refused {command:02X?}")));
     }
-    Some(body.strip_prefix(command)?.to_vec())
+    if body == [TAKEN] {
+        return Some(Ok(Vec::new()));
+    }
+    Some(Ok(body.strip_prefix(command)?.to_vec()))
 }
 
 /// Five bytes of two digits each, the lowest first.
@@ -146,15 +170,142 @@ fn from_bcd(bytes: &[u8]) -> f64 {
     digits.fold(0.0, |hz, digit| hz * 10.0 + f64::from(digit))
 }
 
+// ---------------------------------------------------------------------------------------------
+// The SafetyLimit of the real IC-7300.
+
+/// Whether a test may key the real radio now: between `keying` and the end of its guard.
+static KEYING_ARMED: AtomicBool = AtomicBool::new(false);
+
+pub fn keying_armed() -> bool {
+    KEYING_ARMED.load(SeqCst)
+}
+
+/// What a test may change on the real radio and sets back: the command that reads it and the one
+/// that sets it, each answered or followed by the same data. The dial comes before the mode, and
+/// the mode before the data mode, which a change of the mode clears; RF POWER is last.
+const SETTINGS: [(&str, &[u8], &[u8]); 6] = [
+    ("the dial", READ_DIAL, &[SET_DIAL]),
+    ("the mode", &[0x04], &[0x06]),
+    ("the data mode", &[0x1A, 0x06], &[0x1A, 0x06]),
+    ("split", &[0x0F], &[0x0F]),
+    ("VOX", &[0x16, 0x46], &[0x16, 0x46]),
+    ("RF POWER", RF_POWER, RF_POWER),
+];
+
+/// The settings of the real radio as the test found them, set back when it is dropped, also when
+/// the test fails; it ends a key of the radio first. On the simulator it holds and does nothing.
+/// The test holds it until its end, as its first binding, so that the shack is gone before.
+pub struct Kept {
+    found: Vec<Vec<u8>>,
+}
+
+/// The guard of a test that opens the real radio and does not key it.
+#[track_caller]
+pub fn kept() -> Kept {
+    let mut kept = Kept { found: Vec::new() };
+    if on_the_real_radio() {
+        kept.found = SETTINGS.iter().map(|(_, read, _)| ask(read)).collect();
+    }
+    kept
+}
+
+/// The guard of a test that keys: on the real radio the dial is put on 20 m FT8 where it is
+/// outside 10, 15, 20 and 40 m, and RF POWER set to `0003`, both read back, before a key is let
+/// through to Hamlib.
+#[track_caller]
+pub fn keying() -> Kept {
+    let kept = kept();
+    if on_the_real_radio() {
+        if !keying_allowed_at(dial_hz()) {
+            set_dial_hz(KEYING_DIAL_HZ);
+        }
+        let dial = dial_hz();
+        assert!(
+            keying_allowed_at(dial),
+            "a dial a key is allowed at: {dial} Hz"
+        );
+        if ask(RF_POWER) != LOWEST_POWER {
+            ask(&[RF_POWER, &LOWEST_POWER].concat());
+        }
+        assert_eq!(ask(RF_POWER), LOWEST_POWER, "RF POWER 0003 read back");
+        KEYING_ARMED.store(true, SeqCst);
+    }
+    kept
+}
+
+impl Kept {
+    /// Each setting that differs from what was found is set and read back; the faults.
+    fn set_back(&self) -> Vec<String> {
+        let mut port = match self.port_when_free() {
+            Ok(port) => port,
+            Err(e) => return vec![e],
+        };
+        let mut faults = Vec::new();
+        let mut exchange = |command: &[u8]| within(&mut port, command, SET_BACK_MS);
+        let released =
+            exchange(&[TRANSMITTING, &[0]].concat()).and_then(|_| exchange(TRANSMITTING));
+        if released != Ok(vec![0]) {
+            faults.push(format!("the key released: {released:02X?}"));
+        }
+        for (&(name, read, set), found) in SETTINGS.iter().zip(&self.found) {
+            let now = exchange(read);
+            if now.as_ref() == Ok(found) {
+                continue;
+            }
+            let again = exchange(&[set, &found[..]].concat()).and_then(|_| exchange(read));
+            if again.as_ref() != Ok(found) {
+                faults.push(format!("{name} {found:02X?}, read {again:02X?}"));
+            }
+        }
+        faults
+    }
+
+    /// The port, once the product has closed it.
+    fn port_when_free(&self) -> Result<File, String> {
+        let until = Instant::now() + Duration::from_millis(SET_BACK_MS as u64);
+        loop {
+            match try_open_port() {
+                Ok(port) => {
+                    drop(port);
+                    return Ok(open_port());
+                }
+                Err(e) if Instant::now() > until => return Err(format!("{}: {e}", port())),
+                Err(_) => std::thread::sleep(Duration::from_millis(500)),
+            }
+        }
+    }
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        KEYING_ARMED.store(false, SeqCst);
+        if self.found.is_empty() {
+            return;
+        }
+        let faults = self.set_back();
+        if faults.is_empty() {
+            return;
+        }
+        let said = format!("the real IC-7300 is not set back; set by hand: {faults:?}");
+        let _ = writeln!(stderr(), "SAFETY: {said}");
+        tester(&said);
+        if !std::thread::panicking() {
+            panic!("{said}");
+        }
+    }
+}
+
 /// The own test of the frames, with the dial at 14.074000 MHz.
 pub fn frames_are_read_and_written() {
     let digits = [0x00, 0x40, 0x07, 0x14, 0x00];
     assert_eq!(to_bcd(14_074_000), digits);
     assert_eq!(from_bcd(&digits), 14_074_000.0);
     let answer = [&FROM_RADIO[..], READ_DIAL, &digits, &[END]].concat();
-    assert_eq!(answer_to(READ_DIAL, &answer), Some(digits.to_vec()));
+    assert_eq!(answer_to(READ_DIAL, &answer), Some(Ok(digits.to_vec())));
     let echo = [&TO_RADIO[..], READ_DIAL, &[END]].concat();
     assert_eq!(answer_to(READ_DIAL, &echo), None);
     let taken = [&FROM_RADIO[..], &[TAKEN, END]].concat();
-    assert_eq!(answer_to(&[SET_DIAL], &taken), Some(Vec::new()));
+    assert_eq!(answer_to(&[SET_DIAL], &taken), Some(Ok(Vec::new())));
+    let refused = [&FROM_RADIO[..], &[REFUSED, END]].concat();
+    assert!(matches!(answer_to(&[SET_DIAL], &refused), Some(Err(_))));
 }
