@@ -1,0 +1,620 @@
+//! TC-003-001: every flow of the UIs carried, and every refusal of a request ('CL-003-08',
+//! 'CL-003-12').
+
+use wstx_settings::StationLetter::{A, B};
+use wstx_settings::{SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns};
+use wstx_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
+use wstx_shack::UiAct;
+use wstx_shacklog::{ADIFFile, ExportLog};
+use wstx_ui::{
+    ActAnswer, AnswerItem, EmergencyHaltRequest, SetAuto, SetLogFields, ShackAct, ShackValue,
+    StationAct, StationValue,
+};
+
+use crate::common::json::Json;
+use crate::common::link::{assert_answer_headers, assert_refused, TestLink};
+use crate::common::uis::{ranked_list, ranked_message};
+use crate::common::web::{Answer, Request};
+use crate::common::T0;
+
+fn number(n: i64) -> Json {
+    Json::Number(n.to_string())
+}
+
+/// The body `{"v":1}` and nothing else.
+#[track_caller]
+fn assert_v_alone(answer: &Answer) {
+    assert_eq!(answer.status, 200, "{answer:?}");
+    assert_answer_headers(answer);
+    let mut json = answer.json();
+    assert_eq!(json.members().len(), 1, "{json:?}");
+    assert_eq!(json.at(&["v"]).clone(), number(1));
+}
+
+/// A body of exactly `size` bytes, valid JSON: `{"v":1,"pad":"xxx…"}`.
+fn padded(size: usize) -> String {
+    let frame = r#"{"v":1,"pad":""}"#.len();
+    format!(r#"{{"v":1,"pad":"{}"}}"#, "x".repeat(size - frame))
+}
+
+// Proves: TC-003-001-P
+#[test]
+fn a_stations_act_goes_to_its_owner_and_its_answer_back() {
+    let link = TestLink::start();
+    let answer = link.post("/stations/A/set_auto", r#"{"v":1,"on":true}"#);
+    assert_v_alone(&answer);
+    assert_eq!(
+        link.uis.request(),
+        UiAct::Station(A, StationAct::SetAuto(SetAuto { on: true }))
+    );
+}
+
+// Proves: TC-003-001-P
+// Factor: uiKind=shackUI
+#[test]
+fn an_act_of_the_shack_ui_goes_to_its_owner() {
+    let link = TestLink::start();
+    assert_v_alone(&link.post("/shack/emergency_halt_request", r#"{"v":1}"#));
+    assert_eq!(
+        link.uis.request(),
+        UiAct::Shack(ShackAct::EmergencyHaltRequest(EmergencyHaltRequest))
+    );
+}
+
+/// The station B's act reaches B and none other.
+// Proves: TC-003-001-P
+#[test]
+fn an_act_goes_to_the_station_of_its_route() {
+    let link = TestLink::start();
+    assert_v_alone(&link.post("/stations/B/set_auto", r#"{"v":1,"on":false}"#));
+    assert_eq!(
+        link.uis.request(),
+        UiAct::Station(B, StationAct::SetAuto(SetAuto { on: false }))
+    );
+}
+
+// Proves: TC-003-001-P
+// Factor: feature=export
+// Factor: uiKind=shackUI
+#[test]
+fn an_answer_with_an_item_carries_its_features_without_its_request() {
+    let link = TestLink::start();
+    let text = "<eoh>\n<call:5>K1ABC<eor>\n";
+    link.uis
+        .answer_next(ActAnswer::Item(Box::new(AnswerItem::AdifFile(ADIFFile {
+            export_log: ExportLog,
+            text: text.into(),
+        }))));
+    let answer = link.post("/shack/export_log", r#"{"v":1}"#);
+    assert_eq!(answer.status, 200);
+    assert_answer_headers(&answer);
+    let mut json = answer.json();
+    assert_eq!(json.at(&["v"]).clone(), number(1));
+    assert_eq!(json.at(&["text"]).clone(), Json::text(text));
+    assert!(!json.members().contains_key("export_log"), "{json:?}");
+    assert_eq!(
+        link.uis.request(),
+        UiAct::Shack(ShackAct::ExportLog(ExportLog))
+    );
+}
+
+// Proves: TC-003-001-P
+// Factor: feature=setting
+#[test]
+fn a_request_to_the_settings_is_taken_and_answered() {
+    let link = TestLink::start();
+    let select = SelectContest {
+        contest_id: Some("ARRL-FD".into()),
+    };
+    link.uis
+        .answer_next(ActAnswer::Item(Box::new(AnswerItem::SettingsTaken(
+            wstx_settings::SettingsTaken {
+                request: SettingsRequest::SelectContest(select.clone()),
+            },
+        ))));
+    let answer = link.post(
+        "/stations/A/select_contest",
+        r#"{"v":1,"contest_id":"ARRL-FD"}"#,
+    );
+    assert_v_alone(&answer);
+    assert_eq!(
+        link.uis.request(),
+        UiAct::Station(A, StationAct::SelectContest(select))
+    );
+}
+
+/// A refusal of an owner carries its code, the status of StatusRule, and its features.
+// Proves: TC-003-001-P
+// Factor: feature=setting
+// Factor: refused=true
+#[test]
+fn a_refusal_of_the_owner_carries_its_code_and_its_features() {
+    let link = TestLink::start();
+    let select = SelectContest {
+        contest_id: Some("ARRL-FD".into()),
+    };
+    link.uis
+        .answer_next(ActAnswer::Item(Box::new(AnswerItem::SettingsRefused(
+            SettingsRefused {
+                request: SettingsRequest::SelectContest(select),
+                reason: SettingsRefusal::InUse,
+                field: None,
+                what_runs: Some(WhatRuns::Qso),
+            },
+        ))));
+    let answer = link.post(
+        "/stations/A/select_contest",
+        r#"{"v":1,"contest_id":"ARRL-FD"}"#,
+    );
+    assert_refused(&answer, 409, "inUse", None);
+    assert_eq!(answer.json().at(&["what_runs"]).clone(), Json::text("qso"));
+}
+
+/// An item without a code or a reason has its name as its code, with a small first letter.
+// Proves: TC-003-001-P
+// Factor: refused=true
+#[test]
+fn a_refusal_without_a_code_has_its_items_name_as_code() {
+    let link = TestLink::start();
+    link.uis
+        .answer_next(ActAnswer::Item(Box::new(AnswerItem::OperatingModeRefused(
+            wstx_ui::OperatingModeRefused {
+                what_runs: WhatRuns::Transmission,
+            },
+        ))));
+    let answer = link.post(
+        "/stations/A/set_operating_mode",
+        r#"{"v":1,"operating_mode":"ft4"}"#,
+    );
+    assert_refused(&answer, 409, "operatingModeRefused", None);
+    let what_runs = answer.json().at(&["what_runs"]).clone();
+    assert_eq!(what_runs, Json::text("transmission"));
+}
+
+// Proves: TC-003-001-P
+// Factor: feature=radioList
+// Factor: uiKind=shackUI
+#[test]
+fn the_radio_list_is_given_on_request() {
+    let link = TestLink::start();
+    let answer = link.get("/shack/radio_list");
+    assert_eq!(answer.status, 200);
+    assert_answer_headers(&answer);
+    let mut json = answer.json();
+    assert_eq!(json.at(&["v"]).clone(), number(1));
+    let Json::Array(radios) = json.at(&["radio_list"]).clone() else {
+        panic!("a list: {json:?}");
+    };
+    let models: Vec<(Json, Json)> = radios
+        .into_iter()
+        .map(|mut radio| {
+            let model = radio.at(&["model"]).clone();
+            (model, radio.at(&["slices_offered"]).clone())
+        })
+        .collect();
+    assert_eq!(
+        models,
+        [
+            (Json::text("IC-7300"), number(1)),
+            (Json::text("FLEX-6600"), number(4))
+        ]
+    );
+    link.uis.assert_no_request();
+}
+
+// Proves: TC-003-001-P
+// Factor: feature=head
+#[test]
+fn a_head_has_the_fields_of_its_get_and_no_body() {
+    let link = TestLink::start();
+    let get = link.get("/");
+    let head = link.ask(&Request::new("HEAD", "/"));
+    assert_eq!(head.status, 200);
+    assert!(head.body.is_empty());
+    assert_answer_headers(&head);
+    assert_eq!(head.one("Content-Type"), get.one("Content-Type"));
+}
+
+// Proves: TC-003-001-P
+// Factor: pushed=atOpening
+#[test]
+fn at_its_opening_a_socket_is_given_every_value_and_the_events_in_order() {
+    let link = TestLink::start();
+    link.uis.shack_value(ShackValue::Callsign("K1ABC".into()));
+    link.uis.value(A, StationValue::AutoOn(true));
+    link.uis.value(B, StationValue::Band(Some("40m".into())));
+    link.uis.new_source(A);
+    let first = ranked_message(0, "CQ K1ABC FN42", T0);
+    let second = ranked_message(1, "CQ W9XYZ EN52", T0);
+    link.uis
+        .item(A, ranked_list(T0, 0, vec![first.clone(), second]));
+    link.uis.item(A, ranked_list(T0 + 15_000, 2, vec![first]));
+
+    let (_socket, mut messages) = link.opened();
+    let kinds: Vec<Json> = messages
+        .iter_mut()
+        .map(|m| m.at(&["type"]).clone())
+        .collect();
+    assert_eq!(kinds[0], Json::text("station.status"));
+    assert_eq!(kinds.last(), Some(&Json::text("values.whole")));
+    let mut found = |station: Option<&str>, name: &str| -> Json {
+        for message in messages.iter_mut() {
+            if *message.at(&["type"]) != Json::text("values") {
+                continue;
+            }
+            let of = message.members().get("station").cloned();
+            if of != station.map(Json::text) {
+                continue;
+            }
+            if let Some(value) = message.at(&["values"]).members().get(name) {
+                return value.clone();
+            }
+        }
+        panic!("no value {name} of {station:?}");
+    };
+    assert_eq!(found(None, "callsign"), Json::text("K1ABC"));
+    assert_eq!(found(Some("A"), "auto_on"), Json::Bool(true));
+    assert_eq!(found(Some("B"), "band"), Json::text("40m"));
+    // The two periods of A, in the order they came, each of the first source.
+    let mut lists: Vec<Json> = Vec::new();
+    for message in messages.iter_mut() {
+        let item = *message.at(&["type"]) == Json::text("item");
+        if item && *message.at(&["name"]) == Json::text("ranked_list") {
+            lists.push(message.at(&["item"]).clone());
+        }
+    }
+    assert_eq!(lists.len(), 2, "{lists:?}");
+    for list in &mut lists {
+        assert_eq!(list.at(&["source"]).clone(), number(1));
+    }
+    let starts: Vec<Json> = lists
+        .iter_mut()
+        .map(|l| l.at(&["period_decoded", "period_start_ms"]).clone())
+        .collect();
+    assert_eq!(starts, [number(T0), number(T0 + 15_000)]);
+}
+
+// Proves: TC-003-001-P
+// Factor: pushed=valueChange
+#[test]
+fn a_change_of_a_value_goes_to_the_socket_once() {
+    let link = TestLink::start();
+    let (socket, _) = link.opened();
+    link.uis.value(A, StationValue::Band(Some("20m".into())));
+    let mut message = socket.message_of("values");
+    assert_eq!(message.at(&["station"]).clone(), Json::text("A"));
+    assert_eq!(
+        message.at(&["values"]).clone(),
+        Json::read(r#"{"band":"20m"}"#)
+    );
+    for mut more in socket.messages_until_silence() {
+        if *more.at(&["type"]) == Json::text("values") {
+            panic!("the change once: {more:?}");
+        }
+    }
+}
+
+// Proves: TC-003-001-P
+// Factor: pushed=valueChange
+// Factor: uiKind=shackUI
+#[test]
+fn a_change_of_a_value_of_the_shack_ui_goes_without_a_station() {
+    let link = TestLink::start();
+    let (socket, _) = link.opened();
+    link.uis.shack_value(ShackValue::ShackClosing(true));
+    let mut message = socket.message_of("values");
+    assert!(!message.members().contains_key("station"), "{message:?}");
+    assert_eq!(
+        message.at(&["values"]).clone(),
+        Json::read(r#"{"shack_closing":true}"#)
+    );
+}
+
+/// An event goes by itself, with the count of its station's sources: 1 the first, 2 after a
+/// NewSource.
+// Proves: TC-003-001-P
+// Factor: pushed=eventGiven
+#[test]
+fn an_event_goes_by_itself_with_its_source() {
+    let link = TestLink::start();
+    let (socket, _) = link.opened();
+    link.uis.new_source(A);
+    let message = ranked_message(0, "CQ K1ABC FN42", T0);
+    link.uis.item(A, ranked_list(T0, 0, vec![message.clone()]));
+    let mut first = socket.message_of("item");
+    assert_eq!(first.at(&["station"]).clone(), Json::text("A"));
+    assert_eq!(first.at(&["name"]).clone(), Json::text("ranked_list"));
+    assert_eq!(first.at(&["item", "source"]).clone(), number(1));
+
+    link.uis.new_source(A);
+    link.uis.item(A, ranked_list(T0 + 15_000, 0, vec![message]));
+    let mut second = socket.message_of("item");
+    assert_eq!(second.at(&["item", "source"]).clone(), number(2));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The refusals, in the order of their checks.
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_route_not_matched_exactly_is_not_found() {
+    let link = TestLink::start();
+    for target in [
+        "/nothing",
+        "/shack/no_such_act",
+        "/stations/A/no_such_act",
+        "/stations/A/set_auto/",
+        "/Stations/A/set_auto",
+        "/stations/a/set_auto",
+    ] {
+        let answer = link.post(target, r#"{"v":1,"on":true}"#);
+        assert_refused(&answer, 404, "notFound", None);
+    }
+    link.uis.assert_no_request();
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_method_the_route_has_not_is_405_with_allow_and_no_body() {
+    let link = TestLink::start();
+    let get = link.get("/stations/A/set_auto");
+    assert_eq!(get.status, 405);
+    assert!(
+        get.all("Allow").iter().any(|v| v.contains("POST")),
+        "{get:?}"
+    );
+    assert!(get.body.is_empty());
+    assert_answer_headers(&get);
+    let put = Request::post(&link.origin(), "/", "{}");
+    let put = Request {
+        method: "PUT".into(),
+        ..put
+    };
+    let answer = link.ask(&put);
+    assert_eq!(answer.status, 405);
+    assert!(answer.all("Allow").iter().any(|v| v.contains("GET")));
+    link.uis.assert_no_request();
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_post_without_exactly_the_shacks_origin_is_forbidden() {
+    let link = TestLink::start();
+    let request = link.post_of("/stations/A/set_auto", r#"{"v":1,"on":true}"#);
+    let origin = link.origin();
+    for wrong in [
+        request.clone().without("Origin"),
+        request.clone().instead("Origin", "http://other.example"),
+        request.clone().instead("Origin", &format!("{origin}/")),
+        request.clone().instead("Origin", "null"),
+        request.clone().with("Origin", &origin),
+    ] {
+        assert_refused(&link.ask(&wrong), 403, "forbiddenOrigin", None);
+    }
+    link.uis.assert_no_request();
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_get_with_another_origin_is_forbidden_and_one_without_passes() {
+    let link = TestLink::start();
+    assert_eq!(link.get("/").status, 200);
+    let own = Request::get("/").with("Origin", &link.origin());
+    assert_eq!(link.ask(&own).status, 200);
+    let other = Request::get("/").with("Origin", "http://other.example");
+    assert_refused(&link.ask(&other), 403, "forbiddenOrigin", None);
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_body_not_of_one_json_content_type_or_with_a_coding_is_refused() {
+    let link = TestLink::start();
+    let request = link.post_of("/stations/A/set_auto", r#"{"v":1,"on":true}"#);
+    for wrong in [
+        request.clone().without("Content-Type"),
+        request.clone().instead("Content-Type", "text/plain"),
+        request
+            .clone()
+            .instead("Content-Type", "application/json;charset=latin1"),
+        request.clone().with("Content-Type", "application/json"),
+        request.clone().with("Content-Encoding", "gzip"),
+    ] {
+        let answer = link.ask(&wrong);
+        assert_refused(&answer, 415, "unsupportedMediaType", None);
+    }
+    link.uis.assert_no_request();
+    let charset = request.instead("Content-Type", "application/json;charset=utf-8");
+    assert_v_alone(&link.ask(&charset));
+}
+
+/// controlBytes for an act, settingsBytes for a request to the settings: at the limit taken,
+/// one byte above refused.
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_body_above_its_limit_is_too_large() {
+    let link = TestLink::start();
+    let at_limit = link.post("/stations/A/halt_qso", &padded(CONTROL_BYTES));
+    assert_ne!(at_limit.status, 413, "{at_limit:?}");
+    let above = link.post("/stations/A/halt_qso", &padded(CONTROL_BYTES + 1));
+    assert_refused(&above, 413, "requestTooLarge", None);
+
+    let settings = "/stations/A/select_contest";
+    let at_limit = link.post(settings, &padded(SETTINGS_BYTES));
+    assert_ne!(at_limit.status, 413, "{at_limit:?}");
+    let above = link.post(settings, &padded(SETTINGS_BYTES + 1));
+    assert_refused(&above, 413, "requestTooLarge", None);
+    let shack = link.post("/shack/save_shack", &padded(SETTINGS_BYTES + 1));
+    assert_refused(&shack, 413, "requestTooLarge", None);
+    assert!(!link
+        .uis
+        .requests()
+        .iter()
+        .any(|act| matches!(act, UiAct::Station(_, StationAct::SelectContest(_)))));
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_body_not_of_its_form_is_an_invalid_request() {
+    let link = TestLink::start();
+    for body in [
+        "not json",
+        "[]",
+        r#"{"on":true}"#,
+        r#"{"v":"1","on":true}"#,
+        r#"{"v":1}"#,
+        r#"{"v":1,"on":"yes"}"#,
+        r#"{"v":1,"on":true,"more":1}"#,
+        r#"{"v":1,"on":true,"on":false}"#,
+    ] {
+        let answer = link.post("/stations/A/set_auto", body);
+        let json = answer.json();
+        assert_eq!(answer.status, 400, "{body}: {json:?}");
+        assert_refused(&answer, 400, "invalidRequest", field_of(&answer).as_deref());
+    }
+    link.uis.assert_no_request();
+}
+
+fn field_of(answer: &Answer) -> Option<String> {
+    match answer.json().members().get("field") {
+        Some(Json::Text(field)) => Some(field.clone()),
+        _ => None,
+    }
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_v_other_than_1_is_an_unsupported_version() {
+    let link = TestLink::start();
+    for body in [r#"{"v":2,"on":true}"#, r#"{"v":0,"on":true}"#] {
+        let answer = link.post("/stations/A/set_auto", body);
+        assert_refused(&answer, 400, "unsupportedVersion", None);
+    }
+    link.uis.assert_no_request();
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_get_with_a_body_or_a_query_not_of_its_form_is_invalid() {
+    let link = TestLink::start();
+    let with_body = Request::get("/shack/radio_list").body("{}");
+    assert_refused(&link.ask(&with_body), 400, "invalidRequest", None);
+    let with_query = Request::get("/shack/radio_list?all=1");
+    assert_refused(&link.ask(&with_query), 400, "invalidRequest", None);
+}
+
+/// Each value of a SetLogFields outside its rule, with its field.
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn log_fields_outside_their_rules_are_refused_with_their_field() {
+    let link = TestLink::start();
+    let cases = [
+        (r#"{"v":1,"tx_power":"-5"}"#, "tx_power"),
+        (r#"{"v":1,"tx_power":"12345678901234567"}"#, "tx_power"),
+        (r#"{"v":1,"propagation_mode":"MOON"}"#, "propagation_mode"),
+        (r#"{"v":1,"propagation_mode":"eme"}"#, "propagation_mode"),
+    ];
+    for (body, field) in cases {
+        let answer = link.post("/stations/A/set_log_fields", body);
+        assert_refused(&answer, 400, "invalidRequest", Some(field));
+    }
+    link.uis.assert_no_request();
+    let taken = link.post(
+        "/stations/A/set_log_fields",
+        r#"{"v":1,"tx_power":"100","propagation_mode":"EME"}"#,
+    );
+    assert_v_alone(&taken);
+    let fields = SetLogFields {
+        tx_power: Some("100".into()),
+        propagation_mode: Some("EME".into()),
+    };
+    assert_eq!(
+        link.uis.request(),
+        UiAct::Station(A, StationAct::SetLogFields(fields))
+    );
+}
+
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_station_the_shack_has_not_is_not_found() {
+    let link = TestLink::start();
+    for letter in ["C", "F"] {
+        let target = format!("/stations/{letter}/set_auto");
+        let answer = link.post(&target, r#"{"v":1,"on":true}"#);
+        assert_refused(&answer, 404, "notFound", None);
+    }
+    link.uis.assert_no_request();
+}
+
+/// The station finds no RankedMessage of the StationChosen.
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn a_station_chosen_the_station_does_not_find_is_not_found() {
+    let link = TestLink::start();
+    link.uis.answer_next(ActAnswer::NotFound);
+    let body = r#"{"v":1,"ranked_message":{"source":1,"message_number":0},"cq_directive_confirmed":false}"#;
+    let answer = link.post("/stations/A/station_chosen", body);
+    assert_refused(&answer, 404, "notFound", None);
+}
+
+/// Each two neighbouring checks that both apply: the first decides, and nothing reaches an owner.
+// Proves: TC-003-001-N
+// Factor: refused=true
+#[test]
+fn of_two_neighbouring_checks_the_first_decides() {
+    let link = TestLink::start();
+    let act = |target: &str, body: &str| link.post_of(target, body);
+    let rows = [
+        // 1 and 2: a route that is none, from another origin.
+        (
+            act("/shack/no_such_act", r#"{"v":1}"#).instead("Origin", "http://x"),
+            404,
+            "notFound",
+        ),
+        // 2 and 3.
+        (
+            act("/stations/A/halt_qso", r#"{"v":1}"#)
+                .instead("Origin", "http://x")
+                .instead("Content-Type", "text/plain"),
+            403,
+            "forbiddenOrigin",
+        ),
+        // 3 and 4.
+        (
+            act("/stations/A/halt_qso", &padded(CONTROL_BYTES + 1))
+                .instead("Content-Type", "text/plain"),
+            415,
+            "unsupportedMediaType",
+        ),
+        // 4 and 5.
+        (
+            act("/stations/A/halt_qso", &"x".repeat(CONTROL_BYTES + 1)),
+            413,
+            "requestTooLarge",
+        ),
+        // 5 and 7: a body not of its form at a station the shack has not.
+        (
+            act("/stations/C/set_auto", r#"{"v":1}"#),
+            400,
+            "invalidRequest",
+        ),
+    ];
+    for (request, status, code) in rows {
+        let answer = link.ask(&request);
+        assert_eq!(answer.status, status, "{code}: {answer:?}");
+        let mut json = answer.json();
+        assert_eq!(json.at(&["code"]).clone(), Json::text(code));
+    }
+    link.uis.assert_no_request();
+}
