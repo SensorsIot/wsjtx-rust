@@ -173,6 +173,30 @@ fn his_signal_on_the_tx_offset_moves_it_at_that_list() {
     assert_eq!(rounds(&mut b, 1, &[cq(HIS).at(1710.0)]), [none()]);
 }
 
+// Factor: otherStationNear=withinClearance
+// Proves: TC-039-022-E
+#[test]
+fn his_signal_less_than_100_hz_from_the_tx_offset_in_ft8_moves_it_and_at_100_hz_not() {
+    let tx = TX as f64;
+    for (his, moves) in [
+        (tx + 99.0, true),
+        (tx + 100.0, false),
+        (tx - 99.0, true),
+        (tx - 100.0, false),
+    ] {
+        let mut b = calling(still());
+        let asked = rounds(&mut b, 1, &[cq(HIS).at(his)]).remove(0);
+        if !moves {
+            assert_eq!(asked, none(), "his signal at {his} Hz is clear");
+            continue;
+        }
+        let [Asked::TxOffset(to)] = asked[..] else {
+            panic!("his signal at {his} Hz: one move, not {asked:?}");
+        };
+        assert!((to - his).abs() >= 100.0, "{to} Hz is clear of {his} Hz");
+    }
+}
+
 // Factor: otherStationNear=withinClearance, otherStationAnswered=answeredOnce; from the requirement
 // Proves: TC-039-022-P
 #[test]

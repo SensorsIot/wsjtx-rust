@@ -41,6 +41,40 @@ fn with_the_exchange_auto_calls() {
     assert_eq!(b.asked(), [called(HIS)]);
 }
 
+// Factor: exchangeCase=exchangeNotSendable
+// Proves: TC-098-022-N
+#[test]
+fn an_exchange_that_cannot_be_sent_is_waited_on_as_a_missing_one() {
+    let mut rtty = contest(CONTEST, cq_keys());
+    rtty.contest_special_activity = Activity::Rtty;
+    let field_day = contest("arrl_field_day", cq_keys());
+    // Just past and at the edge of the forms CL-010-12 can send.
+    for (contest, unsendable, sendable) in [(field_day, "33A EMA", "32A EMA"), (rtty, "8000", "7999")] {
+        let activity = contest.contest_special_activity;
+        let mut b = Bench::with(
+            keys(),
+            |s| {
+                s.values.activity = activity;
+                s.values.qso_exchange = Some(unsendable.into());
+            },
+            |v| v.contest = Some(contest),
+            |_| {},
+        );
+        assert_eq!(b.auto.wait_reason(), Some(WaitReason::NoQsoExchange), "{unsendable}");
+        for _ in 0..3 {
+            b.list(vec![]);
+        }
+        b.list(vec![cq(HIS)]);
+        assert_eq!(b.asked(), [], "{unsendable}: no CQ and no call");
+        assert!(!b.active(), "{unsendable}");
+        b.set_qso_exchange(Some(sendable));
+        assert_eq!(b.auto.wait_reason(), None, "{sendable}");
+        b.list(vec![]);
+        b.list(vec![]);
+        assert_eq!(b.asked(), [Asked::StartCq], "{sendable}");
+    }
+}
+
 // Factor: exchangeCase=noExchangeNeeded
 // Proves: TC-098-022-P
 #[test]
