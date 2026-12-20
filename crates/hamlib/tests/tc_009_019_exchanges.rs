@@ -258,12 +258,34 @@ fn a_dial_changed_at_the_radio_is_in_the_next_reading() {
     civ::set_dial_hz(DIAL_HZ);
 }
 
+/// Has the tester make the simulator answer again when it is dropped, unless that was asked
+/// already: a test that fails while the simulator is silent leaves it answering for the next.
+struct AnswersAgain {
+    asked: bool,
+}
+
+impl AnswersAgain {
+    fn ask(&mut self) {
+        tester("the simulator answers again");
+        self.asked = true;
+    }
+}
+
+impl Drop for AnswersAgain {
+    fn drop(&mut self) {
+        if !self.asked {
+            self.ask();
+        }
+    }
+}
+
 /// The radio stops answering under a link, with this time of the model for one answer.
 #[track_caller]
 fn stops_answering(model_ms: Option<i64>) {
     let (mut w, log) = linked(Setup::cat(), model_ms);
     let (mark, events) = (log.mark(), w.mark());
     tester("the simulator answers nothing more, its transport on COM5 still open");
+    let mut silent = AnswersAgain { asked: false };
     w.until("the link missing", TESTER_MS, |w| {
         w.not_ready().contains(&RadioNotReady::LinkMissing)
     });
@@ -279,7 +301,7 @@ fn stops_answering(model_ms: Option<i64>) {
     assert!(closed - timed_out <= connect_max, "{close:?}");
     assert_eq!(w.halt_causes(events), [], "no fault");
     assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
-    tester("the simulator answers again");
+    silent.ask();
     until_linked(&mut w);
     ends(w);
 }

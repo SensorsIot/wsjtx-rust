@@ -16,7 +16,7 @@ mod common;
 use common::cables::{id_of, HIFI_IN};
 use common::shack::radio::X;
 use common::shack::{Setup, World, A};
-use common::{civ, ends, on_com4, tester, until_linked};
+use common::{civ, ends, on_com4, tester, until_linked, until_slice_live};
 use wstx_radiocontroller::{
     level_finding, tx_level, HamlibAnswer, HamlibExchange, LevelResult, Meter, WindowsAudio,
 };
@@ -30,6 +30,7 @@ fn linked_with_the_cable() -> (World, common::Log) {
     });
     w.in_service();
     until_linked(&mut w);
+    until_slice_live(&mut w, A);
     (w, log)
 }
 
