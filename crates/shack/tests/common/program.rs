@@ -37,6 +37,10 @@ use wstx_radiocontroller::{
     SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wstx_settings::{
+    Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
+    SettingsRefused,
+};
+use wstx_settings::{
     AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
     CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
     KeptPartKind, KeptRead, KeptShackSettings, MostWantedDownload, MostWantedListSeam,
@@ -45,9 +49,9 @@ use wstx_settings::{
     StationLetter, StationRecord, StorageSeam, WorkingFrequency,
 };
 use wstx_shack::{
-    AppWindowSeam, OperatingSystemOtherShack, PcSessionSeam, ProgramSeams, ReadErrorSeam,
-    ShackLife, ShackProgram, ShackStartRefusal, ShackThread, ThreadPaceSeam, UiAct, UiChange,
-    UisSeam,
+    AppWindowSeam, OperatingSystemAppWindow, OperatingSystemOtherShack, PcSessionSeam,
+    ProgramSeams, ReadErrorSeam, ShackLife, ShackProgram, ShackStartRefusal, ShackThread,
+    StartProgramSeam, ThreadPaceSeam, UiAct, UiChange, UisSeam,
 };
 use wstx_shacklog::{
     LinkOpening, LogFolder, TqslCommand, TqslProcess, TqslSeam, UdpOpening, UdpSeam,
@@ -55,9 +59,9 @@ use wstx_shacklog::{
 use wstx_shacktime::TimeOfDayMs;
 use wstx_transmit::SetTune;
 use wstx_ui::{
-    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode, ShackAct,
-    ShackCloseAnswer, ShackValue, ShackValueName, StationAct, StationItem, StationValue,
-    StationValueName,
+    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode,
+    SetOperatingStrategy, SetSpecialActivity, ShackAct, ShackCloseAnswer, ShackValue,
+    ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
 use super::signal::{self, Signal, RATE};
@@ -125,6 +129,8 @@ pub enum Happened {
     PcReleased,
     ReadError(PathBuf),
     AppWindow(String),
+    /// A program of the PC started, with its arguments.
+    ProgramStarted(String, Vec<String>),
     TqslStarted,
     TqslEnded,
 }
@@ -822,8 +828,10 @@ impl FlexSessionSeam for FlexStandIn {
                 FlexCommand::OpenAudioStreams => {
                     let ours: Vec<char> = f.ours.iter().copied().collect();
                     for letter in ours {
-                        if !f.streams.contains_key(&letter) {
-                            f.streams.insert(letter, (now, 0));
+                        if let std::collections::btree_map::Entry::Vacant(stream) =
+                            f.streams.entry(letter)
+                        {
+                            stream.insert((now, 0));
                             let there = true;
                             f.reports.push(FlexReport::AudioStream { letter, there });
                         }
@@ -1090,10 +1098,7 @@ impl UdpSeam for NoUdp {
 
 impl UdpOpening for NoUdpOpening {
     fn ended(&mut self) -> Option<io::Result<Box<dyn wstx_shacklog::UdpLink>>> {
-        Some(Err(io::Error::new(
-            io::ErrorKind::Other,
-            "no UDP in a test",
-        )))
+        Some(Err(io::Error::other("no UDP in a test")))
     }
 }
 
@@ -1359,10 +1364,20 @@ pub struct Start {
     pub hold_at_start: Vec<ShackThread>,
     /// The listener's address; none, a free port of the loopback.
     pub web_bind: Option<String>,
+    /// WSTX_TLS_CERT and WSTX_TLS_KEY as the environment gives them.
+    pub tls: Option<(OsString, OsString)>,
+    /// The app window is the product's OperatingSystemAppWindow over a PC whose programs the test
+    /// gives: Some(true) a PC without Edge. None: a TestFake at AppWindowSeam.
+    pub edge_missing: Option<bool>,
 }
 
 impl Start {
+    /// The program's directory `program` and the lock file in the test's folder.
     pub fn in_folder(folder: &TestFolder, radio: RadioSetup) -> Start {
+        Self::in_folder_at(folder.path(), radio)
+    }
+
+    pub fn in_folder_at(folder: &Path, radio: RadioSetup) -> Start {
         let program_directory = folder.join("program");
         std::fs::create_dir_all(&program_directory).expect("the program's directory");
         Start {
@@ -1371,7 +1386,27 @@ impl Start {
             lock_file: folder.join("shack.lock"),
             hold_at_start: Vec::new(),
             web_bind: None,
+            tls: None,
+            edge_missing: None,
         }
+    }
+}
+
+/// The programs of the PC as OperatingSystemAppWindow starts them: each start is recorded; Edge
+/// cannot be started where it is missing.
+pub struct TestStartProgram {
+    pub edge_missing: bool,
+    pub record: Record,
+}
+
+impl StartProgramSeam for TestStartProgram {
+    fn start(&mut self, program: &str, arguments: &[String]) -> io::Result<()> {
+        if self.edge_missing && program == "msedge" {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no Edge"));
+        }
+        let started = Happened::ProgramStarted(program.into(), arguments.to_vec());
+        self.record.push(started);
+        Ok(())
     }
 }
 
@@ -1446,10 +1481,15 @@ impl TestProgram {
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
             let storage_directory = directory.clone();
             let web_bind = start.web_bind.clone();
+            let (tls_cert, tls_key) = match start.tls.clone() {
+                Some((cert, key)) => (Some(cert), Some(key)),
+                None => (None, None),
+            };
+            let edge_missing = start.edge_missing;
             ProgramSeams {
                 program_directory: directory.clone(),
-                tls_cert: None,
-                tls_key: None,
+                tls_cert,
+                tls_key,
                 standard_output: Box::new(standard_output.clone()),
                 standard_error: Box::new(standard_error.clone()),
                 pc_time: Box::new(clock.clone()),
@@ -1458,7 +1498,18 @@ impl TestProgram {
                 other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
                 pc_session: Box::new(move || Box::new(session)),
                 read_error: Box::new(move || Box::new(TestReadError(r1))),
-                app_window: Box::new(move || Box::new(TestAppWindow(r2))),
+                app_window: Box::new(move || -> Box<dyn AppWindowSeam> {
+                    match edge_missing {
+                        None => Box::new(TestAppWindow(r2)),
+                        Some(edge_missing) => {
+                            let programs = TestStartProgram {
+                                edge_missing,
+                                record: r2,
+                            };
+                            Box::new(OperatingSystemAppWindow::new(Box::new(programs)))
+                        }
+                    }
+                }),
                 settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
                 settings_storage: Box::new(move |ends| {
                     Box::new(TestStorage::new(storage_directory, ends, hold, web_bind))
@@ -1899,6 +1950,128 @@ impl TestProgram {
         self.station_act(letter, StationAct::ChooseBand(choose))
     }
 
+    /// The contests the settings hold, once they are shown.
+    pub fn contests(&self) -> Vec<Contest> {
+        wait_for("the contests", || {
+            match self.shack_value(ShackValueName::Contests) {
+                Some(ShackValue::Contests(contests)) if !contests.is_empty() => Some(contests),
+                _ => None,
+            }
+        })
+    }
+
+    /// A contest is selected for the shack from the station's UI; none ends the selection.
+    pub fn select_contest(&self, letter: StationLetter, contest_id: Option<String>) -> ActAnswer {
+        let select = SelectContest { contest_id };
+        self.station_act(letter, StationAct::SelectContest(select))
+    }
+
+    pub fn selected_contest(&self) -> Option<Contest> {
+        match self.shack_value(ShackValueName::SelectedContest) {
+            Some(ShackValue::SelectedContest(contest)) => *contest,
+            _ => None,
+        }
+    }
+
+    pub fn contest_selected_at(&self) -> Option<String> {
+        match self.shack_value(ShackValueName::ContestSelectedAt) {
+            Some(ShackValue::ContestSelectedAt(at)) => at,
+            _ => None,
+        }
+    }
+
+    /// The operating strategies the settings hold, once they are shown.
+    pub fn strategies(&self) -> Vec<OperatingStrategy> {
+        let shown = || match self.shack_value(ShackValueName::OperatingStrategies) {
+            Some(ShackValue::OperatingStrategies(held)) if !held.is_empty() => Some(held),
+            _ => None,
+        };
+        wait_for("the operating strategies", shown)
+    }
+
+    /// The name of the station's selected strategy.
+    pub fn selected_strategy(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::SelectedStrategy) {
+            Some(StationValue::SelectedStrategy(strategy)) => Some(strategy.name),
+            _ => None,
+        }
+    }
+
+    pub fn select_strategy(&self, letter: StationLetter, name: &str) -> ActAnswer {
+        let set = SetOperatingStrategy { name: name.into() };
+        self.station_act(letter, StationAct::SetOperatingStrategy(set))
+    }
+
+    /// A strategy of the operator's own, a copy of the first held under another name.
+    pub fn create_strategy(&self, name: &str) {
+        let mut strategy = self.strategies().remove(0);
+        strategy.name = name.into();
+        let create = CreateEntry {
+            collection: SettingsCollection::OperatingStrategies,
+            expected_revision: self.strategies_revision(),
+            operating_strategy: Some(strategy),
+            wanted: None,
+            frequency: None,
+        };
+        let answer = self.shack_act(ShackAct::CreateEntry(Box::new(create)));
+        assert!(taken(&answer), "the strategy created: {answer:?}");
+        self.run_until("the strategy held", |p| {
+            p.strategies().iter().any(|s| s.name == name)
+        });
+    }
+
+    pub fn strategies_revision(&self) -> Option<i64> {
+        match self.shack_value(ShackValueName::StrategiesRevision) {
+            Some(ShackValue::StrategiesRevision(revision)) => Some(revision),
+            _ => None,
+        }
+    }
+
+    pub fn activity_in_force(&self, letter: StationLetter) -> Option<Activity> {
+        match self.station_value(letter, StationValueName::ActivityInForce) {
+            Some(StationValue::ActivityInForce(activity)) => Some(activity),
+            _ => None,
+        }
+    }
+
+    pub fn special_activity(&self, letter: StationLetter) -> Option<Activity> {
+        match self.station_value(letter, StationValueName::SpecialActivity) {
+            Some(StationValue::SpecialActivity(activity)) => Some(activity),
+            _ => None,
+        }
+    }
+
+    pub fn qso_exchange(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::QsoExchange) {
+            Some(StationValue::QsoExchange(exchange)) => exchange,
+            _ => None,
+        }
+    }
+
+    pub fn set_special_activity(
+        &self,
+        letter: StationLetter,
+        special_activity: Activity,
+        qso_exchange: Option<&str>,
+    ) -> ActAnswer {
+        let set = SetSpecialActivity {
+            special_activity,
+            qso_exchange: qso_exchange.map(str::to_owned),
+        };
+        self.station_act(letter, StationAct::SetSpecialActivity(set))
+    }
+
+    /// The operator closes the program, and it starts again on the same directory a minute later,
+    /// its stations active again.
+    pub fn restart(&mut self, start: &Start) -> TestProgram {
+        self.close();
+        let clock = TestClock::at(self.clock.now() + 60_000);
+        let program = TestProgram::start_at(start, clock);
+        program.wait_in_service();
+        program.wait_stations_active();
+        program
+    }
+
     pub fn set_auto(&self, letter: StationLetter, on: bool) -> ActAnswer {
         self.station_act(letter, StationAct::SetAuto(SetAuto { on }))
     }
@@ -1946,6 +2119,17 @@ pub fn wait_answer(program: &TestProgram, answered: &Receiver<ActAnswer>) -> Act
     }
 }
 
+/// The refusal of the settings the answer is, if it is one.
+pub fn settings_refused(answer: &ActAnswer) -> Option<SettingsRefused> {
+    match answer {
+        ActAnswer::Item(item) => match &**item {
+            wstx_ui::AnswerItem::SettingsRefused(refused) => Some(refused.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Whether the answer takes the act: Given, or a SettingsTaken.
 pub fn taken(answer: &ActAnswer) -> bool {
     match answer {
@@ -1978,6 +2162,132 @@ impl Drop for TestProgram {
         if program.life() == ShackLife::Ended {
             let _ = program.wait();
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The program on the simulators, in the PC's own time.
+
+/// One exchange of the linked Hamlib as it ended.
+pub type HamlibEnd = (HamlibExchange, Result<HamlibAnswer, ExchangeFailure>);
+
+/// The linked Hamlib, each exchange written down as it ends; it opens COM4 alone.
+pub struct WrittenDown {
+    hamlib: Box<dyn HamlibSeam>,
+    running: Option<HamlibExchange>,
+    ends: Arc<Mutex<Vec<HamlibEnd>>>,
+}
+
+impl WrittenDown {
+    pub fn new(hamlib: Box<dyn HamlibSeam>, ends: Arc<Mutex<Vec<HamlibEnd>>>) -> Self {
+        WrittenDown {
+            hamlib,
+            running: None,
+            ends,
+        }
+    }
+}
+
+impl HamlibSeam for WrittenDown {
+    fn rigs(&self) -> Vec<RegisteredRig> {
+        self.hamlib.rigs()
+    }
+
+    fn begin(&mut self, exchange: HamlibExchange, times: ExchangeTimes) {
+        if let HamlibExchange::Open { serial_port, .. } = &exchange {
+            assert_eq!(serial_port, COM4, "no other port is opened");
+        }
+        self.running = Some(exchange.clone());
+        self.hamlib.begin(exchange, times);
+    }
+
+    fn ended(&mut self) -> Option<Result<HamlibAnswer, ExchangeFailure>> {
+        let end = self.hamlib.ended()?;
+        if let Some(exchange) = self.running.take() {
+            lock(&self.ends).push((exchange, end.clone()));
+        }
+        Some(end)
+    }
+
+    fn ready(&self) -> bool {
+        self.hamlib.ready()
+    }
+}
+
+/// What the program on the simulators is started with, and what the test reads of it.
+pub struct OnThePc {
+    pub seams: ProgramSeams,
+    pub hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>>,
+    pub standard_output: Text,
+    pub standard_error: Text,
+}
+
+/// The seams of the program on the PC: the PC's own clocks and audio, the linked Hamlib made by
+/// `hamlib` and written down, and the list of serial ports that holds COM4 alone. Nothing reaches
+/// the network, and the settings are the product's files in the program's directory, which the
+/// test fills before.
+pub fn on_the_pc(
+    program_directory: PathBuf,
+    lock_file: PathBuf,
+    hamlib: impl FnOnce() -> Box<dyn HamlibSeam> + Send + 'static,
+) -> OnThePc {
+    let record = Record::default();
+    let hamlib_ends: Arc<Mutex<Vec<HamlibEnd>>> = Arc::default();
+    let standard_output = Text::default();
+    let standard_error = Text::default();
+    let session = TestSession {
+        ends: Arc::default(),
+        record: record.clone(),
+    };
+    let tqsl = TestTqsl {
+        ends: Arc::default(),
+        record: record.clone(),
+    };
+    let (r1, r2, r3) = (record.clone(), record.clone(), record);
+    let ends = Arc::clone(&hamlib_ends);
+    let storage_directory = program_directory.clone();
+    let seams = ProgramSeams {
+        program_directory,
+        tls_cert: None,
+        tls_key: None,
+        standard_output: Box::new(standard_output.clone()),
+        standard_error: Box::new(standard_error.clone()),
+        pc_time: Box::new(wstx_shacktime::OperatingSystemPcTime),
+        passed_time: Arc::new(wstx_shack::OperatingSystemPassedTime::new()),
+        thread_pace: Arc::new(TestPace::default()),
+        other_shack: Box::new(move || Box::new(OperatingSystemOtherShack::at(lock_file))),
+        pc_session: Box::new(move || Box::new(session)),
+        read_error: Box::new(move || Box::new(TestReadError(r1))),
+        app_window: Box::new(move || Box::new(TestAppWindow(r2))),
+        settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
+        settings_storage: Box::new(move |ends| Box::new(FileStorage::new(storage_directory, ends))),
+        pc_audio: Box::new(|answers| Box::new(wstx_settings::OperatingSystemPcAudio::new(answers))),
+        most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
+        country_file: Box::new(|answers| Box::new(NoDownload(answers))),
+        hamlib: Box::new(move || Box::new(WrittenDown::new(hamlib(), ends))),
+        serial_ports: Box::new(move || {
+            Box::new(OnlyCom4 {
+                reading: false,
+                record: r3,
+            })
+        }),
+        // No FlexRadio on the network: a search finds none at once.
+        flex_session: Box::new(|| {
+            let none = FlexStandIn::new(0, TestClock::at(T0), Band::default(), Record::default());
+            Box::new(none)
+        }),
+        audio_input: Box::new(|| Box::new(wstx_radiocontroller::WindowsAudio)),
+        audio_output: Box::new(|| Box::new(wstx_radiocontroller::WindowsAudio)),
+        name_resolution: Arc::new(NoNames),
+        fox_verification: Arc::new(|| Box::new(NoFoxVerifier)),
+        udp: Box::new(|| Box::new(NoUdp)),
+        tqsl: Box::new(move || Box::new(tqsl)),
+    };
+    OnThePc {
+        seams,
+        hamlib_ends,
+        standard_output,
+        standard_error,
     }
 }
 

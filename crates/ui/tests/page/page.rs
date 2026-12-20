@@ -571,18 +571,6 @@ impl Page {
         );
     }
 
-    /// A tap on the element, with touch on.
-    pub fn tap(&mut self, selector: &str) {
-        self.browser.page(
-            "Emulation.setTouchEmulationEnabled",
-            object(vec![("enabled", Json::Bool(true))]),
-        );
-        let (x, y) = self.centre(selector);
-        self.touch("touchStart", x, y);
-        self.touch("touchEnd", x, y);
-        self.settle();
-    }
-
     /// A double tap on the element.
     pub fn double_tap(&mut self, selector: &str) {
         self.browser.page(
@@ -702,12 +690,6 @@ impl Page {
             quoted(selector),
             quoted(value)
         ));
-        self.settle();
-    }
-
-    /// The window has this size from now on.
-    pub fn resize(&mut self, width: u32, height: u32) {
-        self.browser.size(width, height);
         self.settle();
     }
 }
