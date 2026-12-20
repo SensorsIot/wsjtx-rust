@@ -1003,20 +1003,20 @@ package WstxShackRequirements {
              protocolVersionHeader differs from metaVersion, methodHeader from rpcMethod or, for
              tools/call, nameHeader from rpcName (an absent value differs from a present one);
              otherwise it is of the modern version. Without metaVersionGiven an initialize is the
-             legacy handshake, answered whatever its headers with the version it asks for when
-             that is a legacy one, else with the first legacy one; any other method is refused
-             as headers that do not match when protocolVersionHeader is absent or
-             ProtocolVersions::modern, as a version not offered when it is no legacy one, and is
-             otherwise of that legacy version. Each of these refusals has status 400. With
+             handshake, answered whatever its headers with the version it asks for when that is
+             a handshake one, else with the first handshake one; any other method is refused as
+             headers that do not match when protocolVersionHeader is absent or
+             ProtocolVersions::modern, as a version not offered when it is no handshake one, and
+             is otherwise of that handshake version. Each of these refusals has status 400. With
              metaVersionGiven invalid params and a version not offered can both apply (the
              capabilities missing, the version another), and invalid params decides; a version
              not offered and headers that do not match can both apply, and the version decides.
              Without metaVersionGiven headers that do not match and a version not offered cannot
              both apply.
              8. A request of the modern version is answered for server/discover, ping, tools/list
-             and tools/call, one of a legacy version for ping, tools/list and tools/call; any
+             and tools/call, one of a handshake version for ping, tools/list and tools/call; any
              other method is refused as a method not found, with status 404 in the modern version
-             and 200 in a legacy one.
+             and 200 in a handshake one.
              Every other two neighbouring checks can both apply, and the first decides.
              The JSON-RPC error codes of these refusals: invalid params -32602, headers that do
              not match -32020, a version not offered -32022 with the data supported
@@ -1029,7 +1029,7 @@ package WstxShackRequirements {
              order), the capabilities, the instructions and the caching hints ttlMs and
              cacheScope. The answers of server/discover and of tools/list carry the caching
              hints MCPEndpoint::ttlMs and MCPEndpoint::cacheScope: the instructions name the
-             callsign, which can change. A result of a legacy version carries no resultType and
+             callsign, which can change. A result of a handshake version carries no resultType and
              no _meta: ping gives an empty object, and initialize gives protocolVersion, the
              capabilities, serverInfo with MCPEndpoint::serverName and the program's version, and
              the instructions. The key names under _meta are as the modern version names them.
@@ -1050,11 +1050,11 @@ package WstxShackRequirements {
     verification <'TC-020-005'> 'The MCP endpoint, its versions and its refusals' {
         subject link : WstxShack::AgentLink;
         @CaseLevel { level = 3; }
-        enum def RequestVersion { enum modern; enum legacy; }
+        enum def RequestVersion { enum modern; enum handshake; }
         enum def EndpointMethod {
             enum toolsCall; enum discover; enum ping; enum notification;
-            enum initialize { doc /* its run: version legacy */ }
-            enum initializeOther { doc /* its run: version legacy */ }
+            enum initialize { doc /* its run: version handshake */ }
+            enum initializeOther { doc /* its run: version handshake */ }
         }
         enum def EndpointRefusal {
             enum noRefusal; enum notPost; enum otherOrigin; enum withQuery; enum otherContentType;
@@ -1110,7 +1110,7 @@ package WstxShackRequirements {
              protocol refuses an unknown tool.
              2. A tools/call whose arguments are neither absent nor an object is refused as the
              protocol refuses invalid params. The refusals of checks 1 and 2 are JSON-RPC errors
-             with status 400 in the modern version and 200 in a legacy one.
+             with status 400 in the modern version and 200 in a handshake one.
              Checks 3 to 6 answer with a tool error: a JSON-RPC result with status 200 whose
              ToolResult::status is that of its code by StatusRule.
              3. The tool's form: arguments that are missing, unknown or of the wrong type, a
