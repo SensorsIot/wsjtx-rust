@@ -6,6 +6,7 @@ use std::fs;
 
 use wstx_settings::StationLetter::A;
 use wstx_shack::link_traffic_log::{FILE_NAME, ROTATE_BYTES};
+use wstx_shack::socket_protocol::EVENT_DELAY_MS;
 use wstx_shack::{ProgramDirectoryLog, TrafficLine, TrafficLogSeam};
 use wstx_shacktime::CurrentTimeMs;
 use wstx_ui::StationValue;
@@ -63,9 +64,11 @@ fn every_message_pushed_is_one_line_of_its_page() {
     let first_texts = texts(&first);
     let second = link.socket();
     let mut second_texts = texts(&second);
-    link.clock.step(500);
+    link.pass(500);
     link.uis.value(A, StationValue::Band(Some("20m".into())));
+    link.pass(EVENT_DELAY_MS);
     let more = texts(&second);
+    assert!(!more.is_empty(), "the change goes out");
     second_texts.extend(more.iter().cloned());
     let mut all_first = first_texts;
     all_first.extend(texts(&first));
@@ -84,9 +87,12 @@ fn every_message_pushed_is_one_line_of_its_page() {
             "page {page}"
         );
     }
-    // The change went out at T0 + 500 and no line is of a time before the socket opened.
-    assert!(lines.iter().all(|l| l.at.0 == T0 || l.at.0 == T0 + 500));
-    assert!(lines.iter().any(|l| l.at.0 == T0 + 500));
+    // The opening went out at T0, the change on the shack time it went out at.
+    let change = T0 + 500..=T0 + 500 + EVENT_DELAY_MS;
+    assert!(lines
+        .iter()
+        .all(|l| l.at.0 == T0 || change.contains(&l.at.0)));
+    assert!(lines.iter().any(|l| change.contains(&l.at.0)));
 }
 
 /// The file holds each line given, in order, with a line feed, once the log is dropped.
@@ -181,6 +187,7 @@ fn a_line_that_cannot_be_written_changes_nothing_else() {
     let (socket, opening) = link.opened();
     assert!(!opening.is_empty());
     link.uis.value(A, StationValue::Band(Some("20m".into())));
+    link.pass(EVENT_DELAY_MS);
     let mut change = socket.message_of("values");
     assert_eq!(
         change.at(&["station"]).clone(),

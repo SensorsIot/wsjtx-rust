@@ -4,6 +4,7 @@
 use wstx_settings::StationLetter::{A, B};
 use wstx_settings::{SelectContest, SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns};
 use wstx_shack::link_limits::{CONTROL_BYTES, SETTINGS_BYTES};
+use wstx_shack::socket_protocol::EVENT_DELAY_MS;
 use wstx_shack::UiAct;
 use wstx_shacklog::{ADIFFile, ExportLog};
 use wstx_ui::{
@@ -281,6 +282,7 @@ fn a_change_of_a_value_goes_to_the_socket_once() {
     let link = TestLink::start();
     let (socket, _) = link.opened();
     link.uis.value(A, StationValue::Band(Some("20m".into())));
+    link.pass(EVENT_DELAY_MS);
     let mut message = socket.message_of("values");
     assert_eq!(message.at(&["station"]).clone(), Json::text("A"));
     assert_eq!(
@@ -302,6 +304,7 @@ fn a_change_of_a_value_of_the_shack_ui_goes_without_a_station() {
     let link = TestLink::start();
     let (socket, _) = link.opened();
     link.uis.shack_value(ShackValue::ShackClosing(true));
+    link.pass(EVENT_DELAY_MS);
     let mut message = socket.message_of("values");
     assert!(!message.members().contains_key("station"), "{message:?}");
     assert_eq!(
@@ -321,6 +324,7 @@ fn an_event_goes_by_itself_with_its_source() {
     link.uis.new_source(A);
     let message = ranked_message(0, "CQ K1ABC FN42", T0);
     link.uis.item(A, ranked_list(T0, 0, vec![message.clone()]));
+    link.pass(EVENT_DELAY_MS);
     let mut first = socket.message_of("item");
     assert_eq!(first.at(&["station"]).clone(), Json::text("A"));
     assert_eq!(first.at(&["name"]).clone(), Json::text("ranked_list"));
@@ -328,6 +332,7 @@ fn an_event_goes_by_itself_with_its_source() {
 
     link.uis.new_source(A);
     link.uis.item(A, ranked_list(T0 + 15_000, 0, vec![message]));
+    link.pass(EVENT_DELAY_MS);
     let mut second = socket.message_of("item");
     assert_eq!(second.at(&["item", "source"]).clone(), number(2));
 }
