@@ -37,6 +37,10 @@ use wstx_radiocontroller::{
     SerialPortsSeam, SerialPortsUnreadable, Sideband,
 };
 use wstx_settings::{
+    Activity, Contest, CreateEntry, OperatingStrategy, SelectContest, SettingsCollection,
+    SettingsRefused,
+};
+use wstx_settings::{
     AudioDirection, AudioEndpointsReading, CabrilloHeader, CountryFileDownload, CountryFileQuery,
     CountryFileSeam, DisplaySettings, FileStorage, KeepOutcome, KeepStep, KeepingId, KeptPart,
     KeptPartKind, KeptRead, KeptShackSettings, MostWantedDownload, MostWantedListSeam,
@@ -55,9 +59,9 @@ use wstx_shacklog::{
 use wstx_shacktime::TimeOfDayMs;
 use wstx_transmit::SetTune;
 use wstx_ui::{
-    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode, ShackAct,
-    ShackCloseAnswer, ShackValue, ShackValueName, StationAct, StationItem, StationValue,
-    StationValueName,
+    ActAnswer, EmergencyHaltRequest, RankedMessageRef, SetAuto, SetOperatingMode,
+    SetOperatingStrategy, SetSpecialActivity, ShackAct, ShackCloseAnswer, ShackValue,
+    ShackValueName, StationAct, StationItem, StationValue, StationValueName,
 };
 
 use super::signal::{self, Signal, RATE};
@@ -824,8 +828,10 @@ impl FlexSessionSeam for FlexStandIn {
                 FlexCommand::OpenAudioStreams => {
                     let ours: Vec<char> = f.ours.iter().copied().collect();
                     for letter in ours {
-                        if !f.streams.contains_key(&letter) {
-                            f.streams.insert(letter, (now, 0));
+                        if let std::collections::btree_map::Entry::Vacant(stream) =
+                            f.streams.entry(letter)
+                        {
+                            stream.insert((now, 0));
                             let there = true;
                             f.reports.push(FlexReport::AudioStream { letter, there });
                         }
@@ -1092,10 +1098,7 @@ impl UdpSeam for NoUdp {
 
 impl UdpOpening for NoUdpOpening {
     fn ended(&mut self) -> Option<io::Result<Box<dyn wstx_shacklog::UdpLink>>> {
-        Some(Err(io::Error::new(
-            io::ErrorKind::Other,
-            "no UDP in a test",
-        )))
+        Some(Err(io::Error::other("no UDP in a test")))
     }
 }
 
@@ -1947,6 +1950,128 @@ impl TestProgram {
         self.station_act(letter, StationAct::ChooseBand(choose))
     }
 
+    /// The contests the settings hold, once they are shown.
+    pub fn contests(&self) -> Vec<Contest> {
+        wait_for("the contests", || {
+            match self.shack_value(ShackValueName::Contests) {
+                Some(ShackValue::Contests(contests)) if !contests.is_empty() => Some(contests),
+                _ => None,
+            }
+        })
+    }
+
+    /// A contest is selected for the shack from the station's UI; none ends the selection.
+    pub fn select_contest(&self, letter: StationLetter, contest_id: Option<String>) -> ActAnswer {
+        let select = SelectContest { contest_id };
+        self.station_act(letter, StationAct::SelectContest(select))
+    }
+
+    pub fn selected_contest(&self) -> Option<Contest> {
+        match self.shack_value(ShackValueName::SelectedContest) {
+            Some(ShackValue::SelectedContest(contest)) => *contest,
+            _ => None,
+        }
+    }
+
+    pub fn contest_selected_at(&self) -> Option<String> {
+        match self.shack_value(ShackValueName::ContestSelectedAt) {
+            Some(ShackValue::ContestSelectedAt(at)) => at,
+            _ => None,
+        }
+    }
+
+    /// The operating strategies the settings hold, once they are shown.
+    pub fn strategies(&self) -> Vec<OperatingStrategy> {
+        let shown = || match self.shack_value(ShackValueName::OperatingStrategies) {
+            Some(ShackValue::OperatingStrategies(held)) if !held.is_empty() => Some(held),
+            _ => None,
+        };
+        wait_for("the operating strategies", shown)
+    }
+
+    /// The name of the station's selected strategy.
+    pub fn selected_strategy(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::SelectedStrategy) {
+            Some(StationValue::SelectedStrategy(strategy)) => Some(strategy.name),
+            _ => None,
+        }
+    }
+
+    pub fn select_strategy(&self, letter: StationLetter, name: &str) -> ActAnswer {
+        let set = SetOperatingStrategy { name: name.into() };
+        self.station_act(letter, StationAct::SetOperatingStrategy(set))
+    }
+
+    /// A strategy of the operator's own, a copy of the first held under another name.
+    pub fn create_strategy(&self, name: &str) {
+        let mut strategy = self.strategies().remove(0);
+        strategy.name = name.into();
+        let create = CreateEntry {
+            collection: SettingsCollection::OperatingStrategies,
+            expected_revision: self.strategies_revision(),
+            operating_strategy: Some(strategy),
+            wanted: None,
+            frequency: None,
+        };
+        let answer = self.shack_act(ShackAct::CreateEntry(Box::new(create)));
+        assert!(taken(&answer), "the strategy created: {answer:?}");
+        self.run_until("the strategy held", |p| {
+            p.strategies().iter().any(|s| s.name == name)
+        });
+    }
+
+    pub fn strategies_revision(&self) -> Option<i64> {
+        match self.shack_value(ShackValueName::StrategiesRevision) {
+            Some(ShackValue::StrategiesRevision(revision)) => Some(revision),
+            _ => None,
+        }
+    }
+
+    pub fn activity_in_force(&self, letter: StationLetter) -> Option<Activity> {
+        match self.station_value(letter, StationValueName::ActivityInForce) {
+            Some(StationValue::ActivityInForce(activity)) => Some(activity),
+            _ => None,
+        }
+    }
+
+    pub fn special_activity(&self, letter: StationLetter) -> Option<Activity> {
+        match self.station_value(letter, StationValueName::SpecialActivity) {
+            Some(StationValue::SpecialActivity(activity)) => Some(activity),
+            _ => None,
+        }
+    }
+
+    pub fn qso_exchange(&self, letter: StationLetter) -> Option<String> {
+        match self.station_value(letter, StationValueName::QsoExchange) {
+            Some(StationValue::QsoExchange(exchange)) => exchange,
+            _ => None,
+        }
+    }
+
+    pub fn set_special_activity(
+        &self,
+        letter: StationLetter,
+        special_activity: Activity,
+        qso_exchange: Option<&str>,
+    ) -> ActAnswer {
+        let set = SetSpecialActivity {
+            special_activity,
+            qso_exchange: qso_exchange.map(str::to_owned),
+        };
+        self.station_act(letter, StationAct::SetSpecialActivity(set))
+    }
+
+    /// The operator closes the program, and it starts again on the same directory a minute later,
+    /// its stations active again.
+    pub fn restart(&mut self, start: &Start) -> TestProgram {
+        self.close();
+        let clock = TestClock::at(self.clock.now() + 60_000);
+        let program = TestProgram::start_at(start, clock);
+        program.wait_in_service();
+        program.wait_stations_active();
+        program
+    }
+
     pub fn set_auto(&self, letter: StationLetter, on: bool) -> ActAnswer {
         self.station_act(letter, StationAct::SetAuto(SetAuto { on }))
     }
@@ -1991,6 +2116,17 @@ pub fn wait_answer(program: &TestProgram, answered: &Receiver<ActAnswer>) -> Act
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => panic!("the act was dropped"),
         }
+    }
+}
+
+/// The refusal of the settings the answer is, if it is one.
+pub fn settings_refused(answer: &ActAnswer) -> Option<SettingsRefused> {
+    match answer {
+        ActAnswer::Item(item) => match &**item {
+            wstx_ui::AnswerItem::SettingsRefused(refused) => Some(refused.clone()),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
