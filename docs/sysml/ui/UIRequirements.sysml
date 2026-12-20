@@ -74,13 +74,11 @@ package WstxUIRequirements {
         enum def WindowSize {
             enum wide {
                 doc /* Exactly minWidthPx by minHeightPx (1366x800): the four parts stand side by
-                       side, the page does not scroll, and Band Activity shows at least 25 rows at
-                       the default text size. */
+                       side, and the page does not scroll. */
             }
             enum low {
                 doc /* minWidthPx by minHeightPx - 1 (1366x799): the parts stack and the page
-                       scrolls up and down, not sideways, and Band Activity still shows at least 25
-                       rows. */
+                       scrolls up and down, not sideways. */
             }
             enum narrow {
                 doc /* minWidthPx - 1 by minHeightPx (1365x800): the parts stack as in low. */
@@ -90,8 +88,7 @@ package WstxUIRequirements {
         enum def SelectionChange { enum 'none'; enum bandTaken; enum modeTaken; enum bandRefused;
             enum modeRefused; }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
-        in window : WindowSize default WindowSize::wide {
-            ref :> ui.controls; ref :> ui.bandActivity; }
+        in window : WindowSize default WindowSize::wide { ref :> ui.controls; }
         in readiness : ReadinessShown default ReadinessShown::allReady {
             ref :> ui.waterfall.receiveWaterfallPort.receiveReady; }
         in selection : SelectionChange default SelectionChange::'none' {
@@ -106,10 +103,7 @@ package WstxUIRequirements {
             ref :> ui.controls.transmitCondition; }
         in theme : Theme default Theme::dark {
             ref :> ui.controls.settingsPort.displaySettings; }
-        objective {
-            verify 'CL-010-16'; verify 'CL-010-07';
-            verify 'CL-113-01' { subject :>> bandActivity = ui.bandActivity; }
-        }
+        objective { verify 'CL-010-16'; verify 'CL-010-07'; }
     }
 
     requirement <'CL-010-07'> 'Each readiness shown by itself' {
@@ -368,6 +362,16 @@ package WstxUIRequirements {
             enum notHound; enum verified; enum invalid;
             enum twoResults { doc /* Two results of one period. */ }
         }
+        enum def WindowHeight {
+            enum atMinHeight {
+                doc /* A window of 1366x800: Band Activity shows at least 25 rows at the default
+                       text size without scrolling. */
+            }
+            enum belowMinHeight {
+                doc /* A window of 1366x799: the parts stack (CL-010-16), and Band Activity still
+                       shows at least 25 rows without scrolling of its own. */
+            }
+        }
         in next : NextPeriod default NextPeriod::otherParity {
             ref :> bandActivity.rankingPort.rankedList; }
         in erased : Boolean default false { ref :> bandActivity; }
@@ -376,6 +380,7 @@ package WstxUIRequirements {
         in scrolled : Boolean default false { ref :> bandActivity; }
         in foxCode : FoxCodeShown default FoxCodeShown::notHound {
             ref :> bandActivity.activityInForce; ref :> bandActivity.foxVerificationResult; }
+        in windowHeight : WindowHeight default WindowHeight::atMinHeight { ref :> bandActivity; }
         objective { verify 'CL-057-03'; verify 'CL-113-01'; }
     }
 

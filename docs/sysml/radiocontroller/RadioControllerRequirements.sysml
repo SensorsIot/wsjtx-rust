@@ -1200,11 +1200,11 @@ package WstxRadioControllerRequirements {
              gives it with its approval (shiftHz). The played frequency is the audio frequency in
              the audio transmit gives: the Tx offset less the shift ('CL-009-03', 'CL-111-06').
              While the radio is keyed neither the shift nor the radio's frequency changes: a
-             message that changes before its audio starts gets no key of its own. With rig or
-             fakeIt it goes out at the Tx offset the transmitter was asked for, its waveform at
-             the played frequency of that request, and a new txOffset counts from the next
-             transmission; with noSplit it goes out at txOffset as it stands when its audio
-             starts. */
+             message that changes before transmit gives its audio (Waveform) gets no key of its
+             own. With rig or fakeIt it goes out at the Tx offset the transmitter was asked for,
+             its waveform at the played frequency of that request, and a new txOffset counts from
+             the next transmission; with noSplit it goes out at txOffset as it stands when
+             transmit gives its audio (Waveform). */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: MainWindow::setXIT, "
                 + "requested_xit = (n/500)*500 - 1500";
