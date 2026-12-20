@@ -34,10 +34,10 @@ package WstxTransmitRequirements {
              While the shack time is unsynchronized (txBeginPort.timeCondition) no transmission
              starts: one due is refused with shackTimeNotSynchronized (CL-009-03).
              Once transmit has asked for the transmitter, the period of that transmission, its
-             window, its audio delay and its release bound (CL-009-03) stay as planned: the wait
-             for each, and the sample of a late approval, count the time that has passed, whatever
-             the PC clock and the shack time do. The next transmission is planned on the shack
-             time as it then is.
+             window and its audio delay stay as planned, and so does its release deadline once
+             fixed (CL-009-03): the wait for each, and the sample of a late approval, count the
+             time that has passed, whatever the PC clock and the shack time do. The next
+             transmission is planned on the shack time as it then is.
              The start is best effort: no time is promised under load; when transmit notices the
              period start or the audio delay late, the rules above apply to the moment it notices
              it. */
@@ -176,16 +176,18 @@ package WstxTransmitRequirements {
              for a late start that lacks the part left out. Transmit gives Rx Frequency the same
              Message at that moment (sentMessagePort).
              At AudioEnded transmit gives the transmitter back (ReleaseTransmitter).
-             The release deadline is the start of the audio plus the length of the samples still
-             to play plus releaseLimits::releaseMarginMs, and not later than the release bound of
-             operatingMode after the period start (releaseLimits::releaseBoundFT8Ms,
-             releaseLimits::releaseBoundFT4Ms). The wait for it counts the time that has passed,
-             whatever the PC clock and the shack time do. A transmission whose audio has ended by
-             the release deadline completes, however late transmit takes the AudioEnded. One whose
-             AudioEnded has not come by then is ended there: transmit halts the audio (HaltAudio)
-             and gives the transmitter back. A transmission whose AudioStarted does not come is
-             ended so at the release deadline it would have had if its audio had started when
-             transmit gave the waveform; the QSO gets no TransmissionStarted.
+             The release deadline is fixed when transmit gives the waveform: that moment plus the
+             length of the samples from skipSamples to the last plus
+             releaseLimits::releaseMarginMs; for a transmission on time or late alike, the period
+             start plus the audio delay plus the frame length of operatingMode plus
+             releaseMarginMs. An AudioStarted that comes later, after the key, does not move it:
+             the transmitter twin leaves out the samples that passed meanwhile ('CL-009-06').
+             The wait for it counts the time that has passed, whatever the PC clock and the shack
+             time do. A transmission whose audio has ended by the release deadline completes,
+             however late transmit takes the AudioEnded. One whose AudioEnded has not come by
+             then is ended there: transmit halts the audio (HaltAudio) and gives the transmitter
+             back. A transmission whose AudioStarted does not come is ended at its release
+             deadline in the same way; the QSO gets no TransmissionStarted.
              A change of ownParity or operatingMode before the waveform is given, by which the
              period asked for is no own period any more, ends the request: transmit gives the
              transmitter back, without a refusal. An approval that comes while nothing waits for
