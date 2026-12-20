@@ -985,9 +985,10 @@ body[data-layout="stacked"] .list .cell {
   text-align: left !important;
 }
 
+/* The message goes last, on a line of its own only where the row cannot hold it beside the rest. */
 body[data-layout="stacked"] .list .cell.message {
   order: 10;
-  flex-basis: 100%;
+  flex: 1 1 24em;
 }
 
 body[data-layout="stacked"] .lists {
@@ -1007,8 +1008,8 @@ body[data-layout="stacked"] .list {
   min-height: 8em;
 }
 
-/* Band Activity keeps 25 rows here too (CL-113-01): a stacked row takes two lines, its message
-   on the second, and the page scrolls instead of the list. */
+/* Band Activity keeps 25 rows here too (CL-113-01): room for 25 rows of two lines, as where the
+   message has a line of its own, and the page scrolls instead of the list. */
 body[data-layout="stacked"] .band-activity .list {
   flex: none;
   max-height: none;
