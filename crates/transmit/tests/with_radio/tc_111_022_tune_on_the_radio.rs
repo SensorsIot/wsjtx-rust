@@ -1,0 +1,73 @@
+//! TC-111-022 "A Tune tone of the operator on the radio". Base run: without a split operation the
+//! radio on CAT transmits an unmodulated tone while the Tune is on.
+
+use wstx_radiocontroller::{split_rule, SplitOperation};
+use wstx_transmit::tune_tone;
+
+use crate::bench::Bench;
+use crate::ear::{share_at, sound, RATE_HZ};
+use crate::world::{Event, A};
+
+/// How long the test lets the tone play.
+const TONE_MS: i64 = 2000;
+
+/// The tone asked for at `tx_offset_hz`, or at the one of a Tune that names none, plays at
+/// `played_hz`.
+#[track_caller]
+fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_hz: f64) {
+    let mut b = Bench::new(split, 1000);
+    b.tune(true, tx_offset_hz);
+    assert!(b.transmit.tune_on());
+    b.until_keyed();
+    b.until("the tone", 10_000, |b| {
+        b.w.happened(0, &Event::AudioStarted(A)) == 1
+    });
+    b.run_ms(TONE_MS);
+    assert_eq!(b.w.twin().transmitting, Some(true));
+    let left = b.transmit.tune_remaining_seconds();
+    assert!((1..tune_tone::LIMIT_SECONDS).contains(&left), "{left} s");
+    b.tune(false, None);
+    assert!(!b.transmit.tune_on());
+    b.until_released();
+    assert_eq!(b.transmit.refusal(), None);
+    assert_eq!(b.w.refusals(0, A), []);
+    assert_eq!(b.w.halt_causes(0), []);
+
+    let samples = &b.ear.samples;
+    let (first, last) = sound(samples).expect("the tone on the cable");
+    let length_ms = ((last - first) * 1000 / RATE_HZ) as i64;
+    assert!((TONE_MS - 500..=TONE_MS + 500).contains(&length_ms));
+    // Every tenth of a second of it, without its two ends, is that one tone.
+    let tenth = RATE_HZ / 10;
+    for part in samples[first + tenth..last - tenth].chunks_exact(tenth) {
+        let share = share_at(part, played_hz);
+        assert!(share > 0.98, "{share} of the power at {played_hz} Hz");
+    }
+    b.assert_course(split, shift_hz as f64);
+}
+
+// Proves: TC-111-022-P
+#[test]
+#[ignore = "needs the IC-7300 simulator on COM5 and a virtual cable; see bench::PREPARE"]
+fn the_tone_plays_on_the_radio_until_it_is_switched_off() {
+    let tone_hz = tune_tone::TONE_HZ as f64;
+    tune(SplitOperation::NoSplit, None, 0, tone_hz);
+}
+
+// Factor: splitChosen=rig
+// Proves: TC-111-022-P
+#[test]
+#[ignore = "needs the IC-7300 simulator on COM5 and a virtual cable; see bench::PREPARE"]
+fn with_rig_the_tone_plays_from_the_second_vfo() {
+    let shift_hz = split_rule::SHIFT_STEP_HZ;
+    tune(SplitOperation::Rig, Some(2100.0), shift_hz, 1600.0);
+}
+
+// Factor: splitChosen=fakeIt
+// Proves: TC-111-022-P
+#[test]
+#[ignore = "needs the IC-7300 simulator on COM5 and a virtual cable; see bench::PREPARE"]
+fn with_fake_it_the_tone_plays_from_the_moved_dial() {
+    let shift_hz = split_rule::SHIFT_STEP_HZ;
+    tune(SplitOperation::FakeIt, Some(2100.0), shift_hz, 1600.0);
+}
