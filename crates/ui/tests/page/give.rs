@@ -279,7 +279,7 @@ fn exchange_of(word: Option<&str>) -> Option<(QSOExchange, bool)> {
 }
 
 /// The family and fields the decoder gives a standard message: `CQ [NA] FROM [GRID]` or
-/// `TO FROM [EXCHANGE]`; any other content gets neither, as before.
+/// `TO FROM [EXCHANGE]`; any other content gets neither.
 fn fields_of(content: &str) -> (Option<MessageFamily>, Option<PayloadFields>) {
     let words: Vec<&str> = content.split_whitespace().collect();
     let (to, rest) = match words.as_slice() {

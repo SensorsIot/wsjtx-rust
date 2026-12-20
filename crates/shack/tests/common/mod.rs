@@ -44,7 +44,7 @@ pub const HANGS: Duration = Duration::from_secs(60);
 /// time. A shorter or longer time never makes a correct product fail.
 pub const SILENCE: Duration = Duration::from_millis(5 * OperatorLink::RUN_INTERVAL_MS);
 
-/// Noon UTC of 2026-12-14, the start of an even FT8 and FT4 period.
+/// Noon UTC, the start of an even FT8 and FT4 period, in ms since the Unix epoch.
 pub const T0: i64 = 1_797_249_600_000;
 
 /// The base64 text of the bytes (RFC 4648 section 4), with its padding.
