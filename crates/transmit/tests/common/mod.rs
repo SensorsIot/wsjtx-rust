@@ -25,7 +25,7 @@ use wstx_transmit::*;
 
 pub use wstx_settings::OperatingMode::{Ft4, Ft8};
 
-/// The start of an even period in FT8 and in FT4: 2025-08-12 12:00:00 UTC.
+/// The start of an even period in FT8 and in FT4, in ms since the Unix epoch.
 pub const T0: i64 = 1_755_000_000_000;
 pub const HOUR_MS: i64 = 3_600_000;
 pub const OWN: &str = "HB9BLA";
