@@ -34,7 +34,8 @@ fn shack(sound: bool, notification: bool) -> Vec<ShackValue> {
     )
 }
 
-/// The page opened with this history, then given a new one.
+/// The page opened with this history, then given a new one. Ranking gives a history oldest
+/// first (OperatorAlertHistory), so every history here is written oldest first.
 fn given(
     shack: Vec<ShackValue>,
     at_opening: Vec<OperatorAlertEntry>,
@@ -80,7 +81,7 @@ fn the_history_lists_newest_first_and_nothing_is_announced_with_both_off() {
     let mut page = given(
         shack(false, false),
         vec![alert(1, "K1ABC")],
-        vec![alert(2, "JA1AAA"), alert(1, "K1ABC")],
+        vec![alert(1, "K1ABC"), alert(2, "JA1AAA")],
     );
     assert!(sounds(&mut page).is_empty());
     assert!(notes(&mut page).is_empty());
@@ -104,7 +105,7 @@ fn with_the_sound_on_a_new_alert_plays_its_sound_once() {
     let mut page = given(
         shack(true, false),
         vec![alert(1, "K1ABC")],
-        vec![alert(2, "JA1AAA"), alert(1, "K1ABC")],
+        vec![alert(1, "K1ABC"), alert(2, "JA1AAA")],
     );
     assert_eq!(sounds(&mut page), vec!["bell".to_owned()]);
     assert!(notes(&mut page).is_empty());
@@ -194,7 +195,7 @@ fn a_ring_tells_who_calls_by_the_notification() {
 fn what_is_given_at_the_opening_is_listed_and_not_announced() {
     let mut ring = alert(3, "W1AW");
     ring.calls_own_station = true;
-    let mut page = given(shack(true, true), vec![ring, alert(1, "K1ABC")], Vec::new());
+    let mut page = given(shack(true, true), vec![alert(1, "K1ABC"), ring], Vec::new());
     assert!(sounds(&mut page).is_empty());
     assert!(notes(&mut page).is_empty());
     page.click(&a(&control("alerts")));
