@@ -396,9 +396,13 @@ fn a_link_that_does_not_close_is_waited_for_close_wait_ms() {
 fn a_missing_link_is_not_waited_for() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
-    program.cat.set(|c| c.silent = true);
+    // A link that goes missing and closes keeps sliceLive; it goes false only when the close of
+    // the missing link does not end ('CL-008-04').
+    program.cat.set(|c| {
+        c.silent = true;
+        c.close_hangs = true;
+    });
     program.run_until("A in startup", |p| !p.slice_live(A));
-    program.cat.set(|c| c.close_hangs = true);
     let ordered = program.clock.now();
     let _closing = program.confirm_closing();
     program.run_until("ended", |p| p.life() == ShackLife::Ended);
@@ -468,7 +472,9 @@ fn what_a_station_hands_over_last_is_logged_and_kept_before_the_upload() {
     program.qso_started(A);
     // OTHER's report and 73 come, and the station's last handing over meets the closing: the log
     // thread and the shack's thread wait while the closing is given and the record changes.
+    // OTHER answers in the period after our report, which is OTHER's.
     let mode = program.operating_mode(A).unwrap_or(OperatingMode::Ft8);
+    program.run_until("our report on the air", |p| p.on_air(A));
     let at = program.period_start() + PERIOD_MS;
     let report = format!("{CALLSIGN} {OTHER} RR73");
     program
