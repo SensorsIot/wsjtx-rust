@@ -335,6 +335,10 @@ impl QSO {
         active.other = Some(OtherStation::of(callsign, message, &reading));
         if let Some(said) = said {
             active.take(message, said, self.activity, now_ms);
+            // The received message counts as one of his messages for the TU window ('CL-010-12').
+            if *said == (Said::Rogers { rr73: true }) {
+                self.seams.station.set_previous_rr73_ms(now_ms);
+            }
         }
         let offset_hz = message.frequency_hz.round();
         let moves_tx = said.is_none()
