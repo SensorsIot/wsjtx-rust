@@ -106,7 +106,10 @@ package WstxUIRequirements {
             ref :> ui.controls.transmitCondition; }
         in theme : Theme default Theme::dark {
             ref :> ui.controls.settingsPort.displaySettings; }
-        objective { verify 'CL-010-16'; verify 'CL-010-07'; verify 'CL-113-01'; }
+        objective {
+            verify 'CL-010-16'; verify 'CL-010-07';
+            verify 'CL-113-01' { in :>> bandActivity = ui.bandActivity; }
+        }
     }
 
     requirement <'CL-010-07'> 'Each readiness shown by itself' {
