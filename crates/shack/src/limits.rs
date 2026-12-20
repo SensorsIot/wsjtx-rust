@@ -91,9 +91,7 @@ pub mod answer_headers {
     /// contentTypeOptions.
     pub const CONTENT_TYPE_OPTIONS: &str = "nosniff";
     /// contentSecurityPolicy.
-    pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; connect-src 'self'; \
-        script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; \
-        form-action 'self'";
+    pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 }
 
 /// WstxShack::MCPEndpoint.

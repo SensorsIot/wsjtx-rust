@@ -5,8 +5,6 @@
 //! what, and `ShackProgram` puts the program together.
 
 #![deny(unsafe_code)]
-// The bodies are not written yet; this line goes with the last todo!().
-#![allow(unused_variables)]
 
 mod agent_link;
 mod convert;
