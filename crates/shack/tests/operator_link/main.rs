@@ -1,0 +1,7 @@
+//! The VerificationCases of the operator link that need a listener, the real UIs and the clock:
+//! TestFakes stand for the owners of what the UIs ask and for the shack above the link.
+
+#[path = "../common/mod.rs"]
+mod common;
+
+mod tc_003_002_listener;

@@ -1,12 +1,14 @@
 //! What the tests of the VerificationCases of WstxShack share. fakes.rs tests every helper and
 //! TestFake of it.
 //!
+//! - `gzip`: a reader of gzip of the tests' own.
 //! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
 //! - `link`: an operator link that listens, over `uis`.
 
 #![allow(dead_code)]
 
+pub mod gzip;
 /// The JSON reader of the settings' tests, so that the product's JSON is judged by another.
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
