@@ -654,6 +654,17 @@ impl Bench {
         }
     }
 
+    /// The same in one step, for a QSO at rest: nothing runs meanwhile.
+    #[track_caller]
+    pub fn at_rest_to(&mut self, ms: i64) {
+        assert!(!self.active(), "inconclusive: the QSO is at rest");
+        let step = ms - self.now();
+        assert!(step >= 0, "inconclusive: time does not go back");
+        self.clock.set(self.clock.get() + step);
+        self.passed.set(self.passed.get() + step);
+        self.run();
+    }
+
     pub fn period_ms(&self) -> i64 {
         match self.values.borrow().mode {
             Ft8 => rx::operating_mode_figures::FT8_PERIOD_MS,
