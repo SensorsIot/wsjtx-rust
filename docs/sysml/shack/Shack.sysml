@@ -752,7 +752,7 @@ package WstxShack {
         attribute settingsBytes : Integer = 32768;
         attribute uploadChunkBytes : Integer = 16384;
         attribute uploadBytesMax : Integer = 67108864;
-        attribute maxCount : Integer = 9007199254740991;
+        attribute maxCount : Integer = 2 ** 53 - 1;
     }
 
     attribute def StatusRule {
