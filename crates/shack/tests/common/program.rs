@@ -4,8 +4,10 @@
 //! - The radio over CAT answers at Hamlib on COM4 alone, and the list of serial ports holds COM4
 //!   alone, so that the program never reaches the real IC-7300 at COM3. Only `on_the_pc_at`, for
 //!   the LiveTest on the real IC-7300, names another port, again as the one port of the list.
-//! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): it reports keyOverLink and
-//!   as many slices as the test gives it. It proves the stations, not the FlexRadio's link.
+//! - The FlexRadio is the stand-in at FlexSessionSeam ('flex-waits'): as many slices as the test
+//!   gives it, and no keyOverLink, as the model's link reports while CL-013-09 is NotStated, so
+//!   nothing transmits on it. It proves the stations, not the FlexRadio's link. A tuning its slice
+//!   does not take ends with readbackMismatch ('CL-013-07').
 //! - The settings are the product's files in the test's program directory. Only the listener's
 //!   port is the test's: a stand-in in front of the files gives a free one at each read.
 //! - Nothing reaches the network: names do not resolve, UDP does not open, the Fox verifier and
@@ -19,7 +21,7 @@ use std::io::{self, Write};
 use std::net::{SocketAddr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
@@ -844,8 +846,9 @@ impl FlexSessionSeam for FlexStandIn {
             for letter in slices {
                 f.reports.push(FlexReport::SliceThere(letter));
             }
+            // No keyOverLink while CL-013-09 is NotStated: the model's link keys no FlexRadio.
             f.reports.push(FlexReport::SessionOpened {
-                abilities: vec![RadioAbility::KeyOverLink, RadioAbility::DataRadioMode],
+                abilities: vec![RadioAbility::DataRadioMode],
                 dial_range: Some(range(30_000, 54_000_000)),
                 tx_ranges: vec![range(14_000_000, 14_350_000), range(7_000_000, 7_300_000)],
             });
@@ -898,6 +901,10 @@ impl FlexSessionSeam for FlexStandIn {
                         if let Some(slice) = f.slices.get_mut(&letter) {
                             slice.0 = kept.or(dial_frequency_hz).unwrap_or(slice.0);
                             slice.1 = radio_mode;
+                        }
+                        // No status shows the dial asked: the setting fails ('CL-013-07').
+                        if kept.is_some_and(|k| dial_frequency_hz.is_some_and(|d| d != k)) {
+                            end = Err(wstx_radiocontroller::FlexCommandFailure::ReadbackMismatch);
                         }
                     }
                     if let Some(&(dial_frequency_hz, radio_mode)) = f.slices.get(&letter) {
@@ -985,6 +992,8 @@ impl FlexSessionSeam for FlexStandIn {
 pub struct TestPace {
     held: Mutex<BTreeSet<String>>,
     waiting: Mutex<BTreeSet<String>>,
+    /// The rounds a held thread may still take ('let_one_round').
+    passes: Mutex<BTreeMap<String, u32>>,
     changed: Condvar,
     /// Each thread's rounds so far, and when it last came.
     rounds: Mutex<BTreeMap<String, (u64, Instant)>>,
@@ -1036,6 +1045,19 @@ impl TestPace {
         lock(&self.held).insert(thread_name(thread));
     }
 
+    /// Whether the held thread may take one round ('let_one_round'); that pass is used up.
+    fn pass_once(&self, name: &str) -> bool {
+        let mut passes = lock(&self.passes);
+        let Some(left) = passes.get_mut(name) else {
+            return false;
+        };
+        *left -= 1;
+        if *left == 0 {
+            passes.remove(name);
+        }
+        true
+    }
+
     /// Waits until the thread is held.
     pub fn wait_held(&self, thread: ShackThread) {
         let name = thread_name(thread);
@@ -1045,6 +1067,34 @@ impl TestPace {
     pub fn release(&self, thread: ShackThread) {
         lock(&self.held).remove(&thread_name(thread));
         self.changed.notify_all();
+    }
+
+    /// Every thread held goes on: a test that ends, also by a failure, holds nothing.
+    pub fn release_all(&self) {
+        lock(&self.held).clear();
+        lock(&self.passes).clear();
+        self.changed.notify_all();
+    }
+
+    /// The held thread takes the events that wait for it in one round, then waits again; returns
+    /// once it waits again.
+    pub fn let_one_round(&self, thread: ShackThread) {
+        let name = thread_name(thread);
+        let before = self.rounds(thread);
+        *lock(&self.passes).entry(name.clone()).or_insert(0) += 1;
+        self.changed.notify_all();
+        wait_until("the thread held again after one round", || {
+            self.rounds(thread) > before
+                && lock(&self.waiting).contains(&name)
+                && !lock(&self.passes).contains_key(&name)
+        });
+    }
+
+    /// The rounds the thread has begun so far.
+    pub fn rounds(&self, thread: ShackThread) -> u64 {
+        lock(&self.rounds)
+            .get(&thread_name(thread))
+            .map_or(0, |round| round.0)
     }
 }
 
@@ -1059,6 +1109,9 @@ impl ThreadPaceSeam for TestPace {
         self.came.notify_all();
         let mut held = lock(&self.held);
         while held.contains(&name) {
+            if self.pass_once(&name) {
+                break;
+            }
             lock(&self.waiting).insert(name.clone());
             held = self
                 .changed
@@ -1343,7 +1396,7 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
 
 /// The product's settings files in the program's directory. A read of shackSettings has the
 /// test's listener port; where the directory holds none, the settings of `first_settings`. A
-/// keeping's end waits while the test holds it.
+/// keeping's end waits while the test holds it, and `ends_held` counts each end that waited so.
 pub struct TestStorage {
     files: FileStorage,
     web_bind: String,
@@ -1356,12 +1409,16 @@ impl TestStorage {
         program_directory: PathBuf,
         ends: Sender<(KeepingId, KeepOutcome)>,
         hold: Arc<AtomicBool>,
+        ends_held: Arc<AtomicUsize>,
         web_bind: Option<String>,
     ) -> Self {
         let (own, kept) = mpsc::channel::<(KeepingId, KeepOutcome)>();
         let held = Arc::clone(&hold);
         thread::spawn(move || {
             for end in kept {
+                if held.load(Ordering::SeqCst) {
+                    ends_held.fetch_add(1, Ordering::SeqCst);
+                }
                 while held.load(Ordering::SeqCst) {
                     thread::sleep(Duration::from_millis(5));
                 }
@@ -1535,6 +1592,8 @@ pub struct TestProgram {
     pub session: TestSession,
     pub tqsl: TestTqsl,
     pub storage_hold: Arc<AtomicBool>,
+    /// The ends of keepings that waited for `storage_hold`, so far.
+    pub storage_ends_held: Arc<AtomicUsize>,
     pub standard_output: Text,
     pub standard_error: Text,
     pub program_directory: PathBuf,
@@ -1570,6 +1629,7 @@ impl TestProgram {
             record: record.clone(),
         };
         let storage_hold: Arc<AtomicBool> = Arc::default();
+        let storage_ends_held: Arc<AtomicUsize> = Arc::default();
         let standard_output = Text::default();
         let standard_error = Text::default();
         let directory = start.program_directory.clone();
@@ -1581,6 +1641,7 @@ impl TestProgram {
             let (cat, flex, audio_in, audio_out) =
                 (cat.clone(), flex.clone(), audio.clone(), audio.clone());
             let (session, tqsl, hold) = (session.clone(), tqsl.clone(), storage_hold.clone());
+            let ends_held = storage_ends_held.clone();
             let (r1, r2, r3) = (record.clone(), record.clone(), record.clone());
             let storage_directory = directory.clone();
             let web_bind = start.web_bind.clone();
@@ -1615,7 +1676,13 @@ impl TestProgram {
                 }),
                 settings_timer: Box::new(|elapsed| Box::new(OperatingSystemTimer::new(elapsed))),
                 settings_storage: Box::new(move |ends| {
-                    Box::new(TestStorage::new(storage_directory, ends, hold, web_bind))
+                    Box::new(TestStorage::new(
+                        storage_directory,
+                        ends,
+                        hold,
+                        ends_held,
+                        web_bind,
+                    ))
                 }),
                 pc_audio: Box::new(|answers| Box::new(PcAudio(answers))),
                 most_wanted_list: Box::new(|answers| Box::new(NoDownload(answers))),
@@ -1662,6 +1729,7 @@ impl TestProgram {
             session,
             tqsl,
             storage_hold,
+            storage_ends_held,
             standard_output,
             standard_error,
             program_directory: directory,
@@ -2356,7 +2424,9 @@ pub fn taken(answer: &ActAnswer) -> bool {
 impl Drop for TestProgram {
     fn drop(&mut self) {
         // A test that failed leaves a program that runs: it is closed so that its threads end and
-        // its folder can go. Each step lets the threads see the time go on.
+        // its folder can go. Each step lets the threads see the time go on. A thread the test held
+        // when it failed goes on, else the program could not end and the wait would not return.
+        self.pace.release_all();
         let Some(program) = self.program.take() else {
             return;
         };
