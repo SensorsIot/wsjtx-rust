@@ -709,6 +709,8 @@ dependencies = [
 name = "wstx-qso"
 version = "0.1.0"
 dependencies = [
+ "rcgen",
+ "rustls",
  "wstx-bandpicture",
  "wstx-receive",
  "wstx-settings",
