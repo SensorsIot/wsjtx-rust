@@ -1,0 +1,216 @@
+//! TC-051-006: a station.status of another build has the page load itself again, once for each
+//! build and never in the middle of an act ('CL-051-02').
+//!
+//! The relay gives the page another build in the station.status of its new socket, as a new
+//! program would.
+
+use std::thread;
+
+use wstx_settings::Json;
+use wstx_settings::StationLetter::A;
+use wstx_ui::StationValue;
+
+use crate::common::SILENCE;
+use crate::{shows, LinkedPage};
+
+const UPDATED: &str = "document.querySelector('[data-entry=\"shack_updated\"]') !== null";
+
+/// The build the program serves, and another of its form.
+fn builds(page: &LinkedPage) -> (String, String) {
+    let html = page.link.get("/");
+    let text = html.text();
+    let (_, after) = text.split_once("data-build=\"").expect("data-build");
+    let own = after.split_once('"').expect("its end").0.to_string();
+    let other = if own == "ffffffffffffffff" {
+        "0".repeat(16)
+    } else {
+        "f".repeat(16)
+    };
+    (own, other)
+}
+
+/// The page gets a new socket whose station.status names the other build.
+fn other_build_seen(page: &mut LinkedPage) {
+    let (own, other) = builds(page);
+    page.relay.swap_on_sockets(&own, &other);
+    page.relay.cut_all();
+}
+
+/// Not reloaded for a while.
+fn stays(page: &mut LinkedPage) {
+    for _ in 0..4 {
+        thread::sleep(SILENCE);
+        assert!(page.marked(), "no reload");
+    }
+}
+
+fn connected(page: &mut LinkedPage) {
+    page.wait(
+        "connected again",
+        "document.querySelectorAll('[data-ui][data-stale]').length === 0",
+    );
+    page.wait("the values", &shows("callsign", "K1ABC"));
+}
+
+// Proves: TC-051-006-P
+// Factor: build=own
+#[test]
+fn the_pages_own_build_loads_nothing() {
+    let mut page = LinkedPage::open();
+    page.mark();
+    page.relay.cut_all();
+    connected(&mut page);
+    stays(&mut page);
+    assert_eq!(page.eval(UPDATED), Json::Bool(false));
+}
+
+/// Another build: one reload; after it the same build loads nothing more and shows the entry.
+// Proves: TC-051-006-P
+// Factor: build=other
+// Factor: build=otherReloaded
+#[test]
+fn another_build_reloads_once_and_then_shows_the_entry() {
+    let mut page = LinkedPage::open();
+    page.mark();
+    other_build_seen(&mut page);
+    page.wait("reloaded", "window.wstxTestMark === undefined");
+    connected(&mut page);
+    let (_, other) = builds(&page);
+    let kept = page.eval("sessionStorage.getItem('wstx.reloaded_build')");
+    assert_eq!(kept, Json::String(other));
+    page.mark();
+    page.relay.cut_all();
+    connected(&mut page);
+    page.wait("the entry shackUpdated", UPDATED);
+    stays(&mut page);
+}
+
+/// A build it loaded itself for already: the entry, and no load by itself.
+// Proves: TC-051-006-P
+// Factor: build=otherReloaded
+#[test]
+fn a_build_already_reloaded_for_shows_the_entry_alone() {
+    let mut page = LinkedPage::open();
+    let (_, other) = builds(&page);
+    page.eval(&format!(
+        "sessionStorage.setItem('wstx.reloaded_build', '{other}')"
+    ));
+    page.mark();
+    other_build_seen(&mut page);
+    connected(&mut page);
+    page.wait("the entry shackUpdated", UPDATED);
+    stays(&mut page);
+}
+
+/// While an act is in work: the entry shackUpdated and no reload; at its end the reload.
+fn waits_for_the_act(begin: impl FnOnce(&mut LinkedPage), end: impl FnOnce(&mut LinkedPage)) {
+    let mut page = LinkedPage::open();
+    page.wait(
+        "station A",
+        "document.querySelector('[data-ui=\"station\"][data-station=\"A\"]') !== null",
+    );
+    begin(&mut page);
+    page.mark();
+    other_build_seen(&mut page);
+    connected(&mut page);
+    page.wait("the entry shackUpdated", UPDATED);
+    stays(&mut page);
+    end(&mut page);
+    page.wait(
+        "reloaded at the end of the act",
+        "window.wstxTestMark === undefined",
+    );
+}
+
+/// The page sees a QSO in work by the message the station will send.
+// Proves: TC-051-006-P
+// Factor: hold=qsoActive
+#[test]
+fn an_active_qso_holds_the_reload_until_it_ends() {
+    waits_for_the_act(
+        |page| {
+            let message = Some("W9XYZ K1ABC FN42".to_string());
+            page.link.uis.value(A, StationValue::MessageToSend(message));
+        },
+        |page| page.link.uis.value(A, StationValue::MessageToSend(None)),
+    );
+}
+
+// Proves: TC-051-006-P
+// Factor: hold=onAir
+#[test]
+fn being_on_the_air_holds_the_reload_until_it_ends() {
+    waits_for_the_act(
+        |page| page.link.uis.value(A, StationValue::OnAir(true)),
+        |page| page.link.uis.value(A, StationValue::OnAir(false)),
+    );
+}
+
+// Proves: TC-051-006-P
+// Factor: hold=tuneOn
+#[test]
+fn tune_on_holds_the_reload_until_it_ends() {
+    waits_for_the_act(
+        |page| page.link.uis.value(A, StationValue::TuneOn(true)),
+        |page| page.link.uis.value(A, StationValue::TuneOn(false)),
+    );
+}
+
+/// An open question: the reload waits until it is answered.
+// Proves: TC-051-006-P
+// Factor: hold=confirmationOpen
+#[test]
+fn an_open_confirmation_holds_the_reload_until_it_is_answered() {
+    waits_for_the_act(
+        |page| {
+            page.eval("document.querySelector('[data-control=\"close\"]').click()");
+            page.wait(
+                "the question",
+                "document.querySelector('[data-overlay=\"shack_close\"]') !== null",
+            );
+        },
+        |page| {
+            page.eval("document.querySelector('[data-overlay=\"shack_close\"] [data-control=\"no\"]').click()");
+        },
+    );
+}
+
+/// A typed change of the settings not given: the reload waits until it is given or dropped.
+// Proves: TC-051-006-P
+// Factor: hold=settingsTyped
+#[test]
+fn a_typed_setting_not_given_holds_the_reload() {
+    waits_for_the_act(
+        |page| {
+            page.eval(
+                "document.querySelector('[data-ui=\"shack\"] [data-control=\"settings\"]').click()",
+            );
+            page.wait(
+                "the settings",
+                "document.querySelector('[data-setting=\"callsign\"]') !== null",
+            );
+            page.eval(
+                "const field = document.querySelector('[data-setting=\"callsign\"]');\
+                 field.value = 'W9XYZ'; field.dispatchEvent(new Event('input', {bubbles: true}))",
+            );
+        },
+        |page| {
+            page.eval("document.querySelector('[data-overlay=\"settings\"] [data-control=\"cancel\"]').click()");
+        },
+    );
+}
+
+/// A click on the entry loads the page again at once.
+// Proves: TC-051-006-P
+// Factor: hold=onAir
+#[test]
+fn a_click_on_the_entry_reloads_at_once() {
+    let mut page = LinkedPage::open();
+    page.link.uis.value(A, StationValue::OnAir(true));
+    page.mark();
+    other_build_seen(&mut page);
+    connected(&mut page);
+    page.wait("the entry shackUpdated", UPDATED);
+    page.eval("document.querySelector('[data-entry=\"shack_updated\"]').click()");
+    page.wait("reloaded", "window.wstxTestMark === undefined");
+}

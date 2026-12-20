@@ -6,6 +6,7 @@
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
 //! - `link`: an operator link that listens, over `uis`.
 //! - `mcp`: an agent of the tests' own, and an agent link over `uis`.
+//! - `relay`: the network between a browser and the link, which a test can cut.
 
 #![allow(dead_code)]
 
@@ -15,6 +16,7 @@ pub mod gzip;
 pub mod json;
 pub mod link;
 pub mod mcp;
+pub mod relay;
 pub mod uis;
 pub mod web;
 
