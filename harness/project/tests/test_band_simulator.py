@@ -164,7 +164,8 @@ class Command(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory(prefix="band-simulator-")
         self.addCleanup(self.dir.cleanup)
 
-    def config(self, folder=None, command=sys.executable, script="import sys; sys.exit(1)"):
+    def config(self, folder=None, command=sys.executable, script="import sys; sys.exit(1)",
+               environment=(("WSTX_TEST_BAND_PLAY", "{play}"),)):
         folder = Path(folder or self.dir.name)
         folder.mkdir(exist_ok=True)
         server = folder / "server.py"
@@ -174,7 +175,7 @@ class Command(unittest.TestCase):
         config = folder / "config.yaml"
         config.write_text(yaml.safe_dump({"simulator_runs": {"band": {
             "mcp": str(mcp), "server": "band", "hears": "h", "plays": "p", "tone": "t",
-            "prepare": {}, "environment": {"WSTX_TEST_BAND_PLAY": "{play}"}}}}), encoding="utf-8")
+            "prepare": {}, "environment": dict(environment)}}}), encoding="utf-8")
         return config
 
     def run_tool(self, config, *argv):
@@ -230,6 +231,26 @@ class Command(unittest.TestCase):
         config.write_text(yaml.safe_dump(data), encoding="utf-8")
         r = self.run_tool(config, "band", "--", sys.executable, "-c", "pass")
         self.assertEqual(r.returncode, 2, r.stderr)
+
+
+class RealRadio(Command):
+    def test_a_setting_that_points_the_tests_at_the_real_radio_is_refused(self):
+        marker = Path(self.dir.name) / "ran.txt"
+        for name in ("WSTX_TEST_RADIO_PORT", "WSTX_TEST_IC7300_PLAY", "wstx_test_radio_baud"):
+            with self.subTest(name=name):
+                config = self.config(environment=((name, "COM3"),))
+                r = self.run_tool(config, "band", "--", sys.executable, "-c", f"open({str(marker)!r}, 'w')")
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn(name, r.stderr)
+                self.assertFalse(marker.exists())
+
+    def test_the_command_gets_no_variable_of_the_real_radio(self):
+        code = "import os; print(sorted(k for k in os.environ if k.upper().startswith(('WSTX_TEST_RADIO', 'WSTX_TEST_IC7300'))))"
+        r = subprocess.run([sys.executable, str(TOOL), "--config", str(self.config()), "band", "--", sys.executable, "-c", code],
+                           capture_output=True, text=True, timeout=120,
+                           env={**os.environ, "WSTX_TEST_RADIO_PORT": "COM3", "WSTX_TEST_IC7300_PLAY": "{codec}"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("[]", r.stdout)
 
 
 if __name__ == "__main__":

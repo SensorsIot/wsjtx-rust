@@ -19,7 +19,8 @@ band: COMMAND's test programs run through this tool as their cargo runner
 (CARGO_TARGET_<host>_RUNNER). For each program it lists the tests the program would run; a test
 whose name holds `ft4` runs with the band in FT4, every other in FT8. For each mode that has a test,
 the band is prepared and started, the program runs those tests by their exact names, and the band
-is stopped. A program with no test to run, and a listing (`--list`), run without a band.
+is stopped. A program with no test to run, and a listing (`--list`), run without a band. COMMAND
+gets no variable WSTX_TEST_RADIO_* or WSTX_TEST_IC7300_*, and the setting may not give one.
 tone: a tone of 1000 Hz at -24 dBFS plays on the `tone` device while COMMAND runs.
 
 At the end, also after an error or Ctrl-C, the band is stopped and its server ended, or the
@@ -38,6 +39,9 @@ import tempfile
 from pathlib import Path
 
 import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ic7300_simulator import WITHHELD, environment   # noqa: E402
 
 INCONCLUSIVE = 77      # the suite's exit code that gate.py reads as INCONCLUSIVE
 ROOT = Path(__file__).resolve().parents[3]
@@ -73,6 +77,9 @@ def settings(config):
     given = entry.get("environment") or {}
     if not isinstance(given, dict) or not all(isinstance(v, str) for v in given.values()):
         raise Fault("simulator_runs: band: environment is not a map of texts")
+    refused = [k for k in given if str(k).upper().startswith(WITHHELD)]
+    if refused:
+        raise Fault(f"simulator_runs: band: environment may not give {', '.join(refused)}")
     mcp = json.loads((ROOT / entry["mcp"]).read_text(encoding="utf-8"))
     server = (mcp.get("mcpServers") or {}).get(entry["server"])
     if not isinstance(server, dict) or not isinstance(server.get("command"), str):
@@ -266,7 +273,7 @@ def main(argv=None):
             except subprocess.TimeoutExpired:
                 child.kill()
                 raise
-    env = {**os.environ, **s["environment"]}
+    env = environment(os.environ, s["environment"])
     try:
         if args.way == "runner":
             return runner(s, command)
