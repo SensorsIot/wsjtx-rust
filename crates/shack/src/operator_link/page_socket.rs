@@ -38,6 +38,8 @@ pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64) {
     let mut close: Option<Option<u16>> = None;
     let mut closing = false;
     let mut waits_since = link.now();
+    // Whether the connection holds output: only then are rows of a station at detail dropped.
+    let mut slow;
 
     while !link.has_ended() {
         let is_there = wire.take(&mut came);
@@ -61,6 +63,7 @@ pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64) {
                 return;
             };
             let now = link.now();
+            slow = !flushed.all;
             if !flushed.all {
                 // The opening can be more than a thin link takes in outputMs; it goes on as long as
                 // the page takes some of it.
@@ -109,6 +112,11 @@ pub(crate) fn run(http: HttpWire, link: &Link, browser_page: u64) {
                 for change in std::iter::once(change).chain(changes.try_iter()) {
                     if !feed.passes_over(&change) {
                         feed.change(Shown::from(&*change));
+                    }
+                    // A socket that takes its output gets each detailed row: what follows waits
+                    // in the channel until these have gone.
+                    if !slow && feed.detail_rows_full() {
+                        break;
                     }
                 }
             }

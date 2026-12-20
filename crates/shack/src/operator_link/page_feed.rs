@@ -246,6 +246,13 @@ impl PageFeed {
         }
     }
 
+    /// Whether a station at detail holds detailRecentRows rows: one more would drop the oldest.
+    pub(crate) fn detail_rows_full(&self) -> bool {
+        self.stations.iter().any(|feed| {
+            feed.detail == SpectrumDetail::Detail && feed.rows.len() >= DETAIL_RECENT_ROWS
+        })
+    }
+
     /// Sets how much of a station's waterfall goes, and answers it.
     pub(crate) fn subscribe(&mut self, id: u64, station: StationLetter, spectrum: SpectrumDetail) {
         let feed = self.station(station);
