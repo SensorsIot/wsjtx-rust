@@ -113,7 +113,7 @@ pub mod protocol_versions {
     /// modern.
     pub const MODERN: &str = "2026-07-28";
     /// The feature of the same name, in its order.
-    pub const LEGACY: [&str; 2] = ["2025-11-25", "2025-06-18"];
+    pub const HANDSHAKE: [&str; 2] = ["2025-11-25", "2025-06-18"];
 }
 
 /// WstxShack::ToolCatalog.

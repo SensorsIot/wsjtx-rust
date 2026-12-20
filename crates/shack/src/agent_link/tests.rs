@@ -189,8 +189,8 @@ fn the_version_of_a_request_follows_its_meta_and_its_headers() {
             &[old],
             Err(-32602),
         ),
-        ("initialize", "{}", &[other], Ok(Era::Legacy)),
-        ("ping", "{}", &[old], Ok(Era::Legacy)),
+        ("initialize", "{}", &[other], Ok(Era::Handshake)),
+        ("ping", "{}", &[old], Ok(Era::Handshake)),
         ("ping", "{}", &[], Err(-32020)),
         ("ping", "{}", &[version], Err(-32020)),
         ("ping", "{}", &[other], Err(-32022)),
@@ -217,6 +217,6 @@ fn a_modern_result_says_that_it_is_complete() {
         Era::Modern.listing(vec![]).text(),
         format!(r#"{{"resultType":"complete","ttlMs":0,"cacheScope":"private",{server}}}"#)
     );
-    assert_eq!(Era::Legacy.result(vec![]).text(), "{}");
-    assert_eq!(Era::Legacy.listing(vec![]).text(), "{}");
+    assert_eq!(Era::Handshake.result(vec![]).text(), "{}");
+    assert_eq!(Era::Handshake.listing(vec![]).text(), "{}");
 }

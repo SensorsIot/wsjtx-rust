@@ -142,14 +142,14 @@ impl RpcError {
 
 /// ProtocolVersions in their order.
 fn versions() -> impl Iterator<Item = &'static str> {
-    std::iter::once(protocol_versions::MODERN).chain(protocol_versions::LEGACY)
+    std::iter::once(protocol_versions::MODERN).chain(protocol_versions::HANDSHAKE)
 }
 
 /// The generation of the protocol a request is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Era {
     Modern,
-    Legacy,
+    Handshake,
 }
 
 impl Era {
@@ -157,7 +157,7 @@ impl Era {
     fn error_status(self, modern: u16) -> u16 {
         match self {
             Era::Modern => modern,
-            Era::Legacy => 200,
+            Era::Handshake => 200,
         }
     }
 
@@ -236,7 +236,7 @@ impl AgentLink {
         let RpcRequest { id, method, params } = rpc;
         let result = match (era, method.as_str()) {
             (Era::Modern, "server/discover") => self.discover(),
-            (Era::Legacy, "initialize") => self.initialize(params.as_ref()),
+            (Era::Handshake, "initialize") => self.initialize(params.as_ref()),
             (_, "ping") => era.result(Vec::new()),
             (_, "tools/list") => era.listing(vec![("tools".to_owned(), tools::catalog())]),
             (_, "tools/call") => {
@@ -272,8 +272,12 @@ impl AgentLink {
     fn initialize(&self, params: Option<&Json>) -> Json {
         let version = params
             .and_then(|params| text_of(params, "protocolVersion"))
-            .and_then(|asked| protocol_versions::LEGACY.into_iter().find(|v| *v == asked))
-            .unwrap_or(protocol_versions::LEGACY[0]);
+            .and_then(|asked| {
+                protocol_versions::HANDSHAKE
+                    .into_iter()
+                    .find(|v| *v == asked)
+            })
+            .unwrap_or(protocol_versions::HANDSHAKE[0]);
         object([
             ("protocolVersion", string(version)),
             ("capabilities", capabilities()),
@@ -443,12 +447,12 @@ fn version(rpc: &RpcRequest, headers: &[(String, Vec<u8>)]) -> Result<Era, RpcEr
         return Ok(Era::Modern);
     }
     if rpc.method == "initialize" {
-        return Ok(Era::Legacy);
+        return Ok(Era::Handshake);
     }
     match version_header {
         None => Err(differ("MCP-Protocol-Version")),
         Some(given) if given == protocol_versions::MODERN => Err(differ("MCP-Protocol-Version")),
-        Some(given) if protocol_versions::LEGACY.contains(&given.as_str()) => Ok(Era::Legacy),
+        Some(given) if protocol_versions::HANDSHAKE.contains(&given.as_str()) => Ok(Era::Handshake),
         Some(given) => Err(RpcError::version_not_offered(&given)),
     }
 }
