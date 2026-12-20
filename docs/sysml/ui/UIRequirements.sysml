@@ -108,7 +108,7 @@ package WstxUIRequirements {
             ref :> ui.controls.settingsPort.displaySettings; }
         objective {
             verify 'CL-010-16'; verify 'CL-010-07';
-            verify 'CL-113-01' { in :>> bandActivity = ui.bandActivity; }
+            verify 'CL-113-01' { subject :>> bandActivity = ui.bandActivity; }
         }
     }
 
