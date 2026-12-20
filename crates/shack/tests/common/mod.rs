@@ -37,6 +37,25 @@ pub const SILENCE: Duration = Duration::from_millis(5 * OperatorLink::RUN_INTERV
 /// Noon UTC of 2026-12-14, the start of an even FT8 and FT4 period.
 pub const T0: i64 = 1_797_249_600_000;
 
+/// The base64 text of the bytes (RFC 4648 section 4), with its padding.
+pub fn base64(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for three in bytes.chunks(3) {
+        let at = |i: usize| u32::from(*three.get(i).unwrap_or(&0));
+        let word = at(0) << 16 | at(1) << 8 | at(2);
+        for place in 0..4 {
+            if place <= three.len() {
+                let digit = (word >> (18 - 6 * place)) & 63;
+                text.push(char::from(DIGITS[digit as usize]));
+            } else {
+                text.push('=');
+            }
+        }
+    }
+    text
+}
+
 /// Waits until `look` gives something.
 #[track_caller]
 pub fn wait_for<T>(what: &str, mut look: impl FnMut() -> Option<T>) -> T {

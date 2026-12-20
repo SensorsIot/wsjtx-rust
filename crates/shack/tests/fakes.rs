@@ -132,6 +132,24 @@ fn gzip_is_read_with_its_sums() {
     );
 }
 
+/// The test vectors of RFC 4648 section 10.
+#[test]
+fn base64_is_written_with_its_padding() {
+    let vectors = [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+        ("fooba", "Zm9vYmE="),
+        ("foobar", "Zm9vYmFy"),
+    ];
+    for (bytes, text) in vectors {
+        assert_eq!(common::base64(bytes.as_bytes()), text);
+    }
+    assert_eq!(common::base64(&[0xFB, 0xFF]), "+/8=");
+}
+
 #[test]
 fn the_clock_steps_both_times_together() {
     let clock = TestClock::at(T0);

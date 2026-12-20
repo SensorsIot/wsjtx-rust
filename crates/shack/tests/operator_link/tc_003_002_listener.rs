@@ -45,24 +45,7 @@ fn certificate_as(folder: &TestFolder, cert: &str, key: &str) -> Vec<u8> {
 
 /// The PEM text of these DER bytes (RFC 7468): base64 in lines of 64.
 fn pem(label: &str, der: &[u8]) -> String {
-    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut text = String::new();
-    for three in der.chunks(3) {
-        let bytes = [
-            three[0],
-            *three.get(1).unwrap_or(&0),
-            *three.get(2).unwrap_or(&0),
-        ];
-        let word = u32::from_be_bytes([0, bytes[0], bytes[1], bytes[2]]);
-        for place in 0..4 {
-            if place <= three.len() {
-                let digit = (word >> (18 - 6 * place)) & 63;
-                text.push(char::from(DIGITS[digit as usize]));
-            } else {
-                text.push('=');
-            }
-        }
-    }
+    let text = crate::common::base64(der);
     let lines: Vec<&str> = text
         .as_bytes()
         .chunks(64)

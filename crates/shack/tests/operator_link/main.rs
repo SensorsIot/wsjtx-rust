@@ -7,5 +7,6 @@ mod common;
 mod tc_003_001_flows;
 mod tc_003_002_listener;
 mod tc_003_003_coding;
+mod tc_003_005_upload;
 mod tc_003_007_page;
 mod tc_080_001_traffic_log;
