@@ -1,5 +1,5 @@
 - suite: ui
-  run: cargo test --locked -p wstx-ui
+  run: cargo test --locked -p wstx-ui && node --test crates/ui/tests/modules/
   filter: >-
     python harness/project/tools/filter_run.py ui {filter}
     @libtest cargo test --locked -p wstx-ui
