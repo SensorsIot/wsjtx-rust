@@ -12,11 +12,15 @@ mod page;
 mod prelude;
 mod self_tests;
 mod server;
+mod spectrum;
 
 mod tc_007_002_screen;
 mod tc_007_003_buttons;
 mod tc_007_006_row;
 mod tc_007_009_keys;
+mod tc_010_003_waterfall;
+mod tc_010_006_colours;
+mod tc_010_008_offsets;
 mod tc_010_009_period_bar;
 mod tc_010_021_frame;
 mod tc_010_022_shack_controls;
