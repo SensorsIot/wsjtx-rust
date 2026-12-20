@@ -152,7 +152,7 @@ export function buildShackUI(place, act) {
     document,
     "Close",
     "Closes the program: every station shuts down. It asks first.",
-    { "data-act": "shack_close_answer" },
+    { "data-control": "close" },
     () => askClose(),
   );
   const barLine = el("span", { class: "bar-line", "data-value": "shack_closing" });
@@ -176,7 +176,7 @@ export function buildShackUI(place, act) {
   const problems = buildProblems(document);
   const tabs = el("nav", { class: "tabs", role: "tablist" });
   const panels = el("div", { class: "panels" });
-  ui.append(topHalt, bar, el("div", { class: "below-bar" }, problems.element, asking.line), tabs, panels);
+  ui.append(bar, topHalt, el("div", { class: "below-bar" }, problems.element, asking.line), tabs, panels);
 
   // A second Emergency halt while the bar is scrolled away ('CL-037-03'); an overlay that covers the
   // bar carries its own.
@@ -328,13 +328,13 @@ export function buildShackUI(place, act) {
     const count = value("slice_count");
     showChoice(sliceCount, choices, count === undefined ? undefined : String(count));
     const ms = value("current_time_ms");
-    setText(time, Number.isFinite(ms) ? `${utc(ms)} UTC` : `Shack time ${NOT_KNOWN}`);
+    setText(time, Number.isFinite(ms) ? utc(ms) : `Shack time ${NOT_KNOWN}`);
     const condition = value("time_condition");
     setText(timeCondition, condition ? words("time_condition", condition) : NOT_KNOWN);
     setMark(timeCondition, "data-state", condition === "unsynchronized" ? "error" : null);
     const readings = value("meters");
     const warnings = value("warnings") ?? [];
-    if (readings === undefined) {
+    if (readings === undefined || readings === null) {
       setText(swr, `SWR ${NOT_KNOWN}`);
       setText(alc, "");
       setText(po, "");
@@ -411,6 +411,9 @@ export function buildShackUI(place, act) {
   }
 
   const sliceQuestions = new Map();
+  /** The questions of the slices lost stand in it one below the other ('CL-010-32'). */
+  const sliceStack = el("div", { class: "question-stack" });
+  ui.append(sliceStack);
   function showSlicesLost() {
     const lost = value("slices_lost") ?? [];
     for (const [letter, question] of sliceQuestions) {
@@ -422,7 +425,7 @@ export function buildShackUI(place, act) {
     for (const letter of lost) {
       if (sliceQuestions.has(letter)) continue;
       const answer = (openNew) => () => give("slice_lost_answer", { letter, open_new: openNew });
-      const question = openQuestion(ui, {
+      const question = openQuestion(sliceStack, {
         name: "slice_lost",
         text: `Slice ${letter} was closed outside the shack, perhaps by SmartSDR. Open a new slice?`,
         halt: haltButton(document, give),
@@ -765,12 +768,15 @@ export function buildShackUI(place, act) {
 
     // wanted and contests
     const wantedRows = el("ul", { class: "entries mono" });
-    const newWanted = el("input", { type: "text", size: "14", "aria-label": "Wanted callsign or pattern" });
+    const newWanted = el("input", { type: "text", size: "14", "aria-label": "Wanted callsign or pattern", "data-act": "create_entry", "data-choice": "wanted_list" });
     const addWanted = button(document, "Add", "Adds the entry to the wanted list.", { "data-act": "create_entry", "data-choice": "wanted_list" }, async () => {
       const pattern = newWanted.value.trim().toUpperCase();
       if (!pattern) return;
       const answer = await giveRequest("create_entry", { collection: "wanted_list", ...revisionOf("wanted_list_revision"), wanted: { pattern, added_utc_ms: 0 } }, "wanted_list");
       if (answer.taken) newWanted.value = "";
+    });
+    newWanted.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.repeat) addWanted.click();
     });
     fields.push(() => {
       const list = value("wanted_list") ?? [];
@@ -913,7 +919,8 @@ export function buildShackUI(place, act) {
           content: target,
           build: () => {
             const change = (member, given) => saveTargets(targets.map((one, index) => (index === at ? { ...one, [member]: given } : one)));
-            const path = (member) => `udp_targets[${at}].${member}`;
+            // A place in a list is counted from 1, as a refusal names it.
+            const path = (member) => `udp_targets[${at + 1}].${member}`;
             const text = (member, label, size, isNumber) => {
               const input = el("input", { type: isNumber ? "number" : "text", size, "data-setting": path(member), "aria-label": label });
               input.value = target[member] ?? "";
@@ -1008,12 +1015,15 @@ export function buildShackUI(place, act) {
     );
 
     // strategies
+    const editorPlace = el("div", { class: "editor-place" });
     const strategiesSection = section(
       "strategies",
       "Operating strategies",
       el("p", { text: "The operating strategies and the contests' keys; saving one selects nothing." }),
-      button(document, "Open the editor", "Opens the editor of the operating strategies and of the contests' keys.", { "data-control": "strategies" }, () => openEditor()),
+      editorPlace,
     );
+    openEditor(editorPlace);
+    fields.push(() => editor.show());
 
     // display
     const displaySection = section(
@@ -1057,10 +1067,9 @@ export function buildShackUI(place, act) {
     return handle;
   }
 
-  // --- The editor of the operating strategies ---------------------------------------------------
+  // --- The editor of the operating strategies, in Settings' section strategies -------------------
   let editor = null;
-  function openEditor() {
-    if (editor?.isOpen()) return;
+  function openEditor(place) {
     const list = el("div", { class: "strategy-list", role: "list" });
     const form = el("div", { class: "strategy-form" });
     const reason = el("div", { class: "refusal", "data-refusal": "operating_strategies" });
@@ -1112,9 +1121,10 @@ export function buildShackUI(place, act) {
           key: `${entry.kind}/${entry.key}`,
           content: [entry, editing?.kind === entry.kind && editing?.key === entry.key],
           build: () => {
-            const pick = button(document, entry.text, `Edits ${entry.text}.`, { role: "listitem", "data-entry": entry.key, "data-kind": entry.kind }, () =>
+            const pick = button(document, "", `Edits ${entry.text}.`, { role: "listitem", "data-entry": entry.key, "data-kind": entry.kind }, () =>
               choose({ kind: entry.kind, key: entry.key, draft: null }),
             );
+            pick.append(el("span", { text: entry.text }));
             if (editing?.kind === entry.kind && editing?.key === entry.key) pick.setAttribute("aria-current", "true");
             if (entry.note) pick.append(el("span", { class: "note", text: ` · ${entry.note}` }));
             return pick;
@@ -1146,7 +1156,7 @@ export function buildShackUI(place, act) {
       const mark = () => {
         isEdited = true;
       };
-      const name = el("input", { type: "text", size: "24", "data-setting": "operating_strategies.name", "aria-label": "Name" });
+      const name = el("input", { type: "text", size: "24", "data-setting": "name", "aria-label": "Name" });
       name.value = draft.name;
       name.disabled = isContest || builtIn;
       if (name.disabled) setHelp(name, isContest ? "A contest's name is not edited." : "A built-in's name is not edited.");
@@ -1154,7 +1164,7 @@ export function buildShackUI(place, act) {
         draft.name = name.value.trim();
         mark();
       });
-      form.append(el("label", { class: "field" }, "Name ", name));
+      form.append(el("label", { class: "field" }, "Name ", name), el("div", { class: "refusal", "data-refusal": "name" }));
       const keyRows = (keys, object, path) => {
         for (const spec of keys) {
           if (isContest && path === "ranking_keys" && !spec.contest) continue;
@@ -1231,7 +1241,7 @@ export function buildShackUI(place, act) {
               halt: haltButton(document, give),
               answers: [
                 {
-                  control: "yes",
+                  control: "factory_reset",
                   label: "Factory reset",
                   help: "Sets it back.",
                   press: async () => {
@@ -1253,29 +1263,13 @@ export function buildShackUI(place, act) {
       form.append(actions);
     }
 
-    editor = openOverlay(
-      ui,
-      { name: "strategies", title: "Operating strategies", halt: haltButton(document, give), closing: () => !isEdited || confirmLeave() },
-      [reason, el("div", { class: "editor" }, list, form)],
-    );
-    function confirmLeave() {
-      openQuestion(ui, {
-        name: "leave_edited",
-        text: "Leave this without saving? Your changes to it are lost.",
-        halt: haltButton(document, give),
-        answers: [
-          { control: "yes", label: "Leave", help: "Drops the changes.", press: () => {
-            isEdited = false;
-            editor.close();
-          } },
-          { control: "cancel", label: "Cancel", help: "Keeps editing." },
-        ],
-      });
-      return false;
-    }
-    editor.show = () => {
-      showList();
-      if (!isEdited) drawForm();
+    place.append(reason, el("div", { class: "editor" }, list, form));
+    editor = {
+      isOpen: () => place.isConnected,
+      show() {
+        showList();
+        if (!isEdited) drawForm();
+      },
     };
     choose({ kind: "strategy", key: strategies()[0]?.name ?? "Default", draft: null });
   }
@@ -1401,7 +1395,6 @@ export function buildShackUI(place, act) {
     showSlicesLost();
     showNoRadio();
     if (drawer?.isOpen()) drawer.show();
-    if (editor?.isOpen()) editor.show();
   }
 
   // The browser's own question while a typed change has not been given ('CL-227-01').
