@@ -713,9 +713,7 @@ package WstxShack {
         doc /* The headers every answer of the operator link carries. */
         attribute cacheControl : String = "no-store";
         attribute contentTypeOptions : String = "nosniff";
-        attribute contentSecurityPolicy : String =
-            "default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; "
-                + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+        attribute contentSecurityPolicy : String = "default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
     }
 
     attribute def LinkLimits {
@@ -724,7 +722,9 @@ package WstxShack {
         attribute settingsBytes : Integer = 32768;
         attribute uploadChunkBytes : Integer = 16384;
         attribute uploadBytesMax : Integer = 67108864;
-        attribute maxCount : Integer = 2 ** 53 - 1;
+        attribute maxCount : Integer = 8388608 * 1073741824 - 1 {
+            doc /* The largest integer a JSON number carries exactly, 2 to the power 53 less 1. */
+        }
     }
 
     attribute def StatusRule {
