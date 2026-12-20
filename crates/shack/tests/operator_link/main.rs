@@ -10,5 +10,6 @@ mod tc_003_003_coding;
 mod tc_003_005_upload;
 mod tc_003_007_page;
 mod tc_003_008_budget;
+mod tc_003_009_agent_carried;
 mod tc_007_005_sockets;
 mod tc_080_001_traffic_log;
