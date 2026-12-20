@@ -13,9 +13,11 @@ use crate::limits::{level_finding, level_monitor, output_limits, reopen_wait, tx
 use crate::transmitter::{MeterReading, ReadingOf};
 
 /// How far the frames of a waveform are written ahead, and those of a tone, whose level follows a
-/// change from the next frame written.
+/// change from the next frame written. Both count from the AudioEndpoint's position, which in shared
+/// mode lies some 30 ms behind what it has taken; a tone's lead leaves it enough beyond that, so
+/// that it does not run dry, and a change still plays well within level_finding::SETTLE_MS.
 const WAVEFORM_AHEAD_MS: i64 = 200;
-const TONE_AHEAD_MS: i64 = 50;
+const TONE_AHEAD_MS: i64 = 100;
 
 #[derive(Default)]
 pub(crate) struct Output {
