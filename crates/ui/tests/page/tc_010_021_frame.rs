@@ -269,18 +269,29 @@ fn page_module_constant(name: &str) -> Option<u64> {
 // Factor: place=moved
 #[test]
 fn the_end_of_a_resize_of_the_window_saves_its_place() {
+    // A resize in two steps: the page learns of each only when the window's size reaches it (in
+    // the TestFake at the next frame), so its end lies at least WINDOW_STILL_MS after the last
+    // step, and no moment after it is pinned here; the promise is one save, at the end.
+    let resize = |page: &mut Page, width: u32| {
+        page.eval(&format!(
+            "document.querySelector('[data-test-window=\"A\"]').style.width = '{width}px'"
+        ));
+    };
     let mut page = detached_and_kept();
-    page.eval("document.querySelector('[data-test-window=\"A\"]').style.width = '700px'");
     let still = page_constant_ms("WINDOW_STILL_MS");
+    resize(&mut page, 700);
+    page.advance(still / 2);
+    page.assert_no_post();
+    resize(&mut page, 750);
     page.advance(still - 1);
     page.assert_no_post();
-    page.advance(1);
+    page.advance(still);
     match saved(&mut page).as_slice() {
         [SettingChange::StationUIPlaces(places)] => {
             let a = places.iter().find(|p| p.station_letter == "A").expect("A");
             assert!(a.detached);
             let at = a.window_place.clone().unwrap_or_default();
-            assert!(at.contains("width=700"), "{at}");
+            assert!(at.contains("width=750"), "the place at the end: {at}");
         }
         other => panic!("one change of stationUIPlaces: {other:?}"),
     }
