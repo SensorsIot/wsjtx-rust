@@ -348,7 +348,7 @@ fn answered<T: Send + 'static>(
 ) -> Option<T> {
     let (sender, receiver) = channel();
     give(Box::new(move |answer| {
-        // Where nobody waits any more the answer has no reader.
+        // Once the shack has ended, nothing waits for the answer.
         let _ = sender.send(answer);
     }));
     loop {
