@@ -146,7 +146,7 @@ pub enum StationLife {
 }
 
 /// The offset a station starts with when it has no record.
-const FIRST_OFFSET_HZ: i64 = 1500;
+pub(crate) const FIRST_OFFSET_HZ: i64 = 1500;
 
 /// WstxShack::OwnStation.
 pub struct OwnStation {

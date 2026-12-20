@@ -1,0 +1,1272 @@
+//! The thread of a station: its OwnStation, Receive, BandPicture, Ranking, QSO, Auto or
+//! ManualSelector, and its StationUI.
+//!
+//! The parts call each other through `Ends`. What one gives another waits as a step until the call
+//! in which it gave it is over. Only Auto and the manual selector call the QSO at once, since they
+//! read what it made of it.
+
+mod ends;
+
+use std::cell::{Cell, RefCell};
+use std::collections::{HashSet, VecDeque};
+use std::rc::Rc;
+use std::sync::mpsc::Receiver;
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use wstx_auto::{Auto, AutoSeams};
+use wstx_bandpicture::{
+    BandPicture, BandPictureSeams, BuiltInRoots, NameResolutionSeam, PSKSpotLink,
+};
+use wstx_manualselector::{ManualSelector, ManualSelectorSeams, NotForStation, StationChosen};
+use wstx_qso::{CallStation, FoxVerificationSeam, QSOEnded, QSOSeams, QSO};
+use wstx_radiocontroller::{HaltCause, SliceAudioValues};
+use wstx_ranking::{Ranking, RankingRefused, RankingSeams};
+use wstx_receive::{
+    APrioriContext, HashedCallsign, OperatingSystemDecoderPace, PeriodParity, Receive, ReceiveSeams,
+};
+use wstx_settings::{
+    Activity, OperatingMode, OperatingStrategy, SettingsAnswer, SettingsConnection,
+    SettingsRequest, StationLetter,
+};
+use wstx_shacklog::ShackLogValue;
+use wstx_ui::{
+    ActAnswer, ActId, AnswerItem, StationAct, StationItem, StationUI, StationUISeams,
+    StationValue as UiValue,
+};
+
+use self::ends::Ends;
+use super::shared::{
+    index_of, take_waiting, EndsAllAtPanic, Settings, Shared, StationPlace, StationValues, Told,
+    PAUSE, PROGRAM_VERSION,
+};
+use super::uis::{StationUiEnds, UiEnds};
+use super::StationFiller;
+use crate::convert::Convert;
+use crate::operator_link::{Answered, UiChange};
+use crate::station::{letter_name, OwnStation, StationSeams, StationValue};
+use crate::threads::{
+    LogEvent, RadioEvent, ShackEvent, ShackThread, StationEvent, TransmitEvent, TransmitValues,
+};
+
+/// How often the StationUI is given the values that no event tells of.
+const SHOW_INTERVAL: Duration = Duration::from_millis(100);
+
+/// What a station starts with.
+pub(super) struct StationStart {
+    pub letter: StationLetter,
+    pub place: Arc<StationPlace>,
+    /// The emergency halts its Transmit was given before and no station will be given any more.
+    pub halts: u64,
+    /// The thread of the station that had the letter before; the two never run together.
+    pub before: Option<JoinHandle<()>>,
+    pub name_resolution: Arc<dyn NameResolutionSeam>,
+    pub fox_verification: StationFiller<dyn FoxVerificationSeam>,
+}
+
+/// The thread of the station, until the station or the program ends.
+pub(super) fn run(shared: Arc<Shared>, events: &Receiver<StationEvent>, mut start: StationStart) {
+    let _ends_all = EndsAllAtPanic(Arc::clone(&shared));
+    if let Some(before) = start.before.take() {
+        // Its panic has ended the program.
+        let _ = before.join();
+    }
+    let letter = start.letter;
+    let place = Arc::clone(&start.place);
+    let mut station = StationThread::new(Arc::clone(&shared), start);
+    station.begin();
+    while !shared.ended() && !place.ends() {
+        shared
+            .thread_pace
+            .before_events(ShackThread::Station(letter));
+        let waiting = take_waiting(events, PAUSE);
+        for event in halts_first(drop_halted(waiting)) {
+            station.take(event);
+            station.publish();
+        }
+        station.run();
+        station.publish();
+        station.show();
+    }
+    if !shared.ended() {
+        station.end();
+        for event in events.try_iter() {
+            if let StationEvent::Act(_, answered) = event {
+                answered(ActAnswer::NotFound);
+            }
+        }
+    }
+    station.take_apart();
+}
+
+/// Whether the act starts something an emergency halt behind it takes back, or a station in
+/// shutdown does not begin.
+fn starts_something(act: &StationAct) -> bool {
+    match act {
+        StationAct::StartCq(_) | StationAct::StationChosen(_) | StationAct::FindLevel(_) => true,
+        StationAct::SetAuto(set_auto) => set_auto.on,
+        StationAct::SetTune(set_tune) => set_tune.enabled,
+        _ => false,
+    }
+}
+
+/// Answers each act that starts something and waits before an emergency halt, and drops it
+/// ('CL-008-20').
+fn drop_halted(events: Vec<StationEvent>) -> Vec<StationEvent> {
+    let mut halts_behind = events
+        .iter()
+        .filter(|event| matches!(event, StationEvent::EmergencyHalt(_)))
+        .count();
+    let mut left = Vec::with_capacity(events.len());
+    for event in events {
+        match event {
+            StationEvent::Act(act, answered) if halts_behind > 0 && starts_something(&act) => {
+                answered(ActAnswer::Given);
+            }
+            event => {
+                if matches!(event, StationEvent::EmergencyHalt(_)) {
+                    halts_behind -= 1;
+                }
+                left.push(event);
+            }
+        }
+    }
+    left
+}
+
+/// The events in their order, but every emergency halt before all others.
+fn halts_first(mut events: Vec<StationEvent>) -> Vec<StationEvent> {
+    events.sort_by_key(|event| !matches!(event, StationEvent::EmergencyHalt(_)));
+    events
+}
+
+/// What a part gives another on this thread.
+type Step = Box<dyn FnOnce(&mut StationThread)>;
+
+/// An event for another thread, which goes once the values are published.
+enum Leaving {
+    Shack(ShackEvent),
+    Radio(RadioEvent),
+    Log(LogEvent),
+}
+
+/// A value the QSO set, on its way to the OwnStation.
+enum SetByQso {
+    OwnParity(PeriodParity),
+    LastTransmissionStartMs(i64),
+    PreviousRr73Ms(i64),
+    FoxVerifiedMinuteMs(Option<i64>),
+}
+
+/// The values of the OwnStation as the other parts read them.
+struct Own {
+    operating_mode: OperatingMode,
+    band: Option<String>,
+    selected_strategy: OperatingStrategy,
+    qso_exchange: Option<String>,
+    tx_power: Option<String>,
+    propagation_mode: Option<String>,
+    activity_in_force: Activity,
+    auto_on: bool,
+    transmit_allowed: bool,
+    emergency_halt_cause: Option<HaltCause>,
+    own_parity: PeriodParity,
+    last_transmission_start_ms: Option<i64>,
+    previous_rr73_ms: Option<i64>,
+    fox_verified_minute_ms: Option<i64>,
+}
+
+impl Own {
+    fn of(own: &OwnStation) -> Self {
+        Self {
+            operating_mode: own.operating_mode(),
+            band: own.band().map(str::to_owned),
+            selected_strategy: own.selected_strategy().clone(),
+            qso_exchange: own.qso_exchange().map(str::to_owned),
+            tx_power: own.tx_power().map(str::to_owned),
+            propagation_mode: own.propagation_mode().map(str::to_owned),
+            activity_in_force: own.activity_in_force(),
+            auto_on: own.auto_on(),
+            transmit_allowed: own.transmit_allowed(),
+            emergency_halt_cause: own.emergency_halt_cause(),
+            own_parity: own.own_parity(),
+            last_transmission_start_ms: own.last_transmission_start_ms(),
+            previous_rr73_ms: own.previous_rr73_ms(),
+            fox_verified_minute_ms: own.fox_verified_minute_ms(),
+        }
+    }
+}
+
+/// What the ends of the parts reach: the parts that others read, the values, and what waits.
+struct Context {
+    shared: Arc<Shared>,
+    letter: StationLetter,
+    settings: RefCell<Arc<Settings>>,
+    own: RefCell<Option<Own>>,
+    /// The attributes of SliceAudioPort as last given.
+    slice_audio: Cell<SliceAudioValues>,
+    /// DecodingPort::receiveReady and Receive::decoderRunInWork, each as last handed on.
+    receive_ready: Cell<bool>,
+    decoding: Cell<bool>,
+    /// As last published; `Context::transmit` reads it.
+    transmit: Cell<TransmitValues>,
+    /// The emergency halts the station has taken.
+    halts: Cell<u64>,
+    receive: RefCell<Option<Receive>>,
+    qso: RefCell<Option<QSO>>,
+    band_picture: RefCell<Option<BandPicture>>,
+    ranking: RefCell<Option<Ranking>>,
+    not_for_station: RefCell<Option<NotForStation>>,
+    steps: RefCell<VecDeque<Step>>,
+    set_by_qso: RefCell<Vec<SetByQso>>,
+    leaving: RefCell<Vec<Leaving>>,
+}
+
+impl Context {
+    /// The values of Transmit; those of before an emergency halt the station took are of no
+    /// transmission and no Tune (TransmitValues::halts).
+    fn transmit(&self) -> TransmitValues {
+        let values = self.transmit.get();
+        let current = values.halts >= self.halts.get();
+        TransmitValues {
+            on_air: values.on_air && current,
+            tune_on: values.tune_on && current,
+            ..values
+        }
+    }
+
+    fn own<V>(&self, read: impl FnOnce(&Own) -> V) -> V {
+        read(
+            self.own
+                .borrow()
+                .as_ref()
+                .expect("the OwnStation is made before the parts that read it"),
+        )
+    }
+
+    fn settings<V>(&self, read: impl FnOnce(&Settings) -> V) -> V {
+        read(&self.settings.borrow())
+    }
+
+    /// Reads a part; none while it is not made yet.
+    fn read<P, V>(part: &RefCell<Option<P>>, read: impl FnOnce(&P) -> V) -> Option<V> {
+        part.borrow().as_ref().map(read)
+    }
+
+    fn call<P, V>(part: &RefCell<Option<P>>, call: impl FnOnce(&mut P) -> V) -> V {
+        call(
+            part.borrow_mut()
+                .as_mut()
+                .expect("the parts are called from the station's begin to its end"),
+        )
+    }
+
+    fn a_priori_context(&self) -> APrioriContext {
+        Self::read(&self.qso, QSO::a_priori_context).unwrap_or(NO_QSO)
+    }
+
+    /// Waits behind all that waits already.
+    fn step(&self, step: impl FnOnce(&mut StationThread) + 'static) {
+        self.steps.borrow_mut().push_back(Box::new(step));
+    }
+
+    fn to_shack(&self, event: ShackEvent) {
+        self.leaving.borrow_mut().push(Leaving::Shack(event));
+    }
+
+    fn to_radio(&self, event: RadioEvent) {
+        self.leaving.borrow_mut().push(Leaving::Radio(event));
+    }
+
+    fn to_transmit(&self, event: TransmitEvent) {
+        self.to_radio(RadioEvent::Transmit(self.letter, event));
+    }
+
+    fn to_log(&self, event: LogEvent) {
+        self.leaving.borrow_mut().push(Leaving::Log(event));
+    }
+}
+
+/// aPrioriContext before the QSO part is made.
+const NO_QSO: APrioriContext = APrioriContext {
+    other_callsign: None,
+    other_grid: None,
+    step: 0,
+    qso_active: false,
+};
+
+/// The end of QSO::startPort: none in shutdown.
+enum Selector {
+    Auto(Auto),
+    Manual(ManualSelector),
+    None,
+}
+
+struct StationThread {
+    ctx: Rc<Context>,
+    place: Arc<StationPlace>,
+    own: OwnStation,
+    selector: Selector,
+    ui: StationUI,
+    ui_ends: Rc<UiEnds<StationAct, UiChange>>,
+    /// The requests at settingsUI, answered in their order.
+    settings_acts: VecDeque<ActId>,
+    handing_on: bool,
+    /// What the readers of the QSO, of Transmit and of the hashed callsigns were last told.
+    qso_told: APrioriContext,
+    slice_twin_told: Option<wstx_radiocontroller::StationValues>,
+    on_air_told: bool,
+    hashed_callsigns_told: HashSet<HashedCallsign>,
+    /// Whether all the station hands over in shutdown has been sent.
+    shutdown_sent: bool,
+    values_told: Told<UiValue>,
+    slice_values_told: Told<UiValue>,
+    /// Whether what StationUI::shown gives of items may have changed.
+    items_changed: bool,
+    values_changed: bool,
+    shown_at: Instant,
+}
+
+impl StationThread {
+    fn new(shared: Arc<Shared>, start: StationStart) -> Self {
+        let letter = start.letter;
+        let settings = shared.settings();
+        let rx_offset_hz = settings
+            .record(letter)
+            .and_then(|record| record.rx_offset_hz);
+        let ctx = Rc::new(Context {
+            letter,
+            settings: RefCell::new(settings),
+            own: RefCell::default(),
+            slice_audio: Cell::new(SliceAudioValues {
+                slice_live: false,
+                audio_ready: false,
+                actual_dial_frequency_hz: None,
+            }),
+            receive_ready: Cell::new(false),
+            decoding: Cell::new(false),
+            transmit: Cell::new(*start.place.transmit.read()),
+            halts: Cell::new(start.halts),
+            receive: RefCell::default(),
+            qso: RefCell::default(),
+            band_picture: RefCell::default(),
+            ranking: RefCell::default(),
+            not_for_station: RefCell::default(),
+            steps: RefCell::default(),
+            set_by_qso: RefCell::default(),
+            leaving: RefCell::default(),
+            shared,
+        });
+        let own = OwnStation::new(
+            letter,
+            StationSeams {
+                receive: Ends::of(&ctx),
+                transmit: Ends::of(&ctx),
+                qso: Ends::of(&ctx),
+                settings: Ends::of(&ctx),
+                readers: Ends::of(&ctx),
+            },
+        );
+        ctx.own.replace(Some(Own::of(&own)));
+        ctx.qso.replace(Some(QSO::new(QSOSeams {
+            settings: Ends::of(&ctx),
+            station: Ends::of(&ctx),
+            selector: Ends::of(&ctx),
+            transmit: Ends::of(&ctx),
+            receive: Ends::of(&ctx),
+            shack_log: Ends::of(&ctx),
+            shack_time: Box::new(ctx.shared.clock.clone()),
+            fox_verification: (start.fox_verification)(),
+            random: Box::new(wstx_qso::OperatingSystemRandom),
+        })));
+        let receive = Receive::new(
+            ReceiveSeams {
+                slice_audio: Ends::of(&ctx),
+                shack_time: Ends::of(&ctx),
+                settings: Ends::of(&ctx),
+                station: Ends::of(&ctx),
+                qso: Ends::of(&ctx),
+                band_picture: Ends::of(&ctx),
+                waterfall: Ends::of(&ctx),
+                passed_time: Box::new(ctx.shared.clock.clone()),
+                decoder_pace: Arc::new(OperatingSystemDecoderPace),
+            },
+            rx_offset_hz,
+        );
+        ctx.receive.replace(Some(receive));
+        let band_picture = BandPicture::new(BandPictureSeams {
+            receive: Ends::of(&ctx),
+            settings: Ends::of(&ctx),
+            station: Ends::of(&ctx),
+            shack_time: Box::new(ctx.shared.clock.clone()),
+            qso: Ends::of(&ctx),
+            ranking: Ends::of(&ctx),
+            rx_frequency: Ends::of(&ctx),
+            shack_log: Ends::of(&ctx),
+            psk_spots: Box::new(PSKSpotLink::new(
+                Arc::clone(&start.name_resolution),
+                Box::new(BuiltInRoots),
+            )),
+            name_resolution: start.name_resolution,
+            random: Box::new(wstx_bandpicture::OperatingSystemRandom),
+            program_version: PROGRAM_VERSION.to_owned(),
+        });
+        ctx.band_picture.replace(Some(band_picture));
+        let ranking = Ranking::new(RankingSeams {
+            settings: Ends::of(&ctx),
+            band_picture: Ends::of(&ctx),
+            worked_before: Ends::of(&ctx),
+            station: Ends::of(&ctx),
+            auto: Ends::of(&ctx),
+            band_activity: Ends::of(&ctx),
+            rx_frequency: Ends::of(&ctx),
+        });
+        ctx.ranking.replace(Some(ranking));
+        let ui_ends = Rc::new(UiEnds::default());
+        Self {
+            selector: manual_selector(&ctx),
+            ui: StationUI::new(StationUISeams {
+                owners: Box::new(StationUiEnds(letter, Rc::clone(&ui_ends))),
+                links: Box::new(StationUiEnds(letter, Rc::clone(&ui_ends))),
+            }),
+            qso_told: ctx.a_priori_context(),
+            ctx,
+            place: start.place,
+            own,
+            ui_ends,
+            settings_acts: VecDeque::new(),
+            handing_on: false,
+            slice_twin_told: None,
+            on_air_told: false,
+            hashed_callsigns_told: HashSet::new(),
+            shutdown_sent: false,
+            values_told: Told::default(),
+            slice_values_told: Told::default(),
+            items_changed: false,
+            values_changed: true,
+            shown_at: Instant::now(),
+        }
+    }
+
+    /// Gives the radio thread every value a Transmit has of its station, with the change of SlicePort
+    /// first, which makes the Transmit.
+    fn begin(&mut self) {
+        self.tell_slice_twin();
+        let (operating_mode, auto_on, own_parity, transmit_allowed) = self.ctx.own(|own| {
+            (
+                own.operating_mode,
+                own.auto_on,
+                own.own_parity,
+                own.transmit_allowed,
+            )
+        });
+        let message_to_send = Context::call(&self.ctx.qso, |qso| {
+            qso.message_to_send().map(str::to_owned)
+        });
+        for event in [
+            TransmitEvent::OperatingMode(operating_mode),
+            TransmitEvent::AutoOn(auto_on),
+            TransmitEvent::QsoActive(self.qso_told.qso_active),
+            TransmitEvent::OwnParity(own_parity),
+            TransmitEvent::MessageToSend {
+                message_to_send,
+                other_callsign: self.qso_told.other_callsign.clone(),
+            },
+            TransmitEvent::SliceLive(self.ctx.slice_audio.get().slice_live),
+            TransmitEvent::TransmitAllowed {
+                allowed: transmit_allowed,
+                halts: self.ctx.halts.get(),
+            },
+        ] {
+            self.ctx.to_transmit(event);
+        }
+        self.slice_changed();
+        self.hand_on();
+        self.publish();
+        self.show();
+    }
+
+    fn take(&mut self, event: StationEvent) {
+        self.values_changed |= !matches!(event, StationEvent::AudioBlock(_));
+        match event {
+            StationEvent::EmergencyHalt(halt_cause) => {
+                self.ctx.halts.set(self.ctx.halts.get() + 1);
+                self.at_own(|own| own.emergency_halt(halt_cause));
+                self.tell_on_air();
+            }
+            StationEvent::ShutDownStation => self.at_own(OwnStation::shut_down_station),
+            StationEvent::Act(act, answered) => self.take_act(act, answered),
+            StationEvent::SettingsChanged => self.settings_changed(),
+            StationEvent::SettingsAnswer(connection, answer) => {
+                self.settings_answer(connection, answer);
+            }
+            StationEvent::LogChanged(ShackLogValue::Records) => {
+                self.at_ranking(Ranking::worked_before_changed);
+            }
+            // Their readers read them when they need them.
+            StationEvent::LogChanged(_) => {}
+            StationEvent::LogAnswer(id, item) => self.answer(id, item),
+            StationEvent::QsoKept(qso_kept) => self.ui.item(StationItem::QsoKept(qso_kept)),
+            StationEvent::SliceAudioChanged(values) => self.slice_audio_changed(values),
+            StationEvent::AudioBlock(audio_block) => {
+                self.at_receive(|receive| receive.audio_block(audio_block));
+            }
+            StationEvent::SliceChanged => self.slice_changed(),
+            StationEvent::TransmitChanged => {
+                self.ctx.transmit.set(*self.place.transmit.read());
+                self.tell_on_air();
+                self.at_own(OwnStation::run);
+            }
+            StationEvent::TransmissionStarted(transmission_started) => {
+                self.at_qso(|qso| qso.transmission_started(transmission_started));
+            }
+            StationEvent::PackedText(packed_text) => {
+                self.at_receive(|receive| receive.packed_text(packed_text));
+                self.tell_hashed_callsigns();
+            }
+            StationEvent::SentMessage(message) => {
+                self.ui.item(StationItem::SentMessage(message));
+                self.items_changed = true;
+            }
+        }
+    }
+
+    /// Takes the parts on to the present.
+    fn run(&mut self) {
+        self.at_receive(Receive::run);
+        self.at_qso(QSO::run);
+        self.at_band_picture(BandPicture::run);
+        self.at_own(OwnStation::run);
+    }
+
+    /// The slice of the station is no longer offered: it halts, and each act that waits is answered.
+    fn end(&mut self) {
+        self.at_own(OwnStation::shut_down_station);
+        let ended = SliceAudioValues {
+            slice_live: false,
+            audio_ready: false,
+            ..self.ctx.slice_audio.get()
+        };
+        self.slice_audio_changed(ended);
+        self.run();
+        self.publish();
+        self.ui_ends.give_up();
+    }
+
+    /// Drops the parts, which the ends they hold would keep.
+    fn take_apart(self) {
+        let ctx = &self.ctx;
+        drop((ctx.receive.take(), ctx.qso.take()));
+        drop((ctx.band_picture.take(), ctx.ranking.take()));
+        ctx.steps.take();
+    }
+
+    // The calls of the parts. After each one, what the part gave others is handed on.
+
+    fn at_own<V>(&mut self, call: impl FnOnce(&mut OwnStation) -> V) -> V {
+        for set in self.ctx.set_by_qso.take() {
+            match set {
+                SetByQso::OwnParity(own_parity) => self.own.own_parity_set(own_parity),
+                SetByQso::LastTransmissionStartMs(start_ms) => {
+                    self.own.last_transmission_start_set(start_ms);
+                }
+                SetByQso::PreviousRr73Ms(previous_rr73_ms) => {
+                    self.own.previous_rr73_set(previous_rr73_ms);
+                }
+                SetByQso::FoxVerifiedMinuteMs(minute_ms) => {
+                    self.own.fox_verified_minute_set(minute_ms);
+                }
+            }
+        }
+        let given = call(&mut self.own);
+        self.ctx.own.replace(Some(Own::of(&self.own)));
+        self.hand_on();
+        given
+    }
+
+    fn at_receive(&mut self, call: impl FnOnce(&mut Receive)) {
+        let waiting = self.ctx.steps.borrow().len();
+        Context::call(&self.ctx.receive, call);
+        if self.ctx.steps.borrow().len() > waiting {
+            // Before the messages from which the table has them, so that an answer to one of them
+            // can be packed.
+            self.tell_hashed_callsigns();
+        }
+        self.at_own(OwnStation::run);
+    }
+
+    fn at_qso(&mut self, call: impl FnOnce(&mut QSO)) {
+        Context::call(&self.ctx.qso, call);
+        self.follow_qso();
+    }
+
+    fn at_band_picture(&mut self, call: impl FnOnce(&mut BandPicture)) {
+        Context::call(&self.ctx.band_picture, call);
+        self.hand_on();
+    }
+
+    fn at_ranking<V>(&mut self, call: impl FnOnce(&mut Ranking) -> V) -> V {
+        let given = Context::call(&self.ctx.ranking, call);
+        self.hand_on();
+        given
+    }
+
+    fn at_auto(&mut self, call: impl FnOnce(&mut Auto)) {
+        if let Selector::Auto(auto) = &mut self.selector {
+            call(auto);
+            self.follow_qso();
+        }
+    }
+
+    fn at_manual_selector(&mut self, call: impl FnOnce(&mut ManualSelector)) {
+        if let Selector::Manual(manual_selector) = &mut self.selector {
+            call(manual_selector);
+            self.follow_qso();
+        }
+    }
+
+    /// Hands on what waits, in its order. A step whose call gives more leaves that to the loop that
+    /// runs already.
+    fn hand_on(&mut self) {
+        if std::mem::replace(&mut self.handing_on, true) {
+            return;
+        }
+        loop {
+            let step = self.ctx.steps.borrow_mut().pop_front();
+            match step {
+                Some(step) => step(self),
+                None => break,
+            }
+        }
+        self.handing_on = false;
+    }
+
+    /// Tells whoever reads the QSO what a call made of it.
+    fn follow_qso(&mut self) {
+        let now = self.ctx.a_priori_context();
+        let before = std::mem::replace(&mut self.qso_told, now.clone());
+        if now.qso_active != before.qso_active {
+            self.ctx
+                .to_transmit(TransmitEvent::QsoActive(now.qso_active));
+            self.tell_slice_twin();
+        }
+        if now.other_callsign != before.other_callsign {
+            self.ctx.step(|station| {
+                station.at_band_picture(|band_picture| {
+                    band_picture.station_changed(wstx_bandpicture::StationAttribute::OtherCallsign);
+                });
+                station.at_ranking(|ranking| {
+                    ranking.station_changed(wstx_ranking::StationAttribute::OtherCallsign);
+                });
+            });
+        }
+        self.at_own(OwnStation::run);
+    }
+
+    fn tell_slice_twin(&mut self) {
+        let values = self.ctx.own(|own| wstx_radiocontroller::StationValues {
+            operating_mode: own.operating_mode,
+            auto_on: own.auto_on,
+            qso_active: self.qso_told.qso_active,
+        });
+        if self.slice_twin_told != Some(values) {
+            self.slice_twin_told = Some(values);
+            self.ctx
+                .to_radio(RadioEvent::StationChanged(self.ctx.letter, values));
+        }
+    }
+
+    fn tell_on_air(&mut self) {
+        let on_air = self.ctx.transmit().on_air;
+        if std::mem::replace(&mut self.on_air_told, on_air) != on_air {
+            self.at_receive(|receive| {
+                receive.station_changed(wstx_receive::StationAttribute::OnAir);
+            });
+        }
+    }
+
+    fn tell_hashed_callsigns(&mut self) {
+        let table = Context::call(&self.ctx.receive, |receive| receive.hashed_callsign_table());
+        let hashed_callsigns = table.hashed_callsigns.iter().cloned().collect();
+        if self.hashed_callsigns_told != hashed_callsigns {
+            self.hashed_callsigns_told = hashed_callsigns;
+            self.ctx
+                .to_transmit(TransmitEvent::HashedCallsignTable(table));
+        }
+    }
+
+    /// A value of the OwnStation has changed; `ctx.own` has it.
+    fn own_changed(&mut self, value: StationValue) {
+        use wstx_auto::StationAttribute as ForAuto;
+        use wstx_bandpicture::StationAttribute as ForBandPicture;
+        use wstx_qso::StationAttribute as ForQso;
+        use wstx_ranking::StationAttribute as ForRanking;
+        use wstx_receive::StationAttribute as ForReceive;
+        match value {
+            StationValue::OperatingMode => {
+                let operating_mode = self.ctx.own(|own| own.operating_mode);
+                self.ctx
+                    .to_transmit(TransmitEvent::OperatingMode(operating_mode));
+                self.tell_slice_twin();
+                self.at_receive(|receive| receive.station_changed(ForReceive::OperatingMode));
+                self.at_ranking(|ranking| ranking.station_changed(ForRanking::OperatingMode));
+            }
+            StationValue::Band => {
+                self.at_band_picture(|picture| picture.station_changed(ForBandPicture::Band));
+                self.at_ranking(|ranking| ranking.station_changed(ForRanking::Band));
+            }
+            StationValue::SelectedStrategy => {
+                self.at_ranking(|ranking| ranking.station_changed(ForRanking::SelectedStrategy));
+                self.at_auto(|auto| auto.station_changed(ForAuto::SelectedStrategy));
+            }
+            StationValue::QsoExchange => {
+                self.at_qso(|qso| qso.station_changed(ForQso::QsoExchange));
+                self.at_auto(|auto| auto.station_changed(ForAuto::QsoExchange));
+            }
+            StationValue::ActivityInForce => {
+                self.at_qso(|qso| qso.station_changed(ForQso::ActivityInForce));
+                self.at_auto(|auto| auto.station_changed(ForAuto::ActivityInForce));
+            }
+            StationValue::AutoOn => self.auto_changed(),
+            StationValue::EmergencyHaltCause => {
+                let halt_cause = self.ctx.own(|own| own.emergency_halt_cause);
+                self.at_manual_selector(|manual_selector| {
+                    manual_selector.emergency_halt_cause_changed(halt_cause);
+                });
+            }
+            StationValue::OwnParity => {
+                self.at_receive(|receive| receive.station_changed(ForReceive::OwnParity));
+            }
+            StationValue::LastTransmissionStartMs => self.at_receive(|receive| {
+                receive.station_changed(ForReceive::LastTransmissionStartMs);
+            }),
+            StationValue::InShutdown => self.selector = Selector::None,
+            // Only the StationUI shows them, or their readers read them when they need them.
+            StationValue::SpecialActivity
+            | StationValue::TxPower
+            | StationValue::PropagationMode
+            | StationValue::OffReason
+            | StationValue::TransmitCondition
+            | StationValue::PreviousRr73Ms
+            | StationValue::FoxVerifiedMinuteMs => {}
+        }
+    }
+
+    /// autoOrManual: the one is made and the other dropped.
+    fn auto_changed(&mut self) {
+        let auto_on = self.ctx.own(|own| own.auto_on);
+        self.ctx.to_transmit(TransmitEvent::AutoOn(auto_on));
+        self.tell_slice_twin();
+        if !self.own.in_shutdown() {
+            self.selector = if auto_on {
+                Selector::Auto(Auto::new(AutoSeams {
+                    qso: Ends::of(&self.ctx),
+                    settings: Ends::of(&self.ctx),
+                    receive: Ends::of(&self.ctx),
+                    transmit: Ends::of(&self.ctx),
+                    station: Ends::of(&self.ctx),
+                }))
+            } else {
+                let mut manual_selector = new_manual_selector(&self.ctx);
+                manual_selector
+                    .emergency_halt_cause_changed(self.ctx.own(|own| own.emergency_halt_cause));
+                Selector::Manual(manual_selector)
+            };
+        }
+        self.at_qso(|qso| qso.station_changed(wstx_qso::StationAttribute::AutoOn));
+        self.at_ranking(|ranking| {
+            ranking.station_changed(wstx_ranking::StationAttribute::AutoOn);
+        });
+    }
+
+    fn qso_ended(&mut self, qso_ended: QSOEnded) {
+        self.at_auto(|auto| auto.qso_ended(qso_ended));
+        self.at_manual_selector(|manual_selector| manual_selector.qso_ended(qso_ended));
+    }
+
+    fn receive_ready_changed(&mut self, receive_ready: bool) {
+        self.ctx.receive_ready.set(receive_ready);
+        self.at_band_picture(BandPicture::receive_ready_changed);
+        self.at_ranking(|ranking| {
+            ranking.band_picture_changed(wstx_ranking::BandPictureAttribute::ReceiveReady);
+        });
+        self.at_auto(Auto::receive_ready_changed);
+        self.at_own(OwnStation::run);
+    }
+
+    /// The dial frequency comes before the rest, so that receive has it when the audio runs.
+    fn slice_audio_changed(&mut self, values: SliceAudioValues) {
+        use wstx_bandpicture::StationAttribute as ForBandPicture;
+        use wstx_receive::SliceAudioAttribute as ForReceive;
+        let before = self.ctx.slice_audio.replace(values);
+        if values.actual_dial_frequency_hz != before.actual_dial_frequency_hz {
+            self.at_receive(|receive| {
+                receive.slice_audio_changed(ForReceive::ActualDialFrequency);
+            });
+            self.at_band_picture(|picture| picture.station_changed(ForBandPicture::DialFrequency));
+        }
+        if values.slice_live != before.slice_live {
+            self.ctx
+                .to_transmit(TransmitEvent::SliceLive(values.slice_live));
+            self.at_band_picture(|picture| picture.station_changed(ForBandPicture::SliceLive));
+            self.at_own(OwnStation::run);
+        }
+        if values.audio_ready != before.audio_ready {
+            self.at_receive(|receive| receive.slice_audio_changed(ForReceive::AudioReady));
+        }
+    }
+
+    fn slice_changed(&mut self) {
+        let radio = self.ctx.shared.radio.read();
+        let twin = radio
+            .as_ref()
+            .as_ref()
+            .and_then(|radio| radio.slice_twins[index_of(self.ctx.letter)].as_ref());
+        let band = twin.and_then(|twin| twin.band.clone());
+        if self.own.band() != band.as_deref() {
+            self.at_own(|own| own.band_changed(band));
+        }
+    }
+
+    /// The OwnStation takes the settings before any other part is told of them.
+    fn settings_changed(&mut self) {
+        use wstx_auto::SettingsAttribute as ForAuto;
+        use wstx_bandpicture::SettingsAttribute as ForBandPicture;
+        use wstx_ranking::SettingsAttribute as ForRanking;
+        let now = self.ctx.shared.settings();
+        let before = self.ctx.settings.replace(Arc::clone(&now));
+        self.at_own(OwnStation::settings_changed);
+        let same_country_file = Arc::ptr_eq(&now.country_file, &before.country_file);
+        let (now, before) = (&now.values, &before.values);
+        if now.repetition_limit != before.repetition_limit {
+            self.at_qso(|qso| qso.settings_changed(wstx_qso::SettingsAttribute::RepetitionLimit));
+        }
+        let callsign = now.callsign != before.callsign;
+        let grid_locator = now.grid_locator != before.grid_locator;
+        let selected_contest = now.selected_contest != before.selected_contest;
+        for (changed, attribute) in [
+            (callsign, ForBandPicture::Callsign),
+            (
+                now.psk_spots_read != before.psk_spots_read,
+                ForBandPicture::PskSpotsRead,
+            ),
+            (
+                now.psk_spots_used != before.psk_spots_used,
+                ForBandPicture::PskSpotsUsed,
+            ),
+            (
+                now.reception_reports_sent != before.reception_reports_sent,
+                ForBandPicture::ReceptionReportsSent,
+            ),
+        ] {
+            if changed {
+                self.at_band_picture(|band_picture| band_picture.settings_changed(attribute));
+            }
+        }
+        for (changed, attribute) in [
+            (callsign, ForRanking::Callsign),
+            (grid_locator, ForRanking::GridLocator),
+            (
+                now.operating_strategies != before.operating_strategies,
+                ForRanking::OperatingStrategies,
+            ),
+            (now.contests != before.contests, ForRanking::Contests),
+            (selected_contest, ForRanking::SelectedContest),
+            (
+                now.contest_selected_at != before.contest_selected_at,
+                ForRanking::ContestSelectedAt,
+            ),
+            (
+                now.most_wanted_list_in_use != before.most_wanted_list_in_use,
+                ForRanking::MostWantedListInUse,
+            ),
+            (!same_country_file, ForRanking::CountryFileInUse),
+            (
+                now.wanted_list != before.wanted_list,
+                ForRanking::WantedList,
+            ),
+            (
+                now.shack_continent != before.shack_continent,
+                ForRanking::ShackContinent,
+            ),
+            (now.cq_words != before.cq_words, ForRanking::CqWords),
+            (
+                now.display_settings != before.display_settings,
+                ForRanking::DisplaySettings,
+            ),
+        ] {
+            if changed {
+                self.at_ranking(|ranking| ranking.settings_changed(attribute));
+            }
+        }
+        for (changed, attribute) in [
+            (selected_contest, ForAuto::SelectedContest),
+            (callsign, ForAuto::Callsign),
+            (grid_locator, ForAuto::GridLocator),
+        ] {
+            if changed {
+                self.at_auto(|auto| auto.settings_changed(attribute));
+            }
+        }
+    }
+
+    fn settings_answer(&mut self, connection: SettingsConnection, answer: SettingsAnswer) {
+        // The station's own requests and ranking's are theirs alone, and neither reads an answer.
+        if connection != SettingsConnection::SettingsUI(self.ctx.letter) {
+            return;
+        }
+        if let Some(id) = self.settings_acts.pop_front() {
+            self.answer(id, settings_answer_item(answer));
+        }
+    }
+
+    fn answer(&mut self, id: ActId, item: AnswerItem) {
+        self.ui.act_answered(id, ActAnswer::Item(Box::new(item)));
+    }
+
+    fn take_act(&mut self, act: StationAct, answered: Answered) {
+        let id = self.ctx.shared.draw_act();
+        self.ui_ends.begun(id, answered);
+        self.ui.act(id, act);
+        loop {
+            let asked = self.ui_ends.asked.borrow_mut().pop_front();
+            let Some((id, act)) = asked else {
+                break;
+            };
+            if let Some(answer) = self.carry_out(id, act) {
+                self.ui.act_answered(id, answer);
+            }
+        }
+    }
+
+    /// Gives the act to its owner, and gives the answer where it has one at once.
+    fn carry_out(&mut self, id: ActId, act: StationAct) -> Option<ActAnswer> {
+        if self.own.in_shutdown() && starts_something(&act) {
+            return Some(ActAnswer::Given);
+        }
+        let halts = self.ctx.halts.get();
+        let refused = match act {
+            StationAct::IgnoreCommand(ignore_command) => {
+                ranking_refused(self.at_ranking(|ranking| ranking.ignore_command(ignore_command)))
+            }
+            StationAct::ClearIgnoreList(clear) => {
+                ranking_refused(self.at_ranking(|ranking| ranking.clear_ignore_list(clear)))
+            }
+            StationAct::ClearOperatorAlerts(clear) => {
+                ranking_refused(self.at_ranking(|ranking| ranking.clear_operator_alerts(clear)))
+            }
+            StationAct::StationChosen(station_chosen) => {
+                return Some(self.station_chosen(station_chosen));
+            }
+            StationAct::DxCallGiven(dx_call_given) => {
+                self.ctx.to_log(LogEvent::DxCallGiven(dx_call_given));
+                None
+            }
+            StationAct::SetRxOffset(set_rx_offset) => {
+                self.at_receive(|receive| receive.set_rx_offset_by_waterfall(set_rx_offset));
+                None
+            }
+            StationAct::SetTxOffset(set_tx_offset) => {
+                self.ctx
+                    .to_transmit(TransmitEvent::SetTxOffsetByWaterfall(set_tx_offset));
+                None
+            }
+            StationAct::HaltQso(halt_qso) => {
+                self.at_qso(|qso| qso.halt_qso(halt_qso));
+                None
+            }
+            StationAct::SetOperatingMode(set_operating_mode) => self
+                .at_own(|own| own.set_operating_mode(set_operating_mode))
+                .err()
+                .map(AnswerItem::OperatingModeRefused),
+            StationAct::SetOperatingStrategy(set_operating_strategy) => self
+                .at_own(|own| own.set_operating_strategy(set_operating_strategy))
+                .err()
+                .map(AnswerItem::StrategySelectionRefused),
+            StationAct::SetSpecialActivity(set_special_activity) => self
+                .at_own(|own| own.set_special_activity(set_special_activity))
+                .err()
+                .map(AnswerItem::StrategySelectionRefused),
+            StationAct::SetLogFields(set_log_fields) => self
+                .at_own(|own| own.set_log_fields(set_log_fields))
+                .err()
+                .map(AnswerItem::StrategySelectionRefused),
+            StationAct::SetTune(set_tune) => {
+                self.ctx
+                    .to_transmit(TransmitEvent::SetTune { set_tune, halts });
+                None
+            }
+            StationAct::FindLevel(find_level) => {
+                self.ctx
+                    .to_transmit(TransmitEvent::FindLevel { find_level, halts });
+                None
+            }
+            // It has gone to the shack already (Uis::act).
+            StationAct::EmergencyHaltRequest(_) => None,
+            StationAct::StartCq(start_cq) => {
+                self.at_manual_selector(|manual_selector| manual_selector.start_cq(start_cq));
+                None
+            }
+            StationAct::SetAuto(set_auto) => {
+                self.at_own(|own| own.set_auto(set_auto));
+                None
+            }
+            StationAct::LogAgain(mut log_again) => {
+                log_again.station_letter = letter_name(self.ctx.letter).to_owned();
+                self.ctx.to_log(LogEvent::LogAgain(id, log_again));
+                return None;
+            }
+            StationAct::SaveShack(save_shack) => {
+                self.ask_settings(id, SettingsRequest::SaveShack(save_shack));
+                return None;
+            }
+            StationAct::SelectContest(select_contest) => {
+                self.ask_settings(id, SettingsRequest::SelectContest(select_contest));
+                return None;
+            }
+            StationAct::ChooseBand(choose_band) => {
+                self.ctx
+                    .to_radio(RadioEvent::ChooseBand(self.ctx.letter, choose_band));
+                None
+            }
+        };
+        Some(match refused {
+            Some(item) => ActAnswer::Item(Box::new(item)),
+            None => ActAnswer::Given,
+        })
+    }
+
+    fn ask_settings(&mut self, id: ActId, request: SettingsRequest) {
+        self.settings_acts.push_back(id);
+        self.ctx.to_shack(ShackEvent::SettingsRequest(
+            SettingsConnection::SettingsUI(self.ctx.letter),
+            request,
+        ));
+    }
+
+    /// The act names no list, so it comes as Band Activity's. Both lists are answered alike.
+    fn station_chosen(&mut self, chosen: wstx_ui::StationChosen) -> ActAnswer {
+        let named = chosen.ranked_message;
+        let kept = Context::call(&self.ctx.band_picture, |band_picture| {
+            band_picture
+                .decoded_messages()
+                .iter()
+                .any(|message| message.message_number == named.message_number)
+        });
+        let Some(ranked_message) = self.ui.ranked_message(named).filter(|_| kept).cloned() else {
+            return ActAnswer::NotFound;
+        };
+        let station_chosen = StationChosen {
+            ranked_message,
+            cq_directive_confirmed: chosen.cq_directive_confirmed,
+        };
+        self.at_manual_selector(|manual_selector| manual_selector.station_chosen(station_chosen));
+        match self.ctx.not_for_station.take() {
+            Some(refused) => {
+                ActAnswer::Item(Box::new(AnswerItem::NotForStation(Box::new(refused))))
+            }
+            None => ActAnswer::Given,
+        }
+    }
+
+    /// Publishes what has changed, and then sends what the parts gave other threads. That the
+    /// station is in shutdown is published last, when all it hands over has been sent.
+    fn publish(&mut self) {
+        self.publish_values();
+        for leaving in self.ctx.leaving.take() {
+            // A closed queue is that of a program that ends.
+            match leaving {
+                Leaving::Shack(event) => drop(self.ctx.shared.to_shack.send(event)),
+                Leaving::Radio(event) => drop(self.ctx.shared.to_radio.send(event)),
+                Leaving::Log(event) => drop(self.ctx.shared.to_log.send(event)),
+            }
+        }
+        if self.own.in_shutdown() && !self.shutdown_sent {
+            self.shutdown_sent = true;
+            self.publish_values();
+        }
+    }
+
+    fn publish_values(&mut self) {
+        let status = Context::call(&self.ctx.band_picture, |band_picture| {
+            band_picture.station_status()
+        });
+        let values = StationValues {
+            in_shutdown: self.shutdown_sent,
+            auto_on: self.own.auto_on(),
+            qso_active: self.qso_told.qso_active,
+            selected_strategy: self.own.selected_strategy().clone(),
+            status,
+        };
+        let before = self.place.station.read();
+        let status_changed = match before.as_ref() {
+            Some(before) if *before == values => return,
+            Some(before) => before.status != values.status,
+            None => true,
+        };
+        self.place.station.publish(Some(values));
+        let shared = &self.ctx.shared;
+        if status_changed {
+            let _ = shared.to_log.send(LogEvent::StationStatusChanged);
+        }
+        let _ = shared
+            .to_shack
+            .send(ShackEvent::StationChanged(self.ctx.letter));
+    }
+
+    /// Gives the StationUI what changed, the links what it shows, and then each act its answer.
+    fn show(&mut self) {
+        if self.values_changed || self.shown_at.elapsed() >= SHOW_INTERVAL {
+            self.values_changed = false;
+            self.shown_at = Instant::now();
+            for value in self.values_told.changes(self.values()) {
+                self.ui.value(value);
+            }
+            for value in self.slice_values_told.changes(self.slice_values()) {
+                self.ui.value(value);
+            }
+        }
+        let changes = self.ui_ends.shown.take();
+        let items = std::mem::take(&mut self.items_changed)
+            .then(|| self.ui.shown().1.into_iter().cloned().collect());
+        if !changes.is_empty() || items.is_some() {
+            self.ctx
+                .shared
+                .hub
+                .station_changed(self.ctx.letter, &self.place, changes, items);
+        }
+        self.ui_ends.give_answers();
+    }
+
+    /// The values the slice twin gives, none before the radio controller has it.
+    fn slice_values(&self) -> Vec<UiValue> {
+        let radio = self.ctx.shared.radio.read();
+        let Some(radio) = radio.as_ref() else {
+            return Vec::new();
+        };
+        let Some(twin) = &radio.slice_twins[index_of(self.ctx.letter)] else {
+            return Vec::new();
+        };
+        vec![
+            UiValue::BandRefusal(twin.band_refusal),
+            UiValue::BandOffers(twin.band_offers.clone()),
+            UiValue::RadioAbilities(radio.abilities.clone()),
+            UiValue::AudioCondition(twin.audio_condition),
+        ]
+    }
+
+    /// Every other value of the StationUI.
+    fn values(&self) -> Vec<UiValue> {
+        let ctx = &self.ctx;
+        let own = &self.own;
+        let transmit = ctx.transmit();
+        let slice_audio = ctx.slice_audio.get();
+        let mut values = vec![
+            UiValue::StationLetter(ctx.letter),
+            UiValue::OperatingMode(own.operating_mode()),
+            UiValue::Band(own.band().map(str::to_owned)),
+            UiValue::ActivityInForce(own.activity_in_force()),
+            UiValue::AutoOn(own.auto_on()),
+            UiValue::OffReason(own.off_reason()),
+            UiValue::EmergencyHaltCause(own.emergency_halt_cause()),
+            UiValue::TransmitCondition(own.transmit_condition()),
+            UiValue::SliceLive(slice_audio.slice_live),
+            UiValue::ActualDialFrequency(slice_audio.actual_dial_frequency_hz),
+            UiValue::SelectedStrategy(Box::new(own.selected_strategy().clone())),
+            UiValue::SpecialActivity(own.special_activity()),
+            UiValue::QsoExchange(own.qso_exchange().map(str::to_owned)),
+            UiValue::TxPower(own.tx_power().map(str::to_owned)),
+            UiValue::PropagationMode(own.propagation_mode().map(str::to_owned)),
+            UiValue::OnAir(transmit.on_air),
+            UiValue::TxOffset(transmit.tx_offset_hz),
+            UiValue::TuneOn(transmit.tune_on),
+            UiValue::TuneRemainingSeconds(transmit.tune_remaining_seconds),
+            UiValue::Refusal(transmit.refusal),
+            UiValue::TransmitterRefusal(transmit.transmitter_refusal),
+            UiValue::PeriodGonePct(transmit.period_gone_pct),
+            UiValue::UdpConditions(ctx.shared.log.read().udp_conditions.clone()),
+        ];
+        Context::call(&ctx.qso, |qso| {
+            values.extend([
+                UiValue::MessageToSend(qso.message_to_send().map(str::to_owned)),
+                UiValue::HoundVerified(qso.hound_verified()),
+                UiValue::FoxVerificationResult(qso.fox_verification_result().to_vec()),
+            ]);
+        });
+        Context::call(&ctx.receive, |receive| {
+            values.extend([
+                UiValue::FreeSlotStatus(receive.free_slot_status().cloned()),
+                UiValue::RxOffset(receive.rx_offset_hz()),
+                UiValue::ReceiveLevelDb(receive.receive_level_db()),
+                UiValue::LevelMark(receive.level_mark()),
+                UiValue::ReceiveReady(receive.receive_ready()),
+                UiValue::NotReadyReason(receive.not_ready_reason()),
+            ]);
+        });
+        Context::call(&ctx.band_picture, |band_picture| {
+            let mut heard_by = band_picture.heard_by();
+            heard_by.sort_unstable();
+            values.extend([
+                UiValue::HeardByCount(heard_by.len()),
+                UiValue::HeardBy(heard_by),
+                UiValue::OtherStationHearing(band_picture.other_station_hearing()),
+                UiValue::FeedCondition(band_picture.feed_condition()),
+                UiValue::ReceptionReportLost(band_picture.reception_report_lost()),
+            ]);
+        });
+        Context::call(&ctx.ranking, |ranking| {
+            values.extend([
+                UiValue::IgnoreList(ranking.ignore_list().to_vec()),
+                UiValue::OwnContinent(ranking.own_continent().convert()),
+                UiValue::OperatorAlertHistory(ranking.operator_alert_history().to_vec()),
+            ]);
+        });
+        let auto = match &self.selector {
+            Selector::Auto(auto) => Some(auto),
+            Selector::Manual(_) | Selector::None => None,
+        };
+        let waiting_start = match &self.selector {
+            Selector::Manual(manual_selector) => manual_selector.waiting_start().cloned(),
+            Selector::Auto(_) | Selector::None => None,
+        };
+        values.extend([
+            UiValue::WaitingStart(waiting_start),
+            UiValue::WaitReason(auto.and_then(Auto::wait_reason)),
+            UiValue::Left(auto.and_then(Auto::left).cloned()),
+            UiValue::RetryPauses(auto.map_or_else(Vec::new, |auto| auto.retry_pauses().to_vec())),
+            UiValue::LeaveCount(auto.and_then(Auto::leave_count)),
+            UiValue::CqPauseLeft(auto.and_then(Auto::cq_pause_left)),
+            UiValue::TxChoice(auto.and_then(Auto::tx_choice)),
+        ]);
+        values
+    }
+}
+
+fn new_manual_selector(ctx: &Rc<Context>) -> ManualSelector {
+    ManualSelector::new(ManualSelectorSeams {
+        qso: Ends::of(ctx),
+        manual_choice: Ends::of(ctx),
+        rx_frequency_choice: Ends::of(ctx),
+    })
+}
+
+fn manual_selector(ctx: &Rc<Context>) -> Selector {
+    Selector::Manual(new_manual_selector(ctx))
+}
+
+fn ranking_refused(answer: Result<(), RankingRefused>) -> Option<AnswerItem> {
+    answer.err().map(AnswerItem::RankingRefused)
+}
+
+/// The answer of the settings as a UI gives it.
+pub(super) fn settings_answer_item(answer: SettingsAnswer) -> AnswerItem {
+    match answer {
+        SettingsAnswer::Taken(taken) => AnswerItem::SettingsTaken(taken),
+        SettingsAnswer::Refused(refused) => AnswerItem::SettingsRefused(refused),
+        SettingsAnswer::Failed(failed) => AnswerItem::SettingsFailed(failed),
+    }
+}
+
+#[cfg(test)]
+mod tests;

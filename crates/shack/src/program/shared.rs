@@ -1,0 +1,464 @@
+//! What the threads of the program share: the queues of their events, the values each has published
+//! and the clocks.
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::time::Duration;
+
+use wstx_bandpicture::StationStatus;
+use wstx_radiocontroller::{
+    RadioAbility, RadioControllerSettings, SliceTwinValues, TransmitterTwinValues,
+};
+use wstx_ranking::shack_log::ShackLogRecord;
+use wstx_settings::{
+    HamlibRig, OperatingStrategy, RadioChoice, RadioPlace, SettingsValues, StationLetter,
+    StationRecord,
+};
+use wstx_shacklog::{LoTWUploadFailure, LogFileRead, LogQSO, UDPTargetCondition};
+use wstx_shacktime::{CurrentTimeMs, ShackTime, TimeConditionValues, TimeOfDayMs, TxBeginValues};
+use wstx_ui::ActId;
+
+use super::uis::Hub;
+use crate::shack::{PassedTimeMs, PassedTimeSeam, ShackLife, ShackStartRefusal, STATION_LETTERS};
+use crate::station::letter_name;
+use crate::threads::{
+    LogEvent, Published, RadioEvent, ShackEvent, StationEvent, ThreadPaceSeam, TransmitValues,
+};
+
+/// The program's version, as it names itself to others.
+pub(super) const PROGRAM_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// The longest a thread waits for an event before it runs its parts again; half of the 100 ms the
+/// parts allow, since the PC may wake it late.
+pub(super) const PAUSE: Duration = Duration::from_millis(50);
+
+/// What every thread of the program reaches.
+pub(super) struct Shared {
+    pub program_directory: PathBuf,
+    pub clock: Clock,
+    pub thread_pace: Arc<dyn ThreadPaceSeam>,
+    pub to_shack: Sender<ShackEvent>,
+    pub to_radio: Sender<RadioEvent>,
+    pub to_log: Sender<LogEvent>,
+    pub stations: Stations,
+    pub hub: Hub,
+    /// None until the shack's thread has made the settings, before it starts any other thread.
+    pub settings: Published<Option<Arc<Settings>>>,
+    /// None until the radio thread has made the radio controller.
+    pub radio: Published<Option<RadioValues>>,
+    pub log: Published<LogValues>,
+    pub life: Published<(ShackLife, Option<ShackStartRefusal>)>,
+    pub origin: Published<Option<String>>,
+    next_act: AtomicU64,
+    ended: AtomicBool,
+    failed: AtomicBool,
+}
+
+/// The ends of the queues that every thread may send to.
+pub(super) struct Queues {
+    pub to_shack: Sender<ShackEvent>,
+    pub to_radio: Sender<RadioEvent>,
+    pub to_log: Sender<LogEvent>,
+}
+
+impl Shared {
+    pub fn new(
+        program_directory: PathBuf,
+        clock: Clock,
+        thread_pace: Arc<dyn ThreadPaceSeam>,
+        queues: Queues,
+    ) -> Self {
+        Self {
+            program_directory,
+            clock,
+            thread_pace,
+            to_shack: queues.to_shack,
+            to_radio: queues.to_radio,
+            to_log: queues.to_log,
+            stations: Stations::default(),
+            hub: Hub::default(),
+            settings: Published::new(None),
+            radio: Published::new(None),
+            log: Published::new(LogValues::default()),
+            life: Published::new((ShackLife::Startup, None)),
+            origin: Published::new(None),
+            next_act: AtomicU64::new(0),
+            ended: AtomicBool::new(false),
+            failed: AtomicBool::new(false),
+        }
+    }
+
+    /// The settings as last published.
+    pub fn settings(&self) -> Arc<Settings> {
+        let published = self.settings.read();
+        Arc::clone(
+            published
+                .as_ref()
+                .as_ref()
+                .expect("the settings are published before a thread that reads them starts"),
+        )
+    }
+
+    /// An identity no other act of this run has.
+    pub fn draw_act(&self) -> ActId {
+        ActId(self.next_act.fetch_add(1, Ordering::Relaxed))
+    }
+
+    /// Whether every thread ends now.
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::Acquire)
+    }
+
+    pub fn end(&self) {
+        self.ended.store(true, Ordering::Release);
+    }
+
+    /// Whether a thread has ended by a fault of its own.
+    pub fn failed(&self) -> bool {
+        self.failed.load(Ordering::Acquire)
+    }
+}
+
+/// Ends the whole program where its thread ends by a panic: a shack of which a part is gone does not
+/// run on.
+pub(super) struct EndsAllAtPanic(pub Arc<Shared>);
+
+impl Drop for EndsAllAtPanic {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            self.0.failed.store(true, Ordering::Release);
+            self.0.end();
+        }
+    }
+}
+
+/// Every event that waits, or the first that comes within the pause with those behind it.
+pub(super) fn take_waiting<E>(events: &Receiver<E>, pause: Duration) -> Vec<E> {
+    let first = events.recv_timeout(pause);
+    first.into_iter().chain(events.try_iter()).collect()
+}
+
+/// The stations of the shack, as every thread finds them.
+#[derive(Default)]
+pub(super) struct Stations {
+    places: RwLock<[Option<Arc<StationPlace>>; STATION_LETTERS.len()]>,
+}
+
+/// One station of the shack, from its start to its end.
+pub(super) struct StationPlace {
+    pub events: Sender<StationEvent>,
+    /// The values of its Transmit, which the radio thread publishes.
+    pub transmit: Published<TransmitValues>,
+    /// None until its thread has made its parts.
+    pub station: Published<Option<StationValues>>,
+    ends: AtomicBool,
+}
+
+/// What a station's thread publishes.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct StationValues {
+    pub in_shutdown: bool,
+    pub auto_on: bool,
+    pub qso_active: bool,
+    pub selected_strategy: OperatingStrategy,
+    pub status: StationStatus,
+}
+
+impl StationPlace {
+    pub fn new(events: Sender<StationEvent>, transmit: TransmitValues) -> Self {
+        Self {
+            events,
+            transmit: Published::new(transmit),
+            station: Published::new(None),
+            ends: AtomicBool::new(false),
+        }
+    }
+
+    /// The station is none of the shack's any more; its thread ends.
+    pub fn end(&self) {
+        self.ends.store(true, Ordering::Release);
+    }
+
+    pub fn ends(&self) -> bool {
+        self.ends.load(Ordering::Acquire)
+    }
+}
+
+impl Stations {
+    pub fn get(&self, letter: StationLetter) -> Option<Arc<StationPlace>> {
+        self.places.read().unwrap_or_else(PoisonError::into_inner)[index_of(letter)].clone()
+    }
+
+    /// Every station, in the order of the letters.
+    pub fn all(&self) -> Vec<Arc<StationPlace>> {
+        let places = self.places.read().unwrap_or_else(PoisonError::into_inner);
+        places.iter().flatten().cloned().collect()
+    }
+
+    /// The station of the letter from now on; gives the one that was there.
+    pub fn set(
+        &self,
+        letter: StationLetter,
+        place: Option<Arc<StationPlace>>,
+    ) -> Option<Arc<StationPlace>> {
+        let mut places = self.places.write().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut places[index_of(letter)], place)
+    }
+
+    /// Sends the event to the station, where the shack has it.
+    pub fn send(&self, letter: StationLetter, event: StationEvent) {
+        if let Some(place) = self.get(letter) {
+            let _ = place.events.send(event);
+        }
+    }
+
+    /// What each station has published, in the order of the letters.
+    pub fn read<V>(&self, value: impl Fn(&StationValues) -> V) -> Vec<V> {
+        self.all()
+            .iter()
+            .filter_map(|place| place.station.read().as_ref().as_ref().map(&value))
+            .collect()
+    }
+
+    /// What the Transmit of each station has published, in the order of the letters.
+    pub fn read_transmit<V>(&self, value: impl Fn(&TransmitValues) -> V) -> Vec<V> {
+        self.all()
+            .iter()
+            .map(|place| value(&place.transmit.read()))
+            .collect()
+    }
+}
+
+/// The place of the letter among the six.
+pub(super) fn index_of(letter: StationLetter) -> usize {
+    letter as usize
+}
+
+/// The letter of this name.
+pub(super) fn letter_named(name: &str) -> Option<StationLetter> {
+    STATION_LETTERS
+        .into_iter()
+        .find(|letter| letter_name(*letter) == name)
+}
+
+/// What the shack's thread publishes of the settings, all of one moment.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Settings {
+    pub values: SettingsValues,
+    /// countryFileInUse as ranking reads it: the same `Arc` while the file is.
+    pub country_file: Arc<wstx_ranking::settings::CountryFile>,
+}
+
+impl Settings {
+    pub fn record(&self, letter: StationLetter) -> Option<&StationRecord> {
+        self.values
+            .station_records
+            .iter()
+            .find(|record| record.station_letter == letter_name(letter))
+    }
+
+    /// What the radio controller reads of them.
+    pub fn of_radio_controller(&self) -> RadioControllerSettings {
+        let values = &self.values;
+        RadioControllerSettings {
+            radio: values.radio.clone(),
+            slice_count: values.slice_count,
+            split: values.split,
+            working_frequencies: values.working_frequencies.clone(),
+            station_records: values.station_records.clone(),
+            input_audio_endpoint: values.input_audio_endpoint.clone(),
+            output_audio_endpoint: values.output_audio_endpoint.clone(),
+            remember_tx_level: values.remember_tx_level,
+            remember_tune_level: values.remember_tune_level,
+            kept_tx_levels: values.kept_tx_levels.clone(),
+            kept_tune_levels: values.kept_tune_levels.clone(),
+            kept_tx_powers: values.kept_tx_powers.clone(),
+            kept_common_tx_level: values.kept_common_tx_level,
+            gui_client: values.gui_client.clone(),
+            flex_radio_address: values.flex_radio_address.clone(),
+            flex_discovery_address: values.flex_discovery_address.clone(),
+            flex_register_port: values.flex_register_port,
+        }
+    }
+}
+
+/// What the radio thread publishes of the radio controller, all of one moment.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct RadioValues {
+    pub radio_found: Option<RadioChoice>,
+    pub radio_differs: bool,
+    pub no_radio: bool,
+    pub slices_lost: Vec<StationLetter>,
+    pub slices_offered: i64,
+    pub hamlib_rigs: Arc<Vec<HamlibRig>>,
+    pub radio_place: Option<RadioPlace>,
+    pub attached_letters: Vec<StationLetter>,
+    pub retry_after_ms: Option<i64>,
+    pub link_closed: bool,
+    /// Whether the radio controller had its ShackEnds then.
+    pub shack_ends_taken: bool,
+    pub abilities: Vec<RadioAbility>,
+    pub transmitter_twin: TransmitterTwinValues,
+    pub slice_twins: [Option<SliceTwinValues>; STATION_LETTERS.len()],
+}
+
+/// What the log thread publishes of the shack log, all of one moment.
+#[derive(Debug, Clone)]
+pub(super) struct LogValues {
+    pub log_file_read: Option<LogFileRead>,
+    /// Another `Arc` after each change of the records.
+    pub records: Arc<Vec<ShackLogRecord>>,
+    pub not_logged_qsos: Vec<LogQSO>,
+    pub next_contest_serial: i64,
+    pub udp_conditions: Vec<UDPTargetCondition>,
+    pub lotw_upload_done: bool,
+    pub lotw_upload_failure: Option<LoTWUploadFailure>,
+}
+
+impl Default for LogValues {
+    fn default() -> Self {
+        Self {
+            log_file_read: None,
+            records: Arc::default(),
+            not_logged_qsos: Vec::new(),
+            next_contest_serial: 1,
+            udp_conditions: Vec::new(),
+            lotw_upload_done: false,
+            lotw_upload_failure: None,
+        }
+    }
+}
+
+/// The values a reader was last told, in an order of their own that never changes.
+pub(super) struct Told<V>(Vec<V>);
+
+impl<V> Default for Told<V> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<V: Clone + PartialEq> Told<V> {
+    /// Takes the values as they are now and gives those that changed, at first all of them.
+    pub fn changes(&mut self, now: Vec<V>) -> Vec<V> {
+        let changed = now
+            .iter()
+            .enumerate()
+            .filter(|(place, value)| self.0.get(*place) != Some(value))
+            .map(|(_, value)| value.clone())
+            .collect();
+        self.0 = now;
+        changed
+    }
+
+    /// The first of the values told of which `find` gives something.
+    pub fn find<F>(&self, find: impl FnMut(&V) -> Option<F>) -> Option<F> {
+        self.0.iter().find_map(find)
+    }
+}
+
+/// The shack time and the passed time, read from any thread.
+#[derive(Clone)]
+pub(super) struct Clock {
+    shack_time: Arc<Mutex<ShackTime>>,
+    passed_time: Arc<dyn PassedTimeSeam>,
+}
+
+impl Clock {
+    pub fn new(shack_time: ShackTime, passed_time: Arc<dyn PassedTimeSeam>) -> Self {
+        Self {
+            shack_time: Arc::new(Mutex::new(shack_time)),
+            passed_time,
+        }
+    }
+
+    /// The ShackTime, for one call.
+    pub fn shack_time(&self) -> MutexGuard<'_, ShackTime> {
+        self.shack_time
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn current_time(&self) -> CurrentTimeMs {
+        self.shack_time().read_shack_time()
+    }
+
+    pub fn time_condition(&self) -> TimeConditionValues {
+        self.shack_time().read_time_condition()
+    }
+
+    pub fn passed_time(&self) -> Arc<dyn PassedTimeSeam> {
+        Arc::clone(&self.passed_time)
+    }
+}
+
+impl PassedTimeSeam for Clock {
+    fn read(&self) -> PassedTimeMs {
+        self.passed_time.read()
+    }
+}
+
+impl wstx_receive::PassedTimeSeam for Clock {
+    fn read(&self) -> wstx_receive::PassedTimeMs {
+        wstx_receive::PassedTimeMs(self.passed_time.read().0)
+    }
+}
+
+impl wstx_transmit::PassedTimeSeam for Clock {
+    fn read(&self) -> wstx_receive::PassedTimeMs {
+        wstx_receive::PassedTimeMs(self.passed_time.read().0)
+    }
+}
+
+impl wstx_shacklog::PassedTimeSeam for Clock {
+    fn read(&self) -> wstx_shacklog::PassedTimeMs {
+        wstx_shacklog::PassedTimeMs(self.passed_time.read().0)
+    }
+}
+
+impl wstx_transmit::ShackTimeSeam for Clock {
+    fn read(&self) -> TxBeginValues {
+        self.shack_time().read_tx_begin()
+    }
+}
+
+impl wstx_radiocontroller::SliceTwinTimeSeam for Clock {
+    fn time_of_day(&self) -> TimeOfDayMs {
+        self.shack_time().read_slice_twin_time().time_of_day
+    }
+}
+
+impl wstx_settings::ShackTimeSeam for Clock {
+    fn current_time_ms(&self) -> i64 {
+        self.current_time().0
+    }
+}
+
+impl wstx_shacklog::ShackTimeSeam for Clock {
+    fn current_time(&self) -> CurrentTimeMs {
+        self.current_time()
+    }
+}
+
+impl wstx_qso::ShackTimeSeam for Clock {
+    fn current_time(&self) -> CurrentTimeMs {
+        self.current_time()
+    }
+}
+
+impl crate::operator_link::ShackTimeSeam for Clock {
+    fn current_time(&self) -> CurrentTimeMs {
+        self.current_time()
+    }
+}
+
+impl wstx_bandpicture::ShackTimeSeam for Clock {
+    fn read(&self) -> wstx_bandpicture::ShackTimeReading {
+        wstx_bandpicture::ShackTimeReading {
+            current_time: wstx_bandpicture::CurrentTimeMs(self.current_time().0),
+            monotonic: wstx_bandpicture::MonotonicMs(self.passed_time.read().0),
+        }
+    }
+}

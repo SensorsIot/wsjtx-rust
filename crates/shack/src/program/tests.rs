@@ -1,0 +1,204 @@
+//! DetailTests of the program's start and end, and what the tests of its threads share.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Mutex};
+
+use wstx_shacktime::{OperatingSystemPcTime, ShackTime, ShackTimeSeams};
+
+use super::shared::{
+    letter_named, take_waiting, Clock, EndsAllAtPanic, Queues, Shared, StationPlace, Told, PAUSE,
+};
+use super::{product, program_directory, NeverHolds, ProgramSeams, ShackProgram};
+use crate::operating_system::OperatingSystemPassedTime;
+use crate::shack::{
+    OtherShackSeam, PassedTimeMs, PassedTimeSeam, PcSessionSeam, ReadErrorSeam, ShackLife,
+    ShackStartRefusal, STATION_LETTERS,
+};
+use crate::station::letter_name;
+use crate::threads::{ShackEvent, StationEvent, TransmitValues};
+
+/// A `Shared` of which no thread runs, with the events of the shack's.
+pub(super) fn shared() -> (Arc<Shared>, Receiver<ShackEvent>) {
+    let (to_shack, events) = channel();
+    let (to_radio, _) = channel();
+    let (to_log, _) = channel();
+    let shack_time = ShackTime::new(ShackTimeSeams {
+        pc_time: Box::new(OperatingSystemPcTime),
+    });
+    let shared = Shared::new(
+        PathBuf::new(),
+        Clock::new(shack_time, Arc::new(OperatingSystemPassedTime::new())),
+        Arc::new(NeverHolds),
+        Queues {
+            to_shack,
+            to_radio,
+            to_log,
+        },
+    );
+    (Arc::new(shared), events)
+}
+
+/// A station without a thread, with its events.
+pub(super) fn place() -> (StationPlace, Receiver<StationEvent>) {
+    let (to_station, events) = channel();
+    let transmit = TransmitValues {
+        halts: 0,
+        tx_offset_hz: 1500.0,
+        on_air: false,
+        refusal: None,
+        transmitter_refusal: None,
+        tune_on: false,
+        tune_remaining_seconds: 0,
+        period_gone_pct: 0,
+    };
+    (StationPlace::new(to_station, transmit), events)
+}
+
+/// Another shack has the PC.
+struct Taken;
+
+impl OtherShackSeam for Taken {
+    fn claim(&mut self) -> bool {
+        false
+    }
+}
+
+/// Counts in `released` that the PC may go on.
+struct Session(Arc<Mutex<u32>>);
+
+impl PcSessionSeam for Session {
+    fn ends(&self) -> bool {
+        false
+    }
+
+    fn released(&mut self) {
+        *self.0.lock().unwrap() += 1;
+    }
+}
+
+struct NoReadError;
+
+impl ReadErrorSeam for NoReadError {
+    fn log_file_read_error(&mut self, _log_file: &std::path::Path) {
+        unreachable!("the shack log is not read");
+    }
+}
+
+#[test]
+fn a_shack_beside_another_one_ends_at_once_and_starts_nothing_else() {
+    let released = Arc::new(Mutex::new(0));
+    let session = Arc::clone(&released);
+    let program = ShackProgram::start(ProgramSeams {
+        other_shack: Box::new(|| Box::new(Taken)),
+        pc_session: Box::new(|| Box::new(Session(session))),
+        read_error: Box::new(|| Box::new(NoReadError)),
+        app_window: Box::new(|| unreachable!()),
+        settings_timer: Box::new(|_| unreachable!()),
+        settings_storage: Box::new(|_| unreachable!()),
+        pc_audio: Box::new(|_| unreachable!()),
+        most_wanted_list: Box::new(|_| unreachable!()),
+        country_file: Box::new(|_| unreachable!()),
+        hamlib: Box::new(|| unreachable!()),
+        serial_ports: Box::new(|| unreachable!()),
+        flex_session: Box::new(|| unreachable!()),
+        audio_input: Box::new(|| unreachable!()),
+        audio_output: Box::new(|| unreachable!()),
+        fox_verification: Arc::new(|| unreachable!()),
+        udp: Box::new(|| unreachable!()),
+        tqsl: Box::new(|| unreachable!()),
+        standard_output: Box::new(std::io::sink()),
+        standard_error: Box::new(std::io::sink()),
+        ..product()
+    });
+    let uis = program.uis();
+    let (to_test, changes) = channel();
+    uis.follow(to_test);
+    let shared = Arc::clone(&program.shared);
+    assert_eq!(program.wait(), ExitCode::FAILURE);
+    assert_eq!(
+        *shared.life.read(),
+        (ShackLife::Ended, Some(ShackStartRefusal::OtherShack))
+    );
+    assert!(!shared.failed());
+    assert_eq!(*shared.origin.read(), None);
+    assert_eq!(*released.lock().unwrap(), 1);
+    assert!(uis.radio_list().is_empty());
+    drop(changes);
+}
+
+#[test]
+fn the_program_directory_is_that_of_the_running_file() {
+    let program = std::env::current_exe().unwrap();
+    assert_eq!(Some(program_directory().as_path()), program.parent());
+}
+
+#[test]
+fn a_thread_that_panics_ends_the_program_as_failed() {
+    let (shared, _queues) = shared();
+    let panics = Arc::clone(&shared);
+    let thread = std::thread::spawn(move || {
+        let _ends_all = EndsAllAtPanic(panics);
+        std::panic::resume_unwind(Box::new(()));
+    });
+    assert!(thread.join().is_err());
+    assert!(shared.ended());
+    assert!(shared.failed());
+
+    let (whole, _queues) = self::shared();
+    drop(EndsAllAtPanic(Arc::clone(&whole)));
+    assert!(!whole.ended());
+}
+
+#[test]
+fn every_event_that_waits_is_taken_at_once_and_in_order() {
+    let (to_test, events) = channel();
+    for event in 0..3 {
+        to_test.send(event).unwrap();
+    }
+    assert_eq!(take_waiting(&events, PAUSE), [0, 1, 2]);
+    drop(to_test);
+    assert_eq!(take_waiting(&events, PAUSE), Vec::<i32>::new());
+}
+
+#[test]
+fn only_the_values_that_changed_are_told() {
+    let mut told = Told::default();
+    assert_eq!(told.changes(vec![1, 2, 3]), [1, 2, 3]);
+    assert_eq!(told.changes(vec![1, 5, 3]), [5]);
+    assert_eq!(told.changes(vec![1, 5, 3]), Vec::<i32>::new());
+    assert_eq!(told.find(|value| (*value > 2).then_some(*value)), Some(5));
+}
+
+#[test]
+fn every_letter_is_found_by_its_name() {
+    for letter in STATION_LETTERS {
+        assert_eq!(letter_named(letter_name(letter)), Some(letter));
+    }
+    assert_eq!(letter_named("G"), None);
+}
+
+/// A passed time that stands.
+struct Stands(i64);
+
+impl PassedTimeSeam for Stands {
+    fn read(&self) -> PassedTimeMs {
+        PassedTimeMs(self.0)
+    }
+}
+
+#[test]
+fn every_part_reads_the_one_passed_time() {
+    let shack_time = ShackTime::new(ShackTimeSeams {
+        pc_time: Box::new(OperatingSystemPcTime),
+    });
+    let clock = Clock::new(shack_time, Arc::new(Stands(4711)));
+    let transmit: &dyn wstx_transmit::PassedTimeSeam = &clock;
+    let log: &dyn wstx_shacklog::PassedTimeSeam = &clock;
+    let band_picture: &dyn wstx_bandpicture::ShackTimeSeam = &clock;
+    assert_eq!(transmit.read().0, 4711);
+    assert_eq!(wstx_receive::PassedTimeSeam::read(&clock).0, 4711);
+    assert_eq!(log.read().0, 4711);
+    assert_eq!(band_picture.read().monotonic.0, 4711);
+}

@@ -1,29 +1,51 @@
 //! The program: the shack's parts on their threads, the links, and the PC behind the CodeSeams.
 
+mod log;
+mod no_flex_radio;
+mod radio;
+mod shack;
+mod shared;
+mod station;
+mod uis;
+
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{channel, Sender};
 use std::sync::Arc;
+use std::thread::JoinHandle;
 
-use wstx_bandpicture::NameResolutionSeam;
-use wstx_qso::FoxVerificationSeam;
+use wstx_bandpicture::{
+    AcceptedRootsSeam, BuiltInRoots, NameResolutionSeam, OperatingSystemNameResolution,
+};
+use wstx_hamlib::LinkedHamlib;
+use wstx_qso::{FoxVerificationLink, FoxVerificationSeam};
 use wstx_radiocontroller::{
-    AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HamlibSeam, SerialPortsSeam,
+    AudioInputSeam, AudioOutputSeam, FlexSessionSeam, HamlibSeam, SerialPortsSeam, WindowsAudio,
+    WindowsSerialPorts,
 };
 use wstx_settings::{
-    AudioEndpointsReading, CountryFileDownload, CountryFileSeam, KeepOutcome, KeepingId,
-    MostWantedDownload, MostWantedListSeam, PcAudioSeam, StorageSeam, TimerId, TimerSeam,
+    AudioEndpointsReading, CountryFileDownload, CountryFileSeam, FileStorage, HttpCountryFile,
+    HttpMostWantedList, KeepOutcome, KeepingId, MostWantedDownload, MostWantedListSeam,
+    OperatingSystemPcAudio, OperatingSystemTimer, PcAudioSeam, StorageSeam, TimerId, TimerSeam,
 };
-use wstx_shacklog::{TqslSeam, UdpSeam};
-use wstx_shacktime::PcTimeSeam;
+use wstx_shacklog::{OperatingSystemTqsl, OperatingSystemUdp, TqslSeam, UdpSeam};
+use wstx_shacktime::{OperatingSystemPcTime, PcTimeSeam, ShackTime, ShackTimeSeams};
 
+use self::no_flex_radio::NoFlexRadio;
+use self::shack::Queued;
+use self::shared::{Clock, Queues, Shared, PROGRAM_VERSION};
+use self::uis::Uis;
+use crate::operating_system::{
+    OperatingSystemAppWindow, OperatingSystemOtherShack, OperatingSystemPassedTime,
+    OperatingSystemPcSession, OperatingSystemReadError, OperatingSystemStartProgram,
+};
 use crate::operator_link::{AppWindowSeam, UisSeam};
 use crate::shack::{
     OtherShackSeam, PassedTimeSeam, PcSessionSeam, ReadErrorSeam, ShackLife, ShackStartRefusal,
 };
-use crate::threads::ThreadPaceSeam;
+use crate::threads::{ShackThread, ThreadPaceSeam};
 
 /// Makes the filler of a seam that stays on one thread, on that thread.
 pub type Filler<T> = Box<dyn FnOnce() -> Box<T> + Send>;
@@ -99,53 +121,172 @@ pub struct ProgramSeams {
 
 /// The program as it runs. Its parts go on when it is dropped: only the shack's own end ends them.
 pub struct ShackProgram {
-    _private: (),
+    shared: Arc<Shared>,
+    shack: JoinHandle<()>,
 }
 
 impl ShackProgram {
     /// Starts the shack and returns at once, while the shack is still in startup.
     pub fn start(seams: ProgramSeams) -> Self {
-        todo!()
+        let (to_shack, shack) = channel();
+        let (to_radio, radio) = channel();
+        let (to_log, log) = channel();
+        let shack_time = ShackTime::new(ShackTimeSeams {
+            pc_time: seams.pc_time,
+        });
+        let shared = Arc::new(Shared::new(
+            seams.program_directory,
+            Clock::new(shack_time, seams.passed_time),
+            seams.thread_pace,
+            Queues {
+                to_shack,
+                to_radio,
+                to_log,
+            },
+        ));
+        let fillers = shack::Fillers {
+            shack: shack::ShackFillers {
+                other_shack: seams.other_shack,
+                pc_session: seams.pc_session,
+                read_error: seams.read_error,
+            },
+            settings: shack::SettingsFillers {
+                timer: seams.settings_timer,
+                storage: seams.settings_storage,
+                pc_audio: seams.pc_audio,
+                most_wanted_list: seams.most_wanted_list,
+                country_file: seams.country_file,
+            },
+            station: shack::StationFillers {
+                name_resolution: seams.name_resolution,
+                fox_verification: seams.fox_verification,
+            },
+            radio: radio::RadioFillers {
+                hamlib: seams.hamlib,
+                serial_ports: seams.serial_ports,
+                flex_session: seams.flex_session,
+                audio_input: seams.audio_input,
+                audio_output: seams.audio_output,
+            },
+            log: log::LogFillers {
+                udp: seams.udp,
+                tqsl: seams.tqsl,
+            },
+            tls_cert: seams.tls_cert,
+            tls_key: seams.tls_key,
+            standard_output: seams.standard_output,
+            standard_error: seams.standard_error,
+            app_window: seams.app_window,
+        };
+        let shack = shack::spawn("shack", {
+            let shared = Arc::clone(&shared);
+            move || shack::run(shared, Queued { shack, radio, log }, fillers)
+        });
+        Self { shared, shack }
     }
 
     /// The UIs, as both links use them; from the start on and also where no listener runs. An act
     /// given once the shack has ended drops its Answered.
     pub fn uis(&self) -> Arc<dyn UisSeam> {
-        todo!()
+        Arc::new(Uis(Arc::clone(&self.shared)))
     }
 
     /// The shack's origin ('CL-003-07'); none until the operator link listens.
     pub fn origin(&self) -> Option<String> {
-        todo!()
+        self.shared.origin.read().as_ref().clone()
     }
 
     /// Shack::life, as last published.
     pub fn life(&self) -> ShackLife {
-        todo!()
+        self.shared.life.read().0
     }
 
     /// Shack::startRefusal, as last published.
     pub fn start_refusal(&self) -> Option<ShackStartRefusal> {
-        todo!()
+        self.shared.life.read().1
     }
 
     /// Waits until the shack has ended and every thread of it has, and what they held of the PC is
     /// given back. A call of Hamlib that has not returned is not waited for, nor is what it holds
     /// ('CL-005-09'). A failure where the start was refused.
     pub fn wait(self) -> ExitCode {
-        todo!()
+        let panicked = self.shack.join().is_err();
+        let (_, start_refusal) = *self.shared.life.read();
+        if panicked || self.shared.failed() || start_refusal.is_some() {
+            ExitCode::FAILURE
+        } else {
+            ExitCode::SUCCESS
+        }
     }
 }
 
 /// The directory in which the file of the running program stands, whatever the working directory
 /// ('CL-005-19').
 pub fn program_directory() -> PathBuf {
-    todo!()
+    let mut program =
+        std::env::current_exe().expect("the PC names the file of the running program");
+    program.pop();
+    program
 }
 
 /// Runs the shack until it has ended: ShackProgram with the product's fillers, the environment's
 /// WSTX_TLS_CERT and WSTX_TLS_KEY, and the standard output and error of the process. Its list of
 /// serial ports names every one of the PC, so no test calls it or starts the program.
 pub fn run() -> ExitCode {
-    todo!()
+    ShackProgram::start(product()).wait()
 }
+
+/// Every filler of the product.
+fn product() -> ProgramSeams {
+    let directory = program_directory();
+    let settings_directory = directory.clone();
+    ProgramSeams {
+        program_directory: directory,
+        tls_cert: std::env::var_os("WSTX_TLS_CERT"),
+        tls_key: std::env::var_os("WSTX_TLS_KEY"),
+        standard_output: Box::new(std::io::stdout()),
+        standard_error: Box::new(std::io::stderr()),
+        pc_time: Box::new(OperatingSystemPcTime),
+        passed_time: Arc::new(OperatingSystemPassedTime::new()),
+        thread_pace: Arc::new(NeverHolds),
+        other_shack: Box::new(|| Box::new(OperatingSystemOtherShack::new())),
+        pc_session: Box::new(|| Box::new(OperatingSystemPcSession::new())),
+        read_error: Box::new(|| Box::new(OperatingSystemReadError)),
+        app_window: Box::new(|| {
+            Box::new(OperatingSystemAppWindow::new(Box::new(
+                OperatingSystemStartProgram,
+            )))
+        }),
+        settings_timer: Box::new(|answers| Box::new(OperatingSystemTimer::new(answers))),
+        settings_storage: Box::new(move |answers| {
+            Box::new(FileStorage::new(settings_directory, answers))
+        }),
+        pc_audio: Box::new(|answers| Box::new(OperatingSystemPcAudio::new(answers))),
+        most_wanted_list: Box::new(|answers| Box::new(HttpMostWantedList::new(answers))),
+        country_file: Box::new(|answers| Box::new(HttpCountryFile::new(answers))),
+        hamlib: Box::new(|| Box::new(LinkedHamlib::new())),
+        serial_ports: Box::new(|| Box::new(WindowsSerialPorts::new())),
+        flex_session: Box::new(|| Box::new(NoFlexRadio::default())),
+        audio_input: Box::new(|| Box::new(WindowsAudio)),
+        audio_output: Box::new(|| Box::new(WindowsAudio)),
+        name_resolution: Arc::new(OperatingSystemNameResolution),
+        fox_verification: Arc::new(|| {
+            Box::new(FoxVerificationLink::new(
+                PROGRAM_VERSION,
+                BuiltInRoots.accepted_roots(),
+            ))
+        }),
+        udp: Box::new(|| Box::new(OperatingSystemUdp::new())),
+        tqsl: Box::new(|| Box::new(OperatingSystemTqsl::new())),
+    }
+}
+
+/// The product's pace.
+struct NeverHolds;
+
+impl ThreadPaceSeam for NeverHolds {
+    fn before_events(&self, _thread: ShackThread) {}
+}
+
+#[cfg(test)]
+mod tests;
