@@ -546,9 +546,13 @@ fn each_source_of_a_tx_offset_has_its_own_bar() {
         assert_eq!(part.tx_offset_hz(), 700.0);
     }
     part.auto_on_changed(false);
-    part.find_level(FindLevel);
+    part.set_tune(SetTune {
+        enabled: true,
+        tx_offset_hz: None,
+    });
+    assert_eq!(part.refusal(), None);
     part.set_tx_offset_by_qso(to(900.0));
-    assert_eq!(part.tx_offset_hz(), 700.0);
-    part.set_tx_offset_by_waterfall(to(900.0));
     assert_eq!(part.tx_offset_hz(), 900.0);
+    part.set_tx_offset_by_waterfall(to(1100.0));
+    assert_eq!(part.tx_offset_hz(), 1100.0);
 }
