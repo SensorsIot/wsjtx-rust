@@ -19,3 +19,14 @@ wstx-settings = { path = "../settings" }
 wstx-shacklog = { path = "../shacklog" }
 wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
+
+# The page tests start the browser in a Job Object, so that it ends with the test process however
+# that ends (tests/page/browser.rs, also used by the shack's tests).
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }

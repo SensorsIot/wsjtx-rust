@@ -141,6 +141,94 @@ fn the_browser_and_the_fakes_work() {
     assert_eq!(window.text(), "[true,true]");
 }
 
+/// The child process's variable of the test below, and the start of its report of the profile.
+const CHILD: &str = "WSTX_UI_BROWSER_CHILD";
+const PROFILE: &str = "PROFILE|";
+
+/// The processes, other than the asking PowerShell, whose command line names this text.
+fn processes_naming(text: &str) -> usize {
+    let script = format!(
+        "@(Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and \
+         $_.CommandLine -like '*{text}*' }}).Count"
+    );
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .expect("PowerShell runs");
+    let count = String::from_utf8_lossy(&output.stdout);
+    count.trim().parse().expect("a count of processes")
+}
+
+/// The child of the test below: it starts a browser, reports its profile and waits to be killed.
+#[test]
+#[ignore = "the child process of a_browser_ends_with_its_killed_test_process"]
+fn a_browser_waits_in_a_child_process() {
+    if std::env::var_os(CHILD).is_none() {
+        return;
+    }
+    let server = crate::server::Server::start();
+    let browser = crate::browser::Browser::start(&server.url(), 800, 600);
+    println!("\n{PROFILE}{}", browser.profile().display());
+    loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+}
+
+/// A test process that is killed, and so does not unwind, leaves no process of its browser.
+#[test]
+fn a_browser_ends_with_its_killed_test_process() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let mut child = Command::new(std::env::current_exe().expect("the test binary"))
+        .args([
+            "--exact",
+            "self_tests::a_browser_waits_in_a_child_process",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env(CHILD, "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the child test runs");
+    let report = BufReader::new(child.stdout.take().expect("the child's output"));
+    let profile = report
+        .lines()
+        .map_while(Result::ok)
+        .find_map(|line| line.strip_prefix(PROFILE).map(std::path::PathBuf::from));
+    let Some(profile) = profile else {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("the child's browser starts");
+    };
+    let _removed = crate::browser::OwnDirectory(profile.clone());
+    let name = profile
+        .file_name()
+        .expect("the profile's name")
+        .to_string_lossy()
+        .into_owned();
+    let before = processes_naming(&name);
+    child.kill().expect("the child is killed");
+    child.wait().expect("the child ends");
+    assert!(before > 0, "the browser of {name} runs before the kill");
+    let started = Instant::now();
+    loop {
+        let left = processes_naming(&name);
+        if left == 0 {
+            return;
+        }
+        assert!(
+            started.elapsed() < crate::browser::HANGS,
+            "{left} processes of the browser of {name} are left after the kill"
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 /// The page opens with the base values; a self-test of the opening, no VerificationCase.
 #[test]
 fn the_page_opens_with_the_base_values() {

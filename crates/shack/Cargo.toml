@@ -27,3 +27,13 @@ wstx-ui = { path = "../ui" }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
 # One provider in the whole build, the product's: with two, rustls has no process default.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+
+# The UI's browser of the page tests starts in a Job Object (ui/tests/page/browser.rs).
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
