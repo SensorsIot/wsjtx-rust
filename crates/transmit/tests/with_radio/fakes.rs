@@ -6,28 +6,48 @@ use wstx_radiocontroller::{NativeFormat, SampleEncoding};
 
 use crate::common::audio::{samples_of, vector};
 use crate::common::Ft8;
-use crate::ear::{first_channel, share_at, sound, symbols_heard, RATE_HZ};
+use crate::ear::{
+    first_channel, first_whole_symbol, share_at, sound, symbols_heard, RATE_HZ, SYMBOL,
+};
 
 const TEXT: &str = "CQ HB9BLA JN47";
 
-fn on_the_cable(tone_zero_hz: f64) -> (Vec<f32>, Vec<u8>) {
+/// The transmission without its first `missed` samples.
+fn on_the_cable(tone_zero_hz: f64, missed: usize) -> (Vec<f32>, Vec<u8>) {
     let tones = vector(Ft8, TEXT).tones;
     let mut samples = vec![0.0; 10_007];
     let sent = samples_of(Ft8, &tones, tone_zero_hz);
-    samples.extend(sent.iter().map(|s| s * 0.1));
+    samples.extend(sent[missed..].iter().map(|s| s * 0.1));
     samples.extend([0.0; 5000]);
     (samples, tones)
 }
 
 #[test]
 fn a_transmission_is_read_symbol_by_symbol_at_its_frequency_alone() {
-    let (samples, tones) = on_the_cable(1900.0);
-    assert_eq!(symbols_heard(&samples, &tones, 1900.0), 79);
-    assert!(symbols_heard(&samples, &tones, 1906.25) < 20);
-    assert!(symbols_heard(&samples, &tones, 2400.0) < 20);
+    let (samples, tones) = on_the_cable(1900.0, 0);
+    assert_eq!(symbols_heard(&samples, &tones, 1900.0, 0), 79);
+    assert!(symbols_heard(&samples, &tones, 1906.25, 0) < 20);
+    assert!(symbols_heard(&samples, &tones, 2400.0, 0) < 20);
     let mut others = tones;
     others.reverse();
-    assert!(symbols_heard(&samples, &others, 1900.0) < 40);
+    assert!(symbols_heard(&samples, &others, 1900.0, 0) < 40);
+}
+
+#[test]
+fn a_transmission_without_its_start_is_read_from_its_first_whole_symbol() {
+    // 300 ms missed: symbols 0 and 1 are not whole, 77 are.
+    let missed = RATE_HZ * 300 / 1000;
+    assert_eq!(first_whole_symbol(missed), 2);
+    assert_eq!(first_whole_symbol(2 * SYMBOL), 2);
+    assert_eq!(first_whole_symbol(2 * SYMBOL + 1), 3);
+    let (samples, tones) = on_the_cable(1900.0, missed);
+    assert_eq!(symbols_heard(&samples, &tones, 1900.0, missed), 77);
+    // Read as if nothing were missed, the symbols are out of step.
+    assert!(symbols_heard(&samples, &tones, 1900.0, 0) < 40);
+    // A miss estimated 10 ms short or long still finds every whole symbol.
+    let ms10 = RATE_HZ / 100;
+    assert_eq!(symbols_heard(&samples, &tones, 1900.0, missed - ms10), 77);
+    assert_eq!(symbols_heard(&samples, &tones, 1900.0, missed + ms10), 77);
 }
 
 #[test]
