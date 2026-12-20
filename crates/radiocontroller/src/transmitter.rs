@@ -1,0 +1,590 @@
+//! The transmitter twin: who has the transmitter, what halts it, and what its meters say. The
+//! commands to the radio that follow from it are the link's.
+
+use wstx_settings::{SplitOperation, StationLetter};
+use wstx_transmit::{
+    ReleaseTransmitter, RequestTransmitter, TransmitterNeed, TransmitterRefusal,
+    TransmitterRefused, TransmitterUse,
+};
+
+use crate::core::{index, Core, Fault, Life, LinkPart, LETTERS};
+use crate::levels::ToneGoes;
+use crate::limits::{level_finding, split_rule, tx_level};
+use crate::port::{HaltCause, HaltCauseSeen};
+use crate::values::{
+    LevelMode, LevelResult, MeterReadings, RadioAbility, RadioNotReady, TransmitterTwinValues,
+};
+
+#[derive(Default)]
+pub(crate) struct Transmitter {
+    pub(crate) approval: Option<Approval>,
+    approvals: u64,
+    pub(crate) check: Option<Check>,
+    /// The station last approved for a message, until its transmitterNeed is absent.
+    last_message: Option<StationLetter>,
+    needs: [Option<TransmitterNeed>; 6],
+    /// The stations that wait, in the order of their first refusal.
+    waiting: Vec<StationLetter>,
+    /// The stations a halt holds back until their own halt.
+    pub(crate) halted: [bool; 6],
+
+    /// From when a key command goes out until a release is confirmed.
+    pub(crate) may_be_keyed: bool,
+    /// The radio reported that it transmits, or an earlier link was closed without its release
+    /// taken, and it is not confirmed released since.
+    pub(crate) unconfirmed: bool,
+    /// The radio has counted as released on this link.
+    pub(crate) released_on_link: bool,
+    /// A release is to go out as the next exchange.
+    pub(crate) release_wanted: bool,
+    pub(crate) release_in_work: bool,
+    /// The slice whose dial a fakeIt shift has moved, with the dial from before.
+    pub(crate) shifted: Option<(StationLetter, f64)>,
+
+    pub(crate) transmitting: Option<bool>,
+    pub(crate) actual_vox: Option<bool>,
+    pub(crate) actual_power_pct: Option<i64>,
+
+    pub(crate) key_not_confirmed: bool,
+    /// valueNotSetBack, with the change of the radio settings after which it began.
+    pub(crate) value_not_set_back: Option<u32>,
+    /// linkError of each LinkPart, likewise.
+    pub(crate) link_errors: [Option<u32>; 3],
+
+    pub(crate) meter_reading: Option<MeterReading>,
+}
+
+impl Transmitter {
+    pub(crate) fn forget_reports(&mut self) {
+        self.transmitting = None;
+        self.actual_vox = None;
+        self.actual_power_pct = None;
+        self.released_on_link = false;
+    }
+
+    /// The radio is confirmed released.
+    pub(crate) fn released(&mut self) {
+        self.may_be_keyed = false;
+        self.unconfirmed = false;
+        self.release_wanted = false;
+        self.released_on_link = true;
+    }
+
+    pub(crate) fn key_due(&self) -> bool {
+        self.approval.as_ref().is_some_and(|a| !a.keyed)
+    }
+}
+
+pub(crate) struct Approval {
+    pub(crate) number: u64,
+    pub(crate) letter: StationLetter,
+    pub(crate) transmitter_use: TransmitterUse,
+    pub(crate) shift_hz: i64,
+    pub(crate) split: SplitOperation,
+    /// The key is confirmed.
+    pub(crate) keyed: bool,
+}
+
+/// A Tune check ('CL-009-11').
+pub(crate) struct Check {
+    request: RequestTransmitter,
+    pub(crate) letter: StationLetter,
+    band: Option<String>,
+    /// Step 1 is done.
+    pub(crate) link_checked: bool,
+    /// The output AudioEndpoint was opened for it.
+    output_opened: bool,
+    /// The input AudioEndpoint, refused before, was opened for it at this time.
+    input_opened_ms: Option<i64>,
+}
+
+/// The next reading of the meters.
+pub(crate) struct MeterReading {
+    pub(crate) of: ReadingOf,
+    pub(crate) due_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum ReadingOf {
+    /// A transmission of a station on this band.
+    Transmission(Option<String>),
+    Tone,
+}
+
+/// The shift of a split operation ('CL-009-07').
+pub(crate) fn shift_hz(split: SplitOperation, tx_offset_hz: f64) -> i64 {
+    if split == SplitOperation::NoSplit {
+        return 0;
+    }
+    let step = split_rule::SHIFT_STEP_HZ;
+    (tx_offset_hz / step as f64).floor() as i64 * step - split_rule::TONE_LOW_HZ
+}
+
+impl Core {
+    /// radioNotReady: why the radio cannot transmit for any station.
+    pub(crate) fn radio_not_ready(&self) -> Vec<RadioNotReady> {
+        let transmitter = &self.transmitter;
+        let linked = self.linked() && !self.closing();
+        let link_missing =
+            !linked || !transmitter.released_on_link || (self.on_cat() && !self.output.is_open());
+        [
+            (RadioNotReady::LinkMissing, link_missing),
+            (
+                RadioNotReady::CannotKey,
+                linked && !self.can(RadioAbility::KeyOverLink),
+            ),
+            (
+                RadioNotReady::KeyNotConfirmed,
+                transmitter.key_not_confirmed,
+            ),
+            (
+                RadioNotReady::ValueNotSetBack,
+                transmitter.value_not_set_back.is_some(),
+            ),
+            (
+                RadioNotReady::LinkError,
+                transmitter.link_errors.iter().any(Option::is_some),
+            ),
+        ]
+        .into_iter()
+        .filter_map(|(reason, applies)| applies.then_some(reason))
+        .collect()
+    }
+
+    fn ready_for(&self, letter: StationLetter) -> bool {
+        let slice = self.slice_of(letter);
+        self.radio_not_ready().is_empty() && slice.attached && slice.fault.is_none()
+    }
+
+    fn refuse(&mut self, letter: StationLetter, reason: TransmitterRefusal) {
+        self.seams
+            .transmit
+            .transmitter_refused(letter, TransmitterRefused { reason });
+    }
+
+    pub(crate) fn transmitter_need_changed(
+        &mut self,
+        letter: StationLetter,
+        need: Option<TransmitterNeed>,
+    ) {
+        let transmitter = &mut self.transmitter;
+        transmitter.needs[index(letter)] = need;
+        if need.is_none() {
+            transmitter.waiting.retain(|l| *l != letter);
+            if transmitter.last_message == Some(letter) {
+                transmitter.last_message = None;
+            }
+        }
+    }
+
+    /// otherStationTransmits applies.
+    fn other_station_transmits(&self, letter: StationLetter) -> bool {
+        let transmitter = &self.transmitter;
+        let other = |l: StationLetter| l != letter;
+        if transmitter
+            .approval
+            .as_ref()
+            .is_some_and(|a| other(a.letter))
+            || transmitter.check.as_ref().is_some_and(|c| other(c.letter))
+        {
+            return true;
+        }
+        let holder = transmitter
+            .last_message
+            .filter(|l| transmitter.needs[index(*l)] == Some(TransmitterNeed::ForQso));
+        match holder {
+            Some(holder) => other(holder),
+            None => transmitter.waiting.first().is_some_and(|l| other(*l)),
+        }
+    }
+
+    pub(crate) fn request_transmitter(
+        &mut self,
+        letter: StationLetter,
+        request: RequestTransmitter,
+    ) {
+        let transmitter = &self.transmitter;
+        if transmitter
+            .approval
+            .as_ref()
+            .is_some_and(|a| a.letter == letter)
+            || transmitter
+                .check
+                .as_ref()
+                .is_some_and(|c| c.letter == letter)
+        {
+            return;
+        }
+        let for_message = request.transmitter_use == TransmitterUse::ForMessage;
+        if self.other_station_transmits(letter) {
+            let transmitter = &mut self.transmitter;
+            if for_message
+                && transmitter.needs[index(letter)].is_some()
+                && !transmitter.waiting.contains(&letter)
+            {
+                transmitter.waiting.push(letter);
+            }
+            self.refuse(letter, TransmitterRefusal::OtherStationTransmits);
+        } else if transmitter.halted[index(letter)] || (for_message && !self.ready_for(letter)) {
+            self.refuse(letter, TransmitterRefusal::RadioNotReady);
+        } else if !for_message {
+            self.check_begins(letter, request);
+        } else if self.levels.swr_fault {
+            self.refuse(letter, TransmitterRefusal::SwrFaultLasts);
+        } else {
+            self.approve(letter, request);
+        }
+    }
+
+    fn approve(&mut self, letter: StationLetter, request: RequestTransmitter) {
+        let split = self.settings.split;
+        let shift_hz = shift_hz(split, request.tx_offset_hz);
+        let transmitter = &mut self.transmitter;
+        transmitter.approvals += 1;
+        transmitter.approval = Some(Approval {
+            number: transmitter.approvals,
+            letter,
+            transmitter_use: request.transmitter_use,
+            shift_hz,
+            split,
+            keyed: false,
+        });
+        if request.transmitter_use == TransmitterUse::ForMessage {
+            transmitter.last_message = Some(letter);
+            transmitter.waiting.retain(|l| *l != letter);
+        }
+        self.seams.transmit.approval_changed(letter, true, shift_hz);
+    }
+
+    /// The approval that holds ends: its audio ends and a radio that may be keyed is released.
+    fn end_approval(&mut self) -> Option<Approval> {
+        let approval = self.transmitter.approval.take()?;
+        self.end_audio();
+        if self.transmitter.may_be_keyed && !self.transmitter.release_in_work {
+            self.transmitter.release_wanted = true;
+        }
+        self.levels.finding_ends(LevelResult::Interrupted);
+        Some(approval)
+    }
+
+    pub(crate) fn take_approval_back(&mut self, reason: TransmitterRefusal) {
+        if let Some(approval) = self.end_approval() {
+            self.refuse(approval.letter, reason);
+        }
+    }
+
+    pub(crate) fn release_transmitter(
+        &mut self,
+        letter: StationLetter,
+        release: ReleaseTransmitter,
+    ) {
+        if release.at_halt {
+            self.transmitter.halted[index(letter)] = false;
+        }
+        if self
+            .transmitter
+            .check
+            .as_ref()
+            .is_some_and(|c| c.letter == letter)
+        {
+            self.transmitter.check = None;
+            self.levels.finding_ends(LevelResult::Interrupted);
+        }
+        if self
+            .transmitter
+            .approval
+            .as_ref()
+            .is_some_and(|a| a.letter == letter)
+        {
+            self.end_approval();
+            self.seams.transmit.approval_changed(letter, false, 0);
+        }
+    }
+
+    /// A halt of the transmitter ('CL-008-09'). `reason` goes to the station that has it.
+    pub(crate) fn halt(&mut self, reason: TransmitterRefusal) {
+        self.take_approval_back(reason);
+        self.check_fails(reason);
+        for letter in LETTERS {
+            if self.slice_of(letter).station.is_some() {
+                self.transmitter.halted[index(letter)] = true;
+            }
+        }
+        if self.linked()
+            && !self.closing()
+            && self.can(RadioAbility::KeyOverLink)
+            && !self.transmitter.release_in_work
+        {
+            self.transmitter.release_wanted = true;
+        }
+    }
+
+    /// The link begins to close: no approval and no check in its steps outlasts it.
+    pub(crate) fn link_closes(&mut self) {
+        self.take_approval_back(TransmitterRefusal::RadioNotReady);
+        if self.ending
+            || self
+                .transmitter
+                .check
+                .as_ref()
+                .is_some_and(|c| c.link_checked)
+        {
+            self.check_fails(TransmitterRefusal::RadioNotReady);
+        }
+    }
+
+    /// An approval the radio can no longer transmit for is taken back.
+    pub(crate) fn follow_approval(&mut self) {
+        let approval = self.transmitter.approval.as_ref();
+        if approval.is_some_and(|a| !self.ready_for(a.letter)) {
+            self.take_approval_back(TransmitterRefusal::RadioNotReady);
+        }
+    }
+
+    pub(crate) fn band_of_finding_changed(&mut self, letter: StationLetter) {
+        let approval = self.transmitter.approval.as_ref();
+        if self.levels.finding && approval.is_some_and(|a| a.letter == letter) {
+            self.levels.finding_ends(LevelResult::Interrupted);
+            self.take_approval_back(TransmitterRefusal::FindingEnded);
+        }
+    }
+
+    // The Tune check.
+
+    fn check_begins(&mut self, letter: StationLetter, request: RequestTransmitter) {
+        let band = self.slice_of(letter).band().map(str::to_owned);
+        if request.transmitter_use == TransmitterUse::ForLevelFinding
+            && self.levels.level_mode() == LevelMode::Automatic
+            && band.is_some()
+        {
+            self.levels.finding_begins();
+        }
+        self.transmitter.check = Some(Check {
+            request,
+            letter,
+            band,
+            link_checked: false,
+            output_opened: false,
+            input_opened_ms: None,
+        });
+        if self.life == Life::Waiting {
+            self.attempt_now = true;
+        }
+        if self.transmitter.link_errors[LinkPart::Input as usize].is_some()
+            && self.reopen_refused_input()
+        {
+            let now = self.now();
+            if let Some(check) = &mut self.transmitter.check {
+                check.input_opened_ms = Some(now);
+            }
+        }
+    }
+
+    pub(crate) fn check_fails(&mut self, reason: TransmitterRefusal) {
+        if let Some(check) = self.transmitter.check.take() {
+            self.levels.finding_ends(LevelResult::Interrupted);
+            self.refuse(check.letter, reason);
+        }
+    }
+
+    /// An attempt at the radio link has failed, or the link has gone missing.
+    pub(crate) fn attempt_failed(&mut self) {
+        self.check_fails(TransmitterRefusal::RadioNotReady);
+    }
+
+    /// Takes step 1 of the check as far as it goes.
+    pub(crate) fn follow_check(&mut self) {
+        let Some(check) = &self.transmitter.check else {
+            return;
+        };
+        if check.link_checked {
+            return;
+        }
+        let (letter, opened) = (check.letter, check.output_opened);
+        let no_attempt = match self.life {
+            Life::Idle => !self.relink,
+            Life::Linked => false,
+            Life::Searching | Life::Connecting | Life::Waiting => return,
+        };
+        if no_attempt {
+            return self.check_fails(TransmitterRefusal::RadioNotReady);
+        }
+        if self.closing() || !self.transmitter.released_on_link {
+            return;
+        }
+        if !self.can(RadioAbility::KeyOverLink) || !self.slice_of(letter).attached {
+            return self.check_fails(TransmitterRefusal::RadioNotReady);
+        }
+        if self.on_cat() {
+            if self.output.is_opening() {
+                return;
+            }
+            if !self.output.is_open() {
+                if opened || !self.open_output() {
+                    return self.check_fails(TransmitterRefusal::RadioNotReady);
+                }
+                if let Some(check) = &mut self.transmitter.check {
+                    check.output_opened = true;
+                }
+                return;
+            }
+            let since = self
+                .transmitter
+                .check
+                .as_ref()
+                .and_then(|c| c.input_opened_ms);
+            if let Some(since) = since {
+                if self.input.is_refused() {
+                    return self.check_fails(TransmitterRefusal::RadioNotReady);
+                }
+                let waits = self.now() - since < crate::limits::output_limits::OPEN_MAX_MS;
+                if self.input.is_opening() && waits {
+                    return;
+                }
+            }
+        }
+        self.transmitter.link_errors = [None; 3];
+        if let Some(check) = &mut self.transmitter.check {
+            check.link_checked = true;
+        }
+    }
+
+    /// Every step of the check has passed.
+    pub(crate) fn check_passed(&mut self) {
+        let Some(check) = self.transmitter.check.take() else {
+            return;
+        };
+        let letter = check.letter;
+        if check.request.transmitter_use == TransmitterUse::ForLevelFinding {
+            let refusal = if !self.levels.finding {
+                if self.levels.level_mode() == LevelMode::Manual {
+                    Some(TransmitterRefusal::NotAutomatic)
+                } else {
+                    Some(TransmitterRefusal::BandUnknown)
+                }
+            } else if self.slice_of(letter).band() != check.band.as_deref() {
+                Some(TransmitterRefusal::FindingEnded)
+            } else {
+                None
+            };
+            if let Some(refusal) = refusal {
+                self.levels.finding_ends(LevelResult::Interrupted);
+                return self.refuse(letter, refusal);
+            }
+        }
+        self.approve(letter, check.request);
+    }
+
+    // The meters.
+
+    /// A reading falls due only while the radio may be keyed; one of a tone that does not is made
+    /// due again.
+    pub(crate) fn follow_meter_reading(&mut self) {
+        let now = self.now();
+        let keyed = self.transmitter.may_be_keyed;
+        let steps_up = self.levels.tone_steps_up();
+        let Some(reading) = &mut self.transmitter.meter_reading else {
+            return;
+        };
+        if now < reading.due_ms || keyed {
+            return;
+        }
+        match reading.of {
+            ReadingOf::Transmission(_) => self.transmitter.meter_reading = None,
+            ReadingOf::Tone if steps_up => reading.due_ms = now + level_finding::SETTLE_MS,
+            ReadingOf::Tone => reading.due_ms += tx_level::TUNE_READ_MS,
+        }
+    }
+
+    pub(crate) fn meter_reading_due(&self) -> bool {
+        let reading = self.transmitter.meter_reading.as_ref();
+        reading.is_some_and(|r| r.due_ms <= self.now())
+    }
+
+    /// The reading that was made has ended, with its values or failed.
+    pub(crate) fn meters_read(&mut self, reading: MeterReading, meters: Option<MeterReadings>) {
+        let goes = match (&reading.of, meters) {
+            (ReadingOf::Transmission(band), Some(meters)) => {
+                if self.levels.transmission_read(meters, band.as_deref()) {
+                    self.swr_fault();
+                }
+                return;
+            }
+            (ReadingOf::Transmission(_), None) => {
+                self.levels.meter_read_failed = true;
+                return;
+            }
+            (ReadingOf::Tone, Some(meters)) => self.levels.tone_read(meters),
+            (ReadingOf::Tone, None) => {
+                self.levels.meter_read_failed = true;
+                self.levels.tone_read_failed()
+            }
+        };
+        let now = self.now();
+        let due_ms = match goes {
+            ToneGoes::On => (reading.due_ms + tx_level::TUNE_READ_MS).max(now),
+            ToneGoes::OnSettling => now + level_finding::SETTLE_MS,
+            ToneGoes::Ends(reason) => return self.take_approval_back(reason),
+            ToneGoes::SwrFault => return self.swr_fault(),
+        };
+        if self.levels.tone_db().is_some() {
+            self.transmitter.meter_reading = Some(MeterReading {
+                of: ReadingOf::Tone,
+                due_ms,
+            });
+        }
+    }
+
+    fn swr_fault(&mut self) {
+        self.halt(TransmitterRefusal::SwrFaultLasts);
+        self.seams.shack.halt_cause_seen(HaltCauseSeen {
+            halt_cause: HaltCause::SwrFault,
+        });
+    }
+
+    /// The radio's report whether it transmits. One that transmits without the twin's key is
+    /// released, where it can be keyed over its link.
+    pub(crate) fn transmitting_reported(&mut self, transmitting: bool) {
+        let can_key = self.can(RadioAbility::KeyOverLink);
+        let transmitter = &mut self.transmitter;
+        transmitter.transmitting = Some(transmitting);
+        if transmitter.may_be_keyed || transmitter.release_in_work {
+            transmitter.unconfirmed |= transmitting;
+        } else if transmitting {
+            transmitter.unconfirmed = true;
+            transmitter.release_wanted |= can_key;
+        } else if !transmitter.release_wanted {
+            transmitter.released();
+        }
+    }
+
+    pub(crate) fn key_fails(&mut self) {
+        self.fault_begins(Fault::KeyNotConfirmed);
+    }
+
+    pub(crate) fn transmitter_twin(&self) -> TransmitterTwinValues {
+        let (transmitter, levels) = (&self.transmitter, &self.levels);
+        TransmitterTwinValues {
+            current_slice: self.current_slice,
+            tx_levels: levels.tx_levels.clone(),
+            common_tx_level: levels.common_tx_level,
+            tone_level: levels.tone_db(),
+            tune_levels: levels.tune_levels.clone(),
+            tx_powers: levels.tx_powers.clone(),
+            level_mode: levels.level_mode(),
+            alc_known: levels.alc_known,
+            finding: levels.finding,
+            result: levels.result,
+            meters: levels.meters,
+            meter_read_failed: levels.meter_read_failed,
+            warnings: levels.warnings(),
+            transmitting: transmitter.transmitting,
+            actual_vox: transmitter.actual_vox,
+            actual_power_pct: transmitter.actual_power_pct,
+            radio_not_ready: self.radio_not_ready(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

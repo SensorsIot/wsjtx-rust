@@ -7,6 +7,8 @@
 
 use wstx_shacktime::TimeOfDayMs;
 
+use crate::limits::output_limits;
+
 /// How a sample is written in a native buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SampleEncoding {
@@ -76,8 +78,85 @@ pub fn audio_packet(
     buffer: &NativeBuffer,
     now: TimeOfDayMs,
 ) -> Option<AudioPacket> {
-    let _ = (format, buffer, now);
-    todo!()
+    if buffer.frames == 0 {
+        return None;
+    }
+    let count = buffer.frames * usize::from(format.channels);
+    let mut samples = if buffer.silent {
+        Vec::new()
+    } else {
+        decoded(format.encoding, &buffer.data)
+    };
+    samples.resize(count, 0.0);
+    Some(AudioPacket {
+        samples,
+        first_frame: buffer.first_frame,
+        arrival_time_ms: buffer.age_ms.map(|age| now.0 as f64 - age),
+        silent: buffer.silent,
+        discontinuity: buffer.discontinuity,
+    })
+}
+
+const PCM16_SCALE: f64 = (1_i64 << 15) as f64;
+const PCM24_SCALE: f64 = (1_i64 << 23) as f64;
+const PCM32_SCALE: f64 = (1_i64 << 31) as f64;
+
+fn decoded(encoding: SampleEncoding, data: &[u8]) -> Vec<f32> {
+    let pcm = |value: i32, scale: f64| (f64::from(value) / scale) as f32;
+    match encoding {
+        SampleEncoding::Float32 => data
+            .chunks_exact(4)
+            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .collect(),
+        SampleEncoding::Pcm16 => data
+            .chunks_exact(2)
+            .map(|b| pcm(i32::from(i16::from_le_bytes([b[0], b[1]])), PCM16_SCALE))
+            .collect(),
+        // The three bytes stand at the top of 32 bits, so that the sign comes along.
+        SampleEncoding::Pcm24 => data
+            .chunks_exact(3)
+            .map(|b| pcm(i32::from_le_bytes([0, b[0], b[1], b[2]]), PCM32_SCALE))
+            .collect(),
+        SampleEncoding::Pcm32 => data
+            .chunks_exact(4)
+            .map(|b| pcm(i32::from_le_bytes([b[0], b[1], b[2], b[3]]), PCM32_SCALE))
+            .collect(),
+        SampleEncoding::Other => Vec::new(),
+    }
+}
+
+/// Appends one sample as AudioOutputStream::write says.
+pub(crate) fn encode(encoding: SampleEncoding, sample: f32, data: &mut Vec<u8>) {
+    let pcm = |scale: f64| {
+        (f64::from(sample) * scale)
+            .round()
+            .clamp(-scale, scale - 1.0)
+    };
+    match encoding {
+        SampleEncoding::Float32 => data.extend(sample.to_le_bytes()),
+        SampleEncoding::Pcm16 => data.extend((pcm(PCM16_SCALE) as i16).to_le_bytes()),
+        SampleEncoding::Pcm24 => {
+            data.extend(&(pcm(PCM24_SCALE) as i32).to_le_bytes()[..3]);
+        }
+        SampleEncoding::Pcm32 => data.extend((pcm(PCM32_SCALE) as i32).to_le_bytes()),
+        SampleEncoding::Other => {}
+    }
+}
+
+impl NativeFormat {
+    /// The shack takes it for receive audio ('CL-008-14').
+    pub(crate) fn accepted_for_input(&self) -> bool {
+        matches!(self.rate_hz, 44_100 | 48_000) && self.frames_accepted()
+    }
+
+    /// The shack takes it for the audio of the transmitter ('CL-009-08').
+    pub(crate) fn accepted_for_output(&self) -> bool {
+        self.rate_hz == output_limits::SAMPLE_RATE_HZ && self.frames_accepted()
+    }
+
+    fn frames_accepted(&self) -> bool {
+        matches!(self.channels, 1 | 2) && self.encoding != SampleEncoding::Other
+    }
 }
 
 /// What happened at an input AudioEndpoint.
@@ -149,14 +228,5 @@ pub trait AudioOutputStream {
 #[derive(Debug, Clone, Copy)]
 pub struct WindowsAudio;
 
-impl AudioInputSeam for WindowsAudio {
-    fn open(&mut self, _audio_endpoint: &str) -> Box<dyn AudioInputStream> {
-        todo!()
-    }
-}
-
-impl AudioOutputSeam for WindowsAudio {
-    fn open(&mut self, _audio_endpoint: &str, _rate_hz: u32) -> Box<dyn AudioOutputStream> {
-        todo!()
-    }
-}
+#[cfg(test)]
+mod tests;

@@ -6,6 +6,9 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
+# Windows' audio (WASAPI) behind a safe interface, with each buffer's position, time and marks: std
+# has no audio, and this crate forbids `unsafe`.
+wasapi = "0.19"
 # The neighbours whose types cross the radio controller's ports: AudioBlock; the radio, the kept
 # levels and the StationRecords; the time of day; the items of TransmitterSlicePort and
 # TransmissionAudioPort.

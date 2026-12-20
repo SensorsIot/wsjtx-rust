@@ -64,7 +64,8 @@ pub trait FlexRadioConnection {
     fn send(&mut self, bytes: &[u8]);
 }
 
-/// The filler of FlexRadioSeam.
+/// The filler of FlexRadioSeam. Until FlexSession uses the network it opens no socket: a UDP socket
+/// cannot be opened, and a connection is lost.
 #[derive(Debug, Clone, Copy)]
 pub struct OperatingSystemFlexRadio;
 
@@ -73,10 +74,24 @@ impl FlexRadioSeam for OperatingSystemFlexRadio {
         &mut self,
         _local_address: SocketAddr,
     ) -> Result<Box<dyn FlexRadioDatagrams>, LinkFailed> {
-        todo!()
+        Err(LinkFailed)
     }
 
     fn connect(&mut self, _radio_address: SocketAddr) -> Box<dyn FlexRadioConnection> {
-        todo!()
+        Box::new(NoConnection)
     }
+}
+
+struct NoConnection;
+
+impl FlexRadioConnection for NoConnection {
+    fn state(&mut self) -> ConnectionState {
+        ConnectionState::Lost
+    }
+
+    fn received(&mut self) -> Vec<u8> {
+        Vec::new()
+    }
+
+    fn send(&mut self, _bytes: &[u8]) {}
 }
