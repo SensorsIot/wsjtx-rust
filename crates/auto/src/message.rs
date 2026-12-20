@@ -71,8 +71,13 @@ pub(crate) fn plain(callsign: &str) -> String {
         .to_ascii_uppercase()
 }
 
-/// A standard callsign: the standard call of Protocol.md 1.3.1.
+/// A standard callsign: the standard call of Protocol.md 1.3.1, with or without /R or /P, as the
+/// QSO's messages take it ('CL-039-05').
 pub(crate) fn is_standard_callsign(text: &str) -> bool {
+    let text = text
+        .strip_suffix("/R")
+        .or_else(|| text.strip_suffix("/P"))
+        .unwrap_or(text);
     let bytes = text.as_bytes();
     if !(3..=6).contains(&bytes.len()) || bytes[0] == b'Q' {
         return false;
