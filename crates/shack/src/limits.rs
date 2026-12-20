@@ -91,9 +91,7 @@ pub mod answer_headers {
     /// contentTypeOptions.
     pub const CONTENT_TYPE_OPTIONS: &str = "nosniff";
     /// contentSecurityPolicy.
-    pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; connect-src 'self'; \
-        script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; \
-        form-action 'self'";
+    pub const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; connect-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 }
 
 /// WstxShack::MCPEndpoint.
@@ -104,6 +102,10 @@ pub mod mcp_endpoint {
     pub const BODY_BYTES_MAX: usize = 65_536;
     /// serverName.
     pub const SERVER_NAME: &str = "wstx-rust";
+    /// ttlMs.
+    pub const TTL_MS: i64 = 0;
+    /// cacheScope.
+    pub const CACHE_SCOPE: &str = "private";
 }
 
 /// WstxShack::ProtocolVersions.
@@ -111,7 +113,7 @@ pub mod protocol_versions {
     /// modern.
     pub const MODERN: &str = "2026-07-28";
     /// The feature of the same name, in its order.
-    pub const LEGACY: [&str; 2] = ["2025-11-25", "2025-06-18"];
+    pub const HANDSHAKE: [&str; 2] = ["2025-11-25", "2025-06-18"];
 }
 
 /// WstxShack::ToolCatalog.
