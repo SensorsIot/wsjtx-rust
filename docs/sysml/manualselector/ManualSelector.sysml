@@ -7,6 +7,11 @@ package WstxManualSelector {
     private import WstxRadioController::HaltCause;
 
     part def ManualSelector {
+        @ImplementedIn {
+            module = "crates/manualselector/src/lib.rs; crates/manualselector/src/message.rs; "
+                + "crates/manualselector/src/part.rs; crates/manualselector/src/port.rs; "
+                + "crates/manualselector/src/seams.rs";
+        }
         port startPort : StartPort;
         port manualChoicePort : ~ManualChoicePort;
         port rxFrequencyChoicePort : ~ManualChoicePort;
