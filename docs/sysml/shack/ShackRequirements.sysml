@@ -70,7 +70,7 @@ package WstxShackRequirements {
                 + "radio back to what it keeps, and a difference it cannot set back is a cause "
                 + "of an emergency halt ('CL-008-20').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-009-015'> 'An emergency halt from each cause' {
@@ -223,7 +223,7 @@ package WstxShackRequirements {
             what = "by which means the PC shows the log file read error, as long as the operator "
                 + "sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -286,7 +286,7 @@ package WstxShackRequirements {
              ('CL-003-07').
              They take nothing from another working directory and write nothing there, unless
              settingsDirectory or an absolute path of a TLS file names it. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-014'> 'The program started from another working directory' {
@@ -327,7 +327,7 @@ package WstxShackRequirements {
                 + "and of each station at every change and gives the radio each station's kept "
                 + "band ('CL-045-04').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-045-004'> 'The state kept and taken up at the next start' {
@@ -407,7 +407,7 @@ package WstxShackRequirements {
                 + "station's QSO is active ('CL-008-11'), and any change while something that "
                 + "uses the value runs ('CL-119-09').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-005-006'> 'Changes while what uses them runs' {
@@ -504,7 +504,7 @@ package WstxShackRequirements {
             what = "the largest request target and header section the listener takes, as the "
                 + "HTTP library gives them";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
@@ -629,7 +629,7 @@ package WstxShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
@@ -664,7 +664,7 @@ package WstxShackRequirements {
              uncoded body. Every other answer, the BrowserPage itself, its manifest, the export,
              the upload and the socket's messages go without a coding. */
         @FollowsSource { reference = "RFC 9110 sections 8.4 and 12.5.3; RFC 1952"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-003'> 'The coding of the answers' {
@@ -690,7 +690,7 @@ package WstxShackRequirements {
              Every answer to the GET of / carries one header x-wstx-source-commit (SourceCommit).
              The manifest names the shack and its icons, has the origin as start and scope and
              the display standalone. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-007'> 'The BrowserPage, its files and their build' {
@@ -711,7 +711,7 @@ package WstxShackRequirements {
         @LeftOpen {
             what = "the wording of each message that no rule of the UI gives, within this rule";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-003-02'> 'One socket for each BrowserPage' {
@@ -733,7 +733,7 @@ package WstxShackRequirements {
              A socket that does not take a message within outputMs is closed; one closed for
              its silence or its output ends without a close message. No socket ends for its age.
              A slow socket delays no other. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-005'> 'The sockets, their values and events, and their bounds' {
@@ -767,7 +767,7 @@ package WstxShackRequirements {
              of the older one.
              Nothing of it goes on a socket or into an answer; writing it never makes a message
              wait; a line that cannot be written is lost and nothing else changes. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-080-001'> 'The bytes of the link logged' {
@@ -807,7 +807,7 @@ package WstxShackRequirements {
              ImportRefused as a refusal (StatusRule); the upload's own id with its size, reserved
              again after it, is answered with that result again. */
         @FollowsSource { reference = "RFC 9562 section 5.4; RFC 4648 section 4"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-005'> 'The upload of a log file' {
@@ -826,7 +826,7 @@ package WstxShackRequirements {
         doc /* The operator link between the shack and its BrowserPages SHOULD stay within
              ThinLinkBudget. */
         @DesignGoal;
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-008'> 'The link measured against its budget' {
@@ -863,7 +863,7 @@ package WstxShackRequirements {
             what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
                 + "while it is open";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
@@ -889,7 +889,7 @@ package WstxShackRequirements {
              itself for already shows the entry and loads nothing by itself.
              A load loses nothing the operator chose: where each UI shows and how is kept by the
              settings (stationUIPlaces, displaySettings). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-051-006'> 'Another build seen, with and without an act in work' {
@@ -926,7 +926,7 @@ package WstxShackRequirements {
              detached StationUI's where stationUIPlaces keeps it. The BrowserPage offers no
              full-screen control: it fills its app window. */
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
@@ -952,7 +952,7 @@ package WstxShackRequirements {
              refuses nothing of such a request: the checks of 'CL-003-08' are not made, those of
              'CL-012-01' are. A path with anything after it is the operator link's own
              ('CL-003-08'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-009'> 'An agent request carried' {
@@ -1044,7 +1044,7 @@ package WstxShackRequirements {
                 + "protocol, versioning, Streamable HTTP transport, server/discover and "
                 + "initialize, and its authorization, which it makes optional; JSON-RPC 2.0";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-020-005'> 'The MCP endpoint, its versions and its refusals' {
@@ -1139,7 +1139,7 @@ package WstxShackRequirements {
                 + "(tools/list, tools/call, inputSchema, outputSchema, structuredContent, "
                 + "isError, annotations); RFC 4648 section 4";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-020-001'> 'The operator\'s acts through the tools' {

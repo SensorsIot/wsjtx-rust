@@ -22,7 +22,7 @@ package WstxStationRequirements {
              takes its place ('CL-024-04'). hound while operatingMode is FT4 is none.
              The station never operates as WSJT-X's Fox, and never as its Q65 pileup, since Q65
              is no OperatingMode of the station: Activity has no such activity. */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-024-015'> 'The activity in force kept' {
@@ -71,7 +71,7 @@ package WstxStationRequirements {
              Auto changes no setting, so the off gives none back: Hold Tx, Call 1st and the
              repetition limit are the shack's settings, and hold as written from the off on
              ('CL-010-01', 'CL-010-11', 'CL-039-06'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-033'> 'Every cause of Auto off, with what the QSO gets' {
@@ -110,7 +110,7 @@ package WstxStationRequirements {
              ('CL-119-09'). Every other change of the held strategies leaves it selected; a changed
              key of it counts at once for ranking and Auto, which are bound to selectedStrategy and
              read the keys from the settings ('CL-039-02', 'CL-039-22'). */
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-032'> 'An operating strategy selected, not selected and in force again' {
@@ -157,7 +157,7 @@ package WstxStationRequirements {
                 + "at a change of band (MainWindow::applyBandChange); the station refuses a band "
                 + "or an OperatingMode while its QSO is active ('CL-119-09').";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-009-005'> 'A selection of band or OperatingMode' {
@@ -214,7 +214,7 @@ package WstxStationRequirements {
                 + "keeps TxPower and PropMode and restores each while SaveTxPower or SavePropMode "
                 + "is on";
         }
-        @BuildStatus { build = BuildProgress::planned; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-045-001'> 'The station\'s state kept at each change and taken up' {
