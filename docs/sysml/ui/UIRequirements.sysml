@@ -33,9 +33,12 @@ package WstxUIRequirements {
              Halt QSO, Tune off while a Tune is on and Auto off stay.
              Every control shows a short help on hover and on focus: what it does and when, and
              while it is disabled, why.
-             From a window of screenLayout::minWidthPx by screenLayout::minHeightPx on, the screen
-             fits the window and only lists scroll; on a narrower window the parts stack and the
-             screen scrolls up and down, never sideways, down to screenLayout::phoneWidthPx.
+             From a window of screenLayout::minWidthPx by screenLayout::minHeightPx on, the four
+             parts stand in the layout this rule gives, all at once without the page scrolling,
+             and only lists scroll; on a window narrower than minWidthPx or lower than
+             minHeightPx the parts stack and the page scrolls up and down, never sideways, down to
+             screenLayout::phoneWidthPx. Both sizes are edges: a window of exactly minWidthPx by
+             minHeightPx has the side-by-side layout.
              The controls hold the band selector, which offers the bands the slice twin gives
              (bandOffers) and asks it (ChooseBand); the OperatingMode selector, which asks the
              station (SetOperatingMode); the dial frequency the slice actually has; the period
@@ -68,12 +71,27 @@ package WstxUIRequirements {
     verification <'TC-007-002'> 'The operating screen and its readinesses' {
         subject ui : WstxUI::StationUI;
         @CaseLevel { level = 3; }
-        enum def WindowSize { enum wide; enum narrow; }
+        enum def WindowSize {
+            enum wide {
+                doc /* Exactly minWidthPx by minHeightPx (1366x800): the four parts stand side by
+                       side, the page does not scroll, and Band Activity shows at least 25 rows at
+                       the default text size. */
+            }
+            enum low {
+                doc /* minWidthPx by minHeightPx - 1 (1366x799): the parts stack and the page
+                       scrolls up and down, not sideways, and Band Activity still shows at least 25
+                       rows. */
+            }
+            enum narrow {
+                doc /* minWidthPx - 1 by minHeightPx (1365x800): the parts stack as in low. */
+            }
+        }
         enum def ReadinessShown { enum allReady; enum receiveNotReady; enum notGivenYet; }
         enum def SelectionChange { enum 'none'; enum bandTaken; enum modeTaken; enum bandRefused;
             enum modeRefused; }
         enum def EraseUsed { enum 'none'; enum click; enum doubleClick; }
-        in window : WindowSize default WindowSize::wide { ref :> ui.controls; }
+        in window : WindowSize default WindowSize::wide {
+            ref :> ui.controls; ref :> ui.bandActivity; }
         in readiness : ReadinessShown default ReadinessShown::allReady {
             ref :> ui.waterfall.receiveWaterfallPort.receiveReady; }
         in selection : SelectionChange default SelectionChange::'none' {
@@ -88,7 +106,7 @@ package WstxUIRequirements {
             ref :> ui.controls.transmitCondition; }
         in theme : Theme default Theme::dark {
             ref :> ui.controls.settingsPort.displaySettings; }
-        objective { verify 'CL-010-16'; verify 'CL-010-07'; }
+        objective { verify 'CL-010-16'; verify 'CL-010-07'; verify 'CL-113-01'; }
     }
 
     requirement <'CL-010-07'> 'Each readiness shown by itself' {
@@ -108,12 +126,12 @@ package WstxUIRequirements {
         doc /* The ShackUI MUST keep one Emergency halt on screen at all times and give the
              EmergencyHaltRequest at once from it, whatever the stations do.
              It stands on the ShackUI's bar (CL-010-30); it asks nothing and waits behind no
-             other request. While an overlay covers the bar, or a narrow window has scrolled it
-             away, a second Emergency halt stands at the top of the screen; an open question
-             carries one of its own. Each StationUI's controls offer an Emergency halt of their
-             own as well (CL-037-04), so that a detached StationUI has one; both ask for the same
-             one halt of every station. After an emergency halt each station's controls show its
-             cause (CL-037-02). */
+             other request. While an overlay covers the bar, or the page of stacked parts has
+             scrolled it away (CL-010-16), a second Emergency halt stands at the top of the
+             screen; an open question carries one of its own. Each StationUI's controls offer an
+             Emergency halt of their own as well (CL-037-04), so that a detached StationUI has
+             one; both ask for the same one halt of every station. After an emergency halt each
+             station's controls show its cause (CL-037-02). */
         @BuildStatus { build = BuildProgress::planned; }
     }
 
@@ -520,13 +538,10 @@ package WstxUIRequirements {
         doc /* Band Activity MUST jump to the top, best-ranked first, at each new period; letters
              are never clipped, a row grows with its text, and at the default text size it shows
              at least 25 rows without scrolling.
+             This holds also where the parts stack (CL-010-16): Band Activity keeps its height,
+             and the page scrolls.
              It jumps to the top when a period comes (CL-057-03), wherever the operator had
              scrolled it; between two periods it stays where he scrolls it. */
-        @Conflict {
-            what = "at least 25 rows at the default text size (CL-113-01) and the four parts "
-                + "fitting 1366x768 without scrolling (CL-010-16) need 795 px of height; 768 px "
-                + "are there";
-        }
         @BuildStatus { build = BuildProgress::planned; }
     }
 
