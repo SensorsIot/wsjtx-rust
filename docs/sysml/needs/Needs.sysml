@@ -322,6 +322,8 @@ package WstxNeeds {
             ref :> shack.shackLog.completedQSOPort; ref :> shack.stations.ui.controls.haltQSOPort; }
         in wantedEntry : WantedEntryKind default WantedEntryKind::noEntry {
             ref :> shack.settings.wantedList; }
+        in operatingMode : WstxSettings::OperatingMode default WstxSettings::OperatingMode::ft8 {
+            ref :> shack.stations.operatingModePort.setOperatingMode; }
         objective { verify 'FR-028'; }
     }
 
