@@ -690,6 +690,13 @@ package WstxShackRequirements {
              Every answer to the GET of / carries one header x-wstx-source-commit (SourceCommit).
              The manifest names the shack and its icons, has the origin as start and scope and
              the display standalone. */
+        @ImplementedIn {
+            module = "crates/shack/src/operator_link.rs; "
+                + "crates/shack/src/operator_link/page_files.rs; crates/ui/src/page.rs; "
+                + "crates/ui/page/index.html; crates/ui/page/page.css; "
+                + "crates/ui/page/manifest.webmanifest; crates/ui/page/icon_192.png; "
+                + "crates/ui/page/icon_512.png";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -925,6 +932,11 @@ package WstxShackRequirements {
              On a PC each window opens at the size and place it had when it was last closed, a
              detached StationUI's where stationUIPlaces keeps it. The BrowserPage offers no
              full-screen control: it fills its app window. */
+        @ImplementedIn {
+            module = "crates/shack/src/operating_system.rs; crates/shack/src/program/shack.rs; "
+                + "crates/ui/page/manifest.webmanifest; crates/ui/page/icon_192.png; "
+                + "crates/ui/page/icon_512.png";
+        }
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
         @BuildStatus { build = BuildProgress::built; }
     }
