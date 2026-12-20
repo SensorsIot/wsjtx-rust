@@ -8,8 +8,10 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod simulators;
 mod tls;
 
+mod tc_000_001_ft4_simulator;
 mod tc_003_002_lines;
 mod tc_005_004_start_end;
 mod tc_005_006_changes_refused;
