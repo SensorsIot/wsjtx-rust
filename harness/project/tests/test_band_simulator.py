@@ -136,6 +136,11 @@ class Runner(unittest.TestCase):
         self.assertEqual(session.names().count("band_stop"), 2)
         self.assertEqual(said.read_text().splitlines(), [f"failed: {sys.executable} exit 101"] * 2)
 
+    def test_a_mode_that_fails_before_one_that_passes_fails_the_run(self):
+        session = Session()
+        self.assertEqual(tool.runner(SETTING, self.argv([FT8 + "_fails", FT4]), session.opened), 101)
+        self.assertEqual(self.ran(), [[FT8 + "_fails"], [FT4]])
+
     def test_the_band_stops_after_an_error_of_the_run(self):
         session = Session()
         with self.assertRaises(OSError):
