@@ -580,7 +580,7 @@ impl Transmit {
         }
     }
 
-    /// Gives back what is asked for a period that is no own period any more.
+    /// Gives back what is asked for a period that is none of the own periods.
     fn drop_plan_of_other_periods(&mut self) {
         if let Course::Asking(asked) = &self.course {
             if asked.given.is_none()
@@ -666,7 +666,7 @@ impl Transmit {
         });
     }
 
-    /// Gives back a transmitter approved only once nothing can start in its period any more.
+    /// Gives back a transmitter approved too late for a start in its period.
     fn give_back_too_late(&mut self, period: Period) {
         self.spent = Some(period);
         self.give_back_what_is_asked();
