@@ -39,6 +39,17 @@ fn until_closed(w: &mut World) {
     w.until("the link closed", 10_000, |w| w.rc.link_closed());
 }
 
+/// The exchanges begun since the mark up to the first Close: at a change of the radio settings the
+/// search follows the close at once ('CL-008-04'), and its exchanges come after it.
+#[track_caller]
+fn to_the_close(w: &World, mark: usize) -> Vec<X> {
+    let mut kinds = w.kinds(mark);
+    let close = kinds.iter().position(|x| *x == X::Close);
+    let close = close.unwrap_or_else(|| panic!("a Close in {kinds:?}"));
+    kinds.truncate(close + 1);
+    kinds
+}
+
 #[track_caller]
 fn no_fault(w: &World, mark: usize) {
     assert_eq!(w.halt_causes(mark), []);
@@ -158,7 +169,7 @@ fn a_change_of_the_radio_settings_releases_a_radio_that_may_be_keyed_and_then_cl
     w.station_halts(A);
     w.change_radio_settings();
     until_closed(&mut w);
-    let kinds = w.kinds(mark);
+    let kinds = to_the_close(&w, mark);
     assert_eq!(kinds[kinds.len() - 2..], [X::Release, X::Close]);
     assert!(!w.radio.transmitting());
     assert!(!w.slice(A).transmitter_keyed);
@@ -427,7 +438,7 @@ fn a_release_in_work_when_the_closing_begins_counts_for_nothing() {
     let mark = w.mark();
     w.change_radio_settings();
     until_closed(&mut w);
-    assert_eq!(w.kinds(mark), [X::Release, X::Close]);
+    assert_eq!(to_the_close(&w, mark), [X::Release, X::Close]);
     assert!(!w.radio.transmitting());
     no_fault(&w, mark);
 }
@@ -475,7 +486,7 @@ fn a_change_during_the_first_release_sends_one_more_before_the_close() {
     let mark = w.mark();
     w.change_radio_settings();
     until_closed(&mut w);
-    assert_eq!(w.kinds(mark), [X::Release, X::Close]);
+    assert_eq!(to_the_close(&w, mark), [X::Release, X::Close]);
     assert!(!w.radio.transmitting());
 }
 
@@ -527,7 +538,12 @@ fn a_radio_that_cannot_be_keyed_is_sent_nothing_also_at_a_halt() {
     w.run_ms(1000);
     assert_eq!(w.kinds_of(mark, &[X::Key, X::Release]), []);
     assert!(w.radio.transmitting());
-    assert_eq!(w.not_ready(), [RadioNotReady::CannotKey]);
+    // Keyed by hand, it does not count as released (CL-008-09), so linkMissing holds as well
+    // (CL-009-09).
+    let reasons = w.not_ready();
+    assert!(reasons.contains(&RadioNotReady::CannotKey), "{reasons:?}");
+    assert!(reasons.contains(&RadioNotReady::LinkMissing), "{reasons:?}");
+    assert_eq!(reasons.len(), 2, "{reasons:?}");
     no_fault(&w, mark);
 }
 

@@ -198,8 +198,13 @@ fn a_vox_that_cannot_be_set_is_not_kept_on_this_link() {
     let mark = w.mark();
     w.link();
     w.run_ms(3 * FT8_PERIOD_MS);
-    assert_eq!(w.count(mark, X::SetVox), 1);
-    assert_eq!(w.count(mark, X::ReadVox), 1);
+    let set = w.times_of(mark, X::SetVox);
+    assert_eq!(set.len(), 1);
+    let reads = w.times_of(mark, X::ReadVox);
+    assert!(
+        !reads.is_empty() && reads.iter().all(|at| *at < set[0]),
+        "{reads:?} {set:?}"
+    );
     assert_eq!(w.not_ready(), []);
     assert_eq!(w.halt_causes(mark), []);
 }

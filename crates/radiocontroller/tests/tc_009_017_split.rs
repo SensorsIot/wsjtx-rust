@@ -68,8 +68,11 @@ fn rig_sets_and_confirms_the_second_vfo_before_the_key() {
     let kinds = w.kinds(mark);
     let key = place(&kinds, X::Key);
     let set = place(&kinds, X::SetSecondVfo);
+    // The reading before the set (CL-044-09 step 1) and its readback after it (step 5).
     let read = place(&kinds, X::ReadSecondVfo);
-    assert!(set < read && read < key, "{kinds:?}");
+    let readback = kinds[set..].iter().position(|x| *x == X::ReadSecondVfo);
+    let readback = set + readback.unwrap_or_else(|| panic!("a readback in {kinds:?}"));
+    assert!(read < set && readback < key, "{kinds:?}");
     assert!(place(&kinds, X::SetSecondVfoRadioMode) < key, "{kinds:?}");
     let radio = w.radio.state.borrow();
     assert_eq!(radio.second_vfo_hz, SHIFTED_HZ);
