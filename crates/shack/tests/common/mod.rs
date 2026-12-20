@@ -5,6 +5,7 @@
 //! - `web`: the far end of the operator link, an HTTP/1.1 and WebSocket client of the tests' own.
 //! - `uis`: the real ShackUI and StationUIs behind UisSeam, with TestFakes for their owners.
 //! - `link`: an operator link that listens, over `uis`.
+//! - `mcp`: an agent of the tests' own, and an agent link over `uis`.
 
 #![allow(dead_code)]
 
@@ -13,6 +14,7 @@ pub mod gzip;
 #[path = "../../../settings/tests/common/json.rs"]
 pub mod json;
 pub mod link;
+pub mod mcp;
 pub mod uis;
 pub mod web;
 
