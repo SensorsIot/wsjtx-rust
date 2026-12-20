@@ -8,12 +8,15 @@ use wstx_settings::{
     CreateEntry, DeleteEntry, ListAudioEndpoints, OperatingMode, ReplaceContestFile, SettingChange,
     SettingsCollection, SettingsRefusal, UpdateMostWanted, WantedEntry, WhatRuns,
 };
-use wstx_shack::ShackThread;
+use wstx_shack::{ShackThread, UiAct};
 use wstx_shacklog::ExportLog;
-use wstx_ui::{ActAnswer, AnswerItem, OperatingModeRefused, ShackAct, StationValue};
+use wstx_transmit::SetTune;
+use wstx_ui::{ActAnswer, AnswerItem, OperatingModeRefused, ShackAct, StationAct, StationValue};
 use wstx_ui::{EmergencyHaltRequest, StationValueName};
 
-use crate::common::program::{settings_refused, taken, RadioSetup, Start, TestProgram, PERIOD_MS};
+use crate::common::program::{
+    settings_refused, taken, Happened, RadioSetup, Start, TestProgram, PERIOD_MS,
+};
 use crate::common::{TestFolder, T0};
 
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
@@ -190,24 +193,52 @@ fn auto_on_at_another_station_refuses_a_contest() {
     assert_eq!(program.selected_contest(), None);
 }
 
+/// A Tune at the station that transmit has taken (tuneOn) and that waits for transmitAllowed: the
+/// station's thread is held after the round in which it hands the SetTune on, so its life cannot
+/// go to transmit, and transmit asks the transmitter twin for nothing yet ('CL-119-09'). The
+/// stand-in FlexRadio cannot be keyed ('CL-009-12'), so a Tune that went on to its check would end
+/// at once (cannotKey); this one keys nothing and refuses no band, as a Tune waiting so does.
+/// Returns with the thread held; the test releases it.
+fn tune_waiting_for_transmit_allowed(program: &TestProgram, letter: StationLetter) {
+    let station = ShackThread::Station(letter);
+    program.pace.hold(station);
+    program.pace.wait_held(station);
+    let set_tune = StationAct::SetTune(SetTune {
+        enabled: true,
+        tx_offset_hz: None,
+    });
+    let answered = program.act_later(UiAct::Station(letter, set_tune));
+    program.pace.let_one_round(station);
+    // The radio thread, which runs transmit, begins a round after the SetTune was handed on, and
+    // a second one once that round has taken it.
+    let radio = program.pace.rounds(ShackThread::Radio);
+    program.run_until("transmit's round after the SetTune", |p| {
+        p.pace.rounds(ShackThread::Radio) >= radio + 2
+    });
+    drop(answered);
+}
+
 /// A radio setting asked for at A while `what` runs at B alone.
 fn radio_setting_refused(what: WhatRuns) {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Flex(2));
-    // A tune is on the air (onAir) from its approval on, and a transmission on the air comes
-    // before a tune in WhatRuns ('CL-005-02'): tune alone runs from the SetTune taken until the
-    // approval. The radio thread is held, so that the approval waits while the change is asked.
-    if what == WhatRuns::Tune {
-        program.pace.hold(ShackThread::Radio);
+    match what {
+        WhatRuns::Tune => tune_waiting_for_transmit_allowed(&program, B),
+        _ => runs(&program, B, what),
     }
-    runs(&program, B, what);
+    let from = program.record.len();
     let change = SettingChange::FlexRadioAddress(Some("192.168.1.20".into()));
     let answer = program.save(vec![change]);
     if what == WhatRuns::Tune {
-        assert!(!program.on_air(B), "the tune not approved yet");
-        program.pace.release(ShackThread::Radio);
+        assert!(!program.keyed(), "the Tune keys nothing yet");
+        program.pace.release(ShackThread::Station(B));
     }
     settings_refused_by(&answer, Some(what));
+    program.run(500);
+    let closed = program
+        .record
+        .first_from(from, |h| *h == Happened::FlexClose);
+    assert_eq!(closed, None, "the link not made anew");
     if what == WhatRuns::Transmission {
         assert!(program.on_air(B), "the transmission runs on");
     }
@@ -240,6 +271,8 @@ fn a_qso_at_another_station_refuses_a_radio_setting() {
 // Factor: runsAt=otherStationOnly
 // Factor: whatRuns=transmission
 #[test]
+#[ignore = "waits for CL-009-12 and CL-013-09 (NotStated): two stations need a FlexRadio, and \
+            the model keys none, so no transmission is on the air at another station"]
 fn a_transmission_at_another_station_refuses_a_radio_setting() {
     radio_setting_refused(WhatRuns::Transmission);
 }
