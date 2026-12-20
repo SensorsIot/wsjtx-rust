@@ -424,7 +424,13 @@ impl Pacing {
             drop(shared);
             render.stop()?;
             render.reset()?;
+            // What was written after the drop is in the AudioEndpoint before it starts, and the
+            // next round follows at once: it neither starts empty nor waits for an event that an
+            // AudioEndpoint started empty may not give.
+            let space = render.space()?;
+            self.give(render, playing, space)?;
             render.start()?;
+            self.waits = false;
             return Ok(true);
         }
         shared.played = self.played_before + position;

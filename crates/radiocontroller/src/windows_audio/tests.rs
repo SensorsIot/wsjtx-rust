@@ -62,6 +62,144 @@ fn an_outputs_wait_for_the_event_lasts_at_most_one_period_of_the_audio_endpoint(
     assert_eq!(wait_ms_of(10_000_000), WAIT_MS);
 }
 
+/// What the output's thread did to the AudioEndpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Call {
+    Wait(u32),
+    Write(usize),
+    Stop,
+    Reset,
+    Start,
+}
+
+/// An AudioEndpoint that takes `space` frames at each round and has played `position`.
+struct FakeRender {
+    calls: Vec<Call>,
+    position: u64,
+    space: usize,
+}
+
+impl Render for FakeRender {
+    fn wait(&mut self, ms: u32) {
+        self.calls.push(Call::Wait(ms));
+    }
+
+    fn position(&mut self) -> Result<u64, Failed> {
+        Ok(self.position)
+    }
+
+    fn space(&mut self) -> Result<usize, Failed> {
+        Ok(self.space)
+    }
+
+    fn write(&mut self, frames: usize, data: &[u8]) -> Result<(), Failed> {
+        assert_eq!(data.len(), frames * 4);
+        self.calls.push(Call::Write(frames));
+        Ok(())
+    }
+
+    fn stop(&mut self) -> Result<(), Failed> {
+        self.calls.push(Call::Stop);
+        Ok(())
+    }
+
+    fn reset(&mut self) -> Result<(), Failed> {
+        self.position = 0;
+        self.calls.push(Call::Reset);
+        Ok(())
+    }
+
+    fn start(&mut self) -> Result<(), Failed> {
+        self.calls.push(Call::Start);
+        Ok(())
+    }
+}
+
+fn stream() -> WindowsOutput {
+    WindowsOutput(Arc::new(Mutex::new(Playing {
+        state: AudioOutputState::Open(NativeFormat {
+            rate_hz: 48_000,
+            channels: 1,
+            encoding: SampleEncoding::Float32,
+        }),
+        waits: VecDeque::new(),
+        played: 0,
+        drop: false,
+        closed: false,
+    })))
+}
+
+/// 50 ms of mono Float32 at 48 kHz.
+const TONE_FRAMES: usize = 2400;
+
+#[test]
+fn after_a_drop_what_was_written_is_in_the_audio_endpoint_before_it_starts_and_follows_at_once() {
+    let mut output = stream();
+    let mut render = FakeRender {
+        calls: Vec::new(),
+        position: 480,
+        space: 1920,
+    };
+    let mut pacing = Pacing::new(4, 10);
+    assert!(pacing.round(&mut render, &output.0).unwrap());
+    assert_eq!(output.frames_played(), 480);
+    // The key: what was written ahead is dropped, and the tone written.
+    output.drop_unplayed();
+    assert_eq!(output.frames_played(), 480);
+    output.write(&[0; TONE_FRAMES * 4]);
+    render.calls.clear();
+    assert!(pacing.round(&mut render, &output.0).unwrap());
+    let restarted = [
+        Call::Wait(10),
+        Call::Stop,
+        Call::Reset,
+        Call::Write(1920),
+        Call::Start,
+    ];
+    assert_eq!(render.calls, restarted);
+    assert_eq!(output.frames_played(), 480);
+    // The next round takes the rest without a wait, and counts on from the frames before.
+    render.calls.clear();
+    render.position = 96;
+    assert!(pacing.round(&mut render, &output.0).unwrap());
+    assert_eq!(render.calls, [Call::Write(TONE_FRAMES - 1920)]);
+    assert_eq!(output.frames_played(), 480 + 96);
+    // The round after waits again.
+    render.calls.clear();
+    assert!(pacing.round(&mut render, &output.0).unwrap());
+    assert_eq!(render.calls, [Call::Wait(10)]);
+}
+
+#[test]
+fn a_drop_with_nothing_written_after_it_starts_the_audio_endpoint_empty() {
+    let mut output = stream();
+    let mut render = FakeRender {
+        calls: Vec::new(),
+        position: 0,
+        space: 1920,
+    };
+    let mut pacing = Pacing::new(4, 10);
+    output.drop_unplayed();
+    assert!(pacing.round(&mut render, &output.0).unwrap());
+    let restarted = [Call::Wait(10), Call::Stop, Call::Reset, Call::Start];
+    assert_eq!(render.calls, restarted);
+}
+
+#[test]
+fn a_closed_stream_ends_the_rounds() {
+    let output = stream();
+    let mut render = FakeRender {
+        calls: Vec::new(),
+        position: 0,
+        space: 1920,
+    };
+    let mut pacing = Pacing::new(4, 10);
+    let shared = Arc::clone(&output.0);
+    drop(output);
+    assert!(!pacing.round(&mut render, &shared).unwrap());
+    assert_eq!(render.calls, [Call::Wait(10)]);
+}
+
 const NOWHERE: &str = "{0.0.1.00000000}.{00000000-0000-0000-0000-000000000000}";
 
 fn wait_until(what: &str, mut there: impl FnMut() -> bool) {
