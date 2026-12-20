@@ -195,7 +195,21 @@ impl Core {
                     self.output.state = State::Closed;
                 }
             }
-            State::Refused => {}
+            State::Refused | State::Opening { .. } => {}
+            State::Open { stream, .. } => match stream.state() {
+                AudioOutputState::Open(_) | AudioOutputState::Opening => {}
+                AudioOutputState::Missing | AudioOutputState::Refused => self.output_missing(),
+            },
+        }
+        // An opening is judged in the run that began it too: one refused or missing is not held.
+        self.follow_opening(now);
+        self.follow_audio();
+        self.write_frames();
+    }
+
+    /// Takes the answer of an opening in work.
+    fn follow_opening(&mut self, now: i64) {
+        match &mut self.output.state {
             State::Opening { stream, since_ms } => {
                 let late = now - *since_ms > output_limits::OPEN_MAX_MS;
                 match stream.state() {
@@ -218,13 +232,8 @@ impl Core {
                     AudioOutputState::Open(_) | AudioOutputState::Refused => self.output_refused(),
                 }
             }
-            State::Open { stream, .. } => match stream.state() {
-                AudioOutputState::Open(_) | AudioOutputState::Opening => {}
-                AudioOutputState::Missing | AudioOutputState::Refused => self.output_missing(),
-            },
+            _ => {}
         }
-        self.follow_audio();
-        self.write_frames();
     }
 
     /// What has played of the audio: its start, its end, its reading of the meters and its stall.
@@ -237,9 +246,22 @@ impl Core {
         };
         let letter = playing.letter;
         let played = stream.frames_played();
-        if played != playing.progress.0 {
+        let (before, at) = playing.progress;
+        if played != before {
+            // Where it has played all it was given, it has played nothing since those frames ran
+            // out: the frames come late.
+            let frames = i64::try_from(played.saturating_sub(before)).unwrap_or(i64::MAX);
+            let ran_out =
+                at + frames.saturating_mul(1000) / i64::from(output_limits::SAMPLE_RATE_HZ);
+            let more = match &playing.audio {
+                Audio::Waveform { samples, next, .. } => *next < samples.len(),
+                Audio::Tone { .. } => true,
+            };
+            if more && played >= output.written && now - ran_out > output_limits::STALL_MS {
+                return self.output_missing();
+            }
             playing.progress = (played, now);
-        } else if now - playing.progress.1 > output_limits::STALL_MS {
+        } else if now - at > output_limits::STALL_MS {
             return self.output_missing();
         }
         let starts = !playing.started && played > playing.first_frame;
