@@ -260,8 +260,13 @@ def serve_main(argv):
               file=sys.stderr, flush=True)
         return INCONCLUSIVE
     with tempfile.TemporaryDirectory(prefix="ic7300-simulator-", ignore_cleanup_errors=True) as records:
-        sim = Simulator(records)
-        add_civ(sim.radio, ic7300._bcd, ic7300._unbcd)
+        try:
+            sim = Simulator(records)
+            add_civ(sim.radio, ic7300._bcd, ic7300._unbcd)
+        except Exception as e:      # a simulator of another make than this tool knows
+            print(f"ic7300_simulator: INCONCLUSIVE: the IC-7300 simulator cannot be prepared: {e}",
+                  file=sys.stderr, flush=True)
+            return INCONCLUSIVE
         return serve(sim, port, baud, command)
 
 

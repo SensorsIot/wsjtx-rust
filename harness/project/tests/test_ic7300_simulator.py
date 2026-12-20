@@ -125,6 +125,18 @@ class Settings(unittest.TestCase):
                 self.assertIn(port, r.stderr)
                 self.assertFalse(self.marker.exists())
 
+    def test_a_simulator_that_cannot_be_built_is_inconclusive_and_the_command_does_not_run(self):
+        folder = Path(self.dir.name)
+        (folder / "simulator.py").write_text("class Simulator:\n    def __init__(self, root):\n"
+                                             "        raise TypeError('another make')\n", encoding="utf-8")
+        (folder / "ic7300.py").write_text("_bcd = _unbcd = None\n", encoding="utf-8")
+        command = python(f"open({str(self.marker)!r}, 'w').write('ran')")
+        r = subprocess.run([sys.executable, str(TOOL), "--serve", str(folder), "COM5", "115200", "--", *command],
+                           capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, tool.INCONCLUSIVE, r.stderr)
+        self.assertIn("another make", r.stderr)
+        self.assertFalse(self.marker.exists())
+
     def test_a_setting_without_a_port_is_a_fault_of_the_suite(self):
         entry = self.entry()
         del entry["port"]
