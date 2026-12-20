@@ -259,6 +259,10 @@ pub struct SliceTwinValues {
     /// false once a link has been closed or the next attempt begins, also where the radio has not
     /// taken the release and may still transmit ('CL-008-09').
     pub transmitter_keyed: bool,
+    /// transmitterRequested: the transmitter twin has taken a request of this slice's station for
+    /// the transmitter, and the transmitter is neither released nor the request refused or given
+    /// back ('CL-008-11').
+    pub transmitter_requested: bool,
     /// audioCondition.
     pub audio_condition: AudioCondition,
 }

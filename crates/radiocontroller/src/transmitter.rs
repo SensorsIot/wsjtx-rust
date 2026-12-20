@@ -89,7 +89,6 @@ pub(crate) struct Approval {
 pub(crate) struct Check {
     request: RequestTransmitter,
     pub(crate) letter: StationLetter,
-    band: Option<String>,
     /// Step 1 is done.
     pub(crate) link_checked: bool,
     /// The output AudioEndpoint was opened for it.
@@ -203,18 +202,10 @@ impl Core {
         letter: StationLetter,
         request: RequestTransmitter,
     ) {
-        let transmitter = &self.transmitter;
-        if transmitter
-            .approval
-            .as_ref()
-            .is_some_and(|a| a.letter == letter)
-            || transmitter
-                .check
-                .as_ref()
-                .is_some_and(|c| c.letter == letter)
-        {
+        if self.transmitter_requested(letter) {
             return;
         }
+        let transmitter = &self.transmitter;
         let for_message = request.transmitter_use == TransmitterUse::ForMessage;
         if self.other_station_transmits(letter) {
             let transmitter = &mut self.transmitter;
@@ -341,28 +332,18 @@ impl Core {
         }
     }
 
-    pub(crate) fn band_of_finding_changed(&mut self, letter: StationLetter) {
-        let approval = self.transmitter.approval.as_ref();
-        if self.levels.finding && approval.is_some_and(|a| a.letter == letter) {
-            self.levels.finding_ends(LevelResult::Interrupted);
-            self.take_approval_back(TransmitterRefusal::FindingEnded);
-        }
-    }
-
     // The Tune check.
 
     fn check_begins(&mut self, letter: StationLetter, request: RequestTransmitter) {
-        let band = self.slice_of(letter).band().map(str::to_owned);
         if request.transmitter_use == TransmitterUse::ForLevelFinding
             && self.levels.level_mode() == LevelMode::Automatic
-            && band.is_some()
+            && self.slice_of(letter).band().is_some()
         {
             self.levels.finding_begins();
         }
         self.transmitter.check = Some(Check {
             request,
             letter,
-            band,
             link_checked: false,
             output_opened: false,
             input_opened_ms: None,
@@ -462,8 +443,6 @@ impl Core {
                 } else {
                     Some(TransmitterRefusal::BandUnknown)
                 }
-            } else if self.slice_of(letter).band() != check.band.as_deref() {
-                Some(TransmitterRefusal::FindingEnded)
             } else {
                 None
             };

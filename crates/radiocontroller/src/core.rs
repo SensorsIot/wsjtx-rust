@@ -594,7 +594,7 @@ impl Core {
     }
 
     pub(crate) fn choose_band(&mut self, letter: StationLetter, choose_band: ChooseBand) {
-        let on_air = self.transmitter_keyed(letter);
+        let on_air = self.transmitter_requested(letter) || self.transmitter_keyed(letter);
         let Some(station) = &mut self.slices[index(letter)].station else {
             return;
         };
@@ -624,12 +624,25 @@ impl Core {
         if station.band.as_ref() != Some(&band) {
             self.levels.band_became(&band);
             station.band = Some(band);
-            self.band_of_finding_changed(letter);
         }
     }
 
     pub(crate) fn transmitter_keyed(&self, letter: StationLetter) -> bool {
         self.transmitter.may_be_keyed && self.current_slice == Some(letter)
+    }
+
+    /// transmitterRequested: the station's request is in its Tune check or approved, and neither
+    /// released nor refused nor taken back ('CL-008-11').
+    pub(crate) fn transmitter_requested(&self, letter: StationLetter) -> bool {
+        let transmitter = &self.transmitter;
+        transmitter
+            .approval
+            .as_ref()
+            .is_some_and(|a| a.letter == letter)
+            || transmitter
+                .check
+                .as_ref()
+                .is_some_and(|c| c.letter == letter)
     }
 
     // The settings.
@@ -782,6 +795,7 @@ impl Core {
             actual_split: slice.actual_split,
             value_not_set_back: slice.fault.is_some(),
             transmitter_keyed: self.transmitter_keyed(letter),
+            transmitter_requested: self.transmitter_requested(letter),
             audio_condition: self.audio_condition(letter),
         })
     }
