@@ -7,6 +7,8 @@
 //! - `link`: an operator link that listens, over `uis`.
 //! - `mcp`: an agent of the tests' own, and an agent link over `uis`.
 //! - `relay`: the network between a browser and the link, which a test can cut.
+//! - `program`: the assembled program, with TestFakes only at the OutsideThings and the clock.
+//! - `signal`: FT8 and FT4 audio made by the receive tests' own coder, for the band of `program`.
 
 #![allow(dead_code)]
 
@@ -16,7 +18,11 @@ pub mod gzip;
 pub mod json;
 pub mod link;
 pub mod mcp;
+pub mod program;
 pub mod relay;
+/// The FT8 and FT4 coder of the receive tests, so that the product's audio is judged by another.
+#[path = "../../../receive/tests/common/signal.rs"]
+pub mod signal;
 pub mod uis;
 pub mod web;
 
