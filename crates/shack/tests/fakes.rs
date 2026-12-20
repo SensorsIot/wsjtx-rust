@@ -536,7 +536,11 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     let Some(FlexReport::SessionOpened { abilities, .. }) = opened.last() else {
         panic!("{opened:?}");
     };
-    assert!(abilities.contains(&RadioAbility::KeyOverLink));
+    assert!(
+        !abilities.contains(&RadioAbility::KeyOverLink),
+        "keyed over no link"
+    );
+    assert!(abilities.contains(&RadioAbility::DataRadioMode));
     for _ in 0..2 {
         flex.begin_command(FlexCommand::OpenSlice);
         assert!(matches!(
@@ -552,6 +556,58 @@ fn the_flex_stand_in_opens_slices_up_to_its_offer() {
     assert_eq!(flex.slices(), vec!['A', 'B']);
     flex.slice_goes('B');
     assert_eq!(flex.reports(), vec![FlexReport::SliceGone('B')]);
+}
+
+#[test]
+fn a_flex_slice_that_keeps_its_dial_ends_a_tuning_with_readback_mismatch() {
+    let clock = TestClock::at(T0);
+    let mut flex = FlexStandIn::new(2, clock, Band::default(), Record::default());
+    let place = FlexPlace {
+        flex_radio_address: None,
+        flex_discovery_address: None,
+    };
+    flex.begin_attempt(FlexSetup {
+        place,
+        flex_register_port: None,
+        gui_client: None,
+        slices_before: Vec::new(),
+    });
+    flex.begin_command(FlexCommand::OpenSlice);
+    let _ = flex.reports();
+    let tune = |dial: f64| FlexCommand::TuneSlice {
+        letter: 'A',
+        dial_frequency_hz: Some(dial),
+        radio_mode: program::USB_DATA,
+    };
+    flex.begin_command(tune(14_074_000.0));
+    assert_eq!(
+        flex.reports().last(),
+        Some(&FlexReport::CommandEnded(Ok(()))),
+        "a dial taken"
+    );
+    flex.dial_kept('A', 14_100_000.0);
+    let _ = flex.reports();
+    flex.begin_command(tune(14_074_000.0));
+    let ended = flex.reports();
+    assert!(
+        ended.contains(&FlexReport::DialFrequency {
+            letter: 'A',
+            dial_frequency_hz: 14_100_000.0
+        }),
+        "the status shows the dial kept: {ended:?}"
+    );
+    assert_eq!(
+        ended.last(),
+        Some(&FlexReport::CommandEnded(Err(
+            wstx_radiocontroller::FlexCommandFailure::ReadbackMismatch
+        ))),
+    );
+    flex.begin_command(tune(14_100_000.0));
+    assert_eq!(
+        flex.reports().last(),
+        Some(&FlexReport::CommandEnded(Ok(()))),
+        "the dial it keeps is confirmed"
+    );
 }
 
 #[test]
@@ -580,7 +636,13 @@ fn a_flex_search_that_takes_time_answers_at_its_time_and_not_after_a_close() {
 fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
     let folder = TestFolder::new();
     let (ends, _kept) = std::sync::mpsc::channel();
-    let storage = TestStorage::new(folder.path().to_owned(), ends, Arc::default(), None);
+    let storage = TestStorage::new(
+        folder.path().to_owned(),
+        ends,
+        Arc::default(),
+        Arc::default(),
+        None,
+    );
     let KeptRead::Read(KeptPart::ShackSettings(first)) =
         storage.read(None, KeptPartKind::ShackSettings)
     else {
@@ -605,6 +667,40 @@ fn the_settings_of_a_test_listen_on_a_port_of_their_own() {
 }
 
 #[test]
+fn a_keeping_end_waits_while_held_and_is_counted() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let folder = TestFolder::new();
+    let (ends, ended) = std::sync::mpsc::channel();
+    let hold = Arc::new(AtomicBool::new(true));
+    let ends_held: Arc<AtomicUsize> = Arc::default();
+    let mut storage = TestStorage::new(
+        folder.path().to_owned(),
+        ends,
+        Arc::clone(&hold),
+        Arc::clone(&ends_held),
+        None,
+    );
+    let step = wstx_settings::KeepStep::Parts {
+        directory: None,
+        set_aside: Vec::new(),
+        removed: Vec::new(),
+        parts: vec![KeptPart::ShackSettings(Box::new(program::first_settings(
+            "127.0.0.1:8080".into(),
+        )))],
+    };
+    storage.keep(wstx_settings::KeepingId(1), step);
+    common::wait_until("the end held", || ends_held.load(Ordering::SeqCst) == 1);
+    assert!(
+        ended.recv_timeout(Duration::from_millis(100)).is_err(),
+        "it waits"
+    );
+    hold.store(false, Ordering::SeqCst);
+    let (id, _) = ended.recv_timeout(common::HANGS).expect("the end given on");
+    assert_eq!(id, wstx_settings::KeepingId(1));
+    assert_eq!(ends_held.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn the_thread_pace_holds_a_thread_until_released() {
     let pace = Arc::new(TestPace::default());
     pace.hold(ShackThread::Radio);
@@ -620,4 +716,53 @@ fn the_thread_pace_holds_a_thread_until_released() {
     pace.release(ShackThread::Radio);
     gone.recv_timeout(common::HANGS)
         .expect("the thread goes on");
+}
+
+/// A thread of the stand-in shack: it takes rounds until the test says it ends, and counts them.
+fn rounds_of(pace: &Arc<TestPace>, thread: ShackThread) -> std::sync::mpsc::Sender<()> {
+    let (end, ends) = std::sync::mpsc::channel::<()>();
+    let pace = Arc::clone(pace);
+    thread::spawn(move || {
+        while matches!(ends.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)) {
+            pace.before_events(thread);
+            thread::sleep(Duration::from_millis(2));
+        }
+    });
+    end
+}
+
+#[test]
+fn the_thread_pace_lets_a_held_thread_take_one_round() {
+    let pace = Arc::new(TestPace::default());
+    pace.hold(ShackThread::Log);
+    let _end = rounds_of(&pace, ShackThread::Log);
+    pace.wait_held(ShackThread::Log);
+    let before = pace.rounds(ShackThread::Log);
+    pace.let_one_round(ShackThread::Log);
+    assert_eq!(pace.rounds(ShackThread::Log), before + 1, "one round");
+    thread::sleep(Duration::from_millis(100));
+    assert_eq!(pace.rounds(ShackThread::Log), before + 1, "held again");
+    pace.release(ShackThread::Log);
+    common::wait_until("the thread goes on", || {
+        pace.rounds(ShackThread::Log) > before + 2
+    });
+}
+
+#[test]
+fn the_thread_pace_releases_every_held_thread_at_once() {
+    let pace = Arc::new(TestPace::default());
+    pace.hold(ShackThread::Log);
+    pace.hold(ShackThread::Radio);
+    let _log = rounds_of(&pace, ShackThread::Log);
+    let _radio = rounds_of(&pace, ShackThread::Radio);
+    pace.wait_held(ShackThread::Log);
+    pace.wait_held(ShackThread::Radio);
+    let (log, radio) = (
+        pace.rounds(ShackThread::Log),
+        pace.rounds(ShackThread::Radio),
+    );
+    pace.release_all();
+    common::wait_until("both go on", || {
+        pace.rounds(ShackThread::Log) > log + 1 && pace.rounds(ShackThread::Radio) > radio + 1
+    });
 }

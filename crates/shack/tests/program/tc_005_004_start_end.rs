@@ -450,6 +450,7 @@ fn the_end_waits_until_the_settings_have_kept() {
     let folder = TestFolder::new();
     let mut program = active(&folder, RadioSetup::Cat);
     program.storage_hold.store(true, Ordering::SeqCst);
+    let held = program.storage_ends_held.load(Ordering::SeqCst);
     let saved = program.act_later(wstx_shack::UiAct::Shack(ShackAct::SaveShack(
         wstx_settings::SaveShack {
             // Not a view change: it carries the revision shown ('CL-005-07').
@@ -457,7 +458,11 @@ fn the_end_waits_until_the_settings_have_kept() {
             changes: vec![SettingChange::CallFirst(false)],
         },
     )));
-    program.run(500);
+    // The closing is asked once the change is being kept, not at a time on the clock: a save
+    // still on its way at the closing is not this run.
+    program.run_until("the change being kept", |p| {
+        p.storage_ends_held.load(Ordering::SeqCst) > held
+    });
     let _closing = program.confirm_closing();
     program.run(3 * shack_end_limits::CLOSE_WAIT_MS);
     assert_ne!(program.life(), ShackLife::Ended, "the keeping runs");
