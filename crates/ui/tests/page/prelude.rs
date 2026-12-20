@@ -222,6 +222,49 @@ pub fn in_words(page: &mut Page, value: &str, literal: &str) -> String {
     }
 }
 
+/// The texts of the options of a select, in their order.
+pub fn option_texts(page: &mut Page, select: &str) -> Vec<String> {
+    match page.eval(&format!(
+        "[...__wstx.one({}).options].map(o => o.text.trim())",
+        quoted(select)
+    )) {
+        Json::Array(texts) => texts
+            .into_iter()
+            .map(|t| match t {
+                Json::String(t) => t,
+                other => other.text(),
+            })
+            .collect(),
+        other => panic!("the options of {select}: {}", other.text()),
+    }
+}
+
+/// The text of the option a select shows as chosen.
+pub fn chosen_text(page: &mut Page, select: &str) -> String {
+    match page.eval(&format!(
+        "(() => {{ const s = __wstx.one({}); return s.options[s.selectedIndex].text.trim(); }})()",
+        quoted(select)
+    )) {
+        Json::String(text) => text,
+        other => other.text(),
+    }
+}
+
+/// The option of a select with this text is chosen, as the operator chooses it.
+#[track_caller]
+pub fn pick(page: &mut Page, select: &str, text: &str) {
+    let chosen = page.eval(&format!(
+        "(() => {{ const s = __wstx.one({}); const o = [...s.options].find(o => o.text.trim() === {}); \
+         if (!o) return false; s.value = o.value; \
+         s.dispatchEvent(new Event('input', {{ bubbles: true }})); \
+         s.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()",
+        quoted(select),
+        quoted(text)
+    ));
+    assert_eq!(chosen, Json::Bool(true), "{select} offers {text}");
+    page.settle();
+}
+
 /// A number of the JSON.
 pub fn number(json: &Json) -> f64 {
     match json {
