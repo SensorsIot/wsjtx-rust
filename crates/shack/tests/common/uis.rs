@@ -30,11 +30,14 @@ struct Script {
     hold: bool,
 }
 
+/// The acts an owner has got, with the station of each, in order.
+type OpenActs = VecDeque<(ActId, Option<StationLetter>)>;
+
 /// What every owner and every link of the UIs shares.
 #[derive(Clone, Default)]
 struct Shared {
     /// The acts the owners have got, not yet answered.
-    open: Rc<RefCell<VecDeque<(ActId, Option<StationLetter>)>>>,
+    open: Rc<RefCell<OpenActs>>,
     /// The ways back of the acts.
     ways_back: Rc<RefCell<HashMap<ActId, Answered>>>,
     followers: Rc<RefCell<Vec<Sender<Arc<UiChange>>>>>,
@@ -227,7 +230,10 @@ impl TestUis {
 
     /// The station is none of the shack's any more.
     pub fn remove_station(&self, letter: StationLetter) {
-        self.letters.lock().expect("the letters").retain(|l| *l != letter);
+        self.letters
+            .lock()
+            .expect("the letters")
+            .retain(|l| *l != letter);
         self.ask(move |held| {
             held.stations.retain(|(l, _)| *l != letter);
             held.shared.change(UiChange::Station(letter, false));
@@ -256,7 +262,11 @@ impl TestUis {
 
     /// What the next act is answered with.
     pub fn answer_next(&self, answer: ActAnswer) {
-        self.script.lock().expect("the script").answers.push_back(answer);
+        self.script
+            .lock()
+            .expect("the script")
+            .answers
+            .push_back(answer);
     }
 
     /// The owners answer no act until `release`.
@@ -319,7 +329,13 @@ impl UisSeam for TestUis {
     fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>> {
         self.ask(move |held| {
             let mut shown: Vec<UiChange> = Vec::new();
-            shown.extend(held.shack.shown().into_iter().cloned().map(UiChange::ShackValue));
+            shown.extend(
+                held.shack
+                    .shown()
+                    .into_iter()
+                    .cloned()
+                    .map(UiChange::ShackValue),
+            );
             for (letter, ui) in &held.stations {
                 let (values, items) = ui.shown();
                 let value = |v: &StationValue| UiChange::StationValue(*letter, v.clone());
@@ -362,9 +378,13 @@ pub fn detailed_row(first_sample: u64) -> StationItem {
 }
 
 /// A decoded message with its RankedMessage.
-pub fn ranked_message(number: u32, content: &str, period_start_ms: i64) -> wstx_ranking::RankedMessage {
+pub fn ranked_message(
+    number: u32,
+    content: &str,
+    period_start_ms: i64,
+) -> wstx_ranking::RankedMessage {
     wstx_ranking::RankedMessage {
-        decoded_message: wstx_ranking::DecodedMessage {
+        decoded_message: wstx_ranking::band_picture::DecodedMessage {
             content: content.into(),
             frequency_hz: 1200.0,
             period_start_ms,
@@ -398,7 +418,7 @@ pub fn ranked_list(
     ranked_messages: Vec<wstx_ranking::RankedMessage>,
 ) -> StationItem {
     StationItem::RankedList(Box::new(wstx_ranking::RankedList {
-        period_decoded: wstx_ranking::PeriodDecoded {
+        period_decoded: wstx_ranking::receive::PeriodDecoded {
             period_start_ms,
             first_number,
             next_number: first_number + ranked_messages.len() as u32,

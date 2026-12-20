@@ -193,13 +193,24 @@ pub fn spectrum(detail: &str, id: u64, station: &str) -> String {
     format!(r#"{{"v":1,"type":"spectrum.{detail}","id":{id},"station":"{station}"}}"#)
 }
 
+/// Asserts that an answer carries WstxShack::AnswerHeaders, each once.
+#[track_caller]
+pub fn assert_answer_headers(answer: &Answer) {
+    use wstx_shack::answer_headers::*;
+    assert_eq!(answer.one("Cache-Control"), CACHE_CONTROL);
+    assert_eq!(answer.one("X-Content-Type-Options"), CONTENT_TYPE_OPTIONS);
+    let policy = answer.one("Content-Security-Policy");
+    assert_eq!(policy, CONTENT_SECURITY_POLICY);
+}
+
 /// Asserts that an answer is this refusal: its status, its code, its field where it has one, and a
 /// message for the operator.
 #[track_caller]
 pub fn assert_refused(answer: &Answer, status: u16, code: &str, field: Option<&str>) {
     let mut json = answer.json();
-    assert_eq!(*json.at(&["code"]), Json::text(code), "{json:?}");
+    assert_eq!(json.at(&["code"]).clone(), Json::text(code), "{json:?}");
     assert_eq!(answer.status, status, "the status of {code}");
+    assert_answer_headers(answer);
     assert_eq!(
         json.members().get("field"),
         field.map(Json::text).as_ref(),

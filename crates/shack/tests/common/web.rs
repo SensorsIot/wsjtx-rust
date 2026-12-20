@@ -70,7 +70,10 @@ impl Request {
     }
 
     fn bytes(&self, host: &str) -> Vec<u8> {
-        let mut head = format!("{} {} HTTP/1.1\r\nHost: {host}\r\n", self.method, self.target);
+        let mut head = format!(
+            "{} {} HTTP/1.1\r\nHost: {host}\r\n",
+            self.method, self.target
+        );
         for (name, value) in &self.headers {
             head.push_str(&format!("{name}: {value}\r\n"));
         }
@@ -95,7 +98,10 @@ pub struct Answer {
 impl Answer {
     /// Every value of the header of this name.
     pub fn all(&self, name: &str) -> Vec<&str> {
-        let same = self.headers.iter().filter(|(n, _)| n.eq_ignore_ascii_case(name));
+        let same = self
+            .headers
+            .iter()
+            .filter(|(n, _)| n.eq_ignore_ascii_case(name));
         same.map(|(_, value)| value.as_str()).collect()
     }
 
@@ -185,7 +191,11 @@ impl Connection {
     }
 
     fn body_of(&mut self, answer: &Answer) -> io::Result<Vec<u8>> {
-        if answer.all("Transfer-Encoding").iter().any(|v| v.eq_ignore_ascii_case("chunked")) {
+        if answer
+            .all("Transfer-Encoding")
+            .iter()
+            .any(|v| v.eq_ignore_ascii_case("chunked"))
+        {
             let mut body = Vec::new();
             loop {
                 let line = self.line()?;
@@ -334,13 +344,14 @@ impl Socket {
         let stream = Arc::new(Mutex::new(stream));
         let (to, pongs) = (stream.clone(), answers_pings.clone());
         thread::spawn(move || {
-            let mut waiting = waiting;
+            let mut incoming = Incoming::new(waiting);
             loop {
-                let frame = match read_frame(&mut from, &mut waiting) {
+                let frame = match read_frame(&mut from, &mut incoming) {
                     Some((PING, payload)) => {
                         if pongs.load(Ordering::SeqCst) {
                             // A connection that has ended takes none; the next read tells it.
-                            let _ = write_frame(&mut to.lock().expect("the socket"), PONG, &payload);
+                            let _ =
+                                write_frame(&mut to.lock().expect("the socket"), PONG, &payload);
                         }
                         Arrived::Ping
                     }
@@ -386,8 +397,12 @@ impl Socket {
 
     #[track_caller]
     fn frame(&self, opcode: u8, payload: &[u8]) {
-        write_frame(&mut self.stream.lock().expect("the socket"), opcode, payload)
-            .expect("the message goes out");
+        write_frame(
+            &mut self.stream.lock().expect("the socket"),
+            opcode,
+            payload,
+        )
+        .expect("the message goes out");
     }
 
     /// The next that comes.
@@ -486,8 +501,8 @@ impl StuckSocket {
 
     /// Takes all that still comes, and tells whether a close message is among it.
     pub fn drains_to_a_close_message(mut self) -> bool {
-        let mut waiting = Vec::new();
-        while let Some((opcode, _)) = read_frame(&mut self.0, &mut waiting) {
+        let mut incoming = Incoming::new(Vec::new());
+        while let Some((opcode, _)) = read_frame(&mut self.0, &mut incoming) {
             if opcode == CLOSE {
                 return true;
             }
@@ -528,9 +543,23 @@ fn write_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> io::Result
     stream.write_all(&frame)
 }
 
+/// What has come of a socket and is not given yet.
+struct Incoming {
+    waiting: Vec<u8>,
+    /// The fragments of a message so far; a ping may come between two of them.
+    whole: Option<(u8, Vec<u8>)>,
+}
+
+impl Incoming {
+    fn new(waiting: Vec<u8>) -> Self {
+        let whole = None;
+        Incoming { waiting, whole }
+    }
+}
+
 /// The next message with its opcode, its fragments joined; None at the end of the connection.
-fn read_frame(stream: &mut impl Read, waiting: &mut Vec<u8>) -> Option<(u8, Vec<u8>)> {
-    let mut whole: Option<(u8, Vec<u8>)> = None;
+fn read_frame(stream: &mut impl Read, incoming: &mut Incoming) -> Option<(u8, Vec<u8>)> {
+    let Incoming { waiting, whole } = incoming;
     loop {
         let head = exactly(stream, waiting, 2)?;
         assert_eq!(head[1] & 0x80, 0, "the shack masks no frame");
@@ -550,12 +579,12 @@ fn read_frame(stream: &mut impl Read, waiting: &mut Vec<u8>) -> Option<(u8, Vec<
         if opcode >= CLOSE {
             return Some((opcode, payload));
         }
-        match &mut whole {
+        match whole {
             Some((_, joined)) => joined.extend(payload),
-            None => whole = Some((opcode, payload)),
+            None => *whole = Some((opcode, payload)),
         }
         if last {
-            return whole;
+            return whole.take();
         }
     }
 }
@@ -584,7 +613,10 @@ pub fn thin_link(address: &str, bits_per_second: i64, delay: Duration) -> String
             let (near, far) = (near.expect("a connection"), connect(&to));
             far.set_read_timeout(None).expect("no time limit");
             let pairs = [
-                (near.try_clone().expect("near"), far.try_clone().expect("far")),
+                (
+                    near.try_clone().expect("near"),
+                    far.try_clone().expect("far"),
+                ),
                 (far, near),
             ];
             for ((from, into), way) in pairs.into_iter().zip(&ways) {
