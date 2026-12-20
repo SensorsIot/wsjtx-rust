@@ -32,5 +32,7 @@ mod tc_050_010_rx_frequency;
 mod tc_055_006_order;
 mod tc_057_001_at_once;
 mod tc_057_004_periods;
+mod tc_073_001_request;
 mod tc_081_006_auto;
+mod tc_097_020_editor;
 mod tc_111_023_tx_line;
