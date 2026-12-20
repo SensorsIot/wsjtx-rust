@@ -222,6 +222,32 @@ pub fn in_words(page: &mut Page, value: &str, literal: &str) -> String {
     }
 }
 
+/// The severity and the text template of an ErrorEntry, as ERROR_ENTRIES of the page states them.
+pub fn error_entry(page: &mut Page, name: &str) -> (String, String) {
+    let entries = page.words("ERROR_ENTRIES");
+    let one = member(&entries, name).cloned().expect("an ErrorEntry");
+    let text = |field: &str| match member(&one, field) {
+        Some(Json::String(text)) => text.clone(),
+        _ => panic!("ERROR_ENTRIES.{name}.{field}"),
+    };
+    (text("severity"), text("text"))
+}
+
+/// An entry's template with each `<…>` filled in by these texts in their order.
+pub fn filled(template: &str, parts: &[&str]) -> String {
+    let mut out = String::new();
+    let mut rest = template;
+    for part in parts {
+        let (before, after) = rest.split_once('<').expect("a place to fill");
+        let (_, after) = after.split_once('>').expect("its end");
+        out.push_str(before);
+        out.push_str(part);
+        rest = after;
+    }
+    out.push_str(rest);
+    out
+}
+
 /// The texts of the options of a select, in their order.
 pub fn option_texts(page: &mut Page, select: &str) -> Vec<String> {
     match page.eval(&format!(

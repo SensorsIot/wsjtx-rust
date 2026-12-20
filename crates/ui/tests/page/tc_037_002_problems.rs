@@ -17,17 +17,6 @@ fn station_entries() -> String {
     a(&format!("{} [data-entry]", part("controls")))
 }
 
-/// The severity and the text template of an ErrorEntry, as ERROR_ENTRIES of the page states them.
-fn error_entry(page: &mut Page, name: &str) -> (String, String) {
-    let entries = page.words("ERROR_ENTRIES");
-    let one = member(&entries, name).cloned().expect("an ErrorEntry");
-    let text = |field: &str| match member(&one, field) {
-        Some(Json::String(text)) => text.clone(),
-        _ => panic!("ERROR_ENTRIES.{name}.{field}"),
-    };
-    (text("severity"), text("text"))
-}
-
 /// The entry of this name shows with its severity and this text.
 #[track_caller]
 fn assert_entry(page: &mut Page, name: &str, text: &str) {
@@ -142,21 +131,6 @@ fn an_entry_takes_no_input() {
     page.double_click(&station_entry("slice_not_live"));
     page.assert_no_post();
     assert_eq!(page.count(&station_entries()), 1, "no acknowledgement");
-}
-
-/// The entry's template with each `<…>` filled in by these texts in their order.
-fn filled(template: &str, parts: &[&str]) -> String {
-    let mut out = String::new();
-    let mut rest = template;
-    for part in parts {
-        let (before, after) = rest.split_once('<').expect("a place to fill");
-        let (_, after) = after.split_once('>').expect("its end");
-        out.push_str(before);
-        out.push_str(part);
-        rest = after;
-    }
-    out.push_str(rest);
-    out
 }
 
 // Proves: TC-037-002-P
