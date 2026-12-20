@@ -23,8 +23,9 @@
 use std::ffi::OsString;
 use std::io;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use wstx_settings::{RadioChoice, StationLetter};
 use wstx_shacktime::CurrentTimeMs;
@@ -33,6 +34,23 @@ use wstx_ui::{ActAnswer, ShackAct, ShackValue, SourcedItem, StationAct, StationV
 use crate::agent_link::AgentLink;
 use crate::log_import::LogUpload;
 use crate::shack::PassedTimeSeam;
+
+mod accept;
+pub(crate) mod answers;
+mod connection;
+pub(crate) mod http;
+mod listener;
+mod page_feed;
+mod page_files;
+mod page_socket;
+pub(crate) mod requests;
+mod websocket;
+mod wire;
+
+use accept::Connections;
+use connection::{Link, LinkSeams};
+use listener::Opened;
+use page_files::PageFiles;
 
 /// What the operator link needs of the shack and of the PC, filled by the entry point.
 pub struct OperatorLinkSeams {
@@ -54,7 +72,15 @@ pub struct OperatorLinkSeams {
 
 /// WstxShack::SourceCommit: `given` where it is 40 lower-case hexadecimal digits, else `unknown`.
 pub fn source_commit(given: Option<&str>) -> String {
-    todo!()
+    given
+        .filter(|given| {
+            given.len() == 40
+                && given
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+        })
+        .unwrap_or("unknown")
+        .to_owned()
 }
 
 /// An act with its UI.
@@ -117,7 +143,7 @@ impl TrafficLine {
     /// The line as it stands in the file, without its line feed: `at`, `browser_page` and `bytes`
     /// as decimal numbers with one space between them.
     pub fn text(&self) -> String {
-        todo!()
+        format!("{} {} {}", self.at.0, self.browser_page, self.bytes)
     }
 }
 
@@ -177,7 +203,9 @@ pub struct ListenRefusal {
 
 /// WstxShack::OperatorLink, listening.
 pub struct OperatorLink {
-    _seams: OperatorLinkSeams,
+    address: String,
+    origin: String,
+    connections: Connections,
 }
 
 impl OperatorLink {
@@ -187,22 +215,56 @@ impl OperatorLink {
 
     /// Makes the checks of 'CL-003-07' and listens.
     pub fn listen(listening: Listening, seams: OperatorLinkSeams) -> Result<Self, ListenRefusal> {
-        todo!()
+        let Opened {
+            listener,
+            tls,
+            address,
+            origin,
+        } = listener::open(&listening)?;
+        let unopened = |error: io::Error| ListenRefusal {
+            code: ListenRefusalCode::ResourceUnavailable,
+            detail: format!("{} cannot be listened on: {error}", listening.web_bind),
+        };
+        let link = Link {
+            seams: LinkSeams {
+                uis: seams.uis,
+                agent_link: seams.agent_link,
+                log_upload: seams.log_upload,
+                log: Mutex::new((seams.shack_time, seams.traffic_log)),
+                passed_time: seams.passed_time,
+                source_commit: seams.source_commit,
+            },
+            files: PageFiles::new().map_err(unopened)?,
+            origin: origin.clone(),
+            tls,
+            ended: AtomicBool::new(false),
+            sockets: AtomicUsize::new(0),
+            last_socket: AtomicU64::new(0),
+        };
+        Ok(OperatorLink {
+            address,
+            origin,
+            connections: Connections::take(listener, Arc::new(link)).map_err(unopened)?,
+        })
     }
 
     /// The listener's scheme, `://`, its address and its port: the line 'WSTX address '.
     pub fn address(&self) -> &str {
-        todo!()
+        &self.address
     }
 
     /// The shack's origin: the line 'WSTX listening '.
     pub fn origin(&self) -> &str {
-        todo!()
+        &self.origin
     }
 
     /// The shack has ended: ends every request, socket and connection without an answer and
     /// without a close message.
     pub fn end(self) {
-        todo!()
+        // Without the link nothing is served: its connections end as they are dropped.
+        drop(self.connections);
     }
 }
+
+#[cfg(test)]
+mod tests;

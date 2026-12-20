@@ -1,0 +1,416 @@
+//! What one socket sends and when ('CL-003-02', WstxShack::SocketProtocol): the opening, then each
+//! change at its pace. It reads no clock and sends nothing itself.
+
+use std::collections::VecDeque;
+use std::sync::Arc;
+
+use wstx_settings::{Json, StationLetter};
+use wstx_ui::{Features, ShackValueName, StationItemName, StationValueName};
+
+use super::UiChange;
+use crate::limits::socket_protocol::{
+    COUNTDOWN_THIN_MS, DETAIL_RECENT_ROWS, EVENT_DELAY_MS, HEARTBEAT_MS, SILENT_MS, THIN_ROW_MS,
+    TICK_DETAIL_MS, TICK_THIN_MS,
+};
+use crate::socket::{ServerMessage, SpectrumDetail};
+
+const CURRENT_TIME: &str = ShackValueName::CurrentTimeMs.as_str();
+const PERIOD_GONE: &str = StationValueName::PeriodGonePct.as_str();
+const COUNTDOWN: &str = StationValueName::TuneRemainingSeconds.as_str();
+const THIN_ROW: &str = StationItemName::SpectrumRow.as_str();
+const DETAILED_ROW: &str = StationItemName::DetailedSpectrumRow.as_str();
+
+/// A change in the form the socket gives it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Shown {
+    /// A value, of the ShackUI where there is no station.
+    Value(Option<StationLetter>, &'static str, Json),
+    Item(StationLetter, &'static str, Features),
+    Station(StationLetter, bool),
+}
+
+impl From<&UiChange> for Shown {
+    fn from(change: &UiChange) -> Self {
+        match change {
+            UiChange::ShackValue(value) => Shown::Value(None, value.name().as_str(), value.json()),
+            UiChange::StationValue(station, value) => {
+                Shown::Value(Some(*station), value.name().as_str(), value.json())
+            }
+            UiChange::StationItem(station, item) => {
+                Shown::Item(*station, item.item.name().as_str(), item.json())
+            }
+            UiChange::Station(station, is_there) => Shown::Station(*station, *is_there),
+        }
+    }
+}
+
+/// What the socket does next.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Next {
+    Message(ServerMessage),
+    /// The heartbeat, with a ping.
+    Heartbeat,
+    /// The socket answered no ping for silentMs: it is closed in place of this heartbeat.
+    Silent,
+}
+
+/// The feed of one socket. A time is the passed time in ms.
+pub(crate) struct PageFeed {
+    opening: VecDeque<ServerMessage>,
+    /// When the opening was whole; absent before.
+    opened: Option<i64>,
+    heartbeat_at: i64,
+    /// When the last ping was answered; before the first answer, the opening.
+    answered_at: i64,
+    ping_waits: bool,
+    ticked_at: i64,
+    replies: VecDeque<ServerMessage>,
+    items: VecDeque<ServerMessage>,
+    current_time_ms: Option<i64>,
+    shack: Gathered,
+    stations: Vec<StationFeed>,
+    /// Which station's rows go first, so that no station's rows hold up another's.
+    rows_from: usize,
+}
+
+struct StationFeed {
+    letter: StationLetter,
+    detail: SpectrumDetail,
+    values: Gathered,
+    period_gone_pct: Option<i64>,
+    /// At thin the latest row, at detail those that wait.
+    rows: VecDeque<Features>,
+    thin_row_at: Option<i64>,
+}
+
+/// The changed values of one UI that wait to go.
+#[derive(Default)]
+struct Gathered {
+    changed: Vec<(&'static str, Json)>,
+    sent_at: Option<i64>,
+    countdown_at: Option<i64>,
+}
+
+impl Gathered {
+    fn change(&mut self, name: &'static str, value: Json) {
+        match self.changed.iter_mut().find(|(given, _)| *given == name) {
+            Some((_, waiting)) => *waiting = value,
+            None => self.changed.push((name, value)),
+        }
+    }
+
+    /// The values to send now. `thin`: the Tune's seconds alone go at the pace of a thin link.
+    fn due(&mut self, now: i64, thin: bool) -> Option<Vec<(&'static str, Json)>> {
+        if self.changed.is_empty() || !passed(self.sent_at, now, EVENT_DELAY_MS) {
+            return None;
+        }
+        let countdown = self.changed.iter().any(|(name, _)| *name == COUNTDOWN);
+        let alone = countdown && self.changed.len() == 1;
+        if alone && thin && !passed(self.countdown_at, now, COUNTDOWN_THIN_MS) {
+            return None;
+        }
+        self.sent_at = Some(now);
+        if countdown {
+            self.countdown_at = Some(now);
+        }
+        Some(std::mem::take(&mut self.changed))
+    }
+}
+
+/// Whether the time since the last one, if any, has passed.
+fn passed(last: Option<i64>, now: i64, ms: i64) -> bool {
+    last.map_or(true, |last| now - last >= ms)
+}
+
+impl PageFeed {
+    /// The feed of a socket that opens, with what the UIs show now.
+    pub(crate) fn new(version: &str, build: &str, shown: Vec<Shown>) -> Self {
+        let mut feed = PageFeed {
+            opening: VecDeque::new(),
+            opened: None,
+            heartbeat_at: 0,
+            answered_at: 0,
+            ping_waits: false,
+            ticked_at: 0,
+            replies: VecDeque::new(),
+            items: VecDeque::new(),
+            current_time_ms: None,
+            shack: Gathered::default(),
+            stations: Vec::new(),
+            rows_from: 0,
+        };
+        let mut values: Vec<(Option<StationLetter>, Vec<_>)> = vec![(None, Vec::new())];
+        let mut items = Vec::new();
+        for shown in shown {
+            match shown {
+                Shown::Value(station, name, value) => {
+                    feed.keep_for_tick(station, name, &value);
+                    if let Some(letter) = station {
+                        feed.station(letter);
+                    }
+                    match values.iter_mut().find(|(of, _)| *of == station) {
+                        Some((_, values)) => values.push((name, value)),
+                        None => values.push((station, vec![(name, value)])),
+                    }
+                }
+                Shown::Item(station, name, item) => {
+                    feed.station(station);
+                    // Every socket starts without a row.
+                    if name != THIN_ROW && name != DETAILED_ROW {
+                        items.push(ServerMessage::Item {
+                            station,
+                            name,
+                            item,
+                        });
+                    }
+                }
+                Shown::Station(letter, is_there) => feed.change_station(letter, is_there),
+            }
+        }
+        feed.opening.push_back(ServerMessage::StationStatus {
+            version: version.to_owned(),
+            build: build.to_owned(),
+        });
+        feed.opening.extend(
+            values
+                .into_iter()
+                .filter(|(_, values)| !values.is_empty())
+                .map(|(station, values)| ServerMessage::Values { station, values }),
+        );
+        feed.opening.extend(items);
+        feed.opening.push_back(ServerMessage::Whole);
+        feed
+    }
+
+    /// Whether the opening is not whole yet.
+    pub(crate) fn is_opening(&self) -> bool {
+        self.opened.is_none()
+    }
+
+    /// Whether the change is a row this socket does not get, which need not be written as JSON.
+    pub(crate) fn passes_over(&self, change: &Arc<UiChange>) -> bool {
+        match &**change {
+            UiChange::StationItem(station, item) => {
+                let name = item.item.name().as_str();
+                (name == THIN_ROW || name == DETAILED_ROW) && !self.takes_row(*station, name)
+            }
+            _ => false,
+        }
+    }
+
+    fn takes_row(&self, station: StationLetter, name: &str) -> bool {
+        let detail = self
+            .stations
+            .iter()
+            .find(|feed| feed.letter == station)
+            .map_or(SpectrumDetail::Off, |feed| feed.detail);
+        match detail {
+            SpectrumDetail::Off => false,
+            SpectrumDetail::Thin => name == THIN_ROW,
+            SpectrumDetail::Detail => name == DETAILED_ROW,
+        }
+    }
+
+    /// Takes a change of what the UIs show.
+    pub(crate) fn change(&mut self, shown: Shown) {
+        match shown {
+            Shown::Value(station, name, value) => {
+                if self.keep_for_tick(station, name, &value) {
+                    return;
+                }
+                match station {
+                    None => self.shack.change(name, value),
+                    Some(letter) => self.station(letter).values.change(name, value),
+                }
+            }
+            Shown::Item(station, name, item) if name == THIN_ROW || name == DETAILED_ROW => {
+                if self.takes_row(station, name) {
+                    let most = if name == THIN_ROW {
+                        1
+                    } else {
+                        DETAIL_RECENT_ROWS
+                    };
+                    let rows = &mut self.station(station).rows;
+                    rows.push_back(item);
+                    if rows.len() > most {
+                        rows.pop_front();
+                    }
+                }
+            }
+            Shown::Item(station, name, item) => self.items.push_back(ServerMessage::Item {
+                station,
+                name,
+                item,
+            }),
+            Shown::Station(letter, is_there) => self.change_station(letter, is_there),
+        }
+    }
+
+    /// Sets how much of a station's waterfall goes, and answers it.
+    pub(crate) fn subscribe(&mut self, id: u64, station: StationLetter, spectrum: SpectrumDetail) {
+        let feed = self.station(station);
+        if feed.detail != spectrum {
+            feed.detail = spectrum;
+            feed.rows.clear();
+        }
+        self.reply(ServerMessage::SpectrumSubscription {
+            id,
+            station,
+            spectrum,
+        });
+    }
+
+    pub(crate) fn reply(&mut self, message: ServerMessage) {
+        self.replies.push_back(message);
+    }
+
+    /// The page answered a ping.
+    pub(crate) fn ping_answered(&mut self, now: i64) {
+        self.ping_waits = false;
+        self.answered_at = now;
+    }
+
+    /// What goes now, if anything. `current_time` is read where the UIs have given none.
+    pub(crate) fn next(&mut self, now: i64, current_time: impl FnOnce() -> i64) -> Option<Next> {
+        if let Some(message) = self.opening.pop_front() {
+            if self.opening.is_empty() {
+                self.opened = Some(now);
+                self.heartbeat_at = now;
+                self.answered_at = now;
+                self.ticked_at = now;
+            }
+            return Some(Next::Message(message));
+        }
+        if now - self.heartbeat_at >= HEARTBEAT_MS {
+            if self.ping_waits && now - self.answered_at >= SILENT_MS {
+                return Some(Next::Silent);
+            }
+            self.heartbeat_at = now;
+            self.ping_waits = true;
+            return Some(Next::Heartbeat);
+        }
+        self.replies
+            .pop_front()
+            .or_else(|| self.items.pop_front())
+            .or_else(|| self.values(now))
+            .or_else(|| self.tick(now, current_time))
+            .or_else(|| self.row(now))
+            .map(Next::Message)
+    }
+
+    fn values(&mut self, now: i64) -> Option<ServerMessage> {
+        if let Some(values) = self.shack.due(now, false) {
+            return Some(ServerMessage::Values {
+                station: None,
+                values,
+            });
+        }
+        self.stations.iter_mut().find_map(|feed| {
+            let thin = feed.detail != SpectrumDetail::Detail;
+            let values = feed.values.due(now, thin)?;
+            Some(ServerMessage::Values {
+                station: Some(feed.letter),
+                values,
+            })
+        })
+    }
+
+    /// The tick of every station that has it due, on one grid from the opening on, so that those
+    /// due together go in one message.
+    fn tick(&mut self, now: i64, current_time: impl FnOnce() -> i64) -> Option<ServerMessage> {
+        let opened = self.opened?;
+        let last = self.ticked_at;
+        let due = |every: i64| (now - opened) / every > (last - opened) / every;
+        let (detail_due, thin_due) = (due(TICK_DETAIL_MS), due(TICK_THIN_MS));
+        if !detail_due {
+            return None;
+        }
+        self.ticked_at = now;
+        let is_due = |feed: &&StationFeed| thin_due || feed.detail == SpectrumDetail::Detail;
+        let stations = self.stations.iter().filter(is_due);
+        if !thin_due && stations.clone().next().is_none() {
+            return None;
+        }
+        let period_gone_pct = stations
+            .filter_map(|feed| Some((feed.letter, feed.period_gone_pct?)))
+            .collect();
+        Some(ServerMessage::StationTick {
+            current_time_ms: self.current_time_ms.unwrap_or_else(current_time),
+            period_gone_pct,
+        })
+    }
+
+    fn row(&mut self, now: i64) -> Option<ServerMessage> {
+        let count = self.stations.len();
+        (0..count).find_map(|step| {
+            let at = (self.rows_from + step) % count;
+            let feed = &mut self.stations[at];
+            let thin = feed.detail == SpectrumDetail::Thin;
+            if thin && !passed(feed.thin_row_at, now, THIN_ROW_MS) {
+                return None;
+            }
+            let item = feed.rows.pop_front()?;
+            if thin {
+                feed.thin_row_at = Some(now);
+            }
+            self.rows_from = at + 1;
+            Some(ServerMessage::Item {
+                station: feed.letter,
+                name: if thin { THIN_ROW } else { DETAILED_ROW },
+                item,
+            })
+        })
+    }
+
+    /// Keeps the two values that change all the time; they go in `station.tick` alone.
+    fn keep_for_tick(
+        &mut self,
+        station: Option<StationLetter>,
+        name: &'static str,
+        value: &Json,
+    ) -> bool {
+        let number = match value {
+            Json::Number(number) => number.parse().ok(),
+            _ => None,
+        };
+        match station {
+            None if name == CURRENT_TIME => self.current_time_ms = number,
+            Some(letter) if name == PERIOD_GONE => self.station(letter).period_gone_pct = number,
+            _ => return false,
+        }
+        true
+    }
+
+    fn change_station(&mut self, letter: StationLetter, is_there: bool) {
+        if is_there {
+            self.station(letter);
+        } else {
+            // What waits of a station that has ended would show it again.
+            self.stations.retain(|feed| feed.letter != letter);
+            self.items.retain(
+                |item| !matches!(item, ServerMessage::Item { station, .. } if *station == letter),
+            );
+        }
+    }
+
+    fn station(&mut self, letter: StationLetter) -> &mut StationFeed {
+        let at = match self.stations.iter().position(|feed| feed.letter == letter) {
+            Some(at) => at,
+            None => {
+                self.stations.push(StationFeed {
+                    letter,
+                    detail: SpectrumDetail::Off,
+                    values: Gathered::default(),
+                    period_gone_pct: None,
+                    rows: VecDeque::new(),
+                    thin_row_at: None,
+                });
+                self.stations.len() - 1
+            }
+        };
+        &mut self.stations[at]
+    }
+}
+
+#[cfg(test)]
+mod tests;

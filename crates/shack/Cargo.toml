@@ -20,6 +20,16 @@ wstx-shacklog = { path = "../shacklog" }
 wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
 wstx-ui = { path = "../ui" }
+# The operator link. SHA-256 of the ClientBuild and SHA-1 of a socket's opening; it is rustls' provider.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+# gzip of the BrowserPage's files.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# A wait for a connection that the end of the shack can end, which std cannot do.
+mio = { version = "1", default-features = false, features = ["net", "os-poll"] }
+# TLS of the listener.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# The send buffer of a socket, and a bind that does not listen, which std does not have.
+socket2 = "0.6"
 
 # The end of the PC's session comes only by a window's messages, which std does not give
 # ('CL-005-09').
