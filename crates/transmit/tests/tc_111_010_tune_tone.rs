@@ -360,10 +360,17 @@ fn the_qso_moves_the_tx_offset_while_a_tune_is_under_way_and_the_tone_stays() {
     b.tell(|t| t.set_tx_offset_by_qso(frequency));
     assert_eq!(b.transmit.tx_offset_hz(), 1800.0, "taken during the tone");
     assert_eq!(b.take_course(), [], "the tone keeps its frequency");
-    assert!(b.transmit.tune_on() && b.transmit.on_air(), "the tone goes on");
+    assert!(
+        b.transmit.tune_on() && b.transmit.on_air(),
+        "the tone goes on"
+    );
     b.tune(false, None);
     ended(&b);
-    assert_eq!(b.transmit.tx_offset_hz(), 1800.0, "for the next transmission");
+    assert_eq!(
+        b.transmit.tx_offset_hz(),
+        1800.0,
+        "for the next transmission"
+    );
 }
 
 // Factor: allowedAtTune=true; from the requirement

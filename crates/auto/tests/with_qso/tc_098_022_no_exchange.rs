@@ -49,7 +49,9 @@ fn an_exchange_that_cannot_be_sent_is_waited_on_as_a_missing_one() {
     rtty.contest_special_activity = Activity::Rtty;
     let field_day = contest("arrl_field_day", cq_keys());
     // Just past and at the edge of the forms CL-010-12 can send.
-    for (contest, unsendable, sendable) in [(field_day, "33A EMA", "32A EMA"), (rtty, "8000", "7999")] {
+    for (contest, unsendable, sendable) in
+        [(field_day, "33A EMA", "32A EMA"), (rtty, "8000", "7999")]
+    {
         let activity = contest.contest_special_activity;
         let mut b = Bench::with(
             keys(),
@@ -60,7 +62,11 @@ fn an_exchange_that_cannot_be_sent_is_waited_on_as_a_missing_one() {
             |v| v.contest = Some(contest),
             |_| {},
         );
-        assert_eq!(b.auto.wait_reason(), Some(WaitReason::NoQsoExchange), "{unsendable}");
+        assert_eq!(
+            b.auto.wait_reason(),
+            Some(WaitReason::NoQsoExchange),
+            "{unsendable}"
+        );
         for _ in 0..3 {
             b.list(vec![]);
         }

@@ -33,7 +33,11 @@ fn after_two_lists_of_pause_the_next_one_brings_the_cq() {
     b.list(vec![]);
     assert_eq!(b.auto.cq_pause_left(), Some(1));
     b.list(vec![]);
-    assert_eq!(b.auto.cq_pause_left(), None, "after the last list of the pause");
+    assert_eq!(
+        b.auto.cq_pause_left(),
+        None,
+        "after the last list of the pause"
+    );
     assert_eq!(b.asked(), []);
     b.list(vec![]);
     assert_eq!(b.asked(), [Asked::StartCq], "the CQ wait does not add");
