@@ -43,6 +43,7 @@ const METHOD_HEADER: &str = "mcp-method";
 const NAME_HEADER: &str = "mcp-name";
 /// The keys of `_meta` the modern version names.
 const META_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+const META_CLIENT_CAPABILITIES: &str = "io.modelcontextprotocol/clientCapabilities";
 const META_SERVER_INFO: &str = "io.modelcontextprotocol/serverInfo";
 
 /// A request at the endpoint as it came: the operator link checks nothing of it ('CL-003-17').
@@ -160,10 +161,15 @@ impl Era {
         }
     }
 
-    /// A result in the form of the version.
+    /// A result in the form of the version: a modern one says that it is complete and names the
+    /// server under `_meta`.
     fn result(self, mut members: Vec<(String, Json)>) -> Json {
         if self == Era::Modern {
             members.insert(0, ("resultType".to_owned(), string("complete")));
+            members.push((
+                "_meta".to_owned(),
+                object([(META_SERVER_INFO, server_info())]),
+            ));
         }
         Json::Object(members)
     }
@@ -172,8 +178,8 @@ impl Era {
     /// which can change at any moment.
     fn listing(self, mut members: Vec<(String, Json)>) -> Json {
         if self == Era::Modern {
-            members.push(("ttlMs".to_owned(), number(0)));
-            members.push(("cacheScope".to_owned(), string("private")));
+            members.push(("ttlMs".to_owned(), number(mcp_endpoint::TTL_MS)));
+            members.push(("cacheScope".to_owned(), string(mcp_endpoint::CACHE_SCOPE)));
         }
         self.result(members)
     }
@@ -260,10 +266,6 @@ impl AgentLink {
             ("supportedVersions".to_owned(), Json::Array(supported)),
             ("capabilities".to_owned(), capabilities()),
             ("instructions".to_owned(), string(&self.instructions())),
-            (
-                "_meta".to_owned(),
-                object([(META_SERVER_INFO, server_info())]),
-            ),
         ])
     }
 
@@ -416,6 +418,15 @@ fn version(rpc: &RpcRequest, headers: &[(String, Vec<u8>)]) -> Result<Era, RpcEr
                 format!("{META_VERSION} is no text."),
             ));
         };
+        if meta
+            .and_then(|meta| member(meta, META_CLIENT_CAPABILITIES))
+            .is_none()
+        {
+            return Err(RpcError::new(
+                INVALID_PARAMS,
+                format!("{META_CLIENT_CAPABILITIES} is missing."),
+            ));
+        }
         if given != protocol_versions::MODERN {
             return Err(RpcError::version_not_offered(given));
         }

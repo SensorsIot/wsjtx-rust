@@ -104,6 +104,10 @@ pub mod mcp_endpoint {
     pub const BODY_BYTES_MAX: usize = 65_536;
     /// serverName.
     pub const SERVER_NAME: &str = "wstx-rust";
+    /// ttlMs.
+    pub const TTL_MS: i64 = 0;
+    /// cacheScope.
+    pub const CACHE_SCOPE: &str = "private";
 }
 
 /// WstxShack::ProtocolVersions.

@@ -145,7 +145,12 @@ fn version_of(method: &str, params: &str, given: &[(&str, &str)]) -> Result<Era,
 #[test]
 fn the_version_of_a_request_follows_its_meta_and_its_headers() {
     let meta = |version: &str| {
-        format!(r#"{{"name":"t","_meta":{{"io.modelcontextprotocol/protocolVersion":{version}}}}}"#)
+        format!(
+            r#"{{"name":"t","_meta":{{"io.modelcontextprotocol/protocolVersion":{version},"io.modelcontextprotocol/clientCapabilities":{{}}}}}}"#
+        )
+    };
+    let no_capabilities = |version: &str| {
+        format!(r#"{{"_meta":{{"io.modelcontextprotocol/protocolVersion":{version}}}}}"#)
     };
     let modern = meta("\"2026-07-28\"");
     let version = ("mcp-protocol-version", "2026-07-28");
@@ -172,6 +177,18 @@ fn the_version_of_a_request_follows_its_meta_and_its_headers() {
         ("initialize", &modern, &[], Err(-32020)),
         ("ping", &meta("1"), &[], Err(-32602)),
         ("ping", &meta("\"2025-06-18\""), &[old], Err(-32022)),
+        (
+            "ping",
+            &no_capabilities("\"2026-07-28\""),
+            &[version, ("mcp-method", "ping")],
+            Err(-32602),
+        ),
+        (
+            "ping",
+            &no_capabilities("\"2025-06-18\""),
+            &[old],
+            Err(-32602),
+        ),
         ("initialize", "{}", &[other], Ok(Era::Legacy)),
         ("ping", "{}", &[old], Ok(Era::Legacy)),
         ("ping", "{}", &[], Err(-32020)),
@@ -188,9 +205,18 @@ fn the_version_of_a_request_follows_its_meta_and_its_headers() {
 
 #[test]
 fn a_modern_result_says_that_it_is_complete() {
+    let server = format!(
+        r#""_meta":{{"io.modelcontextprotocol/serverInfo":{{"name":"wstx-rust","version":"{}"}}}}"#,
+        env!("CARGO_PKG_VERSION")
+    );
+    assert_eq!(
+        Era::Modern.result(vec![]).text(),
+        format!(r#"{{"resultType":"complete",{server}}}"#)
+    );
     assert_eq!(
         Era::Modern.listing(vec![]).text(),
-        r#"{"resultType":"complete","ttlMs":0,"cacheScope":"private"}"#
+        format!(r#"{{"resultType":"complete","ttlMs":0,"cacheScope":"private",{server}}}"#)
     );
+    assert_eq!(Era::Legacy.result(vec![]).text(), "{}");
     assert_eq!(Era::Legacy.listing(vec![]).text(), "{}");
 }
