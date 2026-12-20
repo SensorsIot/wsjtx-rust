@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use wstx_qso::free_slot_choice_limits::CLEARANCE_HZ;
 use wstx_qso::{
-    tx_offset_choice, Activity, ChoicePurpose, HaltQSO, QSOEnded, QSOExchangeKind, SetTxOffset,
-    StartCQ, TxChoice,
+    qso_exchange_sendable, tx_offset_choice, Activity, ChoicePurpose, HaltQSO, QSOEnded,
+    QSOExchangeKind, SetTxOffset, StartCQ, TxChoice,
 };
 use wstx_ranking::receive::PeriodDecoded;
 use wstx_ranking::RankedList;
@@ -328,8 +328,7 @@ impl Auto {
         } else if self.off_band {
             Some(WaitReason::OffBand)
         } else if in_contest
-            && matches!(activity, Activity::FieldDay | Activity::Rtty)
-            && self.seams.station.qso_exchange().is_none()
+            && !qso_exchange_sendable(activity, self.seams.station.qso_exchange().as_deref())
         {
             Some(WaitReason::NoQsoExchange)
         } else {
