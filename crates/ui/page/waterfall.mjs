@@ -8,13 +8,571 @@
 // The functions below the builder have no DOM, so that node runs them alone. A width and a height are
 // in CSS pixels, a colour is [red, green, blue], each 0 to 255.
 
+import { button, make, setDisabled, setHelp, setMark, setText } from "./dom.mjs";
+import { DISPLAY_LEVELS, FREE_SLOT_MARKS, RX_TX_STRIP, words } from "./words.mjs";
+
+/** The end of the frequency scale ('CL-006-08'), in Hz. */
+const SCALE_HZ = 3000;
+/** The distance of the ruler's ticks with a number, in Hz. */
+const TICK_HZ = 200;
+/** The samples of the slice audio in a second (WstxReceive::SliceAudio). */
+const SAMPLES_PER_SECOND = 12000;
+/** The slice audio of a detailed row and of a spectrum row, in ms (CL-006-02). */
+const DETAILED_ROW_MS = 200;
+const THIN_ROW_MS = 1000;
+/** The operator link gives a spectrum row once in this time (SocketProtocol::thinRowMs), in ms: a
+ * row stands until the next one, since what lies between was left out and is not missing. */
+const THIN_PACE_MS = 2000;
+/** The height of a second of slice audio at speed 1: the default height shows two FT8 periods. */
+const PX_PER_SECOND = 4;
+const DEFAULT_HEIGHT_PX = 120;
+/** The height of the band of a run of transmit rows. */
+const TRANSMIT_BAND_PX = 6;
+const PERIOD_LINE_COLOUR = Object.freeze([150, 160, 175]);
+/** The level at the top of a level's range (WstxReceive, 120 dB above -120 dBFS). */
+const LEVEL_MAX = 120;
+/** The width of a signal by the OperatingMode, in Hz (OperatingModeFigures): WSJT-X's bracket. */
+const SIGNAL_HZ = Object.freeze({ ft8: 50, ft4: 83.3 });
+/** The steps the operator can choose from (DisplaySettings' ranges). */
+const ZERO_DB = Object.freeze({ min: -30, max: 30, step: 1 });
+const GAIN_DB = Object.freeze({ min: 10, max: 80, step: 1 });
+const SPEED = Object.freeze({ min: 0.5, max: 8, step: DISPLAY_LEVELS.SPEED_STEP });
+
+/** Why a control that Auto holds is disabled ('CL-010-16'). */
+export const AUTO_HOLDS = "Auto is on: only the halts act";
+
 /** Builds the waterfall.
  * @param {HTMLElement} place
  * @param {(name: string, features: object) => Promise<object>} act
+ * @param {(text: string) => void} [say] shows a text in the result line
  * @returns {{row(row: object): void, show(shown: import("./link.mjs").Shown,
  *   shack: import("./link.mjs").Shown, names: string[]): void}} */
-export function buildWaterfall(place, act) {
-  throw new Error("not built");
+export function buildWaterfall(place, act, say = () => {}) {
+  const document = place.ownerDocument;
+  const el = (tag, attributes, ...children) => make(document, tag, attributes, ...children);
+
+  const slots = el("div", { class: "slots" });
+  const ticks = el("div", { class: "ticks" });
+  for (let hz = 0; hz <= SCALE_HZ; hz += TICK_HZ) {
+    const tick = el("span", { class: "tick", text: String(hz) });
+    tick.style.left = `${hzToX(hz, 100)}%`;
+    ticks.append(tick);
+  }
+  const lineCanvas = el("canvas", { class: "spectrum-line", "data-canvas": "spectrum_line" });
+  const canvas = el("canvas", { class: "rows", "data-canvas": "waterfall" });
+  const seconds = el("div", { class: "seconds", "aria-hidden": "true" });
+  const rxLine = el("div", { class: "offset-line rx", "data-line": "rx", hidden: true });
+  const txLine = el("div", { class: "offset-line tx", "data-line": "tx", hidden: true });
+  const pointer = el("div", { class: "pointer", "data-pointer": true, hidden: true });
+  const notReady = el("div", { class: "not-ready", "data-text": "not_ready", hidden: true });
+  const level = el("div", { class: "receive-level", "data-text": "receive_level" });
+
+  const view = (name, label, help, range, path) => {
+    const input = el("input", { type: "number", "data-control": name, ...stringsOf(range) });
+    input.setAttribute("aria-label", label);
+    setHelp(input, help);
+    input.addEventListener("change", () => {
+      const value = input.valueAsNumber;
+      const isRight = value >= range.min && value <= range.max && value % range.step === 0;
+      showView();
+      if (!isRight) {
+        say(`${label} is ${range.min} to ${range.max} in steps of ${range.step}`);
+        return;
+      }
+      act("save_shack", { changes: [{ [`display_settings.${path}`]: value }] });
+    });
+    return { input, path, label: el("label", { class: "view", text: `${label} ` }, input) };
+  };
+  const views = [
+    view("zero", "Zero", "The black of the colours: higher brightens.", ZERO_DB, "zero_db"),
+    view("gain", "Gain", "The span of the colours in dB: higher weakens them.", GAIN_DB, "gain_db"),
+    view("speed", "Speed", "How fast the rows move down.", SPEED, "speed"),
+  ];
+
+  const stage = el(
+    "div",
+    { class: "stage" },
+    canvas,
+    seconds,
+    rxLine,
+    txLine,
+    notReady,
+    el("div", { class: "corner" }, level, ...views.map((one) => one.label)),
+    pointer,
+  );
+  const divider = el("div", { class: "divider", "data-control": "divider" });
+  setHelp(divider, "Drag to set the height of the waterfall.");
+  const scale = el("div", { class: "scale" }, el("div", { class: "ruler" }, ticks, slots));
+  scale.append(lineCanvas, stage, divider);
+  const strip = buildStrip();
+  place.append(scale, strip.element);
+
+  /** The rows, oldest first: each { levels, flattened, first, ms, transmit, startsPeriod } or a gap
+   * { gap: true, ms }. */
+  let rows = [];
+  let settings = null;
+  let auto = false;
+  let band;
+  let mode;
+  let wasReady = true;
+  let offsets = { rx: undefined, tx: undefined };
+  let lastPeriod = null;
+  let draggedHeight = null;
+  /** The shack time at a moment of the browser's own clock, by which the start of a period is found
+   * in spectrum rows, which do not name it. */
+  let tick = null;
+  let dirty = false;
+
+  const height = () =>
+    draggedHeight ?? (settings?.signal_height_px > 0 ? settings.signal_height_px : DEFAULT_HEIGHT_PX);
+  const speed = () => settings?.speed ?? 1;
+  const isOff = () => settings?.waterfall_rows === "off";
+
+  function redraw() {
+    if (dirty) return;
+    dirty = true;
+    const frame = document.defaultView?.requestAnimationFrame;
+    const draw = () => {
+      dirty = false;
+      drawRows();
+      drawLine();
+    };
+    // A hidden page gets no frame; it is drawn when it is shown again.
+    if (frame && document.visibilityState !== "hidden") document.defaultView.requestAnimationFrame(draw);
+    else draw();
+  }
+
+  /** The segments from the top down: rows, gaps and whole runs of transmit rows, each with its
+   * height, until the canvas is full. */
+  function segments(full) {
+    const found = [];
+    let used = 0;
+    for (let at = rows.length - 1; at >= 0 && used < full; at -= 1) {
+      const row = rows[at];
+      if (row.transmit) {
+        const from = at;
+        let ms = row.ms;
+        while (at > 0 && (rows[at - 1].transmit || (rows[at - 1].gap && rows[at - 2]?.transmit))) {
+          at -= 1;
+          ms += rows[at].ms;
+        }
+        found.push({ row: rows[from], px: TRANSMIT_BAND_PX, ms, startsPeriod: rows[at].startsPeriod });
+        used += TRANSMIT_BAND_PX;
+      } else {
+        const px = rowHeight(row.ms, speed());
+        found.push({ row, px, ms: row.ms, startsPeriod: row.startsPeriod });
+        used += px;
+      }
+    }
+    // What has left the canvas is gone, with a margin for a higher canvas or a slower speed.
+    const most = Math.ceil(rowsIn(full) * 4);
+    if (rows.length > most) rows = rows.slice(-most);
+    return found;
+  }
+
+  const rowsIn = (full) => Math.max(600, full / rowHeight(DETAILED_ROW_MS, SPEED.min));
+
+  function drawRows() {
+    const full = height();
+    stage.style.height = `${full}px`;
+    const width = Math.round(stage.clientWidth);
+    const context = canvas.getContext?.("2d");
+    if (!context || width === 0) return;
+    const ratio = document.defaultView?.devicePixelRatio || 1;
+    const wide = Math.round(width * ratio);
+    const high = Math.round(full * ratio);
+    if (canvas.width !== wide || canvas.height !== high) {
+      canvas.width = wide;
+      canvas.height = high;
+    }
+    const image = context.createImageData(wide, high);
+    const pixels = new Uint32Array(image.data.buffer);
+    pixels.fill(packed(colour(0)));
+    const display = { zero_db: settings?.zero_db ?? 0, gain_db: settings?.gain_db ?? 50 };
+    let top = 0;
+    let msDown = 0;
+    let nextMark = 0;
+    const marks = [];
+    for (const segment of isOff() ? [] : segments(full)) {
+      const from = Math.round(top * ratio);
+      const to = Math.min(high, Math.round((top + segment.px) * ratio));
+      // The ruler tells the age in seconds, whatever the height a band of a transmission has.
+      while (nextMark <= msDown + segment.ms) {
+        const share = segment.ms > 0 ? (nextMark - msDown) / segment.ms : 0;
+        marks.push({ ms: nextMark, top: top + share * segment.px });
+        nextMark += 5000;
+      }
+      top += segment.px;
+      msDown += segment.ms;
+      if (to <= from) continue;
+      const line = lineOf(segment.row, wide, display);
+      for (let y = from; y < to; y += 1) pixels.set(line, y * wide);
+      if (segment.startsPeriod && to - 1 < high) {
+        pixels.fill(packed(PERIOD_LINE_COLOUR), (to - 1) * wide, to * wide);
+      }
+    }
+    context.putImageData(image, 0, 0);
+    seconds.replaceChildren(
+      ...marks
+        .filter((mark) => mark.ms > 0 && mark.top < full - 8)
+        .map((mark) => {
+          const label = el("span", { text: `${mark.ms / 1000} s` });
+          label.style.top = `${mark.top}px`;
+          return label;
+        }),
+    );
+  }
+
+  /** The pixels of a row, kept until the width, Zero or Gain changes. */
+  function lineOf(row, wide, display) {
+    const key = `${wide}/${display.zero_db}/${display.gain_db}`;
+    if (row.line && row.lineKey === key) return row.line;
+    const line = new Uint32Array(wide);
+    if (row.gap) line.fill(packed(GAP_COLOUR));
+    else if (row.transmit) line.fill(packed(TRANSMIT_COLOUR));
+    else {
+      const indexes = colourIndexes(row.levels, { ...display, flattened: row.flattened });
+      for (let x = 0; x < wide; x += 1) {
+        line[x] = PALETTE[indexes[Math.floor((x * indexes.length) / wide)]];
+      }
+    }
+    row.line = line;
+    row.lineKey = key;
+    return line;
+  }
+
+  function drawLine() {
+    const isOn = settings?.spectrum_line === true && !isOff();
+    lineCanvas.hidden = !isOn;
+    const context = isOn ? lineCanvas.getContext?.("2d") : null;
+    const width = lineCanvas.clientWidth;
+    const full = lineCanvas.clientHeight;
+    if (!context || width === 0) return;
+    const ratio = document.defaultView?.devicePixelRatio || 1;
+    lineCanvas.width = Math.round(width * ratio);
+    lineCanvas.height = Math.round(full * ratio);
+    const row = rows.findLast((one) => !one.gap && !one.transmit);
+    if (!row) return;
+    const display = { ...settings, flattened: row.flattened };
+    context.scale(ratio, ratio);
+    context.strokeStyle = "#7fd4ff";
+    context.lineWidth = 1;
+    context.beginPath();
+    row.levels.forEach((one, at) => {
+      const x = ((at + 0.5) / row.levels.length) * width;
+      context.lineTo(x, spectrumLineY(one, display, full - 1) + 0.5);
+    });
+    context.stroke();
+  }
+
+  /** The row at a height of the canvas. */
+  function rowAt(y) {
+    let top = 0;
+    for (const segment of segments(height())) {
+      top += segment.px;
+      if (y < top) return segment.row;
+    }
+    return null;
+  }
+
+  function take(given) {
+    const levels = levelsOf(given.levels);
+    if (!levels || isOff()) return;
+    const isDetailed = levels.length > 128;
+    if (isDetailed !== (settings?.waterfall_rows !== "thin")) return;
+    const ms = isDetailed ? DETAILED_ROW_MS : THIN_ROW_MS;
+    const row = {
+      levels,
+      first: given.first_sample,
+      ms,
+      transmit: given.transmit_period === true,
+      flattened: settings?.flatten !== false,
+      startsPeriod: startsPeriod(given),
+    };
+    const before = rows.at(-1);
+    if (before && !before.gap) {
+      const apart = ((row.first - before.first) / SAMPLES_PER_SECOND) * 1000;
+      // Rows come in the order of their samples; one that comes again or late is left out.
+      if (apart <= 0) return;
+      const pace = isDetailed ? DETAILED_ROW_MS : THIN_PACE_MS;
+      if (apart <= pace) before.ms = Math.max(apart, before.ms);
+      else rows.push({ gap: true, ms: Math.max(ms, apart - before.ms) });
+    }
+    rows.push(row);
+    redraw();
+  }
+
+  function startsPeriod(given) {
+    let period = given.period_start_ms;
+    if (period === undefined && tick) {
+      const now = tick.shackMs + (performance.now() - tick.atMs);
+      const length = mode === "ft4" ? 7500 : 15000;
+      period = Math.floor((now - THIN_ROW_MS) / length) * length;
+    }
+    const starts = lastPeriod !== null && period !== undefined && period !== lastPeriod;
+    if (period !== undefined) lastPeriod = period;
+    return starts;
+  }
+
+  function showView() {
+    for (const { input, path } of views) {
+      const value = settings?.[path];
+      if (document.activeElement === input && input.value !== String(input.wstxShown)) continue;
+      input.wstxShown = value ?? "";
+      input.value = value ?? "";
+    }
+  }
+
+  function showLines() {
+    const width = SIGNAL_HZ[mode] ?? SIGNAL_HZ.ft8;
+    for (const [line, offset] of [
+      [rxLine, offsets.rx],
+      [txLine, offsets.tx],
+    ]) {
+      const isOn = Number.isFinite(offset) && offset >= 0 && offset <= SCALE_HZ;
+      line.hidden = !isOn;
+      if (!isOn) continue;
+      line.style.left = `${hzToX(offset, 100)}%`;
+      line.style.width = `${hzToX(width, 100)}%`;
+    }
+  }
+
+  function showSlots(status) {
+    const given = isOff() || !status ? [] : status.slots;
+    const signature = JSON.stringify(given);
+    if (slots.wstxSlots === signature) return;
+    slots.wstxSlots = signature;
+    slots.replaceChildren(
+      ...given.map(({ lo_hz: lo, hi_hz: hi }) => {
+        const bar = el("div", { class: "slot", "data-slot": `${lo}-${hi}` });
+        bar.style.left = `calc(${hzToX(lo, 100)}% + 1px)`;
+        bar.style.width = `calc(${hzToX(hi - lo, 100)}% - 2px)`;
+        bar.style.height = `${FREE_SLOT_MARKS.BAR_HEIGHT_PX}px`;
+        return bar;
+      }),
+    );
+  }
+
+  function showReceive(values) {
+    const ready = values.get("receive_ready");
+    const reason = values.get("not_ready_reason");
+    notReady.hidden = ready !== false;
+    const why = reason ? ` · ${words("not_ready_reason", reason)}` : "";
+    setText(notReady, ready === false ? `Receive not ready${why}` : "");
+    const db = values.get("receive_level_db");
+    const mark = values.get("level_mark");
+    const text = Number.isFinite(db) ? `${db} dB` : "— dB";
+    setText(level, mark ? `${text} · ${words("level_mark", mark)}` : text);
+    level.classList.toggle("marked", Boolean(mark));
+    if (wasReady && ready === false && rows.length > 0 && !rows.at(-1).gap) {
+      rows.push({ gap: true, ms: settings?.waterfall_rows === "thin" ? THIN_ROW_MS : DETAILED_ROW_MS });
+      redraw();
+    }
+    wasReady = ready !== false;
+  }
+
+  const hzAt = (event) => {
+    const box = canvas.getBoundingClientRect();
+    return xToHz(event.clientX - box.left, box.width);
+  };
+  stage.addEventListener("click", (event) => {
+    if (auto || event.target.closest(".corner")) return;
+    if (event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey) return;
+    const frequency = Math.min(SCALE_HZ, Math.max(0, Math.round(hzAt(event))));
+    if (event.shiftKey) act("set_tx_offset", { frequency });
+    else act("set_rx_offset", { frequency });
+  });
+  stage.addEventListener("contextmenu", (event) => event.preventDefault());
+  stage.addEventListener("pointermove", (event) => {
+    const box = canvas.getBoundingClientRect();
+    const x = event.clientX - box.left;
+    const hz = Math.round(xToHz(x, box.width));
+    if (hz < 0 || hz > SCALE_HZ || event.target.closest(".corner")) {
+      pointer.hidden = true;
+      return;
+    }
+    const row = rowAt(event.clientY - box.top);
+    const cells = row?.levels;
+    const cell = cells && !row.transmit ? cells[Math.min(cells.length - 1, Math.floor((hz / SCALE_HZ) * cells.length))] : null;
+    setMark(pointer, "data-hz", hz);
+    setMark(pointer, "data-level", cell);
+    setText(pointer, cell === null ? `${hz} Hz` : `${hz} Hz · level ${cell}`);
+    pointer.hidden = false;
+    pointer.style.left = `${Math.min(x + 12, box.width - 130)}px`;
+    pointer.style.top = `${Math.max(0, event.clientY - box.top - 18)}px`;
+  });
+  stage.addEventListener("pointerleave", () => {
+    pointer.hidden = true;
+  });
+
+  divider.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const fromY = event.clientY;
+    const fromHeight = height();
+    divider.setPointerCapture?.(event.pointerId);
+    const move = (moved) => {
+      draggedHeight = Math.max(1, Math.round(fromHeight + moved.clientY - fromY));
+      redraw();
+    };
+    const end = (ended) => {
+      divider.removeEventListener("pointermove", move);
+      divider.removeEventListener("pointerup", end);
+      divider.removeEventListener("pointercancel", end);
+      const px = draggedHeight;
+      draggedHeight = null;
+      if (ended.type === "pointerup" && px !== null && px !== fromHeight) {
+        act("save_shack", { changes: [{ "display_settings.signal_height_px": px }] });
+      }
+      redraw();
+    };
+    divider.addEventListener("pointermove", move);
+    divider.addEventListener("pointerup", end);
+    divider.addEventListener("pointercancel", end);
+  });
+
+  /** The strip, in one line ('CL-050-01'). */
+  function buildStrip() {
+    const element = el("div", { class: "strip" });
+    const controls = [];
+    const add = (control) => {
+      controls.push(control);
+      element.append(control);
+    };
+    const set = (which, frequency) => {
+      if (auto) return;
+      if (which === "rx") act("set_rx_offset", { frequency });
+      else act("set_tx_offset", { frequency });
+    };
+    const fields = {};
+    const step = (which, by) => {
+      const offset = offsets[which];
+      if (Number.isFinite(offset)) set(which, Math.round(offset) + by);
+    };
+    const stepOf = (event) => (event.shiftKey ? RX_TX_STRIP.SHIFT_STEP_HZ : RX_TX_STRIP.STEP_HZ);
+    for (const [which, label] of [
+      ["rx", "Rx"],
+      ["tx", "Tx"],
+    ]) {
+      const field = el("input", {
+        type: "text",
+        inputmode: "numeric",
+        size: "6",
+        "aria-label": `${label} offset in Hz`,
+        "data-control": `${which}_offset`,
+        "data-value": `${which}_offset`,
+      });
+      const steps = `${RX_TX_STRIP.STEP_HZ} Hz, with Shift by ${RX_TX_STRIP.SHIFT_STEP_HZ} Hz`;
+      setHelp(field, `The ${label} offset in whole Hz: type it, or step it with the arrow keys or the wheel by ${steps}.`);
+      field.addEventListener("change", () => {
+        const text = field.value.trim();
+        showField(which, true);
+        if (!/^[+-]?\d{1,9}$/.test(text)) {
+          say("Frequency must be a whole number of Hz");
+          return;
+        }
+        set(which, Number(text));
+      });
+      field.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") field.dispatchEvent(new (document.defaultView.Event)("change"));
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        step(which, event.key === "ArrowUp" ? stepOf(event) : -stepOf(event));
+      });
+      field.addEventListener(
+        "wheel",
+        (event) => {
+          if (auto) return;
+          event.preventDefault();
+          // With Shift some browsers turn the wheel sideways.
+          const turn = event.deltaY || event.deltaX;
+          if (turn !== 0) step(which, turn < 0 ? stepOf(event) : -stepOf(event));
+        },
+        { passive: false },
+      );
+      fields[which] = field;
+      element.append(el("span", { class: `strip-label ${which}`, text: label }));
+      const press = (sign) => (event) => step(which, sign * stepOf(event));
+      add(button(document, "−", `Lowers the ${label} offset by ${steps}.`, { "data-control": `${which}_minus` }, press(-1)));
+      add(field);
+      add(button(document, "+", `Raises the ${label} offset by ${steps}.`, { "data-control": `${which}_plus` }, press(1)));
+    }
+    add(
+      button(document, "Tx=Rx", "Sets the Tx offset to the Rx offset.", { "data-control": "tx_equals_rx" }, () => {
+        if (Number.isFinite(offsets.rx)) set("tx", Math.round(offsets.rx));
+      }),
+    );
+    add(
+      button(document, "Rx=Tx", "Sets the Rx offset to the Tx offset.", { "data-control": "rx_equals_tx" }, () => {
+        if (Number.isFinite(offsets.tx)) set("rx", Math.round(offsets.tx));
+      }),
+    );
+    function showField(which, always) {
+      const field = fields[which];
+      const text = Number.isFinite(offsets[which]) ? String(Math.round(offsets[which])) : "";
+      const isTyping = document.activeElement === field && field.value !== field.wstxShown;
+      if (isTyping && !always) return;
+      field.wstxShown = text;
+      if (field.value !== text) field.value = text;
+    }
+    return {
+      element,
+      show() {
+        showField("rx", false);
+        showField("tx", false);
+        for (const control of controls) setDisabled(control, auto ? AUTO_HOLDS : null);
+      },
+    };
+  }
+
+  const Observer = document.defaultView?.ResizeObserver;
+  if (Observer) new Observer(() => redraw()).observe(stage);
+
+  return {
+    row: take,
+    show(shown, shack, names) {
+      const values = shown.values;
+      const time = shack.values.get("current_time_ms");
+      if (Number.isFinite(time) && time !== tick?.shackMs) tick = { shackMs: time, atMs: performance.now() };
+      const before = settings;
+      settings = shack.values.get("display_settings") ?? null;
+      const nextBand = values.get("band");
+      const nextMode = values.get("operating_mode");
+      const isOther = (last, next) => last !== undefined && next !== undefined && last !== next;
+      const isEmptied = isOther(band, nextBand) || isOther(mode, nextMode);
+      const otherRows = before && settings && before.waterfall_rows !== settings.waterfall_rows;
+      if (isEmptied || otherRows) {
+        rows = [];
+        lastPeriod = null;
+      }
+      band = nextBand ?? (nextBand === null ? null : band);
+      mode = nextMode ?? mode;
+      auto = values.get("auto_on") === true;
+      offsets = { rx: values.get("rx_offset"), tx: values.get("tx_offset") };
+      showView();
+      showLines();
+      showSlots(values.get("free_slot_status"));
+      showReceive(values);
+      strip.show();
+      stage.classList.toggle("held", auto);
+      const isRedrawn = isEmptied || JSON.stringify(before) !== JSON.stringify(settings);
+      if (isRedrawn || names.includes("redraw")) redraw();
+    },
+  };
+}
+
+const stringsOf = (range) =>
+  Object.fromEntries(Object.entries(range).map(([name, value]) => [name, String(value)]));
+
+/** The levels of a row: its list of numbers, or their bytes as base64 text. */
+function levelsOf(given) {
+  if (Array.isArray(given)) return Uint8Array.from(given);
+  if (typeof given !== "string") return null;
+  try {
+    return Uint8Array.from(atob(given), (letter) => letter.charCodeAt(0));
+  } catch {
+    return null;
+  }
 }
 
 /** The grey of a gap, in every theme. */
@@ -29,6 +587,11 @@ export const TRANSMIT_COLOUR = Object.freeze([96, 0, 0]);
  * @property {number} gain_db
  * @property {boolean} flattened whether the setting flatten was on when the row came; a row keeps it */
 
+/** The level that is black ('CL-054-02'): the reference of a row that is not flattened stands in dB
+ * above -120 dBFS, as every level does. */
+const blackOf = (display) =>
+  (display.flattened ? 0 : LEVEL_MAX + DISPLAY_LEVELS.REFERENCE_DBFS) - display.zero_db;
+
 /** The colour index of each level of a row, 0 to 255 ('CL-054-02'): 0 at black and below it, 255 at
  * gain_db above black and higher, and between them the share of gain_db in 255ths, rounded to the
  * nearest whole number. Black is the level -zero_db for a flattened row, else 35 - zero_db.
@@ -36,23 +599,51 @@ export const TRANSMIT_COLOUR = Object.freeze([96, 0, 0]);
  * @param {LevelDisplay} display
  * @returns {Uint8Array} */
 export function colourIndexes(levels, display) {
-  throw new Error("not built");
+  const black = blackOf(display);
+  return Uint8Array.from(levels, (level) => {
+    const share = (level - black) / display.gain_db;
+    return Math.round(255 * Math.min(1, Math.max(0, share)));
+  });
 }
+
+/** The colours between which the others lie: dark blue, blue, cyan, yellow, white, each brighter
+ * than the one before. */
+const STOPS = Object.freeze([
+  [0, [2, 4, 24]],
+  [70, [0, 50, 150]],
+  [135, [0, 175, 190]],
+  [200, [250, 215, 60]],
+  [255, [255, 255, 255]],
+]);
 
 /** The colour of a colour index: dark at 0, the strongest at 255, no two indexes alike and none
  * GAP_COLOUR or TRANSMIT_COLOUR.
  * @param {number} index
  * @returns {number[]} */
 export function colour(index) {
-  throw new Error("not built");
+  const at = Math.min(255, Math.max(0, Math.round(index)));
+  const above = Math.max(
+    1,
+    STOPS.findIndex(([stop]) => stop >= at),
+  );
+  const [low, from] = STOPS[above - 1];
+  const [high, to] = STOPS[above];
+  const share = (at - low) / (high - low);
+  return from.map((value, part) => Math.round(value + (to[part] - value) * share));
 }
+
+/** A colour as a pixel of a canvas, whose bytes are red, green, blue and opaque on every PC a browser
+ * runs on. */
+const packed = ([red, green, blue]) => ((255 << 24) | (blue << 16) | (green << 8) | red) >>> 0;
+
+const PALETTE = Uint32Array.from({ length: 256 }, (_, index) => packed(colour(index)));
 
 /** Where a frequency lies, from the left edge; outside 0 to width for one beyond the scale.
  * @param {number} hz
  * @param {number} width
  * @returns {number} */
 export function hzToX(hz, width) {
-  throw new Error("not built");
+  return (hz / SCALE_HZ) * width;
 }
 
 /** The frequency at a place, not rounded: the inverse of hzToX. An offset given by a click is it
@@ -61,7 +652,7 @@ export function hzToX(hz, width) {
  * @param {number} width
  * @returns {number} */
 export function xToHz(x, width) {
-  throw new Error("not built");
+  return (x / width) * SCALE_HZ;
 }
 
 /** The height on the canvas of the slice audio of `ms`: 1000 for a spectrum row, 200 for a detailed
@@ -70,7 +661,7 @@ export function xToHz(x, width) {
  * @param {number} speed the setting speed
  * @returns {number} */
 export function rowHeight(ms, speed) {
-  throw new Error("not built");
+  return (ms / 1000) * PX_PER_SECOND * speed;
 }
 
 /** Where the spectrum line lies at a level, from the top of its canvas: `height` at black and below
@@ -80,5 +671,7 @@ export function rowHeight(ms, speed) {
  * @param {number} height
  * @returns {number} */
 export function spectrumLineY(level, display, height) {
-  throw new Error("not built");
+  const black = blackOf(display);
+  const share = (level - black) / (LEVEL_MAX - black);
+  return height * (1 - Math.min(1, Math.max(0, share)));
 }
