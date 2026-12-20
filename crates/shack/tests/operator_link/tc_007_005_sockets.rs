@@ -205,10 +205,15 @@ fn a_value_that_changes_fast_goes_once_per_event_delay_with_its_latest() {
         "at most once before eventDelayMs: {early:?}"
     );
     link.pass(1);
-    let mut late = socket.messages_until_silence();
+    // The latest must come: it is waited for, up to HANGS, and what follows it until silence.
     let mut all = early;
-    all.extend(values_of(&mut late, "A", "band"));
-    assert!(all.len() <= 2, "{all:?}");
+    while all.last() != Some(&Json::text("15m")) {
+        let mut message = socket.message();
+        all.extend(values_of(std::slice::from_mut(&mut message), "A", "band"));
+    }
+    let mut after = socket.messages_until_silence();
+    all.extend(values_of(&mut after, "A", "band"));
+    assert!(all.len() <= 2, "at most once per eventDelayMs: {all:?}");
     assert_eq!(all.last(), Some(&Json::text("15m")));
 }
 
