@@ -1,0 +1,312 @@
+//! TC-009-019: the exchanges through the linked Hamlib with the radio ('CL-008-06').
+//!
+//! The radio is the IC-7300 simulator. These tests run only in the suite hamlib-simulator, one
+//! after the other, while the tester holds the reservation of the simulator. Needed:
+//! 1. the com0com pair COM4/COM5, COM4 free: no station and no other program has it open;
+//! 2. the IC-7300 simulator, set to 115200 baud and CI-V address 94, with its RF power at the
+//!    lowest. Its transport on COM5 is started (`transport_start`) when the test says so: a
+//!    deployed simulator can lose its transport when COM4 is closed, so it is asked for again at
+//!    each opening;
+//! 3. what a test asks for in a line `TESTER:` on the error stream, done within TESTER_MS.
+//!
+//! Without them the tests fail: the VerificationCase is inconclusive then. Each test asks the
+//! radio itself over CI-V before and after the product (common::civ) and leaves it released on
+//! 14.074 MHz.
+
+mod common;
+
+use std::time::{Duration, Instant};
+
+use common::shack::radio::X;
+use common::shack::{Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
+use common::{civ, ends, linked, tester, until_linked, Log, TESTER_MS};
+use wstx_radiocontroller::{
+    keying_limits, link_times, HaltCause, HamlibAnswer, HamlibExchange, Meter, RadioAbility,
+    RadioNotReady,
+};
+use wstx_transmit::TransmitterRefusal::RadioNotReady as NotReady;
+use wstx_transmit::TransmitterUse::ForMessage;
+
+const DIAL_HZ: u64 = 14_074_000;
+
+fn frequencies(log: &Log, mark: usize) -> Vec<f64> {
+    let answers = log.answers(mark, X::ReadFrequency);
+    let hz = answers.iter().map(|a| match a {
+        HamlibAnswer::Frequency(hz) => *hz,
+        other => panic!("no frequency: {other:?}"),
+    });
+    hz.collect()
+}
+
+#[track_caller]
+fn none_failed(log: &Log) {
+    let failed = log.failed(0);
+    // Before the simulator's transport runs, an attempt finds nobody.
+    let linked = log.since(0).iter().rposition(|e| {
+        let open = matches!(e.exchange, HamlibExchange::Open { .. });
+        open && e.answer().is_some()
+    });
+    let since = log.since(linked.expect("a port opened"));
+    let failed_since = since.iter().filter(|e| matches!(&e.end, Some((_, Err(_)))));
+    assert_eq!(failed_since.count(), 0, "{failed:#?}");
+}
+
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn a_poll_reads_the_dial_the_radio_has() {
+    let before_hz = DIAL_HZ + 300;
+    civ::set_dial_hz(before_hz);
+    let (mut w, log) = linked(Setup::cat(), None);
+    let read = frequencies(&log, 0);
+    assert_eq!(read[0], before_hz as f64, "the first answer of the radio");
+    let mark = log.mark();
+    w.run_ms(10 * link_times::POLL_MS);
+    let polled = frequencies(&log, mark);
+    assert!(polled.len() >= 8, "{polled:?}");
+    let actual = w.slice(A).actual_dial_frequency_hz;
+    assert_eq!(actual, polled.last().copied());
+    assert!(!w.twin().transmitting.expect("read"));
+    none_failed(&log);
+    ends(w);
+    assert_eq!(Some(civ::dial_hz()), actual);
+    civ::set_dial_hz(DIAL_HZ);
+}
+
+// Factor: exchange=setting
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn a_dial_that_is_set_is_the_radios() {
+    civ::set_dial_hz(DIAL_HZ);
+    let (mut w, log) = linked(Setup::cat(), None);
+    let mark = log.mark();
+    w.choose_band(A, "40m");
+    w.until("the dial on 40 m", 5000, |w| {
+        w.slice(A).actual_dial_frequency_hz == Some(DIAL_40M_FT8)
+    });
+    let set = log.of(mark, X::SetFrequency);
+    assert_eq!(set.len(), 1);
+    assert_eq!(set[0].exchange, HamlibExchange::SetFrequency(DIAL_40M_FT8));
+    assert_eq!(set[0].answer(), Some(&HamlibAnswer::Done));
+    none_failed(&log);
+    ends(w);
+    assert_eq!(civ::dial_hz(), DIAL_40M_FT8);
+    civ::set_dial_hz(DIAL_HZ);
+}
+
+// Factor: exchange=keyAndRelease
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn the_radio_is_keyed_and_released_and_read_so() {
+    let (mut w, log) = linked(Setup::cat().direct(), None);
+    let (mark, events) = (log.mark(), w.mark());
+    w.keyed_for(A, ForMessage);
+    w.run_ms(500);
+    w.release(A, false);
+    w.until_released();
+    let after_key = log.since(mark);
+    let at = |x: X| {
+        let is = |e: &common::Exchanged| common::shack::radio::kind(&e.exchange) == x;
+        after_key.iter().position(is).expect("the command")
+    };
+    let keyed = &after_key[at(X::Key)..at(X::Release)];
+    let on = keyed
+        .iter()
+        .filter(|e| e.answer() == Some(&HamlibAnswer::Switch(true)));
+    assert!(on.count() >= 1, "{keyed:#?}");
+    let last = log.answers(mark, X::ReadTransmitting);
+    assert_eq!(last.last(), Some(&HamlibAnswer::Switch(false)));
+    assert_eq!(w.halt_causes(events), []);
+    none_failed(&log);
+    ends(w);
+    assert!(!civ::transmitting());
+}
+
+// Factor: exchange=meterRead
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn the_meters_of_a_transmission_are_the_radios() {
+    let (mut w, log) = linked(Setup::cat().direct(), None);
+    let mark = log.mark();
+    w.transmission(A);
+    let read = log.of(mark, X::ReadMeter);
+    let level = |meter| {
+        let of = read
+            .iter()
+            .find(|e| e.exchange == HamlibExchange::ReadMeter(meter));
+        match of.expect("the meter is read").answer() {
+            Some(HamlibAnswer::Level(level)) => *level,
+            other => panic!("{meter:?}: {other:?}"),
+        }
+    };
+    let (alc, po, swr) = (level(Meter::Alc), level(Meter::Po), level(Meter::Swr));
+    assert!((0.0..=1.0).contains(&alc), "ALC {alc}");
+    assert!((0.0..=1.0).contains(&po), "Po {po}");
+    assert!(swr >= 1.0, "SWR {swr}");
+    let meters = w.twin().meters.expect("the reading");
+    assert_eq!(meters.alc, Some((alc * 100.0).round() as i64));
+    assert_eq!(meters.po_pct, Some((po * 100.0).round() as i64));
+    assert_eq!(meters.swr_times_ten, Some((swr * 10.0).round() as i64));
+    assert!(!w.twin().meter_read_failed);
+    ends(w);
+    assert!(!civ::transmitting());
+}
+
+// Factor: exchange=search
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn the_search_finds_the_radio_named_by_its_dial() {
+    let (w, log) = linked(Setup::cat(), None);
+    assert_eq!(w.rc.radio_found(), w.settings.radio.as_ref());
+    assert!(!w.rc.radio_differs());
+    let opened = log.of(0, X::Open);
+    let last = opened.last().expect("a port opened");
+    let HamlibExchange::Open {
+        serial_port,
+        serial_rate,
+        ..
+    } = &last.exchange
+    else {
+        panic!("{last:?}");
+    };
+    assert_eq!((serial_port.as_str(), *serial_rate), ("COM4", 115_200));
+    for ability in [
+        RadioAbility::KeyOverLink,
+        RadioAbility::SetPower,
+        RadioAbility::Split,
+        RadioAbility::DataRadioMode,
+        RadioAbility::ReadAlc,
+        RadioAbility::ReadPower,
+        RadioAbility::ReadSwr,
+    ] {
+        assert!(w.rc.abilities().contains(&ability), "{ability:?}");
+    }
+    let dials = w.rc.dial_range().expect("its receive ranges");
+    assert!((dials.low_hz..=dials.high_hz).contains(&(DIAL_20M_FT8 as i64)));
+    ends(w);
+}
+
+/// Needed beside the above: when the test says so, the simulator takes the key command and does
+/// not transmit, and reads as not transmitting; when it says so again, that fault is cleared.
+// Factor: exchange=keyAndRelease radioDoes=keyNotCarriedOut
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn a_key_the_radio_does_not_carry_out_is_read_as_not_transmitting() {
+    tester("fault_inject: the simulator takes the key command (1C 00 01) and stays in receive");
+    until_a_key_gives(false);
+    let (mut w, log) = linked(Setup::cat().direct(), None);
+    let (mark, events) = (log.mark(), w.mark());
+    w.request(A, ForMessage);
+    let max_ms = 5 * keying_limits::SWITCH_MAX_MS;
+    w.until("the refusal", max_ms, |w| !w.refusals(events, A).is_empty());
+    w.run_ms(2 * keying_limits::SWITCH_MAX_MS);
+    assert_eq!(log.answers(mark, X::Key)[0], HamlibAnswer::Done);
+    let read = log.answers(mark, X::ReadTransmitting);
+    assert!(!read.is_empty());
+    let on = read.iter().filter(|a| **a == HamlibAnswer::Switch(true));
+    assert_eq!(on.count(), 0, "read as not transmitting from the first on");
+    assert_eq!(w.refusals(events, A), [NotReady]);
+    assert_eq!(w.halt_causes(events), [HaltCause::RadioError]);
+    assert!(w.not_ready().contains(&RadioNotReady::KeyNotConfirmed));
+    ends(w);
+    tester("fault_clear: the simulator transmits again at a key");
+    until_a_key_gives(true);
+}
+
+/// Until the radio, keyed by the test itself, transmits or not. It is released after it.
+#[track_caller]
+fn until_a_key_gives(transmitting: bool) {
+    let hangs = Instant::now() + Duration::from_millis(TESTER_MS as u64);
+    loop {
+        civ::key(true);
+        let given = civ::transmitting();
+        civ::key(false);
+        if given == transmitting {
+            return;
+        }
+        assert!(Instant::now() < hangs, "the tester changed nothing");
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// Needed beside the above: when the test says so, the dial of the simulator is turned to
+/// 14.076500 MHz at the simulator, not over CAT.
+// Factor: radioDoes=dialChangedAtRadio
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn a_dial_changed_at_the_radio_is_in_the_next_reading() {
+    let changed_hz = 14_076_500.0;
+    civ::set_dial_hz(DIAL_HZ);
+    let (mut w, log) = linked(Setup::cat(), None);
+    let mark = log.mark();
+    tester("turn the dial of the simulator to 14.076500 MHz, at the simulator itself");
+    w.until("the new dial", TESTER_MS, |_| {
+        frequencies(&log, mark).contains(&changed_hz)
+    });
+    let read = frequencies(&log, mark);
+    let (last, before) = read.split_last().expect("readings");
+    assert_eq!(*last, changed_hz);
+    assert!(before.iter().all(|hz| *hz == DIAL_20M_FT8), "{before:?}");
+    none_failed(&log);
+    ends(w);
+    civ::set_dial_hz(DIAL_HZ);
+}
+
+/// The radio stops answering under a link, with this time of the model for one answer.
+#[track_caller]
+fn stops_answering(model_ms: Option<i64>) {
+    let (mut w, log) = linked(Setup::cat(), model_ms);
+    let (mark, events) = (log.mark(), w.mark());
+    tester("the simulator answers nothing more, its transport on COM5 still open");
+    w.until("the link missing", TESTER_MS, |w| {
+        w.not_ready().contains(&RadioNotReady::LinkMissing)
+    });
+    let failed = log.failed(mark);
+    let first = failed.first().expect("an exchange that failed");
+    assert!(first.timed_out(), "{first:?}");
+    let connect_max = Duration::from_millis(link_times::CONNECT_MAX_MS as u64);
+    assert!(first.took() <= connect_max + Duration::from_millis(100));
+    until_closed_after(&mut w, &log, mark);
+    let close = &log.of(mark, X::Close)[0];
+    let closed = close.end.as_ref().expect("its end").0;
+    let timed_out = first.end.as_ref().expect("its end").0;
+    assert!(closed - timed_out <= connect_max, "{close:?}");
+    assert_eq!(w.halt_causes(events), [], "no fault");
+    assert_eq!(w.not_ready(), [RadioNotReady::LinkMissing]);
+    tester("the simulator answers again");
+    until_linked(&mut w);
+    ends(w);
+}
+
+#[track_caller]
+fn until_closed_after(w: &mut World, log: &Log, mark: usize) {
+    let max_ms = 2 * link_times::CONNECT_MAX_MS;
+    w.until("the link closed", max_ms, |_| {
+        !log.of(mark, X::Close).is_empty()
+    });
+}
+
+/// Needed beside the above: when the test says so, the simulator answers nothing more with its
+/// port still open, and later answers again.
+// Factor: radioDoes=noAnswer
+// Proves: TC-009-019-P
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn a_radio_that_stops_answering_ends_the_exchange_and_the_link_is_closed() {
+    stops_answering(None);
+}
+
+/// Needed as the test above.
+// Factor: radioDoes=noAnswer
+// Proves: TC-009-019-E
+#[test]
+#[ignore = "needs the IC-7300 simulator behind COM4; runs in the suite hamlib-simulator"]
+fn a_model_with_a_time_above_half_of_the_longest_is_closed_in_time_too() {
+    stops_answering(Some(link_times::CONNECT_MAX_MS / 2 + 500));
+}

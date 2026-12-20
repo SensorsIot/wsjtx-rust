@@ -1,0 +1,212 @@
+//! An operator link that listens on a free port of 127.0.0.1, over the real UIs of `uis`.
+
+use std::ffi::OsString;
+use std::sync::{Arc, Mutex};
+
+use wstx_settings::StationLetter;
+use wstx_shack::{
+    socket_protocol, AgentLink, ListenRefusal, Listening, LogUpload, OperatorLink,
+    OperatorLinkSeams, TrafficLine, TrafficLogSeam,
+};
+
+use super::json::Json;
+use super::uis::TestUis;
+use super::web::{self, Answer, Request, Socket};
+use super::{TestClock, TestFolder, T0};
+
+/// The commit of the program under test, as a build has it.
+pub const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+
+/// The link byte log: every line the link gave.
+#[derive(Clone, Default)]
+pub struct FakeTrafficLog(pub Arc<Mutex<Vec<TrafficLine>>>);
+
+impl TrafficLogSeam for FakeTrafficLog {
+    fn line(&mut self, line: TrafficLine) {
+        self.0.lock().expect("the lines").push(line);
+    }
+}
+
+/// How a test sets up its link.
+pub struct Setup {
+    pub listening: Listening,
+    pub stations: Vec<StationLetter>,
+    pub source_commit: String,
+    /// In place of the FakeTrafficLog.
+    pub traffic_log: Option<Box<dyn TrafficLogSeam>>,
+}
+
+impl Setup {
+    /// A plain listener on a free port of 127.0.0.1, of a shack with stations A and B.
+    pub fn plain(folder: &TestFolder) -> Self {
+        Setup {
+            listening: Listening {
+                web_bind: "127.0.0.1:0".into(),
+                web_origin: None,
+                tls_cert: None,
+                tls_key: None,
+                program_directory: folder.path().into(),
+            },
+            stations: vec![StationLetter::A, StationLetter::B],
+            source_commit: COMMIT.into(),
+            traffic_log: None,
+        }
+    }
+
+    pub fn tls(mut self, cert: &str, key: &str) -> Self {
+        self.listening.tls_cert = Some(OsString::from(cert));
+        self.listening.tls_key = Some(OsString::from(key));
+        self
+    }
+
+    /// Listens; else the refusal.
+    pub fn listen(self, clock: &TestClock) -> Result<TestLink, ListenRefusal> {
+        let uis = TestUis::new(&self.stations);
+        let passed_time = Arc::new(clock.clone());
+        let log_upload = Arc::new(LogUpload::new(uis.clone(), passed_time.clone()));
+        let traffic = FakeTrafficLog::default();
+        let seams = OperatorLinkSeams {
+            uis: uis.clone(),
+            agent_link: AgentLink::new(uis.clone(), log_upload.clone()),
+            log_upload,
+            shack_time: Box::new(clock.clone()),
+            traffic_log: self
+                .traffic_log
+                .unwrap_or_else(|| Box::new(traffic.clone())),
+            passed_time,
+            source_commit: self.source_commit,
+        };
+        Ok(TestLink {
+            link: Some(OperatorLink::listen(self.listening, seams)?),
+            uis,
+            clock: clock.clone(),
+            traffic,
+        })
+    }
+}
+
+/// A link that listens.
+pub struct TestLink {
+    link: Option<OperatorLink>,
+    pub uis: Arc<TestUis>,
+    pub clock: TestClock,
+    pub traffic: FakeTrafficLog,
+}
+
+impl TestLink {
+    /// A plain link of a shack with stations A and B at T0.
+    #[track_caller]
+    pub fn start() -> Self {
+        let folder = TestFolder::new();
+        Setup::plain(&folder)
+            .listen(&TestClock::at(T0))
+            .expect("the link listens")
+    }
+
+    pub fn link(&self) -> &OperatorLink {
+        self.link.as_ref().expect("the link has not ended")
+    }
+
+    /// Where it listens, without the scheme.
+    #[track_caller]
+    pub fn address(&self) -> String {
+        let (_, address) = self.link().address().split_once("://").expect("a scheme");
+        address.into()
+    }
+
+    pub fn origin(&self) -> String {
+        self.link().origin().into()
+    }
+
+    /// The answer to one request over a connection of its own.
+    #[track_caller]
+    pub fn ask(&self, request: &Request) -> Answer {
+        web::ask(&self.address(), request)
+    }
+
+    #[track_caller]
+    pub fn get(&self, target: &str) -> Answer {
+        self.ask(&Request::get(target))
+    }
+
+    /// The POST of an act from the BrowserPage.
+    pub fn post_of(&self, target: &str, body: &str) -> Request {
+        Request::post(&self.origin(), target, body)
+    }
+
+    #[track_caller]
+    pub fn post(&self, target: &str, body: &str) -> Answer {
+        self.ask(&self.post_of(target, body))
+    }
+
+    /// The GET that opens a socket from the BrowserPage.
+    pub fn opening(&self) -> Request {
+        web::opening(
+            &self.origin(),
+            socket_protocol::PATH,
+            socket_protocol::SUBPROTOCOL,
+        )
+    }
+
+    /// A socket at its opening: nothing of it is read yet.
+    #[track_caller]
+    pub fn socket(&self) -> Socket {
+        Socket::open(&self.address(), &self.opening()).expect("the socket opens")
+    }
+
+    /// A socket whose opening is over, with the messages of the opening.
+    #[track_caller]
+    pub fn opened(&self) -> (Socket, Vec<Json>) {
+        let socket = self.socket();
+        let mut messages = Vec::new();
+        loop {
+            let mut message = socket.message();
+            let last = *message.at(&["type"]) == Json::text("values.whole");
+            messages.push(message);
+            if last {
+                return (socket, messages);
+            }
+        }
+    }
+
+    /// The shack has ended.
+    pub fn end(&mut self) {
+        self.link.take().expect("the link has not ended").end();
+    }
+}
+
+impl Drop for TestLink {
+    fn drop(&mut self) {
+        if let Some(link) = self.link.take() {
+            if std::thread::panicking() {
+                // The failure is told; the link's threads end with the process.
+                std::mem::forget(link);
+            } else {
+                link.end();
+            }
+        }
+    }
+}
+
+/// A message of the BrowserPage: the detail of a station's waterfall.
+pub fn spectrum(detail: &str, id: u64, station: &str) -> String {
+    format!(r#"{{"v":1,"type":"spectrum.{detail}","id":{id},"station":"{station}"}}"#)
+}
+
+/// Asserts that an answer is this refusal: its status, its code, its field where it has one, and a
+/// message for the operator.
+#[track_caller]
+pub fn assert_refused(answer: &Answer, status: u16, code: &str, field: Option<&str>) {
+    let mut json = answer.json();
+    assert_eq!(*json.at(&["code"]), Json::text(code), "{json:?}");
+    assert_eq!(answer.status, status, "the status of {code}");
+    assert_eq!(
+        json.members().get("field"),
+        field.map(Json::text).as_ref(),
+        "the field of {code}"
+    );
+    let Json::Text(message) = json.at(&["message"]) else {
+        panic!("a message: {json:?}");
+    };
+    assert!(!message.trim().is_empty(), "the message of {code}");
+}

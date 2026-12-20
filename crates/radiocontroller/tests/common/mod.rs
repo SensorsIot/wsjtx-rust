@@ -4,7 +4,7 @@
 //!
 //! Receive, the shack and the settings are told by what crosses their seams, which `World` writes
 //! down with its time. A SaveShack is taken as the settings take it: the values it names change and
-//! come back with `settings_changed`. tests/real_neighbours.rs has the real ones.
+//! come back with `settings_changed`; tests/real_neighbours.rs has the real settings.
 //!
 //! The entry point's part is done here: an item one part gives another is handed on after the call
 //! that gave it, in the order given. The shack stands above, so `World` does what it does at a

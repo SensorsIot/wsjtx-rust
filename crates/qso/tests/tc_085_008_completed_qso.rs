@@ -159,11 +159,11 @@ fn a_field_day_record_has_both_exchanges_his_class_and_section_and_the_contest()
 #[test]
 fn an_rtty_record_has_the_rst_and_his_state() {
     let his = rtty(OWN, HIS, false, 579, "MA");
-    let record = under(Activity::Rtty, Some("DX"), his);
+    let record = under(Activity::Rtty, Some("CT"), his);
     let expected = [
         ("rst_sent", "549"),
         ("rst_rcvd", "579"),
-        ("stx_string", "549 DX"),
+        ("stx_string", "549 CT"),
         ("srx_string", "579 MA"),
         ("state", "MA"),
     ];
