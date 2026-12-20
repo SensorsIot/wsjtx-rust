@@ -1,0 +1,551 @@
+//! TC-044-013: the audio drive of each band, set by the operator, found, and corrected from the
+//! readings of the transmissions ('CL-044-12').
+
+mod common;
+
+use common::radio::{Does, X};
+use common::{cat_settings, level, power, Setup, World, A, TRANSMISSION_MS};
+use wstx_radiocontroller::{
+    level_monitor, tx_level, ExchangeFailure, LevelMode, RadioControllerSettings,
+};
+use wstx_settings::{OperatingMode, SettingChange};
+use wstx_transmit::TransmitterUse::{ForLevelFinding, ForMessage, ForTune};
+
+/// The common level the settings keep at first.
+const KEPT_DB: i64 = -10;
+const STEP_DB: i64 = tx_level::STEP_DB;
+const MIN_DB: i64 = tx_level::LEVEL_MIN_DB;
+const MAX_DB: i64 = tx_level::LEVEL_MAX_DB;
+
+fn linked_with(change: impl FnOnce(&mut RadioControllerSettings)) -> World {
+    World::linked(Setup::cat().with(change).direct())
+}
+
+fn linked() -> World {
+    linked_with(|_| ())
+}
+
+#[track_caller]
+fn manual_with(change: impl FnOnce(&mut RadioControllerSettings)) -> World {
+    let mut w = linked_with(change);
+    w.becomes_manual();
+    w
+}
+
+fn common_level(w: &World) -> i64 {
+    w.twin().common_tx_level
+}
+
+/// The audio drive in dB of what the output has played from that frame on, for an audio with this
+/// peak.
+fn drive_heard(w: &World, from_frame: usize, peak: f64) -> f64 {
+    let heard = w.output.last(|s| s.heard(0));
+    let loudest = heard[from_frame..].iter().fold(0.0_f32, |a, b| a.max(*b));
+    let scale = f64::from(loudest) / peak / tx_level::PLAYBACK_SCALE;
+    20.0 * scale.log10()
+}
+
+fn frames_played(w: &World) -> usize {
+    w.output.last(|s| s.played as usize)
+}
+
+/// The peak of common::waveform_of.
+const WAVEFORM_PEAK: f64 = 0.5;
+
+/// A transmission is played at this level.
+#[track_caller]
+fn transmission_plays_at(w: &mut World, drive_db: i64) {
+    let from = frames_played(w);
+    w.transmission(A);
+    let heard = drive_heard(w, from, WAVEFORM_PEAK);
+    assert!((heard - drive_db as f64).abs() < 0.01, "{heard} dB");
+}
+
+/// Transmissions whose meters read so, one after the other, and the common level after each.
+#[track_caller]
+fn levels_after(w: &mut World, readings: &[(f64, f64)]) -> Vec<i64> {
+    let after = |(alc, po): &(f64, f64)| {
+        let (alc, po) = (*alc, *po);
+        w.radio.set(|r| {
+            r.alc = Some(alc);
+            r.po = Some(po);
+        });
+        w.transmission(A);
+        common_level(w)
+    };
+    readings.iter().map(after).collect()
+}
+
+/// The readings of the levels the operator set do not matter here: ALC 5 %, power 90 %.
+const WITHIN: (f64, f64) = (0.05, 0.9);
+const ALC_ABOVE: (f64, f64) = (0.2, 0.9);
+const ALC_ZERO_PO_LOW: (f64, f64) = (0.0, 0.5);
+
+// Proves: TC-044-013-P
+#[test]
+fn a_level_the_operator_sets_counts_for_every_band_and_is_kept() {
+    let mut w = manual_with(|_| ());
+    let mark = w.mark();
+    w.set_level("20m", -15);
+    assert_eq!(common_level(&w), -15);
+    assert_eq!(w.twin().tx_levels, []);
+    assert_eq!(w.saved(mark), [SettingChange::KeptCommonTxLevel(-15)]);
+    transmission_plays_at(&mut w, -15);
+    w.choose_band(A, "40m");
+    w.run_ms(1000);
+    transmission_plays_at(&mut w, -15);
+    assert_eq!(w.twin().tone_level, None);
+    assert_eq!(w.saved(mark).len(), 1);
+}
+
+// Factor: bandEntry=withEntry txLevelRemembered=true
+// Proves: TC-044-013-P
+#[test]
+fn the_entry_of_the_band_counts_while_levels_are_remembered() {
+    let mut w = linked_with(|s| {
+        s.remember_tx_level = true;
+        s.kept_tx_levels = vec![level("40m", -25), level("20m", -20)];
+        s.kept_tx_powers = vec![power("20m", 60)];
+    });
+    transmission_plays_at(&mut w, -20);
+    assert_eq!(w.twin().tx_powers, [power("20m", 60)]);
+    assert_eq!(w.radio.state.borrow().output_power, 0.6);
+}
+
+// Factor: bandEntry=bandNotKnown
+// Proves: TC-044-013-P
+#[test]
+fn without_a_band_the_common_level_counts_and_no_reading_corrects_it() {
+    let mut w = linked_with(|s| {
+        s.working_frequencies = Vec::new();
+        s.remember_tx_level = true;
+    });
+    assert_eq!(w.slice(A).band, None);
+    assert_eq!(levels_after(&mut w, &[ALC_ABOVE, ALC_ABOVE]), [KEPT_DB; 2]);
+    transmission_plays_at(&mut w, KEPT_DB);
+}
+
+// Factor: levelChangeAt=duringTransmission
+// Proves: TC-044-013-P
+#[test]
+fn a_transmission_keeps_the_level_of_its_start() {
+    let mut w = manual_with(|_| ());
+    w.keyed_for(A, ForMessage);
+    w.waveform(A, TRANSMISSION_MS, 0);
+    w.run_ms(1000);
+    w.set_level("20m", -20);
+    assert_eq!(common_level(&w), -20);
+    let from = frames_played(&w);
+    w.run_ms(1500);
+    let heard = drive_heard(&w, from, WAVEFORM_PEAK);
+    assert!((heard - KEPT_DB as f64).abs() < 0.01, "{heard} dB");
+    w.run_ms(1000);
+    w.release(A, false);
+    w.until_released();
+    transmission_plays_at(&mut w, -20);
+}
+
+// Factor: levelChangeAt=duringTuneTone
+// Proves: TC-044-013-P
+#[test]
+fn a_tune_tone_follows_the_level_at_once() {
+    let mut w = manual_with(|_| ());
+    assert_eq!(w.twin().tone_level, None);
+    w.tone_for(A, ForTune);
+    assert_eq!(w.twin().tone_level, Some(KEPT_DB));
+    w.set_level("20m", -20);
+    assert_eq!(w.twin().tone_level, Some(-20));
+    w.run_ms(200);
+    let from = frames_played(&w);
+    w.run_ms(500);
+    let heard = drive_heard(&w, from, 1.0);
+    assert!((heard + 20.0).abs() < 0.01, "{heard} dB");
+    w.tone_off(A);
+    assert_eq!(w.twin().tone_level, None);
+    assert_eq!(common_level(&w), -20, "it stays after the tone");
+}
+
+// Factor: levelChangeAt=duringTuneTone txLevelRemembered=true
+// Proves: TC-044-013-P
+#[test]
+fn a_level_set_in_a_tone_leaves_a_remembered_entry() {
+    let mut w = manual_with(|s| {
+        s.remember_tx_level = true;
+        s.kept_tx_levels = vec![level("20m", -18)];
+    });
+    w.tone_for(A, ForTune);
+    w.set_level("20m", -25);
+    assert_eq!(w.twin().tone_level, Some(-25));
+    w.tone_off(A);
+    assert_eq!(w.twin().tx_levels, [level("20m", -18)]);
+    transmission_plays_at(&mut w, -18);
+}
+
+// Factor: levelChangeAt=afterFinding
+// Proves: TC-044-013-P
+#[test]
+fn the_next_transmission_takes_the_level_found() {
+    let mut w = linked();
+    let found = find(&mut w);
+    assert_ne!(found, KEPT_DB);
+    transmission_plays_at(&mut w, found);
+}
+
+/// A finding whose ALC rises some steps above its start, and the level it found.
+#[track_caller]
+fn find(w: &mut World) -> i64 {
+    w.radio.set(|r| r.alc = Some(0.0));
+    w.tone_for(A, ForLevelFinding);
+    let start = w.twin().tone_level.expect("a tone");
+    w.until("some steps", 5000, |w| {
+        w.twin().tone_level == Some(start + 3 * STEP_DB)
+    });
+    w.radio.set(|r| r.alc = Some(WITHIN.0));
+    w.until("the end of the finding", 2000, |w| !w.twin().finding);
+    w.until_released();
+    common_level(w)
+}
+
+// Factor: levelAsked=levelOutOfRange
+// Proves: TC-044-013-N
+#[test]
+fn a_level_or_a_power_outside_its_range_changes_nothing() {
+    let mut w = manual_with(|_| ());
+    let mark = w.mark();
+    for drive_db in [MIN_DB - 1, MAX_DB + 1] {
+        w.set_level("20m", drive_db);
+        assert_eq!(common_level(&w), KEPT_DB, "{drive_db}");
+    }
+    for power_pct in [-1, 0, 101] {
+        w.set_power("20m", power_pct);
+        assert_eq!(w.twin().tx_powers, [], "{power_pct}");
+    }
+    assert_eq!(w.saved(mark), []);
+}
+
+// Factor: levelAsked=levelOutOfRange
+// Proves: TC-044-013-E
+#[test]
+fn the_ends_of_both_ranges_are_taken() {
+    let mut w = manual_with(|_| ());
+    for drive_db in [MIN_DB, MAX_DB] {
+        w.set_level("20m", drive_db);
+        assert_eq!(common_level(&w), drive_db);
+    }
+    for power_pct in [1, 100] {
+        w.set_power("20m", power_pct);
+        assert_eq!(w.twin().tx_powers, [power("20m", power_pct)]);
+    }
+}
+
+// Factor: levelAsked=whileAutomatic
+// Proves: TC-044-013-P
+#[test]
+fn in_automatic_a_level_is_not_taken_and_a_power_is() {
+    let mut w = linked();
+    assert_eq!(w.twin().level_mode, LevelMode::Automatic);
+    let mark = w.mark();
+    w.set_level("20m", -20);
+    assert_eq!(common_level(&w), KEPT_DB);
+    assert_eq!(w.saved(mark), []);
+    w.set_power("20m", 50);
+    assert_eq!(w.twin().tx_powers, [power("20m", 50)]);
+    w.run_ms(1000);
+    assert_eq!(w.radio.state.borrow().output_power, 0.5);
+}
+
+// Factor: driveReading=alcAboveLimit
+// Proves: TC-044-013-P
+#[test]
+fn an_alc_above_its_limit_lowers_the_level_one_step() {
+    let mut w = linked();
+    let lower = KEPT_DB - STEP_DB;
+    let mark = w.mark();
+    assert_eq!(levels_after(&mut w, &[ALC_ABOVE, WITHIN]), [lower; 2]);
+    assert_eq!(w.saved(mark), [SettingChange::KeptCommonTxLevel(lower)]);
+    transmission_plays_at(&mut w, lower);
+}
+
+// Factor: driveReading=alcAboveLimit
+// Proves: TC-044-013-E
+#[test]
+fn the_level_falls_from_the_first_percent_above_a_limit() {
+    let mut w = linked();
+    let limit = level_monitor::ALC_LIMIT_PCT as f64 / 100.0;
+    let lower = KEPT_DB - STEP_DB;
+    let alc = [(limit, 0.5), (limit + 0.01, 0.5)];
+    assert_eq!(levels_after(&mut w, &alc), [KEPT_DB, lower]);
+    w.set_power("20m", 50);
+    let power = [(0.05, 0.5), (0.05, 0.51)];
+    assert_eq!(levels_after(&mut w, &power), [lower, lower - STEP_DB]);
+}
+
+// Factor: driveReading=alcZeroPoLow
+// Proves: TC-044-013-P
+#[test]
+fn no_alc_and_a_low_power_raise_the_level_one_step() {
+    let mut w = linked();
+    w.set_power("20m", 100);
+    let higher = KEPT_DB + STEP_DB;
+    let readings = [ALC_ZERO_PO_LOW, WITHIN];
+    assert_eq!(levels_after(&mut w, &readings), [higher; 2]);
+}
+
+// Factor: driveReading=alcZeroPoLow
+// Proves: TC-044-013-E
+#[test]
+fn the_level_rises_only_below_its_part_of_the_bands_power_and_without_alc() {
+    let mut w = linked();
+    let band_pct = 50;
+    w.set_power("20m", band_pct);
+    let below = (band_pct * level_monitor::STEP_UP_BELOW_PCT) as f64 / 10_000.0;
+    let readings = [(0.0, below), (0.01, below - 0.01), (0.0, below - 0.01)];
+    let levels = [KEPT_DB, KEPT_DB, KEPT_DB + STEP_DB];
+    assert_eq!(levels_after(&mut w, &readings), levels);
+}
+
+// Proves: TC-044-013-E
+#[test]
+fn a_correction_stops_at_the_ends_of_the_range() {
+    for (kept, reading) in [(MIN_DB, ALC_ABOVE), (MAX_DB, ALC_ZERO_PO_LOW)] {
+        let mut w = linked_with(|s| s.kept_common_tx_level = kept);
+        w.set_power("20m", 100);
+        assert_eq!(levels_after(&mut w, &[reading]), [kept]);
+    }
+}
+
+/// The level was raised and lowered again by the next reading: what it rose to is the ceiling.
+#[track_caller]
+fn with_a_ceiling() -> World {
+    let mut w = linked();
+    w.set_power("20m", 100);
+    let raised = KEPT_DB + STEP_DB;
+    let readings = [ALC_ZERO_PO_LOW, ALC_ABOVE];
+    assert_eq!(levels_after(&mut w, &readings), [raised, KEPT_DB]);
+    w
+}
+
+// Factor: driveReading=raiseThenAboveLimit
+// Proves: TC-044-013-P
+#[test]
+fn a_level_does_not_go_up_again_to_one_the_next_reading_lowered() {
+    let mut w = with_a_ceiling();
+    let readings = [ALC_ZERO_PO_LOW, WITHIN, ALC_ZERO_PO_LOW];
+    assert_eq!(levels_after(&mut w, &readings), [KEPT_DB; 3]);
+}
+
+// Factor: driveReading=raiseThenAboveLimit ceilingEnd=outputPower
+// Proves: TC-044-013-P
+#[test]
+fn another_power_of_the_band_ends_its_ceiling() {
+    let mut w = with_a_ceiling();
+    w.set_power("20m", 99);
+    let raised = KEPT_DB + STEP_DB;
+    assert_eq!(levels_after(&mut w, &[ALC_ZERO_PO_LOW]), [raised]);
+}
+
+// Factor: driveReading=raiseThenAboveLimit ceilingEnd=levelFound
+// Proves: TC-044-013-P
+#[test]
+fn a_level_found_ends_the_ceiling() {
+    let mut w = with_a_ceiling();
+    let found = find(&mut w);
+    let steps = KEPT_DB + STEP_DB - found;
+    let raising = vec![ALC_ZERO_PO_LOW; steps as usize];
+    let levels = levels_after(&mut w, &raising);
+    assert_eq!(levels.last(), Some(&(KEPT_DB + STEP_DB)));
+}
+
+// Factor: driveReading=raiseThenAboveLimit ceilingEnd=otherBand
+// Proves: TC-044-013-P
+#[test]
+fn a_ceiling_caps_no_other_band() {
+    let mut w = with_a_ceiling();
+    w.set_power("40m", 100);
+    w.choose_band(A, "40m");
+    w.run_ms(1000);
+    let raised = KEPT_DB + STEP_DB;
+    assert_eq!(levels_after(&mut w, &[ALC_ZERO_PO_LOW]), [raised]);
+}
+
+// Factor: driveReading=alcAbsent
+// Proves: TC-044-013-P
+#[test]
+fn without_an_alc_the_level_is_the_operators_and_no_reading_moves_it() {
+    let mut w = manual_with(|_| ());
+    w.set_power("20m", 50);
+    w.transmission(A);
+    let read = w.twin().meters.expect("a reading");
+    assert!(read.po_pct > Some(50), "above the band's power");
+    assert_eq!(common_level(&w), KEPT_DB);
+}
+
+// Factor: driveReading=whileFinding
+// Proves: TC-044-013-P
+#[test]
+fn a_reading_of_a_transmission_corrects_nothing_while_a_level_is_found() {
+    let mut w = linked();
+    w.radio.set(|r| r.alc = Some(ALC_ABOVE.0));
+    w.keyed_for(A, ForMessage);
+    w.waveform(A, TRANSMISSION_MS, 0);
+    w.until("the reading", 3000, |w| w.radio.in_work(X::ReadMeter));
+    w.request(A, ForLevelFinding);
+    w.run_ms(200);
+    assert_eq!(common_level(&w), KEPT_DB);
+}
+
+// Factor: driveReading=alcZeroPoLow powerEntry=noEntry
+// Proves: TC-044-013-P
+#[test]
+fn without_a_power_of_the_band_the_level_does_not_rise() {
+    let mut w = linked();
+    assert_eq!(levels_after(&mut w, &[ALC_ZERO_PO_LOW]), [KEPT_DB]);
+}
+
+// Factor: txLevelRemembered=true
+// Proves: TC-044-013-P
+#[test]
+fn while_remembered_a_level_becomes_the_bands_and_a_new_band_takes_the_common_one() {
+    let mut w = manual_with(|s| s.remember_tx_level = true);
+    let mark = w.mark();
+    w.set_level("20m", -20);
+    assert_eq!(common_level(&w), -20);
+    assert_eq!(w.twin().tx_levels, [level("20m", -20)]);
+    let saved = w.saved(mark);
+    assert!(saved.contains(&SettingChange::KeptCommonTxLevel(-20)));
+    let kept = SettingChange::KeptTxLevels(vec![level("20m", -20)]);
+    assert!(saved.contains(&kept), "{saved:?}");
+    w.choose_band(A, "40m");
+    assert!(w.twin().tx_levels.contains(&level("40m", -20)));
+    w.run_ms(1000);
+    w.set_level("40m", -30);
+    let levels = w.twin().tx_levels;
+    assert_eq!(levels.len(), 2, "{levels:?}");
+    assert!(levels.contains(&level("20m", -20)), "{levels:?}");
+    assert!(levels.contains(&level("40m", -30)), "{levels:?}");
+}
+
+// Factor: nextRun=true txLevelRemembered=true
+// Proves: TC-044-013-P
+#[test]
+fn the_next_run_starts_with_the_levels_kept() {
+    let mut w = manual_with(|s| {
+        s.remember_tx_level = true;
+        s.remember_tune_level = true;
+    });
+    w.set_level("20m", -20);
+    w.set_power("20m", 70);
+    w.tone_for(A, ForTune);
+    w.set_level("20m", -33);
+    w.tone_off(A);
+    let (before, kept) = (w.twin(), w.settings.clone());
+    let next = World::new(Setup::cat().with(|s| *s = kept)).twin();
+    assert_eq!(next.common_tx_level, before.common_tx_level);
+    assert_eq!(next.tx_levels, before.tx_levels);
+    assert_eq!(next.tune_levels, before.tune_levels);
+    assert_eq!(next.tx_powers, before.tx_powers);
+    assert_eq!(next.tune_levels, [level("20m", -33)]);
+}
+
+// Factor: nextRun=true
+// Proves: TC-044-013-P
+#[test]
+fn the_common_level_is_kept_also_while_nothing_is_remembered() {
+    let mut w = manual_with(|_| ());
+    w.set_level("20m", -22);
+    let kept = w.settings.clone();
+    let next = World::new(Setup::cat().with(|s| *s = kept));
+    assert_eq!(common_level(&next), -22);
+}
+
+// Factor: levelChangeAt=duringTuneTone tuneLevelMemory=remembered
+// Proves: TC-044-013-P
+#[test]
+fn a_remembered_tune_level_is_the_tones_own() {
+    let mut w = manual_with(|s| s.remember_tune_level = true);
+    assert_eq!(w.twin().tune_levels, [level("20m", KEPT_DB)]);
+    w.tone_for(A, ForTune);
+    let mark = w.mark();
+    w.set_level("20m", -25);
+    assert_eq!(w.twin().tone_level, Some(-25));
+    assert_eq!(w.twin().tune_levels, [level("20m", -25)]);
+    let kept = SettingChange::KeptTuneLevels(vec![level("20m", -25)]);
+    assert_eq!(w.saved(mark), [kept]);
+    w.tone_off(A);
+    assert_eq!(common_level(&w), KEPT_DB);
+    transmission_plays_at(&mut w, KEPT_DB);
+    w.tone_for(A, ForTune);
+    assert_eq!(w.twin().tone_level, Some(-25));
+}
+
+// Factor: txLevelRemembered=true
+// Proves: TC-044-013-P
+#[test]
+fn a_setting_that_comes_on_has_the_present_entries_kept() {
+    let mut w = linked();
+    w.set_power("20m", 50);
+    let mark = w.mark();
+    w.change(|s| s.remember_tx_level = true);
+    let kept = SettingChange::KeptTxPowers(vec![power("20m", 50)]);
+    assert!(w.saved(mark).contains(&kept), "{:?}", w.saved(mark));
+}
+
+// Proves: TC-044-013-N
+#[test]
+fn while_a_setting_is_off_kept_entries_count_for_nothing_and_stay() {
+    let kept = RadioControllerSettings {
+        kept_tx_levels: vec![level("20m", -20)],
+        kept_tune_levels: vec![level("20m", -21)],
+        kept_tx_powers: vec![power("20m", 50)],
+        ..cat_settings()
+    };
+    let mut w = World::new(Setup::cat().with(|s| *s = kept).direct());
+    let mark = w.mark();
+    w.link();
+    let twin = w.twin();
+    assert_eq!((twin.tx_levels, twin.tune_levels), (vec![], vec![]));
+    assert_eq!(twin.tx_powers, []);
+    assert_eq!(w.radio.state.borrow().output_power, 1.0);
+    transmission_plays_at(&mut w, KEPT_DB);
+    w.set_power("20m", 60);
+    assert_eq!(w.saved(mark), []);
+}
+
+// Proves: TC-044-013-N
+#[test]
+fn a_level_set_ends_the_result_and_a_correction_does_not() {
+    let mut w = linked();
+    find(&mut w);
+    let result = w.twin().result;
+    assert!(result.is_some());
+    levels_after(&mut w, &[ALC_ABOVE]);
+    assert_eq!(w.twin().result, result);
+    w.becomes_manual();
+    assert_eq!(w.twin().result, result);
+    w.set_level("20m", -20);
+    assert_eq!(w.twin().result, None);
+}
+
+// Factor: driveReading=alcAboveLimit
+// Proves: TC-044-013-N
+#[test]
+fn a_reading_that_fails_moves_no_level() {
+    let mut w = linked();
+    let refused = Does::Fails(ExchangeFailure::Timeout);
+    w.radio.once(X::ReadMeter, refused);
+    assert_eq!(levels_after(&mut w, &[ALC_ABOVE]), [KEPT_DB]);
+    assert!(w.twin().meter_read_failed);
+}
+
+// Factor: bandEntry=withEntry txLevelRemembered=true
+// Proves: TC-044-013-P
+#[test]
+fn another_operating_mode_on_the_band_keeps_its_level() {
+    let mut w = linked_with(|s| {
+        s.remember_tx_level = true;
+        s.kept_tx_levels = vec![level("20m", -20)];
+    });
+    w.station_changes(A, |s| s.operating_mode = OperatingMode::Ft4);
+    w.run_ms(1000);
+    transmission_plays_at(&mut w, -20);
+}

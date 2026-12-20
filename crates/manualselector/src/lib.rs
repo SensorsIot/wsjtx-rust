@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod message;
 mod part;
 mod port;
 mod seams;
