@@ -52,9 +52,6 @@ struct Playing {
     audio: Audio,
     /// Given before the key is confirmed, at this time: nothing of it is written yet.
     waiting_since_ms: Option<i64>,
-    /// The stream's frame with which it begins.
-    first_frame: u64,
-    started: bool,
     /// A waveform's reading of the meters is due when this frame has played.
     read_at_frame: Option<u64>,
     /// The frames played at the last progress, and when it was.
@@ -266,36 +263,16 @@ impl Core {
         } else if now - at > output_limits::STALL_MS {
             return self.output_missing();
         }
-        let starts = !playing.started && played > playing.first_frame;
-        playing.started |= starts;
         let reads = playing.read_at_frame.is_some_and(|frame| played >= frame);
         if reads {
             playing.read_at_frame = None;
         }
-        let of_finding = match &playing.audio {
-            Audio::Waveform { .. } => None,
-            Audio::Tone { of_finding, .. } => Some(*of_finding),
-        };
         let ended = match &playing.audio {
             Audio::Waveform { samples, next, .. } => {
                 *next >= samples.len() && played >= output.written
             }
             Audio::Tone { .. } => false,
         };
-        if starts {
-            self.seams.transmit.audio_started(letter, AudioStarted);
-            if let Some(of_finding) = of_finding {
-                let settles = if of_finding {
-                    level_finding::SETTLE_MS
-                } else {
-                    0
-                };
-                self.transmitter.meter_reading = Some(MeterReading {
-                    of: ReadingOf::Tone,
-                    due_ms: now + settles,
-                });
-            }
-        }
         if reads {
             let band = self.slice_of(letter).band().map(str::to_owned);
             self.transmitter.meter_reading = Some(MeterReading {
@@ -362,8 +339,6 @@ impl Core {
             letter,
             audio,
             waiting_since_ms: Some(now),
-            first_frame: output.written,
-            started: false,
             read_at_frame: None,
             progress: (stream.frames_played(), now),
         });
@@ -372,7 +347,8 @@ impl Core {
 
     /// Starts the audio that waits, once the key of its approval is confirmed: a tone from its
     /// start, a waveform from the sample it would have reached had it played since it was given.
-    /// One whose samples have all passed ends and plays nothing.
+    /// One whose samples have all passed ends and plays nothing. The silence written ahead is
+    /// dropped, so its first sample is the next one played, and AudioStarted comes now.
     pub(crate) fn audio_keyed(&mut self) {
         let now = self.now();
         let keyed = self.transmitter.approval.as_ref().filter(|a| a.keyed);
@@ -400,11 +376,29 @@ impl Core {
                 read_after = Some(left / 2);
             }
         }
+        stream.drop_unplayed();
+        output.written = stream.frames_played();
         playing.waiting_since_ms = None;
-        playing.first_frame = output.written;
         playing.read_at_frame = read_after.map(|frames| output.written + frames);
-        playing.progress = (stream.frames_played(), now);
+        playing.progress = (output.written, now);
+        let letter = playing.letter;
+        let of_finding = match &playing.audio {
+            Audio::Waveform { .. } => None,
+            Audio::Tone { of_finding, .. } => Some(*of_finding),
+        };
         self.write_frames();
+        self.seams.transmit.audio_started(letter, AudioStarted);
+        if let Some(of_finding) = of_finding {
+            let settles = if of_finding {
+                level_finding::SETTLE_MS
+            } else {
+                0
+            };
+            self.transmitter.meter_reading = Some(MeterReading {
+                of: ReadingOf::Tone,
+                due_ms: now + settles,
+            });
+        }
     }
 
     pub(crate) fn waveform(&mut self, letter: StationLetter, waveform: Waveform) {
