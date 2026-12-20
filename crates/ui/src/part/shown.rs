@@ -10,8 +10,8 @@ use wstx_bandpicture::kept_messages::MAXIMUM_KEPT;
 use wstx_ranking::{RankedList, RankedMessage};
 use wstx_settings::OperatingMode;
 
-/// The RankedMessages held before those nobody can name or show any more go: more than the two a
-/// decoded message can have of every one the band picture keeps.
+/// The RankedMessages held before those that nobody can name or show are dropped: more than the two
+/// a decoded message can have of every one the band picture keeps.
 const RANKED_HELD: usize = 4 * MAXIMUM_KEPT;
 
 /// A period of Band Activity, from its first RankedMessage or its RankedList on.
