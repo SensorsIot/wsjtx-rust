@@ -41,7 +41,7 @@ from pathlib import Path
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ic7300_simulator import WITHHELD, environment   # noqa: E402
+from ic7300_simulator import WITHHELD, environment, wait_for   # noqa: E402
 
 INCONCLUSIVE = 77      # the suite's exit code that gate.py reads as INCONCLUSIVE
 ROOT = Path(__file__).resolve().parents[3]
@@ -264,15 +264,7 @@ def main(argv=None):
         print(f"band_simulator: INCONCLUSIVE: no band simulator's Python {python}", file=sys.stderr, flush=True)
         return INCONCLUSIVE
     if Path(sys.executable).resolve() != python.resolve():
-        child = subprocess.Popen([str(python), str(TOOL), *argv])
-        try:
-            return child.wait()
-        except KeyboardInterrupt:     # it stops the band or the tone itself
-            try:
-                return child.wait(30)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                raise
+        return wait_for(subprocess.Popen([str(python), str(TOOL), *argv]))
     env = environment(os.environ, s["environment"])
     try:
         if args.way == "runner":

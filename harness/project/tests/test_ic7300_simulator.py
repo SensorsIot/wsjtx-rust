@@ -16,6 +16,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -193,7 +194,37 @@ class Serve(unittest.TestCase):
         self.assertEqual(beat.stat().st_size, size, "the command still runs")
 
 
+class WaitFor(unittest.TestCase):
+    """At Ctrl-C the child gets its time to set back what it started, and no more."""
+
+    def interrupted(self, code, grace):
+        child = subprocess.Popen(python(code))
+        self.addCleanup(lambda: child.poll() is None and child.kill())
+        threading.Timer(0.3, _thread.interrupt_main).start()
+        return child, tool.wait_for(child, grace)
+
+    def test_a_child_that_ends_within_its_grace_gives_its_exit_code(self):
+        child, rc = self.interrupted("import time, sys; time.sleep(1.5); sys.exit(4)", 30)
+        self.assertEqual(rc, 4)
+
+    def test_a_child_past_its_grace_is_killed_and_the_interrupt_goes_on(self):
+        child = subprocess.Popen(python("import time; time.sleep(60)"))
+        self.addCleanup(lambda: child.poll() is None and child.kill())
+        threading.Timer(0.3, _thread.interrupt_main).start()
+        with self.assertRaises(KeyboardInterrupt):
+            tool.wait_for(child, 0.5)
+        self.assertIsNotNone(child.poll(), "the child still runs")
+
+
 class Tester(unittest.TestCase):
+    def test_a_raised_alc_is_lowered_again_after_its_time(self):
+        sim = Sim()
+        with mock.patch.object(tool, "ALC_SECONDS", 0.1):
+            tool.Tester(sim).step("TESTER: raise the ALC of the simulator above 0 now, if it does not follow the audio")
+            time.sleep(0.5)
+        self.assertEqual([a for a in sim.asked if a[0] == "configure"],
+                         [("configure", {"alc_raw": 40}), ("configure", {"alc_raw": None})])
+
     def test_a_key_taken_is_not_followed_until_the_simulator_transmits_again(self):
         sim = Sim()
         tester = tool.Tester(sim)

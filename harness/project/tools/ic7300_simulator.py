@@ -24,8 +24,9 @@ holding `TESTER:` is done (the dial turned, the transport made silent or answeri
 command taken but not followed, the ALC raised for 60 s) and answered by a line `ic7300_simulator:`.
 
 At the end, also after an error or Ctrl-C, COMMAND and all it started are ended and the
-simulator is stopped. Exit: COMMAND's exit code; 77 (INCONCLUSIVE, gate.py) when the simulator
-could not be started, COMMAND then not run; 2 for a setting it cannot read.
+simulator is stopped; at Ctrl-C the simulator's process gets 30 s for that before it is killed.
+Exit: COMMAND's exit code; 77 (INCONCLUSIVE, gate.py) when the simulator could not be started,
+COMMAND then not run; 2 for a setting it cannot read.
 """
 import argparse
 import os
@@ -43,6 +44,7 @@ CONFIG = Path(__file__).resolve().parents[1] / "config.yaml"
 GATE_TOOLS = Path(__file__).resolve().parents[2] / "general" / "core" / "tools"
 WITHHELD = ("WSTX_TEST_RADIO_", "WSTX_TEST_IC7300_")   # they point a test at the real IC-7300
 REFUSED_PORTS = {"COM3": "the real IC-7300's", "COM4": "the product's end of the pair"}
+GRACE_SECONDS = 30    # how long a child is given to set back what it started after Ctrl-C
 OPEN_SECONDS = 10     # how long the first opening of the port is tried
 ALC_SECONDS = 60      # how long a raised ALC stays
 
@@ -270,6 +272,22 @@ def serve_main(argv):
         return serve(sim, port, baud, command)
 
 
+def wait_for(child, grace=GRACE_SECONDS):
+    """The exit code of `child`. At Ctrl-C it is given `grace` seconds to end on its own, as it
+    sets back what it started; past them it is killed and the interrupt goes on."""
+    try:
+        while (rc := child.poll()) is None:     # a sleep, unlike a wait, lets Ctrl-C through
+            time.sleep(0.1)
+        return rc
+    except KeyboardInterrupt as interrupt:
+        try:
+            return child.wait(grace)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+            raise interrupt from None
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--serve"]:
@@ -292,14 +310,7 @@ def main(argv=None):
         return INCONCLUSIVE
     child = subprocess.Popen([s["python"], str(Path(__file__).resolve()), "--serve", s["folder"], s["port"],
                               str(s["baud"]), "--", *command], env=environment(os.environ, s["environment"]))
-    try:
-        return child.wait()
-    except KeyboardInterrupt:     # it ends COMMAND and stops the simulator itself
-        try:
-            return child.wait(30)
-        except subprocess.TimeoutExpired:
-            child.kill()
-            raise
+    return wait_for(child)
 
 
 if __name__ == "__main__":

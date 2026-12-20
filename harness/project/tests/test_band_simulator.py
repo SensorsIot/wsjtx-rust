@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -251,6 +252,45 @@ class RealRadio(Command):
                            env={**os.environ, "WSTX_TEST_RADIO_PORT": "COM3", "WSTX_TEST_IC7300_PLAY": "{codec}"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("[]", r.stdout)
+
+
+class Tone(unittest.TestCase):
+    """The tone with a stand-in of sounddevice: its stream is closed after the command."""
+
+    def setUp(self):
+        self.streams = []
+        test = self
+
+        class Stream:
+            def __init__(self, **kwargs):
+                self.kwargs, self.started, self.closed = kwargs, False, False
+                test.streams.append(self)
+
+            def start(self):
+                self.started = True
+
+            def close(self):
+                self.closed = True
+
+        self.sd = types.SimpleNamespace(
+            query_hostapis=lambda: [{"name": "MME"}, {"name": "Windows WASAPI"}],
+            query_devices=lambda: [{"hostapi": 0, "max_output_channels": 2, "name": "t"},
+                                   {"hostapi": 1, "max_output_channels": 2, "name": "t"}],
+            OutputStream=Stream, PortAudioError=OSError)
+        patcher = mock.patch.dict(sys.modules, {"sounddevice": self.sd, "numpy": types.ModuleType("numpy")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_tone_plays_on_the_wasapi_device_while_the_command_runs_and_stops_after(self):
+        self.assertEqual(tool.tone("t", [sys.executable, "-c", "import sys; sys.exit(3)"], dict(os.environ)), 3)
+        [stream] = self.streams
+        self.assertEqual(stream.kwargs["device"], 1)
+        self.assertTrue(stream.started and stream.closed)
+
+    def test_the_tone_stops_after_an_error_of_the_command(self):
+        with self.assertRaises(OSError):
+            tool.tone("t", [str(Path(tempfile.gettempdir()) / "missing-program.exe")], dict(os.environ))
+        self.assertTrue(self.streams[0].closed)
 
 
 if __name__ == "__main__":
