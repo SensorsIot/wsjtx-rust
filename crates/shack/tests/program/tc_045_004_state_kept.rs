@@ -1,7 +1,7 @@
 //! TC-045-004 'The state kept and taken up at the next start' ('CL-045-04'): the assembled program
 //! started twice on one program's directory, the second start a minute after the first has ended.
 
-use wstx_settings::StationLetter::{A, B, C};
+use wstx_settings::StationLetter::{A, B};
 use wstx_settings::{OperatingMode, SettingChange, StationUIPlace};
 use wstx_ui::{ShackValue, ShackValueName};
 
@@ -83,16 +83,15 @@ fn the_slice_count_is_taken_up_at_the_next_start() {
     let mut first = TestProgram::start_active(&start);
     let answer = first.save(vec![SettingChange::SliceCount(3)]);
     assert!(taken(&answer), "{answer:?}");
-    first.run_until("three stations", |p| p.stations() == [A, B, C]);
+    // The FLEX-6600 offers four slices: four stations, three of them active ('CL-005-09').
+    first.wait_stations_live(4, 3);
     first.close();
     let second = TestProgram::start_at(
         &start,
         crate::common::TestClock::at(first.clock.now() + 60_000),
     );
     second.wait_in_service();
-    second.run_until("three stations again", |p| {
-        p.stations() == [A, B, C] && [A, B, C].iter().all(|&l| p.slice_live(l))
-    });
+    second.wait_stations_live(4, 3);
     assert_eq!(
         second.shack_value(ShackValueName::SliceCount),
         Some(ShackValue::SliceCount(3))

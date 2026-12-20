@@ -1914,15 +1914,26 @@ impl TestProgram {
         self.wait_stations_active_of(self.radio);
     }
 
-    /// Waits until the stations of this radio are there and active, and no other.
+    /// Waits until the stations of this radio are there, as many as it offers slices, and those
+    /// of the slice count `name_radio_as` gives are active and no other ('CL-005-09').
     pub fn wait_stations_active_of(&self, radio: RadioSetup) {
-        let count = match radio {
-            RadioSetup::Cat => 1,
-            RadioSetup::Flex(n) => n.min(6) as usize,
+        let (offered, count) = match radio {
+            RadioSetup::Cat => (1, 1),
+            RadioSetup::Flex(n) => (flex_model(n).1, n),
         };
-        self.run_until("every station active", |p| {
-            let stations = p.stations();
-            stations.len() == count && stations.iter().all(|&l| p.slice_live(l))
+        self.wait_stations_live(offered, count);
+    }
+
+    /// Waits until the stations are the first `offered` letters, at most six, and the first
+    /// `live` of them are active and the others in startup.
+    pub fn wait_stations_live(&self, offered: i64, live: i64) {
+        let letters = &LETTERS[..offered.min(6) as usize];
+        self.run_until("the stations, active as many as the slice count", |p| {
+            p.stations() == letters
+                && letters
+                    .iter()
+                    .enumerate()
+                    .all(|(at, &l)| p.slice_live(l) == ((at as i64) < live))
         });
     }
 

@@ -11,8 +11,7 @@ use std::sync::mpsc::Receiver;
 
 use wstx_qso::StartCQ;
 use wstx_radiocontroller::{HaltCause, HamlibExchange, RadioMode, Sideband};
-use wstx_settings::SettingChange;
-use wstx_settings::StationLetter::{self, A, B};
+use wstx_settings::StationLetter::{self, A, B, C};
 use wstx_shack::{ShackLife, ShackThread, UiAct};
 use wstx_transmit::{FindLevel, SetTune};
 use wstx_ui::{
@@ -544,14 +543,15 @@ fn a_halt_asked_in_one_stations_ui_halts_every_station() {
 #[test]
 fn a_station_added_after_the_halt_transmits_its_qso() {
     let folder = TestFolder::new();
-    let program = active(&folder, RadioSetup::Flex(1));
+    let program = active(&folder, RadioSetup::Flex(2));
     operator_halts(&program);
     every_station_shows(&program, HaltCause::OperatorAsked);
-    let answer = program.save(vec![SettingChange::SliceCount(2)]);
-    assert!(taken(&answer), "{answer:?}");
-    program.run_until("B added and active", |p| p.slice_live(B));
-    program.calls_cq_on_air(B);
-    assert!(program.flex.transmitting(), "B's QSO keys the radio");
+    // A radio that offers more slices adds stations C and D ('CL-005-09').
+    program.flex.becomes(4);
+    program.name_radio_as(RadioSetup::Flex(4));
+    program.wait_stations_active_of(RadioSetup::Flex(4));
+    program.calls_cq_on_air(C);
+    assert!(program.flex.transmitting(), "C's QSO keys the radio");
 }
 
 // Proves: TC-009-015-N
