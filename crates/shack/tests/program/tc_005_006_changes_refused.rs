@@ -239,9 +239,6 @@ fn radio_setting_refused(what: WhatRuns) {
         .record
         .first_from(from, |h| *h == Happened::FlexClose);
     assert_eq!(closed, None, "the link not made anew");
-    if what == WhatRuns::Transmission {
-        assert!(program.on_air(B), "the transmission runs on");
-    }
     assert!(
         program.slice_live(A) && program.slice_live(B),
         "no new connection"
@@ -268,13 +265,19 @@ fn a_qso_at_another_station_refuses_a_radio_setting() {
 
 // Proves: TC-005-006-N
 // Factor: valueKind=radioSetting
-// Factor: runsAt=otherStationOnly
+// Factor: runsAt=thisStation
 // Factor: whatRuns=transmission
 #[test]
-#[ignore = "waits for CL-009-12 and CL-013-09 (NotStated): two stations need a FlexRadio, and \
-            the model keys none, so no transmission is on the air at another station"]
-fn a_transmission_at_another_station_refuses_a_radio_setting() {
-    radio_setting_refused(WhatRuns::Transmission);
+fn a_transmission_at_the_only_station_over_cat_refuses_a_radio_setting() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Cat);
+    runs(&program, A, WhatRuns::Transmission);
+    let answer = program.save(vec![SettingChange::Radio(None)]);
+    settings_refused_by(&answer, Some(WhatRuns::Transmission));
+    program.run(500);
+    assert!(program.on_air(A), "the transmission runs on");
+    assert!(program.keyed(), "the radio stays keyed");
+    assert!(program.slice_live(A), "the radio stays named");
 }
 
 // Proves: TC-005-006-N

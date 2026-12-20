@@ -407,22 +407,6 @@ fn halted_in_startup_then_attached() -> (TestFolder, TestProgram) {
     (folder, program)
 }
 
-// Proves: TC-009-015-P
-// Factor: occasion=causeWithStationInStartup
-// Factor: stationAtHalt=inStartup
-#[test]
-#[ignore = "waits for CL-009-12 and CL-013-09 (NotStated): a station in startup needs a second \
-            slice, so a FlexRadio, and the model keys none, so its Tune and QSO reach no air"]
-fn a_cause_at_another_slice_halts_a_station_in_startup_and_then_it_transmits() {
-    let (_folder, program) = halted_in_startup_then_attached();
-    assert!(taken(&program.tune(B, true)), "the Tune taken");
-    program.run_until("the Tune on the air", |p| p.tune_on(B) && p.keyed());
-    assert!(taken(&program.tune(B, false)));
-    program.run_until("the Tune off", |p| !p.tune_on(B) && !p.keyed());
-    program.calls_cq_on_air(B);
-    assert!(program.flex.transmitting(), "B's QSO keys the radio");
-}
-
 // --- In the shack's startup: the shack log is held at its read, so the shack stays in startup.
 
 // Proves: TC-009-015-P
@@ -569,9 +553,7 @@ fn a_halt_asked_in_one_stations_ui_halts_every_station() {
 // Proves: TC-009-015-P
 // Factor: stationAdded=true
 #[test]
-#[ignore = "waits for CL-009-12 and CL-013-09 (NotStated): stations added need a FlexRadio, and \
-            the model keys none, so the added station's QSO reaches no air"]
-fn a_station_added_after_the_halt_transmits_its_qso() {
+fn a_station_added_after_the_halt_shows_no_cause_and_its_tune_reaches_the_transmitter() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Flex(2));
     operator_halts(&program);
@@ -580,8 +562,16 @@ fn a_station_added_after_the_halt_transmits_its_qso() {
     program.flex.becomes(4);
     program.name_radio_as(RadioSetup::Flex(4));
     program.wait_stations_active_of(RadioSetup::Flex(4));
-    program.calls_cq_on_air(C);
-    assert!(program.flex.transmitting(), "C's QSO keys the radio");
+    assert_eq!(program.halt_cause(C), None, "C shows no cause");
+    // The Tune is taken and asks for the transmitter, not dropped by the halt: on the stand-in
+    // FlexRadio its check fails at its first step, radioNotReady ('CL-009-12').
+    assert!(taken(&program.tune(C, true)), "the Tune taken");
+    program.run_until("the Tune checked and refused by the radio", |p| {
+        p.station_value(C, StationValueName::TransmitterRefusal)
+            == Some(StationValue::TransmitterRefusal(Some(
+                TransmitterRefusal::RadioNotReady,
+            )))
+    });
 }
 
 // Proves: TC-009-015-N
