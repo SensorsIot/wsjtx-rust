@@ -48,6 +48,7 @@ impl Script {
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
+            .stderr(Stdio::null())
             .spawn()
             .expect("Windows PowerShell runs");
         let lines = BufReader::new(child.stdout.take().unwrap()).lines();

@@ -8,7 +8,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -144,6 +144,8 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     let mut other = Command::new(me)
         .args(["--exact", OTHER_PROCESS, "--test-threads=1"])
         .env(CLAIM_FILE, &start.lock_file)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .spawn()
         .expect("the other process");
     let claimed = start.lock_file.with_extension("claimed");

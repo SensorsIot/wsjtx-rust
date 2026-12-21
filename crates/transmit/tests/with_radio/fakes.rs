@@ -118,7 +118,7 @@ fn judged(at: impl Fn(usize) -> Option<(usize, f64, f64)>, breaks: &[usize]) -> 
 #[test]
 fn a_steady_tone_holds_every_chunk_also_where_the_cable_skips_samples() {
     assert!(judged(steady, &[]).is_none());
-    // The splice of the recording of #447: 12 samples, 588.6 ms after the tone began.
+    // The splice recorded on the cable: 12 samples, 588.6 ms after the tone began.
     let at = RATE_HZ * 5886 / 10_000;
     assert!(judged(spliced(at, 12), &[]).is_none());
     // Every phase jump: a skip of 15 samples turns a 1600 Hz tone by half a period.
