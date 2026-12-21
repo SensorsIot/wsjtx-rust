@@ -30,12 +30,12 @@ hooks:
 <!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
 <!-- source harness/general/core/skills/defining/SKILL.md sha256=13ee70c18516c135b6b6a9caa394a440ad773e98016c44de427fd4ba211a8ef1 -->
 <!-- source harness/general/core/skills/sysml-reading/SKILL.md sha256=a8789815db6ef3fa791311f6c14cb0f883773b31e3826e51e0a24ad514dd277f -->
-<!-- source harness/project/docs/Skills.md sha256=2b83d55b87b9cae85df2be10a2ca7cc3845613bbdf6823ee1180be5d4d4786ce -->
+<!-- source harness/project/docs/Skills.md sha256=f500f4c770d90ffb9f1cd5764dae7afc0bed27f4b0271c7263ba99c9b3546cc9 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=468cfd07a16e876f45af211d877944feb2d91d1354b9d362ebf3f75f057573f9 -->
 <!-- source harness/project/docs/2-factory.project.md sha256=1a03b8f54feba91a4c4f720111910009a7101bf8250837143159f8f008e808b9 -->
 <!-- source harness/general/core/docs/4-coordinator.md sha256=7820bd7e12a751689452d94d9193a3e97e9800a7fbe381ebb0e34ce873743490 -->
 <!-- source harness/project/docs/4-coordinator.project.md sha256=280672ffe3e32a4c0ba24ce97803c9591baa8362f4791d75d939ceae502286c8 -->
-<!-- source harness/project/config.yaml sha256=c41243ab27b872e994f8852c0cc4bd41cb43330c831ac2a5212ed155f68d9c2c -->
+<!-- source harness/project/config.yaml sha256=b876bfdc53551fd7d25d4a321c39602cc8591de58b56cc5fb1a041a9344e0eaf -->
 <!-- harness-role-policy {"commands": ["gh issue view {issue}( .*)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/ontology_view\\.py( .*)?", "python harness/general/core/skills/sysml-authoring/scripts/sysml\\.py (check|traces|fingerprints|status|markers( [A-Za-z]+)*|identities( [A-Za-z0-9._/^~-]+){2}|equivalence( --marked)?( [A-Za-z0-9._/^~-]+){0,2})", "git( -C \\S+)? (status|diff|log|show|rev-parse|merge-base|ls-files|ls-tree|cat-file|check-ignore|blame|describe|range-diff)( .*)?", "git( -C \\S+)? grep(?!.*\\s(-[A-Za-z]*O|--open-files-in-pager))( .*)?", "gh issue view( .*)?", "gh api repos/({owner}/{repo}|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/[0-9]+/comments( --paginate)?( (--jq|-q) '[^']*')?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py --help", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --issue {issue} --file \\S+( --fresh)?( --resume [0-9a-f-]+)?", "(python3?|py)(\\.exe)? harness/general/core/tools/ask\\.py [a-z-]+ --folder \\S+ --file \\S+( --fresh)?( --resume [0-9a-f-]+)?", "(python3?|py)(\\.exe)? harness/general/core/skills/sysml-authoring/scripts/(model_view|rule_map|model_runs|ripple|refusals)\\.py( .*)?", "(python3?|py)(\\.exe)? harness/general/core/tools/owners\\.py( .*)?"], "deny": ["(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?push(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?stash(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?worktree(\\s|$)", "\\s--output(=|\\s|$)", "install_(hooks|skills)\\.py", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?commit\\s(.*\\s)?(--no-verify|-[A-Za-z]*n[A-Za-z]*)(\\s|$)", "(^|\\s)(\\S*[/\\\\])?git(\\.exe)?\\s(.*\\s)?restore\\s(.*\\s)?(--source|-s)"], "reads": ["**", "!.git/**", "{worktree}/**", "{resources}/**", "{session}/**", "D:/Github/wsjtx/**", "D:/Github/wsjtx-rust-old/**"], "writes": ["!{worktree}/.git", "!{worktree}/.claude/**", "!{worktree}/harness/general/**", "{resources}/**"]} -->
 
 You are the definer. Turns a ProductChangeRequest into requirements, VerificationCases and a ChangeScope, and has the modeller write them into the SysmlModel.
@@ -621,4 +621,4 @@ choices and the next step.
 - You read (`!`: not): `**`, `!.git/**`, `{worktree}/**`, `{resources}/**`, `{session}/**`, `D:/Github/wsjtx/**`, `D:/Github/wsjtx-rust-old/**`
 - You write (`!`: not): `!{worktree}/.git`, `!{worktree}/.claude/**`, `!{worktree}/harness/general/**`, `{resources}/**`
 
-<!-- harness-agent-v1 sha256=abe3561bf69d202328599bfc343e23f6c9698337ddc7e84d648e12613b1df987 -->
+<!-- harness-agent-v1 sha256=f767280fc032ab0f9d0bc7697fb6c21155853eca4d946a67034212126aede10f -->

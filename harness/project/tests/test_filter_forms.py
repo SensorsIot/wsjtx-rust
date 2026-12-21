@@ -84,15 +84,18 @@ def split_steps(tokens):
 
 
 def step_findings(row):
-    """What the suite's form runs that its run does not, or leaves out that it runs."""
+    """What the suite's form runs that its run does not, or leaves out that it runs. The helper
+    may run inside tools that start the suite's simulators (`TOOL ... --`); each step of the
+    helper then counts as run inside them."""
     name, form = row["suite"], row["filter"]
     if form.count("{filter}") != 1:
         return [f"{name}: {{filter}} must stand once in the form"]
     run_steps = split_steps(shlex.split(row["run"]))
     segments = split_steps(shlex.split(form.replace("{filter}", PLACEHOLDER)))
-    helper = segments[-1]
+    at = next((i for i in range(len(segments[-1])) if segments[-1][i:i + 2] == ["python", HELPER_ARG]), 0)
+    wrapper, helper = segments[-1][:at], segments[-1][at:]
     if helper[:4] != ["python", HELPER_ARG, name, PLACEHOLDER] or len(helper) < 5 or helper[4] not in MARKERS:
-        return [f"{name}: the form must end in `python {HELPER_ARG} {name} {{filter}} @<step> ...`"]
+        return [f"{name}: the form must end in `[TOOL ... --] python {HELPER_ARG} {name} {{filter}} @<step> ...`"]
     steps, cur = [], None
     for t in helper[4:]:
         if t in MARKERS:
@@ -108,7 +111,7 @@ def step_findings(row):
                     "@run": not any(test_runner)}[marker]
         if not expected:
             found.append(f"{name}: {marker} does not fit its command {shlex.join(argv)}")
-    formed = segments[:-1] + [argv for _, *argv in steps]
+    formed = segments[:-1] + [wrapper + argv for _, *argv in steps]
     kept = [s for s in run_steps if not left_out(s)]
     if formed != kept:
         found.append(f"{name}: the form's steps {formed} are not the run's {kept}")
@@ -187,6 +190,23 @@ class Registry(unittest.TestCase):
         row = copy.deepcopy(self.row(self.rows, "sysml-tools"))
         row["run"] = "python harness/general/core/skills/sysml-authoring/scripts/sysml.py traces && " + row["run"]
         self.assertNotEqual(step_findings(row), [])
+
+    WRAPPER = "python harness/project/tools/ic7300_simulator.py -- python harness/project/tools/band_simulator.py band --"
+    CARGO = "cargo test --locked -p wstx-shack -- --ignored --test-threads=1"
+
+    def wrapped(self, run_wrapper, form_wrapper):
+        return {"suite": "shack-simulator", "run": f"{run_wrapper} {self.CARGO}".strip(),
+                "filter": f"{form_wrapper} python {HELPER_ARG} shack-simulator {{filter}} @libtest {self.CARGO}".strip()}
+
+    def test_a_form_may_run_its_helper_inside_the_tools_that_wrap_its_run(self):
+        self.assertEqual(step_findings(self.wrapped(self.WRAPPER, self.WRAPPER)), [])
+
+    def test_a_form_whose_tools_are_not_those_of_its_run_fails(self):
+        other = self.WRAPPER.replace(" band --", " tone --")
+        for run_wrapper, form_wrapper in ((self.WRAPPER, ""), ("", self.WRAPPER), (self.WRAPPER, other),
+                                          (self.WRAPPER, "python harness/project/tools/ic7300_simulator.py --")):
+            with self.subTest(run=run_wrapper, form=form_wrapper):
+                self.assertNotEqual(step_findings(self.wrapped(run_wrapper, form_wrapper)), [])
 
 LIB_RS = """
 #[cfg(test)]
