@@ -146,7 +146,8 @@ pub trait FromJson: Sized {
     /// The value; where the JSON is not of its form or an object in it has one name twice, the
     /// first such field. A member the form does not name is passed over. A value of
     /// DisplaySettings or KeptShackSettings without a member has its value of the first start,
-    /// and a StationRecord without selected_strategy has the operating strategy Default.
+    /// a StationRecord without selected_strategy has the operating strategy Default, and
+    /// AutoKeys without leave_for_calling_stations has it true.
     fn from_json(json: Json) -> Result<Self, FaultyField> {
         match json.name_twice() {
             Some(twice) => Err(twice),
@@ -641,7 +642,11 @@ record!(AutoKeys {
     retry_minutes,
     cq_quiet_periods,
     cq_calls,
-});
+    leave_for_calling_stations,
+} else builtin_operating_strategies().remove(0).auto_keys, except leave_mode, leave_calls,
+    leave_calls_heard, gone_minutes, tx_changes, move_every_heard, move_every_not_heard,
+    move_every_no_reports, cq_when_idle, cq_wait_periods, retry_minutes, cq_quiet_periods,
+    cq_calls);
 record!(WorkedSince {
     kind,
     first_date,

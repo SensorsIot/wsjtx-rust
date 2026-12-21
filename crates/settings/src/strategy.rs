@@ -240,6 +240,8 @@ pub struct AutoKeys {
     pub cq_quiet_periods: i64,
     /// cqCalls.
     pub cq_calls: i64,
+    /// leaveForCallingStations.
+    pub leave_for_calling_stations: bool,
 }
 
 /// WstxSettings::LeaveMode.
@@ -331,7 +333,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
         auto_keys: AutoKeys {
             leave_mode: LeaveMode::Calls,
             leave_calls: Some(4),
-            leave_calls_heard: Some(8),
+            leave_calls_heard: Some(4),
             gone_minutes: None,
             tx_changes: None,
             move_every_heard: 0,
@@ -342,6 +344,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
             retry_minutes: 10,
             cq_quiet_periods: 8,
             cq_calls: 6,
+            leave_for_calling_stations: true,
         },
         operator_alert_sound: None,
     };

@@ -61,6 +61,7 @@ pub(crate) fn contest(
             retry_minutes: 10,
             cq_quiet_periods: 8,
             cq_calls: 6,
+            leave_for_calling_stations: true,
         },
         operator_alert_sound: None,
     }

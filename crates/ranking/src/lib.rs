@@ -19,6 +19,7 @@ mod sets;
 mod types;
 mod worked;
 
+pub use callsign::calls_the_station;
 pub use part::{Ranking, RankingSeams};
 pub use seams::{
     AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, RxFrequencySeam,
