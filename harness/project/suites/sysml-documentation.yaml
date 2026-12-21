@@ -6,9 +6,10 @@
     @unittest python -m unittest discover -s harness/general/core/skills/sysml-authoring/scripts/sysml/tests -p "test_[dr]*.py" -q
     @unittest python -m unittest discover -s harness/project/model-tests -p "test_real_model_*.py" -q
   paths:
+  - harness/general
   - docs/sysml/
   - tools/sysml/architecture-oracle.json
-  - harness/general
+  - docs/WSTX Rust FSD.md
   - crates/
   - server/
   - client/
@@ -17,16 +18,28 @@
   - harness/project/
   - docs/harness/
   - .harness/
+  - .github/workflows/
   - README.md
   - Cargo.toml
   - rust-toolchain.toml
   select:
-  - docs/sysml/
-  - tools/sysml/architecture-oracle.json
   - harness/general/core/skills/sysml-authoring/scripts/sysml.py
   - harness/general/core/skills/sysml-authoring/scripts/sysml/
   - harness/general/core/tools/proofs.py
   - harness/general/core/tools/project.py
-  - harness/project/model-tests/checkout.py
-  - harness/project/model-tests/test_real_model_
-  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; `check` (the authority, catalog and trace checks, one full semantic validation, the architecture oracle, the identity history and the model rules), test_[dr]*.py of the tool (`check <rev>` and the reference rows of fixture models) and harness/project/model-tests/test_real_model_*.py (this checkout's catalog, status and `check`). The tool's other tests run in sysml-tools, sysml-architecture and sysml-equivalence-tests. This suite is selected by every model file, by the oracle file that check reads, by the tool and by its own tests. No radio or live service."
+  - docs/sysml/
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
+  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; `check` (the authority, catalog and trace checks, one full semantic validation, the architecture oracle, the identity history and the model rules), test_[dr]*.py of the tool (`check <rev>` and the reference rows of fixture models) and harness/project/model-tests/test_real_model_*.py (this checkout's catalog, status and `check`). The tool's other tests run in sysml-tools, sysml-architecture and sysml-equivalence-tests. This suite is selected by the tool, by its own tests and by every file the tool reads on the checkout. No radio or live service."

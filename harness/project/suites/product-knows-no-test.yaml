@@ -4,8 +4,10 @@
   run: python harness/general/core/skills/sysml-authoring/scripts/sysml.py test-hooks
   # No filter form: the run is one check of the checkout with no tests to select.
   paths:
-  - docs/sysml/
   - harness/general
+  - docs/sysml/
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
   - crates/
   - server/
   - client/
@@ -14,12 +16,15 @@
   - harness/project/
   - docs/harness/
   - .harness/
+  - .github/workflows/
   - README.md
   - Cargo.toml
   - rust-toolchain.toml
   select:
-  - docs/sysml/
   - harness/general
+  - docs/sysml/
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
   - crates/
   - server/
   - client/
@@ -28,6 +33,7 @@
   - harness/project/
   - docs/harness/
   - .harness/
+  - .github/workflows/
   - README.md
   - Cargo.toml
   - rust-toolchain.toml
