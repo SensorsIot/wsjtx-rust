@@ -19,9 +19,9 @@ use crate::strategy::{
     WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 use crate::values::{
-    CabrilloHeader, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice, RadioKind,
-    StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows,
-    WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice,
+    RadioKind, StationRecord, StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry,
+    WaterfallRows, WorkingFrequency,
 };
 
 /// The text of a kept part's file.
@@ -475,6 +475,7 @@ record!(KeptShackSettings {
     kept_common_tx_level,
     input_audio_endpoint,
     output_audio_endpoint,
+    cat_place,
     flex_radio_address,
     flex_discovery_address,
     flex_register_port,
@@ -537,6 +538,12 @@ record!(RadioChoice {
     model,
     kind,
     slices_offered
+});
+record!(CatPlace {
+    container,
+    usb_parent,
+    serial_port,
+    serial_rate
 });
 record!(StationUIPlace {
     station_letter,

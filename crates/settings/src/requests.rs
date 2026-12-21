@@ -250,6 +250,7 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::KeptCommonTxLevel(_) => "keptCommonTxLevel",
         C::InputAudioEndpoint(_) => "inputAudioEndpoint",
         C::OutputAudioEndpoint(_) => "outputAudioEndpoint",
+        C::CatPlace(_) => todo!(),
         C::FlexRadioAddress(_) => "flexRadioAddress",
         C::FlexDiscoveryAddress(_) => "flexDiscoveryAddress",
         C::FlexRegisterPort(_) => "flexRegisterPort",
@@ -339,6 +340,7 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::KeptCommonTxLevel(_) => 35,
         C::InputAudioEndpoint(_) => 36,
         C::OutputAudioEndpoint(_) => 37,
+        C::CatPlace(_) => todo!(),
         C::FlexRadioAddress(_) => 38,
         C::FlexDiscoveryAddress(_) => 39,
         C::FlexRegisterPort(_) => 40,
@@ -517,6 +519,7 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::InputAudioEndpoint(id) | C::OutputAudioEndpoint(id) => {
             at(present(id, rules::endpoint_id_ok))
         }
+        C::CatPlace(_) => todo!(),
         C::FlexRadioAddress(a) | C::FlexDiscoveryAddress(a) => at(present(a, rules::ipv4_ok)),
         C::FlexRegisterPort(p) => at(rules::flex_register_port_ok(*p)),
         C::UdpTargets(targets) => rules::udp_targets(targets, &name),
@@ -597,6 +600,7 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::KeptCommonTxLevel(x) => v.kept_common_tx_level = x,
         C::InputAudioEndpoint(x) => v.input_audio_endpoint = x,
         C::OutputAudioEndpoint(x) => v.output_audio_endpoint = x,
+        C::CatPlace(_) => todo!(),
         C::FlexRadioAddress(x) => v.flex_radio_address = x,
         C::FlexDiscoveryAddress(x) => v.flex_discovery_address = x,
         C::FlexRegisterPort(x) => v.flex_register_port = x,

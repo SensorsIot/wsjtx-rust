@@ -241,6 +241,16 @@ fn at_radio_place(endpoint: &ReadAudioEndpoint, place: &RadioPlace) -> bool {
     container || usb
 }
 
+/// Whether two things, each given by its container and its USB parent as RadioPlace defines them,
+/// are at one place ('CL-044-07'): the containers both present and equal, or the USB parents both
+/// present, equal without regard to case, and naming no root hub.
+pub fn at_same_place(
+    (_container, _usb_parent): (&Option<String>, &Option<String>),
+    (_other_container, _other_usb_parent): (&Option<String>, &Option<String>),
+) -> bool {
+    todo!()
+}
+
 /// audioLastNames renewed by a reading: the last known name of each AudioEndpoint named, of
 /// no other.
 pub(crate) fn renewed_names(
