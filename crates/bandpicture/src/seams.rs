@@ -139,6 +139,9 @@ pub trait ShackTimeSeam {
 pub trait QsoSeam {
     /// DecodedMessagePort::decodedMessage.
     fn decoded_message(&mut self, decoded_message: DecodedMessage);
+    /// DecodedMessagePort::periodDecoded, after the period's decoded messages and before ranking
+    /// has it. A reader that does not need it may leave it.
+    fn period_decoded(&mut self, _period_decoded: PeriodDecoded) {}
 }
 
 /// BandPicture::bandPicturePort (BandPicturePort), its items, connection rankingBandPicture.

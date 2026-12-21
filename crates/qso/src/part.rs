@@ -1,6 +1,6 @@
 //! WstxQSO::QSO: the part, its CodeSeams filled, its values and the items it takes.
 
-use wstx_bandpicture::{DecodedMessage, QSOExchange};
+use wstx_bandpicture::{DecodedMessage, PeriodDecoded, QSOExchange};
 use wstx_receive::APrioriContext;
 
 use crate::port::{
@@ -77,6 +77,13 @@ impl QSO {
     /// DecodedMessagePort::decodedMessage, in the band picture's order.
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         let _ = decoded_message;
+        todo!()
+    }
+
+    /// DecodedMessagePort::periodDecoded: the period's messages of the other station settle
+    /// busyWith, and the busy move follows ('CL-010-28', 'CL-010-11').
+    pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
+        let _ = period_decoded;
         todo!()
     }
 
