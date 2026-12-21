@@ -540,8 +540,8 @@ Ranking:
   for: "One judgement of whom to call serves the operator in Band Activity and Auto alike; under
     Auto it chooses whom to answer."
   limits: "It only advises: it starts no QSO and transmits nothing. It ranks every sender with a
-    known callsign, a worked one only when it calls the station under a strategy, and ranks a
-    wanted station first. It gives Band Activity and Auto each period's order, with
+    known callsign, a worked one only where it calls the station or skipWorked is off, and
+    ranks a wanted station first. It gives Band Activity and Auto each period's order, with
     a RankedMessage for each of its messages, two for a DXpedition message, and Band Activity
     and Rx Frequency at once the facts of each message naming a station. It owns its station's
     ignoreList for one run, and refuses a change of it while Auto is on."

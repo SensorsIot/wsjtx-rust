@@ -145,9 +145,8 @@ package WstxRankingRequirements {
         subject ranking : WstxRanking::Ranking;
         doc /* When ranking evaluates a decoded message under a selected operating strategy, it
              MUST give it a rank only on the strategy's bands, and there only when it can be
-             called as a wanted one, or when it passes every line asked of it, its other station
-             not worked on the band in the OperatingMode by the shack log among them, and else
-             name in its RankedMessage the line that fails. These tests are made in this
+             called as a wanted one, or when it passes every line asked of it, and else name in
+             its RankedMessage the line that fails. These tests are made in this
              order, and the first that applies decides; the order counts. A decoded message that
              none halts has a rank.
              The other station is ignored (CL-042-09): no rank.
@@ -161,10 +160,11 @@ package WstxRankingRequirements {
              The decoded message is of a wanted station and can be called, by the wanted list of
              the settings at this evaluation (CL-124-02): a rank of the kind wanted, with the why
              that requirement gives it.
-             The other station's callsign is worked on the station's band in the OperatingMode:
-             the worked set of the strategy's workedSince gives it
-             WorkedBeforeResult::workedThisBandAndOperatingMode: worked. While the station's band
-             is unknown no callsign is worked.
+             The strategy's skipWorked is on and the other station's callsign is worked on the
+             station's band in the OperatingMode: the worked set of the strategy's workedSince
+             gives it WorkedBeforeResult::workedThisBandAndOperatingMode: worked. With skipWorked
+             off no decoded message fails this line. While the station's band is unknown no
+             callsign is worked.
              A decoded message of a station that calls the station is one whose message goes to
              the shack's callsign and is no RR73 and no 73. A station that calls the station is
              halted at the first line that fails for it, and its why is callsOwnCallsignText,
@@ -225,7 +225,7 @@ package WstxRankingRequirements {
                 + "replies by itself to no station that calls it, which "
                 + "callingStationsFirst off follows";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     metadata candidateWhyWords : CoderChoice about 'CL-097-02',
@@ -269,6 +269,17 @@ package WstxRankingRequirements {
                        its run: rankedMessage callsOwnCallsign. */
             }
         }
+        enum def WorkedSkip {
+            enum skipped;
+            enum notSkipped {
+                doc /* Under a strategy with skipWorked false a station that does not call the
+                       station, worked on the station's band in the OperatingMode, has a rank;
+                       its run: workedStanding workedThisBandAndOperatingMode. */
+            }
+        }
+        in workedSkip : WorkedSkip default WorkedSkip::skipped {
+            ref :> ranking.settingsPort.operatingStrategies;
+            ref :> ranking.workedBeforePort.records; }
         in workedCaller : WorkedCaller default WorkedCaller::noCaller {
             ref :> ranking.workedBeforePort.records;
             ref :> ranking.settingsPort.operatingStrategies; }

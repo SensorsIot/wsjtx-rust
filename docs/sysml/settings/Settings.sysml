@@ -1075,9 +1075,9 @@ package WstxSettings {
                (an operating strategy, a StationRecord's selectedStrategy, contestKeys, the
                ContestFile), so that what was kept before reads as the shipped value; the
                RankingKeys object of an operating strategy or of a StationRecord's
-               selectedStrategy without minimum_snr_db has the minimumSnrDb
-               BuiltinOperatingStrategies::base ships, and
-               that of a contest (contestKeys, the ContestFile) has none; without shackId or
+               selectedStrategy without minimum_snr_db, or without skip_worked, has the
+               minimumSnrDb, or the skipWorked, BuiltinOperatingStrategies::base ships, and that of
+               a contest (contestKeys, the ContestFile) has none; without shackId or
                revision the file is not of its form. selectedContest and contestSelectedAt are
                the exception: they stand in the file both or neither, and with one of them alone
                it holds a value outside the rule of its definition (contestMoment), so the part
@@ -1456,10 +1456,15 @@ package WstxSettings {
 
     attribute def RankingKeys {
         doc /* The keys ranking ranks by under an operating strategy or a contest. Under an
-               operating strategy workedBeforeScope, workedBeforeBasis, region, minimumSnrDb,
-               workedSince and treat73AsCQ are present. */
+               operating strategy skipWorked, workedBeforeScope, workedBeforeBasis, region,
+               minimumSnrDb, workedSince and treat73AsCQ are present. */
         attribute bands : OperatingStrategyBands[0..1] {
             doc /* Absent: every band. */
+        }
+        attribute skipWorked : Boolean[0..1] {
+            doc /* true: a station whose callsign is worked on the station's band in the
+                   OperatingMode gets no rank ('CL-097-02'); present under every operating
+                   strategy. A contest has none: it has its duplicate QSO ('CL-063-04'). */
         }
         attribute workedBeforeThing : WorkedBeforeThing[0..7] {
             doc /* Each once; empty: none is asked. */
@@ -1693,6 +1698,7 @@ package WstxSettings {
             :>> operatorAlertSound default ();
             :>> rankingKeys {
                 :>> bands default ();
+                :>> skipWorked default true;
                 :>> region default RegionKind::'all';
                 :>> regionContinents default ();
                 :>> minimumSnrDb default -15;
@@ -1837,6 +1843,7 @@ package WstxSettings {
         }
         attribute contestRankingKeys : RankingKeys {
             :>> bands = ();
+            :>> skipWorked = ();
             :>> workedBeforeThing = ();
             :>> workedBeforeScope = ();
             :>> workedBeforeBasis = ();
