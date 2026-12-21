@@ -282,7 +282,8 @@ fn the_message_he_was_called_on_is_no_progress_when_he_repeats_it() {
     nothing_for(&mut b, 2, &[to_me("FN42")]);
     assert_eq!(b.remaining(), 1);
     b.round(vec![to_me("FN42")]);
-    assert_eq!(b.asked(), [Asked::Halt]);
+    // Left, and in his retry pause his message that calls the station can be called again.
+    assert_eq!(b.asked(), [Asked::Halt, answered(&to_me("FN42"))]);
     assert_left(&b, LeaveReason::Repetitions);
 }
 
@@ -573,7 +574,7 @@ fn a_busy_station_is_left_for_a_caller_all_the_same() {
     let mut b = Bench::new(keys());
     called_him(&mut b);
     let busy = heard(standard(OTHER, HIS, "-10")).unranked();
-    nothing_for(&mut b, 1, &[busy.clone()]);
+    nothing_for(&mut b, 1, std::slice::from_ref(&busy));
     let left_at = b.round(vec![busy, caller(THIRD)]);
     assert_eq!(b.asked(), [Asked::Halt, answered(&caller(THIRD))]);
     left_for_a_caller(&b, left_at);
@@ -628,8 +629,10 @@ fn a_qso_in_progress_at_autos_start_is_not_left_for_a_caller() {
 fn a_qso_going_on_across_a_change_of_the_selection_is_not_left_for_a_caller() {
     let mut b = Bench::new(keys());
     called_him(&mut b);
+    // Started (QSO::started): his CQ and an own transmission are in the dialogue.
+    b.transmit();
     b.select_contest(Some(contest(CONTEST, keys())));
-    assert_eq!(b.asked(), []);
+    assert_eq!(b.asked(), [], "a started QSO goes on");
     nothing_for(&mut b, 2, &[caller(OTHER)]);
     assert_eq!(b.other().as_deref(), Some(HIS));
     assert_eq!(b.auto.left(), None);

@@ -2101,6 +2101,39 @@ impl TestProgram {
             RadioSetup::Flex(n) => (flex_model(n).1, n),
         };
         self.wait_stations_live(offered, count);
+        self.wait_tx_levels_kept();
+    }
+
+    /// Waits until the transmitter twin's txLevels are kept: a band without an entry takes
+    /// commonTxLevel when a station's band becomes it, and the twin asks the settings to keep
+    /// each change ('CL-044-12'), its own request, which raises the revision ('CL-005-07'). Until
+    /// then a save from the revision shown may meet a revisionConflict. Kept: the shown txLevels
+    /// hold the band of each active station, the directory keeps those bands, and the revision
+    /// shown is the one kept.
+    pub fn wait_tx_levels_kept(&self) {
+        let directory = self.program_directory.clone();
+        self.run_until("the txLevels of the stations' bands kept", |p| {
+            let shown: BTreeSet<String> = match p.shack_value(ShackValueName::TxLevels) {
+                Some(ShackValue::TxLevels(levels)) => levels.into_iter().map(|l| l.band).collect(),
+                _ => return false,
+            };
+            let bands: BTreeSet<String> = p
+                .stations()
+                .into_iter()
+                .filter(|&l| p.slice_live(l))
+                .filter_map(|l| p.band_of(l))
+                .collect();
+            if !bands.is_subset(&shown) {
+                return false;
+            }
+            let Some(kept) = kept_settings(&directory) else {
+                // Nothing kept yet: nothing asked to be kept either.
+                return shown.is_empty();
+            };
+            let kept_bands: BTreeSet<String> =
+                kept.kept_tx_levels.into_iter().map(|l| l.band).collect();
+            kept_bands == shown && p.revision() == Some(kept.revision)
+        });
     }
 
     /// Waits until the stations are the first `offered` letters, at most six, and the first

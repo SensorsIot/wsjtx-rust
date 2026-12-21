@@ -416,7 +416,9 @@ fn a_radio_mode_refused_also_without_the_width_ends_the_setting_rejected() {
     w.run_ms(3000);
     assert_eq!(slice_widths(&w, mark), [Some(RADIO_PASSBAND_HZ), None]);
     assert_eq!(w.radio.state.borrow().radio_mode, LSB);
-    assert!(w.not_ready().contains(&RadioNotReady::ValueNotSetBack));
+    // The radio mode is the slice twin's: its fault, not the transmitter twin's (CL-009-09).
+    assert!(w.slice(A).value_not_set_back);
+    assert!(!w.not_ready().contains(&RadioNotReady::ValueNotSetBack));
     not_set_back(&w, mark);
 }
 
