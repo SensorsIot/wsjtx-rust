@@ -55,6 +55,8 @@ pub struct Contest {
 pub struct RankingKeys {
     /// bands.
     pub bands: Option<OperatingStrategyBands>,
+    /// skipWorked.
+    pub skip_worked: Option<bool>,
     /// workedBeforeThing.
     pub worked_before_thing: Vec<WorkedBeforeThing>,
     /// workedBeforeScope.

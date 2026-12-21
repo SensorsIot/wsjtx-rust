@@ -621,6 +621,7 @@ record!(OperatingStrategy {
 });
 record!(RankingKeys {
     bands,
+    skip_worked,
     worked_before_thing,
     worked_before_scope,
     worked_before_basis,
