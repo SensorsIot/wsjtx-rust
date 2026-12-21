@@ -104,7 +104,8 @@ package WstxAutoRequirements {
              brings what it needs. A QSO is in progress while startPort.qsoActive is true with an
              otherCallsign, a CQ while it is true without one.
              A RankedMessage can be called when it has a rank, its station is not in its retry
-             pause on the station's band and OperatingMode (CL-097-04), and, at the first pick
+             pause on the station's band and OperatingMode (CL-097-04) or its message calls the
+             station, and, at the first pick
              after a QSO ended, logged or ended by another, it is not that QSO's other station:
              he is left out there. Of the ranking results of one callsign the first in the list
              counts. Auto keeps no list of the stations it worked: ranking gives a worked station
@@ -149,7 +150,7 @@ package WstxAutoRequirements {
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-039-09' { in :>> auto = auto; }
         @CoderChoice { what = "a list between the end of a QSO or CQ and its QSOEnded"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-004'> 'Auto calls the most valuable station' {
@@ -157,6 +158,10 @@ package WstxAutoRequirements {
         @CaseLevel { level = 1; }
         enum def PickList {
             enum firstCallable; enum firstInRetryPause;
+            enum firstInRetryPauseCalls {
+                doc /* The first station of the list is in his retry pause on the station's band and
+                       OperatingMode and calls the station: Auto calls him. */
+            }
             enum firstOfEndedQSO {
                 doc /* The first station of the list, a wanted one, is the other station of the QSO
                        logged last: Auto calls the next one at this list, and the first again at a
@@ -179,7 +184,8 @@ package WstxAutoRequirements {
         }
         in pickList : PickList default PickList::firstCallable {
             ref :> auto.rankedListPort.rankedList; ref :> auto.retryPauses;
-            ref :> auto.startPort.callStation; ref :> auto.startPort.qsoActive; }
+            ref :> auto.startPort.callStation; ref :> auto.startPort.qsoActive;
+            ref :> auto.settingsPort.callsign; }
         in pickBefore : PickBefore default PickBefore::noEndBefore {
             ref :> auto.startPort.qsoEnded; ref :> auto.rankedListPort.rankedList; }
         in contextReason : PickReason default PickReason::noContextReason {
@@ -225,9 +231,11 @@ package WstxAutoRequirements {
     requirement <'CL-097-04'> 'Auto leaves a station by the operating strategy\'s LeaveMode' {
         subject auto : WstxAuto::Auto;
         doc /* While it is on, Auto MUST leave an other station that does not answer by the
-             LeaveMode of the selection ('CL-039-22') alone, call him again on that band and in
-             that OperatingMode only after his retry pause, give HaltQSO for the QSO in progress
-             only where its rules say, and show how far that QSO is from being left (leaveCount).
+             LeaveMode of the selection ('CL-039-22'), and at once for a station that calls the
+             station while the selection's leaveForCallingStations is true, call him again on that
+             band and in that OperatingMode only after his retry pause unless he calls the
+             station, give HaltQSO for the QSO in progress only where its rules say, and show how
+             far that QSO is from being left (leaveCount).
              The QSO is the one in progress (CL-039-05), whoever started it, and the other station
              is its otherCallsign; the QSO says whether it is started (startPort, QSO::started).
              For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, for
@@ -268,16 +276,34 @@ package WstxAutoRequirements {
              every change point the count goes back to 0, also where the move leaves the Tx
              offset where it is. A change point counts as one of the txChanges also where no move
              is made (a moveEvery of 0, or after his first progress).
-             The LeaveMode alone decides how long a station is called: while Auto is on no
-             repetition limit halts the QSO ('CL-039-06').
+             With AutoKeys::leaveForCallingStations true, the QSO in progress is a call without
+             progress while Auto gave CallStation for it since its start or the last change of the
+             selection, the decoded message Auto called him on is not to the shack's callsign, and
+             no list Auto took since brought progress. At a list Auto takes while the QSO is a call
+             without progress and no context reason applies (CL-039-05), in which a station that
+             calls the station can be called (CL-039-05; a decoded message to the shack's callsign
+             that is no RR73 and no 73, as 'CL-097-02' defines it), Auto leaves him at that list
+             with the reason callingStation, also while he is busy (CL-097-06) and also where the
+             LeaveMode leaves him at that list. At that list Auto calls the first RankedMessage of
+             a station that calls the station that can be called, in the order of the list
+             ('CL-097-03'), before any other; a CallStation that starts nothing goes on with the
+             next such one, and with none left the list is taken as CL-039-05 takes it. A QSO with
+             progress, a QSO Auto started on a message to the shack's callsign, and a QSO in
+             progress at Auto's start or going on across a change of the selection are never left
+             for a station that calls the station. Under both values the paused calls
+             (CL-097-06) and leaveCount stay as this requirement gives them.
+             The LeaveMode and leaveForCallingStations alone decide how long a station is called:
+             while Auto is on no repetition limit halts the QSO ('CL-039-06').
              At a leaving Auto gives HaltQSO (startPort), which ends the QSO as 'CL-011-04' says;
-             left names the station and the reason (LeaveReason: repetitions, gone, txChangesUsed),
-             his retry pause starts, and Auto takes the same list as waiting (CL-039-05,
-             CL-097-08).
+             left names the station and the reason (LeaveReason: repetitions, gone, txChangesUsed,
+             callingStation), his retry pause starts, and Auto takes the same list as waiting
+             (CL-039-05, CL-097-08).
              A retry pause lasts AutoKeys::retryMinutes from the period start of the list at which
-             he was left: at a list whose period starts before its end he is not called on the
-             band and in the OperatingMode he was left on; he can be called on another band or in
-             another OperatingMode. A station left while the band was unknown is in his pause only
+             he was left: at a list whose period starts before its end Auto does not call him by
+             its own pick on the band and in the OperatingMode he was left on; a RankedMessage of
+             his that calls the station can be called during his pause, and he can be called on
+             another band or in another OperatingMode. A station left while the band was unknown
+             is in his pause only
              while the band is unknown. Only Auto's start and a change of the selection clear the
              pauses (CL-039-22); retryPauses holds them.
              Auto gives HaltQSO for the QSO in progress also: when receive turns not ready
@@ -285,8 +311,9 @@ package WstxAutoRequirements {
              progress while receive is not ready then; for a QSO whose messageToSend is absent
              at a list Auto takes, which sends no more ('CL-010-03'), with no retry pause, and Auto
              picks from the next list; and as CL-039-22 says. It gives HaltQSO for no other
-             cause: not while the station's band is unknown, and not for a more valuable station
-             or a station that calls the station, which wait for the next pick.
+             cause: not while the station's band is unknown, not for a more valuable station, and
+             with leaveForCallingStations false not for a station that calls the station; they
+             wait for the next pick.
              leaveCount is present while the QSO is in progress, by the LeaveMode: the unanswered
              calls left, the minutes left, rounded up so that a begun minute counts as one, or
              the Tx offset changes left (remaining), and staying. At Auto's start, also with a
@@ -299,7 +326,7 @@ package WstxAutoRequirements {
         }
         @CoderChoice { what = "the minutes left rounded up"; }
         @CoderChoice { what = "HaltQSO at Auto's start while receive is not ready"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-043'> 'Auto leaves a station by the LeaveMode' {
@@ -319,7 +346,50 @@ package WstxAutoRequirements {
         }
         enum def QSOEnd {
             enum noHaltQSO; enum receiveNotReady; enum sendsNoMore; enum bandBecomesUnknown;
-            enum moreValuableOrCallsOwnStation;
+            enum moreValuable;
+        }
+        enum def ForCallers {
+            enum leaveAndAnswer;
+            enum leaveByLeaveMode {
+                doc /* leaveForCallingStations false: no HaltQSO, the station that calls the
+                       station waits for the next pick; its run: caller callerInList. */
+            }
+        }
+        enum def CallerCase {
+            enum noCaller;
+            enum callerInList {
+                doc /* A station that calls the station can be called in a list while the call has
+                       no progress: Auto leaves him there with callingStation, his retry pause
+                       starts, and Auto calls the caller at that list. */
+            }
+            enum callersInListOrder {
+                doc /* Two stations that call the station and a wanted station before them in the
+                       list: Auto calls the first of the two callers in the order of the list. */
+            }
+            enum firstCallerStartsNothing {
+                doc /* The CallStation of the first caller starts nothing: Auto calls the second;
+                       with none left it takes the list as CL-039-05 takes it. */
+            }
+            enum callerAtLeaveModeLeaving {
+                doc /* The list at which the LeaveMode leaves him carries a caller: the reason is
+                       callingStation, and the caller is called. */
+            }
+            enum callerWhileBusy {
+                doc /* He is busy: he is left all the same; its run: leaveProgress whileBusy. */
+            }
+            enum callerAfterProgress {
+                doc /* The call had progress: no HaltQSO; its run: leaveProgress answerCame. */
+            }
+            enum callerOnCalledMessage {
+                doc /* Auto called him on a message to the shack's callsign: no HaltQSO. */
+            }
+            enum callerAtAutoStart {
+                doc /* The QSO was in progress at Auto's start: no HaltQSO; its run: origin
+                       inProgressAtAutoStart. */
+            }
+            enum callerWhileContextReason {
+                doc /* A context reason applies at the list: no HaltQSO. */
+            }
         }
         enum def LeaveList { enum callableInIt; enum noneInIt; }
         enum def Retry {
@@ -342,6 +412,12 @@ package WstxAutoRequirements {
         in retry : Retry default Retry::withinPause {
             ref :> auto.rankedListPort.rankedList; ref :> auto.band; ref :> auto.operatingMode;
             ref :> auto.retryPauses; ref :> auto.settingsPort.selectedContest; }
+        in forCallers : ForCallers default ForCallers::leaveAndAnswer {
+            ref :> auto.settingsPort.operatingStrategies; ref :> auto.settingsPort.contests; }
+        in caller : CallerCase default CallerCase::noCaller {
+            ref :> auto.rankedListPort.rankedList; ref :> auto.settingsPort.callsign;
+            ref :> auto.startPort.callStation; ref :> auto.startPort.haltQSO;
+            ref :> auto.left; ref :> auto.retryPauses; ref :> auto.freeSlotsPort.receiveReady; }
         objective { verify 'CL-097-04'; }
     }
 

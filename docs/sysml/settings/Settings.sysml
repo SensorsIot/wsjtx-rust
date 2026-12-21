@@ -1061,9 +1061,13 @@ package WstxSettings {
                setting that the file of shackSettings lacks, a value of displaySettings among
                them, counts as never kept by itself ('CL-005-01'), so that an update of the
                program that adds, drops or renames a setting leaves every other setting as kept;
-               a StationRecord without its selectedStrategy has Default; without shackId or
-               revision the file is not of its form. selectedContest and contestSelectedAt
-               are the exception: they stand in the file both or neither, and with one of them
+               a StationRecord without its selectedStrategy has Default; an AutoKeys object
+               without leave_for_calling_stations has leaveForCallingStations true, in every file
+               (an operating strategy, a StationRecord's selectedStrategy, contestKeys, the
+               ContestFile), so that what was kept before reads as the shipped value; without
+               shackId or revision the file is not of its form. selectedContest and
+               contestSelectedAt are the exception: they stand in the file both or neither, and
+               with one of them
                alone it holds a value outside the rule of its definition (contestMoment), so the
                part shackSettings cannot be used ('CL-005-01').
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
@@ -1594,6 +1598,11 @@ package WstxSettings {
         attribute txChanges : Integer[0..1] {
             doc /* With contest: 1 to 20. */
         }
+        attribute leaveForCallingStations : Boolean {
+            doc /* true: Auto leaves a station it calls without progress at once for a station that
+                   calls the station, and answers that one; false: Auto leaves a station by the
+                   leaveMode alone ('CL-097-04'). Present under every leaveMode. */
+        }
         attribute moveEveryHeard : Integer {
             doc /* 0 to 20: 0 never moves, n moves at every n-th unanswered call. */
         }
@@ -1671,9 +1680,10 @@ package WstxSettings {
             :>> autoKeys {
                 :>> leaveMode default LeaveMode::calls;
                 :>> leaveCalls default 4;
-                :>> leaveCallsHeard default 8;
+                :>> leaveCallsHeard default 4;
                 :>> goneMinutes default ();
                 :>> txChanges default ();
+                :>> leaveForCallingStations default true;
                 :>> moveEveryHeard default 0;
                 :>> moveEveryNotHeard default 1;
                 :>> moveEveryNoReports default 2;
@@ -1816,6 +1826,7 @@ package WstxSettings {
             :>> leaveCallsHeard = ();
             :>> goneMinutes = ();
             :>> txChanges = 2;
+            :>> leaveForCallingStations = true;
             :>> moveEveryHeard = 0;
             :>> moveEveryNotHeard = 2;
             :>> moveEveryNoReports = 2;
