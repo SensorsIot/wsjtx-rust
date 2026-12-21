@@ -158,6 +158,7 @@ pub fn contest_table() -> Vec<Contest> {
         retry_minutes: 10,
         cq_quiet_periods: 8,
         cq_calls: 6,
+        leave_for_calling_stations: true,
     };
     let strings = |items: &[&str]| items.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     let hf = ["160m", "80m", "40m", "20m", "15m", "10m"];

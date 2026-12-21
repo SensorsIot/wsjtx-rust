@@ -3,7 +3,7 @@
 use crate::band_picture::{CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields};
 use crate::geo::grid4;
 use crate::qso::QSOExchangeKind;
-use crate::types::DXpeditionAddressee;
+use crate::types::{DXpeditionAddressee, RankedMessage};
 
 /// The parts of a callsign the prefix key drops ('CL-010-13').
 const PREFIX_DROPPED_PARTS: [&str; 10] = ["P", "M", "MM", "AM", "A", "E", "J", "QRP", "B", "R"];
@@ -58,6 +58,16 @@ impl View {
         };
         signoff && self.first.is_some() && !self.to(my_call)
     }
+}
+
+/// Whether a RankedMessage is of a station that calls the station: its decoded message, as this
+/// RankedMessage reads it, goes to the shack's callsign and is no RR73 and no 73 ('CL-097-02').
+pub fn calls_the_station(ranked: &RankedMessage, callsign: &str) -> bool {
+    let callsign = callsign.trim().to_ascii_uppercase();
+    views(&ranked.decoded_message)
+        .iter()
+        .find(|view| view.addressee == ranked.dxpedition_addressee)
+        .is_some_and(|view| view.calls(&callsign))
 }
 
 /// The views of a decoded message: one, or two for a DXpedition message, in the order of

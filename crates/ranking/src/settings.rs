@@ -275,6 +275,8 @@ pub struct AutoKeys {
     pub cq_quiet_periods: u32,
     /// cqCalls.
     pub cq_calls: u32,
+    /// leaveForCallingStations.
+    pub leave_for_calling_stations: bool,
 }
 
 /// WstxSettings::LeaveMode.

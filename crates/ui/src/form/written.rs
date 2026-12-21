@@ -432,7 +432,8 @@ item!(Leaving {
 choice!(LeaveReason {
     Repetitions,
     Gone,
-    TxChangesUsed
+    TxChangesUsed,
+    CallingStation
 });
 item!(RetryPause {
     other_callsign,

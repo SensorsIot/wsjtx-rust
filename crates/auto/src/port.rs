@@ -35,6 +35,8 @@ pub enum LeaveReason {
     Gone,
     /// txChangesUsed.
     TxChangesUsed,
+    /// callingStation.
+    CallingStation,
 }
 
 /// WstxAuto::RetryPause.

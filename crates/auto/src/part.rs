@@ -8,7 +8,7 @@ use wstx_qso::{
     QSOExchangeKind, SetTxOffset, StartCQ, TxChoice,
 };
 use wstx_ranking::receive::PeriodDecoded;
-use wstx_ranking::RankedList;
+use wstx_ranking::{calls_the_station, RankedList, RankedMessage};
 use wstx_receive::free_slot_limits::{FT4_SIGNAL_HZ, FT8_SIGNAL_HZ};
 use wstx_receive::FreeSlotStatus;
 use wstx_settings::{AutoKeys, OperatingMode};
@@ -64,6 +64,9 @@ pub struct Auto {
     end_awaited: bool,
     /// The list to take as waiting at the QSOEnded.
     list_at_end: Option<Rc<RankedList>>,
+    /// Auto left a station for a station that calls the station: the list taken as waiting at the
+    /// QSOEnded calls such a station first ('CL-097-04').
+    answer_calling: bool,
     /// The last list taken during the QSO in progress.
     list_in_qso: Option<ListInQso>,
     /// The PeriodDecoded of the last list taken. Ranking gives its list again when what it ranks
@@ -131,6 +134,7 @@ impl Auto {
             work: None,
             end_awaited: false,
             list_at_end: None,
+            answer_calling: false,
             list_in_qso: None,
             last_taken: None,
             transmissions: Transmissions::default(),
@@ -164,7 +168,7 @@ impl Auto {
         }
         self.find_work();
         match self.work.take() {
-            None => self.take_waiting(&list),
+            None => self.take_waiting(&list, false),
             Some(Work::Cq { unanswered }) => self.take_in_cq(&list, unanswered),
             Some(Work::Qso(qso)) => self.take_in_qso(list, qso),
         }
@@ -176,6 +180,7 @@ impl Auto {
         let work = self.work.take();
         let last = self.list_in_qso.take();
         let mut list = self.list_at_end.take();
+        let answer_calling = std::mem::take(&mut self.answer_calling);
         self.leave_count = None;
         self.memory.cq_wait = 0;
         self.memory.cq_due = false;
@@ -190,7 +195,7 @@ impl Auto {
             }
         }
         if let Some(list) = list.filter(|_| !self.seams.qso.qso_active()) {
-            self.take_waiting(&list);
+            self.take_waiting(&list, answer_calling);
         }
     }
 
@@ -264,10 +269,13 @@ impl Auto {
         self.off_band = false;
         self.leave_count = None;
         self.list_at_end = None;
+        self.answer_calling = false;
         self.find_work();
         let goes_on = match &mut self.work {
             Some(Work::Qso(qso)) if self.seams.qso.started() => {
                 qso.restart_counts();
+                // Auto did not call him under this selection ('CL-097-04').
+                qso.silent = false;
                 true
             }
             _ => false,
@@ -355,9 +363,12 @@ impl Auto {
         }
     }
 
-    /// Takes a list while no QSO and no CQ is in progress.
-    fn take_waiting(&mut self, list: &RankedList) {
-        if self.wait_reason.is_some() || self.call_first(list, ChoicePurpose::ForCall) {
+    /// Takes a list while no QSO and no CQ is in progress; with `callers_first` the stations that
+    /// call the station are called before the others ('CL-097-04').
+    fn take_waiting(&mut self, list: &RankedList, callers_first: bool) {
+        if self.wait_reason.is_some()
+            || self.call_first(list, ChoicePurpose::ForCall, callers_first)
+        {
             return;
         }
         let keys = self.keys();
@@ -385,16 +396,29 @@ impl Auto {
         }
     }
 
-    /// Calls the first station of a list that can be called and whose call starts a QSO.
-    fn call_first(&mut self, list: &RankedList, purpose: ChoicePurpose) -> bool {
-        let callable = self.callable(list);
+    /// Calls the first station of a list that can be called and whose call starts a QSO; with
+    /// `callers_first` the stations that call the station come first, each group in the list's
+    /// order.
+    fn call_first(
+        &mut self,
+        list: &RankedList,
+        purpose: ChoicePurpose,
+        callers_first: bool,
+    ) -> bool {
+        let mut callable = self.callable(list);
+        if callers_first {
+            // A stable sort: the list's order stays within each group.
+            callable
+                .sort_by_key(|(place, _)| !self.calls_the_station(&list.ranked_messages[*place]));
+        }
         self.memory.left_out = None;
         callable
             .into_iter()
             .any(|(place, callsign)| self.call(list, place, callsign, purpose))
     }
 
-    /// The RankedMessages of a list that can be called, with their callsigns ('CL-039-05').
+    /// The RankedMessages of a list that can be called, with their callsigns ('CL-039-05'). A
+    /// retry pause keeps out only a station that does not call the station.
     fn callable(&self, list: &RankedList) -> Vec<(usize, String)> {
         let band = self.seams.station.band();
         let mode = self.seams.station.operating_mode();
@@ -409,11 +433,24 @@ impl Auto {
         };
         let mut callable = first_of_each_callsign(list);
         callable.retain(|(place, callsign)| {
-            list.ranked_messages[*place].rank.is_some()
+            let ranked = &list.ranked_messages[*place];
+            ranked.rank.is_some()
                 && self.memory.left_out.as_ref() != Some(callsign)
-                && !in_pause(callsign)
+                && (!in_pause(callsign) || self.calls_the_station(ranked))
         });
         callable
+    }
+
+    /// Whether a RankedMessage is of a station that calls the station ('CL-097-02').
+    fn calls_the_station(&self, ranked: &RankedMessage) -> bool {
+        calls_the_station(ranked, &self.seams.settings.callsign())
+    }
+
+    /// Whether a station that calls the station, other than the QSO's, can be called in a list.
+    fn calling_station_callable(&self, list: &RankedList, other: &str) -> bool {
+        self.callable(list).into_iter().any(|(place, callsign)| {
+            callsign != other && self.calls_the_station(&list.ranked_messages[place])
+        })
     }
 
     /// Calls a station, and says whether a QSO with it is active then.
@@ -434,7 +471,8 @@ impl Auto {
         {
             return false;
         }
-        let mut qso = QsoWork::called(callsign, ranked.clone());
+        let on_to_shack = goes_to(&ranked.decoded_message, &self.seams.settings.callsign());
+        let mut qso = QsoWork::called(callsign, ranked.clone(), on_to_shack);
         if !signals_hz.is_empty() {
             qso.signals_hz = signals_hz;
         }
@@ -473,7 +511,7 @@ impl Auto {
             return;
         }
         if self.is_received_parity(list) {
-            if self.call_first(list, ChoicePurpose::ForCallFromCq) {
+            if self.call_first(list, ChoicePurpose::ForCallFromCq, false) {
                 return;
             }
             if self.transmitted_before(list) {
@@ -504,6 +542,16 @@ impl Auto {
         let newest_hz = signals_of(&list, &qso.other);
         if !newest_hz.is_empty() {
             qso.signals_hz = newest_hz.clone();
+        }
+        if keys.leave_for_calling_stations
+            && qso.silent
+            && self.wait_reason.is_none()
+            && !heard.progress
+            && self.calling_station_callable(&list, &qso.other)
+        {
+            self.leave(list, qso.other, LeaveReason::CallingStation, &keys);
+            self.answer_calling = true;
+            return;
         }
         let verdict = qso.take(&heard, &keys);
         if let Verdict::Leave(reason) = verdict {

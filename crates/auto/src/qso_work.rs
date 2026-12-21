@@ -56,6 +56,10 @@ pub(crate) struct QsoWork {
     newest_ms: Option<i64>,
     /// He has brought progress before.
     progressed: bool,
+    /// The QSO is Auto's call on a message of his to no callsign of the shack's, and he has sent
+    /// nothing to the shack's callsign since: a station that calls the station may take its place
+    /// ('CL-097-04').
+    pub(crate) silent: bool,
     unanswered: i64,
     since_move: i64,
     changes: i64,
@@ -71,6 +75,7 @@ impl QsoWork {
             signals_hz: Vec::new(),
             newest_ms: None,
             progressed: false,
+            silent: false,
             unanswered: 0,
             since_move: 0,
             changes: 0,
@@ -78,12 +83,14 @@ impl QsoWork {
         }
     }
 
-    /// The QSO of a station Auto called on a RankedMessage.
-    pub(crate) fn called(other: String, on: RankedMessage) -> Self {
+    /// The QSO of a station Auto called on a RankedMessage; `on_to_shack`: that message goes to the
+    /// shack's callsign.
+    pub(crate) fn called(other: String, on: RankedMessage, on_to_shack: bool) -> Self {
         Self {
             signals_hz: vec![on.decoded_message.frequency_hz],
             newest_ms: Some(on.decoded_message.period_start_ms),
             called_on: Some(Box::new(on)),
+            silent: !on_to_shack,
             ..Self::found(other)
         }
     }
@@ -105,6 +112,9 @@ impl QsoWork {
     pub(crate) fn take(&mut self, heard: &Heard, keys: &AutoKeys) -> Verdict {
         if heard.decoded || self.newest_ms.is_none() {
             self.newest_ms = Some(heard.period_start_ms);
+        }
+        if heard.progress {
+            self.silent = false;
         }
         if !heard.his_parity {
             return Verdict::Stay;
