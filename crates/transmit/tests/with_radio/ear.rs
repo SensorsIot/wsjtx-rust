@@ -51,7 +51,7 @@ impl Ear {
                 }
                 AudioInputEvent::Buffer(buffer) => {
                     let format = self.format.expect("an open stream");
-                    let follows = self.next_frame.is_none_or(|n| n == buffer.first_frame);
+                    let follows = self.next_frame.map_or(true, |n| n == buffer.first_frame);
                     if buffer.discontinuity || !follows {
                         self.breaks.push(self.samples.len());
                     }
@@ -124,7 +124,7 @@ pub fn level_db(samples: &[f32], reference: &[f32]) -> f64 {
 /// whose phase jumps once, as where the cable skips a few samples, holds all of it; silence,
 /// another frequency or a lower level hold less.
 pub fn tone_share(samples: &[f32], hz: f64, tone_power: f64) -> f64 {
-    if samples.is_empty() || !(tone_power > 0.0) {
+    if samples.is_empty() || tone_power.is_nan() || tone_power <= 0.0 {
         return 0.0;
     }
     let step = hz / RATE_HZ as f64 * TAU;
@@ -196,7 +196,7 @@ pub fn first_chunk_off(
         .iter()
         .map(|c| tone_share(c, hz, tone_power))
         .collect();
-    let off = |s: &&f64| !(**s > LEAST_SHARE);
+    let off = |s: &&f64| s.is_nan() || **s <= LEAST_SHARE;
     let index = shares.iter().position(|s| off(&s))?;
     let start = first + CHUNK + index * CHUNK;
     Some(ChunkOff {

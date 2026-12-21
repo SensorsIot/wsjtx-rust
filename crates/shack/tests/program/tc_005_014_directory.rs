@@ -94,13 +94,19 @@ fn the_program_uses_its_own_directory_whatever_the_working_directory() {
     let working = folder.join("working");
     fs::create_dir_all(&working).expect("the working directory");
     let me = std::env::current_exe().expect("this test program");
-    let status = Command::new(me)
+    // The child's output is read here, never written into this program's own.
+    let run = Command::new(me)
         .args(["--exact", CHILD, "--test-threads=1", "--nocapture"])
         .env(FOLDER, folder.path())
         .current_dir(&working)
-        .status()
+        .output()
         .expect("the child");
-    assert!(status.success(), "the child's run");
+    assert!(
+        run.status.success(),
+        "the child's run: {}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
     let left: Vec<_> = fs::read_dir(&working)
         .expect("the working directory")
         .collect();

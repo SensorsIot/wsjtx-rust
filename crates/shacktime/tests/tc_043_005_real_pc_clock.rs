@@ -42,6 +42,7 @@ impl Windows {
             .args(["Bypass", "-File", file])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
+            .stderr(Stdio::null())
             .spawn()
             .expect("Windows PowerShell runs");
         let input = child.stdin.take().unwrap();

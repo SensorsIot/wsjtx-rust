@@ -540,6 +540,7 @@ fn deny_writing(directory: &Path) {
         .arg(directory)
         .args(["/deny", "*S-1-1-0:(WD,AD)"])
         .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .status()
         .unwrap();
     assert!(done.success());
@@ -667,6 +668,7 @@ fn run_stopped_during_a_change_leaves_the_settings_as_before_or_as_the_change_le
             .args(["--exact", name, "--nocapture"])
             .env(STOPPED_RUN, folder.path())
             .stdout(Stdio::piped())
+            .stderr(Stdio::null())
             .spawn()
             .unwrap();
         let mut answered = 0;
