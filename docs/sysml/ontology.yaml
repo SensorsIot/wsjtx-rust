@@ -1316,12 +1316,13 @@ activityInForce:
 
 holdTx:
   group: value
-  is: "A setting: a start with a station does not move the Tx offset."
-  for: "The operator keeps his Tx offset where he put it."
-  limits: "One for the shack, off at first. The busy move moves the Tx offset all the same.
-    Under Auto a start moves it in no case: Auto chooses it."
+  is: "A setting: a start with a station keeps the Tx offset while it is clear of his signal."
+  for: "The operator keeps his Tx offset where he put it, never on the station he calls."
+  limits: "One for the shack, off at first. A start moves the Tx offset off his signal, and the
+    busy move moves it, all the same. Under Auto a start moves it in no case: Auto chooses it,
+    whatever holdTx is."
   also: Hold Tx
-  source: "WSJT-X (Hold Tx Freq)"
+  source: "ours: WSJT-X's Hold Tx Freq keeps the Tx frequency also on his signal"
 
 callFirst:
   group: value

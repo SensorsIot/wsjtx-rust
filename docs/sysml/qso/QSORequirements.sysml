@@ -157,8 +157,8 @@ package WstxQSORequirements {
              signal report (stationCalledWithReport), Tx4 for his R and signal report
              (stationCalledWithRogerReport), Tx5 for his RRR, RR73 or 73
              (stationCalledWithRogers).
-             A start with a station asks receive to move the Rx offset and transmit to move the
-             Tx offset (CL-010-11). The received
+             A CallStation that starts the QSO asks receive to move the Rx offset, and every start
+             with a station takes the Tx offset clear of his signal (CL-010-11). The received
              message itself is never counted again; one to the shack's callsign is the first
              entry of the dialogue, which else starts empty, and gives its signal report or its
              QSO exchange as qsoExchangeRcvd.
@@ -477,13 +477,14 @@ package WstxQSORequirements {
              adifContestId, else its id, by which a contest's QSOs are known ('CL-063-09',
              'CL-010-21'); without a contest it is ARRL-FIELD-DAY under fieldDay, and absent
              under every other activityInForce.
-             The times: the start is the period of the first transmitted Tx2, else one period
-             before the first transmitted Tx3, else the period of the first transmitted message,
-             else the QSO's start; the end is the moment the QSO completes, and not before the
-             start. */
+             The times: the start is taken once, at the first transmitted Tx2 or Tx3, whichever
+             goes out first: the period of that Tx2, or one period before that Tx3; without
+             either, the period of the first transmitted message, else the QSO's start; the end
+             is the moment the QSO completes, and not before the start. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp, the "
-                + "transmission of a message, m_sentFirst73 and logQSOTimer; "
+                + "transmission of a message, set_dateTimeQSO (the start set once, at the first "
+                + "Tx2 or Tx3), m_sentFirst73 and logQSOTimer; "
                 + "widgets/mainwindow_slots.cpp, on_logQSOButton_clicked (the end at the "
                 + "time of logging, not before the start)";
         }
@@ -522,7 +523,13 @@ package WstxQSORequirements {
             enum withoutActivity; enum fieldDay; enum rttyState; enum rttySerial; enum euVHF;
             enum gridQSOExchange;
         }
-        enum def LogStart { enum firstTx3; enum firstTx2; enum otherFirst; }
+        enum def LogStart {
+            enum firstTx3; enum firstTx2; enum otherFirst;
+            enum tx2AfterTx3 {
+                doc /* A Tx3 goes out first and a Tx2 later, after a step back: the start is one
+                       period before that Tx3. */
+            }
+        }
         in activity : LogActivity default LogActivity::withoutActivity {
             ref :> qso.activityInForce; ref :> qso.qsoExchangeSent; }
         in logStart : LogStart default LogStart::firstTx3 {
@@ -675,14 +682,24 @@ package WstxQSORequirements {
     requirement <'CL-010-11'> 'The Rx and Tx offsets, Hold Tx and Call 1st' {
         subject qso : WstxQSO::QSO;
         doc /* At a start with a station the QSO MUST ask receive to move the Rx offset onto the
-             station it calls, ask transmit to move the Tx offset there unless Hold Tx is on or
-             Auto chose it, and transmit in the parity opposite the other station's.
+             station a CallStation calls, take the Tx offset clear of his signal unless Auto chose
+             it, and transmit in the parity opposite the other station's.
              A CallStation that starts the QSO asks receive (SetRxOffset) for the frequency of
-             its received message, rounded; what receive takes, 'CL-006-10' says. It asks transmit
-             (SetTxOffset) for the same frequency, unless the shack's setting holdTx is on, autoOn
-             is true (Auto chose the Tx offset, 'CL-039-09'), its received message is to the
-             shack's callsign, or activityInForce is hound; transmit keeps the Tx offset within
-             its range. StartCQ moves no offset.
+             its received message, rounded; what receive takes, 'CL-006-10' says. Call 1st moves
+             no Rx offset.
+             A start with a station, by a CallStation that starts the QSO or by Call 1st, while
+             autoOn is false and activityInForce is not hound, asks transmit (SetTxOffset), before
+             its first transmission, for the offset TxOffsetChoice takes ('CL-039-09') clear of
+             his signal, the frequency of the received message, from the free slots receive gives
+             it (qsoReceivePort.freeSlotStatus) and the current txOffset: for a call (forCall),
+             the quietest candidate clear of him, while holdTx is off and the received message is
+             not to the shack's callsign; for a call from a CQ (forCallFromCQ), the current Tx
+             offset while it is clear of him, else the nearest candidate clear of him, while
+             holdTx is on or the received message is to the shack's callsign, as at Call 1st. A
+             choice equal to the current Tx offset, and no choice, asks nothing.
+             While autoOn is true a start moves no Tx offset, whatever holdTx is: Auto chose it
+             clear of him ('CL-039-09'). Under the Hound its rules hold (CL-024-04). StartCQ moves
+             no offset.
              Nothing else of the QSO moves the Rx offset. The QSO moves the Tx offset only so,
              by the busy move and under the Hound by its rules (CL-024-04).
              The busy move: when the other station becomes busy with a callsign, or busy with
@@ -708,6 +725,11 @@ package WstxQSORequirements {
                 + "station goes on with the QSO and moves its Tx to a free slot, the busy move "
                 + "of 'CL-010-11'.";
         }
+        @DiffersFromSource {
+            what = "WSJT-X moves its Tx frequency onto the station called unless Hold Tx is on or "
+                + "his message is to the operator's callsign, and keeps it also on his signal; a "
+                + "start with a station takes the Tx offset clear of his signal ('CL-010-11').";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -715,9 +737,32 @@ package WstxQSORequirements {
         subject qso : WstxQSO::QSO;
         @CaseLevel { level = 1; }
         enum def OffsetTrigger {
-            enum selection; enum noSelection; enum busyMove; enum busyMoveNoneFree;
+            enum selection;
+            enum noSelection {
+                doc /* A StartCQ: no offset moves. */
+            }
+            enum callFirst {
+                doc /* Call 1st takes the station that answers the CQ: the Rx offset stays, and
+                       the Tx offset moves to the nearest candidate clear of him; its run:
+                       offsetMessage toShack, hisSignal withinClearanceOfTx. */
+            }
+            enum busyMove; enum busyMoveNoneFree;
         }
-        enum def OffsetMessage { enum followable; enum exception; }
+        enum def OffsetMessage {
+            enum notToShack;
+            enum toShack {
+                doc /* The received message is to the shack's callsign: the Tx offset stays while
+                       it is clear of his signal. */
+            }
+            enum hound;
+        }
+        enum def HisSignal {
+            enum clearOfTx;
+            enum withinClearanceOfTx {
+                doc /* His signal is within the clearance of the current Tx offset: Hold Tx moves
+                       it to the nearest candidate clear of him; its run: holdTxOn true. */
+            }
+        }
         in trigger : OffsetTrigger default OffsetTrigger::selection {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
             ref :> qso.decodedMessagePort.decodedMessage;
@@ -725,8 +770,11 @@ package WstxQSORequirements {
             ref :> qso.ownParity; ref :> qso.qsoReceivePort.freeSlotStatus; }
         in holdTxOn : Boolean default false { ref :> qso.settingsPort.holdTx; }
         in underAuto : Boolean default false { ref :> qso.autoOn; }
-        in offsetMessage : OffsetMessage default OffsetMessage::followable {
+        in offsetMessage : OffsetMessage default OffsetMessage::notToShack {
             ref :> qso.startPort.callStation; ref :> qso.activityInForce; }
+        in hisSignal : HisSignal default HisSignal::clearOfTx {
+            ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.qsoReceivePort.freeSlotStatus;
+            ref :> qso.messageToSendPort.setTxOffset; }
         objective { verify 'CL-010-11'; }
     }
 

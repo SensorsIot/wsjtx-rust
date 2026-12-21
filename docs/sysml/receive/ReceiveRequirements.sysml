@@ -1173,6 +1173,10 @@ package WstxReceiveRequirements {
              hashed callsigns looked up in the table of CL-024-01 as it stands before that message
              teaches it, at most 37 characters. The fields are those of the family's variant of
              PayloadFields; a message of the family wspr has none.
+             A grid locator is never RR73, as in WSJT-X: the QSO exchange field of the families
+             standard and portable that holds the grid locator RR73 gives the QSO exchange of the
+             word RR73 (exchangeKind rogerOr73, textValue RR73), with R or without and also after
+             CQ; the text shows RR73 as WSJT-X's unpacker does.
              It is compared with, for a message of each family, the text jt9 prints for the same
              audio with -8 or -5 and no other option, one run per file, and the fields by the words
              of PayloadFields; a payload WSJT-X's unpacker rejects gives no decoded message. jt9
@@ -1181,6 +1185,9 @@ package WstxReceiveRequirements {
              the same three in their knowledge. */
         @FollowsSource { reference = "WSJT-X at the behaviour baseline, Protocol.md 1.1, 1.5, "
             + "1.6.3, 1.6.5, 1.7, 1.10, 3.7"; }
+        @FollowsSource { reference = "WSJT-X at the behaviour baseline: the grid patterns of "
+            + "Decoder/decodedtext.cpp, which exclude RR73, and the word RR73 read from the text "
+            + "in DecodedMessageReaction.cpp"; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1188,6 +1195,10 @@ package WstxReceiveRequirements {
         subject receive : WstxReceive::Receive;
         @CaseLevel { level = 1; }
         in messageFamily : MessageFamily default MessageFamily::'standard' {
+            ref :> receive.sliceAudioPort.audioBlock; }
+        in rr73InGridField : Boolean default false {
+            doc /* The QSO exchange field holds the grid locator RR73, the grid number below the
+                   special values: the QSO exchange is rogerOr73 with RR73. */
             ref :> receive.sliceAudioPort.audioBlock; }
         objective { verify 'CL-007-09'; }
     }

@@ -469,7 +469,8 @@ package WstxQSO {
 
     calc def TxOffsetChoice {
         doc /* The Tx offset the choice takes from the free slots, by Auto's 'CL-039-09', for a
-               call, a CQ, a move or a call from a CQ; none for a move with no candidate left. */
+               call, a CQ, a move or a call from a CQ; none for a move with no candidate left.
+               Auto and the QSO ('CL-010-11') take it. */
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
@@ -598,7 +599,7 @@ package WstxQSO {
     enum def QSOExchangeKind {
         doc /* What a QSO exchange holds, as one message carries it: a grid locator, RRR, RR73 or
                73, or a state or province in textValue; a signal report or a contest serial in
-               numericValue; blank, neither. */
+               numericValue; blank, neither. grid never holds RR73 ('CL-007-09'). */
         enum blank;
         enum grid;
         enum report;
