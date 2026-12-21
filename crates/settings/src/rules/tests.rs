@@ -94,19 +94,25 @@ fn list_paths_count_members_from_one() {
         udp_targets(&targets, "udpTargets"),
         Err("udpTargets[2].address".into())
     );
-    let levels = [
-        BandLevel {
-            band: "20m".into(),
-            drive_db: -3,
-        },
-        BandLevel {
-            band: "20m".into(),
-            drive_db: -3,
-        },
-    ];
+    let level = |power_pct| BandLevel {
+        band: "20m".into(),
+        drive_db: -3,
+        power_pct,
+    };
+    let levels = [level(None), level(None)];
     assert_eq!(
-        band_levels(&levels, "keptTxLevels"),
+        band_levels(&levels, "keptTxLevels", true),
         Err("keptTxLevels[2].band".into())
+    );
+    let levels = [level(None), level(Some(50)), level(Some(100))];
+    assert_eq!(band_levels(&levels, "keptTxLevels", true), Ok(()));
+    assert_eq!(
+        band_levels(&levels, "keptTuneLevels", false),
+        Err("keptTuneLevels[2].powerPct".into())
+    );
+    assert_eq!(
+        band_levels(&[level(Some(0))], "keptTxLevels", true),
+        Err("keptTxLevels[1].powerPct".into())
     );
 }
 

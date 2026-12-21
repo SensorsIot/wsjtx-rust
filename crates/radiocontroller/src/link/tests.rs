@@ -675,7 +675,7 @@ fn an_swr_fault_halts_and_lasts_for_messages() {
 }
 
 #[test]
-fn a_finding_steps_up_until_the_alc_moves() {
+fn a_finding_steps_up_until_the_alc_passes_its_limit() {
     let mut shack = Shack::linked(cat_radio(), |_| ());
     shack.request(A, TransmitterUse::ForLevelFinding);
     assert!(shack.part.transmitter_twin().finding);
@@ -690,10 +690,10 @@ fn a_finding_steps_up_until_the_alc_moves() {
     shack.run_until("a step", |s| {
         s.part.transmitter_twin().tone_level == Some(-27)
     });
-    shack.world.borrow_mut().alc = 0.02;
+    shack.world.borrow_mut().alc = 0.09;
     shack.run_ms(600);
     let twin = shack.part.transmitter_twin();
-    assert_eq!(twin.result, Some(LevelResult::LevelSet));
+    assert_eq!(twin.result, Some(LevelResult::AlcBeforeTarget));
     assert!(!twin.finding);
     assert_eq!(twin.common_tx_level, -28);
     let ended = Got::Refused(TransmitterRefusal::FindingEnded);

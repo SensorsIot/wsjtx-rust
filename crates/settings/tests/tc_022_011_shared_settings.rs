@@ -254,6 +254,7 @@ fn parts_own_requests_of_their_lists_are_taken_without_revision() {
     let level = BandLevel {
         band: "20m".into(),
         drive_db: -10,
+        power_pct: None,
     };
     let power = BandPower {
         band: "20m".into(),
@@ -293,6 +294,7 @@ fn radio_controllers_kept_levels_and_powers_take_their_rule_at_each_edge() {
     let level = |band: &str, db: i64| BandLevel {
         band: band.into(),
         drive_db: db,
+        power_pct: None,
     };
     let lists: [(&str, Levels); 2] = [
         ("keptTxLevels", SettingChange::KeptTxLevels),

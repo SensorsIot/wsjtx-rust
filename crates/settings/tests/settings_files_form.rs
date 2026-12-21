@@ -651,10 +651,12 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         kept_tx_levels: vec![BandLevel {
             band: "20m".into(),
             drive_db: -3,
+            power_pct: None,
         }],
         kept_tune_levels: vec![BandLevel {
             band: "40m".into(),
             drive_db: -6,
+            power_pct: None,
         }],
         kept_tx_powers: vec![BandPower {
             band: "20m".into(),

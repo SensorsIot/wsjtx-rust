@@ -51,6 +51,10 @@ export const ERROR_ENTRIES = Object.freeze({
   },
   alc_high: { severity: "warn", text: "ALC too high · audio drive lowered" },
   po_low: { severity: "warn", text: "Output power low" },
+  power_not_reached: {
+    severity: "warn",
+    text: "Output power not reached at low ALC · audio drive held below the ALC limit",
+  },
   swr_high: { severity: "warn", text: "SWR high" },
   swr_fault: {
     severity: "error",
@@ -199,7 +203,8 @@ const WORDS = {
   },
   result: {
     level_set: "the level is set",
-    max_without_alc: "the highest drive shows no ALC",
+    alc_before_target: "the ALC limit came before the power target",
+    max_without_alc: "the highest drive stays below the power target",
     no_alc: "the radio gives no ALC",
     high_swr: "ended by a high SWR",
     interrupted: "interrupted",
@@ -208,6 +213,7 @@ const WORDS = {
   warnings: {
     alc_high: "ALC too high",
     po_low: "output power low",
+    power_not_reached: "output power not reached at low ALC",
     swr_high: "SWR high",
     swr_fault: "SWR fault",
   },

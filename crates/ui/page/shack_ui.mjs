@@ -45,6 +45,7 @@ const ENTRY_SECTIONS = Object.freeze({
   other_radio_found: "radio",
   alc_high: "radio",
   po_low: "radio",
+  power_not_reached: "radio",
   swr_high: "radio",
   swr_fault: "radio",
 });
@@ -373,7 +374,7 @@ export function buildShackUI(place, act) {
       add("other_radio_found", filled(ERROR_ENTRIES.other_radio_found.text, value("radio_found")?.model ?? NOT_KNOWN, value("radio")?.model ?? "none"));
     }
     const warnings = value("warnings") ?? [];
-    for (const name of ["alc_high", "po_low", "swr_high", "swr_fault"]) if (warnings.includes(name)) add(name, ERROR_ENTRIES[name].text);
+    for (const name of ["alc_high", "po_low", "power_not_reached", "swr_high", "swr_fault"]) if (warnings.includes(name)) add(name, ERROR_ENTRIES[name].text);
     if (value("log_file_read") === "no_log_file") add("no_log_file", ERROR_ENTRIES.no_log_file.text);
     for (const qso of value("not_logged_qs_os") ?? []) {
       add("log_write_error", filled(ERROR_ENTRIES.log_write_error.text, qso.station_letter, qso.call, qso.qso_date, qso.time_on));
@@ -617,8 +618,9 @@ export function buildShackUI(place, act) {
       setRows(
         levelRows,
         bands.map((band) => {
-          const drive = levels.find((one) => one.band === band)?.drive_db;
           const power = powers.find((one) => one.band === band)?.power_pct;
+          // The band's level at its present output power ('CL-044-12').
+          const drive = levels.find((one) => one.band === band && one.power_pct === power)?.drive_db;
           const tuneLevel = tunes.find((one) => one.band === band)?.drive_db;
           return {
             key: band,

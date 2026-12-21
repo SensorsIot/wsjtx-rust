@@ -243,6 +243,7 @@ impl OnLink for CurrentTimeMs {
 choice!(LevelMode { Manual, Automatic });
 choice!(LevelResult {
     LevelSet,
+    AlcBeforeTarget,
     MaxWithoutAlc,
     NoAlc,
     HighSwr,
@@ -252,6 +253,7 @@ choice!(LevelResult {
 choice!(LevelWarning {
     AlcHigh,
     PoLow,
+    PowerNotReached,
     SwrHigh,
     SwrFault,
 });

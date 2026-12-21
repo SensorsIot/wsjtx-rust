@@ -104,6 +104,8 @@ pub enum ALCKnown {
 pub enum LevelResult {
     /// levelSet.
     LevelSet,
+    /// alcBeforeTarget.
+    AlcBeforeTarget,
     /// maxWithoutALC.
     MaxWithoutAlc,
     /// noALC.
@@ -123,6 +125,8 @@ pub enum LevelWarning {
     AlcHigh,
     /// poLow.
     PoLow,
+    /// powerNotReached.
+    PowerNotReached,
     /// swrHigh.
     SwrHigh,
     /// swrFault.

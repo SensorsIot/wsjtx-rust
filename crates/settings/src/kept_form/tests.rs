@@ -65,6 +65,7 @@ fn full_shack_settings() -> KeptShackSettings {
         kept_tx_levels: vec![BandLevel {
             band: "20m".into(),
             drive_db: -12,
+            power_pct: Some(50),
         }],
         kept_tx_powers: vec![BandPower {
             band: "20m".into(),

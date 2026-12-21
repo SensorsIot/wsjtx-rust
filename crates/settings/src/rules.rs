@@ -437,14 +437,20 @@ pub(crate) fn cabrillo_header(header: &CabrilloHeader, prefix: &str) -> Check {
     Ok(())
 }
 
-pub(crate) fn band_levels(levels: &[BandLevel], name: &str) -> Check {
+/// Each band and powerPct once; a powerPct from 1 to 100 where `with_power`, none otherwise.
+pub(crate) fn band_levels(levels: &[BandLevel], name: &str, with_power: bool) -> Check {
     let mut seen = HashSet::new();
     for (i, level) in levels.iter().enumerate() {
-        let ok = is_adif_band(&level.band) && seen.insert(level.band.as_str());
+        let ok = is_adif_band(&level.band) && seen.insert((level.band.as_str(), level.power_pct));
         rule(ok, || format!("{}.band", member("", name, i)))?;
         rule(level_ok(level.drive_db), || {
             format!("{}.driveDb", member("", name, i))
         })?;
+        let power_ok = match level.power_pct {
+            Some(pct) => with_power && (1..=100).contains(&pct),
+            None => true,
+        };
+        rule(power_ok, || format!("{}.powerPct", member("", name, i)))?;
     }
     Ok(())
 }

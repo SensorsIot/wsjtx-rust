@@ -32,8 +32,8 @@ pub mod level_monitor {
     pub const ALC_LIMIT_PCT: i64 = 8;
     /// alcHighPct.
     pub const ALC_HIGH_PCT: i64 = 50;
-    /// stepUpBelowPct.
-    pub const STEP_UP_BELOW_PCT: i64 = 80;
+    /// targetPct.
+    pub const TARGET_PCT: i64 = 90;
     /// poLowPct.
     pub const PO_LOW_PCT: i64 = 50;
     /// swrHighX10.

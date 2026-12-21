@@ -51,6 +51,9 @@ pub struct BandLevel {
     pub band: String,
     /// driveDb.
     pub drive_db: i64,
+    /// powerPct: the band's output power the drive belongs to; absent for a band without an output
+    /// power, and in the levels of a Tune tone.
+    pub power_pct: Option<i64>,
 }
 
 /// WstxRadioController::BandPower.

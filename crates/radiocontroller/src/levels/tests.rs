@@ -55,12 +55,14 @@ const NO_ALC: MeterReadings = MeterReadings {
 #[test]
 fn a_correction_moves_one_step_at_each_edge() {
     let limit = level_monitor::ALC_LIMIT_PCT;
+    let target = level_monitor::TARGET_PCT;
     for (alc, po, moved) in [
         (limit, 100, 0),
         (limit + 1, 100, -1),
-        (0, 80, 0),
-        (0, 79, 1),
-        (1, 79, 0),
+        (0, target, 0),
+        (0, target - 1, 1),
+        (limit - 1, target - 1, 1),
+        (limit, target - 1, 0),
     ] {
         let mut levels = Levels::new(&settings());
         power(&mut levels, "20m", 100);
@@ -71,10 +73,42 @@ fn a_correction_moves_one_step_at_each_edge() {
     power(&mut levels, "20m", 50);
     levels.transmission_read(reading(0, 51, 11), Some("20m"));
     assert_eq!(levels.common_tx_level, -21);
-    // Without the band or its output power nothing goes up.
-    levels.transmission_read(reading(0, 1, 11), None);
-    levels.transmission_read(reading(0, 1, 11), Some("40m"));
+    // At 50 % the target is 45 %.
+    levels.transmission_read(reading(3, 45, 11), Some("20m"));
     assert_eq!(levels.common_tx_level, -21);
+    levels.transmission_read(reading(3, 44, 11), Some("20m"));
+    assert_eq!(levels.common_tx_level, -20);
+    // Without the band nothing moves; without its output power the target counts against 100.
+    levels.transmission_read(reading(0, 1, 11), None);
+    assert_eq!(levels.common_tx_level, -20);
+    levels.transmission_read(reading(0, target, 11), Some("40m"));
+    assert_eq!(levels.common_tx_level, -20);
+    levels.transmission_read(reading(0, target - 1, 11), Some("40m"));
+    assert_eq!(levels.common_tx_level, -19);
+}
+
+#[test]
+fn a_level_is_kept_for_each_band_and_output_power() {
+    let mut levels = remembering();
+    levels.band_became("20m");
+    power(&mut levels, "20m", 50);
+    assert_eq!(levels.counting_db(Some("20m")), -20);
+    levels.transmission_read(reading(9, 50, 11), Some("20m"));
+    assert_eq!(levels.counting_db(Some("20m")), -21);
+    // A new power takes commonTxLevel as its entry.
+    power(&mut levels, "20m", 100);
+    assert_eq!(levels.counting_db(Some("20m")), -21);
+    levels.transmission_read(reading(2, 46, 11), Some("20m"));
+    assert_eq!(levels.counting_db(Some("20m")), -20);
+    // Back at 50 % its own entry counts.
+    power(&mut levels, "20m", 50);
+    assert_eq!(levels.counting_db(Some("20m")), -21);
+    let entries: Vec<_> = levels
+        .tx_levels
+        .iter()
+        .map(|e| (e.power_pct, e.drive_db))
+        .collect();
+    assert_eq!(entries, [(None, -20), (Some(50), -21), (Some(100), -20)]);
 }
 
 #[test]
@@ -93,10 +127,11 @@ fn a_level_lowered_right_after_it_was_raised_is_the_bands_ceiling() {
     // Another band has no ceiling by it.
     levels.transmission_read(up, Some("40m"));
     assert_eq!(levels.counting_db(Some("40m")), -19);
-    // Another output power ends it.
+    // Another output power ends it; that power starts at commonTxLevel.
     power(&mut levels, "20m", 90);
-    levels.transmission_read(up, Some("20m"));
     assert_eq!(levels.counting_db(Some("20m")), -19);
+    levels.transmission_read(up, Some("20m"));
+    assert_eq!(levels.counting_db(Some("20m")), -18);
 }
 
 #[test]
@@ -130,6 +165,7 @@ fn a_finding_ends_by_the_first_rule_that_applies() {
     let fault = level_finding::SWR_FAULT_X10;
     let ended = ToneGoes::Ends(TransmitterRefusal::FindingEnded);
     let start = level_finding::START_DB;
+    let limit = level_monitor::ALC_LIMIT_PCT;
     let mut silent = reading(5, 10, fault);
     silent.alc = None;
     for (read, goes, result, level) in [
@@ -142,18 +178,24 @@ fn a_finding_ends_by_the_first_rule_that_applies() {
             -20,
         ),
         (
-            reading(1, 10, 11),
+            reading(limit + 1, 51, 11),
+            ended,
+            Some(LevelResult::AlcBeforeTarget),
+            start - STEP_DB,
+        ),
+        (
+            reading(limit, 51, 11),
             ended,
             Some(LevelResult::LevelSet),
             start - STEP_DB,
         ),
         (
-            reading(0, 51, 11),
+            reading(limit, 45, 11),
             ended,
             Some(LevelResult::LevelSet),
-            start - STEP_DB,
+            start,
         ),
-        (reading(0, 50, 11), ToneGoes::OnSettling, None, -20),
+        (reading(limit, 44, 11), ToneGoes::OnSettling, None, -20),
     ] {
         let mut levels = Levels::new(&settings());
         power(&mut levels, "20m", 50);
@@ -162,7 +204,39 @@ fn a_finding_ends_by_the_first_rule_that_applies() {
         assert_eq!(levels.tone_read(read), goes, "{read:?}");
         assert_eq!(levels.result, result, "{read:?}");
         assert_eq!(levels.common_tx_level, level, "{read:?}");
+        let warned = levels.warnings().contains(&LevelWarning::PowerNotReached);
+        assert_eq!(
+            warned,
+            result == Some(LevelResult::AlcBeforeTarget),
+            "{read:?}"
+        );
     }
+}
+
+#[test]
+fn power_not_reached_lasts_until_the_next_finding_or_a_level_set() {
+    let mut levels = Levels::new(&settings());
+    let over = reading(level_monitor::ALC_LIMIT_PCT + 1, 10, 11);
+    let begin = |levels: &mut Levels| {
+        levels.finding_begins();
+        levels.tone_begins(true, Some("20m".to_owned()));
+    };
+    begin(&mut levels);
+    levels.tone_read(over);
+    levels.tone_ended();
+    assert_eq!(levels.warnings(), [LevelWarning::PowerNotReached]);
+    levels.band_became("40m");
+    assert_eq!(levels.warnings(), [LevelWarning::PowerNotReached]);
+    begin(&mut levels);
+    assert!(levels.warnings().is_empty());
+    levels.tone_read(over);
+    levels.tone_ended();
+    levels.take_meters(NO_ALC);
+    levels.set_tx_level(&SetTxLevel {
+        band: "20m".to_owned(),
+        drive_db: -10,
+    });
+    assert!(levels.warnings().is_empty());
 }
 
 #[test]
@@ -183,7 +257,9 @@ fn a_finding_without_alc_drive_goes_to_the_top() {
 fn a_tune_clears_an_swr_fault_at_its_own_level_only() {
     let mut levels = Levels::new(&settings());
     let clean = reading(0, 5, level_finding::SWR_FAULT_X10 - 1);
-    assert!(levels.transmission_read(reading(0, 5, level_finding::SWR_FAULT_X10), Some("20m")));
+    // At the power target: the reading moves no level.
+    let fault = reading(0, level_monitor::TARGET_PCT, level_finding::SWR_FAULT_X10);
+    assert!(levels.transmission_read(fault, Some("20m")));
     levels.tone_begins(false, Some("20m".to_owned()));
     assert_eq!(levels.tone_db(), Some(level_finding::START_DB));
     for _ in level_finding::START_DB..-20 {

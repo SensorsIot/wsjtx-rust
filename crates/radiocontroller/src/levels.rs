@@ -65,18 +65,43 @@ pub(crate) enum ToneGoes {
     SwrFault,
 }
 
+/// The entry of a band in levels kept by band alone: tuneLevels and the ceilings.
 fn entry<'a>(levels: &'a [BandLevel], band: &str) -> Option<&'a BandLevel> {
-    levels.iter().find(|e| e.band == band)
+    at_power(levels, band, None)
 }
 
 fn put(levels: &mut Vec<BandLevel>, band: &str, drive_db: i64) {
-    match levels.iter_mut().find(|e| e.band == band) {
+    put_at_power(levels, band, None, drive_db);
+}
+
+/// The entry of a band and powerPct (txLevels).
+fn at_power<'a>(
+    levels: &'a [BandLevel],
+    band: &str,
+    power_pct: Option<i64>,
+) -> Option<&'a BandLevel> {
+    levels
+        .iter()
+        .find(|e| e.band == band && e.power_pct == power_pct)
+}
+
+fn put_at_power(levels: &mut Vec<BandLevel>, band: &str, power_pct: Option<i64>, drive_db: i64) {
+    match levels
+        .iter_mut()
+        .find(|e| e.band == band && e.power_pct == power_pct)
+    {
         Some(entry) => entry.drive_db = drive_db,
         None => levels.push(BandLevel {
             band: band.to_owned(),
             drive_db,
+            power_pct,
         }),
     }
+}
+
+/// An output power is below the power target of a band with this output power ('CL-044-12').
+fn below_target(po_pct: i64, band_power: Option<i64>) -> bool {
+    po_pct * 100 < level_monitor::TARGET_PCT * band_power.unwrap_or(100)
 }
 
 impl Levels {
@@ -152,6 +177,10 @@ impl Levels {
         [
             (LevelWarning::AlcHigh, last(self.rows[0])),
             (LevelWarning::PoLow, last(self.rows[1])),
+            (
+                LevelWarning::PowerNotReached,
+                self.result == Some(LevelResult::AlcBeforeTarget),
+            ),
             (LevelWarning::SwrHigh, last(self.rows[2])),
             (LevelWarning::SwrFault, self.swr_fault),
         ]
@@ -166,10 +195,25 @@ impl Levels {
         Some(entry.power_pct)
     }
 
+    /// The entry of txLevels of the band at its present output power.
+    fn tx_entry(&self, band: &str) -> Option<&BandLevel> {
+        at_power(&self.tx_levels, band, self.power_pct(Some(band)))
+    }
+
+    /// Where rememberTxLevel is on and the band has no entry at its present output power, it takes
+    /// commonTxLevel as that entry.
+    fn take_common(&mut self, band: &str) {
+        if self.remember_tx_level && self.tx_entry(band).is_none() {
+            let power = self.power_pct(Some(band));
+            put_at_power(&mut self.tx_levels, band, power, self.common_tx_level);
+            self.to_keep.tx_levels = true;
+        }
+    }
+
     /// The level that counts for a station on the band, outside a tone.
     pub(crate) fn counting_db(&self, band: Option<&str>) -> i64 {
         band.filter(|_| self.remember_tx_level)
-            .and_then(|band| entry(&self.tx_levels, band))
+            .and_then(|band| self.tx_entry(band))
             .map_or(self.common_tx_level, |e| e.drive_db)
     }
 
@@ -180,10 +224,7 @@ impl Levels {
 
     /// A station's band has become this one.
     pub(crate) fn band_became(&mut self, band: &str) {
-        if self.remember_tx_level && entry(&self.tx_levels, band).is_none() {
-            put(&mut self.tx_levels, band, self.common_tx_level);
-            self.to_keep.tx_levels = true;
-        }
+        self.take_common(band);
     }
 
     fn set_level(&mut self, band: Option<&str>, drive_db: i64) {
@@ -192,8 +233,9 @@ impl Levels {
             self.to_keep.common = true;
         }
         if let Some(band) = band.filter(|_| self.remember_tx_level) {
-            if entry(&self.tx_levels, band).map(|e| e.drive_db) != Some(drive_db) {
-                put(&mut self.tx_levels, band, drive_db);
+            if self.tx_entry(band).map(|e| e.drive_db) != Some(drive_db) {
+                let power = self.power_pct(Some(band));
+                put_at_power(&mut self.tx_levels, band, power, drive_db);
                 self.to_keep.tx_levels = true;
             }
         }
@@ -246,6 +288,7 @@ impl Levels {
             }),
         }
         self.to_keep.tx_powers = true;
+        self.take_common(&set.band);
     }
 
     /// The tone of a station on the band begins.
@@ -350,7 +393,11 @@ impl Levels {
                 }
                 self.set_level(Some(band), level - STEP_DB);
             }
-        } else if reading.alc == Some(0) && below(level_monitor::STEP_UP_BELOW_PCT) {
+        } else if reading
+            .alc
+            .is_some_and(|alc| alc < level_monitor::ALC_LIMIT_PCT)
+            && reading.po_pct.is_some_and(|po| below_target(po, power))
+        {
             let up = level + STEP_DB;
             let below_ceiling = entry(&self.ceilings, band).map_or(true, |c| up < c.drive_db);
             if up <= LEVEL_MAX_DB && below_ceiling {
@@ -358,6 +405,7 @@ impl Levels {
                 self.raised = Some(BandLevel {
                     band: band.to_owned(),
                     drive_db: up,
+                    power_pct: None,
                 });
             }
         }
@@ -412,8 +460,14 @@ impl Levels {
         let (band, level) = (tone.band.clone(), tone.level_db);
         let power = self.power_pct(band.as_deref());
         let over = matches!((reading.po_pct, power), (Some(po), Some(power)) if po > power);
-        let (found, result) = if alc > 0 || over {
-            ((level - STEP_DB).max(LEVEL_MIN_DB), LevelResult::LevelSet)
+        let target = reading.po_pct.is_some_and(|po| !below_target(po, power));
+        let step_below = (level - STEP_DB).max(LEVEL_MIN_DB);
+        let (found, result) = if alc > level_monitor::ALC_LIMIT_PCT {
+            (step_below, LevelResult::AlcBeforeTarget)
+        } else if over {
+            (step_below, LevelResult::LevelSet)
+        } else if target {
+            (level, LevelResult::LevelSet)
         } else if level >= LEVEL_MAX_DB {
             (level, LevelResult::MaxWithoutAlc)
         } else {
