@@ -990,6 +990,7 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
         UiValue::OutputAudioEndpoint(values.output_audio_endpoint),
         UiValue::AudioEndpoints(values.audio_endpoints),
         UiValue::AudioEndpointFailure(values.audio_endpoint_failure),
+        UiValue::CatPlace(values.cat_place),
         UiValue::FlexRadioAddress(values.flex_radio_address),
         UiValue::FlexDiscoveryAddress(values.flex_discovery_address),
         UiValue::FlexRegisterPort(values.flex_register_port),

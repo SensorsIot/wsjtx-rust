@@ -39,11 +39,11 @@ use wstx_receive::{
 };
 use wstx_settings::{
     Activity, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower, CabrilloHeader,
-    Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry, DisplaySettings,
-    ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice, RenamedStrategy,
-    ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart, SelectContest,
-    SelectionEnd, SettingsFailed, SettingsRefused, SettingsTaken, SplitOperation, StationLetter,
-    StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
+    CatPlace, Contest, Continent, CountryFileStatus, CreateEntry, DecodeDepth, DeleteEntry,
+    DisplaySettings, ListAudioEndpoints, OperatingMode, OperatingStrategy, RadioChoice,
+    RenamedStrategy, ReplaceContestFile, ResetFrequencies, RunDirectory, SaveShack, SavedPart,
+    SelectContest, SelectionEnd, SettingsFailed, SettingsRefused, SettingsTaken, SplitOperation,
+    StationLetter, StationUIPlace, UDPTarget, UpdateCountryFile, UpdateEntry, UpdateMostWanted,
     UseShippedContests, WantedEntry, WorkingFrequency,
 };
 use wstx_shacklog::{
@@ -247,6 +247,7 @@ flows! {
         output_audio_endpoint => OutputAudioEndpoint(Option<String>),
         audio_endpoints => AudioEndpoints(Vec<AudioEndpointEntry>),
         audio_endpoint_failure => AudioEndpointFailure(Option<AudioEndpointFailure>),
+        cat_place => CatPlace(Option<CatPlace>),
         flex_radio_address => FlexRadioAddress(Option<String>),
         flex_discovery_address => FlexDiscoveryAddress(Option<String>),
         flex_register_port => FlexRegisterPort(Option<i64>),

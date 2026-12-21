@@ -23,11 +23,11 @@ use wstx_receive::{
 };
 use wstx_settings::{
     Activity, AudioDirection, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower,
-    CabrilloHeader, Contest, Continent, CountryFileSource, CountryFileStatus, DecodeDepth,
-    DisplaySettings, Json, OperatingMode, OperatingStrategy, RadioChoice, RenamedStrategy,
-    RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure, SettingsRefusal,
-    SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationUIPlace, ToJson,
-    UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
+    CabrilloHeader, CatPlace, Contest, Continent, CountryFileSource, CountryFileStatus,
+    DecodeDepth, DisplaySettings, Json, OperatingMode, OperatingStrategy, RadioChoice,
+    RenamedStrategy, RunDirectory, SavedPart, SelectionEnd, SettingsFailed, SettingsFailure,
+    SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationUIPlace,
+    ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
 };
 use wstx_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, ImportRefusalReason,
@@ -176,6 +176,7 @@ kept!(
     BandLevel,
     BandPower,
     CabrilloHeader,
+    CatPlace,
     Contest,
     Continent,
     DecodeDepth,

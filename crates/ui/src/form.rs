@@ -138,6 +138,7 @@ impl ShackValue {
                 OutputAudioEndpoint,
                 AudioEndpoints,
                 AudioEndpointFailure,
+                CatPlace,
                 FlexRadioAddress,
                 FlexDiscoveryAddress,
                 FlexRegisterPort,
