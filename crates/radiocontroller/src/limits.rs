@@ -29,11 +29,11 @@ pub mod level_monitor {
     /// meterMinRemainingMs.
     pub const METER_MIN_REMAINING_MS: i64 = 2000;
     /// alcLimitPct.
-    pub const ALC_LIMIT_PCT: i64 = 8;
+    pub const ALC_LIMIT_PCT: i64 = 2;
     /// alcHighPct.
     pub const ALC_HIGH_PCT: i64 = 50;
-    /// stepUpBelowPct.
-    pub const STEP_UP_BELOW_PCT: i64 = 80;
+    /// targetPct.
+    pub const TARGET_PCT: i64 = 90;
     /// poLowPct.
     pub const PO_LOW_PCT: i64 = 50;
     /// swrHighX10.
