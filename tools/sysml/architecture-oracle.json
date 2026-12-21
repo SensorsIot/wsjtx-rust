@@ -69,6 +69,7 @@
       ["settingsPort.cabrilloHeader", "cabrilloHeader"],
       ["settingsPort.callFirst", "callFirst"],
       ["settingsPort.callsign", "callsign"],
+      ["settingsPort.catPlace", "catPlace"],
       ["settingsPort.contestSelectedAt", "contestSelectedAt"],
       ["settingsPort.contests", "contests"],
       ["settingsPort.countryFileInUse", "countryFileInUse"],
