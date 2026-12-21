@@ -365,8 +365,10 @@ impl<'a> Evaluation<'a> {
             }
         };
         let set = self.window_set;
-        // A station that calls the station is answered also when worked.
+        // Only while the strategy skips worked stations; a station that calls the station is
+        // answered also when worked.
         if !calls
+            && keys.skip_worked.unwrap_or(false)
             && self.band.is_some()
             && set.result(call, self.band.as_deref(), self.inputs.mode)
                 == WorkedBeforeResult::WorkedThisBandAndOperatingMode

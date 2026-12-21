@@ -121,6 +121,7 @@ pub fn contest_table() -> Vec<Contest> {
     use crate::strategy::{CQDirectiveList, DXCCEntityList, LeaveMode, USStateFilter};
     let ranking_keys = RankingKeys {
         bands: None,
+        skip_worked: None,
         worked_before_thing: Vec::new(),
         worked_before_scope: None,
         worked_before_basis: None,

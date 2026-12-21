@@ -20,6 +20,8 @@ pub struct OperatingStrategy {
 pub struct RankingKeys {
     /// bands.
     pub bands: Option<OperatingStrategyBands>,
+    /// skipWorked.
+    pub skip_worked: Option<bool>,
     /// workedBeforeThing.
     pub worked_before_thing: Vec<WorkedBeforeThing>,
     /// workedBeforeScope.
@@ -294,6 +296,8 @@ pub mod builtin_operating_strategies {
     pub const DEFAULT_NAME: &str = "Default";
     /// base: rankingKeys.minimumSnrDb, also of a kept strategy without it.
     pub const MINIMUM_SNR_DB: i64 = -15;
+    /// base: rankingKeys.skipWorked, also of a kept strategy without it.
+    pub const SKIP_WORKED: bool = true;
 }
 
 /// WstxSettings::BuiltinOperatingStrategies: every built-in with its shipped values, in its
@@ -307,6 +311,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
         name: name.to_owned(),
         ranking_keys: RankingKeys {
             bands: None,
+            skip_worked: Some(builtin_operating_strategies::SKIP_WORKED),
             worked_before_thing: thing.to_vec(),
             worked_before_scope: Some(scope),
             worked_before_basis: Some(basis),

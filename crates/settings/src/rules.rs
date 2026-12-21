@@ -603,6 +603,7 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
         bands(b, &join(prefix, "bands"))?;
     }
     if of_contest {
+        rule(keys.skip_worked.is_none(), || join(prefix, "skipWorked"))?;
         rule(keys.worked_before_thing.is_empty(), || {
             join(prefix, "workedBeforeThing")
         })?;
@@ -622,6 +623,7 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
         rule(keys.worked_since.is_none(), || join(prefix, "workedSince"))?;
         rule(keys.treat73_as_cq.is_none(), || join(prefix, "treat73AsCQ"))?;
     } else {
+        rule(keys.skip_worked.is_some(), || join(prefix, "skipWorked"))?;
         each_once(&keys.worked_before_thing, prefix, "workedBeforeThing")?;
         rule(keys.worked_before_scope.is_some(), || {
             join(prefix, "workedBeforeScope")

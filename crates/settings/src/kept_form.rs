@@ -620,8 +620,8 @@ record!(@write OperatingStrategy {
     operator_alert_sound
 });
 
-/// The RankingKeys of an operating strategy kept without minimum_snr_db have the shipped one;
-/// those of a contest, read as RankingKeys alone, keep none.
+/// The RankingKeys of an operating strategy kept without minimum_snr_db or skip_worked have the
+/// shipped one; those of a contest, read as RankingKeys alone, keep none.
 impl FromJson for OperatingStrategy {
     fn read(json: Json) -> Result<Self, FaultyField> {
         let mut members = object_of(json)?;
@@ -630,6 +630,9 @@ impl FromJson for OperatingStrategy {
         ranking_keys
             .minimum_snr_db
             .get_or_insert(builtin_operating_strategies::MINIMUM_SNR_DB);
+        ranking_keys
+            .skip_worked
+            .get_or_insert(builtin_operating_strategies::SKIP_WORKED);
         Ok(OperatingStrategy {
             name,
             ranking_keys,
@@ -640,6 +643,7 @@ impl FromJson for OperatingStrategy {
 }
 record!(RankingKeys {
     bands,
+    skip_worked,
     worked_before_thing,
     worked_before_scope,
     worked_before_basis,

@@ -74,6 +74,7 @@ const CABRILLO_FIELDS = Object.freeze([
  * `contest` counts for a contest too (Contest::rankingKeys). */
 const RANKING_KEYS = Object.freeze([
   { key: "bands", label: "Bands", kind: "bands", contest: true },
+  { key: "skip_worked", label: "Skip stations worked on this band and mode", kind: "check?" },
   {
     key: "worked_before_thing",
     label: "Not worked before: what",
