@@ -765,6 +765,7 @@ choice!(QSOValueCriterion {
     Snr,
     Distance,
     HearsUs,
+    Cq,
 });
 choice!(LeaveMode {
     Calls,

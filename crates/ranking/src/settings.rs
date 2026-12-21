@@ -244,6 +244,8 @@ pub enum QSOValueCriterion {
     Distance,
     /// hearsUs.
     HearsUs,
+    /// cq.
+    Cq,
 }
 
 /// WstxSettings::AutoKeys.

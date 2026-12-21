@@ -794,6 +794,7 @@ impl<'a> Evaluation<'a> {
                             .any(|h| h.trim().eq_ignore_ascii_case(st.call));
                     i64::from(self.inputs.psk_spots_in_use && !heard)
                 }
+                C::Cq => todo!(),
             })
             .collect()
     }
