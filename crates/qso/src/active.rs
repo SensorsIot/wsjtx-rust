@@ -393,9 +393,13 @@ impl Active {
 
     /// The start the record gives.
     pub fn record_start_ms(&self, period_ms: i64) -> i64 {
-        self.first_tx2_ms
-            .or(self.first_tx3_ms.map(|tx3_ms| tx3_ms - period_ms))
-            .or(self.first_sent_ms)
-            .unwrap_or(self.started_ms)
+        // Taken at whichever of Tx2 and Tx3 went out first, not at a Tx2 after a step back.
+        let by_tx3 = self.first_tx3_ms.map(|tx3_ms| tx3_ms - period_ms);
+        let first = match (self.first_tx2_ms, self.first_tx3_ms) {
+            (Some(tx2_ms), Some(tx3_ms)) if tx3_ms < tx2_ms => by_tx3,
+            (Some(tx2_ms), _) => Some(tx2_ms),
+            (None, _) => by_tx3,
+        };
+        first.or(self.first_sent_ms).unwrap_or(self.started_ms)
     }
 }
