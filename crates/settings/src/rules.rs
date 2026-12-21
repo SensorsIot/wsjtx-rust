@@ -176,13 +176,18 @@ pub(crate) fn ipv4_ok(text: &str) -> bool {
 
 /// A CatPlace within its rule: its port COMn with n from 1 to 256 ('CL-044-22'), its rate one of
 /// SERIAL_RATES ('CL-044-15').
-pub(crate) fn cat_place_ok(place: &CatPlace) -> bool {
+pub(crate) fn cat_place(place: &CatPlace, prefix: &str) -> Check {
     let number = place
         .serial_port
         .strip_prefix("COM")
         .filter(|digits| !digits.starts_with('0') && all_of(digits, |c| c.is_ascii_digit()))
         .and_then(|digits| digits.parse::<i64>().ok());
-    number.is_some_and(|n| (1..=256).contains(&n)) && SERIAL_RATES.contains(&place.serial_rate)
+    rule(number.is_some_and(|n| (1..=256).contains(&n)), || {
+        join(prefix, "serialPort")
+    })?;
+    rule(SERIAL_RATES.contains(&place.serial_rate), || {
+        join(prefix, "serialRate")
+    })
 }
 
 fn host_name_ok(text: &str) -> bool {

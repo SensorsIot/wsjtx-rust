@@ -608,10 +608,9 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
             .map_or(true, rules::endpoint_id_ok),
         || "outputAudioEndpoint".into(),
     )?;
-    rule(
-        k.cat_place.as_ref().map_or(true, rules::cat_place_ok),
-        || "catPlace".into(),
-    )?;
+    if let Some(place) = &k.cat_place {
+        rules::cat_place(place, "catPlace")?;
+    }
     rule(
         k.flex_radio_address.as_deref().map_or(true, rules::ipv4_ok),
         || "flexRadioAddress".into(),

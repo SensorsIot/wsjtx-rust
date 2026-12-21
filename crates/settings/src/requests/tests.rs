@@ -409,17 +409,19 @@ fn the_radio_controllers_cat_place_is_kept_without_a_revision() {
 fn a_cat_place_outside_its_rule_is_refused() {
     let s = store();
     let rc = SettingsConnection::RadioControllerSettings;
-    for (port, rate) in [
-        ("COM3", 9601),
-        ("COM0", 9600),
-        ("COM257", 9600),
-        ("COM03", 9600),
+    for (port, rate, field) in [
+        ("COM3", 9601, "catPlace.serialRate"),
+        ("COM0", 9600, "catPlace.serialPort"),
+        ("COM257", 9600, "catPlace.serialPort"),
+        ("COM03", 9600, "catPlace.serialPort"),
+        // The port is the first value outside its rule.
+        ("COM0", 9601, "catPlace.serialPort"),
     ] {
         let keep = vec![SettingChange::CatPlace(Some(cat_place(port, rate)))];
         let r = judge(&s, &Shack::default(), rc, save(None, keep));
         assert_eq!(
             r.unwrap_err(),
-            refusal(SettingsRefusal::InvalidSettings, Some("catPlace")),
+            refusal(SettingsRefusal::InvalidSettings, Some(field)),
             "{port} {rate}"
         );
     }

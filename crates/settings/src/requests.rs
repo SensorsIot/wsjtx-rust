@@ -532,7 +532,7 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::InputAudioEndpoint(id) | C::OutputAudioEndpoint(id) => {
             at(present(id, rules::endpoint_id_ok))
         }
-        C::CatPlace(p) => at(p.as_ref().map_or(true, rules::cat_place_ok)),
+        C::CatPlace(p) => p.as_ref().map_or(Ok(()), |p| rules::cat_place(p, &name)),
         C::FlexRadioAddress(a) | C::FlexDiscoveryAddress(a) => at(present(a, rules::ipv4_ok)),
         C::FlexRegisterPort(p) => at(rules::flex_register_port_ok(*p)),
         C::UdpTargets(targets) => rules::udp_targets(targets, &name),
