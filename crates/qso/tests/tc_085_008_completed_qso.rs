@@ -31,6 +31,7 @@ fn the_record(b: &mut Bench) -> CompletedQSO {
 /// A QSO called on his CQ, whose Tx1 and Tx3 are sent and which ends with Tx5: his CQ at 12:00:00,
 /// Tx1 at 12:00:15, his report at 12:00:30, Tx3 at 12:00:45, his RR73 at 12:01:00, Tx5 at 12:01:15.
 fn from_cq_over_tx3(b: &mut Bench) -> CompletedQSO {
+    b.values.borrow_mut().free_slots = Some(uncounted_slots());
     b.call(his_cq());
     b.transmit();
     b.hear(to_me("-12"));
@@ -58,8 +59,9 @@ fn expected(contact_id: String) -> CompletedQSO {
         // Tx5 starts half a second later, which is cut off.
         time_off: "120115".into(),
         band: text("20m"),
-        // The dial frequency and the Tx offset, which the start moved onto his signal.
-        freq: text("14.075234"),
+        // The dial frequency and the Tx offset, which the start keeps: without a counted period
+        // TxOffsetChoice takes the current Tx offset, clear of his signal ('CL-010-11').
+        freq: Some(format!("{:.6}", (DIAL_HZ + TX_HZ) / 1e6)),
         station_callsign: OWN.into(),
         my_gridsquare: text(OWN_GRID),
         tx_pwr: text("50"),
@@ -244,6 +246,25 @@ fn the_start_is_the_period_of_the_first_tx2() {
     assert_eq!(record.rst_sent.as_deref(), Some("-07"));
 }
 
+// Factor: logStart=tx2AfterTx3
+// Proves: TC-085-008-P
+#[test]
+fn the_start_is_taken_at_the_first_tx3_and_a_later_tx2_does_not_move_it() {
+    let mut b = Bench::with(log_fields);
+    b.call(to_me("-12"));
+    assert_eq!(b.step(), State::RogerSignalReport.step());
+    let tx3 = b.transmit();
+    assert_eq!(tx3, 15_000);
+    // He repeats his grid locator: the QSO steps back to Tx2, which goes out after the Tx3.
+    b.hear(to_me("FN42"));
+    assert_eq!(b.step(), State::SignalReport.step());
+    assert_eq!(b.transmit(), 45_000);
+    b.hear(to_me("RR73"));
+    b.transmit();
+    let record = the_record(&mut b);
+    assert_eq!(record.time_on, "120000", "one period before the Tx3");
+}
+
 // Factor: logStart=otherFirst
 // Proves: TC-085-008-P
 #[test]
@@ -258,10 +279,14 @@ fn the_start_without_tx2_and_tx3_is_the_first_transmission_or_the_start_of_the_q
     assert_eq!(record.rst_sent, None, "no report was sent");
     assert_eq!(record.rst_rcvd.as_deref(), Some("-12"));
 
-    let mut b = Bench::with(log_fields);
-    b.call(to_me("R-12"));
+    // A Hound's QSO, which the Fox's RR73 completes before it has transmitted anything.
+    let mut b = Bench::with(|s| {
+        log_fields(s);
+        s.values.activity = Activity::Hound;
+    });
+    b.call(to_me("-12"));
     b.to(30_000);
-    b.hear(to_me("73"));
+    b.hear(to_me("RR73"));
     let record = the_record(&mut b);
     assert_eq!(record.time_on, "120015", "nothing was transmitted");
 }
@@ -338,6 +363,7 @@ fn each_qso_has_an_identity_of_its_own() {
     let mut ids = Vec::new();
     for callsign in [HIS, OTHER] {
         b.call(standard(OWN, callsign, "R-12"));
+        b.transmit();
         b.hear(standard(OWN, callsign, "73"));
         let record = the_record(&mut b);
         assert_eq!(record.call, callsign);

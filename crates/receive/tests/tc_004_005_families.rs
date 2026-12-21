@@ -348,6 +348,47 @@ fn unassigned_callsign_number_is_a_hash_without_a_hash() {
     }
 }
 
+/// The grid number g15 of a four-character locator (Protocol.md 1.4.1): two letters A to R, two
+/// digits.
+fn grid_number(locator: &str) -> u32 {
+    let b = locator.as_bytes();
+    let letters = u32::from(b[0] - b'A') * 18 + u32::from(b[1] - b'A');
+    (letters * 10 + u32::from(b[2] - b'0')) * 10 + u32::from(b[3] - b'0')
+}
+
+// Factor: rr73InGridField=true
+// Proves: TC-004-005-P
+#[test]
+fn grid_field_holding_the_locator_rr73_gives_the_word_rr73() {
+    // The standard layout (Protocol.md 1.2): g15 is bits 60 to 74, counted from 1.
+    const G15: std::ops::Range<usize> = 59..74;
+    let read = |bits: &[u8]| bits.iter().fold(0u32, |n, bit| n * 2 + u32::from(*bit));
+    let mut payload = bits77("HB9BLA SP8WB RR73");
+    // The word RR73 is a special value above the grid numbers: this is not yet the case.
+    let number = grid_number("RR73");
+    assert_eq!(number, 32_373);
+    assert_ne!(
+        read(&payload[G15]),
+        number,
+        "inconclusive: the field holds the word"
+    );
+    for (n, bit) in payload[G15].iter_mut().enumerate() {
+        *bit = (number >> (14 - n) & 1) as u8;
+    }
+    assert_eq!(read(&payload[G15]), number);
+    let payload: String = payload.map(|bit| char::from(b'0' + bit)).iter().collect();
+    let mut b = as_jt9();
+    b.feed(&period(Ft8, &[signal(&payload, 900.0)], 955));
+    assert_eq!(b.texts(), ["HB9BLA SP8WB RR73"]);
+    let expected = standard(
+        callsign("HB9BLA"),
+        callsign("SP8WB"),
+        false,
+        word(RogerOr73, "RR73"),
+    );
+    assert_eq!(b.messages()[0].fields, expected);
+}
+
 // Factor: messageFamily=euVHF
 // Proves: TC-004-005-P
 #[test]

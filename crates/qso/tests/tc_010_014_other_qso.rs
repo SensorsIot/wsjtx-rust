@@ -1,5 +1,6 @@
 //! TC-010-014 "The OtherStation's other QSO". Base run: the other station sends a signal report to
-//! another callsign, which stands in the message, and stays busy; no Hound.
+//! another callsign, which stands in the message, and stays busy; no Hound. busyWith is read after
+//! the PeriodDecoded of the period of his messages, which the Bench gives after them.
 
 mod common;
 
@@ -96,6 +97,48 @@ fn his_last_message_to_another_his_cq_his_free_text_or_a_message_to_the_shack_en
         assert_eq!(b.qso.busy_with(), None, "{text}");
         assert!(b.active());
     }
+}
+
+/// Before and after these messages of his, in this order in one period of his: busyWith at that
+/// period's PeriodDecoded, from not busy and from busy with OTHER.
+#[track_caller]
+fn one_period(messages: [DecodedMessage; 2]) -> [Option<String>; 2] {
+    [Bench::in_state(State::Replying), busy()].map(|mut b| {
+        let period = b.next_period(Even);
+        b.hear_all(period, messages.to_vec());
+        assert!(b.active());
+        b.qso.busy_with().map(String::from)
+    })
+}
+
+// Factor: ender=toShackThenOther
+// Proves: TC-010-014-P
+#[test]
+fn his_message_to_the_shack_then_one_to_another_in_one_period_leave_him_not_busy() {
+    let busy_with = one_period([to_me("-12"), standard("G4ABC", HIS, "-12")]);
+    assert_eq!(busy_with, [None, None]);
+}
+
+// Factor: ender=otherThenToShack
+// Proves: TC-010-014-P
+#[test]
+fn his_message_to_another_then_one_to_the_shack_in_one_period_leave_him_not_busy() {
+    let busy_with = one_period([standard("G4ABC", HIS, "-12"), to_me("-12")]);
+    assert_eq!(busy_with, [None, None]);
+}
+
+// Factor: ender=stillBusy; of a period without a message to the shack the last that begins or ends a busy decides, from the requirement
+// Proves: TC-010-014-P
+#[test]
+fn of_his_messages_of_one_period_the_last_that_begins_or_ends_a_busy_decides() {
+    let ends_then_begins = [standard(OTHER, HIS, "RR73"), standard("G4ABC", HIS, "-12")];
+    let g4abc = Some("G4ABC".to_string());
+    assert_eq!(one_period(ends_then_begins), [g4abc.clone(), g4abc]);
+    let begins_then_ends = [
+        standard("G4ABC", HIS, "-12"),
+        standard("G4ABC", HIS, "RR73"),
+    ];
+    assert_eq!(one_period(begins_then_ends), [None, None]);
 }
 
 // Factor: ender=ended; a free text at the edges of what counts as his, from the requirement

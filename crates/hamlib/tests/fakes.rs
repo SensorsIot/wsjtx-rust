@@ -14,6 +14,11 @@ fn the_measures_of_a_tone_are_right() {
     cables::a_tone_in_silence_is_measured();
 }
 
+#[test]
+fn the_flaws_of_a_recording_of_a_tone_are_found() {
+    cables::the_flaws_of_a_recording_are_found();
+}
+
 /// The edges of the bands a test may key the real radio on.
 #[test]
 fn a_key_is_allowed_on_10_15_20_and_40_m_alone() {

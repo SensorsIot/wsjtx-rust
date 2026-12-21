@@ -1,5 +1,6 @@
-//! TC-007-010 "The QSO goes on". Base run: a QSO in rogers whose Tx4 is RRR, without an activity,
-//! its message present, counts the other station's 73.
+//! TC-007-010 "The QSO goes on". Base run: a QSO in rogers whose Tx4 is RRR and has gone on the
+//! air (tx4Sent), without an activity, its message present, counts the other station's 73, alone
+//! in his period.
 
 mod common;
 
@@ -26,12 +27,116 @@ fn assert_in(b: &mut Bench, state: State, why: &str) {
     assert_eq!(ended(&calls), [false; 0], "{why}");
 }
 
+/// A QSO in rogers whose Tx4 has gone on the air (tx4Sent).
+#[track_caller]
+fn rogers_after_tx4(b: &mut Bench) {
+    assert_eq!(b.step(), State::Rogers.step(), "inconclusive: in rogers");
+    assert_eq!(
+        b.text().as_deref(),
+        Some("K1ABC HB9BLA RRR"),
+        "inconclusive"
+    );
+    b.transmit();
+    assert_in(b, State::Rogers, "Tx4 RRR sent");
+}
+
+/// The same, started in rogers.
+fn in_rogers_after_tx4() -> Bench {
+    let mut b = Bench::in_state(State::Rogers);
+    rogers_after_tx4(&mut b);
+    b
+}
+
 // Proves: TC-007-010-P
 #[test]
 fn his_73_in_rogers_completes_the_qso() {
-    let mut b = Bench::in_state(State::Rogers);
+    let mut b = in_rogers_after_tx4();
     b.hear(to_me("73"));
     assert_completed(&mut b);
+}
+
+// Factor: tx4Sent=false
+// Proves: TC-007-010-P
+#[test]
+fn his_73_in_rogers_before_the_tx4_went_on_the_air_gives_tx5_and_its_start_completes() {
+    let mut b = Bench::in_state(State::Rogers);
+    b.hear(to_me("73"));
+    assert_in(&mut b, State::Signoff, "his 73 before the Tx4");
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
+    b.transmit();
+    assert_completed(&mut b);
+}
+
+// Factor: tx4Sent=false; the Tx4 of the QSO before, from the requirement
+// Proves: TC-007-010-N
+#[test]
+fn a_tx4_of_the_qso_before_does_not_count_for_the_next_one() {
+    let mut b = in_rogers_after_tx4();
+    b.halt();
+    b.call(to_me("R-12"));
+    assert_in(&mut b, State::Rogers, "a new QSO in rogers");
+    b.hear(to_me("73"));
+    assert_in(&mut b, State::Signoff, "his 73 before this QSO's Tx4");
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
+}
+
+// Factor: tx4Sent=true; a Tx4 sent before a step back, from the requirement
+// Proves: TC-007-010-P
+#[test]
+fn a_tx4_sent_before_a_step_back_still_counts_when_rogers_comes_again() {
+    let mut b = in_rogers_after_tx4();
+    b.hear(to_me("-12"));
+    assert_in(&mut b, State::RogerSignalReport, "his report steps back");
+    b.transmit();
+    b.hear(to_me("R-12"));
+    assert_in(&mut b, State::Rogers, "his R and report");
+    b.hear(to_me("73"));
+    assert_completed(&mut b);
+}
+
+/// The QSO in rogerSignalReport hears these of his messages in one period, in this order.
+fn same_period(tails: [&str; 2]) {
+    let mut b = Bench::in_state(State::RogerSignalReport);
+    let period = b.next_period(Even);
+    b.hear_all(period, tails.map(to_me).to_vec());
+    let why = format!("{tails:?} in one period");
+    assert_in(&mut b, State::Signoff, &why);
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"), "{why}");
+    let counted: Vec<_> = b.qso.dialogue().iter().map(|e| e.text.clone()).collect();
+    for tail in tails {
+        let text = format!("{OWN} {HIS} {tail}");
+        assert!(counted.contains(&text), "{why}: {text} counted");
+    }
+}
+
+// Factor: samePeriod=rogersThenReport, qsoState=inRogerSignalReport
+// Proves: TC-007-010-P
+#[test]
+fn his_rrr_then_his_report_in_one_period_go_to_signoff() {
+    same_period(["RRR", "-12"]);
+}
+
+// Factor: samePeriod=reportThenRogers, qsoState=inRogerSignalReport
+// Proves: TC-007-010-P
+#[test]
+fn his_report_then_his_rrr_in_one_period_go_to_signoff() {
+    same_period(["-12", "RRR"]);
+}
+
+// Factor: qsoState=inRogerSignalReport; his RRR and his report one period of his apart, from the requirement
+// Proves: TC-007-010-E
+#[test]
+fn his_report_in_his_next_period_after_his_rrr_steps_back() {
+    let mut b = Bench::in_state(State::RogerSignalReport);
+    let period = b.next_period(Even);
+    b.hear_of(to_me("RRR"), period);
+    b.hear_of(to_me("-12"), period + 2 * b.period_ms());
+    assert_in(
+        &mut b,
+        State::RogerSignalReport,
+        "his report in a later period",
+    );
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA R-07"));
 }
 
 // Factor: trigger=started
@@ -74,9 +179,13 @@ fn after(state: State, tail: &str) -> Option<State> {
     })
 }
 
-/// The QSO in this state hears his message.
+/// The QSO in this state, in rogers after its Tx4 went on the air, hears his message alone in his
+/// period.
 fn one_message(state: State, tail: &str) {
     let mut b = Bench::in_state(state);
+    if state == State::Rogers {
+        rogers_after_tx4(&mut b);
+    }
     let text = b.text();
     b.hear(to_me(tail));
     let why = format!("{state:?} {tail}");
@@ -176,10 +285,26 @@ fn every_state_goes_on_with_every_message_as_the_life_says() {
 // Factor: tx4=rr73
 // Proves: TC-007-010-P
 #[test]
-fn his_73_in_rogers_completes_an_ft4_qso_too() {
+fn in_ft4_the_tx4_rr73_completes_before_his_73_which_then_starts_nothing() {
+    let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = Ft4);
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RR73"));
+    b.transmit();
+    assert_completed(&mut b);
+    b.hear(to_me("73"));
+    let calls = b.take();
+    assert_eq!(completed(&calls), [], "{calls:?}");
+    assert_eq!(ended(&calls), [false; 0]);
+    b.assert_not_started();
+}
+
+// Factor: tx4=rr73, tx4Sent=false; from the requirement
+// Proves: TC-007-010-P
+#[test]
+fn in_ft4_his_73_before_the_tx4_rr73_went_on_the_air_gives_tx5() {
     let mut b = Bench::in_state_with(State::Rogers, |s| s.values.mode = Ft4);
     b.hear(to_me("73"));
-    assert_completed(&mut b);
+    assert_in(&mut b, State::Signoff, "his 73 before the Tx4");
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA 73"));
 }
 
 // Factor: messageBefore=absentAtLimit, qsoState=inReplying, messageKind=report
@@ -199,7 +324,7 @@ fn his_report_after_the_repetition_limit_goes_on_and_sends_again() {
 // Proves: TC-007-010-N
 #[test]
 fn a_message_of_another_to_another_or_of_the_own_parity_changes_nothing() {
-    let mut b = Bench::in_state(State::Rogers);
+    let mut b = in_rogers_after_tx4();
     let before = b.qso.dialogue().to_vec();
     b.hear(standard(OWN, OTHER, "73"));
     b.hear(standard(OTHER, HIS, "73"));
@@ -213,13 +338,18 @@ fn a_message_of_another_to_another_or_of_the_own_parity_changes_nothing() {
 // Proves: TC-007-010-N
 #[test]
 fn a_message_decoded_twice_in_a_period_counts_once() {
+    // His R and report gives rogers, his report rogerSignalReport, both from signalReport: the
+    // furthest, rogers, counts; the same R and report again counts nothing.
     let mut b = Bench::in_state(State::SignalReport);
     let period = b.next_period(Even);
-    b.hear_of(to_me("R-12"), period);
-    b.hear_now(to_me("-12"), period);
-    assert_in(&mut b, State::RogerSignalReport, "two messages");
-    b.hear_now(to_me("R-12"), period);
-    assert_in(&mut b, State::RogerSignalReport, "the first one again");
+    let messages = vec![to_me("R-12"), to_me("-12"), to_me("R-12")];
+    b.hear_all(period, messages);
+    assert_in(
+        &mut b,
+        State::Rogers,
+        "three messages, two of them the same",
+    );
+    assert_eq!(b.text().as_deref(), Some("K1ABC HB9BLA RRR"));
     let last = b.qso.dialogue().last().expect("his messages").clone();
     assert_eq!((last.text.as_str(), last.count), ("HB9BLA K1ABC -12", 1));
 }
@@ -228,15 +358,15 @@ fn a_message_decoded_twice_in_a_period_counts_once() {
 // Proves: TC-007-010-P
 #[test]
 fn a_message_with_his_hash_filled_in_counts() {
-    let mut b = Bench::in_state(State::Rogers);
+    let mut b = in_rogers_after_tx4();
     b.hear(standard(OWN, "<K1ABC>", "73"));
     assert_completed(&mut b);
-    let mut b = Bench::in_state(State::Rogers);
+    let mut b = in_rogers_after_tx4();
     b.hear(nonstandard("<HB9BLA> K1ABC 73"));
     assert_completed(&mut b);
 }
 
-/// His 73 completes a QSO in rogers under this activity, reached by `his` with R.
+/// A QSO in rogers under this activity, reached by `his` with R, whose Tx4 has gone on the air.
 fn his_73_under(activity: Activity, exchange: Option<&str>, his: DecodedMessage) -> Bench {
     let mut b = Bench::with(|s| {
         s.values.activity = activity;
@@ -244,6 +374,8 @@ fn his_73_under(activity: Activity, exchange: Option<&str>, his: DecodedMessage)
     });
     b.call(his);
     assert_in(&mut b, State::Rogers, "his R and exchange");
+    b.transmit();
+    assert_in(&mut b, State::Rogers, "Tx4 sent");
     b
 }
 

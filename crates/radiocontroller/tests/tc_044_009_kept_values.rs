@@ -299,12 +299,12 @@ fn a_difference_that_arose_while_keyed_is_set_back_after_the_release() {
     w.nothing_to_send(A);
     let mark = w.mark();
     w.radio.set(|r| r.radio_mode = LSB);
+    // The radio takes a command at the end of its exchange, not at its begin: wait for the radio.
     w.until("the radio mode set back", 20_000, |w| {
-        w.count(mark, X::SetRadioMode) == 1
+        w.radio.state.borrow().radio_mode == USB_DATA
     });
     let course = w.kinds_of(mark, &[X::Release, X::SetRadioMode]);
     assert_eq!(course, [X::Release, X::SetRadioMode]);
     let set = HamlibExchange::SetRadioMode(USB_DATA);
     assert!(w.exchanges(mark).contains(&set));
-    assert_eq!(w.radio.state.borrow().radio_mode, USB_DATA);
 }

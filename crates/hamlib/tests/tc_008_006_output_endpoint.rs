@@ -19,7 +19,8 @@ use common::real::skips_on_the_real_radio;
 const ON_THE_CABLE: &str = "hears the transmitted audio on the Hi-Fi Cable";
 
 use common::cables::{
-    heard, id_of, ms_of, peak_of, played_peak, samples_of, tone_of, within_1_db, HIFI_IN, HIFI_OUT,
+    flaws_of, heard, id_of, ms_of, peak_of, played_peak, samples_of, tone_of, within_1_db, HIFI_IN,
+    HIFI_OUT,
 };
 use common::shack::{Event, Setup, World, A};
 use wstx_radiocontroller::{RadioNotReady, WindowsAudio};
@@ -27,8 +28,12 @@ use wstx_settings::AudioDirection::{Input, Output};
 use wstx_transmit::TransmitterUse::ForMessage;
 use wstx_transmit::Waveform;
 
-const TONE_HZ: f64 = 1500.0;
+/// Not 1500 Hz, which turns by whole turns in every 32 samples at 48 kHz: a stretch of a 1500 Hz
+/// tone the cable plays twice or leaves out shows no splice (cables::flaws_of).
+const TONE_HZ: f64 = 1561.8;
 const TONE_MS: usize = 3000;
+/// How far the length of the tone heard may be from TONE_MS.
+const LENGTH_MS: f64 = 30.0;
 /// How long after the audio was ended some of it may still be on its way through Windows and the
 /// cable, or be missing at its start.
 const ON_ITS_WAY_MS: f64 = 300.0;
@@ -98,13 +103,20 @@ fn plays_to_the_end(w: &mut World) {
     assert!(ended - started >= TONE_MS as i64 - 50, "ended too soon");
     w.release(A, false);
     w.run_ms(1000);
-    let samples = samples_of(&w.blocks(mark, A));
+    let blocks = w.blocks(mark, A);
+    let samples = samples_of(&blocks);
     let tone = heard(&samples, expected);
-    assert!(
-        (ms_of(tone) - TONE_MS as f64).abs() <= 30.0,
-        "{}",
-        ms_of(tone)
-    );
+    let length = ms_of(tone);
+    if (length - TONE_MS as f64).abs() > LENGTH_MS {
+        // A silence or a splice inside the tone, or a loss of the slice audio, is what the cable
+        // makes when it resyncs; the product would make the same: no length can be judged.
+        let flaws = flaws_of(&blocks, expected, TONE_HZ);
+        assert!(
+            flaws.is_empty(),
+            "inconclusive: the tone heard is {length} ms of {TONE_MS}, and the recording has {flaws:?}"
+        );
+        panic!("the tone heard is {length} ms of {TONE_MS}, whole and without a splice");
+    }
     // Before half of it, where the reading of the meters may move the level.
     let second = &tone[1200..13_200];
     assert!(

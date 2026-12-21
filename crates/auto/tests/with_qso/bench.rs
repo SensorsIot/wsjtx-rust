@@ -1,8 +1,9 @@
 //! The Bench of the tests of Auto: Auto over the real QSO, which the Bench of the QSO's own tests
 //! runs with the real settings, ShackTime, Receive and ShackLog.
 //!
-//! A test gives the items and values Auto's ports take: each period's decoded messages, which the
-//! QSO gets first, as the shack gives them, and the RankedList made of them; the selection with the
+//! A test gives the items and values Auto's ports take: each period's decoded messages and then its
+//! PeriodDecoded, which the QSO gets first, as the shack gives them ('CL-008-03'), and the
+//! RankedList made of them; the selection with the
 //! keys of the test; the free slots; and what the station binds. TestFakes stand at the station,
 //! which is above Auto, and at transmit: a recorder that takes every SetTxOffset at once, so that
 //! its place before the start it belongs to is seen.
@@ -324,7 +325,7 @@ impl StationSeam for Around {
 pub struct How {
     pub complete: bool,
     pub off_band: bool,
-    /// The list comes before the QSO has taken the period's messages.
+    /// The list comes before the QSO has taken the period's messages and its PeriodDecoded.
     pub before_the_qso: bool,
 }
 
@@ -503,6 +504,8 @@ impl Bench {
             drop(shack);
             self.hand_on();
         }
+        self.shack.borrow_mut().end_period(start);
+        self.hand_on();
         if !how.before_the_qso {
             self.give(list);
         }

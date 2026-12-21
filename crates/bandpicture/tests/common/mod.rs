@@ -295,6 +295,7 @@ impl ShackTimeSeam for FakeShackTime {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Given {
     Qso(DecodedMessage),
+    QsoPeriodDecoded(PeriodDecoded),
     Ranking(DecodedMessage),
     RankingPeriodDecoded(PeriodDecoded),
     RankingNewSource,
@@ -316,6 +317,9 @@ impl Reader {
 impl QsoSeam for Reader {
     fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         self.push(Given::Qso(decoded_message));
+    }
+    fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
+        self.push(Given::QsoPeriodDecoded(period_decoded));
     }
 }
 

@@ -150,6 +150,9 @@ fn a_start_ends_no_qso() {
 #[test]
 fn a_completed_qso_ends_logged_after_its_completed_qso_and_the_next_start_is_taken() {
     let mut b = Bench::in_state(State::Rogers);
+    b.transmit();
+    assert_eq!(b.step(), State::Rogers.step(), "inconclusive: Tx4 RRR sent");
+    b.take();
     b.hear(to_me("73"));
     let calls = b.take();
     let at = |of: fn(&Call) -> bool| calls.iter().position(of).expect("it is given");
