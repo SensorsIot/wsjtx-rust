@@ -2,11 +2,37 @@
   run: python harness/general/core/skills/sysml-authoring/scripts/sysml.py traces
   # No filter form: the run is a model check with no tests to select.
   paths:
-  - docs/sysml/
   - harness/general
-  - harness/project/comment-exceptions.json
+  - docs/sysml/
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   select:
-  - docs/sysml/
   - harness/general
-  - harness/project/comment-exceptions.json
+  - docs/sysml/
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   needs: Python 3.12. Windows PC; canonical source/model identity and binding checks and the history check of comments, test names, test strings and Markdown (TR-22) over every file it reads. No Java, model mutation suite, compilation, radio or behavior proof.

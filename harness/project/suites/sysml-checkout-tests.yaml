@@ -5,18 +5,40 @@
     python harness/project/tools/filter_run.py sysml-checkout-tests {filter}
     @unittest python -m unittest discover -s harness/project/model-tests -p "test_tool_*.py" -q
   paths:
+  - harness/general
   - docs/sysml/
   - tools/sysml/architecture-oracle.json
-  - harness/general
-  - harness/project/comment-exceptions.json
-  - harness/project/product-knows-no-test.txt
-  - harness/project/model-tests/checkout.py
-  - harness/project/model-tests/test_tool_
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   select:
   - harness/general/core/skills/sysml-authoring/scripts/sysml.py
   - harness/general/core/skills/sysml-authoring/scripts/sysml/
   - harness/general/core/tools/proofs.py
   - harness/general/core/tools/project.py
-  - harness/project/model-tests/checkout.py
-  - harness/project/model-tests/test_tool_
-  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the full git history of the checkout: TV-110 reads 05e1a0e3b, E1 (TV-072) 5da7aab02 and its parent, E10 b (TV-071) 8245ec5f0 and 0e4b4c73a, and `tests`, `traces` and `check` read HEAD and HEAD^. Selected by the tool and by its own tests, as the tool's other tests are; the model itself is judged by sysml-documentation. No radio or live service."
+  - docs/sysml/
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
+  needs: "Python 3.12 and pinned Java/OMG Pilot setup. Windows PC; the full git history of the checkout: TV-110 reads 05e1a0e3b, E1 (TV-072) 5da7aab02 and its parent, E10 b (TV-071) 8245ec5f0 and 0e4b4c73a, and `tests`, `traces` and `check` read HEAD and HEAD^. Selected by the tool, by its own tests and by every file the tool reads on the checkout; the model itself is judged by sysml-documentation. No radio or live service."
