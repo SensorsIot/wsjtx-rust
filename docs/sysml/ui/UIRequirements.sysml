@@ -246,10 +246,11 @@ package WstxUIRequirements {
 
     requirement <'CL-010-09'> 'Each decoded message in Band Activity' {
         subject bandActivity : WstxUI::BandActivity;
-        doc /* Band Activity MUST show every decoded message of the periods it shows, unranked ones
-             too, each as the RankedMessage ranking gives it, as one row of the columns of
-             RowColumn, in the colour (highlight), with the facts and the tip (why) ranking gives
-             it; a message ranking does not rank (rank absent) shows without a rank.
+        doc /* Band Activity MUST show every decoded message of the periods it shows, from each
+             period's RankedList on (CL-055-04), unranked ones too, each as the RankedMessage
+             ranking gives it, as one row of the columns of RowColumn, in the colour (highlight),
+             with the facts and the tip (why) ranking gives it; a message ranking does not rank
+             (rank absent) shows without a rank.
              A decoded message with two RankedMessages, a DXpedition message, shows as one row, in
              the place and the colour of the first of them ('CL-039-02').
              A decoded message that carries a Fox's code ('CL-024-07') shows only while the
@@ -322,12 +323,15 @@ package WstxUIRequirements {
         doc /* Band Activity MUST show the latest period on top with all its RankedMessages, and
              below a divider with its UTC the latest period of the other parity, as ranking's
              RankedLists give them, each naming its PeriodDecoded.
-             When a period of one parity comes, the older shown period of that parity goes.
+             A period comes at its RankedList (CL-055-04). When a period of one parity comes, the
+             older shown period of that parity goes.
              Older periods are not shown again; after Erase (CL-010-16) only the periods that
-             come after show. A BrowserPage opened later begins with the periods shown
-             ('CL-003-08').
-             A change of the station's band or OperatingMode begins an empty Band Activity; a loss
-             of the slice audio leaves the shown periods until the next period comes.
+             come after show, also one whose RankedMessages came before Erase. A BrowserPage
+             opened later begins with the periods shown ('CL-003-08').
+             A change of the station's band or OperatingMode begins an empty Band Activity: a
+             period whose RankedMessages came before the change does not show, also when its
+             RankedList comes after it. A loss of the slice audio leaves the shown periods until
+             the next period comes.
              For a PeriodDecoded with transmitPeriod true, Band Activity shows one row 'Tx <UTC> ·
              this station transmitted · no decode' on top, and its header reads 'Tx ·
              <OperatingMode> period <UTC> UTC · this station transmitted, no decode'; the period
@@ -356,7 +360,17 @@ package WstxUIRequirements {
     verification <'TC-057-004'> 'The latest even and odd periods' {
         subject bandActivity : WstxUI::BandActivity;
         @CaseLevel { level = 3; }
-        enum def NextPeriod { enum otherParity; enum sameParity; enum transmitted; enum late; }
+        enum def NextPeriod {
+            enum otherParity; enum sameParity; enum transmitted; enum late;
+            enum listAfterErase {
+                doc /* Erase comes after the period's RankedMessages and before its RankedList: the
+                       period shows at its RankedList; its run: erased true. */
+            }
+            enum listAfterSourceChange {
+                doc /* The band changes after the period's RankedMessages and before its
+                       RankedList: the period does not show; its run: source bandOrOperatingMode. */
+            }
+        }
         enum def SourceChange { enum same; enum bandOrOperatingMode; enum afterLoss; }
         enum def FoxCodeShown {
             enum notHound; enum verified; enum invalid;
@@ -386,15 +400,21 @@ package WstxUIRequirements {
 
     requirement <'CL-057-01'> 'A new period shown at once' {
         subject bandActivity : WstxUI::BandActivity;
-        doc /* Band Activity MUST show each RankedMessage as soon as ranking gives it, and each
-             period whole at its RankedList; it shows nothing on a timer. */
+        doc /* Band Activity MUST show each period whole and at once at its RankedList
+             (CL-055-04); it shows nothing on a timer. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-057-001'> 'A new period at once' {
         subject bandActivity : WstxUI::BandActivity;
         @CaseLevel { level = 3; }
-        enum def Arrival { enum beforeRankedList; enum atRankedList; }
+        enum def Arrival {
+            enum beforeRankedList {
+                doc /* The period's RankedMessages have come and its RankedList has not: nothing of
+                       the period shows. */
+            }
+            enum atRankedList;
+        }
         in arrival : Arrival default Arrival::atRankedList {
             ref :> bandActivity.rankingPort.rankedMessage;
             ref :> bandActivity.rankingPort.rankedList; }
@@ -405,16 +425,29 @@ package WstxUIRequirements {
         subject bandActivity : WstxUI::BandActivity;
         doc /* Band Activity MUST show each period in the order ranking gives it, and order nothing
              itself.
-             Once ranking's RankedList of a period has come, the period stands in its order; until
-             then its RankedMessages stand in the order ranking gave them. It offers no sort by a
-             column, nor by a message's value. */
+             A period shows only from its RankedList on, in that list's order: a RankedMessage of
+             a period whose RankedList has not come does not show. A RankedList whose
+             PeriodDecoded has complete false, a partial attempt, shows in its order too, and the
+             period's next RankedList takes its place. It offers no sort by a column, nor by a
+             message's value. */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-055-006'> 'Band Activity in ranking\'s order' {
         subject bandActivity : WstxUI::BandActivity;
         @CaseLevel { level = 3; }
-        enum def RankedUse { enum come; enum notCome; }
+        enum def RankedUse {
+            enum come;
+            enum notCome {
+                doc /* The period's RankedMessages have come and its RankedList has not: nothing of
+                       the period shows. */
+            }
+            enum partialThenComplete {
+                doc /* A RankedList with complete false, then the period's RankedList with complete
+                       true: the first shows in its order, and the second takes its place in its
+                       own order. */
+            }
+        }
         in ranked : RankedUse default RankedUse::come {
             ref :> bandActivity.rankingPort.rankedList; }
         in headerClicked : Boolean default false { ref :> bandActivity; }
