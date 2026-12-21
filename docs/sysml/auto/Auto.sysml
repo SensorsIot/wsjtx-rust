@@ -99,10 +99,12 @@ package WstxAuto {
 
     enum def LeaveReason {
         doc /* Why Auto left a station: its unanswered calls, not decoded for goneMinutes, the Tx
-               offset changes used up. */
+               offset changes used up, a station that calls the station while he gave no answer
+               (AutoKeys::leaveForCallingStations). */
         enum repetitions;
         enum gone;
         enum txChangesUsed;
+        enum callingStation;
     }
 
     attribute def RetryPause {

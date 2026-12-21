@@ -49,6 +49,17 @@ package WstxSettingsRequirements {
         in changedThing : ChangedThing default ChangedThing::builtinStrategy {
             ref :> settings.operatingStrategies; ref :> settings.contests;
             ref :> settings.contestKeys; }
+        enum def ShippedLeaveKeys {
+            enum notLooked;
+            enum leaveKeysShipped {
+                doc /* After the Factory reset every built-in has leaveForCallingStations true,
+                       Default leaveCallsHeard 4, and every contest without kept keys
+                       leaveForCallingStations true; its run: builtinChange factoryReset. */
+            }
+        }
+        in shippedLeaveKeys : ShippedLeaveKeys default ShippedLeaveKeys::notLooked {
+            ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
+            ref :> settings.operatingStrategies; ref :> settings.contests; }
         objective { verify 'CL-216-01'; }
     }
 
@@ -330,6 +341,18 @@ package WstxSettingsRequirements {
         in directoryNamed : DirectoryNamed default DirectoryNamed::noneNamed {
             ref :> settings.settingsDirectory; ref :> settings.unusableSaved; }
         in stationRecordKept : Boolean default false { ref :> settings.stationRecords; }
+        enum def AutoKeysKept {
+            enum withLeaveForCallingStations;
+            enum withoutLeaveForCallingStations {
+                doc /* A kept operating strategy, a StationRecord's selectedStrategy, kept
+                       contestKeys and a kept ContestFile whose AutoKeys lack the member
+                       leave_for_calling_stations: each part is used, with leaveForCallingStations
+                       true. */
+            }
+        }
+        in autoKeysKept : AutoKeysKept default AutoKeysKept::withLeaveForCallingStations {
+            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.contestKeys; ref :> settings.contests; }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory
                 or directoryNamed == DirectoryNamed::noneNamed }
