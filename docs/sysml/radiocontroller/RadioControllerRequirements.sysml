@@ -1539,6 +1539,13 @@ package WstxRadioControllerRequirements {
             what = "every band taken is due while rememberTxLevel is off; the Tune run as a "
                 + "finding ends with it; a finding without a level leaves the band due";
         }
+        @NotStated {
+            what = "which requests besides a Tune run the due finding: it shall run at the "
+                + "station's next request of any kind, a CQ, a call or a message to send among "
+                + "them, while Auto is off and no QSO is active, but a CQ and a call make the "
+                + "QSO active (qsoActive), so no such request comes while none is; meanwhile "
+                + "only a Tune runs it";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
