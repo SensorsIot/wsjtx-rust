@@ -325,6 +325,10 @@ package WstxRadioController {
         attribute finding : Boolean {
             doc /* The audio drive is being found. The transmitter twin owns it. */
         }
+        attribute levelFindingDue : String[0..*] {
+            doc /* The bands whose level finding is due ('CL-044-23'). The transmitter twin owns
+                   it. */
+        }
         attribute result : LevelResult[0..1] {
             doc /* How the last level finding since the shack's start ended; absent before the
                    first, while one runs and after a level the operator has set. The transmitter
@@ -677,7 +681,11 @@ package WstxRadioController {
         doc /* The limits of the watch of a transmission by the radio's meters, and the power
                target and the ALC limit a level finding keeps too. */
         attribute meterMinRemainingMs : Integer = 2000;
-        attribute alcLimitPct : Integer = 8;
+        attribute alcLimitPct : Integer = 2 {
+            doc /* Just above the knee of the ALC: an IC-7300 at 40 m reaches 93 percent output
+                   power at an ALC of 1.7 percent, and each further dB of drive adds about 10
+                   percent ALC and 0.3 percent output power. */
+        }
         attribute alcHighPct : Integer = 50;
         attribute targetPct : Integer = 90 {
             @CoderChoice { what = "the power target at 90 percent of the band's output power"; }

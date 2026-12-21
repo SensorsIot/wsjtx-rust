@@ -1700,8 +1700,9 @@ level finding:
   is: "The transmitter twin finds the audio drive of a station's band with the Tune tone and the
     radio's meters."
   for: "Each band gets its drive without the operator turning a knob."
-  limits: "Only in automatic LevelMode, on the operator's request. It raises the drive to the
-    power target and stops at the ALC limit. It sets nothing at the radio; the level it finds
+  limits: "Only in automatic LevelMode: on the operator's request, or in place of his next Tune
+    on a band whose finding is due after a change of its output power or a band taken without a
+    kept level. It raises the drive to the power target and stops at the ALC limit. It sets nothing at the radio; the level it finds
     counts at once for the band at its output power; the station's band cannot be changed while
     it runs."
   source: "ours"
