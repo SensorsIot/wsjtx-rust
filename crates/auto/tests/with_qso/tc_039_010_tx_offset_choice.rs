@@ -255,7 +255,8 @@ fn two_signal_levels() -> FreeSlotStatus {
 #[test]
 fn a_call_keeps_clear_of_both_his_signals_of_the_list() {
     let mut b = start(Ft8, TX, Some(two_signal_levels()), keys());
-    b.list(vec![his_other(1650.0), cq(HIS).at(HZ)]);
+    // Of his ranking results the first in the list counts ('CL-039-05'): his CQ comes first.
+    b.list(vec![cq(HIS).at(HZ), his_other(1650.0)]);
     assert_eq!(b.asked(), [Asked::TxOffset(1900.0), called(HIS)]);
     let choice = TxChoice {
         tx_offset_hz: 1900,
@@ -276,7 +277,7 @@ fn a_call_from_the_cq_moves_clear_of_both_his_signals_by_nearness() {
     b.list(vec![]);
     assert_eq!(b.asked(), [Asked::StartCq]);
     assert_eq!(b.tx_offset(), 1300, "inconclusive: the CQ's offset");
-    b.round(vec![his_other(1350.0), cq(HIS).at(1180.0)]);
+    b.round(vec![cq(HIS).at(1180.0), his_other(1350.0)]);
     assert_eq!(b.asked(), [Asked::TxOffset(1450.0), called(HIS)]);
     let choice = b.auto.tx_choice().expect("a choice");
     assert_eq!(choice.tx_offset_hz, 1450);
