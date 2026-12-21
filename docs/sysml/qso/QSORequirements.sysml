@@ -477,13 +477,14 @@ package WstxQSORequirements {
              adifContestId, else its id, by which a contest's QSOs are known ('CL-063-09',
              'CL-010-21'); without a contest it is ARRL-FIELD-DAY under fieldDay, and absent
              under every other activityInForce.
-             The times: the start is the period of the first transmitted Tx2, else one period
-             before the first transmitted Tx3, else the period of the first transmitted message,
-             else the QSO's start; the end is the moment the QSO completes, and not before the
-             start. */
+             The times: the start is taken once, at the first transmitted Tx2 or Tx3, whichever
+             goes out first: the period of that Tx2, or one period before that Tx3; without
+             either, the period of the first transmitted message, else the QSO's start; the end
+             is the moment the QSO completes, and not before the start. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp, the "
-                + "transmission of a message, m_sentFirst73 and logQSOTimer; "
+                + "transmission of a message, set_dateTimeQSO (the start set once, at the first "
+                + "Tx2 or Tx3), m_sentFirst73 and logQSOTimer; "
                 + "widgets/mainwindow_slots.cpp, on_logQSOButton_clicked (the end at the "
                 + "time of logging, not before the start)";
         }
@@ -522,7 +523,13 @@ package WstxQSORequirements {
             enum withoutActivity; enum fieldDay; enum rttyState; enum rttySerial; enum euVHF;
             enum gridQSOExchange;
         }
-        enum def LogStart { enum firstTx3; enum firstTx2; enum otherFirst; }
+        enum def LogStart {
+            enum firstTx3; enum firstTx2; enum otherFirst;
+            enum tx2AfterTx3 {
+                doc /* A Tx3 goes out first and a Tx2 later, after a step back: the start is one
+                       period before that Tx3. */
+            }
+        }
         in activity : LogActivity default LogActivity::withoutActivity {
             ref :> qso.activityInForce; ref :> qso.qsoExchangeSent; }
         in logStart : LogStart default LogStart::firstTx3 {
