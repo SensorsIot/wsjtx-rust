@@ -656,6 +656,17 @@ impl Core {
         let before = slice.actual_dial_hz.replace(hz);
         let desired = slice.desired_dial_hz();
         let changed = before.is_some_and(|b| !same(b)) && !desired.is_some_and(same);
+        // DebugAid: a new reading that is not the desired dial.
+        if desired.is_some_and(|d| !same(d)) && !before.is_some_and(same) {
+            let band = slice.band().map(str::to_owned);
+            wstx_eventlog::as_station(letter_char(letter), || {
+                wstx_eventlog::event!(
+                    "dial reading {hz} Hz differs from the desired {desired:?} Hz of band \
+                     {band:?}; followed as changed at the radio: {}",
+                    judged && changed
+                );
+            });
+        }
         if judged && changed {
             self.follow_dial(letter, hz);
         }
@@ -671,6 +682,10 @@ impl Core {
         station.band_held = true;
         let band = wstx_settings::adif_band_of(hz.round() as i64).map(str::to_owned);
         if station.band != band {
+            // DebugAid: the band read from the radio's dial differs from the slice twin's.
+            wstx_eventlog::as_station(letter_char(letter), || {
+                wstx_eventlog::event!("band {:?} followed to {band:?} of the dial", station.band);
+            });
             if let Some(band) = &band {
                 self.levels.band_became(band);
             }

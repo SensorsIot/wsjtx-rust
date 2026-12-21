@@ -458,9 +458,43 @@ impl band_picture::StationSeam for Ends {
     }
 }
 
+/// DebugAid: a decoded message to or from the shack's callsign, or of the QSO's other station.
+fn log_decoded(ctx: &Context, message: &band_picture::DecodedMessage) {
+    if !wstx_eventlog::is_open() {
+        return;
+    }
+    let own = ctx.settings(|settings| settings.values.callsign.clone());
+    let other = ctx.a_priori_context().other_callsign;
+    let names = |callsign: &str| {
+        let callsign = callsign.trim();
+        !callsign.is_empty()
+            && message.content.split_whitespace().any(|word| {
+                let word = word.trim_matches(|c| c == '<' || c == '>');
+                word == callsign || word.split('/').any(|part| part == callsign)
+            })
+    };
+    let whose = if other.as_deref().is_some_and(names) {
+        "the QSO's other station"
+    } else if names(&own) {
+        "the shack's callsign"
+    } else {
+        return;
+    };
+    wstx_eventlog::event!(
+        "decoded {:?} of {whose}: period start {} ms, SNR {} dB, {} Hz",
+        message.content,
+        message.period_start_ms,
+        message.snr_db,
+        message.frequency_hz,
+    );
+}
+
 impl band_picture::QsoSeam for Ends {
     fn decoded_message(&mut self, decoded_message: band_picture::DecodedMessage) {
-        self.step(|station| station.at_qso(|qso| qso.decoded_message(decoded_message)));
+        self.step(|station| {
+            log_decoded(&station.ctx, &decoded_message);
+            station.at_qso(|qso| qso.decoded_message(decoded_message));
+        });
     }
 
     fn period_decoded(&mut self, period_decoded: band_picture::PeriodDecoded) {

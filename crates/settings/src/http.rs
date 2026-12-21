@@ -29,7 +29,7 @@ impl HttpMostWantedList {
 impl MostWantedListSeam for HttpMostWantedList {
     fn most_wanted_query(&mut self, query: MostWantedQuery) {
         let downloads = self.downloads.clone();
-        thread::spawn(move || {
+        spawn_named("most-wanted-download", move || {
             let answer = fetch(&query.source_url, query.answer_max_seconds);
             // The receiver is gone when the shack has ended; the download is then for nobody.
             let _ = downloads.send(MostWantedDownload {
@@ -57,7 +57,7 @@ impl HttpCountryFile {
 impl CountryFileSeam for HttpCountryFile {
     fn country_file_query(&mut self, query: CountryFileQuery) {
         let downloads = self.downloads.clone();
-        thread::spawn(move || {
+        spawn_named("country-file-download", move || {
             let answer = fetch(&query.source_url, query.answer_max_seconds);
             // The receiver is gone when the shack has ended; the download is then for nobody.
             let _ = downloads.send(CountryFileDownload {
@@ -67,6 +67,17 @@ impl CountryFileSeam for HttpCountryFile {
             });
         });
     }
+}
+
+/// Starts a thread with a name, as `thread::spawn` starts one without.
+fn spawn_named<T: Send + 'static>(
+    name: &str,
+    run: impl FnOnce() -> T + Send + 'static,
+) -> thread::JoinHandle<T> {
+    thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(run)
+        .expect("the PC starts the threads of the program")
 }
 
 /// An answer as a download carries it: its status and its body, each where it came.
@@ -104,7 +115,7 @@ pub(crate) fn fetch(url: &str, max_seconds: i64) -> Answer {
         return none;
     };
     let mut stderr = child.stderr.take();
-    let status_reader = thread::spawn(move || {
+    let status_reader = spawn_named("curl-status", move || {
         let mut text = Vec::new();
         if let Some(stderr) = stderr.as_mut() {
             let _ = stderr.read_to_end(&mut text);

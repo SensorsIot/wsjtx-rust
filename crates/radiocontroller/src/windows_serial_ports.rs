@@ -84,10 +84,13 @@ fn output_of(script: &str) -> Option<String> {
         .spawn()
         .ok()?;
     let mut pipe = child.stdout.take()?;
-    let text = thread::spawn(move || {
-        let mut bytes = Vec::new();
-        pipe.read_to_end(&mut bytes).map(|_| bytes)
-    });
+    let text = thread::Builder::new()
+        .name("serial-ports-script".to_owned())
+        .spawn(move || {
+            let mut bytes = Vec::new();
+            pipe.read_to_end(&mut bytes).map(|_| bytes)
+        })
+        .expect("the PC starts the threads of the program");
     let begun = Instant::now();
     let exit = loop {
         match child.try_wait() {

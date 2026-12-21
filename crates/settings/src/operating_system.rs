@@ -18,6 +18,17 @@ use std::time::{Duration, Instant};
 use crate::audio::{AudioDirection, AudioEndpointsReading, ReadAudioEndpoint, ReadAudioEndpoints};
 use crate::seams::{PcAudioSeam, RandomSeam, TimerId, TimerSeam};
 
+/// Starts a thread with a name, as `thread::spawn` starts one without.
+pub(crate) fn spawn_named<T: Send + 'static>(
+    name: &str,
+    run: impl FnOnce() -> T + Send + 'static,
+) -> thread::JoinHandle<T> {
+    thread::Builder::new()
+        .name(name.to_owned())
+        .spawn(run)
+        .expect("the PC starts the threads of the program")
+}
+
 /// The filler of TimerSeam: each timer waits on a thread of its own, and its identity goes to
 /// `elapsed`, for ShackSettings::timer_elapsed.
 pub struct OperatingSystemTimer {
@@ -35,7 +46,7 @@ impl TimerSeam for OperatingSystemTimer {
     fn start_timer(&mut self, timer: TimerId, after_seconds: i64) {
         let elapsed = self.elapsed.clone();
         let wait = Duration::from_secs(u64::try_from(after_seconds).unwrap_or(0));
-        thread::spawn(move || {
+        spawn_named("settings-timer", move || {
             thread::sleep(wait);
             // The receiver is gone when the shack has ended; the timer is then for nobody.
             let _ = elapsed.send(timer);
@@ -71,7 +82,7 @@ impl OperatingSystemPcAudio {
 impl PcAudioSeam for OperatingSystemPcAudio {
     fn read_audio_endpoints(&mut self, read: ReadAudioEndpoints) {
         let readings = self.readings.clone();
-        thread::spawn(move || {
+        spawn_named("audio-endpoints", move || {
             let limit = Duration::from_secs(
                 u64::try_from(ReadAudioEndpoints::ANSWER_MAX_SECONDS).unwrap_or(5),
             );
@@ -150,7 +161,7 @@ pub(crate) fn run_script(script: &str, limit: Duration) -> Result<Vec<ReadAudioE
 
 /// The bytes of a pipe until it closes, read on a thread of their own.
 fn drain(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
-    thread::spawn(move || {
+    spawn_named("powershell-pipe", move || {
         let mut bytes = Vec::new();
         if let Some(mut pipe) = pipe {
             let _ = pipe.read_to_end(&mut bytes);

@@ -42,16 +42,19 @@ impl FileStorage {
         }));
         let (keepings, begun) = mpsc::channel();
         let kept_files = Arc::clone(&files);
-        thread::spawn(move || {
-            for (keeping, step) in begun {
-                let outcome = match lock(&kept_files).keep(step) {
-                    Ok(()) => KeepOutcome::Kept,
-                    Err(_) => KeepOutcome::Failed,
-                };
-                // The receiver is gone when the shack has ended; the end is then for nobody.
-                let _ = ends.send((keeping, outcome));
-            }
-        });
+        thread::Builder::new()
+            .name("settings-files".to_owned())
+            .spawn(move || {
+                for (keeping, step) in begun {
+                    let outcome = match lock(&kept_files).keep(step) {
+                        Ok(()) => KeepOutcome::Kept,
+                        Err(_) => KeepOutcome::Failed,
+                    };
+                    // The receiver is gone when the shack has ended; the end is then for nobody.
+                    let _ = ends.send((keeping, outcome));
+                }
+            })
+            .expect("the PC starts the threads of the program");
         FileStorage { files, keepings }
     }
 }

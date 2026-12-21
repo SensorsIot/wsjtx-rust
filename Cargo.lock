@@ -846,6 +846,7 @@ name = "wstx-auto"
 version = "0.1.0"
 dependencies = [
  "wstx-bandpicture",
+ "wstx-eventlog",
  "wstx-qso",
  "wstx-ranking",
  "wstx-receive",
@@ -868,6 +869,9 @@ dependencies = [
 [[package]]
 name = "wstx-eventlog"
 version = "0.1.0"
+dependencies = [
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "wstx-hamlib"
@@ -915,6 +919,7 @@ name = "wstx-radiocontroller"
 version = "0.1.0"
 dependencies = [
  "wasapi",
+ "wstx-eventlog",
  "wstx-qso",
  "wstx-receive",
  "wstx-settings",

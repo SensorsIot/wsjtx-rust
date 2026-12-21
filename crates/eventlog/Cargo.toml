@@ -7,3 +7,11 @@ publish = false
 
 # A DebugAid for one live run; it goes once that run has answered its question.
 [dependencies]
+
+# The CPU time of each thread of the program, which std does not give.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+] }

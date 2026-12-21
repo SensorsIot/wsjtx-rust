@@ -57,7 +57,8 @@ pub(crate) fn begin_to_resolve(
     let (answer, answered) = mpsc::channel();
     let name_resolution = Arc::clone(name_resolution);
     let host = host.to_owned();
-    let _ = thread::Builder::new().spawn(move || {
+    let thread = thread::Builder::new().name("psk-name-resolution".to_owned());
+    let _ = thread.spawn(move || {
         // Who asked may have given up meanwhile; the answer is then for nobody.
         let _ = answer.send(name_resolution.resolve(&host, port));
     });

@@ -16,6 +16,8 @@ wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
 wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
+# DebugAid: the event log.
+wstx-eventlog = { path = "../eventlog" }
 
 [dev-dependencies]
 # The tests drive the real Transmit, whose operations take its types.

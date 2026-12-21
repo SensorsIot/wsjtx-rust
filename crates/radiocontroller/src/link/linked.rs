@@ -327,6 +327,18 @@ impl Link {
         letter: StationLetter,
         by: By,
     ) -> Result<(), Stop> {
+        // DebugAid: the value found and the one set back, with the end of the setting.
+        let (found, desired) = self.with(|core| {
+            let found = (
+                core.actual(kept, letter),
+                core.actual(Kept::RadioMode, letter),
+            );
+            let desired = (
+                core.desired(kept, letter),
+                core.desired(Kept::RadioMode, letter),
+            );
+            (found, desired)
+        });
         self.with(|core| core.setting_in_work = true);
         let end = match kept {
             Kept::Dial | Kept::RadioMode if !self.on_cat() => self.tune_slice(letter, by).await,
@@ -337,6 +349,13 @@ impl Link {
             },
         };
         self.with(|core| core.setting_in_work = false);
+        let (found, desired) = match kept {
+            Kept::Dial => (format!("{found:?}"), format!("{desired:?}")),
+            _ => (format!("{:?}", found.0), format!("{:?}", desired.0)),
+        };
+        wstx_eventlog::as_station(crate::core::letter_char(letter), || {
+            wstx_eventlog::event!("set back {kept:?}: found {found}, set {desired}, end {end:?}");
+        });
         if end == Err(Stop::NotSet) {
             self.with(|core| {
                 core.fault_begins(match kept {
