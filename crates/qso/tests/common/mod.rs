@@ -595,7 +595,7 @@ impl Bench {
     /// without its PeriodDecoded: that follows by `end_period`, or as time passes its end.
     pub fn hear_now(&mut self, message: DecodedMessage, period: i64) {
         let message = self.of_period(message, period);
-        if self.open.is_none_or(|(open, _)| open != period) {
+        if !matches!(self.open, Some((open, _)) if open == period) {
             self.open = Some((period, message.message_number));
         }
         self.tell(|q| q.decoded_message(message));
