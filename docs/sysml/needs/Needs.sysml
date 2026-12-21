@@ -149,10 +149,10 @@ package WstxNeeds {
         doc /* The shack MUST keep its one radio connected through the radio controller, over CAT
              or a FlexRadio's own API, while the shack runs: keep every slice at the
              dial frequency and RadioMode its slice twin keeps and the transmitter as the
-             transmitter twin keeps it, and set back whatever differs, whoever changed it
-             ('CL-044-10'); make the radio link anew by itself after every loss, without end
-             ('CL-008-04'); and meanwhile refuse the transmitter and show why (radioNotReady,
-             'CL-009-09').
+             transmitter twin keeps it, and set back whatever differs, whoever changed it, but
+             follow a dial changed at the radio ('CL-044-10', 'CL-008-11'); make the radio link
+             anew by itself after every loss, without end ('CL-008-04'); and meanwhile refuse the
+             transmitter and show why (radioNotReady, 'CL-009-09').
              The radio controller is the only part connected to the radio (cat, receiveAudio,
              transmitAudio); a radio it cannot control is not used. How the radio is reached
              stands on those connections (CAT or the FlexRadioAPI, a SoundDevice or DAX); an

@@ -244,10 +244,10 @@ twin:
     be and what it is."
   limits: "Only twins are connected to the thing and its units, each to what it stands for; the
     twins of a kind of unit are one part of the twin of the whole, as many as the units. Every
-    other part asks the twin. When the thing differs from its twin's desired state, whoever
-    changed it, the operator at the radio or another program, the twin first sets it back; only
-    a difference it cannot set back is a cause of an emergency halt. A shared resource of the
-    thing is given out by its twin, which approves or refuses each request."
+    other part asks the twin. A difference from the desired state, whoever made it, the twin
+    sets back, unless the owner takes it as the new one (a dial changed at the radio); only one
+    it cannot set back causes an emergency halt. A shared resource of the thing is given out by
+    its twin, which approves or refuses each request."
   replaces: [adapter (to the radio)]
   source: "ours: WSJT-X follows what the radio reports"
 
@@ -274,11 +274,11 @@ SliceTwin:
   is: "The twin of one station's slice: the letter it shares with its station, whether the
     slice of that letter is attached and live, its station's band, its desired and actual dial
     frequency and RadioMode, its split, and the audio it receives."
-  for: "Each station's slice stays on the band and OperatingMode the operator chose, and the
-    station hears through it alone."
+  for: "Each station's slice stays on the band and OperatingMode the operator chose, in the
+    program or at the radio's dial, and the station hears through it alone."
   limits: "It owns its station's band and the desired dial frequency, found from the band the
-    operator chooses and its station's OperatingMode in the working frequencies, and keeps its
-    slice there. It serves its one station. The actual values are what the radio reports,
+    operator chooses and its station's OperatingMode in the working frequencies, or taken from a
+    dial changed at the radio, and keeps its slice there. It serves its one station. The actual values are what the radio reports,
     absent until then."
   specializes: [twin]
   not: [Slice]
@@ -1165,9 +1165,9 @@ band:
   for: "A station's working frequency, audio drive and output power are chosen per band."
   limits: "Its station's slice twin owns it: taken up from the StationRecord at the shack's
     start, else 20m, then the band chosen; the station, its ranking and Auto and the transmitter
-    twin read it. Only the operator chooses it, in the controls, which ask the slice twin; Auto
-    never; the change is refused while what uses it runs. The radio's dial is never taken as
-    the band: a band changed at the radio itself is set back by the slice twin."
+    twin read it. The operator chooses it in the controls, which ask the slice twin, and the
+    choice is refused while what uses it runs; or he turns the radio's dial, and the slice twin
+    follows that dial and takes its band, refused never; Auto never chooses it."
   not: [Slice]
   source: "amateur radio usage"
 
