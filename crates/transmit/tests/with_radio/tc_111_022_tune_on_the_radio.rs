@@ -7,7 +7,7 @@ use wstx_radiocontroller::{split_rule, SplitOperation};
 use wstx_transmit::tune_tone;
 
 use crate::bench::{Bench, ON_THE_CABLE};
-use crate::ear::{share_at, sound, RATE_HZ};
+use crate::ear::{keep_recording, level_db, share_at, sound, strongest_hz, RATE_HZ};
 use crate::real::skips_on_the_real_radio;
 use crate::world::{Event, A};
 
@@ -50,9 +50,31 @@ fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_
     assert!((TONE_MS - 500..=TONE_MS + 500).contains(&length_ms));
     // Every tenth of a second of it, without its two ends, is that one tone.
     let tenth = RATE_HZ / 10;
-    for part in samples[first + tenth..last - tenth].chunks_exact(tenth) {
-        let share = share_at(part, played_hz);
-        assert!(share > 0.98, "{share} of the power at {played_hz} Hz");
+    let tone = &samples[first..last];
+    let parts: Vec<&[f32]> = samples[first + tenth..last - tenth]
+        .chunks_exact(tenth)
+        .collect();
+    let shares: Vec<f64> = parts.iter().map(|p| share_at(p, played_hz)).collect();
+    let below = shares.iter().filter(|s| !(**s > 0.98)).count();
+    if let Some(index) = shares.iter().position(|s| !(*s > 0.98)) {
+        let (share, part) = (shares[index], parts[index]);
+        let (strongest, its_share) = strongest_hz(part);
+        let at_ms = (index + 1) * 100;
+        let test = std::thread::current()
+            .name()
+            .unwrap_or("tune")
+            .replace("::", "-");
+        let stamp = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis());
+        let recording = keep_recording(&format!("tc_111_022-{test}-{stamp}"), samples);
+        panic!(
+            "{share} of the power at {played_hz} Hz in chunk {index} of {} (from {at_ms} ms after \
+             the start of the tone, sample {} of the recording); its strongest frequency {strongest} \
+             Hz ({its_share} of its power), its level {:.1} dB against the tone's; {below} chunks \
+             below 0.98; the recording: {recording}",
+            parts.len(),
+            first + tenth + index * tenth,
+            level_db(part, tone),
+        );
     }
     b.assert_course(split, shift_hz as f64);
 }

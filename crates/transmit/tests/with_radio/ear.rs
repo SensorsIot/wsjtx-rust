@@ -87,6 +87,57 @@ pub fn share_at(samples: &[f32], hz: f64) -> f64 {
     2.0 * (cos * cos + sin * sin) / (count * power)
 }
 
+/// The frequency between 100 Hz and 3 kHz, in steps of 10 Hz, that holds the largest share of the
+/// power of these samples, with that share.
+pub fn strongest_hz(samples: &[f32]) -> (f64, f64) {
+    (10..=300)
+        .map(|n| f64::from(n) * 10.0)
+        .map(|hz| (hz, share_at(samples, hz)))
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .expect("a frequency")
+}
+
+/// The level of these samples in dB against that of `reference`: their mean powers compared.
+pub fn level_db(samples: &[f32], reference: &[f32]) -> f64 {
+    let power = |s: &[f32]| {
+        let sum: f64 = s.iter().map(|x| f64::from(*x) * f64::from(*x)).sum();
+        sum / s.len().max(1) as f64
+    };
+    10.0 * (power(samples) / power(reference)).log10()
+}
+
+/// The folder a live run may write its recordings to, when the variable names one.
+pub const LIVE_FOLDER: &str = "WSTX_TEST_LIVE_FOLDER";
+
+/// Writes these samples as a WAV file of 32-bit floats at RATE_HZ, named `name`, into the folder
+/// LIVE_FOLDER names; the path written, or why none was.
+pub fn keep_recording(name: &str, samples: &[f32]) -> String {
+    let Some(folder) = std::env::var_os(LIVE_FOLDER).filter(|v| !v.is_empty()) else {
+        return format!("not written: {LIVE_FOLDER} is not set");
+    };
+    let path = std::path::Path::new(&folder).join(format!("{name}.wav"));
+    let data = samples.len() as u32 * 4;
+    let rate = RATE_HZ as u32;
+    let mut bytes = Vec::with_capacity(44 + samples.len() * 4);
+    bytes.extend(b"RIFF");
+    bytes.extend((36 + data).to_le_bytes());
+    bytes.extend(b"WAVEfmt ");
+    bytes.extend(16u32.to_le_bytes());
+    bytes.extend([3, 0, 1, 0]);
+    bytes.extend(rate.to_le_bytes());
+    bytes.extend((rate * 4).to_le_bytes());
+    bytes.extend([4, 0, 32, 0]);
+    bytes.extend(b"data");
+    bytes.extend(data.to_le_bytes());
+    for x in samples {
+        bytes.extend(x.to_le_bytes());
+    }
+    match std::fs::write(&path, bytes) {
+        Ok(()) => path.display().to_string(),
+        Err(e) => format!("not written: {}: {e}", path.display()),
+    }
+}
+
 /// The first and the last sample of the sound in these, none without one.
 pub fn sound(samples: &[f32]) -> Option<(usize, usize)> {
     let peak = samples.iter().fold(0f32, |peak, s| peak.max(s.abs()));
