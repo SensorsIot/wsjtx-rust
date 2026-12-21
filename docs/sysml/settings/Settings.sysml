@@ -364,13 +364,6 @@ package WstxSettings {
                     + "Transceiver/TransceiverFactory.hpp)";
             }
         }
-        attribute rememberTxLevel : Boolean default false {
-            @FollowsSource {
-                reference = "WSJT-X at the behaviour baseline: Remember power settings by "
-                    + "band, Transmit (checkBoxPwrBandTxMemory and pwrBandTxMemory of "
-                    + "Configuration.cpp, saved with the settings and off at the first start)";
-            }
-        }
         attribute rememberTuneLevel : Boolean default false {
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: Remember power settings by "
@@ -380,9 +373,9 @@ package WstxSettings {
         }
         attribute keptTxLevels : BandLevel[0..*] {
             doc /* The audio drives of the bands as the settings keep them between runs of the
-                   shack. The settings own it; while rememberTxLevel is on the transmitter twin
-                   takes them as its txLevels at the shack's start and asks the settings to keep its
-                   own. Each band once, a band name of ADIF 3.1.8 in lower case, its driveDb as
+                   shack. The settings own it; the transmitter twin takes them as its txLevels at
+                   the shack's start and asks the settings to keep its own. Each band once, a band
+                   name of ADIF 3.1.8 in lower case, its driveDb as
                    keptCommonTxLevel. */
         }
         attribute keptTuneLevels : BandLevel[0..*] {
@@ -393,18 +386,17 @@ package WstxSettings {
         }
         attribute keptTxPowers : BandPower[0..*] {
             doc /* The output powers of the bands as the settings keep them between runs of the
-                   shack. The settings own it; while rememberTxLevel is on the transmitter twin
-                   takes them as its txPowers at the shack's start and asks the settings to keep its
-                   own. Each band once, as keptTxLevels; its powerPct from 1 to 100, as a
-                   SetTxPower takes it. */
+                   shack. The settings own it; the transmitter twin takes them as its txPowers at
+                   the shack's start and asks the settings to keep its own. Each band once, as
+                   keptTxLevels; its powerPct from 1 to 100, as a SetTxPower takes it. */
         }
         attribute keptCommonTxLevel : Integer default 0 {
-            doc /* The one audio drive of every band as the settings keep it from one run to the
-                   next, whatever rememberTxLevel is, in dB as the radio controller's TxLevel gives
-                   it (0 dB plays a waveform of peak 1 at TxLevel::playbackScale): a whole number
-                   from TxLevel::levelMinDb to TxLevel::levelMaxDb; 0 at first. The settings own it;
-                   the transmitter twin takes it at the shack's start and asks the settings to keep
-                   its own. */
+            doc /* The last audio drive set outside a Tune tone, which a band without an entry
+                   starts from, as the settings keep it from one run to the next, in dB as the
+                   radio controller's TxLevel gives it (0 dB plays a waveform of peak 1 at
+                   TxLevel::playbackScale): a whole number from TxLevel::levelMinDb to
+                   TxLevel::levelMaxDb; 0 at first. The settings own it; the transmitter twin takes
+                   it at the shack's start and asks the settings to keep its own. */
             @FollowsSource {
                 reference = "WSJT-X at the behaviour baseline: OutAttenuation of "
                     + "widgets/mainwindow_settings.cpp, saved with the settings and 0 at the "
@@ -546,7 +538,6 @@ package WstxSettings {
         bind settingsPort.decodeDepth = decodeDepth;
         bind settingsPort.superFoxTolerance = superFoxTolerance;
         bind settingsPort.split = split;
-        bind settingsPort.rememberTxLevel = rememberTxLevel;
         bind settingsPort.rememberTuneLevel = rememberTuneLevel;
         bind settingsPort.keptTxLevels = keptTxLevels;
         bind settingsPort.keptTuneLevels = keptTuneLevels;
@@ -604,7 +595,6 @@ package WstxSettings {
         out attribute decodeDepth : DecodeDepth;
         out attribute superFoxTolerance : Integer;
         out attribute split : SplitOperation;
-        out attribute rememberTxLevel : Boolean;
         out attribute rememberTuneLevel : Boolean;
         out attribute keptTxLevels : BandLevel[0..*];
         out attribute keptTuneLevels : BandLevel[0..*];
@@ -792,9 +782,6 @@ package WstxSettings {
         attribute superFoxTolerance : Integer;
     }
     attribute def SplitChange :> SettingChange { attribute split : SplitOperation; }
-    attribute def RememberTxLevelChange :> SettingChange {
-        attribute rememberTxLevel : Boolean;
-    }
     attribute def RememberTuneLevelChange :> SettingChange {
         attribute rememberTuneLevel : Boolean;
     }

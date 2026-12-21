@@ -130,7 +130,6 @@ package WstxRadioController {
         bind transmitterTwin.retryAfterMs = retryAfterMs;
         bind sliceTwins.inputAudioEndpoint = settingsPort.inputAudioEndpoint;
         bind transmitterTwin.outputAudioEndpoint = settingsPort.outputAudioEndpoint;
-        bind transmitterTwin.rememberTxLevel = settingsPort.rememberTxLevel;
         bind transmitterTwin.rememberTuneLevel = settingsPort.rememberTuneLevel;
         bind transmitterTwin.keptTxLevels = settingsPort.keptTxLevels;
         bind transmitterTwin.keptTuneLevels = settingsPort.keptTuneLevels;
@@ -283,14 +282,15 @@ package WstxRadioController {
         port audioFramePort : AudioFramePort;
 
         attribute txLevels : BandLevel[0..*] {
-            doc /* The audio drive of each band while rememberTxLevel is on, at most one entry for a
-                   band; a band takes commonTxLevel as its entry when the station's band becomes
-                   it, and at the shack's start the kept ones count. The transmitter twin owns it:
-                   the shack has one transmitter (CL-044-12). */
+            doc /* The audio drive of each band, at most one entry for a band; a band takes
+                   commonTxLevel as its entry when the station's band becomes it, and at the
+                   shack's start the kept ones count. The transmitter twin owns it: the shack has
+                   one transmitter (CL-044-12). */
         }
         attribute commonTxLevel : Integer {
-            doc /* The one audio drive of every band while rememberTxLevel is off; every level set
-                   outside a Tune tone becomes it. The transmitter twin owns it (CL-044-12). */
+            doc /* The last level the transmitter twin set for a station outside a Tune tone; a band
+                   without an entry of txLevels starts from it, and it counts while the station's
+                   band is unknown. The transmitter twin owns it (CL-044-12). */
         }
         attribute toneLevel : Integer[0..1] {
             doc /* The level the running Tune tone plays at; absent without a tone. The transmitter
@@ -304,17 +304,15 @@ package WstxRadioController {
         attribute txPowers : BandPower[0..*] {
             doc /* The output power of each band, at most one entry for a band, which the
                    transmitter twin keeps at the radio; a band without one leaves the radio's power
-                   as it is. The transmitter twin owns it; while rememberTxLevel is on it starts the
-                   shack's run with the kept ones. */
+                   as it is. The transmitter twin owns it; it starts the shack's run with the kept
+                   ones. */
         }
-        attribute rememberTxLevel : Boolean;
         attribute rememberTuneLevel : Boolean;
         attribute keptTxLevels : BandLevel[0..*];
         attribute keptTuneLevels : BandLevel[0..*];
         attribute keptTxPowers : BandPower[0..*];
         attribute keptCommonTxLevel : Integer {
-            doc /* The commonTxLevel as the settings keep it from one run to the next, whatever
-                   rememberTxLevel is. */
+            doc /* The commonTxLevel as the settings keep it from one run to the next. */
         }
         attribute levelMode : LevelMode;
         attribute alcKnown : ALCKnown {
@@ -362,7 +360,6 @@ package WstxRadioController {
         }
         attribute keyingLimits : KeyingLimits;
         bind transmitterStatusPort.txLevels = txLevels;
-        bind transmitterStatusPort.commonTxLevel = commonTxLevel;
         bind transmitterStatusPort.toneLevel = toneLevel;
         bind transmitterStatusPort.tuneLevels = tuneLevels;
         bind transmitterStatusPort.txPowers = txPowers;
@@ -545,7 +542,6 @@ package WstxRadioController {
                out; requests for another level or power come in. The ShackUI uses the conjugate.
                */
         out attribute txLevels : BandLevel[0..*];
-        out attribute commonTxLevel : Integer;
         out attribute toneLevel : Integer[0..1];
         out attribute tuneLevels : BandLevel[0..*];
         out attribute txPowers : BandPower[0..*];

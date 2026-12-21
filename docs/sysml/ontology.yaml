@@ -1361,32 +1361,21 @@ audio drive:
   group: value
   is: "The level at which the transmitter twin plays a station's audio to the radio."
   for: "Each band gets the drive its radio needs without overdriving, one for all stations."
-  limits: "The transmitter twin owns it: one level for every band while the Transmit memory is
-    off, else one for each band; the settings keep it from one run to the next.
-    In manual LevelMode only the operator sets it; in automatic a level finding finds it and each
+  limits: "The transmitter twin owns it, one level for each band; the settings keep it from one
+    run to the next. In manual LevelMode only the operator sets it; in automatic a level finding finds it and each
     transmission's reading corrects it, towards the power target. A transmission keeps the level
     of its start; a Tune tone follows a change at once. No station has a level of its own."
   not: [output power]
   replaces: [Tx level, Pwr (as WSJT-X's slider), level (alone)]
   source: "WSJT-X (Pwr, its output attenuation)"
 
-rememberTxLevel:
-  group: value
-  is: "A setting: the audio drive and the output power are kept for each band and from one run
-    to the next."
-  for: "Each band keeps the drive found for it, as WSJT-X's memory by band."
-  limits: "Off at first. While off, one level counts for every band, kept from one run to the
-    next all the same. While it is on and the Tune memory is off, a level changed during a Tune
-    goes back when the Tune ends."
-  also: "Remember power settings by band, Transmit"
-  source: "WSJT-X (Remember power settings by band, Transmit)"
-
 rememberTuneLevel:
   group: value
   is: "A setting: a Tune tone has a level of its own on each band, kept from one run to the
     next."
   for: "The operator tunes at a gentler level than he transmits, as in WSJT-X."
-  limits: "Off at first. While off, a Tune tone plays at the audio drive that counts."
+  limits: "Off at first. While off, a Tune tone plays at the audio drive that counts, and a level
+    changed during it goes back when the Tune ends."
   also: "Remember power settings by band, Tune"
   source: "WSJT-X (Remember power settings by band, Tune)"
 
@@ -1395,7 +1384,7 @@ output power:
   is: "The output power the transmitter twin keeps at the radio for a band."
   for: "The radio transmits each band at the power the operator set, whichever station sends."
   limits: "The transmitter twin owns it, one for each band; a band without one leaves the radio's
-    power as it is. It is kept with the Transmit memory. It is not the station's Tx power, the
+    power as it is. It is kept from one run to the next. It is not the station's Tx power, the
     value its QSOs are logged with."
   not: [audio drive]
   source: "ours: WSJT-X has only its audio attenuation"
