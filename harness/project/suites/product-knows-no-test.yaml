@@ -6,9 +6,29 @@
   paths:
   - docs/sysml/
   - harness/general
-  - harness/project/product-knows-no-test.txt
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   select:
   - docs/sysml/
   - harness/general
-  - harness/project/product-knows-no-test.txt
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   needs: Python 3.12 and git. Windows PC; reads the tracked product files and the model files of the checkout, runs no Java, no build, no radio and no network.

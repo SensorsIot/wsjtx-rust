@@ -8,10 +8,17 @@
   - docs/sysml/
   - tools/sysml/architecture-oracle.json
   - harness/general
-  - harness/project/comment-exceptions.json
-  - harness/project/product-knows-no-test.txt
-  - harness/project/model-tests/checkout.py
-  - harness/project/model-tests/test_tool_
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   select:
   - harness/general/core/skills/sysml-authoring/scripts/sysml.py
   - harness/general/core/skills/sysml-authoring/scripts/sysml/

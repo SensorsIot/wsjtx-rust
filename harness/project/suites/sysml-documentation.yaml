@@ -9,8 +9,17 @@
   - docs/sysml/
   - tools/sysml/architecture-oracle.json
   - harness/general
-  - harness/project/model-tests/checkout.py
-  - harness/project/model-tests/test_real_model_
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   select:
   - docs/sysml/
   - tools/sysml/architecture-oracle.json
