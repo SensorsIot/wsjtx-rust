@@ -27,11 +27,13 @@ package WstxRadioControllerRequirements {
              An attempt ends within linkTimes::connectMaxMs, the time of a search not counted;
              the link is there when the radio has reported a dial frequency (CL-008-05).
              An attempt on a radio through CAT that follows a search asks at the serial port and
-             the serial rate at which that search found the radio, and makes no search. Every
-             other attempt on it asks first at the kept place (catPlace), at its port as
-             CL-044-15 finds it among the serial ports read for the attempt (CL-044-22). Where
-             there is none, and where the radio does not answer there, the attempt makes the
-             search of CL-044-15, once, which does not ask that port at that rate again.
+             the serial rate at which that search found the radio, and makes no search; where it
+             found none, the attempt asks only at the kept place (catPlace), at its port as
+             CL-044-15 finds it among the serial ports read for the attempt (CL-044-22), and fails
+             at once where there is no kept place or no port for it. Every other attempt on it
+             asks first at the kept place, at its port so found. Where there is none, and where
+             the radio does not answer there, the attempt makes the search of CL-044-15, once,
+             which does not ask that port at that rate again.
              After a failed attempt and after a link that went missing the radio controller is
              waiting: the next attempt follows linkTimes::firstRetrySeconds after the first
              failure in a row, and after each further one twice the wait before, up to
@@ -101,6 +103,10 @@ package WstxRadioControllerRequirements {
         require 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
         require 'CL-044-15' { in :>> radioController = radioController; }
         require 'CL-008-17' { in :>> transmitterTwin = radioController.transmitterTwin; }
+        @CoderChoice {
+            what = "an attempt on a radio through CAT after a search that found none asks only "
+                + "at the kept place, and fails at once without one";
+        }
         @DiffersFromSource {
             what = "WSJT-X halts its transmission and its Enable Tx at a failure of its rig, "
                 + "tries once more and then waits for the operator in an error box "
@@ -244,6 +250,17 @@ package WstxRadioControllerRequirements {
                        asked first, then the ports in their order without that port at that
                        rate; catPlace is kept with the new port, and the attempt that follows asks
                        there; its run: radioKind cat. */
+            }
+            enum afterSearchFoundNone {
+                doc /* The search finds no radio, and the radio is switched on before the attempt
+                       that follows: the attempt asks at the kept place only, makes no search, and
+                       the link is there; its run: radioKind cat, searchOutcome namedNotFound. */
+            }
+            enum noneKeptAfterSearchFoundNone {
+                doc /* catPlace is absent and the search finds no radio: the attempt that follows
+                       asks nowhere, makes no search and fails at once, and the next attempt
+                       follows firstRetrySeconds after; its run: radioKind cat, searchOutcome
+                       namedNotFound. */
             }
             enum attemptAtKeptPlace {
                 doc /* The link goes missing and the radio answers at the kept place: the next
