@@ -20,6 +20,8 @@ pub(crate) struct Levels {
     pub(crate) tx_powers: Vec<BandPower>,
     pub(crate) alc_known: ALCKnown,
     pub(crate) finding: bool,
+    /// levelFindingDue: the bands whose level finding is due ('CL-044-23').
+    level_finding_due: Vec<String>,
     pub(crate) result: Option<LevelResult>,
     pub(crate) meters: Option<MeterReadings>,
     pub(crate) meter_read_failed: bool,
@@ -120,6 +122,7 @@ impl Levels {
             },
             alc_known: ALCKnown::Unknown,
             finding: false,
+            level_finding_due: Vec::new(),
             result: None,
             meters: None,
             meter_read_failed: false,
@@ -222,9 +225,29 @@ impl Levels {
         self.tone.as_ref().map(|t| t.level_db)
     }
 
-    /// A station's band has become this one.
+    /// A station's band has become this one. Without an entry at its present output power, and
+    /// while rememberTxLevel is off, its finding becomes due.
     pub(crate) fn band_became(&mut self, band: &str) {
+        if !self.remember_tx_level || self.tx_entry(band).is_none() {
+            self.make_due(band);
+        }
         self.take_common(band);
+    }
+
+    fn make_due(&mut self, band: &str) {
+        if !self.finding_due(Some(band)) {
+            self.level_finding_due.push(band.to_owned());
+        }
+    }
+
+    /// The level finding of the band is due.
+    pub(crate) fn finding_due(&self, band: Option<&str>) -> bool {
+        band.is_some_and(|band| self.level_finding_due.iter().any(|b| b == band))
+    }
+
+    /// A Tune on the band runs as a level finding.
+    pub(crate) fn tune_finds(&self, band: Option<&str>) -> bool {
+        self.finding_due(band) && self.level_mode() == LevelMode::Automatic && !self.swr_fault
     }
 
     fn set_level(&mut self, band: Option<&str>, drive_db: i64) {
@@ -288,6 +311,7 @@ impl Levels {
             }),
         }
         self.to_keep.tx_powers = true;
+        self.make_due(&set.band);
         self.take_common(&set.band);
     }
 
@@ -477,6 +501,7 @@ impl Levels {
             return ToneGoes::OnSettling;
         };
         self.ceilings.retain(|c| Some(&c.band) != band.as_ref());
+        self.level_finding_due.retain(|b| Some(b) != band.as_ref());
         self.raised = None;
         self.set_level(band.as_deref(), found);
         self.finding_ends(result);

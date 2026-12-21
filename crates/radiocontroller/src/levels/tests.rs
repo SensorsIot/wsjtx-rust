@@ -74,9 +74,9 @@ fn a_correction_moves_one_step_at_each_edge() {
     levels.transmission_read(reading(0, 51, 11), Some("20m"));
     assert_eq!(levels.common_tx_level, -21);
     // At 50 % the target is 45 %.
-    levels.transmission_read(reading(3, 45, 11), Some("20m"));
+    levels.transmission_read(reading(limit - 1, 45, 11), Some("20m"));
     assert_eq!(levels.common_tx_level, -21);
-    levels.transmission_read(reading(3, 44, 11), Some("20m"));
+    levels.transmission_read(reading(limit - 1, 44, 11), Some("20m"));
     assert_eq!(levels.common_tx_level, -20);
     // Without the band nothing moves; without its output power the target counts against 100.
     levels.transmission_read(reading(0, 1, 11), None);
@@ -93,12 +93,13 @@ fn a_level_is_kept_for_each_band_and_output_power() {
     levels.band_became("20m");
     power(&mut levels, "20m", 50);
     assert_eq!(levels.counting_db(Some("20m")), -20);
-    levels.transmission_read(reading(9, 50, 11), Some("20m"));
+    let limit = level_monitor::ALC_LIMIT_PCT;
+    levels.transmission_read(reading(limit + 1, 50, 11), Some("20m"));
     assert_eq!(levels.counting_db(Some("20m")), -21);
     // A new power takes commonTxLevel as its entry.
     power(&mut levels, "20m", 100);
     assert_eq!(levels.counting_db(Some("20m")), -21);
-    levels.transmission_read(reading(2, 46, 11), Some("20m"));
+    levels.transmission_read(reading(limit - 1, 46, 11), Some("20m"));
     assert_eq!(levels.counting_db(Some("20m")), -20);
     // Back at 50 % its own entry counts.
     power(&mut levels, "20m", 50);
@@ -109,6 +110,49 @@ fn a_level_is_kept_for_each_band_and_output_power() {
         .map(|e| (e.power_pct, e.drive_db))
         .collect();
     assert_eq!(entries, [(None, -20), (Some(50), -21), (Some(100), -20)]);
+}
+
+#[test]
+fn a_band_is_due_by_a_new_power_or_without_a_kept_level_until_a_level_is_found() {
+    let mut levels = remembering();
+    levels.tx_levels.push(BandLevel {
+        band: "40m".to_owned(),
+        drive_db: -15,
+        power_pct: None,
+    });
+    levels.band_became("40m");
+    assert!(!levels.finding_due(Some("40m")));
+    levels.band_became("20m");
+    assert!(levels.finding_due(Some("20m")));
+    // A new output power makes it due, also one with a kept level; the same power does not.
+    power(&mut levels, "40m", 50);
+    assert!(levels.finding_due(Some("40m")));
+    assert!(levels.tune_finds(Some("40m")));
+    assert!(!levels.finding_due(None));
+    // A finding that finds no level leaves it due; one that finds a level ends it.
+    levels.finding_begins();
+    levels.tone_begins(true, Some("40m".to_owned()));
+    levels.tone_read_failed();
+    assert!(levels.finding_due(Some("40m")));
+    levels.finding_begins();
+    levels.tone_begins(true, Some("40m".to_owned()));
+    levels.tone_read(reading(0, 50, 11));
+    assert_eq!(levels.result, Some(LevelResult::LevelSet));
+    assert!(!levels.finding_due(Some("40m")));
+    assert!(levels.finding_due(Some("20m")));
+    power(&mut levels, "40m", 50);
+    assert!(!levels.finding_due(Some("40m")));
+    // Under an SWR fault and in manual a Tune finds nothing, and the band stays due.
+    levels.swr_fault = true;
+    assert!(!levels.tune_finds(Some("20m")));
+    levels.swr_fault = false;
+    levels.take_meters(NO_ALC);
+    assert!(!levels.tune_finds(Some("20m")));
+    assert!(levels.finding_due(Some("20m")));
+    // While rememberTxLevel is off every band taken is due.
+    let mut levels = Levels::new(&settings());
+    levels.band_became("40m");
+    assert!(levels.finding_due(Some("40m")));
 }
 
 #[test]

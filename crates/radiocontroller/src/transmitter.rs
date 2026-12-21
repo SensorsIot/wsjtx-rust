@@ -334,7 +334,13 @@ impl Core {
 
     // The Tune check.
 
-    fn check_begins(&mut self, letter: StationLetter, request: RequestTransmitter) {
+    fn check_begins(&mut self, letter: StationLetter, mut request: RequestTransmitter) {
+        // A Tune on a band whose finding is due runs as the finding ('CL-044-23').
+        if request.transmitter_use == TransmitterUse::ForTune
+            && self.levels.tune_finds(self.slice_of(letter).band())
+        {
+            request.transmitter_use = TransmitterUse::ForLevelFinding;
+        }
         if request.transmitter_use == TransmitterUse::ForLevelFinding
             && self.levels.level_mode() == LevelMode::Automatic
             && self.slice_of(letter).band().is_some()
