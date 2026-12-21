@@ -2,11 +2,12 @@
 
 mod common;
 
-use common::radio::{set_radio_mode, width_of, Does, LSB, USB_DATA, X};
+use common::radio::{kind, set_radio_mode, width_of, Does, LSB, USB_DATA, X};
 use common::{power, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, DIAL_80M_FT8, FT8_PERIOD_MS};
 use wstx_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
 use wstx_radiocontroller::{
-    link_times, ExchangeFailure, HaltCause, RadioAbility, RadioNotReady, SplitOperation,
+    link_times, ExchangeFailure, HaltCause, HamlibExchange, RadioAbility, RadioNotReady,
+    SplitOperation,
 };
 use wstx_settings::OperatingMode;
 use wstx_transmit::TransmitterRefusal;
@@ -92,6 +93,42 @@ fn what_is_changed_at_the_radio_is_set_back_after_its_next_reading() {
     assert!(!vox && !split);
     assert_eq!(w.count(mark, X::SetRadioMode), 1);
     assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: trigger=dialDifferenceRead
+// Proves: TC-044-009-P
+#[test]
+fn a_dial_turned_at_the_radio_is_set_back_to_the_desired_dial_after_its_next_reading() {
+    let mut w = World::linked(Setup::cat());
+    assert_eq!(w.slice(A).desired_dial_frequency_hz, Some(DIAL_20M_FT8));
+    let mark = w.mark();
+    w.radio.set(|r| r.dial_hz = DIAL_40M_FT8);
+    w.until("the dial set back", 20_000, |w| {
+        w.count(mark, X::SetFrequency) > 0 && w.radio.state.borrow().dial_hz == DIAL_20M_FT8
+    });
+    let course = w.kinds_of(mark, &[X::ReadFrequency, X::SetFrequency]);
+    assert_eq!(
+        course.first(),
+        Some(&X::ReadFrequency),
+        "read, then set back"
+    );
+    w.run_ms(2 * link_times::POLL_MS);
+    let sets: Vec<_> = w
+        .exchanges(mark)
+        .into_iter()
+        .filter(|e| kind(e) == X::SetFrequency)
+        .collect();
+    assert_eq!(sets, [HamlibExchange::SetFrequency(DIAL_20M_FT8)]);
+    let slice = w.slice(A);
+    assert_eq!(
+        slice.desired_dial_frequency_hz,
+        Some(DIAL_20M_FT8),
+        "never taken"
+    );
+    assert_eq!(slice.actual_dial_frequency_hz, Some(DIAL_20M_FT8));
+    assert!(!slice.value_not_set_back);
+    assert_eq!(w.halt_causes(mark), []);
+    assert_eq!(w.not_ready(), []);
 }
 
 // Factor: trigger=newLink
