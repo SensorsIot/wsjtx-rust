@@ -204,7 +204,9 @@ impl FakeRadio {
             vox: false,
             output_power: 1.0,
             transmitting: false,
-            alc: Some(0.05),
+            // Below the ALC limit and at the power target of a band at 100 %: a transmission
+            // moves no level.
+            alc: Some(0.01),
             po: Some(0.9),
             swr: Some(1.1),
             exchange_ms: 5,

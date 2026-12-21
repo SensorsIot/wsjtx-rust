@@ -242,6 +242,16 @@ fn po_low_shows_its_entry() {
 }
 
 // Proves: TC-010-022-P
+// Factor: problem=powerNotReached
+#[test]
+fn power_not_reached_shows_its_entry() {
+    let warning = LevelWarning::PowerNotReached;
+    let mut page = shack_page(vec![ShackValue::Warnings(vec![warning])]);
+    assert_shack_entry(&mut page, "power_not_reached", &[]);
+    assert_eq!(swr_state(&mut page), None, "the SWR keeps its colour");
+}
+
+// Proves: TC-010-022-P
 // Factor: problem=noLogFile
 #[test]
 fn no_log_file_shows_its_entry() {

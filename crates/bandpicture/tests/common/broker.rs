@@ -654,6 +654,28 @@ impl Served {
             .push(event);
     }
 
+    /// Logs a packet and applies what it does to the subscriptions under one lock, so that who
+    /// sees the subscriptions changed sees the packet that changed them, whatever delays this
+    /// thread.
+    fn record(&self, packet: Packet) {
+        let mut state = self.shared.lock().unwrap();
+        let connection = &mut state.connections[self.id];
+        match &packet {
+            Packet::Subscribe(filters) if self.script.grants => {
+                for (filter, _) in filters {
+                    connection.subscribed.insert(filter.clone());
+                }
+            }
+            Packet::Unsubscribe(filters) => {
+                for filter in filters {
+                    connection.subscribed.remove(filter);
+                }
+            }
+            _ => {}
+        }
+        connection.events.push(Event::Packet(packet));
+    }
+
     fn serve(self, stream: TcpStream) {
         match self.script.tls {
             Tls::Serve(chain) => match secure(stream, chain, &self.stop) {
@@ -735,7 +757,7 @@ impl Served {
             while let Some((first, body)) = next_packet(&mut unread) {
                 let (packet, packet_id) = parse(first, &body);
                 let answer = self.take(&packet, packet_id);
-                // The answer goes out before the packet is logged: who sees the packet knows
+                // The answer goes out before the packet is recorded: who sees the packet knows
                 // its answer is sent.
                 let on = match &answer {
                     Some(bytes) => write_all(&mut tls, bytes, &self.stop),
@@ -744,7 +766,7 @@ impl Served {
                         (Packet::Connect(_), ConnAck::Close)
                     ),
                 };
-                self.log(Event::Packet(packet));
+                self.record(packet);
                 if !on {
                     self.end(tls);
                     return;
@@ -781,21 +803,12 @@ impl Served {
             }
             Packet::Subscribe(filters) => {
                 let mut body = id.to_vec();
-                for (filter, _) in filters {
-                    if self.script.grants {
-                        let subscribed = &mut state.connections[self.id].subscribed;
-                        subscribed.insert(filter.clone());
-                    }
+                for _ in filters {
                     body.push(if self.script.grants { 0 } else { 0x80 });
                 }
                 Some(super::broker::packet(0x90, &body))
             }
-            Packet::Unsubscribe(filters) => {
-                for filter in filters {
-                    state.connections[self.id].subscribed.remove(filter);
-                }
-                Some(super::broker::packet(0xB0, &id))
-            }
+            Packet::Unsubscribe(_) => Some(super::broker::packet(0xB0, &id)),
             Packet::PingReq if self.script.answers_ping => Some(vec![0xD0, 0]),
             _ => None,
         }

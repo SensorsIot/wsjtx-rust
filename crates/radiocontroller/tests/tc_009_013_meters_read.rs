@@ -59,7 +59,7 @@ fn a_meter_the_radio_refuses_is_absent_and_the_reading_goes_on() {
         w.run_ms(200);
         assert_eq!(asked(&w, mark), [Meter::Alc, Meter::Po, Meter::Swr]);
         let meters = MeterReadings {
-            alc: (refused != Meter::Alc).then_some(5),
+            alc: (refused != Meter::Alc).then_some(1),
             po_pct: (refused != Meter::Po).then_some(90),
             swr_times_ten: (refused != Meter::Swr).then_some(11),
         };

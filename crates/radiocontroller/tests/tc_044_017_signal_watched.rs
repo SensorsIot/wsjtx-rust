@@ -87,7 +87,7 @@ fn one_reading_is_made_when_half_of_what_was_left_has_played() {
         let limit = -STEP_MS..=prefill + 3 * STEP_MS;
         assert!(limit.contains(&late), "{late} ms late");
         let meters = MeterReadings {
-            alc: Some(5),
+            alc: Some(1),
             po_pct: Some(90),
             swr_times_ten: Some(11),
         };
