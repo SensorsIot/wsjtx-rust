@@ -279,10 +279,14 @@ fn the_start_without_tx2_and_tx3_is_the_first_transmission_or_the_start_of_the_q
     assert_eq!(record.rst_sent, None, "no report was sent");
     assert_eq!(record.rst_rcvd.as_deref(), Some("-12"));
 
-    let mut b = Bench::with(log_fields);
-    b.call(to_me("R-12"));
+    // A Hound's QSO, which the Fox's RR73 completes before it has transmitted anything.
+    let mut b = Bench::with(|s| {
+        log_fields(s);
+        s.values.activity = Activity::Hound;
+    });
+    b.call(to_me("-12"));
     b.to(30_000);
-    b.hear(to_me("73"));
+    b.hear(to_me("RR73"));
     let record = the_record(&mut b);
     assert_eq!(record.time_on, "120015", "nothing was transmitted");
 }
@@ -359,6 +363,7 @@ fn each_qso_has_an_identity_of_its_own() {
     let mut ids = Vec::new();
     for callsign in [HIS, OTHER] {
         b.call(standard(OWN, callsign, "R-12"));
+        b.transmit();
         b.hear(standard(OWN, callsign, "73"));
         let record = the_record(&mut b);
         assert_eq!(record.call, callsign);

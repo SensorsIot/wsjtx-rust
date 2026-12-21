@@ -15,7 +15,7 @@ fn marked(message: DecodedMessage) -> DecodedMessage {
 
 /// What each reader got, in the order it got it.
 struct ByReader {
-    qso: Vec<DecodedMessage>,
+    qso: Vec<Given>,
     ranking: Vec<Given>,
     rx_frequency: Vec<Given>,
     shack_log: Vec<Given>,
@@ -30,7 +30,7 @@ fn by_reader(given: Vec<Given>) -> ByReader {
     };
     for g in given {
         match g {
-            Given::Qso(m) => by.qso.push(m),
+            Given::Qso(_) | Given::QsoPeriodDecoded(_) => by.qso.push(g),
             Given::RxFrequency(_) | Given::RxFrequencyNewSource => by.rx_frequency.push(g),
             Given::Ranking(_) | Given::RankingPeriodDecoded(_) | Given::RankingNewSource => {
                 by.ranking.push(g)
@@ -81,7 +81,16 @@ fn messages_are_kept_by_number_and_given_to_each_reader_in_order() {
     assert_eq!(numbers(&b), [0, 1, 2]);
     assert!(b.bp.receive_ready());
     let by = by_reader(b.take_given());
-    assert_eq!(by.qso, [first.clone(), second.clone(), third.clone()]);
+    assert_eq!(
+        by.qso,
+        [
+            Given::Qso(first.clone()),
+            Given::Qso(second.clone()),
+            Given::QsoPeriodDecoded(period),
+            Given::Qso(third.clone()),
+            Given::QsoPeriodDecoded(next_period),
+        ]
+    );
     assert_eq!(
         by.ranking,
         [
@@ -102,6 +111,33 @@ fn messages_are_kept_by_number_and_given_to_each_reader_in_order() {
     );
     let log = [first, second, third].map(|m| log_decode(&m, "A", OperatingMode::Ft8));
     assert_eq!(by.shack_log, log);
+}
+
+// Factor: sourceEvent=noEvent; the QSO before ranking, from the requirement
+// Proves: TC-009-004-P
+#[test]
+fn the_qso_has_each_message_and_each_period_decoded_before_ranking() {
+    let mut b = Bench::default();
+    b.at_decoder_run(13_000);
+    b.make_run();
+    let first = b.decode(cq(OTHER, Some("FN42")));
+    let second = b.decode(with_report(SHACK, OTHER));
+    let period = b.end_run().expect("a PeriodDecoded");
+    let given = b.take_given();
+    let at = |item: &Given| {
+        let found = given.iter().position(|g| g == item);
+        found.unwrap_or_else(|| panic!("{item:?} given in {given:?}"))
+    };
+    for (to_qso, to_ranking) in [
+        (Given::Qso(first.clone()), Given::Ranking(first)),
+        (Given::Qso(second.clone()), Given::Ranking(second)),
+        (
+            Given::QsoPeriodDecoded(period),
+            Given::RankingPeriodDecoded(period),
+        ),
+    ] {
+        assert!(at(&to_qso) < at(&to_ranking), "{to_qso:?} first: {given:?}");
+    }
 }
 
 // Factor: operatingMode=ft4
@@ -310,6 +346,12 @@ fn messages_of_a_withdrawn_run_stay_kept_and_its_period_goes_on_as_receive_gives
     b.take_given();
     let cut_short = b.stall_run().expect("a PeriodDecoded");
     assert!(!cut_short.complete && cut_short.decoded_late);
-    assert_eq!(b.take_given(), [Given::RankingPeriodDecoded(cut_short)]);
+    assert_eq!(
+        b.take_given(),
+        [
+            Given::QsoPeriodDecoded(cut_short),
+            Given::RankingPeriodDecoded(cut_short)
+        ]
+    );
     assert_eq!(b.bp.decoded_messages(), [heard]);
 }

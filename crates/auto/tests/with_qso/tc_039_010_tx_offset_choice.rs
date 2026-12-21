@@ -239,6 +239,65 @@ fn his_signal_less_than_100_hz_from_the_tx_offset_in_ft8_moves_it_and_at_100_hz_
     }
 }
 
+/// His other message of a list beside the one Auto calls on, without a rank.
+fn his_other(hz: f64) -> Heard {
+    heard(standard(OTHER, HIS, "RR73")).at(hz).unranked()
+}
+
+/// Levels for his signals at HZ, clear of TX, and at 1650 Hz, within its clearance: 1900 Hz is
+/// the quietest clear of both; clear of 1650 Hz alone 1300 Hz would be, clear of HZ alone 1600 Hz.
+fn two_signal_levels() -> FreeSlotStatus {
+    all_free(&[(1300, 1), (1600, 0), (1900, 3)])
+}
+
+// Factor: otherStationPlace=twoSignals
+// Proves: TC-039-010-P
+#[test]
+fn a_call_keeps_clear_of_both_his_signals_of_the_list() {
+    let mut b = start(Ft8, TX, Some(two_signal_levels()), keys());
+    b.list(vec![his_other(1650.0), cq(HIS).at(HZ)]);
+    assert_eq!(b.asked(), [Asked::TxOffset(1900.0), called(HIS)]);
+    let choice = TxChoice {
+        tx_offset_hz: 1900,
+        level_db: Some(3),
+    };
+    assert_eq!(b.auto.tx_choice(), Some(choice));
+}
+
+// Factor: otherStationPlace=twoSignals, trigger=forCallFromCQ
+// Proves: TC-039-010-P
+#[test]
+fn a_call_from_the_cq_moves_clear_of_both_his_signals_by_nearness() {
+    // The CQ runs at 1300 Hz; his CQ at 1180 Hz is clear of it, his other message at 1350 Hz
+    // within its clearance. Clear of both the nearest is 1450 Hz; clear of 1350 Hz alone it
+    // would be 1250 Hz, and clear of 1180 Hz alone the CQ's offset would stay.
+    let mut b = start(Ft8, 1300, Some(all_free(&[(1300, 0)])), cq_keys());
+    b.list(vec![]);
+    b.list(vec![]);
+    assert_eq!(b.asked(), [Asked::StartCq]);
+    assert_eq!(b.tx_offset(), 1300, "inconclusive: the CQ's offset");
+    b.round(vec![his_other(1350.0), cq(HIS).at(1180.0)]);
+    assert_eq!(b.asked(), [Asked::TxOffset(1450.0), called(HIS)]);
+    let choice = b.auto.tx_choice().expect("a choice");
+    assert_eq!(choice.tx_offset_hz, 1450);
+}
+
+// Factor: otherStationPlace=twoSignals, trigger=forMove
+// Proves: TC-039-010-P
+#[test]
+fn a_move_keeps_clear_of_both_his_signals_of_his_newest_list() {
+    // Auto calls him at HZ from TX; in his next period he does not answer and sends at HZ, clear
+    // of TX, and at 1650 Hz, within its clearance: the clearance move takes 1900 Hz.
+    let mut b = start(Ft8, TX, Some(all_free(&[(TX, 0)])), keys());
+    b.list(vec![cq(HIS).at(HZ)]);
+    assert_eq!(b.asked(), [called(HIS)]);
+    b.set_free_slots(two_signal_levels());
+    let at_hz = heard(standard(THIRD, HIS, "73")).at(HZ).unranked();
+    b.round(vec![at_hz, his_other(1650.0)]);
+    assert_eq!(b.asked(), [Asked::TxOffset(1900.0)]);
+    assert!(b.active());
+}
+
 // Factor: floorLevels=belowFloor
 // Proves: TC-039-010-P
 #[test]

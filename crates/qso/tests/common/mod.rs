@@ -6,7 +6,8 @@
 //! that stand above the QSO: the station and its selector. Transmit is a recorder too: this crate
 //! does not depend on it; tests of Transmit join the real QSO. The free slots are given by the
 //! test, since no audio makes the real Receive give the values of a run. All write to one record,
-//! so the order of all calls is visible.
+//! so the order of all calls is visible. As the band picture does, the Bench gives the QSO each
+//! period's PeriodDecoded after that period's decoded messages, also of a period without one.
 
 // Each test file compiles this module for itself and uses a part of it.
 #![allow(dead_code)]
@@ -23,7 +24,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
-use wstx_bandpicture::DecodedMessage;
+use wstx_bandpicture::{DecodedMessage, PeriodDecoded};
 use wstx_qso::*;
 use wstx_receive as rx;
 use wstx_settings::{Contest, SettingChange};
@@ -347,6 +348,10 @@ pub struct Bench {
     clock: SharedMs,
     passed: SharedMs,
     messages: u32,
+    /// The period of the latest message given and the number of its first.
+    open: Option<(i64, u32)>,
+    /// The end of the latest period whose PeriodDecoded has come.
+    decoded_to: i64,
     _folder: TestFolder,
 }
 
@@ -462,6 +467,8 @@ impl Bench {
             clock,
             passed,
             messages: 0,
+            open: None,
+            decoded_to: 0,
             _folder: folder,
         };
         bench.run();
@@ -553,6 +560,7 @@ impl Bench {
     /// A CallStation with this message of the period that starts at `period`, at its end.
     pub fn call_of(&mut self, message: DecodedMessage, period: i64) {
         self.to(period + self.period_ms());
+        self.end_period(period);
         let received_message = self.of_period(message, period);
         self.tell(|q| q.call_station(CallStation { received_message }));
     }
@@ -567,16 +575,69 @@ impl Bench {
         self.hear_of(message, period);
     }
 
-    /// The station decodes this message in the period that starts at `period`.
+    /// The station decodes this message in the period that starts at `period`, its only one; that
+    /// period's PeriodDecoded follows.
     pub fn hear_of(&mut self, message: DecodedMessage, period: i64) {
-        self.to((period + self.period_ms()).max(self.now()));
-        self.hear_now(message, period);
+        self.hear_all(period, vec![message]);
     }
 
-    /// The same without a change of the time.
+    /// The station decodes these messages, in this order, in the period that starts at `period`;
+    /// at its end, then its PeriodDecoded.
+    pub fn hear_all(&mut self, period: i64, messages: Vec<DecodedMessage>) {
+        self.to((period + self.period_ms()).max(self.now()));
+        for message in messages {
+            self.hear_now(message, period);
+        }
+        self.end_period(period);
+    }
+
+    /// This message of the period that starts at `period`, without a change of the time and
+    /// without its PeriodDecoded: that follows by `end_period`, or as time passes its end.
     pub fn hear_now(&mut self, message: DecodedMessage, period: i64) {
         let message = self.of_period(message, period);
+        if self.open.is_none_or(|(open, _)| open != period) {
+            self.open = Some((period, message.message_number));
+        }
         self.tell(|q| q.decoded_message(message));
+    }
+
+    /// The PeriodDecoded of the period that starts at `period`, after those of the periods
+    /// before it; none that has come comes again.
+    pub fn end_period(&mut self, period: i64) {
+        let length = self.period_ms();
+        while self.decoded_to <= period {
+            let start = self.decoded_to;
+            self.give_period_decoded(start);
+            self.decoded_to = start + length;
+        }
+    }
+
+    /// The PeriodDecoded of every period that ended before now.
+    fn periods_ended(&mut self) {
+        let length = self.period_ms();
+        while self.decoded_to + length < self.now() {
+            let start = self.decoded_to;
+            self.give_period_decoded(start);
+            self.decoded_to = start + length;
+        }
+    }
+
+    fn give_period_decoded(&mut self, start: i64) {
+        let first_number = match self.open {
+            Some((open, first)) if open == start => first,
+            _ => self.messages,
+        };
+        let own = self.values.borrow().own_parity;
+        let even = (start / self.period_ms()) % 2 == 0;
+        let period_decoded = PeriodDecoded {
+            period_start_ms: T0 + start,
+            first_number,
+            next_number: self.messages,
+            complete: true,
+            transmit_period: even == (own == Even),
+            decoded_late: false,
+        };
+        self.tell(|q| q.period_decoded(period_decoded));
     }
 
     fn of_period(&mut self, mut message: DecodedMessage, period: i64) -> DecodedMessage {
@@ -650,6 +711,7 @@ impl Bench {
             let step = (ms - self.now()).min(QSO::RUN_INTERVAL_MS as i64);
             self.clock.set(self.clock.get() + step);
             self.passed.set(self.passed.get() + step);
+            self.periods_ended();
             self.run();
         }
     }
@@ -662,6 +724,7 @@ impl Bench {
         assert!(step >= 0, "inconclusive: time does not go back");
         self.clock.set(self.clock.get() + step);
         self.passed.set(self.passed.get() + step);
+        self.periods_ended();
         self.run();
     }
 

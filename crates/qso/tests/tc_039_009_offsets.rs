@@ -174,6 +174,62 @@ fn a_busy_other_station_moves_the_tx_offset_to_the_quietest_place_clear_of_him()
     assert_eq!(again, [1230.0], "1230 Hz is free again and the quietest");
 }
 
+// Factor: trigger=busyAndToShack
+// Proves: TC-039-009-N
+#[test]
+fn a_period_of_his_with_a_message_to_another_and_one_to_the_shack_moves_no_offset() {
+    let to_other = standard(OTHER, HIS, "-12").hz(1500.0);
+    let to_shack = to_me("-12").hz(1500.0);
+    for messages in [
+        vec![to_other.clone(), to_shack.clone()],
+        vec![to_shack, to_other],
+    ] {
+        let mut b = called(slots(), |_| {});
+        let period = b.next_period(Even);
+        b.hear_all(period, messages);
+        assert_eq!(b.qso.busy_with(), None);
+        assert_eq!(asked(&mut b), (vec![], vec![]));
+        assert!(b.active());
+    }
+}
+
+// Factor: hisSignal=twoSignals, holdTxOn=true
+// Proves: TC-039-009-P
+#[test]
+fn hold_tx_moves_the_tx_offset_clear_of_both_his_signals_of_the_called_period() {
+    // His CQ at 1180 Hz is clear of the Tx offset at 1300 Hz, his other message at 1350 Hz is
+    // within its clearance. Clear of both the nearest is 1450 Hz; clear of 1350 Hz alone it would
+    // be 1250 Hz, and clear of 1180 Hz alone the Tx offset would stay.
+    let mut b = Bench::with(shack(start_slots(), 1300.0, true));
+    let period = b.next_period(Even);
+    let other = standard(OTHER, HIS, "RR73").hz(1350.0);
+    b.hear_all(period, vec![other, his_cq().hz(1180.0)]);
+    b.take();
+    b.call_of(his_cq().hz(1180.0), period);
+    let (rx, tx) = asked(&mut b);
+    assert_eq!(rx, [1180.0]);
+    assert_eq!(tx, [1450.0], "the nearest clear of both");
+}
+
+// Factor: hisSignal=twoSignals, trigger=busyMove
+// Proves: TC-039-009-P
+#[test]
+fn a_busy_move_keeps_clear_of_every_signal_of_his_newest_period() {
+    // The Tx offset is at HZ. His report to OTHER at 1280 Hz is within its clearance, his report
+    // to G4ABC at 1960 Hz clear of it. The quietest clear of both and off the Tx offset is
+    // 1550 Hz; clear of 1280 Hz alone it would be 1960 Hz, clear of 1960 Hz alone 1300 Hz.
+    let quieter = [(1230, -2), (1300, 0), (1550, 1), (1960, -5), (900, 4)];
+    let mut b = called(free_slots(FT8_LOW_HZ, FT8_HIGH_HZ, &quieter), |_| {});
+    let period = b.next_period(Even);
+    let messages = vec![
+        standard("G4ABC", HIS, "-12").hz(1960.0),
+        standard(OTHER, HIS, "-12").hz(1280.0),
+    ];
+    b.hear_all(period, messages);
+    assert_eq!(b.qso.busy_with(), Some(OTHER));
+    assert_eq!(asked(&mut b), (vec![], vec![1550.0]));
+}
+
 // Factor: trigger=busyMoveNoneFree
 // Proves: TC-039-009-N
 #[test]

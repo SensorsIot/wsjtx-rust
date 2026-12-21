@@ -124,8 +124,7 @@ fn no_answer_is_taken_without_call_1st_under_auto_or_by_a_halted_cq() {
 fn of_two_stations_that_answer_the_first_is_taken() {
     let mut b = cq();
     let period = b.next_period(Even);
-    b.hear_of(standard(OWN, OTHER, "EN37"), period);
-    b.hear_now(to_me("-12"), period);
+    b.hear_all(period, vec![standard(OWN, OTHER, "EN37"), to_me("-12")]);
     assert_eq!(b.other().as_deref(), Some(OTHER));
     assert_eq!(b.text().as_deref(), Some("W9XYZ HB9BLA -07"));
 }
@@ -142,9 +141,12 @@ fn a_station_whose_messages_cannot_be_made_passes_to_the_next_that_answers() {
     b.start_cq();
     b.transmit();
     let period = b.next_period(Even);
-    b.hear_of(standard("HB9BLA/QRP1", "K1ABCD", "FN42"), period);
+    b.to(period + b.period_ms());
+    b.hear_now(standard("HB9BLA/QRP1", "K1ABCD", "FN42"), period);
     assert_eq!(b.other(), None);
     b.hear_now(standard("HB9BLA/QRP1", HIS, "FN42"), period);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    b.end_period(period);
     assert_eq!(b.other().as_deref(), Some(HIS));
 }
 
