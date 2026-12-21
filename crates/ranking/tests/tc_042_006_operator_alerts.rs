@@ -446,9 +446,8 @@ fn later_change_of_the_selection_causes_no_alert_for_the_message() {
     let mut setup = Setup::default();
     // Under the test strategy the CQ is below its minimum; under the other it is a candidate.
     setup.keys.minimum_snr_db = Some(0);
-    let mut other_keys = strategy_keys();
-    other_keys.minimum_snr_db = None;
-    let other = strategy("Other", other_keys, Some(OperatorAlertSound::Beep));
+    // The other strategy has the test strategy's minimum, below the CQ's SNR.
+    let other = strategy("Other", strategy_keys(), Some(OperatorAlertSound::Beep));
     setup.other_strategies = vec![other.clone()];
     let mut bench = Bench::start(setup);
     bench.give(ja_cq());

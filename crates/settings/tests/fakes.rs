@@ -198,6 +198,18 @@ fn flex_models_are_read_from_the_sysml_model() {
 }
 
 #[test]
+fn shipped_auto_keys_are_read_from_their_own_attribute() {
+    let calls: i64 = shipped_auto_key(BUILTIN_BASE, "leaveCalls")
+        .parse()
+        .expect("a number");
+    assert!(calls > 0);
+    assert_eq!(shipped_auto_key(BUILTIN_BASE, "cqWhenIdle"), "false");
+    // The contest's own, not the built-ins' that stand before it.
+    assert_eq!(shipped_auto_key(CONTEST_AUTO_KEYS, "leaveCalls"), "()");
+    assert_eq!(shipped_auto_key(CONTEST_AUTO_KEYS, "cqWhenIdle"), "true");
+}
+
+#[test]
 fn dxcc_numbers_are_read_from_the_sysml_model() {
     let pairs = dxcc_numbers();
     assert!(pairs.len() > 300, "{}", pairs.len());

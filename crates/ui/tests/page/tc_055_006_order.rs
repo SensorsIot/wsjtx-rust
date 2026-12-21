@@ -44,7 +44,6 @@ fn given(list_come: bool) -> Page {
 }
 
 const RANKED: [&str; 3] = ["CQ JA1AAA PM95", "CQ K1ABC FN42", "CQ DL1XYZ JO62"];
-const ARRIVED: [&str; 3] = ["CQ K1ABC FN42", "CQ DL1XYZ JO62", "CQ JA1AAA PM95"];
 
 /// The base run: once the RankedList has come, the period stands in its order.
 // Proves: TC-055-006-P
@@ -54,12 +53,59 @@ fn a_period_stands_in_the_order_of_its_ranked_list() {
     assert_eq!(messages(&mut page), RANKED);
 }
 
+/// The period's RankedMessages have come and its RankedList has not: nothing of the period shows.
 // Proves: TC-055-006-P
 // Factor: ranked=notCome
 #[test]
-fn until_the_ranked_list_comes_the_messages_stand_in_the_order_ranking_gave_them() {
+fn until_the_ranked_list_comes_nothing_of_the_period_shows() {
     let mut page = given(false);
-    assert_eq!(messages(&mut page), ARRIVED);
+    assert_eq!(messages(&mut page), Vec::<String>::new());
+}
+
+/// A RankedList with complete false, then the period's RankedList with complete true: the first
+/// shows in its order, the second takes its place in its own order.
+// Proves: TC-055-006-P
+// Factor: ranked=partialThenComplete
+#[test]
+fn a_partial_ranked_list_shows_in_its_order_and_the_complete_one_takes_its_place() {
+    let (messages_come, ranked) = arrived();
+    // The partial attempt has decoded K1ABC and DL1XYZ and ranks DL1XYZ first: the reverse of
+    // their order in the complete RankedList.
+    let partial_ranked: Vec<RankedMessage> = [(1usize, 1u32), (0, 2)]
+        .iter()
+        .map(|&(at, rank)| {
+            let mut m = messages_come[at].clone();
+            m.rank = Some(rank);
+            m
+        })
+        .collect();
+    let mut partial = ranked_list(T0, partial_ranked);
+    partial.period_decoded.complete = false;
+    let mut page = Page::open(Opening::new(shack_base(), station_base(A)));
+    for m in &messages_come[..2] {
+        page.item(A, sourced(StationItem::RankedMessage(Box::new(m.clone()))));
+    }
+    page.item(A, sourced(StationItem::RankedList(Box::new(partial))));
+    assert_eq!(
+        messages(&mut page),
+        ["CQ DL1XYZ JO62", "CQ K1ABC FN42"],
+        "the partial RankedList in its order"
+    );
+    page.item(
+        A,
+        sourced(StationItem::RankedMessage(Box::new(
+            messages_come[2].clone(),
+        ))),
+    );
+    page.item(
+        A,
+        sourced(StationItem::RankedList(Box::new(ranked_list(T0, ranked)))),
+    );
+    assert_eq!(
+        messages(&mut page),
+        RANKED,
+        "the complete RankedList in its place, in its own order"
+    );
 }
 
 /// Marks the header of a column of Band Activity, found by its text, for a click.

@@ -2,8 +2,12 @@
 //! reached by a WebSocket client of RFC 6455 written here, since the crate has no client of its own.
 //!
 //! The browser is found at WSTX_BROWSER, else where Edge stands on Windows. It keeps its profile in
-//! a directory of the test's own and ends with the test; it runs in a Job Object that ends it with
-//! the test process too, also where that process ends without unwinding (a time limit, a kill).
+//! a directory of the test's own, and its temporary files in a folder of that directory; both go
+//! with the test. It runs in a Job Object that ends it with the test, also where the test fails or
+//! panics, and with the test process, also where that ends without unwinding (a time limit, a kill).
+//!
+//! At most AT_ONCE browsers run in the test process at once: a test waits for its turn before it
+//! starts its browser, and gives the turn back once every process of its browser has ended.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
@@ -11,6 +15,7 @@ use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, fs, mem, ptr, thread};
 
@@ -19,9 +24,10 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
 };
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-    SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
+    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
+    TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
 };
 use windows_sys::Win32::System::Threading::{
     OpenThread, ResumeThread, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
@@ -36,6 +42,37 @@ const EDGE: [&str; 2] = [
     "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
     "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
 ];
+
+/// The most browsers of tests that run at once in one test process, whatever its threads: each is
+/// a dozen processes and some hundred MB.
+pub const AT_ONCE: usize = 4;
+
+/// The browsers of this process that hold a turn, and the signal that one gave its turn back.
+static RUNNING: Mutex<usize> = Mutex::new(0);
+static FREED: Condvar = Condvar::new();
+
+/// One of the AT_ONCE turns, given back when it is dropped.
+struct Turn;
+
+impl Turn {
+    /// Waits until fewer than AT_ONCE browsers hold a turn, and takes one.
+    fn take() -> Self {
+        let mut running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
+        while *running >= AT_ONCE {
+            running = FREED.wait(running).unwrap_or_else(PoisonError::into_inner);
+        }
+        *running += 1;
+        Turn
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        let mut running = RUNNING.lock().unwrap_or_else(PoisonError::into_inner);
+        *running -= 1;
+        FREED.notify_one();
+    }
+}
 
 /// The browser's program.
 fn program() -> PathBuf {
@@ -104,6 +141,11 @@ impl Socket {
 
     /// Sends one text message.
     pub fn send(&mut self, text: &str) {
+        self.try_send(text).expect("a message to the browser");
+    }
+
+    /// Sends one text message; a browser that has gone is no failure here.
+    fn try_send(&mut self, text: &str) -> std::io::Result<()> {
         let payload = text.as_bytes();
         let mut frame = vec![0x81u8];
         match payload.len() {
@@ -120,9 +162,7 @@ impl Socket {
         let mask = [0x5au8, 0x17, 0xc3, 0x88];
         frame.extend_from_slice(&mask);
         frame.extend(payload.iter().enumerate().map(|(at, b)| b ^ mask[at % 4]));
-        self.stream
-            .write_all(&frame)
-            .expect("a message to the browser");
+        self.stream.write_all(&frame)
     }
 
     /// The next text message; a ping is answered on the way.
@@ -196,15 +236,23 @@ pub struct Browser {
     next_id: u64,
     /// The events of the tab that came while a command waited, oldest first.
     pub events: Vec<Json>,
-    /// Dropped before the profile: what is left of the browser ends before its directory goes.
+    /// Dropped before the profile: every process of the browser has ended before its directory goes.
     _job: Job,
     _profile: OwnDirectory,
+    /// Dropped last: the turn is given back once the browser and its directory are gone.
+    _turn: Turn,
 }
 
 impl Browser {
-    /// Starts the browser without a window and opens one tab at `url`, in a window of this size.
+    /// Starts the browser without a window and opens one tab at `url`, in a window of this size,
+    /// once fewer than AT_ONCE browsers run in this process.
     pub fn start(url: &str, width: u32, height: u32) -> Self {
+        // Dropped in the opposite order where the start fails: the job, the directory, the turn.
+        let turn = Turn::take();
         let profile = OwnDirectory::new("browser");
+        // The browser's temporary folders (msedge_url_fetcher*, scoped_dir*, ...) go with its profile.
+        let temporary = profile.0.join("Temp");
+        fs::create_dir_all(&temporary).expect("the browser's temporary folder");
         let job = Job::new();
         let mut command = Command::new(program());
         command
@@ -221,6 +269,8 @@ impl Browser {
                 &format!("--user-data-dir={}", profile.0.display()),
                 "about:blank",
             ])
+            .env("TEMP", &temporary)
+            .env("TMP", &temporary)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -234,6 +284,7 @@ impl Browser {
             events: Vec::new(),
             _job: job,
             _profile: profile,
+            _turn: turn,
         };
         let target = browser.command(
             "Target.createTarget",
@@ -355,6 +406,8 @@ impl Browser {
     }
 }
 
+/// Never panics, also not while the test unwinds: the browser closes, else it is killed; what is
+/// left of it the job ends when it is dropped.
 impl Drop for Browser {
     fn drop(&mut self) {
         let id = self.next_id;
@@ -363,12 +416,13 @@ impl Drop for Browser {
             ("method", string("Browser.close")),
             ("params", object(vec![])),
         ]);
-        self.socket.send(&close.text());
-        for _ in 0..30 {
-            if let Ok(Some(_)) = self.child.try_wait() {
-                return;
+        if self.socket.try_send(&close.text()).is_ok() {
+            for _ in 0..30 {
+                if let Ok(Some(_)) = self.child.try_wait() {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
             }
-            thread::sleep(Duration::from_millis(100));
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -421,10 +475,30 @@ impl Job {
     }
 }
 
+/// Ends every process in the job and waits, up to HANGS, until none is left.
 impl Drop for Job {
     fn drop(&mut self) {
-        // SAFETY: the handle is owned here and closed once.
-        unsafe { CloseHandle(self.0) };
+        let started = Instant::now();
+        // SAFETY: the handle is owned here and closed once; the information is written into a
+        // value of its own type and size.
+        unsafe {
+            TerminateJobObject(self.0, 1);
+            loop {
+                let mut information: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = mem::zeroed();
+                let read = QueryInformationJobObject(
+                    self.0,
+                    JobObjectBasicAccountingInformation,
+                    (&mut information as *mut JOBOBJECT_BASIC_ACCOUNTING_INFORMATION).cast(),
+                    mem::size_of_val(&information) as u32,
+                    ptr::null_mut(),
+                );
+                if read == 0 || information.ActiveProcesses == 0 || started.elapsed() > HANGS {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            CloseHandle(self.0);
+        }
     }
 }
 

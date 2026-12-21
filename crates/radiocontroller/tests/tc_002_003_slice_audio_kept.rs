@@ -270,7 +270,7 @@ fn a_change_of_the_radio_settings_opens_a_refused_input_again() {
 #[test]
 fn a_change_that_names_no_input_opens_a_refused_one_not_again() {
     let mut w = refused();
-    w.change(|s| s.remember_tx_level = true);
+    w.change(|s| s.remember_tune_level = true);
     w.name_output(Some("another output"));
     w.run_ms(5000);
     is(&w, AudioRefused);

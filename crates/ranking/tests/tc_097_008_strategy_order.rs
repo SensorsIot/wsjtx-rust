@@ -103,18 +103,27 @@ fn wanted_then_callers_then_candidates_by_most_wanted_then_the_unranked() {
 // Factor: criterion=noCriterion
 // Proves: TC-097-008-P
 #[test]
-fn without_a_criterion_the_stronger_snr_comes_first_and_no_most_wanted_mark() {
+fn without_a_criterion_the_order_of_decoding_decides_and_no_most_wanted_mark() {
+    // PY1ABC, decoded first, is the weaker, on the higher frequency and after DL1ABC in the
+    // order of callsigns: none of these orders a group.
     let mut setup = base();
     setup.keys.order.clear();
     let mut bench = Bench::start(setup);
-    let list = bench.period(base_messages());
+    let list = bench.period(vec![
+        cq("PY1ABC", Some("GG66")).snr(-15).hz(2000.0),
+        std_msg(SHACK_CALL, "JA1XYZ", exch_report(-10)).snr(-20),
+        cq("W1AW", Some("FN31")).snr(-18),
+        cq("DL1ABC", Some("JO51")).snr(-5).hz(500.0),
+        free_text("TNX 73 GL").snr(-1),
+    ]);
     assert_eq!(
-        contents(&list)[..4],
+        contents(&list),
         [
             "CQ W1AW FN31",
             "HB9BLA JA1XYZ -10",
+            "CQ PY1ABC GG66",
             "CQ DL1ABC JO51",
-            "CQ PY1ABC GG66"
+            "TNX 73 GL",
         ]
     );
     for r in &list.ranked_messages {
@@ -266,28 +275,116 @@ fn message_that_names_no_station_comes_after_every_unranked_station() {
     );
 }
 
-// Factor: decoded messages that name no other station, two neighbouring keys differing
+// Factor: criterion=distanceUnknown, two decoded messages that name no other station
 // Proves: TC-097-008-E
 #[test]
-fn among_messages_of_no_station_snr_then_frequency_then_message_number_decide() {
-    let rows: Vec<(&str, DecodedMessage, DecodedMessage, [&str; 2])> = vec![
-        (
-            "SNR before frequency",
-            free_text("AAA").snr(-10).hz(500.0),
-            free_text("BBB").snr(-5).hz(2000.0),
-            ["BBB", "AAA"],
-        ),
-        (
-            "frequency before messageNumber",
-            free_text("AAA").hz(1000.0),
-            free_text("BBB").hz(500.0),
-            ["BBB", "AAA"],
-        ),
-    ];
-    for (name, first_given, second_given, expected) in rows {
-        let order = two(vec![], |_| {}, first_given, second_given);
-        assert_eq!(order, expected, "{name}");
+fn among_messages_of_no_station_the_message_number_alone_decides() {
+    // BBB, decoded later, is the stronger and on the lower frequency; with an order of criteria
+    // too, which does not order these messages.
+    for order in [vec![], vec![QSOValueCriterion::Snr]] {
+        let got = two(
+            order.clone(),
+            |_| {},
+            free_text("AAA").snr(-10).hz(2000.0),
+            free_text("BBB").snr(-5).hz(500.0),
+        );
+        assert_eq!(got, ["AAA", "BBB"], "order {order:?}");
     }
+}
+
+// Factor: criterion=defaultOrder
+// Proves: TC-097-008-P
+#[test]
+fn default_order_puts_a_cq_first_then_the_farther_then_the_stronger_then_the_earlier_decoded() {
+    // Default's order (Settings, BuiltinOperatingStrategies::default): cq, distance, snr; with
+    // treat73AsCQ an RR73 and a 73 to another callsign are ranked candidates.
+    let mut setup = Setup::default();
+    setup.keys.order = vec![
+        QSOValueCriterion::Cq,
+        QSOValueCriterion::Distance,
+        QSOValueCriterion::Snr,
+    ];
+    setup.keys.treat73_as_cq = Some(true);
+    let mut bench = Bench::start(setup);
+    let list = bench.period(vec![
+        // An RR73 of the farthest and strongest station, decoded first.
+        std_msg("W1AW", "PY1ABC", exch_roger("RR73")).snr(-2),
+        // Two CQs from one grid: one distance; the stronger decoded later.
+        cq("DL1ABC", Some("JO51")).snr(-15),
+        cq("DK2XY", Some("JO51")).snr(-5),
+        // The farther CQ, weakest.
+        cq("JA1XYZ", Some("PM95")).snr(-20),
+        // Two CQs equal in every criterion: the earlier decoded first.
+        cq("DL2XX", Some("JO51")).snr(-5).hz(2000.0),
+        cq("DK1AA", Some("JO51")).snr(-5).hz(500.0),
+        // A 73 of a nearer station than PY1ABC.
+        std_msg("W1AW", "DL3ZZ", exch_roger("73")).snr(-1),
+    ]);
+    assert_eq!(
+        contents(&list),
+        vec![
+            "CQ JA1XYZ PM95",
+            "CQ DK2XY JO51",
+            "CQ DL2XX JO51",
+            "CQ DK1AA JO51",
+            "CQ DL1ABC JO51",
+            "W1AW PY1ABC RR73",
+            "W1AW DL3ZZ 73",
+        ]
+    );
+    assert!(
+        list.ranked_messages.iter().all(|r| r.rank.is_some()),
+        "{list:#?}"
+    );
+}
+
+// Factor: criterion=cq
+// Proves: TC-097-008-P
+#[test]
+fn cq_puts_a_cq_before_a_signoff_decoded_earlier_farther_and_stronger() {
+    for word in ["RR73", "73"] {
+        let got = two(
+            vec![
+                QSOValueCriterion::Cq,
+                QSOValueCriterion::Distance,
+                QSOValueCriterion::Snr,
+            ],
+            |s| s.keys.treat73_as_cq = Some(true),
+            std_msg("W1AW", "JA1XYZ", exch_roger(word)).snr(-2),
+            cq("DL1ABC", Some("JO51")).snr(-15),
+        );
+        assert_eq!(
+            got,
+            vec!["CQ DL1ABC JO51".to_string(), format!("W1AW JA1XYZ {word}")],
+            "{word}"
+        );
+    }
+}
+
+// Factor: criterion=cq, two CQs and two signoffs
+// Proves: TC-097-008-E
+#[test]
+fn cq_is_equal_among_the_cqs_and_among_the_others() {
+    // The next criterion, snr, decides within each: the stronger, decoded later, first.
+    let mut setup = Setup::default();
+    setup.keys.order = vec![QSOValueCriterion::Cq, QSOValueCriterion::Snr];
+    setup.keys.treat73_as_cq = Some(true);
+    let mut bench = Bench::start(setup);
+    let list = bench.period(vec![
+        std_msg("W1AW", "JA1XYZ", exch_roger("RR73")).snr(-15),
+        cq("DL1ABC", Some("JO51")).snr(-15),
+        std_msg("W1AW", "K1ABC", exch_roger("73")).snr(-5),
+        cq("DK2XY", Some("JO52")).snr(-5),
+    ]);
+    assert_eq!(
+        contents(&list),
+        vec![
+            "CQ DK2XY JO52",
+            "CQ DL1ABC JO51",
+            "W1AW K1ABC 73",
+            "W1AW JA1XYZ RR73",
+        ]
+    );
 }
 
 // Factor: criterion=distanceUnknown, the shack without a grid locator
@@ -300,10 +397,11 @@ fn every_distance_is_unknown_while_the_shack_has_no_grid_locator() {
         cq("DL1ABC", Some("JO51")).snr(-5),
         cq("JA1XYZ", Some("PM95")).snr(-15),
     );
+    // Known distances would put JA1XYZ first.
     assert_eq!(
         order,
         vec!["CQ DL1ABC JO51", "CQ JA1XYZ PM95"],
-        "equal: the SNR decides"
+        "equal: the order of decoding decides"
     );
 }
 
@@ -376,57 +474,31 @@ fn callers_not_ranked_stand_among_the_unranked() {
     assert!(unranked.contains(&"HB9BLA JA1XYZ -10") && unranked.contains(&"TNX 73 GL"));
 }
 
-// Factor: the keys after the criteria, two neighbouring keys differing
+// Factor: criterion=tieAfterCriteria
 // Proves: TC-097-008-E
 #[test]
-fn after_the_criteria_snr_then_frequency_then_callsign_then_message_number_decide() {
-    type Row = (
-        &'static str,
-        DecodedMessage,
-        DecodedMessage,
-        [&'static str; 2],
-    );
-    let rows: Vec<Row> = vec![
-        (
-            "SNR before frequency",
-            cq("W1AW", None).snr(-10).hz(500.0),
-            cq("K1ABC", None).snr(-5).hz(2000.0),
-            ["CQ K1ABC", "CQ W1AW"],
-        ),
-        (
-            "frequency before callsign",
-            cq("W1AW", None).hz(500.0),
-            cq("K1ABC", None).hz(1000.0),
-            ["CQ W1AW", "CQ K1ABC"],
-        ),
-        (
-            "callsign before messageNumber",
-            cq("W1AW", None),
-            cq("K1ABC", None),
-            ["CQ K1ABC", "CQ W1AW"],
-        ),
-        (
-            "the beginning of a longer callsign first",
-            cq("K1ABC", None),
-            cq("K1AB", None),
-            ["CQ K1AB", "CQ K1ABC"],
-        ),
-        (
-            "'/' before the digits",
-            cq("W1AW7", None),
-            cq("W1AW/7", None),
-            ["CQ W1AW/7", "CQ W1AW7"],
-        ),
-        (
-            "the digits before the letters",
-            cq("W1AWB", None),
-            cq("W1AW2", None),
-            ["CQ W1AW2", "CQ W1AWB"],
-        ),
+fn equal_in_every_criterion_the_earlier_decoded_comes_first_whatever_snr_frequency_and_callsign() {
+    // Both from FN42: one distance. The later decoded is the stronger, on the lower frequency
+    // and first in the order of callsigns ("/" before the digits, the digits before the
+    // letters, the beginning of a longer callsign first).
+    let rows: [(&str, &str); 4] = [
+        ("W1XYZ", "K1ABC"),
+        ("W1AW7", "W1AW/7"),
+        ("W1AWB", "W1AW2"),
+        ("K1ABC", "K1AB"),
     ];
-    for (name, first_given, second_given, expected) in rows {
-        let order = two(vec![], |_| {}, first_given, second_given);
-        assert_eq!(order, expected, "{name}");
+    for (first, second) in rows {
+        let got = two(
+            vec![QSOValueCriterion::Distance],
+            |_| {},
+            cq(first, Some("FN42")).snr(-15).hz(2000.0),
+            cq(second, Some("FN42")).snr(-5).hz(500.0),
+        );
+        assert_eq!(
+            got,
+            vec![format!("CQ {first} FN42"), format!("CQ {second} FN42")],
+            "{first} decoded before {second}"
+        );
     }
 }
 
@@ -450,14 +522,30 @@ fn equal_in_every_other_key_the_lower_message_number_comes_first() {
 // Proves: TC-097-008-E
 #[test]
 fn results_without_a_rank_follow_in_one_group_by_the_same_keys() {
-    let mut bench = Bench::start(Setup::default());
+    // Under the order snr: DL1ABC ranked; K1ABC and W1XYZ worked on 20m, without a rank, the
+    // stronger W1XYZ first though decoded later; the texts last, by their messageNumber alone.
+    let mut setup = Setup::default();
+    setup.keys.order = vec![QSOValueCriterion::Snr];
+    setup.records = vec![
+        rec("K1ABC", Some("20m"), T0_DATE, "110000"),
+        rec("W1XYZ", Some("20m"), T0_DATE, "110500"),
+    ];
+    let mut bench = Bench::start(setup);
     let list = bench.period(vec![
         free_text("WEAK TEXT").snr(-20),
-        free_text("STRONG TEXT").snr(-2),
         cq("K1ABC", Some("FN42")).snr(-24),
+        free_text("STRONG TEXT").snr(-2),
+        cq("W1XYZ", Some("FN31")).snr(-5),
+        cq("DL1ABC", Some("JO51")).snr(-22),
     ]);
     assert_eq!(
-        contents(&list),
-        vec!["CQ K1ABC FN42", "STRONG TEXT", "WEAK TEXT"]
+        order(&list),
+        vec![
+            ("CQ DL1ABC JO51".to_string(), Some(0)),
+            ("CQ W1XYZ FN31".to_string(), None),
+            ("CQ K1ABC FN42".to_string(), None),
+            ("WEAK TEXT".to_string(), None),
+            ("STRONG TEXT".to_string(), None),
+        ]
     );
 }

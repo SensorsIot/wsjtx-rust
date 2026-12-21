@@ -2,12 +2,14 @@
 
 mod common;
 
-use common::radio::{range, Does, Radio, LSB, USB_DATA, X};
+use common::radio::{kind, range, Does, Radio, LSB, USB_DATA, X};
 use common::{
     power, working_frequency, Setup, World, A, DIAL_20M_FT4, DIAL_20M_FT8, DIAL_40M_FT8,
     DIAL_80M_FT8, FT8_PERIOD_MS,
 };
-use wstx_radiocontroller::{link_times, BandOffer, BandRefusal, ExchangeFailure, FrequencyRange};
+use wstx_radiocontroller::{
+    link_times, BandOffer, BandRefusal, ExchangeFailure, FrequencyRange, HamlibExchange,
+};
 use wstx_settings::OperatingMode::{Ft4, Ft8};
 use wstx_settings::{builtin_operating_strategies, Activity, StationRecord, WorkingFrequency};
 use wstx_transmit::TransmitterUse::ForMessage;
@@ -164,128 +166,155 @@ fn without_a_frequency_marked_preferred_the_first_is_the_dial_of_its_band() {
     dial_becomes(&mut w, DIAL_40M_FT8_OWN);
 }
 
-/// The dial is turned at the radio; the polls that follow read it.
-#[track_caller]
-fn dial_turned(w: &mut World, dial_hz: f64) -> usize {
-    let mark = w.mark();
-    w.radio.set(|r| r.dial_hz = dial_hz);
-    w.until("the dial read", 5000, |w| {
-        w.slice(A).actual_dial_frequency_hz == Some(dial_hz)
-    });
-    w.run_ms(2 * link_times::POLL_MS);
-    mark
+/// What the station has before the dial is turned at the radio: its band, its desired dial
+/// frequency and bandRefusal.
+type Held = (Option<String>, Option<f64>, Option<BandRefusal>);
+
+fn held(w: &World) -> Held {
+    let slice = w.slice(A);
+    (
+        slice.band,
+        slice.desired_dial_frequency_hz,
+        slice.band_refusal,
+    )
 }
 
-/// The dial turned at the radio is followed: nothing sets it back.
+/// The dial is turned at the radio to a dial of another band, or of none.
+fn dial_turned(w: &mut World, dial_hz: f64) -> (usize, Held) {
+    let before = held(w);
+    assert_ne!(before.1, Some(dial_hz), "the dial turned differs");
+    let mark = w.mark();
+    w.radio.set(|r| r.dial_hz = dial_hz);
+    (mark, before)
+}
+
+/// The dial turned at the radio is read and set back to desiredDialFrequency, once, with no fault;
+/// the band, desiredDialFrequency and bandRefusal stay as they were all the while.
 #[track_caller]
-fn followed(w: &World, mark: usize, dial_hz: f64) {
-    assert_eq!(w.count(mark, X::SetFrequency), 0, "nothing set back");
-    assert_eq!(w.radio.state.borrow().dial_hz, dial_hz);
-    assert_eq!(w.slice(A).actual_dial_frequency_hz, Some(dial_hz));
+fn set_back(w: &mut World, mark: usize, before: &Held) {
+    let desired = before.1.expect("a desired dial");
+    w.until("the dial set back", 20_000, |w| {
+        assert_eq!(&held(w), before, "the band, its dial and bandRefusal stay");
+        w.count(mark, X::SetFrequency) > 0 && w.radio.state.borrow().dial_hz == desired
+    });
+    let course = w.kinds_of(mark, &[X::ReadFrequency, X::SetFrequency]);
+    assert_eq!(
+        course.first(),
+        Some(&X::ReadFrequency),
+        "read, then set back"
+    );
+    w.run_ms(2 * link_times::POLL_MS);
+    assert_eq!(&held(w), before);
+    let sets: Vec<_> = w
+        .exchanges(mark)
+        .into_iter()
+        .filter(|e| kind(e) == X::SetFrequency)
+        .collect();
+    assert_eq!(
+        sets,
+        [HamlibExchange::SetFrequency(desired)],
+        "set back once"
+    );
+    assert_eq!(w.slice(A).actual_dial_frequency_hz, Some(desired));
     assert!(!w.slice(A).value_not_set_back);
     assert_eq!(w.halt_causes(mark), []);
 }
 
-// Factor: source=dialChangedAtRadio
+// Factor: source=dialSetBack
 // Proves: TC-009-008-P
 #[test]
-fn a_dial_changed_at_the_radio_is_followed_and_its_band_taken() {
+fn a_dial_turned_at_the_radio_while_auto_is_on_and_the_qso_active_is_set_back() {
     let mut w = World::linked(Setup::cat());
-    let mark = dial_turned(&mut w, DIAL_40M_FT8);
-    has(&w, Some("40m"), Some(DIAL_40M_FT8));
-    assert_eq!(w.slice(A).band_refusal, None);
-    followed(&w, mark, DIAL_40M_FT8);
+    w.station_changes(A, |s| {
+        s.auto_on = true;
+        s.qso_active = true;
+    });
+    let (mark, before) = dial_turned(&mut w, DIAL_40M_FT8);
+    assert_eq!(before, (Some("20m".into()), Some(DIAL_20M_FT8), None));
+    set_back(&mut w, mark, &before);
 }
 
-// Factor: source=dialChangedAtRadio
+// Factor: source=dialSetBack
 // Proves: TC-009-008-P
 #[test]
-fn a_dial_changed_at_the_radio_is_followed_also_while_auto_is_on_or_the_qso_active() {
-    let busy: [fn(&mut wstx_radiocontroller::StationValues); 2] =
-        [|s| s.auto_on = true, |s| s.qso_active = true];
-    for (n, change) in busy.into_iter().enumerate() {
+fn a_dial_turned_at_the_radio_is_set_back_whatever_the_station_does() {
+    let doing: [fn(&mut wstx_radiocontroller::StationValues); 3] =
+        [|_| (), |s| s.auto_on = true, |s| s.qso_active = true];
+    for change in doing {
         let mut w = World::linked(Setup::cat());
         w.station_changes(A, change);
-        let mark = dial_turned(&mut w, DIAL_40M_FT8);
-        assert_eq!(w.slice(A).band.as_deref(), Some("40m"), "case {n}");
-        assert_eq!(w.slice(A).desired_dial_frequency_hz, Some(DIAL_40M_FT8));
-        assert_eq!(w.slice(A).band_refusal, None, "never refused");
-        followed(&w, mark, DIAL_40M_FT8);
+        let (mark, before) = dial_turned(&mut w, DIAL_40M_FT8);
+        set_back(&mut w, mark, &before);
     }
 }
 
-// Factor: source=dialChangedAtRadio
+// Factor: source=dialSetBack
 // Proves: TC-009-008-P
 #[test]
-fn a_dial_changed_at_the_radio_changes_nothing_else_and_the_radio_mode_is_set_back() {
+fn a_dial_turned_at_the_radio_leaves_the_band_refusal_and_the_radio_mode_is_set_back_too() {
     let mut w = World::linked(Setup::cat());
     w.choose_band(A, NO_FREQUENCY);
-    let refusal = Some(BandRefusal::NoWorkingFrequency);
-    assert_eq!(w.slice(A).band_refusal, refusal);
-    let mark = dial_turned(&mut w, DIAL_40M_FT8);
+    assert_eq!(
+        w.slice(A).band_refusal,
+        Some(BandRefusal::NoWorkingFrequency)
+    );
+    let (mark, before) = dial_turned(&mut w, DIAL_40M_FT8);
     w.radio.set(|r| r.radio_mode = LSB);
-    w.run_ms(2 * link_times::POLL_MS);
-    has(&w, Some("40m"), Some(DIAL_40M_FT8));
-    assert_eq!(w.slice(A).band_refusal, refusal, "bandRefusal stays");
+    set_back(&mut w, mark, &before);
     assert_eq!(w.radio.state.borrow().radio_mode, USB_DATA);
     assert_eq!(w.count(mark, X::SetRadioMode), 1);
-    followed(&w, mark, DIAL_40M_FT8);
 }
 
-// Factor: source=dialChangedAtRadio
-// Proves: TC-009-008-P
+// Factor: source=dialSetBack
+// Proves: TC-009-008-N
 #[test]
-fn the_transmitter_takes_the_band_of_a_dial_changed_at_the_radio() {
+fn the_transmitter_keeps_the_band_of_the_station_when_the_dial_is_turned_at_the_radio() {
     let mut w = World::linked(Setup::cat().with(|s| {
-        s.remember_tx_level = true;
         s.kept_tx_powers = vec![power("20m", 50), power("40m", 20)];
     }));
     w.until("the output power of 20 m", 2 * FT8_PERIOD_MS, |w| {
         w.radio.state.borrow().output_power == 0.5
     });
-    let mark = dial_turned(&mut w, DIAL_40M_FT8);
-    w.until("the output power of 40 m", 2 * FT8_PERIOD_MS, |w| {
-        w.radio.state.borrow().output_power == 0.2
-    });
-    followed(&w, mark, DIAL_40M_FT8);
+    let (mark, before) = dial_turned(&mut w, DIAL_40M_FT8);
+    set_back(&mut w, mark, &before);
+    w.run_ms(2 * FT8_PERIOD_MS);
+    assert_eq!(w.radio.state.borrow().output_power, 0.5);
+    assert_eq!(
+        w.count(mark, X::SetOutputPower),
+        0,
+        "the power of 40 m never set"
+    );
 }
 
-// Factor: source=dialChangedAtRadio
+// Factor: source=dialSetBack
 // Proves: TC-009-008-E
 #[test]
-fn a_dial_turned_while_keyed_is_followed_after_the_release() {
+fn a_dial_turned_while_keyed_is_set_back_after_the_release() {
     let mut w = World::linked(Setup::cat());
     w.on_the_air(A);
     w.nothing_to_send(A);
-    let mark = w.mark();
-    w.radio.set(|r| r.dial_hz = DIAL_40M_FT8);
+    let (mark, before) = dial_turned(&mut w, DIAL_40M_FT8);
     while w.count(mark, X::Release) == 0 {
-        has(&w, Some("20m"), Some(DIAL_20M_FT8));
+        assert_eq!(held(&w), before);
         assert!(w.clock.passed_ms() < 1_100_000, "a release");
         w.step();
     }
-    w.until("the dial followed", 5000, |w| {
-        w.slice(A).desired_dial_frequency_hz == Some(DIAL_40M_FT8)
-    });
-    let course = w.kinds_of(mark, &[X::Release, X::ReadFrequency]);
+    set_back(&mut w, mark, &before);
+    let course = w.kinds_of(mark, &[X::Release, X::ReadFrequency, X::SetFrequency]);
     assert_eq!(
         course.first(),
         Some(&X::Release),
-        "nothing read while keyed"
+        "nothing read or set while keyed"
     );
-    w.run_ms(2 * link_times::POLL_MS);
-    has(&w, Some("40m"), Some(DIAL_40M_FT8));
-    followed(&w, mark, DIAL_40M_FT8);
 }
 
-// Factor: source=dialChangedOutsideBands
+// Factor: source=dialSetBack
 // Proves: TC-009-008-P
 #[test]
-fn a_dial_changed_at_the_radio_outside_every_band_leaves_no_band() {
+fn a_dial_turned_at_the_radio_outside_every_band_is_set_back() {
     let mut w = World::linked(Setup::cat());
-    let mark = dial_turned(&mut w, DIAL_OUTSIDE_BANDS);
-    has(&w, None, Some(DIAL_OUTSIDE_BANDS));
-    followed(&w, mark, DIAL_OUTSIDE_BANDS);
+    let (mark, before) = dial_turned(&mut w, DIAL_OUTSIDE_BANDS);
+    set_back(&mut w, mark, &before);
 }
 
 // Factor: trigger=operatingModeChanged

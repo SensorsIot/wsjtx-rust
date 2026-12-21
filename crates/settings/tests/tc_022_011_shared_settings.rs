@@ -52,6 +52,25 @@ fn record_updated_meanwhile_raises_no_revision_and_refuses_nothing() {
     assert_taken(&answer);
 }
 
+// Factor: change=catPlaceKeptMeanwhile
+// Proves: TC-022-011-E
+#[test]
+fn cat_place_kept_meanwhile_raises_no_revision_and_refuses_nothing() {
+    let mut bench = Bench::new();
+    let rev = bench.values().revision;
+    let place = cat_place("COM4", 9600);
+    let kept = save(None, vec![SettingChange::CatPlace(Some(place.clone()))]);
+    assert_taken(&bench.ask(C::RadioControllerSettings, kept));
+    let v = bench.values();
+    assert_eq!(v.cat_place, Some(place.clone()), "every reader finds it");
+    assert_eq!(v.revision, rev, "it counts as no change");
+    let answer = bench.ask(op(), save(Some(rev), vec![SettingChange::HoldTx(true)]));
+    assert_taken(&answer);
+    let next = bench.restart().values();
+    assert_eq!(next.cat_place, Some(place), "kept to the next run");
+    assert_eq!(next.revision, rev + 1);
+}
+
 // Factor: viewChange=taken
 // Proves: TC-022-011-P
 #[test]
@@ -379,6 +398,11 @@ fn request_its_connection_does_not_carry_is_refused_with_its_field() {
             Some("changes"),
         ),
         (C::StationSettings(A), callsign(), Some("callsign")),
+        (
+            C::StationSettings(A),
+            save(None, vec![SettingChange::CatPlace(None)]),
+            Some("catPlace"),
+        ),
         (C::RankingSettings(A), entry(), Some("collection")),
         (C::QsoSettings(A), callsign(), Some("callsign")),
         (C::AutoSettings(A), entry(), Some("collection")),

@@ -32,6 +32,40 @@ fn a_station_in_its_retry_pause_is_passed_over() {
     assert_eq!(b.asked(), [called(OTHER)]);
 }
 
+/// HIS left by the LeaveMode, in his retry pause.
+fn his_pause() -> Bench {
+    let mut b = Bench::new(keys());
+    b.list(vec![cq(HIS)]);
+    for _ in 0..3 {
+        b.round(vec![]);
+    }
+    assert_eq!(b.auto.retry_pauses().len(), 1, "inconclusive: no pause");
+    b.asked();
+    b
+}
+
+// Factor: pickList=firstInRetryPauseCalls
+// Proves: TC-039-004-P
+#[test]
+fn a_station_in_its_retry_pause_that_calls_the_station_is_called() {
+    let mut b = his_pause();
+    let calls = to_me("FN42");
+    b.list(vec![calls.clone(), cq(OTHER)]);
+    assert_eq!(b.asked(), [Asked::Call(calls.message.content)]);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+}
+
+// Factor: pickList=firstInRetryPause; his 73 or RR73 to the station does not call it (CL-097-02)
+// Proves: TC-039-004-N
+#[test]
+fn a_station_in_its_retry_pause_with_a_73_to_the_station_is_passed_over() {
+    for tail in ["73", "RR73"] {
+        let mut b = his_pause();
+        b.list(vec![to_me(tail), cq(OTHER)]);
+        assert_eq!(b.asked(), [called(OTHER)], "{tail}");
+    }
+}
+
 /// A QSO of Auto with HIS that his next 73 completes.
 fn near_completion() -> Bench {
     let mut b = Bench::new(keys());

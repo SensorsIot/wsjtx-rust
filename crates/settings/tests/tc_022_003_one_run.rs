@@ -84,7 +84,6 @@ fn first_start_gives_every_part_as_its_definition_gives_it() {
     assert_eq!(v.decode_depth, ShackSettings::DECODE_DEPTH);
     assert_eq!(v.super_fox_tolerance, ShackSettings::SUPER_FOX_TOLERANCE);
     assert_eq!(v.split, ShackSettings::SPLIT);
-    assert_eq!(v.remember_tx_level, ShackSettings::REMEMBER_TX_LEVEL);
     assert_eq!(v.remember_tune_level, ShackSettings::REMEMBER_TUNE_LEVEL);
     assert_eq!(v.kept_common_tx_level, ShackSettings::KEPT_COMMON_TX_LEVEL);
     assert_eq!(v.web_bind, ShackSettings::WEB_BIND);

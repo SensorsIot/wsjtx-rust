@@ -321,7 +321,7 @@ impl CatRadio {
     fn effect(cat: &mut Cat, exchange: &HamlibExchange) {
         match exchange {
             HamlibExchange::SetFrequency(hz) => cat.dial_hz = *hz,
-            HamlibExchange::SetRadioMode(mode) => cat.radio_mode = *mode,
+            HamlibExchange::SetRadioMode { mode, .. } => cat.radio_mode = *mode,
             HamlibExchange::SetSplit(split) => cat.split = *split,
             HamlibExchange::Key { .. } => cat.transmitting = true,
             HamlibExchange::Release => cat.transmitting = false,
@@ -1387,7 +1387,6 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
         decode_depth: ShackSettings::DECODE_DEPTH,
         super_fox_tolerance: ShackSettings::SUPER_FOX_TOLERANCE,
         split: ShackSettings::SPLIT,
-        remember_tx_level: ShackSettings::REMEMBER_TX_LEVEL,
         remember_tune_level: ShackSettings::REMEMBER_TUNE_LEVEL,
         kept_tx_levels: Vec::new(),
         kept_tune_levels: Vec::new(),
@@ -1395,6 +1394,7 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
         kept_common_tx_level: ShackSettings::KEPT_COMMON_TX_LEVEL,
         input_audio_endpoint: Some(INPUT.into()),
         output_audio_endpoint: Some(OUTPUT.into()),
+        cat_place: None,
         flex_radio_address: None,
         flex_discovery_address: None,
         flex_register_port: None,

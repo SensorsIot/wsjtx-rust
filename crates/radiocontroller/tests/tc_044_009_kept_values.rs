@@ -2,8 +2,9 @@
 
 mod common;
 
-use common::radio::{Does, LSB, USB_DATA, X};
+use common::radio::{kind, set_radio_mode, width_of, Does, LSB, USB_DATA, X};
 use common::{power, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, DIAL_80M_FT8, FT8_PERIOD_MS};
+use wstx_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
 use wstx_radiocontroller::{
     link_times, ExchangeFailure, HaltCause, HamlibExchange, RadioAbility, RadioNotReady,
     SplitOperation,
@@ -94,12 +95,47 @@ fn what_is_changed_at_the_radio_is_set_back_after_its_next_reading() {
     assert_eq!(w.halt_causes(mark), []);
 }
 
+// Factor: trigger=dialDifferenceRead
+// Proves: TC-044-009-P
+#[test]
+fn a_dial_turned_at_the_radio_is_set_back_to_the_desired_dial_after_its_next_reading() {
+    let mut w = World::linked(Setup::cat());
+    assert_eq!(w.slice(A).desired_dial_frequency_hz, Some(DIAL_20M_FT8));
+    let mark = w.mark();
+    w.radio.set(|r| r.dial_hz = DIAL_40M_FT8);
+    w.until("the dial set back", 20_000, |w| {
+        w.count(mark, X::SetFrequency) > 0 && w.radio.state.borrow().dial_hz == DIAL_20M_FT8
+    });
+    let course = w.kinds_of(mark, &[X::ReadFrequency, X::SetFrequency]);
+    assert_eq!(
+        course.first(),
+        Some(&X::ReadFrequency),
+        "read, then set back"
+    );
+    w.run_ms(2 * link_times::POLL_MS);
+    let sets: Vec<_> = w
+        .exchanges(mark)
+        .into_iter()
+        .filter(|e| kind(e) == X::SetFrequency)
+        .collect();
+    assert_eq!(sets, [HamlibExchange::SetFrequency(DIAL_20M_FT8)]);
+    let slice = w.slice(A);
+    assert_eq!(
+        slice.desired_dial_frequency_hz,
+        Some(DIAL_20M_FT8),
+        "never taken"
+    );
+    assert_eq!(slice.actual_dial_frequency_hz, Some(DIAL_20M_FT8));
+    assert!(!slice.value_not_set_back);
+    assert_eq!(w.halt_causes(mark), []);
+    assert_eq!(w.not_ready(), []);
+}
+
 // Factor: trigger=newLink
 // Proves: TC-044-009-P
 #[test]
 fn a_new_link_sets_every_value_back_in_their_order() {
     let mut w = World::linked(Setup::cat().with(|s| {
-        s.remember_tx_level = true;
         s.kept_tx_powers = vec![power("20m", 50)];
     }));
     w.radio.once(X::ReadFrequency, Does::NoAnswer);
@@ -262,7 +298,10 @@ fn a_split_off_or_a_radio_mode_that_cannot_be_set_is_no_fault() {
     w.run_ms(2 * FT8_PERIOD_MS);
     assert!(!w.slice(A).value_not_set_back);
     assert_eq!(w.count(mark, X::SetSplit), 1);
-    assert_eq!(w.count(mark, X::SetRadioMode), 1);
+    // One setting on this link: the RadioMode with the width, then once more without one
+    // ('CL-044-09'), and no setting after it.
+    let widths: Vec<_> = w.exchanges(mark).iter().filter_map(width_of).collect();
+    assert_eq!(widths, [Some(RADIO_PASSBAND_HZ), None]);
     assert_eq!(w.halt_causes(mark), []);
     assert_eq!(w.not_ready(), []);
 }
@@ -305,6 +344,6 @@ fn a_difference_that_arose_while_keyed_is_set_back_after_the_release() {
     });
     let course = w.kinds_of(mark, &[X::Release, X::SetRadioMode]);
     assert_eq!(course, [X::Release, X::SetRadioMode]);
-    let set = HamlibExchange::SetRadioMode(USB_DATA);
+    let set = set_radio_mode(USB_DATA, Some(RADIO_PASSBAND_HZ));
     assert!(w.exchanges(mark).contains(&set));
 }

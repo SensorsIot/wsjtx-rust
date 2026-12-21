@@ -98,8 +98,8 @@ impl Heard {
     }
 }
 
-/// The keys of the tests: left after 3 unanswered calls, 5 while he hears the station; no move, no
-/// CQ.
+/// The keys of the tests: left after 3 unanswered calls, 5 while he hears the station, and for a
+/// station that calls the station; no move, no CQ.
 pub fn keys() -> AutoKeys {
     AutoKeys {
         leave_mode: LeaveMode::Calls,
@@ -115,6 +115,7 @@ pub fn keys() -> AutoKeys {
         retry_minutes: 10,
         cq_quiet_periods: 2,
         cq_calls: 2,
+        leave_for_calling_stations: true,
     }
 }
 

@@ -4,7 +4,10 @@
 mod common;
 
 use common::flex::{FakeFlex, FlexDoes};
-use common::radio::{rig, Does, FakeRadio, COM4, X};
+use common::radio::{
+    rig, set_radio_mode, set_second_vfo_radio_mode, Does, FakeRadio, COM4, LSB, OWN_WIDTH_HZ,
+    USB_DATA, X,
+};
 use common::sound::{FakeOutput, Opens};
 use common::{waveform_of, Clock, Events, OUT};
 use wstx_radiocontroller::{
@@ -17,6 +20,23 @@ const TIMES: ExchangeTimes = ExchangeTimes {
     answer_max_ms: 1000,
     exchange_max_ms: 5000,
 };
+
+#[test]
+fn the_settings_forget_the_cat_place_only_when_another_radio_is_named() {
+    let place = wstx_settings::CatPlace {
+        container: None,
+        usb_parent: None,
+        serial_port: COM4.into(),
+        serial_rate: 9600,
+    };
+    let mut settings = common::cat_settings();
+    settings.cat_place = Some(place.clone());
+    common::name_in(&mut settings, Some(common::cat_choice("IC-7300")));
+    assert_eq!(settings.cat_place, Some(place), "the same radio");
+    common::name_in(&mut settings, Some(common::cat_choice("IC-705")));
+    assert_eq!(settings.cat_place, None, "another radio");
+    assert_eq!(settings.radio, Some(common::cat_choice("IC-705")));
+}
 
 fn radio() -> (FakeRadio, Clock) {
     let clock = Clock::new();
@@ -80,6 +100,50 @@ fn a_command_changes_the_radio_unless_its_script_says_otherwise() {
     clock.goes_on(50);
     let (later, _) = end(&mut radio, &clock, read);
     assert_eq!(later, Ok(HamlibAnswer::Switch(true)));
+}
+
+#[test]
+fn a_script_with_a_width_applies_only_to_a_radio_mode_set_with_one() {
+    let (mut radio, clock) = radio();
+    end(&mut radio, &clock, open_at(115_200)).0.unwrap();
+    let rejected = Err(ExchangeFailure::Rejected);
+    radio.always(
+        X::SetRadioModeWithWidth,
+        Does::Fails(ExchangeFailure::Rejected),
+    );
+    let with = set_radio_mode(LSB, Some(3000));
+    assert_eq!(end(&mut radio, &clock, with).0, rejected);
+    assert_eq!(radio.state.borrow().radio_mode, USB_DATA);
+    let without = set_radio_mode(LSB, None);
+    assert!(end(&mut radio, &clock, without).0.is_ok());
+    let r = radio.state.borrow();
+    assert_eq!((r.radio_mode, r.width_hz), (LSB, OWN_WIDTH_HZ));
+    drop(r);
+    radio.cure();
+    end(&mut radio, &clock, set_radio_mode(USB_DATA, Some(3000)))
+        .0
+        .unwrap();
+    assert_eq!(radio.state.borrow().width_hz, 3000);
+    radio.once(
+        X::SetSecondVfoRadioMode,
+        Does::Fails(ExchangeFailure::Rejected),
+    );
+    let second = set_second_vfo_radio_mode(USB_DATA, None);
+    assert_eq!(end(&mut radio, &clock, second.clone()).0, rejected);
+    radio.once(
+        X::SetSecondVfoRadioModeWithWidth,
+        Does::Fails(ExchangeFailure::Rejected),
+    );
+    assert!(end(&mut radio, &clock, second).0.is_ok());
+    assert_eq!(radio.state.borrow().second_width_hz, None);
+    let with = set_second_vfo_radio_mode(USB_DATA, Some(3000));
+    assert_eq!(end(&mut radio, &clock, with.clone()).0, rejected);
+    assert!(end(&mut radio, &clock, with).0.is_ok());
+    let r = radio.state.borrow();
+    assert_eq!(
+        (r.second_radio_mode, r.second_width_hz),
+        (Some(USB_DATA), Some(3000))
+    );
 }
 
 #[test]

@@ -6,7 +6,9 @@
 //! basis notConfirmed (its list names the callsign first, against the order of
 //! WorkedBeforeThingNames), takes every region and only the US state CT; the state comes from
 //! the worked set (a record of 2020 that names CT, outside the strategy's window of 2026);
-//! neither the callsign nor the DXCCEntity is worked in the window; no Most Wanted list.
+//! neither the callsign nor the DXCCEntity is worked in the window; no Most Wanted list. The
+//! strategy's minimumSnrDb equals the SNR of every decoded message of the fixtures; its
+//! skipWorked is on.
 
 mod common;
 
@@ -23,8 +25,15 @@ const CQ_K1ABC: &str = "CQ K1ABC FN42";
 const BASE_THINGS: [WorkedBeforeThing; 2] =
     [WorkedBeforeThing::CallsignKey, WorkedBeforeThing::Dxcc];
 
+/// The SNR of every decoded message of the fixtures (common::decoded), and the base strategy's
+/// minimumSnrDb: the base run is at the minimum.
+fn fixture_snr_db() -> i32 {
+    cq("K1ABC", Some("FN42")).snr_db
+}
+
 fn base() -> Setup {
     let mut setup = Setup::default();
+    setup.keys.minimum_snr_db = Some(fixture_snr_db());
     setup.keys.worked_before_thing = BASE_THINGS.to_vec();
     setup.keys.worked_since = Some(WorkedSince {
         kind: WindowKind::FromTo,
@@ -82,7 +91,13 @@ fn dxcc_entry(kind: DXCCEntityEntryKind, value: &str, bands: Option<&[&str]>) ->
 // Proves: TC-039-030-P
 #[test]
 fn cq_passing_every_line_is_a_ranked_candidate_naming_its_new_things_in_their_order() {
-    let r = rank_alone(base(), cq("K1ABC", Some("FN42")));
+    let message = cq("K1ABC", Some("FN42"));
+    assert_eq!(
+        Some(message.snr_db),
+        base().keys.minimum_snr_db,
+        "at the minimum"
+    );
+    let r = rank_alone(base(), message);
     assert_candidate(&r);
     assert!(!r.grey);
     // "new DXCC, call on 20m": the names in the order of WorkedBeforeThingNames, not in the
@@ -297,9 +312,50 @@ fn callsign_worked_only_on_another_band_stays_a_candidate() {
 #[test]
 fn callsign_worked_on_this_band_in_this_operating_mode_is_worked() {
     let mut setup = base();
+    assert_eq!(setup.keys.skip_worked, Some(true), "workedSkip=skipped");
     setup.records.push(in_window("K1ABC", "20m"));
     let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
     assert_halted(&r, WhyText::WORKED);
+}
+
+// Factor: workedSkip=notSkipped, workedStanding=workedThisBandAndOperatingMode
+// Proves: TC-039-030-P
+#[test]
+fn with_skip_worked_off_a_station_worked_on_this_band_in_this_operating_mode_has_a_rank() {
+    // The record is not confirmed: by the basis notConfirmed the callsign and the DXCCEntity
+    // stay new, so only the worked line could halt it.
+    let mut setup = base();
+    setup.keys.skip_worked = Some(false);
+    setup.records.push(in_window("K1ABC", "20m"));
+    let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
+    assert_candidate(&r);
+    let expected = format!("{}{ON_TEXT}20m", new_things(&BASE_THINGS));
+    assert_eq!(why(&r), expected, "{r:#?}");
+}
+
+// Factor: workedSkip=notSkipped, workedStanding=workedThisBandAndOperatingMode, rankedMessage=a callsign the guard refuses
+// Proves: TC-039-030-N
+#[test]
+fn with_skip_worked_off_a_worked_station_is_still_halted_by_the_next_line() {
+    // The worked line comes before the callsign guard; with skipWorked off it halts nobody and
+    // the guard decides.
+    let mut setup = base();
+    setup.keys.skip_worked = Some(false);
+    setup.records.push(in_window("K1ABC/R", "20m"));
+    let r = rank_alone(setup, cq("K1ABC/R", None));
+    assert_halted(&r, WhyText::CALLSIGN_GUARD);
+}
+
+// Factor: workedSkip=notSkipped, workedStanding=worked and confirmed on this band in this OperatingMode
+// Proves: TC-039-030-N
+#[test]
+fn with_skip_worked_off_a_station_worked_before_for_every_thing_is_not_new() {
+    // skipWorked leaves out the worked line only, not the WorkedBefore line.
+    let mut setup = base();
+    setup.keys.skip_worked = Some(false);
+    setup.records.push(in_window("K1ABC", "20m").confirmed());
+    let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
+    assert_halted(&r, WhyText::NOT_NEW);
 }
 
 // Factor: rankedMessage=the shack's own callsign
@@ -338,23 +394,52 @@ fn message_that_is_no_cq_is_not_ranked() {
     assert_halted(&r, WhyText::NOT_CQ);
 }
 
-// Factor: minimumSnrDb=above the SNR
+// Factor: minimumSnr=belowMinimum
 // Proves: TC-039-030-N
 #[test]
-fn snr_below_the_minimum_is_not_ranked() {
-    let mut setup = base();
-    setup.keys.minimum_snr_db = Some(-15);
-    let r = rank_alone(setup, cq("K1ABC", Some("FN42")).snr(-16));
+fn snr_one_below_the_minimum_is_not_ranked() {
+    let r = rank_alone(base(), cq("K1ABC", Some("FN42")).snr(fixture_snr_db() - 1));
     assert_halted(&r, WhyText::BELOW_MIN_SNR);
+    assert_eq!(r.result_kind, None, "{r:#?}");
 }
 
-// Factor: minimumSnrDb=the SNR
+// Factor: minimumSnr=callerBelowMinimum, rankedMessage=callsOwnCallsign
 // Proves: TC-039-030-E
 #[test]
-fn snr_at_the_minimum_passes() {
+fn caller_below_the_minimum_is_not_asked_the_minimum_and_has_a_rank() {
+    let r = rank_alone(
+        base(),
+        std_msg(SHACK_CALL, "K1ABC", exch_report(-10)).snr(fixture_snr_db() - 1),
+    );
+    assert_eq!(r.rank, Some(0), "{r:#?}");
+    assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
+    assert_eq!(why(&r), WhyText::CALLS_OWN_CALLSIGN_TEXT, "{r:#?}");
+}
+
+// Factor: workedCaller=callerWorkedHere, rankedMessage=callsOwnCallsign, workedStanding=workedThisBandAndOperatingMode
+// Proves: TC-039-030-P
+#[test]
+fn caller_worked_on_this_band_in_this_operating_mode_is_answered() {
     let mut setup = base();
-    setup.keys.minimum_snr_db = Some(-15);
-    assert_candidate(&rank_alone(setup, cq("K1ABC", Some("FN42")).snr(-15)));
+    setup.records.push(in_window("K1ABC", "20m"));
+    let r = rank_alone(setup, std_msg(SHACK_CALL, "K1ABC", exch_report(-10)));
+    assert_eq!(r.rank, Some(0), "{r:#?}");
+    assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
+    assert_eq!(why(&r), WhyText::CALLS_OWN_CALLSIGN_TEXT, "{r:#?}");
+}
+
+// Factor: workedCaller=callerNotNew, rankedMessage=callsOwnCallsign
+// Proves: TC-039-030-P
+#[test]
+fn caller_worked_before_for_every_thing_is_answered() {
+    let mut setup = base();
+    setup
+        .records
+        .push(in_window("K1ABC", "20m").ft4().confirmed());
+    let r = rank_alone(setup, std_msg(SHACK_CALL, "K1ABC", exch_report(-10)));
+    assert_eq!(r.rank, Some(0), "{r:#?}");
+    assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
+    assert_eq!(why(&r), WhyText::CALLS_OWN_CALLSIGN_TEXT, "{r:#?}");
 }
 
 // Factor: workedStanding=worked and confirmed on this band in another OperatingMode
@@ -495,15 +580,14 @@ fn caller_not_answered_while_callers_do_not_come_first() {
 // Proves: TC-039-030-E
 #[test]
 fn caller_halted_by_a_filter_line_has_its_why_with_the_prefix() {
+    // The region is asked of a caller; K1ABC is of North America.
     let mut setup = base();
-    setup.keys.minimum_snr_db = Some(-5);
-    let r = rank_alone(
-        setup,
-        std_msg(SHACK_CALL, "K1ABC", exch_report(-10)).snr(-12),
-    );
+    setup.keys.region = Some(RegionKind::Selected);
+    setup.keys.region_continents = vec![Continent::As];
+    let r = rank_alone(setup, std_msg(SHACK_CALL, "K1ABC", exch_report(-10)));
     assert_halted(
         &r,
-        &joined(WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::BELOW_MIN_SNR),
+        &joined(WhyText::CALLS_OWN_CALLSIGN_TEXT, WhyText::REGION_TEXT),
     );
 }
 

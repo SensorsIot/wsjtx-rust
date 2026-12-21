@@ -233,20 +233,26 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             Some(3),
         ),
     ][i % 3];
-    let (bands, bands_value, minimum, minimum_value) = if i == 0 {
+    let (bands, bands_value) = if i == 0 {
         (
             r#""bands":{"bands":["20m","1.25m"]},"#,
             Some(OperatingStrategyBands {
                 bands: texts(&["20m", "1.25m"]),
             }),
-            r#""minimum_snr_db":-15,"#,
-            Some(-15),
         )
     } else {
-        ("", None, "", None)
+        ("", None)
     };
+    // Present under every operating strategy; each another than the shipped one.
+    let minimum_db = -30 + i as i64;
+    assert_ne!(minimum_db, builtin_operating_strategies::MINIMUM_SNR_DB);
+    let minimum = format!(r#""{MINIMUM_SNR_DB_MEMBER}":{minimum_db},"#);
+    let minimum_value = Some(minimum_db);
+    // Present under every operating strategy; the shipped one and the other.
+    let skip_worked = i % 2 == 1;
+    let skip = format!(r#""{SKIP_WORKED_MEMBER}":{skip_worked},"#);
     let text = format!(
-        r#"{{"name":{name},"ranking_keys":{{{bands}"worked_before_thing":{things},
+        r#"{{"name":{name},"ranking_keys":{{{bands}{skip}"worked_before_thing":{things},
         "worked_before_scope":"{scope}","worked_before_basis":"{basis}","region":"{region}",
         "region_continents":{continents},{minimum}"worked_since":{since},"treat73_as_cq":false,
         "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB","bands":{{"bands":["20m"]}}}}],
@@ -256,7 +262,8 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         "order":{order},"calling_stations_first":false}},
         "auto_keys":{{{leave},"move_every_heard":1,"move_every_not_heard":2,
         "move_every_no_reports":3,"cq_when_idle":true,"cq_wait_periods":4,"retry_minutes":5,
-        "cq_quiet_periods":6,"cq_calls":7}},"operator_alert_sound":"{sound}"}}"#,
+        "cq_quiet_periods":6,"cq_calls":7,"leave_for_calling_stations":false}},
+        "operator_alert_sound":"{sound}"}}"#,
         name = quoted(name),
         things = array(&THINGS),
         continents = array(continents),
@@ -266,6 +273,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         name: name.into(),
         ranking_keys: RankingKeys {
             bands: bands_value,
+            skip_worked: Some(skip_worked),
             worked_before_thing: values(&THINGS),
             worked_before_scope: Some(scope_value),
             worked_before_basis: Some(basis_value),
@@ -313,6 +321,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             retry_minutes: 5,
             cq_quiet_periods: 6,
             cq_calls: 7,
+            leave_for_calling_stations: false,
         },
         operator_alert_sound: Some(sound_value),
     };
@@ -327,13 +336,15 @@ fn contest_keys() -> (String, ContestKeys) {
         "order":[],"calling_stations_first":false},
         "auto_keys":{"leave_mode":"contest","tx_changes":3,"move_every_heard":0,
         "move_every_not_heard":2,"move_every_no_reports":20,"cq_when_idle":true,
-        "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99}"#;
+        "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99,
+        "leave_for_calling_stations":false}"#;
     let none = texts(&[]);
     let keys = ContestKeys {
         ranking_keys: RankingKeys {
             bands: Some(OperatingStrategyBands {
                 bands: texts(&["40m"]),
             }),
+            skip_worked: None,
             worked_before_thing: Vec::new(),
             worked_before_scope: None,
             worked_before_basis: None,
@@ -371,6 +382,7 @@ fn contest_keys() -> (String, ContestKeys) {
             retry_minutes: 120,
             cq_quiet_periods: 0,
             cq_calls: 99,
+            leave_for_calling_stations: false,
         },
         operator_alert_sound: None,
     };
@@ -516,11 +528,13 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "call_first":false,"hold_tx":true,"repetition_limit":9,
         "fox_verification_url":"https://fox.example/otp","enable_ap":true,
         "decode_depth":"{depth}","super_fox_tolerance":20,"split":"{split}",
-        "remember_tx_level":true,"remember_tune_level":true,
+        "remember_tune_level":true,
         "kept_tx_levels":[{{"band":"20m","drive_db":-3}}],
         "kept_tune_levels":[{{"band":"40m","drive_db":-6}}],
         "kept_tx_powers":[{{"band":"20m","power_pct":50}}],"kept_common_tx_level":-12,
         "input_audio_endpoint":"in-1","output_audio_endpoint":"out-1",
+        "cat_place":{{"container":"{{a1b2c3d4-0000-1111-2222-333344445555}}",
+            "usb_parent":"USB\\VID_10C4&PID_EA60\\0001","serial_port":"COM7","serial_rate":9600}},
         "flex_radio_address":"192.168.1.20","flex_discovery_address":"192.168.1.2",
         "flex_register_port":4991,
         "udp_targets":[{{"address":"239.1.2.3","port":2238,"enabled":false,"messages":{messages},
@@ -646,7 +660,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         decode_depth,
         super_fox_tolerance: 20,
         split: split_value,
-        remember_tx_level: true,
         remember_tune_level: true,
         kept_tx_levels: vec![BandLevel {
             band: "20m".into(),
@@ -663,6 +676,12 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         kept_common_tx_level: -12,
         input_audio_endpoint: some("in-1"),
         output_audio_endpoint: some("out-1"),
+        cat_place: Some(CatPlace {
+            container: some("{a1b2c3d4-0000-1111-2222-333344445555}"),
+            usb_parent: some("USB\\VID_10C4&PID_EA60\\0001"),
+            serial_port: "COM7".into(),
+            serial_rate: 9600,
+        }),
         flex_radio_address: some("192.168.1.20"),
         flex_discovery_address: some("192.168.1.2"),
         flex_register_port: Some(4991),
@@ -959,7 +978,7 @@ fn setting_the_file_lacks_has_its_first_value_and_the_others_stay() {
     for member in full.at(&[display]).members().keys() {
         rows.push((&["display_settings"], vec![member.clone()]));
     }
-    assert!(rows.len() > 60, "every setting: {}", rows.len());
+    assert!(rows.len() >= 60, "every setting: {}", rows.len());
     for (above, lacks) in rows {
         let folder = TestFolder::new();
         write_files(folder.path(), 0);
@@ -1014,6 +1033,246 @@ fn station_record_without_its_strategy_has_default_and_stays_otherwise() {
     shack.station_records[0].selected_strategy =
         builtin(builtin_operating_strategies::DEFAULT_NAME);
     assert_eq!(v.station_records, shack.station_records);
+}
+
+const LEAVE_FOR_CALLING_STATIONS: &str = "leave_for_calling_stations";
+const MINIMUM_SNR_DB_MEMBER: &str = "minimum_snr_db";
+const SKIP_WORKED_MEMBER: &str = "skip_worked";
+
+/// Removes this member from every object in this value; how many it removed.
+fn remove_from_every_object(json: &mut Json, member: &str) -> usize {
+    match json {
+        Json::Object(members) => {
+            let here = usize::from(members.remove(member).is_some());
+            here + members
+                .values_mut()
+                .map(|value| remove_from_every_object(value, member))
+                .sum::<usize>()
+        }
+        Json::Array(values) => values
+            .iter_mut()
+            .map(|value| remove_from_every_object(value, member))
+            .sum(),
+        _ => 0,
+    }
+}
+
+// Factor: autoKeysKept=withoutLeaveForCallingStations
+// Proves: TC-022-003-E
+#[test]
+fn auto_keys_kept_without_leave_for_calling_stations_have_it_true_in_every_file() {
+    let folder = TestFolder::new();
+    write_files(folder.path(), 0);
+    let mut removed = Vec::new();
+    for file in [SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE] {
+        let mut json = read_json(folder.path(), file);
+        removed.push((
+            file,
+            remove_from_every_object(&mut json, LEAVE_FOR_CALLING_STATIONS),
+        ));
+        fs::write(folder.join(file), json.write()).unwrap();
+    }
+    let (_, shack) = shack_settings(0);
+    let (_, saved) = strategies();
+    let (_, mut contests) = contests();
+    // Two StationRecords and one contestKeys; every strategy; every contest.
+    let in_shack = shack.station_records.len() + shack.contest_keys.len();
+    assert_eq!(
+        removed,
+        [
+            (SHACK_SETTINGS, in_shack),
+            (OPERATING_STRATEGIES, saved.len()),
+            (CONTEST_FILE, contests.len())
+        ],
+        "inconclusive: the files carried the member"
+    );
+
+    let mut bench = start(folder.path());
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![]);
+    let mut expected = builtin_operating_strategies();
+    expected[4] = saved[0].clone();
+    expected.extend_from_slice(&saved[1..]);
+    for strategy in &mut expected {
+        strategy.auto_keys.leave_for_calling_stations = true;
+    }
+    assert_eq!(v.operating_strategies, expected, "an operating strategy");
+    let mut records = shack.station_records.clone();
+    for record in &mut records {
+        record
+            .selected_strategy
+            .auto_keys
+            .leave_for_calling_stations = true;
+    }
+    assert_eq!(
+        v.station_records, records,
+        "a StationRecord's selectedStrategy"
+    );
+    for contest in &mut contests {
+        contest.auto_keys.leave_for_calling_stations = true;
+    }
+    assert_eq!(v.contests, contests, "the ContestFile");
+    // contestKeys is no value of settingsPort: the part, written whole as it was taken, has it.
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
+    let mut written = read_json(folder.path(), SHACK_SETTINGS);
+    let Json::Array(kept) = written.at(&["contest_keys"]) else {
+        panic!("an array")
+    };
+    let member = kept[0].at(&["keys", "auto_keys", LEAVE_FOR_CALLING_STATIONS]);
+    assert_eq!(*member, Json::Bool(true), "contestKeys");
+}
+
+// Factor: rankingKeysKept=withoutMinimumSnrDb
+// Proves: TC-022-003-E
+#[test]
+fn ranking_keys_kept_without_minimum_snr_db_have_the_shipped_one_and_a_contest_none() {
+    let shipped = builtin_operating_strategies::MINIMUM_SNR_DB;
+    let folder = TestFolder::new();
+    write_files(folder.path(), 0);
+    let mut removed = Vec::new();
+    for file in [SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE] {
+        let mut json = read_json(folder.path(), file);
+        removed.push((
+            file,
+            remove_from_every_object(&mut json, MINIMUM_SNR_DB_MEMBER),
+        ));
+        fs::write(folder.join(file), json.write()).unwrap();
+    }
+    let (_, shack) = shack_settings(0);
+    let (_, saved) = strategies();
+    let (_, contests) = contests();
+    // Two StationRecords' selectedStrategy; every strategy; a contest has none to remove.
+    assert_eq!(
+        removed,
+        [
+            (SHACK_SETTINGS, shack.station_records.len()),
+            (OPERATING_STRATEGIES, saved.len()),
+            (CONTEST_FILE, 0)
+        ],
+        "inconclusive: the files carried the member"
+    );
+    assert!(
+        contests
+            .iter()
+            .all(|c| c.ranking_keys.minimum_snr_db.is_none())
+            && !shack.contest_keys.is_empty()
+            && shack
+                .contest_keys
+                .iter()
+                .all(|k| k.keys.ranking_keys.minimum_snr_db.is_none()),
+        "inconclusive: a contest of the files had a minimum, or no contestKeys was kept"
+    );
+
+    let mut bench = start(folder.path());
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![], "each part is used");
+    let mut expected = builtin_operating_strategies();
+    expected[4] = saved[0].clone();
+    expected.extend_from_slice(&saved[1..]);
+    for strategy in &mut expected {
+        strategy.ranking_keys.minimum_snr_db = Some(shipped);
+    }
+    assert_eq!(v.operating_strategies, expected, "an operating strategy");
+    let mut records = shack.station_records.clone();
+    for record in &mut records {
+        record.selected_strategy.ranking_keys.minimum_snr_db = Some(shipped);
+    }
+    assert_eq!(
+        v.station_records, records,
+        "a StationRecord's selectedStrategy"
+    );
+    assert_eq!(v.contests, contests, "the ContestFile: without a minimum");
+    // contestKeys is no value of settingsPort: the part, written whole as it was taken, has none.
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
+    let mut written = read_json(folder.path(), SHACK_SETTINGS);
+    let Json::Array(kept) = written.at(&["contest_keys"]) else {
+        panic!("an array")
+    };
+    let keys = kept[0].at(&["keys", "ranking_keys"]).members();
+    assert!(
+        matches!(keys.get(MINIMUM_SNR_DB_MEMBER), None | Some(Json::Null)),
+        "contestKeys: {keys:?}"
+    );
+}
+
+// Factor: rankingKeysKept=withoutSkipWorked
+// Proves: TC-022-003-E
+#[test]
+fn ranking_keys_kept_without_skip_worked_have_the_shipped_one_and_a_contest_none() {
+    let shipped = builtin_operating_strategies::SKIP_WORKED;
+    let folder = TestFolder::new();
+    write_files(folder.path(), 0);
+    let mut removed = Vec::new();
+    for file in [SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE] {
+        let mut json = read_json(folder.path(), file);
+        removed.push((
+            file,
+            remove_from_every_object(&mut json, SKIP_WORKED_MEMBER),
+        ));
+        fs::write(folder.join(file), json.write()).unwrap();
+    }
+    let (_, shack) = shack_settings(0);
+    let (_, saved) = strategies();
+    let (_, contests) = contests();
+    // Two StationRecords' selectedStrategy; every strategy; a contest has none to remove.
+    assert_eq!(
+        removed,
+        [
+            (SHACK_SETTINGS, shack.station_records.len()),
+            (OPERATING_STRATEGIES, saved.len()),
+            (CONTEST_FILE, 0)
+        ],
+        "inconclusive: the files carried the member"
+    );
+    assert!(
+        saved
+            .iter()
+            .chain(shack.station_records.iter().map(|r| &r.selected_strategy))
+            .any(|s| s.ranking_keys.skip_worked != Some(shipped)),
+        "inconclusive: every kept strategy had the shipped skipWorked already"
+    );
+    assert!(
+        contests
+            .iter()
+            .all(|c| c.ranking_keys.skip_worked.is_none())
+            && !shack.contest_keys.is_empty()
+            && shack
+                .contest_keys
+                .iter()
+                .all(|k| k.keys.ranking_keys.skip_worked.is_none()),
+        "inconclusive: a contest of the files had skipWorked, or no contestKeys was kept"
+    );
+
+    let mut bench = start(folder.path());
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![], "each part is used");
+    let mut expected = builtin_operating_strategies();
+    expected[4] = saved[0].clone();
+    expected.extend_from_slice(&saved[1..]);
+    for strategy in &mut expected {
+        strategy.ranking_keys.skip_worked = Some(shipped);
+    }
+    assert_eq!(v.operating_strategies, expected, "an operating strategy");
+    let mut records = shack.station_records.clone();
+    for record in &mut records {
+        record.selected_strategy.ranking_keys.skip_worked = Some(shipped);
+    }
+    assert_eq!(
+        v.station_records, records,
+        "a StationRecord's selectedStrategy"
+    );
+    assert_eq!(v.contests, contests, "the ContestFile: without skipWorked");
+    // contestKeys is no value of settingsPort: the part, written whole as it was taken, has none.
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
+    let mut written = read_json(folder.path(), SHACK_SETTINGS);
+    let Json::Array(kept) = written.at(&["contest_keys"]) else {
+        panic!("an array")
+    };
+    let keys = kept[0].at(&["keys", "ranking_keys"]).members();
+    assert!(
+        matches!(keys.get(SKIP_WORKED_MEMBER), None | Some(Json::Null)),
+        "contestKeys: {keys:?}"
+    );
 }
 
 /// How a file is made one that is not of its form.

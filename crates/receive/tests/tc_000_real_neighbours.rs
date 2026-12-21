@@ -176,19 +176,21 @@ fn receive_not_ready_is_told_until_the_slice_gives_audio_again() {
 // Factor: base run, from the audio to the list Auto chooses from
 // Proves: TC-000-007-P
 #[test]
-fn auto_gets_the_station_that_calls_first_and_then_the_stronger_ones() {
+fn auto_gets_the_station_that_calls_first_and_then_the_farther_ones() {
+    // Under Default (cq, distance, snr) from the shack's JN37: I2XYZ in JN45 about 270 km away,
+    // F5XYZ in JN18 about 320 km, EA4XYZ in IN80 about 1100 km; the nearer the stronger.
     let calling = signal(&format!("{SHACK} OE3ABC JN88"), 2000.0).snr(-12.0);
     let signals = [
-        cq(0).snr(-8.0),
-        cq(1).snr(8.0),
-        cq(2).snr(0.0),
+        cq(3).snr(8.0),
+        cq(1).snr(0.0),
+        cq(7).snr(-8.0),
         calling.clone(),
     ];
     let mut s = Shack::start(false);
     s.b.feed(&period(Ft8, &signals, 1));
     let lists = s.parts.ranked_lists();
     assert_eq!(lists.len(), 1);
-    let order = [calling.text, cq(1).text, cq(2).text, cq(0).text];
+    let order = [calling.text, cq(7).text, cq(1).text, cq(3).text];
     assert_eq!(ranked(&lists[0]), order);
 
     // The band picture is told of each decoder run once, and of its messages meanwhile.

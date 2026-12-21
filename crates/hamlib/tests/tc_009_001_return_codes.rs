@@ -2,6 +2,7 @@
 //! ('CL-008-06', and ExchangeFailure, which names the codes of each).
 
 use wstx_hamlib::exchange_end;
+use wstx_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
 use wstx_radiocontroller::ExchangeFailure::{
     self, PortFailed, Protocol, Rejected, Timeout, Unavailable,
 };
@@ -65,10 +66,24 @@ fn commands() -> Vec<HamlibExchange> {
     vec![
         HamlibExchange::Close,
         HamlibExchange::SetFrequency(14_074_000.0),
-        HamlibExchange::SetRadioMode(mode),
+        HamlibExchange::SetRadioMode {
+            mode,
+            passband_hz: Some(RADIO_PASSBAND_HZ),
+        },
+        HamlibExchange::SetRadioMode {
+            mode,
+            passband_hz: None,
+        },
         HamlibExchange::SetSplit(true),
         HamlibExchange::SetSecondVfo(14_074_000.0),
-        HamlibExchange::SetSecondVfoRadioMode(mode),
+        HamlibExchange::SetSecondVfoRadioMode {
+            mode,
+            passband_hz: Some(RADIO_PASSBAND_HZ),
+        },
+        HamlibExchange::SetSecondVfoRadioMode {
+            mode,
+            passband_hz: None,
+        },
         HamlibExchange::Key { data_input: true },
         HamlibExchange::Key { data_input: false },
         HamlibExchange::Release,

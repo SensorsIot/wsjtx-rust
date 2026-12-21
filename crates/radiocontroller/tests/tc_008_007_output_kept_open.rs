@@ -211,7 +211,7 @@ fn a_missing_output_is_opened_again_after_longer_and_longer_waits() {
 #[test]
 fn a_change_that_names_no_output_opens_a_refused_one_not_again() {
     let mut w = refused();
-    w.change(|s| s.remember_tx_level = true);
+    w.change(|s| s.remember_tune_level = true);
     w.name_input(Some("another input"));
     w.run_ms(5000);
     assert_eq!(w.output.openings(), [OUT]);

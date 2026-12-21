@@ -253,6 +253,55 @@ fn a_new_band_begins_an_empty_band_activity() {
     assert_eq!(page.count(&rows()), 0);
 }
 
+/// The items of a period split: its RankedMessages, and its RankedList.
+fn split(mut items: Vec<SourcedItem>) -> (Vec<SourcedItem>, SourcedItem) {
+    let list = items.pop().expect("the RankedList of the period");
+    (items, list)
+}
+
+/// Erase comes after the period's RankedMessages and before its RankedList: the period shows at
+/// its RankedList, and nothing of the periods before Erase.
+// Proves: TC-057-004-P
+// Factor: next=listAfterErase, erased=true
+#[test]
+fn a_period_whose_ranked_list_comes_after_erase_shows() {
+    let mut page = periods(station_base(A), vec![period(T0, vec![cq(1, "K1EVN", T0)])]);
+    let (come, list) = split(period(T0 + 15_000, vec![cq(2, "K1ODD", T0 + 15_000)]));
+    for item in come {
+        page.item(A, item);
+    }
+    page.double_click(&a(&control("erase")));
+    page.settle();
+    assert_eq!(page.count(&rows()), 0, "erased");
+    page.item(A, list);
+    assert_eq!(messages(&mut page), vec!["CQ K1ODD FN42"]);
+}
+
+/// The band changes after the period's RankedMessages and before its RankedList: the period does
+/// not show; the next period does.
+// Proves: TC-057-004-P
+// Factor: next=listAfterSourceChange, source=bandOrOperatingMode
+#[test]
+fn a_period_whose_ranked_list_comes_after_a_new_band_does_not_show() {
+    let mut page = periods(station_base(A), vec![period(T0, vec![cq(1, "K1EVN", T0)])]);
+    let (come, list) = split(period(T0 + 15_000, vec![cq(2, "K1OLD", T0 + 15_000)]));
+    for item in come {
+        page.item(A, item);
+    }
+    page.station(A, vec![StationValue::Band(Some("40m".into()))]);
+    page.settle();
+    page.item(A, list);
+    assert_eq!(page.count(&rows()), 0, "the period of the old band");
+    for item in period(T0 + 30_000, vec![cq(3, "K1NEW", T0 + 30_000)]) {
+        page.item(A, item);
+    }
+    assert_eq!(
+        messages(&mut page),
+        vec!["CQ K1NEW FN42"],
+        "the next period"
+    );
+}
+
 // Proves: TC-057-004-P
 // Factor: source=afterLoss
 #[test]

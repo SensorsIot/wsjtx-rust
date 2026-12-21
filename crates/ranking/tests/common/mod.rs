@@ -600,17 +600,24 @@ pub fn order(list: &RankedList) -> Vec<(String, Option<u32>)> {
 // ---------------------------------------------------------------------------------------------
 // Settings.
 
+/// The minimumSnrDb of the test strategy, which an operating strategy always has: below every
+/// SNR the tests give unless a test sets its own; a value of the test.
+pub const TEST_MINIMUM_SNR_DB: i32 = -30;
+
 /// The keys of the test strategy: every band, the callsign not WorkedBefore on the band by the
-/// basis notConfirmed, every region, every record, no filter list, no order, callers ranked.
+/// basis notConfirmed, a station worked on the band in the OperatingMode skipped, every region,
+/// every record, a minimum SNR below every SNR the tests give, no filter list, no order,
+/// callers ranked.
 pub fn strategy_keys() -> RankingKeys {
     RankingKeys {
         bands: None,
+        skip_worked: Some(true),
         worked_before_thing: vec![WorkedBeforeThing::CallsignKey],
         worked_before_scope: Some(WorkedBeforeScope::ThisBand),
         worked_before_basis: Some(WorkedBeforeBasis::NotConfirmed),
         region: Some(RegionKind::All),
         region_continents: Vec::new(),
-        minimum_snr_db: None,
+        minimum_snr_db: Some(TEST_MINIMUM_SNR_DB),
         worked_since: Some(WorkedSince {
             kind: WindowKind::All,
             first_date: None,
@@ -639,6 +646,7 @@ pub fn strategy_keys() -> RankingKeys {
 pub fn contest_keys() -> RankingKeys {
     RankingKeys {
         bands: None,
+        skip_worked: None,
         worked_before_thing: Vec::new(),
         worked_before_scope: None,
         worked_before_basis: None,
@@ -679,6 +687,7 @@ pub fn auto_keys() -> AutoKeys {
         retry_minutes: 0,
         cq_quiet_periods: 0,
         cq_calls: 0,
+        leave_for_calling_stations: true,
     }
 }
 

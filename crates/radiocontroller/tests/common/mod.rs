@@ -370,13 +370,13 @@ pub fn working_frequencies() -> Vec<WorkingFrequency> {
 pub fn cat_settings() -> RadioControllerSettings {
     RadioControllerSettings {
         radio: Some(cat_choice("IC-7300")),
+        cat_place: None,
         slice_count: 1,
         split: SplitOperation::NoSplit,
         working_frequencies: working_frequencies(),
         station_records: Vec::new(),
         input_audio_endpoint: Some(IN.into()),
         output_audio_endpoint: Some(OUT.into()),
-        remember_tx_level: false,
         remember_tune_level: false,
         kept_tx_levels: Vec::new(),
         kept_tune_levels: Vec::new(),
@@ -739,7 +739,8 @@ impl World {
         for change in save.changes {
             let s = &mut self.settings;
             match change {
-                SettingChange::Radio(radio) => s.radio = radio,
+                SettingChange::Radio(radio) => name_in(s, radio),
+                SettingChange::CatPlace(place) => s.cat_place = place,
                 SettingChange::SliceCount(count) => s.slice_count = count,
                 SettingChange::KeptTxLevels(levels) => s.kept_tx_levels = levels,
                 SettingChange::KeptTuneLevels(levels) => s.kept_tune_levels = levels,
@@ -790,7 +791,7 @@ impl World {
 
     /// The operator names a radio.
     pub fn name_radio(&mut self, radio: Option<RadioChoice>) {
-        self.change(|s| s.radio = radio);
+        self.change(|s| name_in(s, radio));
     }
 
     /// The operator changes a radio setting, and the radio stays the same.
@@ -1253,6 +1254,15 @@ impl World {
             w.twin().transmitting == Some(false)
         });
     }
+}
+
+/// radio named as the settings take it: another value than before makes catPlace absent
+/// ('CL-005-02').
+pub fn name_in(settings: &mut RadioControllerSettings, radio: Option<RadioChoice>) {
+    if settings.radio != radio {
+        settings.cat_place = None;
+    }
+    settings.radio = radio;
 }
 
 /// A waveform of `ms` at 48 kHz. Its sample n is ((n mod 4000) + 1) / 8000, so that two samples

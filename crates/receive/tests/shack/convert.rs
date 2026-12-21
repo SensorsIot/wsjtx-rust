@@ -147,8 +147,8 @@ structs! { s, k;
     }
     RankingKeys {
         bands, worked_before_thing, worked_before_scope, worked_before_basis, region,
-        region_continents, minimum_snr_db, worked_since, treat73_as_cq, dxcc_entities, states,
-        cq_directives, order, calling_stations_first,
+        region_continents, minimum_snr_db, skip_worked, worked_since, treat73_as_cq,
+        dxcc_entities, states, cq_directives, order, calling_stations_first,
     }
     WorkedSince { kind, first_date, last_date }
     OperatingStrategyBands { bands }
@@ -159,7 +159,7 @@ structs! { s, k;
     AutoKeys {
         leave_mode, leave_calls, leave_calls_heard, gone_minutes, tx_changes, move_every_heard,
         move_every_not_heard, move_every_no_reports, cq_when_idle, cq_wait_periods, retry_minutes,
-        cq_quiet_periods, cq_calls,
+        cq_quiet_periods, cq_calls, leave_for_calling_stations,
     }
     MostWantedList { date, rows }
     MostWantedRow { most_wanted_rank, adif_number }
@@ -191,7 +191,7 @@ enums! { s, k;
         NotWorkedBeforeDXCCEntityBandOperatingMode, NotWorkedBeforeCallsign,
         NotWorkedBeforeCallsignBand, NotWorkedBeforeGrid, NotWorkedBeforeGridBand,
         NotWorkedBeforeCQZone, NotWorkedBeforeItuZone, NotWorkedBeforeContinent,
-        NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs,
+        NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs, Cq,
     }
     LeaveMode { Calls, UntilLogged, Contest }
     OperatorAlertSound { OldPhone, Bell, Chime, Beep }

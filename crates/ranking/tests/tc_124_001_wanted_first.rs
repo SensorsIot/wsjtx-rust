@@ -25,7 +25,10 @@ fn base() -> Setup {
 
 fn period(setup: Setup, message: DecodedMessage) -> RankedList {
     let mut bench = Bench::start(setup);
-    bench.period(vec![message.snr(-20), cq("JA1XYZ", Some("PM95")).snr(-5)])
+    bench.period(vec![
+        message.snr(WANTED_SNR_DB),
+        cq("JA1XYZ", Some("PM95")).snr(-5),
+    ])
 }
 
 fn wanted_why(entry: &str) -> String {
@@ -228,12 +231,7 @@ fn wanted_stations_message_that_cannot_be_called_is_ranked_as_any_other() {
 #[test]
 fn every_test_after_the_wanted_line_leaves_it_its_rank() {
     type Prepare = fn(&mut Setup);
-    let rows: [(&str, Prepare, DecodedMessage); 3] = [
-        (
-            "minimum SNR",
-            |s| s.keys.minimum_snr_db = Some(-5),
-            k1abc_cq(),
-        ),
+    let rows: [(&str, Prepare, DecodedMessage); 2] = [
         (
             "DXCCEntity list",
             |s| {
@@ -264,6 +262,41 @@ fn every_test_after_the_wanted_line_leaves_it_its_rank() {
         );
         assert_eq!(r.rank, Some(0), "{name}");
     }
+}
+
+/// The SNR `period` gives the wanted station's message.
+const WANTED_SNR_DB: i32 = -20;
+
+// Factor: wantedMessage=cqBelowMinimum
+// Proves: TC-124-001-N
+#[test]
+fn wanted_stations_cq_below_the_minimum_is_ranked_as_any_other_without_rank() {
+    let mut setup = base();
+    setup.keys.minimum_snr_db = Some(WANTED_SNR_DB + 1);
+    let list = period(setup, k1abc_cq());
+    let r = ranked(&list, "CQ K1ABC FN42");
+    assert_not_wanted(r);
+    assert_eq!(r.rank, None, "{r:#?}");
+    assert_eq!(r.why.as_deref(), Some(WhyText::BELOW_MIN_SNR), "{r:#?}");
+}
+
+// Factor: wantedMessage=a CQ with an SNR at the minimum
+// Proves: TC-124-001-E
+#[test]
+fn wanted_stations_cq_at_the_minimum_is_wanted() {
+    let mut setup = base();
+    setup.keys.minimum_snr_db = Some(WANTED_SNR_DB);
+    assert_wanted_first(&period(setup, k1abc_cq()), "CQ K1ABC FN42", "K1ABC");
+}
+
+// Factor: wantedMessage=callsOwnCallsignBelowMinimum
+// Proves: TC-124-001-P
+#[test]
+fn wanted_station_that_calls_the_station_below_the_minimum_is_wanted() {
+    let mut setup = base();
+    setup.keys.minimum_snr_db = Some(WANTED_SNR_DB + 1);
+    let m = std_msg(SHACK_CALL, "K1ABC", exch_report(-10));
+    assert_wanted_first(&period(setup, m), "HB9BLA K1ABC -10", "K1ABC");
 }
 
 // Factor: wantedLog=loggedBeforeAdded

@@ -956,7 +956,7 @@ pub fn builtin_name(i: usize) -> String {
 
 /// A built-in with changed values, within the rules of OperatingStrategy.
 pub fn changed(mut s: OperatingStrategy) -> OperatingStrategy {
-    s.ranking_keys.minimum_snr_db = Some(-15);
+    s.ranking_keys.minimum_snr_db = Some(builtin_operating_strategies::MINIMUM_SNR_DB + 3);
     s.operator_alert_sound = Some(OperatorAlertSound::Chime);
     s
 }
@@ -1053,6 +1053,16 @@ pub fn cat(model: &str) -> RadioChoice {
     }
 }
 
+/// A CatPlace on this port at this rate, with a container and a USB parent of its own.
+pub fn cat_place(serial_port: &str, serial_rate: i64) -> CatPlace {
+    CatPlace {
+        container: Some(format!("{{container of {serial_port}}}")),
+        usb_parent: Some(format!("USB\\VID_10C4&PID_EA60\\{serial_port}")),
+        serial_port: serial_port.into(),
+        serial_rate,
+    }
+}
+
 pub fn udp(address: &str, port: i64) -> UDPTarget {
     UDPTarget {
         address: address.into(),
@@ -1095,6 +1105,144 @@ pub fn model_file(name: &str) -> String {
         env!("CARGO_MANIFEST_DIR")
     );
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// The attribute of Settings.sysml that holds the AutoKeys every built-in operating strategy has
+/// unless it states its own.
+pub const BUILTIN_BASE: &str = "attribute base : OperatingStrategy";
+/// The attribute of Settings.sysml that holds the AutoKeys of every contest of the table.
+pub const CONTEST_AUTO_KEYS: &str = "attribute contestAutoKeys : AutoKeys";
+
+/// The value Settings.sysml gives this member of AutoKeys in the attribute `owner`, as the model
+/// writes it ("4", "true", "()").
+pub fn shipped_auto_key(owner: &str, member: &str) -> String {
+    let text = model_file("Settings.sysml");
+    let from = text
+        .find(owner)
+        .unwrap_or_else(|| panic!("{owner} in Settings.sysml"));
+    // Its own AutoKeys: the first of a typed one and a redefined one after it.
+    let rest = &text[from..];
+    let autokeys = from
+        + [rest.find("AutoKeys"), rest.find(":>> autoKeys")]
+            .into_iter()
+            .flatten()
+            .min()
+            .expect("its AutoKeys");
+    let name = format!(":>> {member} ");
+    let at = autokeys
+        + text[autokeys..]
+            .find(&name)
+            .unwrap_or_else(|| panic!("{member} in {owner}"))
+        + name.len();
+    let end = at + text[at..].find(';').expect("the end of its value");
+    let value = text[at..end].trim();
+    let value = value.strip_prefix("default").unwrap_or(value).trim();
+    value.strip_prefix('=').unwrap_or(value).trim().to_string()
+}
+
+/// The attribute of Settings.sysml that holds Default's shipped values.
+pub const BUILTIN_DEFAULT: &str = "attribute defaultOperatingStrategy :> base";
+
+/// The value Settings.sysml gives this member of RankingKeys in the attribute `owner`, as the
+/// model writes it ("-15", "(QSOValueCriterion::cq, QSOValueCriterion::snr)"), on one line.
+pub fn shipped_ranking_key(owner: &str, member: &str) -> String {
+    let text = model_file("Settings.sysml");
+    let from = text
+        .find(owner)
+        .unwrap_or_else(|| panic!("{owner} in Settings.sysml"));
+    let keys = from
+        + text[from..]
+            .find(":>> rankingKeys")
+            .unwrap_or_else(|| panic!("the rankingKeys of {owner}"));
+    // Only inside this attribute: up to the next attribute of BuiltinOperatingStrategies.
+    let next = text[keys..]
+        .find("\n        attribute ")
+        .map_or(text.len(), |n| keys + n);
+    let name = format!(":>> {member} ");
+    let at = keys
+        + text[keys..next]
+            .find(&name)
+            .unwrap_or_else(|| panic!("{member} in the rankingKeys of {owner}"))
+        + name.len();
+    let end = at + text[at..].find(';').expect("the end of its value");
+    let value: String = text[at..end]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let value = value.strip_prefix("default").unwrap_or(&value).trim();
+    value.strip_prefix('=').unwrap_or(value).trim().to_string()
+}
+
+/// A QSOValueCriterion by the name Settings.sysml gives it.
+pub fn criterion_named(name: &str) -> QSOValueCriterion {
+    use QSOValueCriterion as C;
+    let all = [
+        ("mostWanted", C::MostWanted),
+        ("notWorkedBeforeDXCCEntity", C::NotWorkedBeforeDXCCEntity),
+        (
+            "notWorkedBeforeDXCCEntityBand",
+            C::NotWorkedBeforeDXCCEntityBand,
+        ),
+        (
+            "notWorkedBeforeDXCCEntityBandOperatingMode",
+            C::NotWorkedBeforeDXCCEntityBandOperatingMode,
+        ),
+        ("notWorkedBeforeCallsign", C::NotWorkedBeforeCallsign),
+        (
+            "notWorkedBeforeCallsignBand",
+            C::NotWorkedBeforeCallsignBand,
+        ),
+        ("notWorkedBeforeGrid", C::NotWorkedBeforeGrid),
+        ("notWorkedBeforeGridBand", C::NotWorkedBeforeGridBand),
+        ("notWorkedBeforeCQZone", C::NotWorkedBeforeCQZone),
+        ("notWorkedBeforeItuZone", C::NotWorkedBeforeItuZone),
+        ("notWorkedBeforeContinent", C::NotWorkedBeforeContinent),
+        ("notWorkedBeforePrefix", C::NotWorkedBeforePrefix),
+        ("snrBucket", C::SnrBucket),
+        ("snr", C::Snr),
+        ("distance", C::Distance),
+        ("hearsUs", C::HearsUs),
+        ("cq", C::Cq),
+    ];
+    all.into_iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, c)| c)
+        .unwrap_or_else(|| panic!("no QSOValueCriterion {name}"))
+}
+
+/// The order Settings.sysml ships in the attribute `owner`.
+pub fn shipped_order(owner: &str) -> Vec<QSOValueCriterion> {
+    let value = shipped_ranking_key(owner, "order");
+    let list = value
+        .strip_prefix('(')
+        .and_then(|v| v.strip_suffix(')'))
+        .unwrap_or_else(|| panic!("a list: {value}"));
+    list.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            criterion_named(
+                s.strip_prefix("QSOValueCriterion::")
+                    .unwrap_or_else(|| panic!("a QSOValueCriterion: {s}")),
+            )
+        })
+        .collect()
+}
+
+/// The minimumSnrDb Settings.sysml ships in BuiltinOperatingStrategies::base.
+pub fn shipped_minimum_snr_db() -> i64 {
+    let value = shipped_ranking_key(BUILTIN_BASE, "minimumSnrDb");
+    value
+        .parse()
+        .unwrap_or_else(|_| panic!("minimumSnrDb: {value}"))
+}
+
+/// The skipWorked Settings.sysml ships in BuiltinOperatingStrategies::base.
+pub fn shipped_skip_worked() -> bool {
+    let value = shipped_ranking_key(BUILTIN_BASE, "skipWorked");
+    value
+        .parse()
+        .unwrap_or_else(|_| panic!("skipWorked: {value}"))
 }
 
 /// The FlexRadio models of ShackSettings::radioList with the slices each offers, in the order
@@ -1250,7 +1398,6 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         decode_depth: v.decode_depth,
         super_fox_tolerance: v.super_fox_tolerance,
         split: v.split,
-        remember_tx_level: v.remember_tx_level,
         remember_tune_level: v.remember_tune_level,
         kept_tx_levels: v.kept_tx_levels.clone(),
         kept_tune_levels: v.kept_tune_levels.clone(),
@@ -1258,6 +1405,7 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         kept_common_tx_level: v.kept_common_tx_level,
         input_audio_endpoint: v.input_audio_endpoint.clone(),
         output_audio_endpoint: v.output_audio_endpoint.clone(),
+        cat_place: v.cat_place.clone(),
         flex_radio_address: v.flex_radio_address.clone(),
         flex_discovery_address: v.flex_discovery_address.clone(),
         flex_register_port: v.flex_register_port,
