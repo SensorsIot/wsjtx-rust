@@ -1055,7 +1055,8 @@ package WstxShack {
         connection qsoBandPicture connect [1] bandPicture.decodedMessagePort
             to [1] qso.decodedMessagePort {
             doc /* The band picture gives the QSO each decoded message as it takes it, from which
-                   the QSO counts its other station's messages. */
+                   the QSO counts its other station's messages, and the end of each period's
+                   decoding. */
         }
         connection uiBandPicture connect [1] bandPicture.rxFrequencyPort
             to [1] ui.rxFrequency.rxFrequencyPort {

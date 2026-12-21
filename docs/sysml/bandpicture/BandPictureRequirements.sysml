@@ -12,9 +12,11 @@ package WstxBandPictureRequirements {
              the first of a source ('CL-007-01'). The band picture keeps the latest decoded
              messages, at most maximumKept of them; the oldest may leave earlier, and at least
              minimumKept of the latest stay.
-             It gives its readers: the QSO and ranking each decoded message as it takes it,
-             ranking receive's readiness (receiveReady via bandPicturePort), each NewSource and
-             each PeriodDecoded as it comes, Rx Frequency each NewSource and each decoded message
+             It gives its readers: the QSO and ranking each decoded message as it takes it and
+             each PeriodDecoded as it comes, the QSO before ranking (decodedMessagePort,
+             bandPicturePort), so that what the QSO takes from them stands before ranking gives
+             its RankedList; ranking receive's readiness (receiveReady via bandPicturePort) and
+             each NewSource; Rx Frequency each NewSource and each decoded message
              receive marks for it (forRxFrequency, 'CL-007-17'), and the shack log each decoded
              message once, with its station's letter and OperatingMode (StationDecode via
              stationReportsPort). Everything goes out in the order receive gives it: a NewSource

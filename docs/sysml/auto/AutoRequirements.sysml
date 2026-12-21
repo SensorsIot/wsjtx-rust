@@ -355,7 +355,7 @@ package WstxAutoRequirements {
              An unanswered call (CL-097-04) while he is busy is a paused call: it counts nothing
              for the LeaveMode and for the moves (CL-097-05). The count of unanswered calls stands
              meanwhile and goes on from there once he is not busy.
-             His signal within the clearance of the Tx offset moves it also while he is busy
+             A signal of his within the clearance of the Tx offset moves it also while he is busy
              (CL-097-05); the move when he answers another callsign is the QSO's busy move
              ('CL-010-11'). */
         @BuildStatus { build = BuildProgress::built; }
@@ -516,14 +516,16 @@ package WstxAutoRequirements {
              width of the signal apart (FT8 100 Hz, FT4 140 Hz); at that distance or more it is
              clear. It decides the candidates, the call from a running CQ below and the clearance
              move of CL-097-05.
-             His signal, that of the station Auto calls or works, is his newest decoded message
-             in the list Auto took; where that list has none of his, the offset of his newest one
-             Auto knows in this QSO, first the message he was called on. While none is known, no
-             clearance is kept.
+             His signals, those of the station Auto calls or works, are the offsets of every
+             decoded message of his in his newest period in the list Auto took; where that list
+             has none of his, those of his newest period Auto knows in this QSO, first the
+             message he was called on. While none is known, no clearance is kept. A signal is
+             clear of him when it is clear of each of his signals, and within his clearance when
+             it is within that of any of them.
              The candidates are the offsets of the free slot status' grid
              (FreeSlotStatus::gridOffsets, one every FreeSlotLimits::stepHz) from
              freeSlotChoiceLimits::candidateLowHz up to the high offset of FreeSlotRange for
-             the OperatingMode that are clear of his signal. The current Tx offset
+             the OperatingMode that are clear of his signals. The current Tx offset
              (txOffsetPort.txOffset) is a candidate only when it is one of them: an offset off the
              grid has no level and no judgement of the decoded stations, and is only the place
              from which the ties and the choice without a counted period measure the nearness.
@@ -536,7 +538,7 @@ package WstxAutoRequirements {
              station Auto calls.
              The lowest level wins (FreeSlotGridOffset::levelDb), also below the floor; of equal
              levels the current Tx offset, then the nearer to it, then the lower. What the other
-             station decodes at his end plays no part; the clearance is kept from his own signal.
+             station decodes at his end plays no part; the clearance is kept from his own signals.
              Without a counted period no station is decoded in a counted period and the upper
              edge plays no part: the current Tx offset is chosen when it is a candidate, else the
              nearest candidate, the lower on a tie; the choice is made by nearness, and its level
@@ -560,7 +562,7 @@ package WstxAutoRequirements {
              makes no choice and leaves txChoice as it was.
              The QSO takes its offset by this choice ('CL-010-11'): at a start with a station
              without Auto for a call or for a call from a CQ, and at its busy move for a move. */
-        @CoderChoice { what = "his signal where the list Auto took has none of his"; }
+        @CoderChoice { what = "his signals where the list Auto took has none of his"; }
         @CoderChoice { what = "the Tx offset after a CallStation that starts nothing"; }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -573,7 +575,14 @@ package WstxAutoRequirements {
             enum forMoveWithNoneLeft;
         }
         enum def CountedPeriods { enum someCounted; enum noneCounted; }
-        enum def OtherStationPlace { enum clearOfTx; enum withinClearanceOfTx; }
+        enum def OtherStationPlace {
+            enum clearOfTx; enum withinClearanceOfTx;
+            enum twoSignals {
+                doc /* Two signals of his in his newest period, one clear of the current Tx offset
+                       and one within its clearance: the choice is clear of both; its runs:
+                       trigger forCallStation, and trigger forCallFromCQ, and trigger forMove. */
+            }
+        }
         enum def FloorLevels { enum atOrAbove; enum belowFloor; }
         in trigger : TxOffsetTrigger default TxOffsetTrigger::forCallStation {
             ref :> auto.rankedListPort.rankedList; ref :> auto.startPort.qsoActive;
@@ -607,8 +616,8 @@ package WstxAutoRequirements {
         subject auto : WstxAuto::Auto;
         doc /* While it is on, Auto MUST move the Tx offset of the QSO in progress between
              unanswered calls, until the other station's first progress, as his PSK case says,
-             and move it off the other station whenever his signal comes within the clearance of
-             the Tx offset.
+             and move it off the other station whenever a signal of his comes within the
+             clearance of the Tx offset.
              The PSK case of the other station: noPSKSpots while pskSpotsInUse is false; otherwise
              heard while heardBy holds his callsign; notHeard while sendingPSKSpots holds his
              callsign and heardBy does not; noPSKSpots otherwise, also while it is unknown
@@ -630,8 +639,8 @@ package WstxAutoRequirements {
              0 at every change point (CL-097-04). No other move touches the count: not the
              clearance move below, not a move of CL-097-13, not the QSO's busy move.
              At each list of the other station's parity, while the QSO is in progress, Auto moves
-             the Tx offset by the Tx offset choice when the other station's signal is within the
-             clearance of the Tx offset (both CL-039-09), before the next transmission, in every
+             the Tx offset by the Tx offset choice when a signal of the other station is within
+             the clearance of the Tx offset (both CL-039-09), before the next transmission, in every
              LeaveMode, also after progress and while he is busy. */
         require 'CL-097-04' { in :>> auto = auto; }
         require 'CL-097-06' { in :>> auto = auto; }
@@ -683,7 +692,7 @@ package WstxAutoRequirements {
              that holds a decoded message of a callsign other than the other station's whose
              signal overlaps the signal of the Tx offset (txOffsetPort.txOffset; an offset f
              stands for the signal [f, f + width) of the OperatingMode, CL-039-09); the other
-             station's own signal is CL-097-05's.
+             station's own signals are CL-097-05's.
              The station is heard clearly while the last signal report of the other station in
              this QSO (startPort.qsoExchangeRcvd, in whole dB) is above
              moveOffLimits::clearlyHeardDb; without one it is not. Its last message was

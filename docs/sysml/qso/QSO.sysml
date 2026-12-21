@@ -70,6 +70,10 @@ package WstxQSO {
         attribute repetitionLimitReached : Boolean {
             doc /* The repetition limit has halted the sending ('CL-039-06'). The QSO owns it. */
         }
+        attribute tx4Sent : Boolean {
+            doc /* A Tx4 of the QSO has gone on the air: its TransmissionStarted came
+                   ('CL-010-02'). The QSO owns it. */
+        }
 
         attribute activityInForce : Activity;
         attribute qsoExchange : String[0..1] {
@@ -208,6 +212,8 @@ package WstxQSO {
         }
 
         exhibit state life {
+            doc /* The transitions by the counted messages of one period of the other station are
+                   taken together, as 'CL-010-02' says. */
             entry; then starting;
             state starting {
                 doc /* No QSO is active; the next start begins one ('CL-111-02'). */
@@ -360,7 +366,11 @@ package WstxQSO {
                 via decodedMessagePort then active.signoff;
             transition loggedAtSignoffReceived first active.rogers accept SignoffReceived
                 via decodedMessagePort
+                if tx4Sent
                 do send new CompletedQSO() via completedQSOPort then logged;
+            transition signoffInRogers first active.rogers accept SignoffReceived
+                via decodedMessagePort
+                if not tx4Sent then active.signoff;
 
             transition gridInSignoff first active.signoff accept GridReceived via decodedMessagePort
                 then active.signalReport;
@@ -474,7 +484,9 @@ package WstxQSO {
         in freeSlotStatus : FreeSlotStatus[0..1];
         in operatingMode : OperatingMode;
         in txOffset : FrequencyValue;
-        in otherSignalHz : Integer[0..1];
+        in otherSignalsHz : Integer[0..*] {
+            doc /* The signals of the other station ('CL-039-09'); none: no clearance kept. */
+        }
         in purpose : ChoicePurpose;
         in limits : FreeSlotChoiceLimits;
         return : TxChoice[0..1];
