@@ -460,7 +460,10 @@ fn a_rig_split_sets_the_second_vfo_with_its_mode() {
     }
     let expected = [
         HamlibExchange::SetSecondVfo(14_074_500.0),
-        HamlibExchange::SetSecondVfoRadioMode(crate::core::DESIRED_RADIO_MODE),
+        HamlibExchange::SetSecondVfoRadioMode {
+            mode: crate::core::DESIRED_RADIO_MODE,
+            passband_hz: Some(crate::limits::radio_mode_limits::RADIO_PASSBAND_HZ),
+        },
         KEY,
         HamlibExchange::Release,
         KEY,

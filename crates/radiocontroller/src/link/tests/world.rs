@@ -153,7 +153,7 @@ impl World {
                 done
             }
             HamlibExchange::ReadRadioMode => Ok(HamlibAnswer::RadioMode(self.radio_mode)),
-            HamlibExchange::SetRadioMode(mode) => {
+            HamlibExchange::SetRadioMode { mode, .. } => {
                 self.radio_mode = *mode;
                 done
             }
@@ -167,7 +167,7 @@ impl World {
                 self.second_vfo_hz = *hz;
                 done
             }
-            HamlibExchange::SetSecondVfoRadioMode(_) => done,
+            HamlibExchange::SetSecondVfoRadioMode { .. } => done,
             HamlibExchange::ReadTransmitting => Ok(HamlibAnswer::Switch(self.transmitting)),
             HamlibExchange::Key { .. } => {
                 self.transmitting = true;

@@ -117,7 +117,18 @@ fn the_dummy_radio_takes_and_gives_each_value() {
             HamlibAnswer::Frequency(14_074_000.0),
         ),
         (
-            HamlibExchange::SetRadioMode(DATA_USB),
+            HamlibExchange::SetRadioMode {
+                mode: DATA_USB,
+                passband_hz: Some(3000),
+            },
+            HamlibExchange::ReadRadioMode,
+            HamlibAnswer::RadioMode(DATA_USB),
+        ),
+        (
+            HamlibExchange::SetRadioMode {
+                mode: DATA_USB,
+                passband_hz: None,
+            },
             HamlibExchange::ReadRadioMode,
             HamlibAnswer::RadioMode(DATA_USB),
         ),
@@ -162,10 +173,13 @@ fn the_dummy_radio_takes_and_gives_each_value() {
         assert_eq!(quick(hamlib, set), done, "{name}");
         assert_eq!(quick(hamlib, read), Ok(value), "after {name}");
     }
-    assert_eq!(
-        quick(hamlib, HamlibExchange::SetSecondVfoRadioMode(DATA_USB)),
-        done
-    );
+    for passband_hz in [Some(3000), None] {
+        let mode = HamlibExchange::SetSecondVfoRadioMode {
+            mode: DATA_USB,
+            passband_hz,
+        };
+        assert_eq!(quick(hamlib, mode), done, "{passband_hz:?}");
+    }
     for meter in [Meter::Alc, Meter::Swr] {
         assert!(matches!(
             quick(hamlib, HamlibExchange::ReadMeter(meter)),
@@ -365,6 +379,19 @@ fn each_return_code_ends_the_exchange_as_the_seam_names_it() {
     assert_eq!(exchange_end(&read, -10), rejected);
     assert_eq!(exchange_end(&set, -10), Ok(()));
     assert_eq!(exchange_end(&open, -10), protocol);
+}
+
+#[test]
+fn a_passband_width_goes_to_hamlib_as_its_width_or_as_no_change() {
+    assert_eq!(rig::passband_width(Some(3000)), Ok(3000));
+    assert_eq!(rig::passband_width(None), Ok(-1), "RIG_PASSBAND_NOCHANGE");
+    for no_width in [0, -1] {
+        assert_eq!(
+            rig::passband_width(Some(no_width)),
+            Err(ExchangeFailure::Rejected),
+            "{no_width}"
+        );
+    }
 }
 
 #[test]

@@ -204,9 +204,10 @@ impl OpenRig {
                     end(ffi::rig_get_mode(rig, vfo, &mut mode, &mut width))?;
                     Ok(HamlibAnswer::RadioMode(radio_mode(mode)))
                 }
-                HamlibExchange::SetRadioMode(mode) => {
+                HamlibExchange::SetRadioMode { mode, passband_hz } => {
                     let mode = hamlib_mode(mode)?;
-                    done(ffi::rig_set_mode(rig, vfo, mode, ffi::PASSBAND_NORMAL))
+                    let width = passband_width(passband_hz)?;
+                    done(ffi::rig_set_mode(rig, vfo, mode, width))
                 }
                 HamlibExchange::ReadSplit => {
                     let (mut split, mut tx_vfo) = (0, 0);
@@ -223,14 +224,10 @@ impl OpenRig {
                     number(f).map(HamlibAnswer::Frequency)
                 }
                 HamlibExchange::SetSecondVfo(f) => done(ffi::rig_set_split_freq(rig, vfo, f)),
-                HamlibExchange::SetSecondVfoRadioMode(mode) => {
+                HamlibExchange::SetSecondVfoRadioMode { mode, passband_hz } => {
                     let mode = hamlib_mode(mode)?;
-                    done(ffi::rig_set_split_mode(
-                        rig,
-                        vfo,
-                        mode,
-                        ffi::PASSBAND_NORMAL,
-                    ))
+                    let width = passband_width(passband_hz)?;
+                    done(ffi::rig_set_split_mode(rig, vfo, mode, width))
                 }
                 HamlibExchange::ReadTransmitting => {
                     let mut ptt = -1;
@@ -507,5 +504,17 @@ fn hamlib_mode(mode: RadioMode) -> Result<u64, ExchangeFailure> {
         (Some(Sideband::Lsb), true) => Ok(ffi::MODE_PKTLSB),
         (Some(Sideband::Lsb), false) => Ok(ffi::MODE_LSB),
         (None, _) => Err(ExchangeFailure::Rejected),
+    }
+}
+
+/// Hamlib's `pbwidth_t` of a passband width in Hz; none is RIG_PASSBAND_NOCHANGE. A width that is
+/// no positive `long` is no width Hamlib can take.
+pub(crate) fn passband_width(passband_hz: Option<i64>) -> Result<c_long, ExchangeFailure> {
+    match passband_hz {
+        None => Ok(ffi::PASSBAND_NOCHANGE),
+        Some(hz) => c_long::try_from(hz)
+            .ok()
+            .filter(|width| *width > 0)
+            .ok_or(ExchangeFailure::Rejected),
     }
 }

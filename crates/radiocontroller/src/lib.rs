@@ -56,7 +56,8 @@ pub use hamlib::{
 };
 pub use limits::{
     capture_clock, capture_stream, keying_limits, level_finding, level_monitor, link_times,
-    output_limits, reopen_wait, session_life, slice_mode, split_rule, stream_intake, tx_level,
+    output_limits, radio_mode_limits, reopen_wait, session_life, slice_mode, split_rule,
+    stream_intake, tx_level,
 };
 pub use part::{RadioController, RadioControllerSeams};
 pub use port::{

@@ -8,7 +8,7 @@ use crate::core::{Core, Port};
 use crate::hamlib::{
     ExchangeFailure, ExchangeTimes, HamlibAnswer, HamlibExchange, Meter, RegisteredRig,
 };
-use crate::limits::{keying_limits, link_times};
+use crate::limits::{keying_limits, link_times, radio_mode_limits};
 use crate::serial_ports::{entries, SerialPortEntry};
 use crate::values::{MeterReadings, RadioAbility};
 
@@ -64,7 +64,10 @@ fn reading_of(kept: Kept) -> HamlibExchange {
 
 fn setting_of(kept: Kept, value: Value) -> Option<HamlibExchange> {
     match (kept, value) {
-        (Kept::RadioMode, Value::RadioMode(mode)) => Some(HamlibExchange::SetRadioMode(mode)),
+        (Kept::RadioMode, Value::RadioMode(mode)) => Some(HamlibExchange::SetRadioMode {
+            mode,
+            passband_hz: Some(radio_mode_limits::RADIO_PASSBAND_HZ),
+        }),
         (Kept::Dial, Value::Hz(hz)) => Some(HamlibExchange::SetFrequency(hz)),
         (Kept::Split, Value::Switch(on)) => Some(HamlibExchange::SetSplit(on)),
         (Kept::Vox, Value::Switch(on)) => Some(HamlibExchange::SetVox(on)),
@@ -163,6 +166,44 @@ impl Link {
 
     pub(super) async fn command(&self, exchange: HamlibExchange, until: Until) -> Result<(), Fail> {
         self.exchange(exchange, until).await.map(|_| ())
+    }
+
+    /// Sets a value. A RadioMode the radio does not take with its passband width is set once more
+    /// without one, and that end alone counts: a width it cannot have is no fault ('CL-044-09').
+    /// Gives the end with the time the exchange that counts began, from which the readback's
+    /// switchMaxMs runs.
+    async fn set_command(
+        &self,
+        setting: HamlibExchange,
+        by: By,
+    ) -> Result<(Result<(), Fail>, i64), Stop> {
+        let begun = self.now();
+        let end = self.judged(by, self.command(setting.clone(), OTHER).await)?;
+        let without_width = match setting {
+            HamlibExchange::SetRadioMode {
+                mode,
+                passband_hz: Some(_),
+            } => HamlibExchange::SetRadioMode {
+                mode,
+                passband_hz: None,
+            },
+            HamlibExchange::SetSecondVfoRadioMode {
+                mode,
+                passband_hz: Some(_),
+            } => HamlibExchange::SetSecondVfoRadioMode {
+                mode,
+                passband_hz: None,
+            },
+            _ => return Ok((end, begun)),
+        };
+        match end {
+            Err(Fail::Refused | Fail::Unavailable) => {
+                let begun = self.now();
+                let end = self.judged(by, self.command(without_width, OTHER).await)?;
+                Ok((end, begun))
+            }
+            end => Ok((end, begun)),
+        }
     }
 
     /// Reads a value. One that is unavailable is not read again on this link. Each reading of a kept
@@ -440,8 +481,8 @@ impl Link {
         if kept == Kept::Split && !self.with(|core| core.can(RadioAbility::Split)) {
             return Err(Stop::NotSet);
         }
-        let begun = self.now();
-        match self.judged(by, self.command(setting, OTHER).await)? {
+        let (end, begun) = self.set_command(setting, by).await?;
+        match end {
             Ok(()) => {}
             Err(Fail::Unavailable) if !must_be_set(kept, desired) => {
                 self.with(|core| core.cat.unsettable.push(kept));
@@ -530,8 +571,11 @@ impl Link {
         if !sets_mode {
             return Ok(());
         }
-        let mode = HamlibExchange::SetSecondVfoRadioMode(crate::core::DESIRED_RADIO_MODE);
-        match self.judged(by, self.command(mode, OTHER).await)? {
+        let mode = HamlibExchange::SetSecondVfoRadioMode {
+            mode: crate::core::DESIRED_RADIO_MODE,
+            passband_hz: Some(radio_mode_limits::RADIO_PASSBAND_HZ),
+        };
+        match self.set_command(mode, by).await?.0 {
             Ok(()) => {
                 self.with(|core| core.cat.second_vfo_mode_set = true);
                 Ok(())

@@ -167,10 +167,10 @@ pub fn exchange_end(exchange: &HamlibExchange, return_code: i32) -> Result<(), E
         HamlibExchange::Open { .. }
         | HamlibExchange::Close
         | HamlibExchange::SetFrequency(_)
-        | HamlibExchange::SetRadioMode(_)
+        | HamlibExchange::SetRadioMode { .. }
         | HamlibExchange::SetSplit(_)
         | HamlibExchange::SetSecondVfo(_)
-        | HamlibExchange::SetSecondVfoRadioMode(_)
+        | HamlibExchange::SetSecondVfoRadioMode { .. }
         | HamlibExchange::Key { .. }
         | HamlibExchange::Release
         | HamlibExchange::SetVox(_)
