@@ -1259,9 +1259,8 @@ package WstxRadioControllerRequirements {
              operator in manual, and in automatic found with the Tune tone (CL-044-23) and
              corrected from the reading of each transmission towards the power target within the
              ALC limit (txLevel, levelMonitor).
-             The transmitter twin owns the level of each band at each of its output powers
-             (txLevels, at most one entry for a band and powerPct) and the output power of each
-             band (txPowers, at most one entry for a band): the shack has one
+             The transmitter twin owns the level of each band (txLevels) and the output power of
+             each band (txPowers), at most one entry for a band in each: the shack has one
              transmitter, so no station has an audio drive or an output power of its own; the
              station's Tx power is the value its QSOs are logged with. It keeps the output
              power of a band at the radio; a band without an entry leaves the radio's power as
@@ -1287,15 +1286,12 @@ package WstxRadioControllerRequirements {
              keptCommonTxLevel, whatever rememberTxLevel is, as WSJT-X keeps its OutAttenuation:
              the transmitter twin takes it at the shack's start and asks the settings to keep it
              with every change (SaveShack).
-             The level that counts for a station is the entry of its band at the band's present
-             output power in txLevels while rememberTxLevel is on, and commonTxLevel while it is
-             off; the station's band is its slice twin's band ('CL-008-11'). The entry at the
-             present output power is the one whose powerPct is the band's entry of txPowers, or
-             the one without powerPct while the band has no entry of txPowers. While
-             rememberTxLevel is on and the band is unknown or has no entry at that power,
-             commonTxLevel counts, and the band takes commonTxLevel as its entry at that power
-             when a station's band becomes that band, as WSJT-X does at a change of band, and when
-             a SetTxPower taken changes the band's output power.
+             The level that counts for a station is the entry of its band in txLevels while
+             rememberTxLevel is on, and commonTxLevel while it is off; the station's band is its
+             slice twin's band ('CL-008-11'). While rememberTxLevel is on and the band is
+             unknown or has no entry, commonTxLevel counts, and a band without an entry takes
+             commonTxLevel as its entry when a station's band becomes that band, as WSJT-X does
+             at a change of band.
              A transmission takes the level at the start of its audio and keeps it to its end.
              The Tune tone follows a change of the level at once; the level it plays at is
              toneLevel, absent while no tone plays.
@@ -1316,7 +1312,7 @@ package WstxRadioControllerRequirements {
              automatic otherwise.
              Every level the transmitter twin sets for a station outside a tone, a SetTxLevel
              taken, a finding or a correction, becomes commonTxLevel at once, and while
-             rememberTxLevel is on also the band's entry of txLevels at its present output power.
+             rememberTxLevel is on also the band's entry of txLevels.
              While levelMode is automatic a reading of a transmission (CL-044-14) moves the level
              of the band of the station that transmitted by one step at most; while it is manual
              the level does not move. A reading of a transmission that arrives while the level is
@@ -1359,10 +1355,6 @@ package WstxRadioControllerRequirements {
                 + "MainWindow::on_outAttenuation_valueChanged, no Transmit level remembered "
                 + "while a Tune plays";
         }
-        @DiffersFromSource {
-            what = "WSJT-X keeps one Pwr level for each band whatever the output power; the "
-                + "transmitter twin keeps one for each band and output power ('CL-044-12').";
-        }
         @CoderChoice {
             what = "the power target of a band without an output power taken against 100 percent";
         }
@@ -1387,19 +1379,6 @@ package WstxRadioControllerRequirements {
             enum noEntry {
                 doc /* The power target counts against 100 percent; its run: driveReading
                        poBelowTarget */
-            }
-        }
-        enum def PowerChange {
-            enum powerKept;
-            enum toKeptPower {
-                doc /* A SetTxPower taken changes the band's output power to one with an entry of
-                       txLevels: that entry counts at once; its run: txLevelRemembered true,
-                       bandEntry withEntry. */
-            }
-            enum toNewPower {
-                doc /* A SetTxPower taken changes the band's output power to one without an entry
-                       of txLevels: the band takes commonTxLevel as its entry at that power; its
-                       run: txLevelRemembered true, bandEntry withEntry. */
             }
         }
         enum def TuneLevelMemory {
@@ -1437,13 +1416,8 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.keptTxPowers; ref :> transmitterTwin.commonTxLevel; }
         in nextRun : Boolean default false {
             ref :> transmitterTwin.keptCommonTxLevel; ref :> transmitterTwin.keptTxLevels; }
-        in powerChange : PowerChange default PowerChange::powerKept {
-            ref :> transmitterTwin.transmitterStatusPort.setTxPower;
-            ref :> transmitterTwin.txPowers; ref :> transmitterTwin.txLevels; }
         assert constraint entryNeedsRemembering {
             bandEntry != BandEntry::withEntry or txLevelRemembered }
-        assert constraint powerChangeNeedsEntry {
-            powerChange == PowerChange::powerKept or bandEntry == BandEntry::withEntry }
         in tuneLevelMemory : TuneLevelMemory default TuneLevelMemory::notRemembered {
             ref :> transmitterTwin.rememberTuneLevel; ref :> transmitterTwin.tuneLevels;
             ref :> transmitterTwin.keptTuneLevels; ref :> transmitterTwin.toneLevel; }
@@ -1479,23 +1453,6 @@ package WstxRadioControllerRequirements {
              An approved request starts the Tune tone of 'CL-111-06': the tone from the check to
              the end of the finding is the finding's tone, and the finding's readings of the
              meters belong to it. The finding asks the radio to set nothing.
-             The transmitter twin keeps the bands whose finding is due (levelFindingDue). A band
-             becomes due when a SetTxPower taken changes its output power, and when a station's
-             band becomes it, also as the band a station takes up at the shack's start
-             ('CL-008-11'), while it has no entry of txLevels at its present output power, before
-             it takes commonTxLevel as that entry (CL-044-12); while rememberTxLevel is off no
-             band has one. A band stops being due when a finding of that band finds a level,
-             whoever asked for it; a finding that finds none leaves it due, and nothing else ends
-             it. No band is due at the shack's start but by the band taken up.
-             A request for a Tune (forTune) of a station whose band is due, while levelMode is
-             automatic and no SWR fault lasts, is a request for a level finding: approved, it runs
-             as a finding, with its tone, its rules and its result, and its tone is no tone of a
-             SetTune for CL-044-12 and CL-044-21, so tuneLevels play no part in it; it ends as a
-             finding ends (findingEnded), which ends the Tune ('CL-111-06'). Every other request
-             for a Tune is a Tune, and its band stays as due as it was. Transmit asks for a Tune
-             only while Auto is off at the station and its QSO is not active ('CL-111-06'), so
-             the finding runs at the station's next free moment; until then the correction of
-             CL-044-12 moves the level.
              The tone of a finding starts at levelFinding::startDb.
              levelFinding::settleMs after the tone of a finding has started (AudioStarted), and
              settleMs after each answer to the finding's last reading, the transmitter twin reads
@@ -1524,9 +1481,9 @@ package WstxRadioControllerRequirements {
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
              CL-044-14).
-             The level found becomes the level that counts for the station's band at its present
-             output power at once (CL-044-12), with the result levelSet, alcBeforeTarget or
-             maxWithoutALC, by the rules above.
+             The level found becomes the level that counts for the station's band at once
+             (CL-044-12), with the result levelSet, alcBeforeTarget or maxWithoutALC, by the rules
+             above.
              While the level is found, finding is true and result is absent. result is that of
              the last finding since the shack's start, whatever band it was found on; a change of
              a station's band leaves it as it is.
@@ -1535,17 +1492,6 @@ package WstxRadioControllerRequirements {
              at the start of the next finding, and at a SetTxLevel taken. */
         require 'CL-044-12' { in :>> transmitterTwin = transmitterTwin; }
         @CoderChoice { what = "alcBeforeTarget and its warning powerNotReached"; }
-        @CoderChoice {
-            what = "every band taken is due while rememberTxLevel is off; the Tune run as a "
-                + "finding ends with it; a finding without a level leaves the band due";
-        }
-        @NotStated {
-            what = "which requests besides a Tune run the due finding: it shall run at the "
-                + "station's next request of any kind, a CQ, a call or a message to send among "
-                + "them, while Auto is off and no QSO is active, but a CQ and a call make the "
-                + "QSO active (qsoActive), so no such request comes while none is; meanwhile "
-                + "only a Tune runs it";
-        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1573,57 +1519,8 @@ package WstxRadioControllerRequirements {
         }
         enum def BandChange { enum bandKept; enum bandChangedAfterEnd; }
         enum def ToneEnded { enum toneKept; enum endedByHalt; }
-        enum def StartedBy {
-            enum findLevel;
-            enum tune {
-                doc /* A request for a Tune: on a band that is due it runs as the finding, from
-                       levelFinding::startDb whatever tuneLevels hold, ends with findingEnded, and
-                       the band is due no more; on a band that is not due it is a Tune; after a
-                       reading that fails the band stays due; its runs: due outputPowerChanged,
-                       and due bandTakenWithoutLevel, and due takenUpAtStart, and due notDue, and
-                       due outputPowerChanged, alcCourse readingFails. */
-            }
-        }
-        enum def Due {
-            enum notDue;
-            enum outputPowerChanged {
-                doc /* A SetTxPower taken has changed the band's output power: the band is due,
-                       and a FindLevel's finding of it ends that. */
-            }
-            enum bandTakenWithoutLevel {
-                doc /* A station's band became a band without an entry of txLevels at its
-                       output power: the band is due. */
-            }
-            enum takenUpAtStart {
-                doc /* The band taken up at the shack's start has no entry of txLevels at its
-                       output power: the band is due. */
-            }
-        }
-        enum def TuneAt {
-            enum automatic;
-            enum manual {
-                doc /* levelMode manual: the request is a Tune, and the band stays due; its run:
-                       startedBy tune, due outputPowerChanged. */
-            }
-            enum underSwrFault {
-                doc /* An SWR fault lasts: the request is the Tune of 'CL-044-21', and the band
-                       stays due; its run: startedBy tune, due outputPowerChanged. */
-            }
-        }
         in alcCourse : AlcCourse default AlcCourse::targetReached {
             ref :> transmitterTwin.meters; ref :> transmitterTwin.warnings; }
-        in startedBy : StartedBy default StartedBy::findLevel {
-            ref :> transmitterTwin.transmitterSlicePort.requestTransmitter;
-            ref :> transmitterTwin.transmitterSlicePort.transmitterRefused; }
-        in due : Due default Due::notDue {
-            ref :> transmitterTwin.levelFindingDue; ref :> transmitterTwin.txPowers;
-            ref :> transmitterTwin.transmitterStatusPort.setTxPower;
-            ref :> transmitterTwin.txLevels; ref :> transmitterTwin.currentSlice; }
-        in tuneAt : TuneAt default TuneAt::automatic {
-            ref :> transmitterTwin.levelMode; ref :> transmitterTwin.warnings; }
-        assert constraint tuneAtNeedsATuneOnADueBand {
-            tuneAt == TuneAt::automatic
-                or (startedBy == StartedBy::tune and due != Due::notDue) }
         in powerEntry : Boolean default true {
             ref :> transmitterTwin.txPowers; }
         assert constraint poAboveNeedsPowerEntry {

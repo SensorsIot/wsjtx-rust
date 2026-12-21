@@ -382,21 +382,21 @@ package WstxSettings {
             doc /* The audio drives of the bands as the settings keep them between runs of the
                    shack. The settings own it; while rememberTxLevel is on the transmitter twin
                    takes them as its txLevels at the shack's start and asks the settings to keep its
-                   own. Each band and powerPct once, a band name of ADIF 3.1.8 in lower case, its
-                   driveDb as keptCommonTxLevel, its powerPct as keptTxPowers' or absent. */
+                   own. Each band once, a band name of ADIF 3.1.8 in lower case, its driveDb as
+                   keptCommonTxLevel. */
         }
         attribute keptTuneLevels : BandLevel[0..*] {
             doc /* The levels of a Tune tone of the bands as the settings keep them between runs of
                    the shack. The settings own it; while rememberTuneLevel is on the transmitter
                    twin takes them as its tuneLevels at the shack's start and asks the settings to
-                   keep its own. Each band once, as keptTxLevels, without powerPct. */
+                   keep its own. Each band once, as keptTxLevels. */
         }
         attribute keptTxPowers : BandPower[0..*] {
             doc /* The output powers of the bands as the settings keep them between runs of the
                    shack. The settings own it; while rememberTxLevel is on the transmitter twin
                    takes them as its txPowers at the shack's start and asks the settings to keep its
-                   own. Each band once, its band as keptTxLevels'; its powerPct from 1 to 100, as
-                   a SetTxPower takes it. */
+                   own. Each band once, as keptTxLevels; its powerPct from 1 to 100, as a
+                   SetTxPower takes it. */
         }
         attribute keptCommonTxLevel : Integer default 0 {
             doc /* The one audio drive of every band as the settings keep it from one run to the

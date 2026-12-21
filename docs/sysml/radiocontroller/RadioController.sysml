@@ -283,11 +283,10 @@ package WstxRadioController {
         port audioFramePort : AudioFramePort;
 
         attribute txLevels : BandLevel[0..*] {
-            doc /* The audio drive of each band at each of its output powers while rememberTxLevel
-                   is on, at most one entry for a band and powerPct; a band takes commonTxLevel as
-                   its entry at its present output power when the station's band becomes it or that
-                   power changes, and at the shack's start the kept ones count. The transmitter twin
-                   owns it: the shack has one transmitter (CL-044-12). */
+            doc /* The audio drive of each band while rememberTxLevel is on, at most one entry for a
+                   band; a band takes commonTxLevel as its entry when the station's band becomes
+                   it, and at the shack's start the kept ones count. The transmitter twin owns it:
+                   the shack has one transmitter (CL-044-12). */
         }
         attribute commonTxLevel : Integer {
             doc /* The one audio drive of every band while rememberTxLevel is off; every level set
@@ -324,10 +323,6 @@ package WstxRadioController {
         }
         attribute finding : Boolean {
             doc /* The audio drive is being found. The transmitter twin owns it. */
-        }
-        attribute levelFindingDue : String[0..*] {
-            doc /* The bands whose level finding is due ('CL-044-23'). The transmitter twin owns
-                   it. */
         }
         attribute result : LevelResult[0..1] {
             doc /* How the last level finding since the shack's start ended; absent before the
@@ -570,9 +565,9 @@ package WstxRadioController {
     }
 
     item def SetTxLevel {
-        doc /* The operator's request to the transmitter twin for another audio drive of a band at
-               its present output power, taken while the level is manual; while rememberTuneLevel
-               is on and a Tune tone plays on that band, for another level of the tone. */
+        doc /* The operator's request to the transmitter twin for another audio drive of a band,
+               taken while the level is manual; while rememberTuneLevel is on and a Tune tone plays
+               on that band, for another level of the tone. */
         attribute band : String;
         attribute driveDb : Integer;
     }
@@ -587,11 +582,6 @@ package WstxRadioController {
         doc /* The audio drive of one band. */
         attribute band : String;
         attribute driveDb : Integer;
-        attribute powerPct : Integer[0..1] {
-            doc /* In txLevels and keptTxLevels, the band's output power (its entry of txPowers)
-                   the drive belongs to; absent for the band without an entry of txPowers, and in
-                   tuneLevels and keptTuneLevels. */
-        }
     }
 
     attribute def BandPower {
