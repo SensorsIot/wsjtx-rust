@@ -20,8 +20,6 @@ pub(crate) struct Levels {
     pub(crate) tx_powers: Vec<BandPower>,
     pub(crate) alc_known: ALCKnown,
     pub(crate) finding: bool,
-    /// levelFindingDue: the bands whose level finding is due ('CL-044-23').
-    level_finding_due: Vec<String>,
     pub(crate) result: Option<LevelResult>,
     pub(crate) meters: Option<MeterReadings>,
     pub(crate) meter_read_failed: bool,
@@ -67,36 +65,17 @@ pub(crate) enum ToneGoes {
     SwrFault,
 }
 
-/// The entry of a band in levels kept by band alone: tuneLevels and the ceilings.
+/// The entry of a band: txLevels, tuneLevels and the ceilings hold at most one for a band.
 fn entry<'a>(levels: &'a [BandLevel], band: &str) -> Option<&'a BandLevel> {
-    at_power(levels, band, None)
+    levels.iter().find(|e| e.band == band)
 }
 
 fn put(levels: &mut Vec<BandLevel>, band: &str, drive_db: i64) {
-    put_at_power(levels, band, None, drive_db);
-}
-
-/// The entry of a band and powerPct (txLevels).
-fn at_power<'a>(
-    levels: &'a [BandLevel],
-    band: &str,
-    power_pct: Option<i64>,
-) -> Option<&'a BandLevel> {
-    levels
-        .iter()
-        .find(|e| e.band == band && e.power_pct == power_pct)
-}
-
-fn put_at_power(levels: &mut Vec<BandLevel>, band: &str, power_pct: Option<i64>, drive_db: i64) {
-    match levels
-        .iter_mut()
-        .find(|e| e.band == band && e.power_pct == power_pct)
-    {
+    match levels.iter_mut().find(|e| e.band == band) {
         Some(entry) => entry.drive_db = drive_db,
         None => levels.push(BandLevel {
             band: band.to_owned(),
             drive_db,
-            power_pct,
         }),
     }
 }
@@ -122,7 +101,6 @@ impl Levels {
             },
             alc_known: ALCKnown::Unknown,
             finding: false,
-            level_finding_due: Vec::new(),
             result: None,
             meters: None,
             meter_read_failed: false,
@@ -198,19 +176,9 @@ impl Levels {
         Some(entry.power_pct)
     }
 
-    /// The entry of txLevels of the band at its present output power.
+    /// The entry of txLevels of the band.
     fn tx_entry(&self, band: &str) -> Option<&BandLevel> {
-        at_power(&self.tx_levels, band, self.power_pct(Some(band)))
-    }
-
-    /// Where rememberTxLevel is on and the band has no entry at its present output power, it takes
-    /// commonTxLevel as that entry.
-    fn take_common(&mut self, band: &str) {
-        if self.remember_tx_level && self.tx_entry(band).is_none() {
-            let power = self.power_pct(Some(band));
-            put_at_power(&mut self.tx_levels, band, power, self.common_tx_level);
-            self.to_keep.tx_levels = true;
-        }
+        entry(&self.tx_levels, band)
     }
 
     /// The level that counts for a station on the band, outside a tone.
@@ -225,29 +193,13 @@ impl Levels {
         self.tone.as_ref().map(|t| t.level_db)
     }
 
-    /// A station's band has become this one. Without an entry at its present output power, and
-    /// while rememberTxLevel is off, its finding becomes due.
+    /// A station's band has become this one: while rememberTxLevel is on and the band has no
+    /// entry, it takes commonTxLevel as its entry.
     pub(crate) fn band_became(&mut self, band: &str) {
-        if !self.remember_tx_level || self.tx_entry(band).is_none() {
-            self.make_due(band);
+        if self.remember_tx_level && self.tx_entry(band).is_none() {
+            put(&mut self.tx_levels, band, self.common_tx_level);
+            self.to_keep.tx_levels = true;
         }
-        self.take_common(band);
-    }
-
-    fn make_due(&mut self, band: &str) {
-        if !self.finding_due(Some(band)) {
-            self.level_finding_due.push(band.to_owned());
-        }
-    }
-
-    /// The level finding of the band is due.
-    pub(crate) fn finding_due(&self, band: Option<&str>) -> bool {
-        band.is_some_and(|band| self.level_finding_due.iter().any(|b| b == band))
-    }
-
-    /// A Tune on the band runs as a level finding.
-    pub(crate) fn tune_finds(&self, band: Option<&str>) -> bool {
-        self.finding_due(band) && self.level_mode() == LevelMode::Automatic && !self.swr_fault
     }
 
     fn set_level(&mut self, band: Option<&str>, drive_db: i64) {
@@ -257,8 +209,7 @@ impl Levels {
         }
         if let Some(band) = band.filter(|_| self.remember_tx_level) {
             if self.tx_entry(band).map(|e| e.drive_db) != Some(drive_db) {
-                let power = self.power_pct(Some(band));
-                put_at_power(&mut self.tx_levels, band, power, drive_db);
+                put(&mut self.tx_levels, band, drive_db);
                 self.to_keep.tx_levels = true;
             }
         }
@@ -311,8 +262,6 @@ impl Levels {
             }),
         }
         self.to_keep.tx_powers = true;
-        self.make_due(&set.band);
-        self.take_common(&set.band);
     }
 
     /// The tone of a station on the band begins.
@@ -429,7 +378,6 @@ impl Levels {
                 self.raised = Some(BandLevel {
                     band: band.to_owned(),
                     drive_db: up,
-                    power_pct: None,
                 });
             }
         }
@@ -501,7 +449,6 @@ impl Levels {
             return ToneGoes::OnSettling;
         };
         self.ceilings.retain(|c| Some(&c.band) != band.as_ref());
-        self.level_finding_due.retain(|b| Some(b) != band.as_ref());
         self.raised = None;
         self.set_level(band.as_deref(), found);
         self.finding_ends(result);

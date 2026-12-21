@@ -590,8 +590,8 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
     rule(rules::super_fox_tolerance_ok(k.super_fox_tolerance), || {
         "superFoxTolerance".into()
     })?;
-    rules::band_levels(&k.kept_tx_levels, "keptTxLevels", true)?;
-    rules::band_levels(&k.kept_tune_levels, "keptTuneLevels", false)?;
+    rules::band_levels(&k.kept_tx_levels, "keptTxLevels")?;
+    rules::band_levels(&k.kept_tune_levels, "keptTuneLevels")?;
     rules::band_powers(&k.kept_tx_powers, "keptTxPowers")?;
     rule(rules::level_ok(k.kept_common_tx_level), || {
         "keptCommonTxLevel".into()

@@ -576,11 +576,7 @@ record!(WantedEntry {
     pattern,
     added_utc_ms
 });
-record!(BandLevel {
-    band,
-    drive_db,
-    power_pct
-});
+record!(BandLevel { band, drive_db });
 record!(BandPower { band, power_pct });
 record!(NamedAudioEndpoint {
     direction,

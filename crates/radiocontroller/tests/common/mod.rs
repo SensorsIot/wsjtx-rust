@@ -400,11 +400,7 @@ pub fn flex_settings(slice_count: i64) -> RadioControllerSettings {
 
 pub fn level(band: &str, drive_db: i64) -> BandLevel {
     let band = band.into();
-    BandLevel {
-        band,
-        drive_db,
-        power_pct: None,
-    }
+    BandLevel { band, drive_db }
 }
 
 pub fn power(band: &str, power_pct: i64) -> BandPower {

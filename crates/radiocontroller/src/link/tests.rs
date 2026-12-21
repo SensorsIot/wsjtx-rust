@@ -650,19 +650,7 @@ fn a_waveform_given_before_a_key_that_fails_plays_nothing() {
 
 #[test]
 fn an_swr_fault_halts_and_lasts_for_messages() {
-    // A level kept for the band: the Tune is no level finding.
-    let mut shack = Shack::linked_with(
-        cat_radio(),
-        |_| (),
-        |s| {
-            s.remember_tx_level = true;
-            s.kept_tx_levels = vec![wstx_settings::BandLevel {
-                band: "20m".to_owned(),
-                drive_db: -10,
-                power_pct: None,
-            }];
-        },
-    );
+    let mut shack = Shack::linked(cat_radio(), |_| ());
     shack.request(A, TransmitterUse::ForTune);
     shack.run_ms(500);
     let played_frequency_hz = 1500.0;
@@ -715,10 +703,10 @@ fn a_finding_steps_up_until_the_alc_passes_its_limit() {
 }
 
 #[test]
-fn a_tune_on_a_band_taken_up_without_a_kept_level_runs_as_the_finding() {
+fn a_tune_on_a_band_taken_up_without_a_kept_level_is_no_finding() {
     let mut shack = Shack::linked(cat_radio(), |_| ());
     shack.request(A, TransmitterUse::ForTune);
-    assert!(shack.part.transmitter_twin().finding);
+    assert!(!shack.part.transmitter_twin().finding);
     shack.run_ms(500);
     let played_frequency_hz = 1500.0;
     shack.part.tone(
@@ -728,8 +716,9 @@ fn a_tune_on_a_band_taken_up_without_a_kept_level_runs_as_the_finding() {
         },
     );
     shack.run_ms(100);
-    let start = crate::limits::level_finding::START_DB;
-    assert_eq!(shack.part.transmitter_twin().tone_level, Some(start));
+    let twin = shack.part.transmitter_twin();
+    assert!(!twin.finding);
+    assert_eq!(twin.tone_level, Some(twin.common_tx_level));
 }
 
 #[test]

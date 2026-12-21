@@ -618,9 +618,8 @@ export function buildShackUI(place, act) {
       setRows(
         levelRows,
         bands.map((band) => {
+          const drive = levels.find((one) => one.band === band)?.drive_db;
           const power = powers.find((one) => one.band === band)?.power_pct;
-          // The band's level at its present output power ('CL-044-12').
-          const drive = levels.find((one) => one.band === band && one.power_pct === power)?.drive_db;
           const tuneLevel = tunes.find((one) => one.band === band)?.drive_db;
           return {
             key: band,

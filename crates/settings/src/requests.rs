@@ -513,8 +513,7 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::RepetitionLimit(n) => at(rules::repetition_limit_ok(*n)),
         C::FoxVerificationUrl(url) => at(rules::url_ok(url)),
         C::SuperFoxTolerance(n) => at(rules::super_fox_tolerance_ok(*n)),
-        C::KeptTxLevels(levels) => rules::band_levels(levels, &name, true),
-        C::KeptTuneLevels(levels) => rules::band_levels(levels, &name, false),
+        C::KeptTxLevels(levels) | C::KeptTuneLevels(levels) => rules::band_levels(levels, &name),
         C::KeptTxPowers(powers) => rules::band_powers(powers, &name),
         C::KeptCommonTxLevel(db) => at(rules::level_ok(*db)),
         C::InputAudioEndpoint(id) | C::OutputAudioEndpoint(id) => {
