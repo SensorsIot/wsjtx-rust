@@ -433,9 +433,11 @@ impl Auto {
             .any(|(place, callsign)| self.call(list, place, callsign, purpose))
     }
 
-    /// The RankedMessages of a list that can be called, with their callsigns ('CL-039-05'). A
-    /// retry pause keeps out only a station that does not call the station.
-    fn callable(&self, list: &RankedList) -> Vec<(usize, String)> {
+    /// The RankedMessages of a list that can be called, in the list's order, with their callsigns
+    /// ('CL-039-05'). A retry pause keeps out only a station that does not call the station. A
+    /// RankedMessage whose sender is not known (a hash not resolved) can be called by its rank
+    /// alone: its CallStation says whether it starts a QSO.
+    fn callable(&self, list: &RankedList) -> Vec<(usize, Option<String>)> {
         let band = self.seams.station.band();
         let mode = self.seams.station.operating_mode();
         let start_ms = list.period_decoded.period_start_ms;
@@ -447,14 +449,19 @@ impl Auto {
                     && start_ms < pause.end_ms
             })
         };
-        let mut callable = first_of_each_callsign(list);
-        callable.retain(|(place, callsign)| {
-            let ranked = &list.ranked_messages[*place];
-            ranked.rank.is_some()
-                && self.memory.left_out.as_ref() != Some(callsign)
-                && (!in_pause(callsign) || self.calls_the_station(ranked))
-        });
-        callable
+        let firsts = first_of_each_callsign(list);
+        list.ranked_messages
+            .iter()
+            .enumerate()
+            .filter(|(_, ranked)| ranked.rank.is_some())
+            .filter_map(|(place, ranked)| match sender(&ranked.decoded_message) {
+                None => Some((place, None)),
+                Some(callsign) => (firsts.iter().any(|(first, _)| *first == place)
+                    && self.memory.left_out.as_ref() != Some(&callsign)
+                    && (!in_pause(&callsign) || self.calls_the_station(ranked)))
+                .then_some((place, Some(callsign))),
+            })
+            .collect()
     }
 
     /// Whether a RankedMessage is of a station that calls the station ('CL-097-02').
@@ -465,28 +472,32 @@ impl Auto {
     /// Whether a station that calls the station, other than the QSO's, can be called in a list.
     fn calling_station_callable(&self, list: &RankedList, other: &str) -> bool {
         self.callable(list).into_iter().any(|(place, callsign)| {
-            callsign != other && self.calls_the_station(&list.ranked_messages[place])
+            callsign.as_deref() != Some(other)
+                && self.calls_the_station(&list.ranked_messages[place])
         })
     }
 
-    /// Calls a station, and says whether a QSO with it is active then.
+    /// Calls a station, `None` one whose callsign is not known, and says whether a QSO with it is
+    /// active then.
     fn call(
         &mut self,
         list: &RankedList,
         place: usize,
-        callsign: String,
+        callsign: Option<String>,
         purpose: ChoicePurpose,
     ) -> bool {
         let ranked = &list.ranked_messages[place];
-        let signals_hz = signals_of(list, &callsign);
+        let signals_hz = callsign
+            .as_deref()
+            .map_or_else(Vec::new, |callsign| signals_of(list, callsign));
         self.choose_offset(purpose, &signals_hz);
         self.seams.qso.call_station(ranked.decoded_message.clone());
-        let other = self.seams.qso.other_callsign();
-        if !self.seams.qso.qso_active()
-            || other.map(|other| plain(&other)) != Some(callsign.clone())
-        {
+        let other = self.seams.qso.other_callsign().map(|other| plain(&other));
+        let Some(callsign) = other.filter(|other| {
+            self.seams.qso.qso_active() && callsign.as_ref().map_or(true, |known| known == other)
+        }) else {
             return false;
-        }
+        };
         // DebugAid: the pick and why: its rank, whether he calls the station, whether he calls CQ.
         wstx_eventlog::event!(
             "Auto picks {callsign} for {purpose:?}: rank {:?}, calls the station {}, CQ {}, {:?}",
@@ -652,7 +663,7 @@ impl Auto {
             .filter(|_| in_contest && list.ranked_messages[his_place].rank.is_none());
         self.callable(list)
             .into_iter()
-            .filter(|(_, callsign)| *callsign != qso.other)
+            .filter(|(_, callsign)| callsign.as_deref() != Some(qso.other.as_str()))
             .any(|(place, _)| match stand_in {
                 Some(his) => contest_order(&list.ranked_messages[place], his).is_lt(),
                 None => place < his_place,
