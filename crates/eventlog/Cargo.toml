@@ -1,0 +1,9 @@
+[package]
+name = "wstx-eventlog"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+# A DebugAid of #452 for one live run; it goes once that run has answered its question.
+[dependencies]

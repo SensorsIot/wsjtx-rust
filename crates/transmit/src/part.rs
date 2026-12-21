@@ -332,11 +332,13 @@ impl Transmit {
     pub fn transmitter_refused(&mut self, transmitter_refused: TransmitterRefused) {
         self.approved = false;
         self.transmitter_refusal = Some(transmitter_refused.reason);
+        wstx_eventlog::event!("transmitterRefusal {:?}", transmitter_refused.reason);
         match &self.course {
             Course::Nothing => {}
             Course::Asking(asked) => {
                 self.spent = Some(asked.period);
                 self.refusal = Some(TransmissionRefusal::NotApproved);
+                wstx_eventlog::event!("Transmit refusal NotApproved");
                 self.course = Course::Nothing;
                 self.seams.transmitter_twin.halt_audio(HaltAudio);
             }
@@ -349,6 +351,7 @@ impl Transmit {
                 TuneStage::NotAsked => {}
                 TuneStage::Asked | TuneStage::ToneGiven => {
                     self.refusal = Some(TransmissionRefusal::NotApproved);
+                    wstx_eventlog::event!("Transmit refusal NotApproved of a tune");
                     self.end_tune();
                 }
                 TuneStage::Playing { .. } => self.end_tune(),
@@ -560,6 +563,7 @@ impl Transmit {
     /// Refuses the transmission due in `period` and gives back a transmitter held for it.
     fn refuse(&mut self, period: Period, refusal: TransmissionRefusal) {
         self.refusal = Some(refusal);
+        wstx_eventlog::event!("Transmit refusal {refusal:?}");
         self.spent = Some(period);
         self.give_back_what_is_asked();
     }
@@ -684,6 +688,7 @@ impl Transmit {
             None
         };
         if refusal.is_some() {
+            wstx_eventlog::event!("Transmit refusal {refusal:?} of a tune");
             self.refusal = refusal;
             return;
         }

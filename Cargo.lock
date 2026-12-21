@@ -866,6 +866,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "wstx-eventlog"
+version = "0.1.0"
+
+[[package]]
 name = "wstx-hamlib"
 version = "0.1.0"
 dependencies = [
@@ -899,6 +903,7 @@ dependencies = [
  "rcgen",
  "rustls",
  "wstx-bandpicture",
+ "wstx-eventlog",
  "wstx-receive",
  "wstx-settings",
  "wstx-shacklog",
@@ -948,6 +953,7 @@ dependencies = [
  "windows-sys 0.61.2",
  "wstx-auto",
  "wstx-bandpicture",
+ "wstx-eventlog",
  "wstx-hamlib",
  "wstx-manualselector",
  "wstx-qso",
@@ -982,6 +988,7 @@ version = "0.1.0"
 name = "wstx-transmit"
 version = "0.1.0"
 dependencies = [
+ "wstx-eventlog",
  "wstx-qso",
  "wstx-receive",
  "wstx-settings",

@@ -73,6 +73,8 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<StationEvent>, mut star
         let _ = before.join();
     }
     let letter = start.letter;
+    // DebugAid of #452: what this thread logs is this station's.
+    wstx_eventlog::set_letter(letter_name(letter).chars().next().unwrap_or('-'));
     let place = Arc::clone(&start.place);
     let mut station = StationThread::new(Arc::clone(&shared), start);
     station.begin();
@@ -968,6 +970,7 @@ impl StationThread {
                 None
             }
             StationAct::SetTxOffset(set_tx_offset) => {
+                wstx_eventlog::event!("SetTxOffset {} by the operator", set_tx_offset.frequency_hz);
                 self.ctx
                     .to_transmit(TransmitEvent::SetTxOffsetByWaterfall(set_tx_offset));
                 None

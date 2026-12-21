@@ -949,6 +949,10 @@ impl wstx_auto::TransmitSeam for Ends {
     }
 
     fn set_tx_offset(&mut self, set_tx_offset: SetTxOffset) {
+        wstx_eventlog::event!(
+            "SetTxOffset {} by Auto's choice",
+            set_tx_offset.frequency_hz
+        );
         self.0
             .to_transmit(TransmitEvent::SetTxOffsetByAuto(set_tx_offset));
     }
