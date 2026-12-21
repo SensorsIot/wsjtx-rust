@@ -1265,14 +1265,15 @@ package WstxRadioControllerRequirements {
              station's Tx power is the value its QSOs are logged with. It keeps the output
              power of a band at the radio; a band without an entry leaves the radio's power as
              it is.
-             The shack's settings keep the entries from one run of the shack to the next, each
-             kind while its setting is on: txLevels as keptTxLevels and txPowers as keptTxPowers
-             while rememberTxLevel is on; tuneLevels, the levels of a Tune tone, as
-             keptTuneLevels while rememberTuneLevel is on. While a setting is on, the
-             transmitter twin takes the kept entries as its own at the shack's start, and asks
-             the settings to keep its entries when the setting comes on and with every change
-             of them (SaveShack). While a setting is off, the transmitter twin starts without
-             an entry of that kind and asks for nothing: the kept ones stay as they are.
+             The shack's settings keep the entries from one run of the shack to the next:
+             txLevels as keptTxLevels and txPowers as keptTxPowers; tuneLevels, the levels of a
+             Tune tone, as keptTuneLevels while rememberTuneLevel is on. The transmitter twin
+             takes keptTxLevels and keptTxPowers as its own at the shack's start and asks the
+             settings to keep its entries with every change of them (SaveShack). While
+             rememberTuneLevel is on it takes keptTuneLevels as its own at the shack's start,
+             and asks the settings to keep its tuneLevels when the setting comes on and with
+             every change of them; while it is off, it starts without an entry of tuneLevels
+             and asks for nothing: the kept ones stay as they are.
              The transmitter twin gives the ShackUI txLevels, tuneLevels and txPowers and takes
              its requests for another. A SetTxPower is taken at all times
              for a powerPct from 1 to 100. A SetTxLevel is taken while levelMode is manual, for
@@ -1280,16 +1281,14 @@ package WstxRadioControllerRequirements {
              range, and a SetTxLevel while levelMode is automatic, changes nothing.
              One step of the level is txLevel::stepDb. A waveform with a peak of 1 is played at
              the scale txLevel::playbackScale at the level 0 dB.
-             While rememberTxLevel is off, one level counts for every band and every station:
-             commonTxLevel, which the transmitter twin owns, as WSJT-X has one Pwr level for all
-             bands. The settings keep it from one run of the shack to the next as
-             keptCommonTxLevel, whatever rememberTxLevel is, as WSJT-X keeps its OutAttenuation:
-             the transmitter twin takes it at the shack's start and asks the settings to keep it
-             with every change (SaveShack).
-             The level that counts for a station is the entry of its band in txLevels while
-             rememberTxLevel is on, and commonTxLevel while it is off; the station's band is its
-             slice twin's band ('CL-008-11'). While rememberTxLevel is on and the band is
-             unknown or has no entry, commonTxLevel counts, and a band without an entry takes
+             commonTxLevel, which the transmitter twin owns, is the last level it set for a
+             station outside a tone. The settings keep it from one run of the shack to the next
+             as keptCommonTxLevel, as WSJT-X keeps its OutAttenuation: the transmitter twin
+             takes it at the shack's start and asks the settings to keep it with every change
+             (SaveShack).
+             The level that counts for a station is the entry of its band in txLevels; the
+             station's band is its slice twin's band ('CL-008-11'). While the band is unknown
+             or has no entry, commonTxLevel counts, and a band without an entry takes
              commonTxLevel as its entry when a station's band becomes that band, as WSJT-X does
              at a change of band.
              A transmission takes the level at the start of its audio and keeps it to its end.
@@ -1302,17 +1301,15 @@ package WstxRadioControllerRequirements {
              the band of the tone while the tone is on becomes that band's entry of tuneLevels
              and leaves the level that counts for the station as it is.
              While rememberTuneLevel is off, the tone plays at the level that counts for the
-             station. A SetTxLevel taken while the tone is on then changes the level it plays at:
-             while rememberTxLevel is off it becomes commonTxLevel and stays after the tone;
-             while rememberTxLevel is on it leaves txLevels as it is, and when the tone ends the
-             band's entry counts again, as WSJT-X sets its Pwr level back to the band's at the
-             end of a Tune.
+             station. A SetTxLevel taken while the tone is on then changes the level it plays at
+             and leaves txLevels as it is; when the tone ends the band's entry counts again, as
+             WSJT-X sets its Pwr level back to the band's at the end of a Tune.
              While levelMode is manual the level is the operator's: the transmitter twin finds
              none and corrects none. levelMode is manual while alcKnown is unavailable, and
              automatic otherwise.
              Every level the transmitter twin sets for a station outside a tone, a SetTxLevel
-             taken, a finding or a correction, becomes commonTxLevel at once, and while
-             rememberTxLevel is on also the band's entry of txLevels.
+             taken, a finding or a correction, becomes commonTxLevel and the band's entry of
+             txLevels at once.
              While levelMode is automatic a reading of a transmission (CL-044-14) moves the level
              of the band of the station that transmitted by one step at most; while it is manual
              the level does not move. A reading of a transmission that arrives while the level is
@@ -1336,9 +1333,9 @@ package WstxRadioControllerRequirements {
              of the shack.
              A correction leaves result and the ceilings as they are. A SetTxLevel taken is a
              level the operator has set: it makes result absent.
-             The transmitter twin gives the ShackUI txLevels, commonTxLevel, tuneLevels,
-             toneLevel, txPowers, levelMode, finding, result, meters and warnings at the shack's
-             start and with every change. */
+             The transmitter twin gives the ShackUI txLevels, tuneLevels, toneLevel, txPowers,
+             levelMode, finding, result, meters and warnings at the shack's start and with every
+             change. */
         require 'CL-044-14' { in :>> transmitterTwin = transmitterTwin; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: m_pwrBandTxMemory and "
@@ -1354,6 +1351,11 @@ package WstxRadioControllerRequirements {
                 + "to the band's Transmit level when a Tune ends while either memory is on; "
                 + "MainWindow::on_outAttenuation_valueChanged, no Transmit level remembered "
                 + "while a Tune plays";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X keeps the Pwr level of each band only while Remember power settings "
+                + "by band, Transmit, is on, off at its first start; the transmitter twin always "
+                + "keeps one for each band and has no such setting.";
         }
         @CoderChoice {
             what = "the power target of a band without an output power taken against 100 percent";
@@ -1401,7 +1403,8 @@ package WstxRadioControllerRequirements {
         }
         enum def LevelAsked { enum levelInRange; enum levelOutOfRange; enum whileAutomatic; }
         in bandEntry : BandEntry default BandEntry::withoutEntry {
-            ref :> transmitterTwin.currentSlice; ref :> transmitterTwin.txLevels; }
+            ref :> transmitterTwin.currentSlice; ref :> transmitterTwin.txLevels;
+            ref :> transmitterTwin.commonTxLevel; }
         in levelChangeAt : LevelChangeAt default LevelChangeAt::whileIdle {
             ref :> transmitterTwin.txLevels; ref :> transmitterTwin.currentSlice; }
         in levelAsked : LevelAsked default LevelAsked::levelInRange {
@@ -1411,13 +1414,9 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.meters; }
         in powerEntry : PowerEntry default PowerEntry::entryThere {
             ref :> transmitterTwin.txPowers; }
-        in txLevelRemembered : Boolean default false {
-            ref :> transmitterTwin.rememberTxLevel; ref :> transmitterTwin.keptTxLevels;
-            ref :> transmitterTwin.keptTxPowers; ref :> transmitterTwin.commonTxLevel; }
         in nextRun : Boolean default false {
-            ref :> transmitterTwin.keptCommonTxLevel; ref :> transmitterTwin.keptTxLevels; }
-        assert constraint entryNeedsRemembering {
-            bandEntry != BandEntry::withEntry or txLevelRemembered }
+            ref :> transmitterTwin.keptCommonTxLevel; ref :> transmitterTwin.keptTxLevels;
+            ref :> transmitterTwin.keptTxPowers; }
         in tuneLevelMemory : TuneLevelMemory default TuneLevelMemory::notRemembered {
             ref :> transmitterTwin.rememberTuneLevel; ref :> transmitterTwin.tuneLevels;
             ref :> transmitterTwin.keptTuneLevels; ref :> transmitterTwin.toneLevel; }

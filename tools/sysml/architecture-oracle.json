@@ -36,7 +36,6 @@
       ["transmitterTwin.keptTxPowers", "settingsPort.keptTxPowers"],
       ["transmitterTwin.outputAudioEndpoint", "settingsPort.outputAudioEndpoint"],
       ["transmitterTwin.rememberTuneLevel", "settingsPort.rememberTuneLevel"],
-      ["transmitterTwin.rememberTxLevel", "settingsPort.rememberTxLevel"],
       ["transmitterTwin.retryAfterMs", "retryAfterMs"]
     ],
     "ShackEnvironment.shack.radioController.sliceTwins": [
@@ -52,7 +51,6 @@
       ["stationPort.band", "band"]
     ],
     "ShackEnvironment.shack.radioController.transmitterTwin": [
-      ["transmitterStatusPort.commonTxLevel", "commonTxLevel"],
       ["transmitterStatusPort.finding", "finding"],
       ["transmitterStatusPort.levelMode", "levelMode"],
       ["transmitterStatusPort.meters", "meters"],
@@ -105,7 +103,6 @@
       ["settingsPort.radioList", "radioList"],
       ["settingsPort.receptionReportsSent", "receptionReportsSent"],
       ["settingsPort.rememberTuneLevel", "rememberTuneLevel"],
-      ["settingsPort.rememberTxLevel", "rememberTxLevel"],
       ["settingsPort.renamedStrategies", "renamedStrategies"],
       ["settingsPort.repetitionLimit", "repetitionLimit"],
       ["settingsPort.retainPropagationMode", "retainPropagationMode"],

@@ -235,8 +235,8 @@ package WstxShack {
             doc /* The settings give the radio controller for its slice twins the working
                    frequencies, the split operation, the input AudioEndpoint and the
                    StationRecords, from which each slice twin takes its station's band at the
-                   shack's start; for its transmitter twin the memory settings, the kept levels and
-                   output powers and the output AudioEndpoint; and for the cat connection the radio
+                   shack's start; for its transmitter twin the Tune memory setting, the kept
+                   levels and output powers and the output AudioEndpoint; and for the cat connection the radio
                    named, the slice count, the GUIClient named and the FlexRadio's addresses; the
                    transmitter twin asks the settings to keep its levels and powers, and the radio
                    controller asks them to name the radio it found while none is named, and to

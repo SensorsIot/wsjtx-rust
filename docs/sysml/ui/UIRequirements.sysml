@@ -934,7 +934,7 @@ package WstxUIRequirements {
                  FlexRadio's address, the address of its announcements and its registration port;
                  the split operation; the output power and the audio drive of each band, the
                  LevelMode, the meters, the warnings and the result of the last level finding, as
-                 the transmitter twin gives them; the two memories of the levels; the working
+                 the transmitter twin gives them; the memory of the Tune levels; the working
                  frequencies; the input and the output AudioEndpoint, chosen from the
                  AudioEndpoint list with its labels, or why it failed, and Refresh, which gives the
                  settings ListAudioEndpoints. */
