@@ -920,8 +920,8 @@ package WstxRadioController {
         attribute sessionLife : SessionLife;
         attribute sliceMode : SliceMode;
         attribute serialPorts : SerialPortEntry[0..*] ordered {
-            doc /* The serial ports of the shack's PC as the last reading for a search gave them
-                   ('CL-044-22'); empty while they could not be read. */
+            doc /* The serial ports of the shack's PC as the last reading for a search or an
+                   attempt gave them ('CL-044-22'); empty while they could not be read. */
         }
     }
 

@@ -26,10 +26,14 @@ package WstxRadioControllerRequirements {
              no such change.
              An attempt ends within linkTimes::connectMaxMs, the time of a search not counted;
              the link is there when the radio has reported a dial frequency (CL-008-05).
-             An attempt on a radio through CAT asks first at the serial port and the serial rate
-             at which the radio the settings name has last answered in this run of the shack.
-             Where there is none yet, and where the radio does not answer there, the attempt
-             makes the search of CL-044-15, once; the attempt that follows a search makes none.
+             An attempt on a radio through CAT that follows a search asks at the serial port and
+             the serial rate at which that search found the radio, and makes no search; where it
+             found none, the attempt asks only at the kept place (catPlace), at its port as
+             CL-044-15 finds it among the serial ports read for the attempt (CL-044-22), and fails
+             at once where there is no kept place or no port for it. Every other attempt on it
+             asks first at the kept place, at its port so found. Where there is none, and where
+             the radio does not answer there, the attempt makes the search of CL-044-15, once,
+             which does not ask that port at that rate again.
              After a failed attempt and after a link that went missing the radio controller is
              waiting: the next attempt follows linkTimes::firstRetrySeconds after the first
              failure in a row, and after each further one twice the wait before, up to
@@ -99,6 +103,10 @@ package WstxRadioControllerRequirements {
         require 'CL-008-09' { in :>> transmitterTwin = radioController.transmitterTwin; }
         require 'CL-044-15' { in :>> radioController = radioController; }
         require 'CL-008-17' { in :>> transmitterTwin = radioController.transmitterTwin; }
+        @CoderChoice {
+            what = "an attempt on a radio through CAT after a search that found none asks only "
+                + "at the kept place, and fails at once without one";
+        }
         @DiffersFromSource {
             what = "WSJT-X halts its transmission and its Enable Tx at a failure of its rig, "
                 + "tries once more and then waits for the operator in an error box "
@@ -112,7 +120,7 @@ package WstxRadioControllerRequirements {
                 + "count and opens none again that was closed outside before the operator says "
                 + "so ('CL-008-04').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-009-003'> 'The radio link and the shack\'s slices kept by themselves' {
@@ -214,6 +222,55 @@ package WstxRadioControllerRequirements {
             ref :> radioController.dialRange; ref :> radioController.settingsPort.saveShack; }
         in searchAt : SearchAt default SearchAt::shackInService {
             ref :> radioController.shackInService; ref :> radioController.settingsPort.radio; }
+        enum def KeptPlace {
+            enum noneKept {
+                doc /* catPlace is absent: the search asks in its order, and a radio through CAT
+                       found is kept (SaveShack of catPlace). */
+            }
+            enum answersAtKeptPlace {
+                doc /* catPlace names a port and a serial rate below the highest of the model, and
+                       the radio answers there: the search opens that port at that rate only, and
+                       no SaveShack of catPlace follows; its run: radioKind cat. */
+            }
+            enum keptPortRenamed {
+                doc /* The port at catPlace's container has another COMn name now, and a port of
+                       another device has the kept name: the port at the container is asked
+                       first, and catPlace is kept with its new name; its run: radioKind cat. */
+            }
+            enum twoPortsAtPlace {
+                doc /* Two ports share catPlace's container: the one named serialPort is asked
+                       first; its run: radioKind cat. */
+            }
+            enum keptByNameOnly {
+                doc /* catPlace has neither container nor USB parent: the port named serialPort is
+                       asked first; its run: radioKind cat. */
+            }
+            enum noAnswerAtKeptPlace {
+                doc /* The radio answers on another port only: the kept port at the kept rate is
+                       asked first, then the ports in their order without that port at that
+                       rate; catPlace is kept with the new port, and the attempt that follows asks
+                       there; its run: radioKind cat. */
+            }
+            enum afterSearchFoundNone {
+                doc /* The search finds no radio, and the radio is switched on before the attempt
+                       that follows: the attempt asks at the kept place only, makes no search, and
+                       the link is there; its run: radioKind cat, searchOutcome namedNotFound. */
+            }
+            enum noneKeptAfterSearchFoundNone {
+                doc /* catPlace is absent and the search finds no radio: the attempt that follows
+                       asks nowhere, makes no search and fails at once, and the next attempt
+                       follows firstRetrySeconds after; its run: radioKind cat, searchOutcome
+                       namedNotFound. */
+            }
+            enum attemptAtKeptPlace {
+                doc /* The link goes missing and the radio answers at the kept place: the next
+                       attempt reads the serial ports, asks there and makes no search; its run:
+                       radioKind cat, linkEvent linkMissing. */
+            }
+        }
+        in keptPlace : KeptPlace default KeptPlace::noneKept {
+            ref :> radioController.settingsPort.catPlace;
+            ref :> radioController.settingsPort.saveShack; }
         objective { verify 'CL-008-04'; verify 'CL-044-15'; }
     }
 
@@ -239,6 +296,18 @@ package WstxRadioControllerRequirements {
              model, from the highest down, until the radio answers; the radio link uses the port
              and the rate at which it answered. Every other serial setting is Hamlib's for the
              model.
+             The search asks first at the kept place the settings give (catPlace): at its port at
+             its serialRate. Its port is the serial port read (CL-044-22) at its place by the
+             comparison of 'CL-044-07': the container of both present and equal, or the USB
+             parent of both present, equal without regard to case, and naming no root hub; of
+             several ports there the one named serialPort; with none there the port named
+             serialPort. Where there is no such port, and where the radio does not answer there,
+             the search goes on as above and does not ask that port at that rate again.
+             When the radio answers at a port and a rate whose CatPlace, the port's container,
+             USB parent and name with the rate, differs from catPlace in any value or catPlace is
+             absent, the radio controller asks the settings to keep it (SaveShack of catPlace, a
+             part's own request, 'CL-005-07'), also where it answers in an attempt
+             ('CL-008-04'). The settings forget it when another radio is named ('CL-005-02').
              radioFound is the radio the last search found, absent while it found none. Then:
              - none named and one found: the radio controller asks the settings to name it
              (SaveShack of radio, a part's own request, 'CL-005-07');
@@ -271,7 +340,7 @@ package WstxRadioControllerRequirements {
                 + "every other serial setting from Hamlib, names the radio while none is named, "
                 + "and warns when the one found is another ('CL-044-15').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     requirement <'CL-008-05'> 'Only what the radio answered' {
@@ -2626,16 +2695,17 @@ package WstxRadioControllerRequirements {
 
     requirement <'CL-044-22'> 'The serial ports of the PC' {
         subject link : WstxRadioController::CatLink;
-        doc /* For each search for a radio through CAT (CL-044-15), the cat connection MUST read
-             the serial ports of the shack's PC, each with its name and number, its friendly
-             name, its USB vendor and product, its container and its USB parent, and open none
-             for the reading; the search asks for the radio on these ports only, in their order
-             (serialPorts).
+        doc /* For each search for a radio through CAT (CL-044-15), and each attempt that asks
+             first at the kept place ('CL-008-04'), the cat connection MUST read the serial ports
+             of the shack's PC, each with its name and number, its friendly name, its USB vendor
+             and product, its container and its USB parent, and open none for the reading; the
+             search and the attempt ask for the radio on these ports only, the search in their
+             order after the kept port (serialPorts).
              The container and the USB parent are those RadioPlace defines; a value that cannot
              be read is absent. A port whose name is not COMn with n from 1 to 256 is left out.
              The ports stand in the order of their numbers. Ports that cannot be read give none,
              so the search finds no radio. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-044-025'> 'The serial ports read, none opened' {
