@@ -1362,19 +1362,19 @@ audio drive:
   is: "The level at which the transmitter twin plays a station's audio to the radio."
   for: "Each band gets the drive its radio needs without overdriving, one for all stations."
   limits: "The transmitter twin owns it: one level for every band while the Transmit memory is
-    off, else one for each band; the settings keep it from one run to the next. In manual
-    LevelMode only the operator sets it; in automatic a level finding finds it and each
-    transmission's reading corrects it. A transmission keeps the level of its start; a Tune tone
-    follows a change at once. No station has a level of its own."
+    off, else one for each band and output power; the settings keep it from one run to the next.
+    In manual LevelMode only the operator sets it; in automatic a level finding finds it and each
+    transmission's reading corrects it, towards the power target. A transmission keeps the level
+    of its start; a Tune tone follows a change at once. No station has a level of its own."
   not: [output power]
   replaces: [Tx level, Pwr (as WSJT-X's slider), level (alone)]
   source: "WSJT-X (Pwr, its output attenuation)"
 
 rememberTxLevel:
   group: value
-  is: "A setting: the audio drive and the output power are kept for each band and from one run
-    to the next."
-  for: "Each band keeps the drive found for it, as WSJT-X's memory by band."
+  is: "A setting: the audio drive is kept for each band and output power, the output power for
+    each band, and both from one run to the next."
+  for: "Each band keeps the drive found for it at each output power, as WSJT-X's memory by band."
   limits: "Off at first. While off, one level counts for every band, kept from one run to the
     next all the same. While it is on and the Tune memory is off, a level changed during a Tune
     goes back when the Tune ends."
@@ -1412,8 +1412,9 @@ LevelMode:
 
 LevelWarning:
   group: value
-  is: "A trouble of the transmit signal that lasts over several readings: ALC high, output power
-    low, SWR high, or an SWR fault."
+  is: "A trouble of the transmit signal: one that lasts over several readings (ALC high, output
+    power low, SWR high), an SWR fault, or a level finding that met the ALC limit before the
+    power target (power not reached)."
   for: "The operator learns of a lasting fault without watching the meters."
   limits: "The transmitter twin judges and owns them; the ShackUI shows them. A warning halts
     nothing; only an SWR fault, or a fault the twin cannot clear, is a cause of the emergency
@@ -1699,8 +1700,20 @@ level finding:
   is: "The transmitter twin finds the audio drive of a station's band with the Tune tone and the
     radio's meters."
   for: "Each band gets its drive without the operator turning a knob."
-  limits: "Only in automatic LevelMode, on the operator's request. It sets nothing at the radio;
-    the level it finds counts at once; the station's band cannot be changed while it runs."
+  limits: "Only in automatic LevelMode, on the operator's request. It raises the drive to the
+    power target and stops at the ALC limit. It sets nothing at the radio; the level it finds
+    counts at once for the band at its output power; the station's band cannot be changed while
+    it runs."
+  source: "ours"
+
+power target:
+  group: value
+  is: "The output power the audio drive aims at on a band: a share of the band's output power,
+    or of the radio's maximum while the band has none."
+  for: "The transmitter gives the power the operator set, at a low ALC, so its signal does not
+    splatter."
+  limits: "The ALC limit comes first: a level finding stops below it, and the correction lowers
+    the drive above it, also with the target not reached."
   source: "ours"
 
 decode:

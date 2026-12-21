@@ -1257,9 +1257,11 @@ package WstxRadioControllerRequirements {
         doc /* While the shack runs, the transmitter twin MUST keep the audio drive of each band
              and play each station's audio at the level of that station's band, set by the
              operator in manual, and in automatic found with the Tune tone (CL-044-23) and
-             corrected from the reading of each transmission (txLevel, levelMonitor).
-             The transmitter twin owns the level of each band (txLevels) and the output power of
-             each band (txPowers), at most one entry for a band in each: the shack has one
+             corrected from the reading of each transmission towards the power target within the
+             ALC limit (txLevel, levelMonitor).
+             The transmitter twin owns the level of each band at each of its output powers
+             (txLevels, at most one entry for a band and powerPct) and the output power of each
+             band (txPowers, at most one entry for a band): the shack has one
              transmitter, so no station has an audio drive or an output power of its own; the
              station's Tx power is the value its QSOs are logged with. It keeps the output
              power of a band at the radio; a band without an entry leaves the radio's power as
@@ -1285,12 +1287,15 @@ package WstxRadioControllerRequirements {
              keptCommonTxLevel, whatever rememberTxLevel is, as WSJT-X keeps its OutAttenuation:
              the transmitter twin takes it at the shack's start and asks the settings to keep it
              with every change (SaveShack).
-             The level that counts for a station is the entry of its band in txLevels while
-             rememberTxLevel is on, and commonTxLevel while it is off; the station's band is its
-             slice twin's band ('CL-008-11'). While rememberTxLevel is on and the band is
-             unknown or has no entry, commonTxLevel counts, and a band without an entry takes
-             commonTxLevel as its entry when a station's band becomes that band, as WSJT-X does
-             at a change of band.
+             The level that counts for a station is the entry of its band at the band's present
+             output power in txLevels while rememberTxLevel is on, and commonTxLevel while it is
+             off; the station's band is its slice twin's band ('CL-008-11'). The entry at the
+             present output power is the one whose powerPct is the band's entry of txPowers, or
+             the one without powerPct while the band has no entry of txPowers. While
+             rememberTxLevel is on and the band is unknown or has no entry at that power,
+             commonTxLevel counts, and the band takes commonTxLevel as its entry at that power
+             when a station's band becomes that band, as WSJT-X does at a change of band, and when
+             a SetTxPower taken changes the band's output power.
              A transmission takes the level at the start of its audio and keeps it to its end.
              The Tune tone follows a change of the level at once; the level it plays at is
              toneLevel, absent while no tone plays.
@@ -1311,18 +1316,21 @@ package WstxRadioControllerRequirements {
              automatic otherwise.
              Every level the transmitter twin sets for a station outside a tone, a SetTxLevel
              taken, a finding or a correction, becomes commonTxLevel at once, and while
-             rememberTxLevel is on also the band's entry of txLevels.
+             rememberTxLevel is on also the band's entry of txLevels at its present output power.
              While levelMode is automatic a reading of a transmission (CL-044-14) moves the level
              of the band of the station that transmitted by one step at most; while it is manual
              the level does not move. A reading of a transmission that arrives while the level is
              found corrects nothing. While that station's band is unknown a reading corrects
              nothing.
-             The level goes down, and not below txLevel::levelMinDb, when the ALC is above
-             levelMonitor::alcLimitPct or the output power is above the band's output power (its
-             entry of txPowers).
-             The level goes up, and not above txLevel::levelMaxDb, when the ALC is 0, the output
-             power is below levelMonitor::stepUpBelowPct percent of the band's output power, and
-             the level above is below the ceiling of the band.
+             The power target of a band is an output power of levelMonitor::targetPct percent of
+             the band's output power (its entry of txPowers), and of targetPct percent of 100,
+             the radio's maximum, while the band has no entry of txPowers; the ALC limit is
+             levelMonitor::alcLimitPct. Both hold for a correction and for a finding (CL-044-23).
+             The level goes down, and not below txLevel::levelMinDb, when the ALC is above the
+             ALC limit or the output power is above the band's output power.
+             The level goes up, and not above txLevel::levelMaxDb, when the output power is below
+             the power target, the ALC is below the ALC limit, and the level above is below the
+             ceiling of the band.
              A ceiling belongs to one band: a level of a band that the reading directly after the
              one that raised it lowers, both readings made on that band, is that band's ceiling,
              and its level does not go up to it again. Each band has at most one ceiling; a
@@ -1351,6 +1359,14 @@ package WstxRadioControllerRequirements {
                 + "MainWindow::on_outAttenuation_valueChanged, no Transmit level remembered "
                 + "while a Tune plays";
         }
+        @DiffersFromSource {
+            what = "WSJT-X keeps one Pwr level for each band whatever the output power; the "
+                + "transmitter twin keeps one for each band and output power ('CL-044-12').";
+        }
+        @CoderChoice { what = "the level kept for each band and output power"; }
+        @CoderChoice {
+            what = "the power target of a band without an output power taken against 100 percent";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1369,14 +1385,35 @@ package WstxRadioControllerRequirements {
         }
         enum def PowerEntry {
             enum entryThere;
-            enum noEntry { doc /* its run: driveReading alcZeroPoLow */ }
+            enum noEntry {
+                doc /* The power target counts against 100 percent; its run: driveReading
+                       poBelowTarget */
+            }
+        }
+        enum def PowerChange {
+            enum powerKept;
+            enum toKeptPower {
+                doc /* A SetTxPower taken changes the band's output power to one with an entry of
+                       txLevels: that entry counts at once; its run: txLevelRemembered true,
+                       bandEntry withEntry. */
+            }
+            enum toNewPower {
+                doc /* A SetTxPower taken changes the band's output power to one without an entry
+                       of txLevels: the band takes commonTxLevel as its entry at that power; its
+                       run: txLevelRemembered true, bandEntry withEntry. */
+            }
         }
         enum def TuneLevelMemory {
             enum notRemembered;
             enum remembered { doc /* its run: levelChangeAt duringTuneTone */ }
         }
         enum def DriveReading {
-            enum driveWithin; enum alcAboveLimit; enum alcZeroPoLow; enum raiseThenAboveLimit;
+            enum driveWithin; enum alcAboveLimit;
+            enum poBelowTarget {
+                doc /* The output power below the power target with the ALC above 0 and below the
+                       ALC limit: the level goes one step up. */
+            }
+            enum raiseThenAboveLimit;
             enum alcAbsent;
             enum whileFinding {
                 doc /* A reading of a transmission is still in work when a level finding of the
@@ -1401,8 +1438,13 @@ package WstxRadioControllerRequirements {
             ref :> transmitterTwin.keptTxPowers; ref :> transmitterTwin.commonTxLevel; }
         in nextRun : Boolean default false {
             ref :> transmitterTwin.keptCommonTxLevel; ref :> transmitterTwin.keptTxLevels; }
+        in powerChange : PowerChange default PowerChange::powerKept {
+            ref :> transmitterTwin.transmitterStatusPort.setTxPower;
+            ref :> transmitterTwin.txPowers; ref :> transmitterTwin.txLevels; }
         assert constraint entryNeedsRemembering {
             bandEntry != BandEntry::withEntry or txLevelRemembered }
+        assert constraint powerChangeNeedsEntry {
+            powerChange == PowerChange::powerKept or bandEntry == BandEntry::withEntry }
         in tuneLevelMemory : TuneLevelMemory default TuneLevelMemory::notRemembered {
             ref :> transmitterTwin.rememberTuneLevel; ref :> transmitterTwin.tuneLevels;
             ref :> transmitterTwin.keptTuneLevels; ref :> transmitterTwin.toneLevel; }
@@ -1425,9 +1467,10 @@ package WstxRadioControllerRequirements {
     requirement <'CL-044-23'> 'The level found with the Tune tone' {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
         doc /* On every request for the transmitter for a level finding that it approves, the
-             transmitter twin MUST find the audio drive of the station's band with the Tune tone
-             ('CL-111-06') and the radio's meters, set it as the band's level, and tell how the
-             finding ended (levelFinding, result).
+             transmitter twin MUST find with the Tune tone ('CL-111-06') and the radio's meters
+             the audio drive of the station's band that gives the power target within the ALC
+             limit (CL-044-12), set it as the band's level, and tell how the finding ended
+             (levelFinding, result).
              A request for a level finding is refused with the first of these that applies, in
              this order, and the order counts: the refusals of CL-009-17 for a level finding;
              notAutomatic while levelMode is manual (CL-044-12); bandUnknown while the station's
@@ -1440,19 +1483,22 @@ package WstxRadioControllerRequirements {
              The tone of a finding starts at levelFinding::startDb.
              levelFinding::settleMs after the tone of a finding has started (AudioStarted), and
              settleMs after each answer to the finding's last reading, the transmitter twin reads
-             the meters and decides by the first of the five rules below that applies, in their
+             the meters and decides by the first of the seven rules below that applies, in their
              order, and the order counts.
              Without an ALC value the finding ends with noALC. A reading that also has an SWR of
              levelFinding::swrFaultX10 or more is an SWR fault all the same (CL-044-14).
              With an SWR of swrFaultX10 or more the finding ends with highSWR, and the reading is
              an SWR fault (CL-044-14).
-             With an ALC above 0, or an output power above the band's output power, the level one
-             step below the present one, and not below txLevel::levelMinDb, is found, for the
-             result levelSet.
+             With an ALC above the ALC limit the level one step below the present one, and not
+             below txLevel::levelMinDb, is found, for the result alcBeforeTarget.
+             With an output power above the band's output power the level one step below the
+             present one, and not below levelMinDb, is found, for the result levelSet.
+             With an output power at or above the power target the present level is found, for
+             the result levelSet.
              At the level txLevel::levelMaxDb that level is found, for the result maxWithoutALC.
              Otherwise the level goes one step up and the tone follows.
-             Every two neighbouring rules of the first four can both apply, and the first
-             decides; the fifth applies only where none of them applies.
+             Every two neighbouring rules of the first six can both apply, and the first
+             decides; the seventh applies only where none of them applies.
              A reading of the meters that fails ends the finding with metersNotRead.
              An end of its tone that the finding did not make ends it with interrupted: a check
              that does not pass; the radio link missing; a halt of transmission
@@ -1462,12 +1508,17 @@ package WstxRadioControllerRequirements {
              A finding ends its tone when it ends: the transmitter twin takes its approval back
              (TransmitterRefused with findingEnded, at an SWR fault with swrFaultLasts,
              CL-044-14).
-             The level found becomes the level that counts for the station's band at once
-             (CL-044-12), with the result levelSet or maxWithoutALC, by the rules above.
+             The level found becomes the level that counts for the station's band at its present
+             output power at once (CL-044-12), with the result levelSet, alcBeforeTarget or
+             maxWithoutALC, by the rules above.
              While the level is found, finding is true and result is absent. result is that of
              the last finding since the shack's start, whatever band it was found on; a change of
-             a station's band leaves it as it is. */
+             a station's band leaves it as it is.
+             While result is alcBeforeTarget, in both LevelModes, warnings holds powerNotReached:
+             the output power is not reached within the ALC limit. It ends when result changes:
+             at the start of the next finding, and at a SetTxLevel taken. */
         require 'CL-044-12' { in :>> transmitterTwin = transmitterTwin; }
+        @CoderChoice { what = "alcBeforeTarget and its warning powerNotReached"; }
         @BuildStatus { build = BuildProgress::built; }
     }
 
@@ -1475,13 +1526,32 @@ package WstxRadioControllerRequirements {
         subject transmitterTwin : WstxRadioController::TransmitterTwin;
         @CaseLevel { level = 1; }
         enum def AlcCourse {
-            enum risesBelowTop; enum neverRises; enum alcValueAbsent; enum swrAtFault;
-            enum readingFails;
+            enum targetReached {
+                doc /* The output power reaches the power target with the ALC within the ALC
+                       limit: that level, levelSet. */
+            }
+            enum alcAboveLimitFirst {
+                doc /* The ALC goes above the ALC limit before the power target: the level one
+                       step below, alcBeforeTarget, and powerNotReached shown until the next
+                       finding starts. */
+            }
+            enum poAboveBandPower {
+                doc /* The output power goes above the band's output power: the level one step
+                       below, levelSet. */
+            }
+            enum targetNotReachedAtTop {
+                doc /* At levelMaxDb neither the power target nor the ALC limit: maxWithoutALC. */
+            }
+            enum alcValueAbsent; enum swrAtFault; enum readingFails;
         }
         enum def BandChange { enum bandKept; enum bandChangedAfterEnd; }
         enum def ToneEnded { enum toneKept; enum endedByHalt; }
-        in alcCourse : AlcCourse default AlcCourse::risesBelowTop {
-            ref :> transmitterTwin.meters; }
+        in alcCourse : AlcCourse default AlcCourse::targetReached {
+            ref :> transmitterTwin.meters; ref :> transmitterTwin.warnings; }
+        in powerEntry : Boolean default true {
+            ref :> transmitterTwin.txPowers; }
+        assert constraint poAboveNeedsPowerEntry {
+            powerEntry or alcCourse != AlcCourse::poAboveBandPower }
         in bandChange : BandChange default BandChange::bandKept {
             ref :> transmitterTwin.currentSlice; }
         in toneEnded : ToneEnded default ToneEnded::toneKept {
@@ -1512,7 +1582,8 @@ package WstxRadioControllerRequirements {
              ended: for the correction of the level (CL-044-12), the warnings and the SWR fault.
              A condition of a reading that needs a value the reading does not have (alc, poPct,
              swrTimesTen of MeterReadings), or that needs the band's output power while the band
-             has no entry of txPowers, is not true for that reading: the level does not move by
+             has no entry of txPowers (the power target of CL-044-12 needs none), is not true for
+             that reading: the level does not move by
              it, the row of readings of a warning that needs it ends with that reading of a
              transmission, and without an SWR value the reading is no SWR fault and ends none.
              This applies to every reading the transmitter twin judges: of a transmission, of a

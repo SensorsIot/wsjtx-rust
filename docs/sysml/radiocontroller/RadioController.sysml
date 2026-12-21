@@ -283,10 +283,11 @@ package WstxRadioController {
         port audioFramePort : AudioFramePort;
 
         attribute txLevels : BandLevel[0..*] {
-            doc /* The audio drive of each band while rememberTxLevel is on, at most one entry for a
-                   band; a band takes commonTxLevel as its entry when the station's band becomes
-                   it, and at the shack's start the kept ones count. The transmitter twin owns it:
-                   the shack has one transmitter (CL-044-12). */
+            doc /* The audio drive of each band at each of its output powers while rememberTxLevel
+                   is on, at most one entry for a band and powerPct; a band takes commonTxLevel as
+                   its entry at its present output power when the station's band becomes it or that
+                   power changes, and at the shack's start the kept ones count. The transmitter twin
+                   owns it: the shack has one transmitter (CL-044-12). */
         }
         attribute commonTxLevel : Integer {
             doc /* The one audio drive of every band while rememberTxLevel is off; every level set
@@ -565,9 +566,9 @@ package WstxRadioController {
     }
 
     item def SetTxLevel {
-        doc /* The operator's request to the transmitter twin for another audio drive of a band,
-               taken while the level is manual; while rememberTuneLevel is on and a Tune tone plays
-               on that band, for another level of the tone. */
+        doc /* The operator's request to the transmitter twin for another audio drive of a band at
+               its present output power, taken while the level is manual; while rememberTuneLevel
+               is on and a Tune tone plays on that band, for another level of the tone. */
         attribute band : String;
         attribute driveDb : Integer;
     }
@@ -582,6 +583,11 @@ package WstxRadioController {
         doc /* The audio drive of one band. */
         attribute band : String;
         attribute driveDb : Integer;
+        attribute powerPct : Integer[0..1] {
+            doc /* In txLevels and keptTxLevels, the band's output power (its entry of txPowers)
+                   the drive belongs to; absent for the band without an entry of txPowers, and in
+                   tuneLevels and keptTuneLevels. */
+        }
     }
 
     attribute def BandPower {
@@ -606,7 +612,13 @@ package WstxRadioController {
     enum def LevelResult {
         doc /* How a level finding ended. */
         enum levelSet;
-        enum maxWithoutALC;
+        enum alcBeforeTarget {
+            doc /* The ALC went above the ALC limit before the output power reached the power
+                   target: the level one step below was found ('CL-044-23'). */
+        }
+        enum maxWithoutALC {
+            doc /* The highest level reached neither the power target nor the ALC limit. */
+        }
         enum noALC;
         enum highSWR;
         enum interrupted;
@@ -616,6 +628,9 @@ package WstxRadioController {
     enum def LevelWarning {
         enum alcHigh;
         enum poLow;
+        enum powerNotReached {
+            doc /* The last level finding ended with alcBeforeTarget ('CL-044-23'). */
+        }
         enum swrHigh;
         enum swrFault;
     }
@@ -659,11 +674,14 @@ package WstxRadioController {
     }
 
     attribute def LevelMonitor {
-        doc /* The limits of the watch of a transmission by the radio's meters. */
+        doc /* The limits of the watch of a transmission by the radio's meters, and the power
+               target and the ALC limit a level finding keeps too. */
         attribute meterMinRemainingMs : Integer = 2000;
         attribute alcLimitPct : Integer = 8;
         attribute alcHighPct : Integer = 50;
-        attribute stepUpBelowPct : Integer = 80;
+        attribute targetPct : Integer = 90 {
+            @CoderChoice { what = "the power target at 90 percent of the band's output power"; }
+        }
         attribute poLowPct : Integer = 50;
         attribute swrHighX10 : Integer = 20;
         attribute consecutiveReadings : Integer = 3;
