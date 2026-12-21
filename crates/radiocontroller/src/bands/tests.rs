@@ -24,11 +24,19 @@ fn range(low_hz: i64, high_hz: i64) -> FrequencyRange {
 }
 
 #[test]
-fn the_first_working_frequency_of_the_band_and_mode_is_the_dial() {
+fn the_preferred_working_frequency_of_the_band_and_mode_else_the_first_is_the_dial() {
     let f = frequencies();
-    assert_eq!(dial_of(&f, "40m", OperatingMode::Ft8), Some(7_056_000));
+    // 7.056 MHz stands first, 7.074 MHz is the one WSJT-X marks preferred.
+    assert_eq!(dial_of(&f, "40m", OperatingMode::Ft8), Some(7_074_000));
     assert_eq!(dial_of(&f, "40m", OperatingMode::Ft4), Some(7_047_500));
     assert_eq!(dial_of(&f, "20m", OperatingMode::Ft4), None);
+    let unmarked = |dial_frequency_hz| WorkingFrequency {
+        operating_mode: OperatingMode::Ft8,
+        band: "30m".to_owned(),
+        dial_frequency_hz,
+    };
+    let f = [unmarked(10_131_000), unmarked(10_133_000)];
+    assert_eq!(dial_of(&f, "30m", OperatingMode::Ft8), Some(10_131_000));
 }
 
 #[test]
