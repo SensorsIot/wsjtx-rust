@@ -57,12 +57,15 @@ fn a_new_desired_dial_counts_at_once_and_comes_to_the_radio() {
 #[test]
 fn without_a_band_the_dial_is_not_kept_and_the_radio_mode_is() {
     let mut w = World::new(Setup::cat().with(|s| s.working_frequencies.clear()));
-    w.radio.set(|r| r.radio_mode = LSB);
+    w.radio.set(|r| {
+        r.radio_mode = LSB;
+        r.dial_hz = 14_200_000.0;
+    });
     let mark = w.mark();
     w.link();
-    w.radio.set(|r| r.dial_hz = 14_200_000.0);
     w.run_ms(5000);
     assert_eq!(w.slice(A).desired_dial_frequency_hz, None);
+    assert_eq!(w.radio.state.borrow().dial_hz, 14_200_000.0);
     assert_eq!(w.count(mark, X::SetFrequency), 0);
     assert_eq!(w.slice(A).actual_radio_mode, Some(USB_DATA));
     assert_eq!(w.not_ready(), []);
@@ -77,9 +80,6 @@ fn what_is_changed_at_the_radio_is_set_back_after_its_next_reading() {
     w.radio.set(|r| r.radio_mode = LSB);
     w.run_ms(2 * link_times::POLL_MS);
     assert_eq!(w.radio.state.borrow().radio_mode, USB_DATA);
-    w.radio.set(|r| r.dial_hz = 14_200_000.0);
-    w.run_ms(2 * link_times::POLL_MS);
-    assert_eq!(w.radio.state.borrow().dial_hz, DIAL_20M_FT8);
     w.radio.set(|r| {
         r.vox = true;
         r.split = true;
@@ -91,7 +91,6 @@ fn what_is_changed_at_the_radio_is_set_back_after_its_next_reading() {
     };
     assert!(!vox && !split);
     assert_eq!(w.count(mark, X::SetRadioMode), 1);
-    assert_eq!(w.count(mark, X::SetFrequency), 1);
     assert_eq!(w.halt_causes(mark), []);
 }
 
@@ -299,12 +298,13 @@ fn a_difference_that_arose_while_keyed_is_set_back_after_the_release() {
     w.on_the_air(A);
     w.nothing_to_send(A);
     let mark = w.mark();
-    w.radio.set(|r| r.dial_hz = 14_200_000.0);
-    w.until("the dial set back", 20_000, |w| {
-        w.count(mark, X::SetFrequency) == 1
+    w.radio.set(|r| r.radio_mode = LSB);
+    w.until("the radio mode set back", 20_000, |w| {
+        w.count(mark, X::SetRadioMode) == 1
     });
-    let course = w.kinds_of(mark, &[X::Release, X::SetFrequency]);
-    assert_eq!(course, [X::Release, X::SetFrequency]);
-    let set = HamlibExchange::SetFrequency(DIAL_20M_FT8);
+    let course = w.kinds_of(mark, &[X::Release, X::SetRadioMode]);
+    assert_eq!(course, [X::Release, X::SetRadioMode]);
+    let set = HamlibExchange::SetRadioMode(USB_DATA);
     assert!(w.exchanges(mark).contains(&set));
+    assert_eq!(w.radio.state.borrow().radio_mode, USB_DATA);
 }

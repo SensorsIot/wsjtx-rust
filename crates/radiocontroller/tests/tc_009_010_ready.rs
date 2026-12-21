@@ -281,7 +281,8 @@ fn another_output_audio_endpoint_leaves_a_key_not_confirmed() {
     assert_eq!(w.not_ready(), [RadioNotReady::KeyNotConfirmed]);
 }
 
-/// Two stations, of which A's slice has a dial the radio does not set back.
+/// Two stations, of which A's slice has a new desired dial, of a band chosen, that the radio
+/// rejects.
 #[track_caller]
 fn slice_fault_at_a() -> World {
     let mut w = World::linked(Setup::flex(2).direct());
@@ -289,7 +290,8 @@ fn slice_fault_at_a() -> World {
     let rejected = FlexDoes::Fails(FlexCommandFailure::Rejected);
     w.flex.once(tune, rejected);
     let mark = w.mark();
-    w.flex.dial_moves('A', DIAL_40M_FT8);
+    w.choose_band(A, "40m");
+    assert_eq!(w.slice(A).desired_dial_frequency_hz, Some(DIAL_40M_FT8));
     w.until("the fault", 5000, |w| w.slice(A).value_not_set_back);
     assert_eq!(w.halt_causes(mark), [HaltCause::RadioDiffers]);
     assert!(!w.slice(B).value_not_set_back);
