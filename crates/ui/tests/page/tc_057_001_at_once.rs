@@ -31,16 +31,35 @@ fn a_period_shows_whole_at_its_ranked_list() {
     assert_eq!(messages(&mut page).len(), 3, "nothing on a timer");
 }
 
+/// The period's RankedMessages have come and its RankedList has not: nothing of the period shows,
+/// neither at once nor after time has passed; at its RankedList it shows whole.
 // Proves: TC-057-001-P
 // Factor: arrival=beforeRankedList
 #[test]
-fn a_ranked_message_shows_as_soon_as_ranking_gives_it() {
+fn before_its_ranked_list_nothing_of_the_period_shows() {
     let mut page = open_base();
-    let first = ranked(1, "CQ K1ABC FN42", T0);
-    page.push(&item_message(
-        A,
-        &sourced(StationItem::RankedMessage(Box::new(first))),
-    ));
+    let mut items = period(T0, three_cqs(T0, 1));
+    let list = items.pop().expect("the RankedList of the period");
+    for item in &items {
+        page.push(&item_message(A, item));
+    }
     page.settle();
-    assert_eq!(messages(&mut page), vec!["CQ K1ABC FN42"]);
+    assert_eq!(
+        messages(&mut page),
+        Vec::<String>::new(),
+        "before the RankedList"
+    );
+    page.advance(15_000);
+    assert_eq!(
+        messages(&mut page),
+        Vec::<String>::new(),
+        "nothing on a timer"
+    );
+    page.push(&item_message(A, &list));
+    page.settle();
+    assert_eq!(
+        messages(&mut page),
+        vec!["CQ K1ABC FN42", "CQ DL1XYZ JO62", "CQ JA1AAA PM95"],
+        "whole at its RankedList"
+    );
 }
