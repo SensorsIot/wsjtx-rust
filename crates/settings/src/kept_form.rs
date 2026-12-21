@@ -467,7 +467,6 @@ record!(KeptShackSettings {
     decode_depth,
     super_fox_tolerance,
     split,
-    remember_tx_level,
     remember_tune_level,
     kept_tx_levels,
     kept_tune_levels,

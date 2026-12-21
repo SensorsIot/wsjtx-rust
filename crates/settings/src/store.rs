@@ -55,7 +55,6 @@ impl Store {
             decode_depth: ShackSettings::DECODE_DEPTH,
             super_fox_tolerance: ShackSettings::SUPER_FOX_TOLERANCE,
             split: ShackSettings::SPLIT,
-            remember_tx_level: ShackSettings::REMEMBER_TX_LEVEL,
             remember_tune_level: ShackSettings::REMEMBER_TUNE_LEVEL,
             kept_tx_levels: Vec::new(),
             kept_tune_levels: Vec::new(),
@@ -250,7 +249,6 @@ impl Store {
             decode_depth: v.decode_depth,
             super_fox_tolerance: v.super_fox_tolerance,
             split: v.split,
-            remember_tx_level: v.remember_tx_level,
             remember_tune_level: v.remember_tune_level,
             kept_tx_levels: v.kept_tx_levels,
             kept_tune_levels: v.kept_tune_levels,
@@ -311,7 +309,6 @@ impl Store {
         v.decode_depth = k.decode_depth;
         v.super_fox_tolerance = k.super_fox_tolerance;
         v.split = k.split;
-        v.remember_tx_level = k.remember_tx_level;
         v.remember_tune_level = k.remember_tune_level;
         v.kept_tx_levels = k.kept_tx_levels;
         v.kept_tune_levels = k.kept_tune_levels;

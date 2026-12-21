@@ -22,8 +22,6 @@ pub struct RadioControllerSettings {
     pub input_audio_endpoint: Option<String>,
     /// outputAudioEndpoint.
     pub output_audio_endpoint: Option<String>,
-    /// rememberTxLevel.
-    pub remember_tx_level: bool,
     /// rememberTuneLevel.
     pub remember_tune_level: bool,
     /// keptTxLevels.
@@ -268,8 +266,8 @@ pub struct SliceTwinValues {
 }
 
 /// The attributes of TransmitterTwin, all of one moment; TransmitterStatusPort gives its own from
-/// them, with RadioController::retryAfterMs, and leaves out currentSlice, alcKnown, meterReadFailed,
-/// transmitting, actualVox and actualPowerPct.
+/// them, with RadioController::retryAfterMs, and leaves out currentSlice, commonTxLevel, alcKnown,
+/// meterReadFailed, transmitting, actualVox and actualPowerPct.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TransmitterTwinValues {
     /// currentSlice, by its letter.

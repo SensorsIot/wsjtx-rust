@@ -75,8 +75,6 @@ pub struct SettingsValues {
     pub super_fox_tolerance: i64,
     /// split.
     pub split: SplitOperation,
-    /// rememberTxLevel.
-    pub remember_tx_level: bool,
     /// rememberTuneLevel.
     pub remember_tune_level: bool,
     /// keptTxLevels.
@@ -287,8 +285,6 @@ pub enum SettingChange {
     SuperFoxTolerance(i64),
     /// SplitChange.
     Split(SplitOperation),
-    /// RememberTxLevelChange.
-    RememberTxLevel(bool),
     /// RememberTuneLevelChange.
     RememberTuneLevel(bool),
     /// KeptTxLevelsChange.

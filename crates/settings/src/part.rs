@@ -163,8 +163,6 @@ impl ShackSettings {
     pub const SUPER_FOX_TOLERANCE: i64 = 50;
     /// split.
     pub const SPLIT: SplitOperation = SplitOperation::NoSplit;
-    /// rememberTxLevel.
-    pub const REMEMBER_TX_LEVEL: bool = false;
     /// rememberTuneLevel.
     pub const REMEMBER_TUNE_LEVEL: bool = false;
     /// keptCommonTxLevel.
