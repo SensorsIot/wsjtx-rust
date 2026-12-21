@@ -7,7 +7,7 @@ mod common;
 
 use common::*;
 use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::settings::{OperatingMode, OperatorAlertSound};
+use wstx_ranking::settings::{Continent, OperatingMode, OperatorAlertSound, RegionKind};
 use wstx_ranking::{
     ClearOperatorAlerts, IgnoreCommand, OperatorAlertEntry, RankingLimits, RankingRefusalReason,
     RankingRefused, RankingRequest, SettingsAttribute, StationAttribute,
@@ -132,8 +132,10 @@ fn wanted_station_alerts() {
         wanted: vec![wanted("JA1XYZ", T0 - 60 * MINUTE_MS)],
         ..Setup::default()
     };
-    // Also while a filter line would halt it.
-    setup.keys.minimum_snr_db = Some(0);
+    // Also while a filter line would halt it: JA1XYZ is of no continent selected. Not the
+    // minimum SNR, below which a wanted CQ has no rank (CL-124-02).
+    setup.keys.region = Some(RegionKind::Selected);
+    setup.keys.region_continents = vec![Continent::Na];
     let h = alerts(setup, ja_cq());
     assert_eq!(h.len(), 1);
     assert!(!h[0].calls_own_station);

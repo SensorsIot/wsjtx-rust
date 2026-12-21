@@ -51,6 +51,7 @@ fn the_shack_in_another_working_directory() {
     );
     let answer = tls::over_tls(&tls::port_of(&origin), &pem).ask(&Request::get("/"));
     assert_eq!(answer.status, 200, "an answer over TLS");
+    program.wait_tx_levels_kept();
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");
     let kept = kept_settings(&program_folder).expect("the settings in the program's directory");
