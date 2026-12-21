@@ -516,7 +516,7 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         "call_first":false,"hold_tx":true,"repetition_limit":9,
         "fox_verification_url":"https://fox.example/otp","enable_ap":true,
         "decode_depth":"{depth}","super_fox_tolerance":20,"split":"{split}",
-        "remember_tx_level":true,"remember_tune_level":true,
+        "remember_tune_level":true,
         "kept_tx_levels":[{{"band":"20m","drive_db":-3}}],
         "kept_tune_levels":[{{"band":"40m","drive_db":-6}}],
         "kept_tx_powers":[{{"band":"20m","power_pct":50}}],"kept_common_tx_level":-12,
@@ -646,7 +646,6 @@ fn shack_settings(i: usize) -> (String, KeptShackSettings) {
         decode_depth,
         super_fox_tolerance: 20,
         split: split_value,
-        remember_tx_level: true,
         remember_tune_level: true,
         kept_tx_levels: vec![BandLevel {
             band: "20m".into(),
@@ -959,7 +958,7 @@ fn setting_the_file_lacks_has_its_first_value_and_the_others_stay() {
     for member in full.at(&[display]).members().keys() {
         rows.push((&["display_settings"], vec![member.clone()]));
     }
-    assert!(rows.len() > 60, "every setting: {}", rows.len());
+    assert!(rows.len() >= 60, "every setting: {}", rows.len());
     for (above, lacks) in rows {
         let folder = TestFolder::new();
         write_files(folder.path(), 0);

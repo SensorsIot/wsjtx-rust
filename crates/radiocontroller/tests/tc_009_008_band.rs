@@ -237,7 +237,6 @@ fn a_dial_changed_at_the_radio_changes_nothing_else_and_the_radio_mode_is_set_ba
 #[test]
 fn the_transmitter_takes_the_band_of_a_dial_changed_at_the_radio() {
     let mut w = World::linked(Setup::cat().with(|s| {
-        s.remember_tx_level = true;
         s.kept_tx_powers = vec![power("20m", 50), power("40m", 20)];
     }));
     w.until("the output power of 20 m", 2 * FT8_PERIOD_MS, |w| {

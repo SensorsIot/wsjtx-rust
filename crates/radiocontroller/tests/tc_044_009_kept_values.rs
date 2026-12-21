@@ -99,7 +99,6 @@ fn what_is_changed_at_the_radio_is_set_back_after_its_next_reading() {
 #[test]
 fn a_new_link_sets_every_value_back_in_their_order() {
     let mut w = World::linked(Setup::cat().with(|s| {
-        s.remember_tx_level = true;
         s.kept_tx_powers = vec![power("20m", 50)];
     }));
     w.radio.once(X::ReadFrequency, Does::NoAnswer);

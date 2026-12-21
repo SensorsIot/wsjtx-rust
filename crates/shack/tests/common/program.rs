@@ -1387,7 +1387,6 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
         decode_depth: ShackSettings::DECODE_DEPTH,
         super_fox_tolerance: ShackSettings::SUPER_FOX_TOLERANCE,
         split: ShackSettings::SPLIT,
-        remember_tx_level: ShackSettings::REMEMBER_TX_LEVEL,
         remember_tune_level: ShackSettings::REMEMBER_TUNE_LEVEL,
         kept_tx_levels: Vec::new(),
         kept_tune_levels: Vec::new(),

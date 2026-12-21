@@ -145,6 +145,30 @@ fn the_radio_section_shows_the_radio_and_changes_the_gui_client() {
     );
 }
 
+/// The radio section holds one memory of the levels, that of the Tune levels: no control of a Tx
+/// level memory; a click on it gives one SaveShack of rememberTuneLevel.
+// Proves: TC-039-021-P
+// Factor: section=radio
+#[test]
+fn the_radio_section_has_the_tune_level_memory_alone() {
+    let mut page = opened(shack_with(vec![ShackValue::RememberTuneLevel(false)]));
+    let memories = page.eval(&format!(
+        "__wstx.all({}).map(e => e.getAttribute('data-setting'))",
+        quoted(&format!("{} [data-setting^=\"remember_\"]", drawer()))
+    ));
+    assert_eq!(memories, Json::Array(vec![string("remember_tune_level")]));
+    let in_radio = format!(
+        "{} [data-setting=\"remember_tune_level\"]",
+        section("radio")
+    );
+    assert!(page.visible(&in_radio), "in the radio section");
+    page.click(&setting("remember_tune_level"));
+    assert_eq!(
+        page.one_post().shack_act(),
+        save(SettingChange::RememberTuneLevel(true))
+    );
+}
+
 /// The dial field of the first working frequency, by its path.
 fn first_dial() -> String {
     setting("working_frequencies[1].dial_frequency")

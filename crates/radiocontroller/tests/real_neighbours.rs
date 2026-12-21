@@ -34,7 +34,6 @@ fn read(bench: &Bench, audio: &RadioControllerSettings) -> RadioControllerSettin
         split: v.split,
         working_frequencies: v.working_frequencies,
         station_records: v.station_records,
-        remember_tx_level: v.remember_tx_level,
         remember_tune_level: v.remember_tune_level,
         kept_tx_levels: v.kept_tx_levels,
         kept_tune_levels: v.kept_tune_levels,
@@ -93,17 +92,13 @@ fn the_settings_take_the_radio_found() {
     assert_eq!(w.rc.attached_letters(), [A]);
 }
 
-// Factor: nextRun=true txLevelRemembered=true
+// Factor: nextRun=true
 // Proves: TC-044-013-P
 #[test]
 fn the_settings_keep_the_levels_and_powers_for_the_next_run() {
     let mut bench = first_settings();
     let radio = Some(cat_choice("IC-7300"));
-    let changes = vec![
-        SettingChange::Radio(radio),
-        SettingChange::RememberTxLevel(true),
-    ];
-    assert_taken(&bench.save(changes));
+    assert_taken(&bench.save(vec![SettingChange::Radio(radio)]));
 
     let mut w = linked_over(&mut bench, Setup::cat().direct());
     let mark = w.mark();

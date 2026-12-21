@@ -1250,7 +1250,6 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         decode_depth: v.decode_depth,
         super_fox_tolerance: v.super_fox_tolerance,
         split: v.split,
-        remember_tx_level: v.remember_tx_level,
         remember_tune_level: v.remember_tune_level,
         kept_tx_levels: v.kept_tx_levels.clone(),
         kept_tune_levels: v.kept_tune_levels.clone(),

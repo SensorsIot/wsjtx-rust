@@ -139,7 +139,6 @@ fn a_readback_that_shows_it_later_confirms_it() {
 #[test]
 fn a_value_that_cannot_be_read_is_set_at_the_link_and_at_each_new_desired_value_only() {
     let mut w = World::new(Setup::cat().with(|s| {
-        s.remember_tx_level = true;
         s.kept_tx_powers = vec![power("20m", 50)];
     }));
     let unavailable = Does::Fails(ExchangeFailure::Unavailable);

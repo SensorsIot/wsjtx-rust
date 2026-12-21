@@ -55,7 +55,7 @@ fn shown(w: &World) -> Reported {
 // Proves: TC-009-006-P
 #[test]
 fn a_new_link_starts_with_the_dial_alone_and_each_report_adds_its_own_value() {
-    let mut w = World::new(Setup::cat().with(|s| s.remember_tx_level = true));
+    let mut w = World::new(Setup::cat());
     w.settings.kept_tx_powers = vec![common::power("20m", 100)];
     let settings = w.settings.clone();
     w.change(|s| *s = settings);
