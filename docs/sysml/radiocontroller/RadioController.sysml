@@ -121,6 +121,7 @@ package WstxRadioController {
                    owns it. */
         }
         attribute linkTimes : LinkTimes;
+        attribute radioModeLimits : RadioModeLimits;
         bind sliceTwins.split = settingsPort.split;
         bind sliceTwins.workingFrequencies = settingsPort.workingFrequencies;
         bind sliceTwins.stationRecords = settingsPort.stationRecords;
@@ -827,6 +828,12 @@ package WstxRadioController {
         attribute closingReleaseMaxMs : Integer = 250;
     }
 
+    attribute def RadioModeLimits {
+        doc /* radioPassbandHz is the passband width a radio through CAT is given with every
+               RadioMode set on it, of a slice and of its second VFO ('CL-044-09'). */
+        attribute radioPassbandHz : Integer = 3000;
+    }
+
     port def CatPort {
         doc /* Written from the radio's side: what the radio is and can do, its slices, the slice
                that has the transmitter, whether it transmits, its VOX, its output power and its
@@ -865,6 +872,11 @@ package WstxRadioController {
         in attribute dialFrequencySet : FrequencyValue[0..1];
         out attribute dialFrequencyReported : FrequencyValue[0..1];
         in attribute radioModeSet : RadioMode;
+        in attribute passbandSet : Integer[0..1] {
+            doc /* The passband width in Hz set with a RadioMode of the slice or of its second VFO;
+                   absent where the RadioMode is set without one, and the radio keeps its width.
+                   It is not reported. */
+        }
         out attribute radioModeReported : RadioMode[0..1];
         in attribute splitSet : Boolean;
         out attribute splitReported : Boolean[0..1];

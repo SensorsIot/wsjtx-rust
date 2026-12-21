@@ -322,24 +322,79 @@ package WstxRadioControllerRequirements {
              Every two neighbouring steps can both apply, and the first decides: a radio whose
              value is the desired one and that refuses its reading ends the setting with
              rejected, and nothing is set.
-             Within one setting nothing is set a second time; a value the radio changes later is
-             set back by the next setting (CL-044-10).
+             Within one setting nothing is set a second time, but a RadioMode whose width the radio
+             did not take (below); a value the radio changes later is set back by the next setting
+             (CL-044-10).
              A slice twin sets the RadioMode with its data and then the dial frequency, each by
              these steps. When one of them was set, both are read once more at the end and must
              be the desired ones, each made again as in step 5, else the setting ends with
              readbackMismatch; one of these readings the radio refuses ends it with rejected, one
              it does not answer with indeterminate. When none was set, the readings are the
              confirmation.
+             On a radio through CAT every RadioMode set, that of a slice in step 4 and that of
+             its second VFO in a split operation ('CL-008-13'), goes with the passband width
+             radioModeLimits::radioPassbandHz in the same exchange (passbandSet). Where that
+             exchange ends rejected or unavailable (CL-008-06), the same setting sets the RadioMode
+             once more without a width, so that the radio keeps the width it has (Hamlib's
+             RIG_PASSBAND_NOCHANGE), and that second exchange alone decides how the setting goes
+             on and ends, as without a width; a width the radio refuses or cannot set is no fault.
+             Nothing is kept of it: the next setting tries with the width again. The width is
+             not read and is no kept value (CL-044-10): it goes only with a RadioMode set, so a
+             RadioMode that is the desired one is not set (step 2) and the radio's width stays as
+             it is. A FlexRadio's RadioMode goes without a width.
              The output power is read and set as 'CL-008-17' gives it. Keying the transmitter is
              no setting of a value (CL-008-09). */
         require 'CL-008-05' { in :>> radioController = radioController; }
+        @DiffersFromSource {
+            what = "WSJT-X sets the mode with RIG_PASSBAND_NOCHANGE (HamlibTransceiver::do_mode "
+                + "and do_tx_frequency), so the radio keeps its own filter; the twins give it "
+                + "radioPassbandHz with every RadioMode set ('CL-044-09').";
+        }
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-012'> 'A value changed only where it differs, by its readback' {
         subject radioController : WstxRadioController::RadioController;
         @CaseLevel { level = 1; }
-        enum def ChangedValue { enum dialFrequency; enum outputPower; }
+        enum def ChangedValue {
+            enum dialFrequency; enum outputPower;
+            enum radioMode {
+                doc /* The slice's RadioMode on a radio through CAT: it goes with
+                       radioModeLimits::radioPassbandHz, 3000 Hz, in one exchange. */
+            }
+            enum secondVFORadioMode {
+                doc /* The split is rig: the second VFO's RadioMode set before a key, with the
+                       width as the slice's. */
+            }
+        }
+        enum def WidthEnd {
+            enum taken;
+            enum refused {
+                doc /* The radio refuses the RadioMode with the width: the same setting sets it
+                       once more without a width, the radio takes that, and no fault begins; the
+                       next setting tries with the width again; its run: changedValue radioMode. */
+            }
+            enum unavailable {
+                doc /* Hamlib cannot set the width on this radio: as refused; its run: changedValue
+                       radioMode. */
+            }
+            enum bothRefused {
+                doc /* The setting without a width is refused too: the setting ends rejected, and
+                       valueNotSetBack begins; its run: changedValue radioMode. */
+            }
+            enum refusedOnSecondVFO {
+                doc /* As refused, for the second VFO: the shift is confirmed and the key goes out;
+                       its run: changedValue secondVFORadioMode. */
+            }
+            enum bothRefusedOnSecondVFO {
+                doc /* As bothRefused, for the second VFO: the shift is not confirmed and no key
+                       command goes; its run: changedValue secondVFORadioMode. */
+            }
+            enum modeIsDesired {
+                doc /* The RadioMode read is the desired one: nothing is set, no width goes, and
+                       the radio's width stays; its run: changedValue radioMode, differs false. */
+            }
+        }
         enum def Readback {
             enum showsDesired;
             enum showsDesiredLater {
@@ -354,10 +409,19 @@ package WstxRadioControllerRequirements {
         }
         in differs : Boolean default true {
             ref :> radioController.sliceTwins.actualDialFrequency;
+            ref :> radioController.sliceTwins.actualRadioMode;
             ref :> radioController.transmitterTwin.actualPowerPct; }
         in changedValue : ChangedValue default ChangedValue::dialFrequency {
             ref :> radioController.sliceTwins.desiredDialFrequency;
-            ref :> radioController.transmitterTwin.txPowers; }
+            ref :> radioController.sliceTwins.desiredRadioMode;
+            ref :> radioController.sliceTwins.split;
+            ref :> radioController.transmitterTwin.txPowers;
+            ref :> radioController.catPort.slices.radioModeSet; }
+        in widthEnd : WidthEnd default WidthEnd::taken {
+            ref :> radioController.catPort.slices.passbandSet;
+            ref :> radioController.radioModeLimits;
+            ref :> radioController.sliceTwins.valueNotSetBack;
+            ref :> radioController.transmitterTwin.transmitterSlicePort.approved; }
         in readback : Readback default Readback::showsDesired {
             ref :> radioController.sliceTwins.actualDialFrequency;
             ref :> radioController.transmitterTwin.actualPowerPct; }
@@ -373,6 +437,7 @@ package WstxRadioControllerRequirements {
              (desiredRadioMode), the dial frequency (desiredDialFrequency, CL-008-11), and split
              on while split is rig and off otherwise. The transmitter twin keeps VOX off and the
              output power of the band of the slice the transmitter belongs to ('CL-044-12').
+             The passband width is not kept: it goes only with a RadioMode set (CL-044-09).
              A value without a desired one is not kept. A value the radio cannot set, by its
              abilities over its link (abilities) or because its setting is unavailable on this
              link (CL-008-06), is not kept either, and is no fault, where it is the RadioMode,
@@ -732,7 +797,9 @@ package WstxRadioControllerRequirements {
              (CL-008-06) is set before every key, and the radio's taking it confirms the shift.
              Where the radio can set it over its link (dataRadioMode among the abilities,
              'CL-044-10'), the second VFO gets the slice twin's desiredRadioMode with its
-             frequency; a refusal of it is a shift not confirmed, and it is not read back. On any
+             frequency, and with the passband width as 'CL-044-09' gives it; a refusal of it, of
+             the setting without a width where the one with it was not taken, is a shift not
+             confirmed, and it is not read back. On any
              other radio only the frequency is set, and the key goes on.
              With fakeIt every shift is set back, whatever split and currentSlice are by then: at
              once when no key command went out, after the release where a halt is the reason; else
