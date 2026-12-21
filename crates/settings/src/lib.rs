@@ -57,6 +57,7 @@ pub use port::{
     SettingsRefused, SettingsRequest, SettingsTaken, SettingsValues, UpdateCountryFile,
     UpdateEntry, UpdateMostWanted, UseShippedContests, WantedWorked, WhatRuns,
 };
+pub use rules::adif_band_of;
 pub use seams::{
     CountryFileSeam, MostWantedListSeam, PcAudioSeam, RandomSeam, SettingsPortSeam, ShackAttribute,
     ShackSeam, ShackTimeSeam, StorageSeam, TimerId, TimerSeam,

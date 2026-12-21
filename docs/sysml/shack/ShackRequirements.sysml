@@ -99,13 +99,20 @@ package WstxShackRequirements {
             }
         }
         enum def DifferenceAt {
-            enum dialFrequency;
-            enum radioMode { doc /* its run: occasion radioDiffers */ }
+            enum radioMode;
+            enum dialFrequency {
+                doc /* The dial is a new desired one, after a ChooseBand, that the radio does not
+                       take (rejected or readbackMismatch): nobody changed it at the radio, and
+                       changedBy names nothing in its run; its run: occasion radioDiffers. */
+            }
             enum otherValue { doc /* its run: occasion radioDiffers */ }
         }
         enum def ChangedBy {
             enum operatorAtRadio;
-            enum otherProgram { doc /* its run: occasion radioDiffers */ }
+            enum otherProgram {
+                doc /* Another program holds the RadioMode at another value; its run: occasion
+                       radioDiffers. */
+            }
         }
         enum def WaitingAct {
             enum noAct;
@@ -126,8 +133,9 @@ package WstxShackRequirements {
             ref :> shack.stations.transmitAllowed; ref :> shack.stations.emergencyHaltCause; }
         in askedInOtherStation : Boolean default false {
             ref :> shack.emergencyHaltPort.haltGiven; }
-        in differenceAt : DifferenceAt default DifferenceAt::dialFrequency {
-            ref :> shack.radioHaltPort.haltCauseSeen; }
+        in differenceAt : DifferenceAt default DifferenceAt::radioMode {
+            ref :> shack.radioHaltPort.haltCauseSeen;
+            ref :> shack.radioController.sliceTwins.desiredDialFrequency; }
         in changedBy : ChangedBy default ChangedBy::operatorAtRadio {
             ref :> shack.radioHaltPort.haltCauseSeen; }
         in waitingAct : WaitingAct default WaitingAct::noAct {

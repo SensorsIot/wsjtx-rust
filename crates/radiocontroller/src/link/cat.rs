@@ -94,7 +94,7 @@ impl Core {
         match (reading, answer) {
             (HamlibExchange::ReadFrequency, HamlibAnswer::Frequency(hz)) => {
                 if self.transmitter.shifted.is_none() {
-                    self.slice(SLICE).actual_dial_hz = Some(*hz);
+                    self.dial_reported(SLICE, *hz);
                 }
             }
             (HamlibExchange::ReadRadioMode, HamlibAnswer::RadioMode(mode)) => {

@@ -7,16 +7,62 @@ use crate::values::{BandOffer, FrequencyRange};
 /// The band a station takes up without a StationRecord that keeps one.
 pub(crate) const FIRST_BAND: &str = "20m";
 
-/// The dial frequency of a band for an OperatingMode, in Hz.
+/// The FT8 and FT4 rows of WSJT-X's default_frequency_list (models/FrequencyList.cpp) marked
+/// preferred, by OperatingMode and dial frequency in Hz.
+const PREFERRED: &[(OperatingMode, i64)] = {
+    use OperatingMode::{Ft4, Ft8};
+    &[
+        (Ft8, 1_840_000),
+        (Ft8, 3_573_000),
+        (Ft4, 3_575_000),
+        (Ft8, 5_357_000),
+        (Ft4, 5_357_000),
+        (Ft8, 7_074_000),
+        (Ft4, 7_047_500),
+        (Ft8, 10_136_000),
+        (Ft4, 10_140_000),
+        (Ft8, 14_074_000),
+        (Ft4, 14_080_000),
+        (Ft8, 18_100_000),
+        (Ft4, 18_104_000),
+        (Ft8, 21_074_000),
+        (Ft4, 21_140_000),
+        (Ft8, 24_915_000),
+        (Ft4, 24_919_000),
+        (Ft8, 28_074_000),
+        (Ft4, 28_180_000),
+        (Ft8, 50_313_000),
+        (Ft4, 50_318_000),
+        (Ft8, 70_154_000),
+        (Ft4, 144_170_000),
+        (Ft8, 144_174_000),
+        (Ft8, 222_174_000),
+        (Ft8, 432_174_000),
+        (Ft8, 1_296_174_000),
+    ]
+};
+
+/// Whether WSJT-X's default working frequencies mark this working frequency preferred.
+fn preferred(f: &WorkingFrequency) -> bool {
+    PREFERRED.contains(&(f.operating_mode, f.dial_frequency_hz))
+}
+
+/// The dial frequency of a band for an OperatingMode, in Hz: of the working frequencies of that
+/// OperatingMode on that band, the one marked preferred, else the first.
 pub(crate) fn dial_of(
     frequencies: &[WorkingFrequency],
     band: &str,
     operating_mode: OperatingMode,
 ) -> Option<i64> {
-    frequencies
+    let mut rows = frequencies
         .iter()
-        .find(|f| f.operating_mode == operating_mode && f.band == band)
-        .map(|f| f.dial_frequency_hz)
+        .filter(|f| f.operating_mode == operating_mode && f.band == band);
+    let first = rows.clone().next()?;
+    Some(
+        rows.find(|f| preferred(f))
+            .unwrap_or(first)
+            .dial_frequency_hz,
+    )
 }
 
 /// Whether a dial frequency lies outside what the radio can be set to or transmit on.
@@ -43,9 +89,10 @@ pub(crate) fn offers(
         .filter(|f| f.operating_mode == operating_mode)
     {
         if offers.iter().all(|o| o.band != f.band) {
+            let dial = dial_of(frequencies, &f.band, operating_mode).unwrap_or(f.dial_frequency_hz);
             offers.push(BandOffer {
                 band: f.band.clone(),
-                outside_radio: outside_radio(f.dial_frequency_hz, dial_range, tx_ranges),
+                outside_radio: outside_radio(dial, dial_range, tx_ranges),
             });
         }
     }
@@ -63,10 +110,11 @@ pub(crate) fn taken_up(
     dial_of(frequencies, band, operating_mode)
         .map(|dial| (band.to_owned(), dial))
         .or_else(|| {
-            frequencies
+            let first = frequencies
                 .iter()
-                .find(|f| f.operating_mode == operating_mode)
-                .map(|f| (f.band.clone(), f.dial_frequency_hz))
+                .find(|f| f.operating_mode == operating_mode)?;
+            let dial = dial_of(frequencies, &first.band, operating_mode)?;
+            Some((first.band.clone(), dial))
         })
 }
 

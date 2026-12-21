@@ -84,6 +84,15 @@ pub(crate) fn is_adif_band(band: &str) -> bool {
     ADIF_BANDS.iter().any(|(name, _, _)| *name == band)
 }
 
+/// The band of ADIF 3.1.8, in lower case, whose limits hold a frequency in Hz; none outside every
+/// band.
+pub fn adif_band_of(hz: i64) -> Option<&'static str> {
+    ADIF_BANDS
+        .iter()
+        .find(|(_, low, high)| (*low..=*high).contains(&hz))
+        .map(|(name, _, _)| *name)
+}
+
 fn band_limits(band: &str) -> Option<(i64, i64)> {
     ADIF_BANDS
         .iter()

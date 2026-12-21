@@ -327,6 +327,7 @@ impl Link {
         letter: StationLetter,
         by: By,
     ) -> Result<(), Stop> {
+        self.with(|core| core.setting_in_work = true);
         let end = match kept {
             Kept::Dial | Kept::RadioMode if !self.on_cat() => self.tune_slice(letter, by).await,
             Kept::Dial | Kept::RadioMode => self.set_slice(letter, by).await,
@@ -335,6 +336,7 @@ impl Link {
                 None => Ok(()),
             },
         };
+        self.with(|core| core.setting_in_work = false);
         if end == Err(Stop::NotSet) {
             self.with(|core| {
                 core.fault_begins(match kept {
