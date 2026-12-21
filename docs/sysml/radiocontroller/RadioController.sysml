@@ -606,7 +606,13 @@ package WstxRadioController {
     enum def LevelResult {
         doc /* How a level finding ended. */
         enum levelSet;
-        enum maxWithoutALC;
+        enum alcBeforeTarget {
+            doc /* The ALC went above the ALC limit before the output power reached the power
+                   target: the level one step below was found ('CL-044-23'). */
+        }
+        enum maxWithoutALC {
+            doc /* The highest level reached neither the power target nor the ALC limit. */
+        }
         enum noALC;
         enum highSWR;
         enum interrupted;
@@ -616,6 +622,9 @@ package WstxRadioController {
     enum def LevelWarning {
         enum alcHigh;
         enum poLow;
+        enum powerNotReached {
+            doc /* The last level finding ended with alcBeforeTarget ('CL-044-23'). */
+        }
         enum swrHigh;
         enum swrFault;
     }
@@ -659,11 +668,18 @@ package WstxRadioController {
     }
 
     attribute def LevelMonitor {
-        doc /* The limits of the watch of a transmission by the radio's meters. */
+        doc /* The limits of the watch of a transmission by the radio's meters, and the power
+               target and the ALC limit a level finding keeps too. */
         attribute meterMinRemainingMs : Integer = 2000;
-        attribute alcLimitPct : Integer = 8;
+        attribute alcLimitPct : Integer = 2 {
+            doc /* Just above the knee of the ALC: an IC-7300 at 40 m reaches 93 percent output
+                   power at an ALC of 1.7 percent, and each further dB of drive adds about 10
+                   percent ALC and 0.3 percent output power. */
+        }
         attribute alcHighPct : Integer = 50;
-        attribute stepUpBelowPct : Integer = 80;
+        attribute targetPct : Integer = 90 {
+            @CoderChoice { what = "the power target at 90 percent of the band's output power"; }
+        }
         attribute poLowPct : Integer = 50;
         attribute swrHighX10 : Integer = 20;
         attribute consecutiveReadings : Integer = 3;

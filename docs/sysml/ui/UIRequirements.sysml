@@ -677,6 +677,10 @@ package WstxUIRequirements {
         enum alcHigh { doc /* The transmitter twin's warning; warn; 'ALC too high · audio drive
             lowered'. */ }
         enum poLow { doc /* The transmitter twin's warning; warn; 'Output power low'. */ }
+        enum powerNotReached {
+            doc /* The transmitter twin's warning; warn; 'Output power not reached at low ALC ·
+                 audio drive held below the ALC limit'. */
+        }
         enum swrHigh { doc /* The transmitter twin's warning; warn; 'SWR high'. */ }
         enum swrFault {
             doc /* The transmitter twin's warning; error; 'SWR fault · no transmission until a
@@ -1137,12 +1141,14 @@ package WstxUIRequirements {
              the SWR with one decimal (swrTimesTen), in the colour CL-010-16 maps to it, the ALC
              and the output power.
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
-             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, swrHigh, swrFault,
-             noLogFile, logWriteError, lotwUploadFailed, settingsDirectoryMissing, savedNotUsable,
-             strategyRenamed and the operator link's entries, whether or not a station is active.
+             radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
+             swrHigh, swrFault, noLogFile, logWriteError, lotwUploadFailed,
+             settingsDirectoryMissing, savedNotUsable, strategyRenamed and the operator link's
+             entries, whether or not a station is active.
              A click on lotwUploadFailed or settingsDirectoryMissing opens Settings at files, one
              on strategyRenamed at strategies, one on radioNotReady, otherRadioFound, alcHigh,
-             poLow, swrHigh or swrFault at radio; the operator link's entries take the clicks of
+             poLow, powerNotReached, swrHigh or swrFault at radio; the operator link's entries
+             take the clicks of
              CL-037-02; a click on noLogFile, logWriteError or savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
@@ -1162,7 +1168,8 @@ package WstxUIRequirements {
         enum def Closing { enum 'none'; enum confirmed; enum notConfirmed; }
         enum def ProblemShown {
             enum 'none'; enum radioNotReady; enum shackTimeOff; enum otherRadioFound;
-            enum alcHigh; enum poLow; enum swrHigh { doc /* its run: swr high */ }
+            enum alcHigh; enum poLow; enum powerNotReached;
+            enum swrHigh { doc /* its run: swr high */ }
             enum swrFault { doc /* its run: swr fault */ }
             enum noLogFile; enum logWriteError; enum lotwUploadFailed;
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
