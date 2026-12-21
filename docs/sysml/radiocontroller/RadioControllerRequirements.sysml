@@ -1571,10 +1571,10 @@ package WstxRadioControllerRequirements {
             enum tune {
                 doc /* A request for a Tune: on a band that is due it runs as the finding, from
                        levelFinding::startDb whatever tuneLevels hold, ends with findingEnded, and
-                       the band is due no more; on a band that is not due it is a Tune; its runs:
-                       due outputPowerChanged, and due bandTakenWithoutLevel, and due
-                       takenUpAtStart, and due notDue, and due outputPowerChanged, alcCourse
-                       readingFails (the band stays due). */
+                       the band is due no more; on a band that is not due it is a Tune; after a
+                       reading that fails the band stays due; its runs: due outputPowerChanged,
+                       and due bandTakenWithoutLevel, and due takenUpAtStart, and due notDue, and
+                       due outputPowerChanged, alcCourse readingFails. */
             }
         }
         enum def Due {
