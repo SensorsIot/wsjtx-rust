@@ -1,4 +1,5 @@
-//! WstxQSO::TxOffsetChoice ('CL-039-09'), which Auto and the QSO's busy move take.
+//! WstxQSO::TxOffsetChoice ('CL-039-09'), which Auto, the QSO's start without Auto and its busy
+//! move take.
 
 use wstx_receive::{free_slot_limits, free_slot_range, FreeSlotGridOffset, FreeSlotStatus};
 use wstx_settings::OperatingMode;

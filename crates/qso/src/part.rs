@@ -341,10 +341,6 @@ impl QSO {
             }
         }
         let offset_hz = message.frequency_hz.round();
-        let moves_tx = said.is_none()
-            && !is_hound
-            && !self.seams.settings.hold_tx()
-            && !self.seams.station.auto_on();
         // The Hound answers the Fox's signal report on the Fox's frequency.
         let answers_fox = is_hound && step == Step::RogerSignalReport;
         if answers_fox {
@@ -357,11 +353,37 @@ impl QSO {
         self.seams.receive.set_rx_offset(SetRxOffset {
             frequency_hz: offset_hz,
         });
-        if moves_tx || answers_fox {
+        if answers_fox {
             self.ask_tx_offset(offset_hz);
+        } else if !is_hound {
+            self.take_tx_offset_clear_of(offset_hz as i64, said.is_some());
         }
         self.publish();
         Some(())
+    }
+
+    /// The Tx offset of a start with a station, clear of his signal ('CL-010-11'); `to_shack`: the
+    /// received message is to the shack's callsign.
+    fn take_tx_offset_clear_of(&mut self, his_signal_hz: i64, to_shack: bool) {
+        if self.seams.station.auto_on() {
+            return;
+        }
+        let purpose = if to_shack || self.seams.settings.hold_tx() {
+            ChoicePurpose::ForCallFromCq
+        } else {
+            ChoicePurpose::ForCall
+        };
+        let tx_offset_hz = self.seams.transmit.tx_offset_hz();
+        let choice = tx_offset_choice(
+            self.seams.receive.free_slot_status().as_ref(),
+            self.seams.station.operating_mode(),
+            tx_offset_hz,
+            Some(his_signal_hz),
+            purpose,
+        );
+        if let Some(choice) = choice.filter(|c| c.tx_offset_hz != tx_offset_hz.round() as i64) {
+            self.ask_tx_offset(choice.tx_offset_hz as f64);
+        }
     }
 
     /// Call 1st: takes the station of a message that calls the CQ; None where it does not.
@@ -397,10 +419,14 @@ impl QSO {
         let basis = self.basis_of_start(message.snr_db, false);
         let texts = messages::with_station(&active.own, &callsign, &basis)?;
         let other = OtherStation::of(&callsign, message, &reading);
+        let his_signal_hz = other.signal_hz;
         let now_ms = self.now_ms();
         let active = self.active.as_mut()?;
         active.answer(step, other, basis, texts);
         active.take(message, said, activity, now_ms);
+        if activity != Activity::Hound {
+            self.take_tx_offset_clear_of(his_signal_hz, true);
+        }
         self.publish();
         Some(())
     }

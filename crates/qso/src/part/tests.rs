@@ -331,11 +331,11 @@ fn a_qso_runs_from_the_call_to_the_log() {
     let (mut qso, world) = qso(Activity::None);
     call(&mut qso, "CQ K1ABC FN42", 0);
     let tx1 = "K1ABC HB9BLA JN47".to_string();
+    // The Tx offset of 1500 Hz is clear of his signal at 1200 Hz and the nearest place: it stays.
     assert_eq!(
         world.taken(),
         [
             Out::RxOffset(1200.0),
-            Out::TxOffset(1200.0),
             Out::Transmit(Some(tx1.clone()), Some("K1ABC".to_string())),
             Out::Context
         ]
