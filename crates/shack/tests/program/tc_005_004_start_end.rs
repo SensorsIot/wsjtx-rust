@@ -132,6 +132,17 @@ fn another_process_holds_the_claim() {
     }
 }
 
+/// The other process, ended when dropped, also where the test fails: it holds the claim file in
+/// the test's folder, which goes only after it.
+struct OtherProcess(std::process::Child);
+
+impl Drop for OtherProcess {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 // Proves: TC-005-004-N
 // Factor: shackStart=otherShack
 #[test]
@@ -141,13 +152,15 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     // The read of the shack log never comes: the refusal must not wait for it.
     start.hold_at_start = vec![ShackThread::Log];
     let me = std::env::current_exe().expect("this test program");
-    let mut other = Command::new(me)
-        .args(["--exact", OTHER_PROCESS, "--test-threads=1"])
-        .env(CLAIM_FILE, &start.lock_file)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("the other process");
+    let mut other = OtherProcess(
+        Command::new(me)
+            .args(["--exact", OTHER_PROCESS, "--test-threads=1"])
+            .env(CLAIM_FILE, &start.lock_file)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("the other process"),
+    );
     let claimed = start.lock_file.with_extension("claimed");
     wait_until("the other process's claim", || claimed.exists());
     let program = TestProgram::start(&start);
@@ -156,7 +169,7 @@ fn another_shack_on_the_pc_ends_the_start_at_once() {
     assert!(program.stations().is_empty(), "no station started");
     assert_eq!(program.record.first(is_key), None, "nothing keyed");
     fs::write(start.lock_file.with_extension("done"), b"").expect("the end of the other");
-    let _ = other.wait();
+    let _ = other.0.wait();
 }
 
 // Proves: TC-005-004-N

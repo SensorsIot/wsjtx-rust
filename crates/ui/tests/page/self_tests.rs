@@ -229,6 +229,134 @@ fn a_browser_ends_with_its_killed_test_process() {
     }
 }
 
+/// The numbers N of the browsers of this test process whose processes run now, read from the
+/// command lines of the PC's processes (`--user-data-dir=...wstx-ui-browser-<pid>-N`).
+fn browsers_running() -> std::collections::BTreeSet<u64> {
+    let mark = format!("wstx-ui-browser-{}-", std::process::id());
+    let script = format!(
+        "Get-CimInstance Win32_Process | Where-Object {{ $_.ProcessId -ne $PID -and \
+         $_.CommandLine -like '*{mark}*' }} | ForEach-Object {{ $_.CommandLine }}"
+    );
+    let output = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .expect("PowerShell runs");
+    let lines = String::from_utf8_lossy(&output.stdout).into_owned();
+    lines
+        .split(mark.as_str())
+        .skip(1)
+        .filter_map(|after| {
+            let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().ok()
+        })
+        .collect()
+}
+
+/// The folders a browser makes in the temporary directory of the test process.
+fn browser_temporaries() -> Vec<String> {
+    const MADE: [&str; 4] = [
+        "msedge_url_fetcher",
+        "msedge_chrome_Unpacker",
+        "scoped_dir",
+        "Importer_",
+    ];
+    let entries = std::fs::read_dir(std::env::temp_dir()).expect("the temporary directory");
+    let mut names: Vec<String> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| MADE.iter().any(|made| name.starts_with(made)))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Twice as many tests as AT_ONCE start a browser at once, one of them fails while its browser
+/// runs: never more than AT_ONCE browsers of the process run, and each browser leaves no process
+/// and no folder, its temporary folders included.
+#[test]
+fn at_most_at_once_browsers_run_and_each_leaves_nothing() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{mpsc, Arc};
+    use std::time::Duration;
+
+    let before = browser_temporaries();
+    let server = crate::server::Server::start();
+    let url = server.url();
+    let done = Arc::new(AtomicBool::new(false));
+    let sampler = {
+        let done = done.clone();
+        std::thread::spawn(move || {
+            let mut most = 0;
+            while !done.load(Ordering::SeqCst) {
+                most = most.max(browsers_running().len());
+            }
+            most
+        })
+    };
+    let (profiles, given) = mpsc::channel();
+    let tests: Vec<_> = (0..2 * crate::browser::AT_ONCE)
+        .map(|n| {
+            let (url, profiles) = (url.clone(), profiles.clone());
+            std::thread::spawn(move || {
+                let browser = crate::browser::Browser::start(&url, 800, 600);
+                let profile = browser.profile().to_path_buf();
+                assert!(profile.join("Temp").is_dir(), "its temporary folder");
+                profiles.send(profile).expect("the profile is told");
+                std::thread::sleep(Duration::from_secs(3));
+                assert!(n != 0, "the test that fails while its browser runs");
+                drop(browser);
+            })
+        })
+        .collect();
+    drop(profiles);
+    let failed = tests
+        .into_iter()
+        .map(|test| test.join().is_err())
+        .filter(|&failed| failed)
+        .count();
+    done.store(true, Ordering::SeqCst);
+    let most = sampler.join().expect("the sampler");
+    let profiles: Vec<_> = given.iter().collect();
+    println!("the most browsers of this process at once: {most}");
+    assert_eq!(failed, 1, "one test failed");
+    assert_eq!(profiles.len(), 2 * crate::browser::AT_ONCE);
+    assert!(most >= 1, "the browsers were seen");
+    assert!(
+        most <= crate::browser::AT_ONCE,
+        "{most} browsers ran at once"
+    );
+    let numbers: std::collections::BTreeSet<u64> = profiles
+        .iter()
+        .map(|p| {
+            let name = p
+                .file_name()
+                .expect("a name")
+                .to_string_lossy()
+                .into_owned();
+            name.rsplit('-')
+                .next()
+                .expect("N")
+                .parse()
+                .expect("a number")
+        })
+        .collect();
+    let left: Vec<_> = browsers_running().intersection(&numbers).copied().collect();
+    assert!(
+        left.is_empty(),
+        "processes of the browsers {left:?} are left"
+    );
+    let kept: Vec<_> = profiles.iter().filter(|p| p.exists()).collect();
+    assert!(kept.is_empty(), "the folders {kept:?} are left");
+    let made: Vec<_> = browser_temporaries()
+        .into_iter()
+        .filter(|name| !before.contains(name))
+        .collect();
+    assert!(
+        made.is_empty(),
+        "the browsers left {made:?} in the temporary directory"
+    );
+}
+
 /// The page opens with the base values; a self-test of the opening, no VerificationCase.
 #[test]
 fn the_page_opens_with_the_base_values() {
