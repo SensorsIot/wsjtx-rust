@@ -1796,7 +1796,9 @@ package WstxRadioControllerRequirements {
              the station's band.
              The band is the one taken up at the shack's start or chosen since ('CL-008-11'); a
              change of the radio settings changes neither the band nor the OperatingMode, and the
-             dial frequency is the one the working frequencies give then.
+             dial frequency is the one the working frequencies give then; while the station has
+             no band, or its band no dial frequency for the OperatingMode, the slice twin keeps
+             the desired dial frequency it has, as at a change of the OperatingMode.
              On a FlexRadio each slice of the shack is opened and brought to that dial frequency
              in the session's setup, before it is live (CL-013-02, steps 7, 11 and 12). On a radio
              over CAT the first poll of the new link sets the dial to it (CL-044-10). A dial the
