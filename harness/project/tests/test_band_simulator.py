@@ -10,6 +10,7 @@ network.
 import asyncio
 import contextlib
 import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -59,21 +60,28 @@ else:
 """
 
 
+def python(code):
+    return [sys.executable, "-c", code]
+
+
 class Session:
     """A stand-in of the MCP session: records each call; `devices` is what band_devices gives."""
 
-    def __init__(self, devices=DEVICES):
-        self.calls, self.devices = [], devices
+    def __init__(self, devices=DEVICES, events=()):
+        self.calls, self.devices, self.events = [], devices, list(events)
 
     @contextlib.asynccontextmanager
     async def opened(self, server):
         async def call(name, **values):
             self.calls.append((name, values))
+            if name == "band_events":     # one event a call, as if the band made one at a time
+                cursor = values["cursor"]
+                return {"records": self.events[cursor:cursor + 1], "next": cursor + 1}
             return self.devices if name == "band_devices" else {}
         yield call
 
     def names(self):
-        return [name for name, _ in self.calls if name != "band_devices"]
+        return [name for name, _ in self.calls if name not in ("band_devices", "band_events")]
 
 
 class Runner(unittest.TestCase):
@@ -141,6 +149,32 @@ class Runner(unittest.TestCase):
         session = Session()
         self.assertEqual(tool.runner(SETTING, self.argv([FT8 + "_fails", FT4]), session.opened), 101)
         self.assertEqual(self.ran(), [[FT8 + "_fails"], [FT4]])
+
+    def test_each_event_of_the_band_is_written_once_in_order_while_the_tests_run(self):
+        session = Session(events=[{"kind": "transcript", "text": f"K1ABC W{i}XYZ"} for i in range(3)])
+        err = io.StringIO()
+        with mock.patch.object(tool, "EVENT_SECONDS", 0.05), contextlib.redirect_stderr(err):
+            rc = asyncio.run(tool.with_band(SETTING, "FT4", python("import time; time.sleep(0.5)"), session.opened))
+        self.assertEqual(rc, 0)
+        lines = [line for line in err.getvalue().splitlines() if line.startswith("band_simulator: event ")]
+        self.assertEqual([json.loads(line.split(" ", 2)[2])["text"] for line in lines],
+                         ["K1ABC W0XYZ", "K1ABC W1XYZ", "K1ABC W2XYZ"])
+        self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"])
+
+    def test_events_that_cannot_be_read_leave_the_run_and_its_exit_code(self):
+        session = Session()
+        async def failing(name, **values):
+            raise RuntimeError("no events")
+        @contextlib.asynccontextmanager
+        async def opened(server):
+            async with session.opened(server) as call:
+                yield lambda name, **values: failing(name) if name == "band_events" else call(name, **values)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = asyncio.run(tool.with_band(SETTING, "FT8", python("import sys; sys.exit(5)"), opened))
+        self.assertEqual(rc, 5)
+        self.assertIn("events cannot be read: no events", err.getvalue())
+        self.assertEqual(session.names(), ["band_prepare", "band_start", "band_stop"])
 
     def test_the_band_stops_after_an_error_of_the_run(self):
         session = Session()

@@ -19,7 +19,9 @@ band: COMMAND's test programs run through this tool as their cargo runner
 (CARGO_TARGET_<host>_RUNNER). For each program it lists the tests the program would run; a test
 whose name holds `ft4` runs with the band in FT4, every other in FT8. For each mode that has a test,
 the band is prepared and started, the program runs those tests by their exact names, and the band
-is stopped. A program with no test to run, and a listing (`--list`), run without a band. COMMAND
+is stopped. While they run, each event of the band (band_events) is written to stderr as a line
+`band_simulator: event JSON`. A program with no test to run, and a listing (`--list`), run without
+a band. COMMAND
 gets no variable WSTX_TEST_RADIO_* or WSTX_TEST_IC7300_*, and the setting may not give one.
 tone: a tone of 1000 Hz at -24 dBFS plays on the `tone` device while COMMAND runs.
 
@@ -51,6 +53,7 @@ HOST_API = "Windows WASAPI"
 MODES = (("ft4", "FT4"),)     # a word of a test's name, and the band's mode for it
 OTHER_MODE = "FT8"
 TONE_HZ, TONE_DBFS, RATE = 1000, -24, 48000
+EVENT_SECONDS = 2      # how often the band's events are read while the tests run
 REPORT = "BAND_SIMULATOR_REPORT"   # the file the runners write a failed program and an unprepared band to
 
 
@@ -149,13 +152,34 @@ async def band(call, s, mode):
         print(f"band_simulator: the band in {mode} stopped", flush=True)
 
 
+async def events(call, cursor):
+    """Write the band's events from `cursor` to stderr; the cursor after them."""
+    while True:
+        got = await call("band_events", cursor=cursor, limit=256)
+        for event in got.get("records") or []:
+            print(f"band_simulator: event {json.dumps(event)}", file=sys.stderr, flush=True)
+        if not got.get("records"):
+            return cursor
+        cursor = got["next"]
+
+
 async def with_band(s, mode, argv, opened=session):
     """argv's exit code, run while the band plays in `mode`; Unprepared when it could not start."""
     ran = False
     try:
         async with opened(s["server"]) as call, band(call, s, mode):
             ran = True
-            return await asyncio.to_thread(subprocess.call, argv)
+            run = asyncio.ensure_future(asyncio.to_thread(subprocess.call, argv))
+            cursor, reading = 0, True
+            while reading:
+                reading = not run.done()
+                await asyncio.wait({run}, timeout=EVENT_SECONDS)
+                try:
+                    cursor = await events(call, cursor)
+                except Exception as e:      # the run goes on without them
+                    print(f"band_simulator: the band's events cannot be read: {e}", file=sys.stderr, flush=True)
+                    reading = False
+            return await run
     except Exception as e:
         if ran:
             raise
