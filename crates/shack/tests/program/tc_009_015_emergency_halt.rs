@@ -20,7 +20,8 @@ use wstx_ui::{
 };
 
 use crate::common::program::{
-    is_key, is_release, taken, wait_answer, Happened, RadioSetup, Start, TestProgram, PERIOD_MS,
+    is_key, is_release, taken, wait_answer, Happened, RadioSetup, Start, TestProgram, DIAL_20M_FT8,
+    PERIOD_MS, USB_DATA,
 };
 use crate::common::TestFolder;
 
@@ -185,21 +186,19 @@ fn auto_goes_off_by_the_halt() {
 
 // --- The causes a twin sees.
 
-/// The radio keeps a difference that cannot be set back.
+const LSB: RadioMode = RadioMode {
+    sideband: Some(Sideband::Lsb),
+    data: false,
+};
+
+/// The radio keeps a difference that cannot be set back: the RadioMode or another value is
+/// changed at the radio, and the radio takes the setting back without any effect.
 fn difference_kept(program: &TestProgram, at: &str) {
     program.cat.set(|c| match at {
-        "dialFrequency" => {
-            c.takes_only
-                .push(|x| matches!(x, HamlibExchange::SetFrequency(_)));
-            c.dial_hz = 14_100_000.0;
-        }
         "radioMode" => {
             c.takes_only
                 .push(|x| matches!(x, HamlibExchange::SetRadioMode(_)));
-            c.radio_mode = RadioMode {
-                sideband: Some(Sideband::Lsb),
-                data: false,
-            };
+            c.radio_mode = LSB;
         }
         _ => {
             c.takes_only
@@ -211,29 +210,38 @@ fn difference_kept(program: &TestProgram, at: &str) {
 
 // Proves: TC-009-015-P
 // Factor: occasion=radioDiffers
-// Factor: differenceAt=dialFrequency
 #[test]
-fn a_dial_the_twin_cannot_set_back_halts_every_station() {
+fn a_radio_mode_the_twin_cannot_set_back_halts_every_station() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Cat);
     program.calls_cq(A);
     let from = program.record.len();
-    difference_kept(&program, "dialFrequency");
+    difference_kept(&program, "radioMode");
     every_station_shows(&program, HaltCause::RadioDiffers);
     program.run_until("no message to send", |p| p.message_to_send(A).is_none());
     nothing_keyed_from(&program, from);
 }
 
 // Proves: TC-009-015-P
-// Factor: occasion=radioDiffers
-// Factor: differenceAt=radioMode
+// Factor: occasion=radioDiffers, differenceAt=dialFrequency, stationAtHalt=inReceive
 #[test]
-fn a_radio_mode_the_twin_cannot_set_back_halts_every_station() {
+fn a_new_dial_the_radio_does_not_take_halts_every_station() {
+    // A ChooseBand is refused while the QSO is active ('CL-008-11'): the station is in receive.
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Cat);
+    program.cat.set(|c| {
+        c.takes_only
+            .push(|x| matches!(x, HamlibExchange::SetFrequency(_)));
+    });
     let from = program.record.len();
-    difference_kept(&program, "radioMode");
+    let answer = program.choose_band(A, "40m");
+    assert!(taken(&answer), "{answer:?}");
     every_station_shows(&program, HaltCause::RadioDiffers);
+    assert_eq!(
+        program.cat.get(|c| c.dial_hz),
+        DIAL_20M_FT8,
+        "nobody turned it"
+    );
     nothing_keyed_from(&program, from);
 }
 
@@ -254,17 +262,23 @@ fn another_value_the_twin_cannot_set_back_halts_every_station() {
 // Factor: occasion=radioDiffers
 // Factor: changedBy=otherProgram
 #[test]
-fn a_dial_another_program_holds_halts_every_station() {
+fn a_radio_mode_another_program_holds_halts_every_station() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Cat);
+    program.calls_cq(A);
     let from = program.record.len();
-    // Another program on the same radio sets the dial back each time the twin sets it.
+    // Another program on the same radio sets the RadioMode back each time the twin sets it: at
+    // Hamlib the twin's setting has no effect, and the other value stays.
     program.cat.set(|c| {
         c.takes_only
-            .push(|x| matches!(x, HamlibExchange::SetFrequency(_)));
-        c.dial_hz = 14_090_000.0;
+            .push(|x| matches!(x, HamlibExchange::SetRadioMode(_)));
+        c.radio_mode = RadioMode {
+            sideband: Some(Sideband::Usb),
+            data: false,
+        };
     });
     every_station_shows(&program, HaltCause::RadioDiffers);
+    program.run_until("no message to send", |p| p.message_to_send(A).is_none());
     nothing_keyed_from(&program, from);
 }
 
@@ -306,9 +320,9 @@ fn an_swr_fault_on_the_air_halts_every_station() {
 fn a_difference_the_twin_sets_back_is_no_cause() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Cat);
-    program.cat.set(|c| c.dial_hz = 14_100_000.0);
-    program.run_until("the dial set back", |p| {
-        p.cat.get(|c| c.dial_hz) == crate::common::program::DIAL_20M_FT8
+    program.cat.set(|c| c.radio_mode = LSB);
+    program.run_until("the radio mode set back", |p| {
+        p.cat.get(|c| c.radio_mode) == USB_DATA
     });
     no_cause_anywhere(&program);
 }
@@ -384,14 +398,19 @@ fn a_cause_at_another_slice_halts_a_station_in_startup_and_then_its_tune_is_take
 }
 
 /// Station B in startup (its slice closed outside) is halted by a cause at A's slice
-/// (radioDiffers), and then attached again.
+/// (radioDiffers: A's slice stays at its dial when A's band is chosen), and then attached again.
 fn halted_in_startup_then_attached() -> (TestFolder, TestProgram) {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Flex(2));
     program.flex.slice_goes('B');
     program.run_until("B in startup", |p| !p.slice_live(B));
     let from = program.record.len();
-    program.flex.dial_kept('A', 14_100_000.0);
+    // The slice keeps the dial it has, unreported: nobody turns it at the radio.
+    program.flex.set(|f| {
+        f.dial_kept.insert('A', DIAL_20M_FT8);
+    });
+    let answer = program.choose_band(A, "40m");
+    assert!(taken(&answer), "{answer:?}");
     every_station_shows(&program, HaltCause::RadioDiffers);
     nothing_keyed_from(&program, from);
     assert!(!program.slice_live(B), "B stays in startup");
