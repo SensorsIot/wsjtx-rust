@@ -1539,7 +1539,7 @@ package WstxRadioControllerRequirements {
             what = "every band taken is due while rememberTxLevel is off; the Tune run as a "
                 + "finding ends with it; a finding without a level leaves the band due";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-044-026'> 'A level found and its result' {

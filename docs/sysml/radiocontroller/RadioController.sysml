@@ -685,7 +685,6 @@ package WstxRadioController {
             doc /* Just above the knee of the ALC: an IC-7300 at 40 m reaches 93 percent output
                    power at an ALC of 1.7 percent, and each further dB of drive adds about 10
                    percent ALC and 0.3 percent output power. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute alcHighPct : Integer = 50;
         attribute targetPct : Integer = 90 {
