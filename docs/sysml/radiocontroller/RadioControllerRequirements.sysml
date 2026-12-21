@@ -443,8 +443,7 @@ package WstxRadioControllerRequirements {
              link (CL-008-06), is not kept either, and is no fault, where it is the RadioMode,
              VOX, the output power, split off or, on a FlexRadio, split on; a setting that the
              radio cannot make so counts as rejected where it is the dial frequency or, on a
-             radio through CAT, split on. The radio's value is never taken as a desired value, but a
-             dial changed at the radio, which its slice twin follows ('CL-008-11'). A
+             radio through CAT, split on. The radio's value is never taken as a desired value. A
              control of the radio no twin keeps is not read, and nothing reacts to it.
              The dial frequency and the RadioMode are read in every poll (CL-008-04).
              Every other kept value is read once in each period of the OperatingMode of the
@@ -454,8 +453,8 @@ package WstxRadioControllerRequirements {
              the radio confirmed released once a period has passed since its last reading.
              A reported value that differs from its desired one begins a setting back at once
              (CL-044-09): a value changed at the radio, by the operator at the radio or by another
-             program, is set back after its next reading, but a dial changed at the radio
-             ('CL-008-11'). One setting back runs at a time, the
+             program, is set back after its next reading, the dial frequency too ('CL-008-11').
+             One setting back runs at a time, the
              values in the order of RadioValue; a difference found during it is set back by the
              next.
              The first poll of a new link reads every kept value and sets back what
@@ -470,8 +469,7 @@ package WstxRadioControllerRequirements {
              against those of its moment. A setting back that ends because the link goes missing
              or is closed is no fault: the first poll of the next link sets back what differs.
              Nothing is read or set while the radio may be keyed (CL-008-09); a difference that
-             arose then is found after the release and set back, or followed where it is a dial
-             changed at the radio. A key due while a setting back
+             arose then is found after the release and set back. A key due while a setting back
              runs waits for its readbacks; the radio stays ready meanwhile. */
         require 'CL-044-09' { in :>> radioController = radioController; }
         require 'CL-008-05' { in :>> radioController = radioController; }
@@ -486,8 +484,9 @@ package WstxRadioControllerRequirements {
         @DiffersFromSource {
             what = "WSJT-X takes what the rig reports and sets nothing back; its Mode is None at "
                 + "the first start (DataMode of Configuration.cpp), and it sets no VOX. "
-                + "The twins keep the RadioMode, split, VOX and the output power at their "
-                + "desired values and set back every change made at the radio ('CL-044-10').";
+                + "The twins keep the dial frequency, the RadioMode, split, VOX and the output "
+                + "power at their desired values and set back every change made at the radio "
+                + "('CL-044-10').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -500,6 +499,10 @@ package WstxRadioControllerRequirements {
             enum differenceRead {
                 doc /* A kept value other than the dial frequency is changed at the radio, as the
                        RadioMode, and is set back. */
+            }
+            enum dialDifferenceRead {
+                doc /* The dial is turned at the radio: the poll reads it, and it is set back to
+                       desiredDialFrequency like every other kept value. */
             }
             enum newLink;
         }
@@ -523,6 +526,7 @@ package WstxRadioControllerRequirements {
         in trigger : KeepTrigger default KeepTrigger::newDesired {
             ref :> radioController.sliceTwins.desiredDialFrequency;
             ref :> radioController.sliceTwins.actualRadioMode;
+            ref :> radioController.sliceTwins.actualDialFrequency;
             ref :> radioController.life; }
         in keyDuring : Boolean default false {
             ref :> radioController.transmitterTwin.life; }
@@ -1739,8 +1743,7 @@ package WstxRadioControllerRequirements {
              frequency at once, unless it refuses the choice, and keep its slice there;
              when the OperatingMode changes, it moves the dial on the band; and while the shack
              runs it MUST give the band of its station: the band taken up at the shack's start
-             until the operator chooses one, then the band chosen or that of a dial changed at the
-             radio, whichever came last (band, desiredDialFrequency).
+             until the operator chooses one, then the band chosen (band, desiredDialFrequency).
              At the shack's start the slice twin takes up as the station's band the band the
              StationRecord of its letter keeps (stationRecords), else 20m, and its dial frequency
              for the station's OperatingMode as its desired dial frequency ('CL-045-01'); a band
@@ -1774,23 +1777,10 @@ package WstxRadioControllerRequirements {
              When the station's OperatingMode changes, the slice twin makes the dial frequency of
              the new OperatingMode on the band its desired dial frequency at once; without one
              on that band it keeps the desired dial frequency it has, as WSJT-X does.
-             A dial changed at the radio, by the operator at the radio or by another program, is a
-             dial frequency a poll reads (CL-044-10) that differs from desiredDialFrequency, also
-             while there is none, and from the dial frequency the radio last reported
-             (actualDialFrequency). None is: a reading within a setting (CL-044-09), the setting
-             back of a shift among them; the dial a shift of a split operation set while it is not
-             set back ('CL-008-13'); a reading in the first poll of a new link, which gives the
-             radio desiredDialFrequency ('CL-005-15'). Nothing is read while the radio may be
-             keyed (CL-008-09), so a dial changed then is found after the release.
-             The slice twin follows a dial changed at the radio, as WSJT-X does: at once it becomes
-             desiredDialFrequency and is not set back, and the band becomes the band of that dial
-             frequency by the band limits of ADIF 3.1.8, as the QSO logs it ('CL-085-02'); while
-             that dial lies outside every band the station has no band (band absent). It is never
-             refused, also not while Auto is on or the station's QSO is active, and it changes
-             nothing else: bandRefusal stays, and the RadioMode, split, VOX and the output power
-             are set back as every difference (CL-044-10). The band so taken counts as a chosen
-             one: the station keeps it in its StationRecord ('CL-045-01') and the transmitter
-             twin takes it ('CL-044-12').
+             Only the shack moves the dial: a dial frequency a poll reads that differs from
+             desiredDialFrequency, turned at the radio or set by another program, is set back as
+             every other kept value (CL-044-10), also while Auto is on or the station's QSO is
+             active; the band, desiredDialFrequency and bandRefusal stay as they are.
              bandOffers: the bands that have a working frequency of the station's OperatingMode,
              each once, in the order of their first working frequency, each with outsideRadio
              true where that dial frequency would be refused outsideRadio; it follows each change
@@ -1808,9 +1798,12 @@ package WstxRadioControllerRequirements {
                 + "working frequencies, the rows default_frequency_list marks preferred and "
                 + "best_working_frequency, which takes the preferred row of a band first; "
                 + "MainWindow::switch_mode, the dial kept on a band without a working frequency "
-                + "of the new mode; OperatingFrequency::observe and "
-                + "MainWindow::displayDialFrequency, a dial the rig reports taken with its band, "
-                + "none outside every band (OOB)";
+                + "of the new mode";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X takes the dial the rig reports with its band "
+                + "(OperatingFrequency::observe, MainWindow::displayDialFrequency); the slice "
+                + "twin sets it back ('CL-008-11').";
         }
         @DiffersFromSource {
             what = "WSJT-X refuses a change of the dial only while it transmits or tunes "
@@ -1830,13 +1823,10 @@ package WstxRadioControllerRequirements {
         @CaseLevel { level = 1; }
         enum def BandSource {
             enum chosen; enum kept; enum noRecord; enum keptWithoutFrequency; enum noneOffered;
-            enum dialChangedAtRadio {
-                doc /* A poll reads a dial inside a band other than the station's: it becomes
-                       desiredDialFrequency, its band the band, and nothing is set back. */
-            }
-            enum dialChangedOutsideBands {
-                doc /* A poll reads a dial outside every band: it becomes desiredDialFrequency, the
-                       band is absent, and nothing is set back. */
+            enum dialSetBack {
+                doc /* A poll reads a dial inside a band other than the station's while Auto is on
+                       and the QSO is active: the dial is set back, and the band and
+                       desiredDialFrequency stay. */
             }
         }
         enum def DialRow {
@@ -1879,7 +1869,8 @@ package WstxRadioControllerRequirements {
         }
         in source : BandSource default BandSource::chosen {
             ref :> sliceTwin.stationRecords; ref :> sliceTwin.actualDialFrequency;
-            ref :> sliceTwin.band; ref :> sliceTwin.desiredDialFrequency; }
+            ref :> sliceTwin.band; ref :> sliceTwin.desiredDialFrequency;
+            ref :> sliceTwin.stationPort.autoOn; ref :> sliceTwin.stationPort.qsoActive; }
         in dialRow : DialRow default DialRow::preferredFirst {
             ref :> sliceTwin.workingFrequencies; ref :> sliceTwin.desiredDialFrequency; }
         in trigger : ChoiceTrigger default ChoiceTrigger::chooseBand {
