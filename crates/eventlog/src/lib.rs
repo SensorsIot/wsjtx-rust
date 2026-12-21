@@ -1,4 +1,4 @@
-//! DebugAid of #452: a line for each event the parts already compute, in `events.log` in the
+//! DebugAid: a line for each event the parts already compute, in `events.log` in the
 //! program's directory, beside its settings. It writes only once the program has opened it, so no
 //! test writes one. It goes once the live run it was made for has answered its question.
 //!

@@ -217,7 +217,7 @@ impl RadioThread {
 
     fn at_transmit(&mut self, letter: StationLetter, call: impl FnOnce(&mut Transmit)) {
         if let Some(station) = &mut self.transmits[index_of(letter)] {
-            // DebugAid of #452: what the Transmit logs is its station's.
+            // DebugAid: what the Transmit logs is its station's.
             let name = letter_name(letter).chars().next().unwrap_or('-');
             wstx_eventlog::as_station(name, || call(&mut station.transmit));
         }

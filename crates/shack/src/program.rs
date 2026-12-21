@@ -233,7 +233,7 @@ pub fn program_directory() -> PathBuf {
 /// WSTX_TLS_CERT and WSTX_TLS_KEY, and the standard output and error of the process. Its list of
 /// serial ports names every one of the PC, so no test calls it or starts the program.
 pub fn run() -> ExitCode {
-    // DebugAid of #452: the event log beside the settings.
+    // DebugAid: the event log beside the settings.
     wstx_eventlog::open(&program_directory());
     ShackProgram::start(product()).wait()
 }

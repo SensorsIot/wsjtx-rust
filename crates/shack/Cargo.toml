@@ -20,7 +20,7 @@ wstx-shacklog = { path = "../shacklog" }
 wstx-shacktime = { path = "../shacktime" }
 wstx-transmit = { path = "../transmit" }
 wstx-ui = { path = "../ui" }
-# DebugAid of #452.
+# DebugAid: the event log.
 wstx-eventlog = { path = "../eventlog" }
 # The operator link. SHA-256 of the ClientBuild and SHA-1 of a socket's opening; it is rustls' provider.
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }

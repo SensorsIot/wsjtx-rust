@@ -79,7 +79,7 @@ pub struct QSO {
     /// The newest decoded messages, also while no QSO is active: period start, callsign of the
     /// sender and frequency. A start takes the signals of its station from them ('CL-010-11').
     recent: VecDeque<(i64, String, i64)>,
-    /// DebugAid of #452: the state last logged.
+    /// DebugAid: the state last logged.
     logged_state: String,
 }
 
@@ -765,7 +765,7 @@ impl QSO {
         }
     }
 
-    /// DebugAid of #452: logs each change of the QSO's state.
+    /// DebugAid: logs each change of the QSO's state.
     fn log_state(&mut self) {
         let state = match &self.active {
             None => "starting".to_owned(),
@@ -802,7 +802,7 @@ impl QSO {
         }
     }
 
-    /// `asker`: DebugAid of #452, who asks for it.
+    /// `asker`: DebugAid, who asks for it.
     fn ask_tx_offset(&mut self, frequency_hz: f64, asker: &str) {
         wstx_eventlog::event!("SetTxOffset {frequency_hz} by the QSO's {asker}");
         self.seams

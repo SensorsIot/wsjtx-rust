@@ -13,5 +13,5 @@ wstx-qso = { path = "../qso" }
 wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
 wstx-shacktime = { path = "../shacktime" }
-# DebugAid of #452.
+# DebugAid: the event log.
 wstx-eventlog = { path = "../eventlog" }
