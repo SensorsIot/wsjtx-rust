@@ -260,9 +260,9 @@ package WstxQSORequirements {
              QSO exchange becomes qsoExchangeRcvd.
              The QSO completes at the TransmissionStarted of its Tx5 in signoff or of its Tx4 RR73
              in rogers, at his 73 in rogers after its Tx4 went on the air, or under the Hound at
-             the Fox's RR73 (CL-024-04): it
-             sends CompletedQSO, is logged (CL-085-02) and messageToSend is absent. When a
-             completion and a new state come at one event, the QSO completes.
+             the Fox's RR73 (CL-024-04): it sends CompletedQSO, is logged (CL-085-02) and
+             messageToSend is absent. When a completion and a new state come at one event, the
+             QSO completes.
              The decoded messages are those receive gives for each period ('CL-007-01'); transmit
              sends messageToSend in its periods ('CL-009-03'). */
         require 'CL-085-02' { in :>> qso = qso; }
@@ -451,9 +451,8 @@ package WstxQSORequirements {
              his to the shack's callsign among them he is not busy, whatever else they say; else
              the last of them that begins or ends a busy decides it. A period without a message
              of his, and one whose PeriodDecoded does not come, leaves busyWith as it is.
-             A free text counts as his when
-             it is decoded in a period of his parity within busyOtherStationLimits::freeTextHz of
-             his last decoded message. The other callsign is given as decoded, at most 13
+             A free text counts as his when it is decoded in a period of his parity within
+             busyOtherStationLimits::freeTextHz of his last decoded message. The other callsign is given as decoded, at most 13
              characters, "<...>" for an unresolved hash. Under the Hound busyWith stays absent.
              The QSO goes on while he is busy. The decoded messages are those receive gives for
              each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
@@ -757,9 +756,9 @@ package WstxQSORequirements {
              his newest period, none overlapping the current txOffset. With no such offset it
              asks nothing. The move follows the PeriodDecoded of the period that made him busy
              or busy with another callsign, so a period with a message of his to the shack's
-             callsign moves nothing. It moves so with holdTx on or off,
-             by Auto and by the manual selector alike; the Rx offset stays, and the QSO goes on. The
-             Tx offset stays where the move put it until it is moved again.
+             callsign moves nothing. It moves so with holdTx on or off, by Auto and by the manual
+             selector alike; the Rx offset stays, and the QSO goes on. The Tx offset stays where
+             the move put it until it is moved again.
              The own parity (ownParity) is the parity of the periods the QSO transmits in, which
              it gives transmit. The station keeps it from one QSO to the next; it is odd at the
              shack's start. A start with a station sets it opposite the parity of the received
