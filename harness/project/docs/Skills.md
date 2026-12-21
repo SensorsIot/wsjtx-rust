@@ -83,7 +83,7 @@ The simulators of this project:
 
 | OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
 |---|---|---|---|---|
-| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | the band simulator by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
+| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
 | PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
 
 - The product has no test bench: no equipment VerificationCase runs until the product's software
@@ -102,6 +102,15 @@ The simulators of this project:
   filter form alike, with `python harness/project/tools/simulator_ready.py NAME &&`; `NAME` stands
   in `simulator_answers:` of `harness/project/config.yaml`. A simulator that does not answer makes
   the run INCONCLUSIVE, not a FAIL.
+- A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form
+  alike, inside `python harness/project/tools/ic7300_simulator.py --`: it serves COM5 of the
+  com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
+  also need the FT-8 Band Simulator run inside it with `python harness/project/tools/band_simulator.py
+  band --`, which plays the band in each test's mode (FT4 for a test whose name holds `ft4`, else
+  FT8) and stops it after; those that need its steady tone on CABLE Input with `tone --`. The
+  tools' paths, devices and the AudioEndpoint ids the tests get stand in `simulator_runs:` of
+  `harness/project/config.yaml`. The tests open COM4 alone: no variable of the real IC-7300
+  reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> -- <command>`).
