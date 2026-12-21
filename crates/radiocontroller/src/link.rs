@@ -258,7 +258,7 @@ impl Link {
 
     async fn search(&self) -> Searched {
         if self.with(|core| core.on_cat_by_settings()) {
-            let found = self.search_ports(false).await;
+            let found = self.search_ports(false, false).await;
             if self.with(|core| core.closing()) {
                 return Searched::Stopped;
             }

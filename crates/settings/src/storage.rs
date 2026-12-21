@@ -7,7 +7,7 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, Continent, DecodeDepth, DisplaySettings, RadioChoice, StationRecord,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice, StationRecord,
     StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency,
 };
 
@@ -149,6 +149,8 @@ pub struct KeptShackSettings {
     pub input_audio_endpoint: Option<String>,
     /// outputAudioEndpoint.
     pub output_audio_endpoint: Option<String>,
+    /// catPlace.
+    pub cat_place: Option<CatPlace>,
     /// flexRadioAddress.
     pub flex_radio_address: Option<String>,
     /// flexDiscoveryAddress.

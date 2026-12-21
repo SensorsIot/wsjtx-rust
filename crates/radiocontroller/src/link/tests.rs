@@ -1,4 +1,4 @@
-use wstx_settings::{BandLevel, SettingChange, SplitOperation, StationLetter};
+use wstx_settings::{BandLevel, CatPlace, SettingChange, SplitOperation, StationLetter};
 use wstx_transmit::{
     HaltAudio, ReleaseTransmitter, Tone, TransmitterNeed, TransmitterRefusal, TransmitterUse,
     Waveform,
@@ -70,6 +70,133 @@ fn the_search_goes_by_port_and_rate_and_the_link_uses_where_the_radio_answered()
     assert!(world.causes.is_empty());
 }
 
+// The kept place ('CL-044-15').
+
+fn kept(container_of: &str, serial_port: &str, serial_rate: i64) -> CatPlace {
+    CatPlace {
+        container: Some(format!("container of {container_of}")),
+        usb_parent: None,
+        serial_port: serial_port.to_owned(),
+        serial_rate,
+    }
+}
+
+fn opens(shack: &Shack) -> Vec<(String, i64)> {
+    shack.world.borrow().opens.clone()
+}
+
+fn open(port: &str, rate: i64) -> (String, i64) {
+    (port.to_owned(), rate)
+}
+
+/// The catPlace each SaveShack asked the settings to keep.
+fn places_kept(shack: &Shack) -> Vec<Option<CatPlace>> {
+    let world = shack.world.borrow();
+    let changes = world.saved.iter().flat_map(|s| s.changes.iter());
+    changes
+        .filter_map(|c| match c {
+            SettingChange::CatPlace(place) => Some(place.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The shack with catPlace in its settings, in service until the link is there; gives how long
+/// that took.
+fn linked_from(place: Option<CatPlace>) -> (Shack, i64) {
+    let mut shack = Shack::with_settings(Some(cat_radio()), |_| (), |s| s.cat_place = place);
+    shack.part.shack_in_service_changed(true);
+    let took = shack.run_until("the link", |s| s.part.attached_letters() == [A]);
+    (shack, took)
+}
+
+#[test]
+fn a_search_at_the_kept_place_opens_only_there_and_takes_no_unanswered_open() {
+    let (shack, took) = linked_from(Some(kept("COM12", "COM12", 9600)));
+    // The search and the attempt that follows it, each at the kept port and rate only.
+    assert_eq!(opens(&shack), [open("COM12", 9600), open("COM12", 9600)]);
+    assert!(places_kept(&shack).is_empty());
+    // No Open waited for an answer: less than one answer time of the model (600 ms) in all.
+    assert!(took < 600, "{took} ms");
+    let (_, without) = linked_from(None);
+    assert!(without >= 3 * 600, "{without} ms without a kept place");
+}
+
+#[test]
+fn a_search_without_a_kept_place_keeps_where_it_found_the_radio_once() {
+    let (shack, _) = linked_from(None);
+    assert_eq!(places_kept(&shack), [Some(kept("COM12", "COM12", 9600))]);
+}
+
+#[test]
+fn a_renumbered_kept_port_is_found_by_its_container_and_kept_with_its_new_name() {
+    // COM11 now has the kept name's number elsewhere: the container decides.
+    let (shack, _) = linked_from(Some(kept("COM12", "COM11", 9600)));
+    assert_eq!(opens(&shack)[0], open("COM12", 9600));
+    assert_eq!(places_kept(&shack), [Some(kept("COM12", "COM12", 9600))]);
+}
+
+#[test]
+fn a_kept_place_without_container_or_usb_parent_is_found_by_its_name() {
+    let mut place = kept("COM12", "COM12", 9600);
+    place.container = None;
+    let (shack, _) = linked_from(Some(place));
+    assert_eq!(opens(&shack)[0], open("COM12", 9600));
+    // The place found has the container the port has now.
+    assert_eq!(places_kept(&shack), [Some(kept("COM12", "COM12", 9600))]);
+}
+
+#[test]
+fn where_the_radio_does_not_answer_at_the_kept_place_the_search_goes_on_without_it() {
+    let (shack, _) = linked_from(Some(kept("COM11", "COM11", 9600)));
+    assert_eq!(
+        opens(&shack),
+        [
+            open("COM11", 9600),
+            open("COM9", 19_200),
+            open("COM11", 19_200),
+            open("COM11", 4800),
+            open("COM12", 19_200),
+            open("COM12", 9600),
+            open("COM12", 9600),
+        ]
+    );
+    assert_eq!(places_kept(&shack), [Some(kept("COM12", "COM12", 9600))]);
+}
+
+#[test]
+fn an_attempt_after_a_lost_link_asks_at_the_kept_place_and_makes_no_search() {
+    let place = kept("COM12", "COM12", 9600);
+    let mut shack = Shack::linked_with(cat_radio(), |_| (), |s| s.cat_place = Some(place));
+    shack.world.borrow_mut().port = "COM8";
+    shack.run_until("the link missing", |s| !is_linked(s));
+    shack.forget();
+    shack.world.borrow_mut().port = "COM12";
+    shack.run_until("the link back", is_linked);
+    assert_eq!(opens(&shack), [open("COM12", 9600)]);
+    assert!(places_kept(&shack).is_empty());
+}
+
+#[test]
+fn a_kept_place_asked_is_not_asked_again_before_the_settings_take_it() {
+    let (mut shack, _) = linked_from(None);
+    assert_eq!(places_kept(&shack).len(), 1);
+    let opened = opens(&shack).len();
+    // The settings take it: a change that names it asks nothing more.
+    let mut settings = shack.settings.clone();
+    settings.cat_place = Some(kept("COM12", "COM12", 9600));
+    shack
+        .part
+        .settings_changed(settings, NamedAudioEndpoints::default());
+    shack.run_ms(100);
+    assert_eq!(places_kept(&shack).len(), 1);
+    assert_eq!(
+        opens(&shack).len(),
+        opened,
+        "catPlace connects nothing anew"
+    );
+}
+
 #[test]
 fn a_slice_is_live_only_after_its_dial_is_set() {
     let mut shack = Shack::new(Some(cat_radio()), |_| ());
@@ -82,7 +209,9 @@ fn a_slice_is_live_only_after_its_dial_is_set() {
 
 #[test]
 fn a_link_that_goes_missing_is_tried_again_after_1_2_4_8_and_8_seconds() {
-    let mut shack = Shack::linked(cat_radio(), |_| ());
+    // The settings keep where the radio was found; each attempt asks there.
+    let place = kept("COM12", "COM12", 9600);
+    let mut shack = Shack::linked_with(cat_radio(), |_| (), |s| s.cat_place = Some(place));
     shack.world.borrow_mut().port = "COM8";
     shack.run_until("the link missing", |s| !is_linked(s));
     assert_eq!(shack.part.attached_letters(), [A]);

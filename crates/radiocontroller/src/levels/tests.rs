@@ -5,6 +5,7 @@ use super::*;
 fn settings() -> RadioControllerSettings {
     RadioControllerSettings {
         radio: None,
+        cat_place: None,
         slice_count: 1,
         split: SplitOperation::NoSplit,
         working_frequencies: Vec::new(),

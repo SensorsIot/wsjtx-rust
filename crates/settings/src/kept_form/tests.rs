@@ -70,6 +70,12 @@ fn full_shack_settings() -> KeptShackSettings {
             band: "20m".into(),
             power_pct: 50,
         }],
+        cat_place: Some(crate::values::CatPlace {
+            container: text("{6a1f}"),
+            usb_parent: None,
+            serial_port: "COM3".into(),
+            serial_rate: 9600,
+        }),
         flex_register_port: Some(4991),
         tqsl_path: text("C:\\Program Files\\TrustedQSL\\tqsl.exe"),
         web_origin: text("https://shack.example"),
@@ -93,6 +99,7 @@ fn every_part_comes_back_from_its_text() {
         r#""selected_contest":"ww_digi""#,
         r#""dial_frequency":14074000"#,
         r#""speed":2.5"#,
+        r#""cat_place":{"container":"{6a1f}","serial_port":"COM3","serial_rate":9600}"#,
     ] {
         assert!(text.contains(member), "{member} in {text}");
     }

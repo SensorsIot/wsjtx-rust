@@ -3,7 +3,8 @@
 
 use wstx_receive::operating_mode_figures;
 use wstx_settings::{
-    OperatingMode, RadioChoice, RadioKind, RadioPlace, SaveShack, SettingChange, StationLetter,
+    CatPlace, OperatingMode, RadioChoice, RadioKind, RadioPlace, SaveShack, SettingChange,
+    StationLetter,
 };
 use wstx_transmit::TransmitterRefusal;
 
@@ -163,8 +164,11 @@ pub(crate) struct Cat {
     /// When each value that is read once in a period was read last.
     pub(crate) read_at: Vec<(crate::link::Kept, i64)>,
     pub(crate) second_vfo_mode_set: bool,
-    /// The serial port and the rate at which each model has last answered in this run.
-    pub(crate) answered: Vec<(String, String, i64)>,
+    /// Where the last search found the radio, at which the attempt that follows it asks
+    /// ('CL-008-04').
+    pub(crate) found: Option<CatPlace>,
+    /// The catPlace last asked of the settings, not asked again while they have not taken it.
+    pub(crate) keeping: Option<CatPlace>,
 }
 
 /// The FlexRadio, as its reports say.
@@ -298,7 +302,8 @@ impl Core {
                 taken: Vec::new(),
                 read_at: Vec::new(),
                 second_vfo_mode_set: false,
-                answered: Vec::new(),
+                found: None,
+                keeping: None,
             },
             flex: Flex::default(),
         }
@@ -394,6 +399,21 @@ impl Core {
             self.save(vec![SettingChange::Radio(Some(found.clone()))]);
         }
         self.radio_found = found;
+    }
+
+    /// The radio through CAT answered at `place`: the settings are asked to keep it where it
+    /// differs from catPlace, or from the place last asked while they have not taken that
+    /// ('CL-044-15').
+    pub(crate) fn answered_at(&mut self, place: CatPlace) {
+        let kept = self
+            .cat
+            .keeping
+            .as_ref()
+            .or(self.settings.cat_place.as_ref());
+        if kept != Some(&place) {
+            self.cat.keeping = Some(place.clone());
+            self.save(vec![SettingChange::CatPlace(Some(place))]);
+        }
     }
 
     fn save(&mut self, changes: Vec<SettingChange>) {
@@ -656,6 +676,9 @@ impl Core {
         named: NamedAudioEndpoints,
     ) {
         let before = std::mem::replace(&mut self.settings, settings);
+        if self.settings.cat_place == self.cat.keeping || self.settings.radio != before.radio {
+            self.cat.keeping = None;
+        }
         if self.settings.slice_count != before.slice_count {
             self.slice_count_asked = None;
         }

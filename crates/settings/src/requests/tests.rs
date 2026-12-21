@@ -385,6 +385,72 @@ fn a_parts_own_save_passes_what_runs_and_names_its_list_only() {
     );
 }
 
+fn cat_place(serial_port: &str, serial_rate: i64) -> crate::values::CatPlace {
+    crate::values::CatPlace {
+        container: Some("{6a1f}".into()),
+        usb_parent: None,
+        serial_port: serial_port.into(),
+        serial_rate,
+    }
+}
+
+#[test]
+fn the_radio_controllers_cat_place_is_kept_without_a_revision() {
+    let s = store();
+    let rc = SettingsConnection::RadioControllerSettings;
+    let place = cat_place("COM3", 9600);
+    let keep = vec![SettingChange::CatPlace(Some(place.clone()))];
+    let after = judge(&s, &Shack::default(), rc, save(None, keep)).unwrap();
+    assert_eq!(after.values.cat_place, Some(place));
+    assert_eq!(after.values.revision, s.values.revision);
+}
+
+#[test]
+fn a_cat_place_outside_its_rule_is_refused() {
+    let s = store();
+    let rc = SettingsConnection::RadioControllerSettings;
+    for (port, rate) in [
+        ("COM3", 9601),
+        ("COM0", 9600),
+        ("COM257", 9600),
+        ("COM03", 9600),
+    ] {
+        let keep = vec![SettingChange::CatPlace(Some(cat_place(port, rate)))];
+        let r = judge(&s, &Shack::default(), rc, save(None, keep));
+        assert_eq!(
+            r.unwrap_err(),
+            refusal(SettingsRefusal::InvalidSettings, Some("catPlace")),
+            "{port} {rate}"
+        );
+    }
+}
+
+#[test]
+fn the_operator_may_not_name_the_cat_place() {
+    let s = store();
+    let keep = vec![SettingChange::CatPlace(Some(cat_place("COM3", 9600)))];
+    let r = judge(&s, &Shack::default(), UI, save(Some(0), keep));
+    assert_eq!(
+        r.unwrap_err(),
+        refusal(SettingsRefusal::InvalidSettings, Some("catPlace"))
+    );
+}
+
+#[test]
+fn another_radio_named_forgets_the_cat_place_and_the_same_radio_keeps_it() {
+    let mut s = store();
+    let list = s.values.radio_list.clone();
+    s.values.radio = Some(list[0].clone());
+    s.values.cat_place = Some(cat_place("COM3", 9600));
+    let quiet = Shack::default();
+    let same = vec![SettingChange::Radio(Some(list[0].clone()))];
+    let after = judge(&s, &quiet, UI, save(Some(0), same)).unwrap();
+    assert_eq!(after.values.cat_place, s.values.cat_place);
+    let other = vec![SettingChange::Radio(Some(list[1].clone()))];
+    let after = judge(&s, &quiet, UI, save(Some(0), other)).unwrap();
+    assert_eq!(after.values.cat_place, None);
+}
+
 fn create(collection: SettingsCollection, expected: Option<i64>) -> CreateEntry {
     CreateEntry {
         collection,

@@ -626,6 +626,7 @@ impl Shack {
         };
         let mut settings = RadioControllerSettings {
             radio,
+            cat_place: None,
             slice_count: 1,
             split: SplitOperation::NoSplit,
             working_frequencies: vec![

@@ -8,9 +8,9 @@ use crate::most_wanted::MostWantedList;
 use crate::neighbours::{BandLevel, BandPower, SplitOperation};
 use crate::strategy::OperatingStrategy;
 use crate::values::{
-    CabrilloHeader, Continent, DecodeDepth, DisplaySettings, RadioChoice, RenamedStrategy,
-    RunDirectory, SavedPart, StationLetter, StationRecord, StationUIPlace, Theme, UDPTarget,
-    WantedEntry, WaterfallRows, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, RadioChoice,
+    RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord, StationUIPlace, Theme,
+    UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
 };
 
 /// A connection of WstxShack::Shack to settingsPort, with the station at its other end where
@@ -159,6 +159,8 @@ pub struct SettingsValues {
     pub audio_endpoints: Vec<AudioEndpointEntry>,
     /// audioEndpointFailure.
     pub audio_endpoint_failure: Option<AudioEndpointFailure>,
+    /// catPlace ('CL-044-15').
+    pub cat_place: Option<CatPlace>,
     /// flexRadioAddress.
     pub flex_radio_address: Option<String>,
     /// flexDiscoveryAddress.
@@ -299,6 +301,8 @@ pub enum SettingChange {
     InputAudioEndpoint(Option<String>),
     /// OutputAudioEndpointChange.
     OutputAudioEndpoint(Option<String>),
+    /// CatPlaceChange; only the radio controller's ('CL-005-07').
+    CatPlace(Option<CatPlace>),
     /// FlexRadioAddressChange.
     FlexRadioAddress(Option<String>),
     /// FlexDiscoveryAddressChange.

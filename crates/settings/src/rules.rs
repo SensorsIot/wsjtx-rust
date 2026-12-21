@@ -14,8 +14,8 @@ use crate::strategy::{
     RankingKeys, RegionKind, USStateFilter, WindowKind, WorkedSince,
 };
 use crate::values::{
-    CabrilloHeader, DisplaySettings, RadioChoice, RadioKind, StationRecord, StationUIPlace,
-    UDPTarget, WantedEntry, WorkingFrequency,
+    CabrilloHeader, CatPlace, DisplaySettings, RadioChoice, RadioKind, StationRecord,
+    StationUIPlace, UDPTarget, WantedEntry, WorkingFrequency, SERIAL_RATES,
 };
 
 /// The path of the first value outside its rule.
@@ -172,6 +172,17 @@ pub(crate) fn wanted_pattern_ok(pattern: &str) -> bool {
 /// An IPv4 address in dotted decimal form.
 pub(crate) fn ipv4_ok(text: &str) -> bool {
     text.parse::<Ipv4Addr>().is_ok()
+}
+
+/// A CatPlace within its rule: its port COMn with n from 1 to 256 ('CL-044-22'), its rate one of
+/// SERIAL_RATES ('CL-044-15').
+pub(crate) fn cat_place_ok(place: &CatPlace) -> bool {
+    let number = place
+        .serial_port
+        .strip_prefix("COM")
+        .filter(|digits| !digits.starts_with('0') && all_of(digits, |c| c.is_ascii_digit()))
+        .and_then(|digits| digits.parse::<i64>().ok());
+    number.is_some_and(|n| (1..=256).contains(&n)) && SERIAL_RATES.contains(&place.serial_rate)
 }
 
 fn host_name_ok(text: &str) -> bool {

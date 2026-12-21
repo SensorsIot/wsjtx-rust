@@ -101,6 +101,7 @@ impl Store {
             output_audio_endpoint: None,
             audio_endpoints: Vec::new(),
             audio_endpoint_failure: None,
+            cat_place: None,
             flex_radio_address: None,
             flex_discovery_address: None,
             flex_register_port: None,
@@ -256,6 +257,7 @@ impl Store {
             kept_common_tx_level: v.kept_common_tx_level,
             input_audio_endpoint: v.input_audio_endpoint,
             output_audio_endpoint: v.output_audio_endpoint,
+            cat_place: v.cat_place,
             flex_radio_address: v.flex_radio_address,
             flex_discovery_address: v.flex_discovery_address,
             flex_register_port: v.flex_register_port,
@@ -316,6 +318,7 @@ impl Store {
         v.kept_common_tx_level = k.kept_common_tx_level;
         v.input_audio_endpoint = k.input_audio_endpoint;
         v.output_audio_endpoint = k.output_audio_endpoint;
+        v.cat_place = k.cat_place;
         v.flex_radio_address = k.flex_radio_address;
         v.flex_discovery_address = k.flex_discovery_address;
         v.flex_register_port = k.flex_register_port;
@@ -604,6 +607,10 @@ pub(crate) fn kept_shack_settings_ok(k: &KeptShackSettings) -> Check {
             .as_deref()
             .map_or(true, rules::endpoint_id_ok),
         || "outputAudioEndpoint".into(),
+    )?;
+    rule(
+        k.cat_place.as_ref().map_or(true, rules::cat_place_ok),
+        || "catPlace".into(),
     )?;
     rule(
         k.flex_radio_address.as_deref().map_or(true, rules::ipv4_ok),

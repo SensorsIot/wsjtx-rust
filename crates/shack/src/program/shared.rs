@@ -264,6 +264,7 @@ impl Settings {
         let values = &self.values;
         RadioControllerSettings {
             radio: values.radio.clone(),
+            cat_place: values.cat_place.clone(),
             slice_count: values.slice_count,
             split: values.split,
             working_frequencies: values.working_frequencies.clone(),

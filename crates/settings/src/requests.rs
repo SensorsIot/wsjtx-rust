@@ -250,6 +250,7 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::KeptCommonTxLevel(_) => "keptCommonTxLevel",
         C::InputAudioEndpoint(_) => "inputAudioEndpoint",
         C::OutputAudioEndpoint(_) => "outputAudioEndpoint",
+        C::CatPlace(_) => "catPlace",
         C::FlexRadioAddress(_) => "flexRadioAddress",
         C::FlexDiscoveryAddress(_) => "flexDiscoveryAddress",
         C::FlexRegisterPort(_) => "flexRegisterPort",
@@ -339,6 +340,8 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::KeptCommonTxLevel(_) => 35,
         C::InputAudioEndpoint(_) => 36,
         C::OutputAudioEndpoint(_) => 37,
+        // catPlace stands between outputAudioEndpoint and flexRadioAddress.
+        C::CatPlace(_) => return (37, 1),
         C::FlexRadioAddress(_) => 38,
         C::FlexDiscoveryAddress(_) => 39,
         C::FlexRegisterPort(_) => 40,
@@ -374,6 +377,7 @@ fn carries(connection: SettingsConnection, change: &SettingChange) -> bool {
         SettingsConnection::RadioControllerSettings => matches!(
             change,
             C::Radio(_)
+                | C::CatPlace(_)
                 | C::SliceCount(_)
                 | C::KeptTxLevels(_)
                 | C::KeptTuneLevels(_)
@@ -412,10 +416,13 @@ fn save_shack(
             return Err(in_use(what));
         }
     }
-    if let Some(change) = changes
-        .iter()
-        .find(|c| matches!(c, SettingChange::OtherName(_)))
-    {
+    // A name the SaveShack may not name: catPlace is the radio controller's alone.
+    let not_named = |c: &&SettingChange| match c {
+        SettingChange::OtherName(_) => true,
+        SettingChange::CatPlace(_) => operator,
+        _ => false,
+    };
+    if let Some(change) = changes.iter().find(not_named) {
         return Err(invalid(Some(change_name(change))));
     }
     let mut names = HashSet::new();
@@ -436,7 +443,15 @@ fn save_shack(
         }
         apply_change(&mut after, change);
     }
-    if !view {
+    // Another radio named forgets where the one before answered ('CL-005-02').
+    if after.values.radio != ctx.store.values.radio {
+        after.values.cat_place = None;
+    }
+    // The radio controller's keeping of catPlace is no change of the settings ('CL-005-07').
+    let cat_place_only = changes
+        .iter()
+        .all(|c| matches!(c, SettingChange::CatPlace(_)));
+    if !view && !cat_place_only {
         after.values.revision += 1;
     }
     after.derive();
@@ -517,6 +532,7 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         C::InputAudioEndpoint(id) | C::OutputAudioEndpoint(id) => {
             at(present(id, rules::endpoint_id_ok))
         }
+        C::CatPlace(p) => at(p.as_ref().map_or(true, rules::cat_place_ok)),
         C::FlexRadioAddress(a) | C::FlexDiscoveryAddress(a) => at(present(a, rules::ipv4_ok)),
         C::FlexRegisterPort(p) => at(rules::flex_register_port_ok(*p)),
         C::UdpTargets(targets) => rules::udp_targets(targets, &name),
@@ -597,6 +613,7 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::KeptCommonTxLevel(x) => v.kept_common_tx_level = x,
         C::InputAudioEndpoint(x) => v.input_audio_endpoint = x,
         C::OutputAudioEndpoint(x) => v.output_audio_endpoint = x,
+        C::CatPlace(x) => v.cat_place = x,
         C::FlexRadioAddress(x) => v.flex_radio_address = x,
         C::FlexDiscoveryAddress(x) => v.flex_discovery_address = x,
         C::FlexRegisterPort(x) => v.flex_register_port = x,

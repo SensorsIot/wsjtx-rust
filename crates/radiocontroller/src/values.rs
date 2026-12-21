@@ -1,8 +1,8 @@
 //! The values of RadioController and its twins, and those it is given.
 
 use wstx_settings::{
-    BandLevel, BandPower, OperatingMode, RadioChoice, SplitOperation, StationLetter, StationRecord,
-    WorkingFrequency,
+    BandLevel, BandPower, CatPlace, OperatingMode, RadioChoice, SplitOperation, StationLetter,
+    StationRecord, WorkingFrequency,
 };
 
 /// The attributes of SettingsPort the radio controller reads, all of one moment.
@@ -10,6 +10,8 @@ use wstx_settings::{
 pub struct RadioControllerSettings {
     /// radio.
     pub radio: Option<RadioChoice>,
+    /// catPlace: where the radio through CAT last answered ('CL-044-15').
+    pub cat_place: Option<CatPlace>,
     /// sliceCount.
     pub slice_count: i64,
     /// split.

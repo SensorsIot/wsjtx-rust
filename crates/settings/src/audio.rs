@@ -229,16 +229,29 @@ pub(crate) fn entries(
 }
 
 fn at_radio_place(endpoint: &ReadAudioEndpoint, place: &RadioPlace) -> bool {
-    let container = matches!(
-        (&endpoint.container_id, &place.container),
+    at_same_place(
+        (&endpoint.container_id, &endpoint.usb_parent),
+        (&place.container, &place.usb_parent),
+    )
+}
+
+/// Whether two things, each given by its container and its USB parent as RadioPlace defines them,
+/// are at one place ('CL-044-07'): the containers both present and equal, or the USB parents both
+/// present, equal without regard to case, and naming no root hub.
+pub fn at_same_place(
+    (container, usb_parent): (&Option<String>, &Option<String>),
+    (other_container, other_usb_parent): (&Option<String>, &Option<String>),
+) -> bool {
+    let same_container = matches!(
+        (container, other_container),
         (Some(a), Some(b)) if a == b
     );
     let no_root_hub = |text: &str| !text.to_ascii_uppercase().contains("ROOT_HUB");
-    let usb = matches!(
-        (&endpoint.usb_parent, &place.usb_parent),
+    let same_usb_parent = matches!(
+        (usb_parent, other_usb_parent),
         (Some(a), Some(b)) if a.eq_ignore_ascii_case(b) && no_root_hub(a) && no_root_hub(b)
     );
-    container || usb
+    same_container || same_usb_parent
 }
 
 /// audioLastNames renewed by a reading: the last known name of each AudioEndpoint named, of

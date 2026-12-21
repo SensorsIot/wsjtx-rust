@@ -24,7 +24,7 @@ mod strategy;
 mod values;
 
 pub use audio::{
-    audio_endpoint_naming, AudioDirection, AudioEndpointEntry, AudioEndpointFailure,
+    at_same_place, audio_endpoint_naming, AudioDirection, AudioEndpointEntry, AudioEndpointFailure,
     AudioEndpointsReading, NamedAudioEndpoint, RadioPlace, ReadAudioEndpoint, ReadAudioEndpoints,
     ReadId,
 };
@@ -72,7 +72,8 @@ pub use strategy::{
     WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing, WorkedSince,
 };
 pub use values::{
-    CabrilloHeader, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice, RadioKind,
-    RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord, StationUIPlace, Theme,
-    UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    CabrilloHeader, CatPlace, Continent, DecodeDepth, DisplaySettings, OperatingMode, RadioChoice,
+    RadioKind, RenamedStrategy, RunDirectory, SavedPart, StationLetter, StationRecord,
+    StationUIPlace, Theme, UDPMessage, UDPTarget, WantedEntry, WaterfallRows, WorkingFrequency,
+    SERIAL_RATES,
 };

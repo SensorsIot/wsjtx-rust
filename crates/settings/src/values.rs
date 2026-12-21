@@ -161,6 +161,23 @@ pub struct RadioChoice {
     pub slices_offered: i64,
 }
 
+/// The serial rates a radio through CAT is asked at, from the highest down ('CL-044-15').
+pub const SERIAL_RATES: [i64; 8] = [115_200, 57_600, 38_400, 19_200, 9600, 4800, 2400, 1200];
+
+/// WstxSettings::CatPlace: the serial port and the serial rate at which the radio through CAT
+/// answered ('CL-044-15').
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CatPlace {
+    /// container, as RadioPlace defines it.
+    pub container: Option<String>,
+    /// usbParent, as RadioPlace defines it.
+    pub usb_parent: Option<String>,
+    /// serialPort: COMn, n from 1 to 256.
+    pub serial_port: String,
+    /// serialRate: one of SERIAL_RATES.
+    pub serial_rate: i64,
+}
+
 /// WstxSettings::RadioKind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RadioKind {
