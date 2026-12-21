@@ -259,12 +259,11 @@ impl Unpacker<'_> {
             from.shown.push_str(suffix);
         }
         let ack = self.payload.field(59, 1) == 1;
-        let (tail, ack, exchange) = standard_tail(self.payload.field(60, 15), ack)?;
-        // After a CQ stands a grid without R, or nothing.
-        let after_cq = matches!(
-            exchange.exchange_kind,
-            QSOExchangeKind::Blank | QSOExchangeKind::Grid
-        ) && !ack;
+        let tail_number = self.payload.field(60, 15);
+        let (tail, ack, exchange) = standard_tail(tail_number, ack)?;
+        // After a CQ stands a grid number without R (RR73's too), or nothing.
+        let after_cq =
+            (tail_number < GRIDS || exchange.exchange_kind == QSOExchangeKind::Blank) && !ack;
         let is_cq = to.shown == "CQ" || to.shown.starts_with("CQ ");
         if is_cq && !after_cq {
             return None;
@@ -516,10 +515,16 @@ fn standard_tail(number: u32, ack: bool) -> Option<(String, bool, QSOExchange)> 
     };
     if number < GRIDS {
         let grid = grid_text(number);
+        // A grid locator is never RR73 ('CL-007-09'): the grid number that reads so is the word.
+        let kind = if grid == "RR73" {
+            QSOExchangeKind::RogerOr73
+        } else {
+            QSOExchangeKind::Grid
+        };
         return Some((
             format!(" {}{grid}", roger(ack)),
             ack,
-            text_exchange(QSOExchangeKind::Grid, grid),
+            text_exchange(kind, grid),
         ));
     }
     Some(match number - GRIDS {
