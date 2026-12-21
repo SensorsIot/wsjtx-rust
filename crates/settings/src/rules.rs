@@ -624,9 +624,7 @@ pub(crate) fn ranking_keys(keys: &RankingKeys, prefix: &str, of_contest: bool) -
             join(prefix, "regionContinents")
         })?;
         each_once(&keys.region_continents, prefix, "regionContinents")?;
-        let snr_ok = keys
-            .minimum_snr_db
-            .map_or(true, |s| (-50..=49).contains(&s));
+        let snr_ok = keys.minimum_snr_db.is_some_and(|s| (-50..=49).contains(&s));
         rule(snr_ok, || join(prefix, "minimumSnrDb"))?;
         let since = keys.worked_since.as_ref();
         rule(since.is_some(), || join(prefix, "workedSince"))?;

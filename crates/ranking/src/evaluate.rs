@@ -134,9 +134,6 @@ struct Item {
     /// The decoded message names an other station.
     names_station: bool,
     criteria: Vec<i64>,
-    snr: i32,
-    frequency_hz: f64,
-    call: String,
     number: u32,
     second_of_two: bool,
     most_wanted: Option<u32>,
@@ -296,7 +293,11 @@ impl<'a> Evaluation<'a> {
                 let (new_multiplier, points) = rm
                     .contest_result
                     .map_or((false, 0), |r| (r.new_multiplier, r.points.unwrap_or(0)));
-                vec![i64::from(!new_multiplier), -i64::from(points)]
+                vec![
+                    i64::from(!new_multiplier),
+                    -i64::from(points),
+                    -i64::from(message.snr_db),
+                ]
             }
             (_, None) => Vec::new(),
         };
@@ -311,9 +312,6 @@ impl<'a> Evaluation<'a> {
             group: outcome.group,
             names_station: station.is_some(),
             criteria,
-            snr: message.snr_db,
-            frequency_hz: message.frequency_hz,
-            call: view.other.clone().unwrap_or_default(),
             number: message.message_number,
             second_of_two: view.addressee.is_some() && view.addressee != first,
         }
@@ -351,7 +349,7 @@ impl<'a> Evaluation<'a> {
                 Some(_) => {}
             }
         }
-        if let Some(why) = self.wanted_why(view, call) {
+        if let Some(why) = self.wanted_why(view, call, !below_minimum(keys, message)) {
             return Outcome::ranked(Group::Wanted, why);
         }
         let calls = view.calls(my_call);
@@ -367,11 +365,13 @@ impl<'a> Evaluation<'a> {
             }
         };
         let set = self.window_set;
-        if self.band.is_some()
+        // A station that calls the station is answered also when worked.
+        if !calls
+            && self.band.is_some()
             && set.result(call, self.band.as_deref(), self.inputs.mode)
                 == WorkedBeforeResult::WorkedThisBandAndOperatingMode
         {
-            return Outcome::unranked(prefixed(WhyText::WORKED));
+            return Outcome::unranked(WhyText::WORKED);
         }
         if !calls {
             if !passes_guard(call) {
@@ -385,8 +385,9 @@ impl<'a> Evaluation<'a> {
         if !self.region_passes(keys, st) {
             return Outcome::unranked(prefixed(WhyText::REGION_TEXT));
         }
-        if keys.minimum_snr_db.is_some_and(|min| message.snr_db < min) {
-            return Outcome::unranked(prefixed(WhyText::BELOW_MIN_SNR));
+        // A station that calls the station is answered whatever its SNR.
+        if !calls && below_minimum(keys, message) {
+            return Outcome::unranked(WhyText::BELOW_MIN_SNR);
         }
         let scope = keys
             .worked_before_scope
@@ -400,8 +401,8 @@ impl<'a> Evaluation<'a> {
             .copied()
             .filter(|t| self.not_worked_before(set, *t, view, st, scope, basis))
             .collect();
-        if !keys.worked_before_thing.is_empty() && new_things.is_empty() {
-            return Outcome::unranked(prefixed(WhyText::NOT_NEW));
+        if !calls && !keys.worked_before_thing.is_empty() && new_things.is_empty() {
+            return Outcome::unranked(WhyText::NOT_NEW);
         }
         if self.dxcc_list_fails(keys, st) {
             return Outcome::unranked(prefixed(WhyText::DXCC_ENTITY_LIST));
@@ -456,7 +457,8 @@ impl<'a> Evaluation<'a> {
             return Outcome::unranked(WhyText::BAND_NOT_IN_CONTEST);
         }
         let result = self.contest_result(count, view, call);
-        if let Some(why) = self.wanted_why(view, call) {
+        // A contest has no minimum SNR.
+        if let Some(why) = self.wanted_why(view, call, true) {
             // Of the contest's rankingKeys only their bands take a wanted rank.
             if self.off_bands(keys) {
                 return Outcome::unranked(WhyText::BAND_NOT_IN_OPERATING_STRATEGY)
@@ -591,10 +593,12 @@ impl<'a> Evaluation<'a> {
 
     /// The why of a wanted station whose decoded message can be called ('CL-124-02').
     /// The tests before the wanted line, the bands among them, are the caller's.
-    fn wanted_why(&self, view: &View, call: &str) -> Option<String> {
+    /// The wanted line of 'CL-124-02'; `snr_ok` is false under an operating strategy for an SNR
+    /// below its minimumSnrDb, which a message to the shack's callsign does not ask.
+    fn wanted_why(&self, view: &View, call: &str, snr_ok: bool) -> Option<String> {
         let my_call = self.inputs.my_call.as_str();
         let callable = passes_guard(call)
-            && (view.cq || view.signoff_to_other(my_call, true) || view.to(my_call));
+            && ((snr_ok && (view.cq || view.signoff_to_other(my_call, true))) || view.to(my_call));
         if !callable {
             return None;
         }
@@ -794,6 +798,7 @@ impl<'a> Evaluation<'a> {
                             .any(|h| h.trim().eq_ignore_ascii_case(st.call));
                     i64::from(self.inputs.psk_spots_in_use && !heard)
                 }
+                C::Cq => i64::from(!view.cq),
             })
             .collect()
     }
@@ -920,23 +925,21 @@ pub(crate) fn first_of_two(views: &[View], my_call: &str) -> Option<DXpeditionAd
 }
 
 /// The order of 'CL-097-03' and 'CL-063-04': the groups, a message that names no other
-/// station after every one that names one, the criteria, the SNR, the frequency, the
-/// callsign, the messageNumber, and of a DXpedition message the first of its two.
+/// station after every one that names one, the criteria, then only the order of decoding
+/// (the messageNumber, and of a DXpedition message the first of its two).
 fn compare(a: &Item, b: &Item) -> Ordering {
     let group = |i: &Item| i.group.map_or(3, |g| g as u8);
     group(a)
         .cmp(&group(b))
         .then_with(|| b.names_station.cmp(&a.names_station))
         .then_with(|| a.criteria.cmp(&b.criteria))
-        .then_with(|| b.snr.cmp(&a.snr))
-        .then_with(|| {
-            a.frequency_hz
-                .partial_cmp(&b.frequency_hz)
-                .unwrap_or(Ordering::Equal)
-        })
-        .then_with(|| a.call.as_bytes().cmp(b.call.as_bytes()))
         .then_with(|| a.number.cmp(&b.number))
         .then_with(|| a.second_of_two.cmp(&b.second_of_two))
+}
+
+/// The SNR is below the strategy's minimumSnrDb ('CL-097-02', 'CL-124-02').
+fn below_minimum(keys: &RankingKeys, message: &DecodedMessage) -> bool {
+    keys.minimum_snr_db.is_some_and(|min| message.snr_db < min)
 }
 
 /// The CQ directive list fails ('CL-097-02').

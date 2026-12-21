@@ -209,6 +209,8 @@ pub enum QSOValueCriterion {
     Distance,
     /// hearsUs.
     HearsUs,
+    /// cq.
+    Cq,
 }
 
 /// WstxSettings::AutoKeys.
@@ -290,6 +292,8 @@ pub mod strategy_limits {
 pub mod builtin_operating_strategies {
     /// defaultName.
     pub const DEFAULT_NAME: &str = "Default";
+    /// base: rankingKeys.minimumSnrDb, also of a kept strategy without it.
+    pub const MINIMUM_SNR_DB: i64 = -15;
 }
 
 /// WstxSettings::BuiltinOperatingStrategies: every built-in with its shipped values, in its
@@ -308,7 +312,7 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
             worked_before_basis: Some(basis),
             region: Some(RegionKind::All),
             region_continents: Vec::new(),
-            minimum_snr_db: None,
+            minimum_snr_db: Some(builtin_operating_strategies::MINIMUM_SNR_DB),
             worked_since: Some(WorkedSince {
                 kind: WindowKind::All,
                 first_date: None,
@@ -353,7 +357,11 @@ pub fn builtin_operating_strategies() -> Vec<OperatingStrategy> {
         &[],
         WorkedBeforeScope::BandOperatingMode,
         WorkedBeforeBasis::NotConfirmed,
-        &[],
+        &[
+            QSOValueCriterion::Cq,
+            QSOValueCriterion::Distance,
+            QSOValueCriterion::Snr,
+        ],
     );
     let dxcc = |name: &str, scope: WorkedBeforeScope| {
         let mut s = base(

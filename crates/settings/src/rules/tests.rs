@@ -135,6 +135,11 @@ fn strategy_keys_are_checked_in_the_order_of_their_values() {
     s.ranking_keys.minimum_snr_db = None;
     assert_eq!(
         operating_strategy(&s, "", strategy_name_ok),
+        Err("rankingKeys.minimumSnrDb".into())
+    );
+    s.ranking_keys.minimum_snr_db = Some(builtin_operating_strategies::MINIMUM_SNR_DB);
+    assert_eq!(
+        operating_strategy(&s, "", strategy_name_ok),
         Err("autoKeys.cqCalls".into())
     );
     s.auto_keys.cq_calls = 6;

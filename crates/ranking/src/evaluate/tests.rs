@@ -179,9 +179,6 @@ fn item(other: Option<&str>, criteria: &[i64], snr: i32, frequency_hz: f64, numb
         } else {
             Vec::new()
         },
-        snr,
-        frequency_hz,
-        call: other.unwrap_or_default().to_string(),
         number,
         second_of_two: false,
         most_wanted: None,
@@ -206,14 +203,25 @@ fn a_message_naming_no_station_comes_after_every_unranked_one_naming_one() {
 }
 
 #[test]
-fn messages_naming_no_station_by_snr_then_frequency_then_number() {
+fn messages_naming_no_station_by_the_order_of_decoding_alone() {
+    // The later decoded are stronger and lower; neither decides.
     let items = vec![
         item(None, &[], 0, 1000.0, 4),
         item(None, &[], 0, 1000.0, 3),
         item(None, &[], 0, 900.0, 5),
         item(None, &[], 5, 2000.0, 6),
     ];
-    assert_eq!(numbers(items), vec![6, 5, 3, 4]);
+    assert_eq!(numbers(items), vec![3, 4, 5, 6]);
+}
+
+#[test]
+fn equal_criteria_by_the_order_of_decoding_alone() {
+    // The later decoded is stronger, lower and first by callsign; only its number decides.
+    let items = vec![
+        item(Some("W9XYZ"), &[0], -20, 2000.0, 1),
+        item(Some("A1ABC"), &[0], 10, 300.0, 2),
+    ];
+    assert_eq!(numbers(items), vec![1, 2]);
 }
 
 #[test]

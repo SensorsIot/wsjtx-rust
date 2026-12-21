@@ -84,7 +84,7 @@ const RANKING_KEYS = Object.freeze([
   { key: "worked_before_basis", label: "Not worked before: by", kind: "one?", choices: ["not_worked", "not_confirmed"] },
   { key: "region", label: "Region", kind: "one?", choices: ["all", "dx", "selected"] },
   { key: "region_continents", label: "Region's continents", kind: "many", choices: CONTINENTS },
-  { key: "minimum_snr_db", label: "Minimum SNR (dB)", kind: "number?" },
+  { key: "minimum_snr_db", label: "Minimum SNR (dB)", kind: "number" },
   { key: "worked_since", label: "Worked since", kind: "since" },
   { key: "treat73_as_cq", label: "Treat 73 as CQ", kind: "check?" },
   { key: "dxcc_entities", label: "DXCC entities (JSON)", kind: "json", contest: true },

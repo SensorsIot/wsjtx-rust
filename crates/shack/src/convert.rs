@@ -220,7 +220,7 @@ convert_enum!(settings::QSOValueCriterion => ranking {
     NotWorkedBeforeDXCCEntityBandOperatingMode, NotWorkedBeforeCallsign,
     NotWorkedBeforeCallsignBand, NotWorkedBeforeGrid, NotWorkedBeforeGridBand,
     NotWorkedBeforeCQZone, NotWorkedBeforeItuZone, NotWorkedBeforeContinent,
-    NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs,
+    NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs, Cq,
 });
 convert_struct!(settings::AutoKeys => ranking {
     leave_mode, leave_calls, leave_calls_heard, gone_minutes, tx_changes, move_every_heard,

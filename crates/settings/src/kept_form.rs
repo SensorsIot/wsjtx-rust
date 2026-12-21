@@ -606,12 +606,31 @@ record!(Contest {
     auto_keys,
     operator_alert_sound,
 });
-record!(OperatingStrategy {
+record!(@write OperatingStrategy {
     name,
     ranking_keys,
     auto_keys,
     operator_alert_sound
 });
+
+/// The RankingKeys of an operating strategy kept without minimum_snr_db have the shipped one;
+/// those of a contest, read as RankingKeys alone, keep none.
+impl FromJson for OperatingStrategy {
+    fn read(json: Json) -> Result<Self, FaultyField> {
+        let mut members = object_of(json)?;
+        let name = take(&mut members, "name")?;
+        let mut ranking_keys: RankingKeys = take(&mut members, "ranking_keys")?;
+        ranking_keys
+            .minimum_snr_db
+            .get_or_insert(builtin_operating_strategies::MINIMUM_SNR_DB);
+        Ok(OperatingStrategy {
+            name,
+            ranking_keys,
+            auto_keys: take(&mut members, "auto_keys")?,
+            operator_alert_sound: take(&mut members, "operator_alert_sound")?,
+        })
+    }
+}
 record!(RankingKeys {
     bands,
     worked_before_thing,
@@ -765,6 +784,7 @@ choice!(QSOValueCriterion {
     Snr,
     Distance,
     HearsUs,
+    Cq,
 });
 choice!(LeaveMode {
     Calls,
