@@ -237,6 +237,56 @@ fn after_the_factory_reset_every_builtin_and_contest_has_the_shipped_leave_keys(
     }
 }
 
+// Factor: shippedRankingKeys=rankingKeysShipped, builtinChange=factoryReset
+// Proves: TC-216-001-P
+#[test]
+fn after_the_factory_reset_every_builtin_has_the_shipped_minimum_and_default_its_order() {
+    let minimum = shipped_minimum_snr_db();
+    assert_eq!(
+        builtin_operating_strategies::MINIMUM_SNR_DB,
+        minimum,
+        "the code's constant is the SysmlModel's"
+    );
+    let default_order = shipped_order(BUILTIN_DEFAULT);
+    let default = builtin_operating_strategies::DEFAULT_NAME;
+    let mut bench = Bench::new();
+    // Every built-in changed away from the shipped minimum, Default also from its order, then
+    // set back.
+    for name in builtin_names() {
+        let mut mine = changed(builtin(&name));
+        mine.ranking_keys.minimum_snr_db = Some(minimum + 1);
+        if name == default {
+            mine.ranking_keys.order = vec![QSOValueCriterion::Snr];
+        }
+        assert_taken(&bench.update_strategy(&name, mine.clone()));
+        assert_eq!(
+            bench
+                .values()
+                .operating_strategies
+                .iter()
+                .find(|s| s.name == name),
+            Some(&mine)
+        );
+        assert_taken(&bench.delete_strategy(&name));
+    }
+
+    for v in [bench.values(), bench.restart().values()] {
+        assert_eq!(names(&v), builtin_names());
+        for s in &v.operating_strategies {
+            assert_eq!(s.ranking_keys.minimum_snr_db, Some(minimum), "{}", s.name);
+        }
+        assert_eq!(v.operating_strategies[0].name, default);
+        assert_eq!(
+            v.operating_strategies[0].ranking_keys.order, default_order,
+            "Default"
+        );
+        assert_eq!(v.contests.len(), contest_table().len());
+        for c in &v.contests {
+            assert_eq!(c.ranking_keys.minimum_snr_db, None, "{}", c.id);
+        }
+    }
+}
+
 // Proves: TC-216-001-N
 #[test]
 fn contest_keys_outside_the_rule_of_contest_are_refused() {

@@ -600,8 +600,13 @@ pub fn order(list: &RankedList) -> Vec<(String, Option<u32>)> {
 // ---------------------------------------------------------------------------------------------
 // Settings.
 
+/// The minimumSnrDb of the test strategy, which an operating strategy always has: below every
+/// SNR the tests give unless a test sets its own; a value of the test.
+pub const TEST_MINIMUM_SNR_DB: i32 = -30;
+
 /// The keys of the test strategy: every band, the callsign not WorkedBefore on the band by the
-/// basis notConfirmed, every region, every record, no filter list, no order, callers ranked.
+/// basis notConfirmed, every region, every record, a minimum SNR below every SNR the tests
+/// give, no filter list, no order, callers ranked.
 pub fn strategy_keys() -> RankingKeys {
     RankingKeys {
         bands: None,
@@ -610,7 +615,7 @@ pub fn strategy_keys() -> RankingKeys {
         worked_before_basis: Some(WorkedBeforeBasis::NotConfirmed),
         region: Some(RegionKind::All),
         region_continents: Vec::new(),
-        minimum_snr_db: None,
+        minimum_snr_db: Some(TEST_MINIMUM_SNR_DB),
         worked_since: Some(WorkedSince {
             kind: WindowKind::All,
             first_date: None,

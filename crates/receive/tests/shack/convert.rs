@@ -191,7 +191,7 @@ enums! { s, k;
         NotWorkedBeforeDXCCEntityBandOperatingMode, NotWorkedBeforeCallsign,
         NotWorkedBeforeCallsignBand, NotWorkedBeforeGrid, NotWorkedBeforeGridBand,
         NotWorkedBeforeCQZone, NotWorkedBeforeItuZone, NotWorkedBeforeContinent,
-        NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs,
+        NotWorkedBeforePrefix, SnrBucket, Snr, Distance, HearsUs, Cq,
     }
     LeaveMode { Calls, UntilLogged, Contest }
     OperatorAlertSound { OldPhone, Bell, Chime, Beep }

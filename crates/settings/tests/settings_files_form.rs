@@ -233,18 +233,21 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             Some(3),
         ),
     ][i % 3];
-    let (bands, bands_value, minimum, minimum_value) = if i == 0 {
+    let (bands, bands_value) = if i == 0 {
         (
             r#""bands":{"bands":["20m","1.25m"]},"#,
             Some(OperatingStrategyBands {
                 bands: texts(&["20m", "1.25m"]),
             }),
-            r#""minimum_snr_db":-15,"#,
-            Some(-15),
         )
     } else {
-        ("", None, "", None)
+        ("", None)
     };
+    // Present under every operating strategy; each another than the shipped one.
+    let minimum_db = -30 + i as i64;
+    assert_ne!(minimum_db, builtin_operating_strategies::MINIMUM_SNR_DB);
+    let minimum = format!(r#""{MINIMUM_SNR_DB_MEMBER}":{minimum_db},"#);
+    let minimum_value = Some(minimum_db);
     let text = format!(
         r#"{{"name":{name},"ranking_keys":{{{bands}"worked_before_thing":{things},
         "worked_before_scope":"{scope}","worked_before_basis":"{basis}","region":"{region}",
@@ -1020,6 +1023,7 @@ fn station_record_without_its_strategy_has_default_and_stays_otherwise() {
 }
 
 const LEAVE_FOR_CALLING_STATIONS: &str = "leave_for_calling_stations";
+const MINIMUM_SNR_DB_MEMBER: &str = "minimum_snr_db";
 
 /// Removes this member from every object in this value; how many it removed.
 fn remove_from_every_object(json: &mut Json, member: &str) -> usize {
@@ -1102,6 +1106,79 @@ fn auto_keys_kept_without_leave_for_calling_stations_have_it_true_in_every_file(
     };
     let member = kept[0].at(&["keys", "auto_keys", LEAVE_FOR_CALLING_STATIONS]);
     assert_eq!(*member, Json::Bool(true), "contestKeys");
+}
+
+// Factor: rankingKeysKept=withoutMinimumSnrDb
+// Proves: TC-022-003-E
+#[test]
+fn ranking_keys_kept_without_minimum_snr_db_have_the_shipped_one_and_a_contest_none() {
+    let shipped = builtin_operating_strategies::MINIMUM_SNR_DB;
+    let folder = TestFolder::new();
+    write_files(folder.path(), 0);
+    let mut removed = Vec::new();
+    for file in [SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE] {
+        let mut json = read_json(folder.path(), file);
+        removed.push((
+            file,
+            remove_from_every_object(&mut json, MINIMUM_SNR_DB_MEMBER),
+        ));
+        fs::write(folder.join(file), json.write()).unwrap();
+    }
+    let (_, shack) = shack_settings(0);
+    let (_, saved) = strategies();
+    let (_, contests) = contests();
+    // Two StationRecords' selectedStrategy; every strategy; a contest has none to remove.
+    assert_eq!(
+        removed,
+        [
+            (SHACK_SETTINGS, shack.station_records.len()),
+            (OPERATING_STRATEGIES, saved.len()),
+            (CONTEST_FILE, 0)
+        ],
+        "inconclusive: the files carried the member"
+    );
+    assert!(
+        contests
+            .iter()
+            .all(|c| c.ranking_keys.minimum_snr_db.is_none())
+            && !shack.contest_keys.is_empty()
+            && shack
+                .contest_keys
+                .iter()
+                .all(|k| k.keys.ranking_keys.minimum_snr_db.is_none()),
+        "inconclusive: a contest of the files had a minimum, or no contestKeys was kept"
+    );
+
+    let mut bench = start(folder.path());
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![], "each part is used");
+    let mut expected = builtin_operating_strategies();
+    expected[4] = saved[0].clone();
+    expected.extend_from_slice(&saved[1..]);
+    for strategy in &mut expected {
+        strategy.ranking_keys.minimum_snr_db = Some(shipped);
+    }
+    assert_eq!(v.operating_strategies, expected, "an operating strategy");
+    let mut records = shack.station_records.clone();
+    for record in &mut records {
+        record.selected_strategy.ranking_keys.minimum_snr_db = Some(shipped);
+    }
+    assert_eq!(
+        v.station_records, records,
+        "a StationRecord's selectedStrategy"
+    );
+    assert_eq!(v.contests, contests, "the ContestFile: without a minimum");
+    // contestKeys is no value of settingsPort: the part, written whole as it was taken, has none.
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
+    let mut written = read_json(folder.path(), SHACK_SETTINGS);
+    let Json::Array(kept) = written.at(&["contest_keys"]) else {
+        panic!("an array")
+    };
+    let keys = kept[0].at(&["keys", "ranking_keys"]).members();
+    assert!(
+        matches!(keys.get(MINIMUM_SNR_DB_MEMBER), None | Some(Json::Null)),
+        "contestKeys: {keys:?}"
+    );
 }
 
 /// How a file is made one that is not of its form.

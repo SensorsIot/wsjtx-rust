@@ -531,10 +531,13 @@ fn results_without_a_rank_follow_by_the_same_keys_without_groups() {
     );
 }
 
-// Factor: the keys after the points
+// Factor: qsoValue=equalUpToSnr
 // Proves: TC-063-006-E
 #[test]
-fn equal_value_then_snr_then_frequency_decide() {
+fn equal_value_then_snr_then_the_order_of_decoding_decide() {
+    // Equal new Multiplier and points: the stronger K1ABC first. W1AW and K2ABC are equal up to
+    // the SNR; K2ABC, decoded later, is on the lower frequency and first in the order of
+    // callsigns, and still W1AW, decoded earlier, comes first.
     let setup = with_contest(|c| {
         c.multiplier_rule = MultiplierRule::NoMultiplier;
         c.points_rule = PointsRule::OnePerCallsign;
@@ -542,9 +545,9 @@ fn equal_value_then_snr_then_frequency_decide() {
     let list = period(
         setup,
         vec![
-            cq("W1AW", Some("FN31")).snr(-15).hz(500.0),
-            cq("K1ABC", Some("FN42")).snr(-5).hz(2000.0),
-            cq("K2ABC", Some("FN42")).snr(-15).hz(1000.0),
+            cq("W1AW", Some("FN31")).snr(-15).hz(2000.0),
+            cq("K1ABC", Some("FN42")).snr(-5).hz(1500.0),
+            cq("K2ABC", Some("FN42")).snr(-15).hz(500.0),
         ],
     );
     assert_eq!(

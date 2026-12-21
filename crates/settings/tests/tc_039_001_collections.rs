@@ -996,6 +996,36 @@ fn ranking_key_an_operating_strategy_needs_is_refused_when_it_is_absent() {
     );
 }
 
+// Factor: strategyMinimum=minimumAbsent
+// Proves: TC-039-001-N
+#[test]
+fn strategy_created_without_minimum_snr_db_is_refused() {
+    let mut bench = Bench::new();
+    let before = bench.values();
+    let mut s = own_strategy("Mine");
+    s.ranking_keys.minimum_snr_db = None;
+    assert_eq!(
+        refusal(&bench.create_strategy(s)),
+        invalid("rankingKeys.minimumSnrDb")
+    );
+    assert_eq!(bench.values(), before, "changed nothing");
+}
+
+// Factor: strategyMinimum=minimumOutOfRange
+// Proves: TC-039-001-N
+#[test]
+fn strategy_created_with_minimum_snr_db_minus_51_is_refused() {
+    let mut bench = Bench::new();
+    let before = bench.values();
+    let mut s = own_strategy("Mine");
+    s.ranking_keys.minimum_snr_db = Some(-51);
+    assert_eq!(
+        refusal(&bench.create_strategy(s)),
+        invalid("rankingKeys.minimumSnrDb")
+    );
+    assert_eq!(bench.values(), before, "changed nothing");
+}
+
 // Proves: TC-039-001-E
 #[test]
 fn worked_since_takes_only_days_the_calendar_has() {
