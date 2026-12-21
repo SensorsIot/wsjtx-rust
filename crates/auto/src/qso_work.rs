@@ -49,8 +49,9 @@ pub(crate) struct QsoWork {
     pub(crate) other: String,
     /// The RankedMessage Auto called him on; none for a QSO in progress when Auto started.
     pub(crate) called_on: Option<Box<RankedMessage>>,
-    /// The offset of his newest decoded message Auto knows.
-    pub(crate) signal_hz: Option<f64>,
+    /// His signals Auto knows: those of his newest period in the newest list that has any of his,
+    /// first the message he was called on ('CL-039-09').
+    pub(crate) signals_hz: Vec<f64>,
     /// The period of his newest decoded message; none until the first list of a QSO Auto found.
     newest_ms: Option<i64>,
     /// He has brought progress before.
@@ -67,7 +68,7 @@ impl QsoWork {
         Self {
             other,
             called_on: None,
-            signal_hz: None,
+            signals_hz: Vec::new(),
             newest_ms: None,
             progressed: false,
             unanswered: 0,
@@ -80,7 +81,7 @@ impl QsoWork {
     /// The QSO of a station Auto called on a RankedMessage.
     pub(crate) fn called(other: String, on: RankedMessage) -> Self {
         Self {
-            signal_hz: Some(on.decoded_message.frequency_hz),
+            signals_hz: vec![on.decoded_message.frequency_hz],
             newest_ms: Some(on.decoded_message.period_start_ms),
             called_on: Some(Box::new(on)),
             ..Self::found(other)

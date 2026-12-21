@@ -180,7 +180,7 @@ fn choice(
     _status: Option<&FreeSlotStatus>,
     _mode: OperatingMode,
     tx_offset_hz: f64,
-    _signal_hz: Option<i64>,
+    _signals_hz: &[i64],
     purpose: ChoicePurpose,
 ) -> Option<TxChoice> {
     let tx_offset_hz = match purpose {

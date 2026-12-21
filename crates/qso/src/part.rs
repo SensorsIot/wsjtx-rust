@@ -1,6 +1,8 @@
 //! WstxQSO::QSO: the part, its CodeSeams filled, its values and the items it takes.
 
-use wstx_bandpicture::{DecodedMessage, PayloadFields, QSOExchange};
+use std::collections::VecDeque;
+
+use wstx_bandpicture::{DecodedMessage, PayloadFields, PeriodDecoded, QSOExchange};
 use wstx_receive::{operating_mode_figures, APrioriContext, PeriodParity, SetRxOffset};
 use wstx_settings::{Activity, OperatingMode, ShackSettings};
 use wstx_shacklog::ContestSerialSent;
@@ -74,7 +76,13 @@ pub struct QSO {
     given_to_receive: APrioriContext,
     /// The message of the state, also while the sending is halted, at the last event.
     last_message: Option<String>,
+    /// The newest decoded messages, also while no QSO is active: period start, callsign of the
+    /// sender and frequency. A start takes the signals of its station from them ('CL-010-11').
+    recent: VecDeque<(i64, String, i64)>,
 }
+
+/// The decoded messages `recent` keeps: more than one period brings.
+const RECENT_MESSAGES: usize = 256;
 
 impl QSO {
     /// The longest time between two calls of `run`, in ms.
@@ -91,6 +99,7 @@ impl QSO {
             given_to_transmit: (None, None),
             given_to_receive: context_of(None),
             last_message: None,
+            recent: VecDeque::new(),
         }
     }
 
@@ -159,6 +168,7 @@ impl QSO {
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
         self.take_activity();
         let message = &decoded_message;
+        self.remember(message);
         if self.activity == Activity::Hound {
             self.check_fox_code(message);
         }
@@ -174,7 +184,6 @@ impl QSO {
             }
             return;
         }
-        let busy_before = active.busy_with.clone();
         let reading = Reading::of(message);
         if let Some(reading) = reading.filter(|reading| self.is_of_other(reading)) {
             if let Some(active) = &mut self.active {
@@ -188,8 +197,20 @@ impl QSO {
                 active.follow_free_text(message);
             }
         }
-        self.move_from_busy(busy_before.as_deref());
         self.make_messages();
+        self.publish();
+    }
+
+    /// DecodedMessagePort::periodDecoded: the period's messages of the other station settle
+    /// busyWith, and the busy move follows ('CL-010-28', 'CL-010-11').
+    pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
+        self.take_activity();
+        let Some(active) = &mut self.active else {
+            return;
+        };
+        let busy_before = active.busy_with.clone();
+        active.settle_busy(period_decoded.period_start_ms);
+        self.move_from_busy(busy_before.as_deref());
         self.publish();
     }
 
@@ -332,8 +353,12 @@ impl QSO {
 
         let now_ms = self.now_ms();
         let mut active = Active::new(step, own, basis, texts, now_ms);
-        active.other = Some(OtherStation::of(callsign, message, &reading));
+        let signals_hz = self.signals_of(callsign, message.period_start_ms);
+        let other = OtherStation::of(callsign, message, &reading, &signals_hz);
+        let his_signals_hz = other.signals_hz.clone();
+        active.other = Some(other);
         if let Some(said) = said {
+            active.started_by(message.period_start_ms);
             active.take(message, said, self.activity, now_ms);
             // The received message counts as one of his messages for the TU window ('CL-010-12').
             if *said == (Said::Rogers { rr73: true }) {
@@ -356,15 +381,42 @@ impl QSO {
         if answers_fox {
             self.ask_tx_offset(offset_hz);
         } else if !is_hound {
-            self.take_tx_offset_clear_of(offset_hz as i64, said.is_some());
+            self.take_tx_offset_clear_of(&his_signals_hz, said.is_some());
         }
         self.publish();
         Some(())
     }
 
-    /// The Tx offset of a start with a station, clear of his signal ('CL-010-11'); `to_shack`: the
-    /// received message is to the shack's callsign.
-    fn take_tx_offset_clear_of(&mut self, his_signal_hz: i64, to_shack: bool) {
+    /// The signals of a station in a period: the frequencies of his messages decoded in it.
+    fn signals_of(&self, callsign: &str, period_start_ms: i64) -> Vec<i64> {
+        let mut signals_hz: Vec<i64> = Vec::new();
+        for (period, from, hz) in &self.recent {
+            if *period == period_start_ms && from == callsign && !signals_hz.contains(hz) {
+                signals_hz.push(*hz);
+            }
+        }
+        signals_hz
+    }
+
+    /// Keeps a decoded message among the newest.
+    fn remember(&mut self, message: &DecodedMessage) {
+        let Some(reading) = Reading::of(message) else {
+            return;
+        };
+        let Some(callsign) = reading.from.callsign() else {
+            return;
+        };
+        if self.recent.len() == RECENT_MESSAGES {
+            self.recent.pop_front();
+        }
+        let hz = message.frequency_hz.round() as i64;
+        self.recent
+            .push_back((message.period_start_ms, callsign.to_string(), hz));
+    }
+
+    /// The Tx offset of a start with a station, clear of his signals ('CL-010-11'); `to_shack`:
+    /// the received message is to the shack's callsign.
+    fn take_tx_offset_clear_of(&mut self, his_signals_hz: &[i64], to_shack: bool) {
         if self.seams.station.auto_on() {
             return;
         }
@@ -378,7 +430,7 @@ impl QSO {
             self.seams.receive.free_slot_status().as_ref(),
             self.seams.station.operating_mode(),
             tx_offset_hz,
-            Some(his_signal_hz),
+            his_signals_hz,
             purpose,
         );
         if let Some(choice) = choice.filter(|c| c.tx_offset_hz != tx_offset_hz.round() as i64) {
@@ -418,14 +470,16 @@ impl QSO {
         }
         let basis = self.basis_of_start(message.snr_db, false);
         let texts = messages::with_station(&active.own, &callsign, &basis)?;
-        let other = OtherStation::of(&callsign, message, &reading);
-        let his_signal_hz = other.signal_hz;
+        let signals_hz = self.signals_of(&callsign, message.period_start_ms);
+        let other = OtherStation::of(&callsign, message, &reading, &signals_hz);
+        let his_signals_hz = other.signals_hz.clone();
         let now_ms = self.now_ms();
         let active = self.active.as_mut()?;
         active.answer(step, other, basis, texts);
+        active.started_by(message.period_start_ms);
         active.take(message, said, activity, now_ms);
         if activity != Activity::Hound {
-            self.take_tx_offset_clear_of(his_signal_hz, true);
+            self.take_tx_offset_clear_of(&his_signals_hz, true);
         }
         self.publish();
         Some(())
@@ -498,7 +552,9 @@ impl QSO {
             self.seams.station.set_previous_rr73_ms(now_ms);
         }
         let next = if activity != Activity::Hound {
-            active.step.after(class)
+            let tx4_sent = active.tx4_sent;
+            let period_start_ms = message.period_start_ms;
+            active.furthest_of_period(period_start_ms, |from| from.after(class, tx4_sent))
         } else if class == Class::Report {
             let offset_hz = active.take_fox_report(message);
             self.ask_tx_offset(offset_hz as f64);
@@ -529,11 +585,15 @@ impl QSO {
         if active.busy_with.is_none() || active.busy_with.as_deref() == busy_before {
             return;
         }
+        let his_signals_hz = active
+            .other
+            .as_ref()
+            .map_or(&[][..], |other| &other.signals_hz[..]);
         let choice = tx_offset_choice(
             self.seams.receive.free_slot_status().as_ref(),
             self.seams.station.operating_mode(),
             self.seams.transmit.tx_offset_hz(),
-            active.other.as_ref().map(|other| other.signal_hz),
+            his_signals_hz,
             ChoicePurpose::ForMove,
         );
         if let Some(choice) = choice {

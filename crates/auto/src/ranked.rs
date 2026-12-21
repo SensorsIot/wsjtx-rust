@@ -37,9 +37,20 @@ pub(crate) fn messages_of<'a>(
         .filter(move |message| sender(message).as_deref() == Some(callsign))
 }
 
-/// The newest of the decoded messages a station sent in a list.
-pub(crate) fn newest_of<'a>(list: &'a RankedList, callsign: &'a str) -> Option<&'a DecodedMessage> {
-    messages_of(list, callsign).max_by_key(|message| message.message_number)
+/// The signals of a station in a list: the frequencies of his decoded messages of its newest period
+/// in it ('CL-039-09'), each once.
+pub(crate) fn signals_of(list: &RankedList, callsign: &str) -> Vec<f64> {
+    let newest_ms = messages_of(list, callsign)
+        .map(|message| message.period_start_ms)
+        .max();
+    let mut signals_hz: Vec<f64> = Vec::new();
+    for message in messages_of(list, callsign) {
+        let hz = message.frequency_hz;
+        if Some(message.period_start_ms) == newest_ms && !signals_hz.contains(&hz) {
+            signals_hz.push(hz);
+        }
+    }
+    signals_hz
 }
 
 /// The order of two ranked results under a contest ('CL-063-04').

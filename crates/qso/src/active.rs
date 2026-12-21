@@ -72,8 +72,9 @@ impl Step {
         }
     }
 
-    /// Where a counted message takes the QSO when no Hound runs.
-    pub fn after(self, class: Class) -> Next {
+    /// Where a counted message takes the QSO when no Hound runs; `tx4_sent`: a Tx4 of the QSO has
+    /// gone on the air.
+    pub fn after(self, class: Class, tx4_sent: bool) -> Next {
         match (class, self) {
             (_, Self::Calling) | (Class::Other, _) => Next::Stay,
             (Class::Grid, _) => Next::Go(Self::SignalReport),
@@ -82,7 +83,8 @@ impl Step {
             (Class::Rogers, _) | (Class::Signoff, Self::RogerSignalReport) => {
                 Next::Go(Self::Signoff)
             }
-            (Class::Signoff, Self::Rogers) => Next::Complete,
+            (Class::Signoff, Self::Rogers) if tx4_sent => Next::Complete,
+            (Class::Signoff, Self::Rogers) => Next::Go(Self::Signoff),
             (Class::Signoff, _) => Next::Stay,
         }
     }
@@ -96,6 +98,40 @@ pub enum Next {
     Complete,
 }
 
+impl Next {
+    /// How far it takes the QSO, from `from`: calling first, the completion last.
+    fn reach(self, from: Step) -> u8 {
+        match self {
+            Self::Stay => from.progress(),
+            Self::Go(step) => step.progress(),
+            Self::Complete => Step::Signoff.progress() + 1,
+        }
+    }
+}
+
+/// The counted messages of one period of the other station, taken together ('CL-010-02').
+#[derive(Debug, Clone, Copy)]
+struct CountedPeriod {
+    period_start_ms: i64,
+    /// The state before its first counted message.
+    from: Step,
+    /// The furthest its messages give.
+    furthest: Option<Next>,
+}
+
+/// What the messages of one period of the other station say of his other QSO ('CL-010-28').
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BusyPeriod {
+    period_start_ms: i64,
+    /// One of them is to the shack's callsign.
+    to_shack: bool,
+    /// What the last of them that begins or ends a busy says: busy with that callsign, or none.
+    decides: Option<Option<String>>,
+}
+
+/// The busy periods kept until their PeriodDecoded; one whose PeriodDecoded does not come goes.
+const BUSY_PERIODS_KEPT: usize = 4;
+
 /// The other station.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OtherStation {
@@ -104,15 +140,42 @@ pub struct OtherStation {
     pub grid: Option<String>,
     /// The frequency of his newest decoded message.
     pub signal_hz: i64,
+    /// The frequencies of his messages decoded in his newest period ('CL-039-09').
+    pub signals_hz: Vec<i64>,
+    /// The start of his newest period.
+    newest_period_ms: i64,
 }
 
 impl OtherStation {
-    /// The station that sends a message.
-    pub fn of(callsign: &str, message: &DecodedMessage, reading: &Reading) -> Self {
-        Self {
+    /// The station that sends a message; `signals_hz`: those of his other messages decoded in its
+    /// period.
+    pub fn of(
+        callsign: &str,
+        message: &DecodedMessage,
+        reading: &Reading,
+        signals_hz: &[i64],
+    ) -> Self {
+        let mut other = Self {
             callsign: callsign.to_string(),
             grid: reading.to.iter().find_map(|(_, said)| valid_grid(said)),
-            signal_hz: message.frequency_hz.round() as i64,
+            signal_hz: 0,
+            signals_hz: signals_hz.to_vec(),
+            newest_period_ms: message.period_start_ms,
+        };
+        other.hear(message);
+        other
+    }
+
+    /// Takes the frequency of a decoded message of his.
+    fn hear(&mut self, message: &DecodedMessage) {
+        let hz = message.frequency_hz.round() as i64;
+        self.signal_hz = hz;
+        if message.period_start_ms > self.newest_period_ms {
+            self.newest_period_ms = message.period_start_ms;
+            self.signals_hz.clear();
+        }
+        if message.period_start_ms == self.newest_period_ms && !self.signals_hz.contains(&hz) {
+            self.signals_hz.push(hz);
         }
     }
 }
@@ -150,6 +213,12 @@ pub struct Active {
     counted: VecDeque<(i64, String)>,
     pub dialogue: Dialogue,
     pub busy_with: Option<String>,
+    /// His periods whose PeriodDecoded has not come, oldest first.
+    busy_periods: Vec<BusyPeriod>,
+    /// His period whose messages were counted last.
+    counted_period: Option<CountedPeriod>,
+    /// tx4Sent.
+    pub tx4_sent: bool,
     pub exchange_sent: Option<QSOExchange>,
     pub exchange_rcvd: Option<QSOExchange>,
     pub started_ms: i64,
@@ -182,6 +251,9 @@ impl Active {
             counted: VecDeque::new(),
             dialogue: Dialogue::default(),
             busy_with: None,
+            busy_periods: Vec::new(),
+            counted_period: None,
+            tx4_sent: false,
             exchange_sent: None,
             exchange_rcvd: None,
             started_ms: now_ms,
@@ -305,15 +377,17 @@ impl Active {
         }
     }
 
-    /// Follows whom the other station is in a QSO with, by a message of his ('CL-010-28').
+    /// Takes a message of the other station into his signals and into what its period says of his
+    /// other QSO ('CL-010-28'), which its PeriodDecoded settles.
     pub fn follow_busy(&mut self, message: &DecodedMessage, reading: &Reading) {
         let said_to_shack = reading.said_to(&self.own.callsign).is_some();
         let Some(other) = &mut self.other else {
             return;
         };
-        other.signal_hz = message.frequency_hz.round() as i64;
+        other.hear(message);
+        let period = self.busy_period(message.period_start_ms);
         if said_to_shack {
-            self.busy_with = None;
+            period.to_shack = true;
             return;
         }
         if reading.multi_message {
@@ -321,9 +395,9 @@ impl Active {
         }
         for (to, said) in &reading.to {
             if *to == Party::Everybody || matches!(said, Said::Rogers { .. } | Said::SeventyThree) {
-                self.busy_with = None;
+                period.decides = Some(None);
             } else if said.carries_exchange() {
-                self.busy_with = to.shown();
+                period.decides = Some(to.shown());
             }
         }
     }
@@ -335,8 +409,91 @@ impl Active {
                 <= busy_other_station_limits::FREE_TEXT_HZ as f64
         });
         if is_his {
-            self.busy_with = None;
+            self.busy_period(message.period_start_ms).decides = Some(None);
         }
+    }
+
+    /// What is known of his period that starts at `period_start_ms`.
+    fn busy_period(&mut self, period_start_ms: i64) -> &mut BusyPeriod {
+        let place = match self
+            .busy_periods
+            .iter()
+            .position(|period| period.period_start_ms == period_start_ms)
+        {
+            Some(place) => place,
+            None => {
+                if self.busy_periods.len() == BUSY_PERIODS_KEPT {
+                    self.busy_periods.remove(0);
+                }
+                self.busy_periods.push(BusyPeriod {
+                    period_start_ms,
+                    to_shack: false,
+                    decides: None,
+                });
+                self.busy_periods.len() - 1
+            }
+        };
+        &mut self.busy_periods[place]
+    }
+
+    /// The PeriodDecoded of a period: what his messages of it say of his other QSO becomes
+    /// busyWith ('CL-010-28').
+    pub fn settle_busy(&mut self, period_start_ms: i64) {
+        let Some(place) = self
+            .busy_periods
+            .iter()
+            .position(|period| period.period_start_ms == period_start_ms)
+        else {
+            return;
+        };
+        let period = self.busy_periods.remove(place);
+        if period.to_shack {
+            self.busy_with = None;
+        } else if let Some(decides) = period.decides {
+            self.busy_with = decides;
+        }
+    }
+
+    /// The state a counted message of a period of his takes the QSO to, with the other messages of
+    /// that period counted before it: the furthest any of them gives from the state before the
+    /// first ('CL-010-02'). `next` is where it takes the QSO from that state, by `Step::after`.
+    pub fn furthest_of_period(
+        &mut self,
+        period_start_ms: i64,
+        next: impl Fn(Step) -> Next,
+    ) -> Next {
+        let counted = match self.counted_period {
+            Some(counted) if counted.period_start_ms == period_start_ms => counted,
+            _ => CountedPeriod {
+                period_start_ms,
+                from: self.step,
+                furthest: None,
+            },
+        };
+        let from = counted.from;
+        let this = match next(from) {
+            Next::Stay => Next::Go(from),
+            next => next,
+        };
+        let furthest = match counted.furthest {
+            Some(before) if before.reach(from) >= this.reach(from) => before,
+            _ => this,
+        };
+        self.counted_period = Some(CountedPeriod {
+            furthest: Some(furthest),
+            ..counted
+        });
+        furthest
+    }
+
+    /// The received message of a start counts as the first of its period: it gave the state the
+    /// QSO starts in.
+    pub fn started_by(&mut self, period_start_ms: i64) {
+        self.counted_period = Some(CountedPeriod {
+            period_start_ms,
+            from: self.step,
+            furthest: Some(Next::Go(self.step)),
+        });
     }
 
     /// The message of the QSO that a transmission sends.
@@ -362,6 +519,7 @@ impl Active {
             Number::Tx3 => {
                 self.first_tx3_ms.get_or_insert(period_start_ms);
             }
+            Number::Tx4 => self.tx4_sent = true,
             _ => {}
         }
         if let Some(exchange) = &text.exchange {

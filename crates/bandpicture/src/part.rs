@@ -169,6 +169,8 @@ impl BandPicture {
 
     /// BandPicture::decodingPort.periodDecoded.
     pub fn period_decoded(&mut self, period_decoded: PeriodDecoded) {
+        // The QSO first: ranking's RankedList is read with what the QSO made of the period.
+        self.seams.qso.period_decoded(period_decoded);
         self.seams.ranking.period_decoded(period_decoded);
     }
 

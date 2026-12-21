@@ -327,6 +327,34 @@ fn completed(out: &[Out]) -> Vec<&CompletedQSO> {
 }
 
 #[test]
+fn his_73_before_the_rrr_went_out_takes_the_qso_to_its_73() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "HB9BLA K1ABC FN42", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA -05", 15_000);
+    qso.decoded_message(standard("HB9BLA K1ABC R-14", 30_000));
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA RRR"));
+    // No transmission in 45 000; his 73 comes before the RRR went on the air.
+    qso.decoded_message(standard("HB9BLA K1ABC 73", 60_000));
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA 73"));
+    assert!(completed(&world.taken()).is_empty());
+    transmit(&mut qso, &world, "K1ABC HB9BLA 73", 75_000);
+    assert_eq!(completed(&world.taken()).len(), 1);
+}
+
+#[test]
+fn a_report_after_his_rrr_in_the_same_period_steps_nothing_back() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "HB9BLA K1ABC -08", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
+    qso.decoded_message(standard("HB9BLA K1ABC RRR", 30_000));
+    qso.decoded_message(standard("HB9BLA K1ABC -08", 30_000));
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA 73"));
+    // In a later period his report steps it back.
+    qso.decoded_message(standard("HB9BLA K1ABC -08", 60_000));
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA R-05"));
+}
+
+#[test]
 fn a_qso_runs_from_the_call_to_the_log() {
     let (mut qso, world) = qso(Activity::None);
     call(&mut qso, "CQ K1ABC FN42", 0);
@@ -496,6 +524,7 @@ fn a_free_text_near_him_ends_his_other_qso() {
     let (mut qso, _world) = qso(Activity::None);
     call(&mut qso, "CQ K1ABC FN42", 0);
     qso.decoded_message(standard("W1AW K1ABC -12", 30_000));
+    period_decoded(&mut qso, 30_000);
     assert_eq!(qso.busy_with(), Some("W1AW"));
     let free_text = |frequency_hz| {
         let fields = PayloadFields::FreeText(FreeTextFields {
@@ -507,7 +536,26 @@ fn a_free_text_near_him_ends_his_other_qso() {
         }
     };
     qso.decoded_message(free_text(1211.0));
+    period_decoded(&mut qso, 60_000);
     assert_eq!(qso.busy_with(), Some("W1AW"));
     qso.decoded_message(free_text(1210.0));
+    assert_eq!(
+        qso.busy_with(),
+        Some("W1AW"),
+        "only its PeriodDecoded settles it"
+    );
+    period_decoded(&mut qso, 60_000);
     assert_eq!(qso.busy_with(), None);
+}
+
+/// The PeriodDecoded of the period that starts at `period_start_ms`.
+fn period_decoded(qso: &mut QSO, period_start_ms: i64) {
+    qso.period_decoded(PeriodDecoded {
+        period_start_ms,
+        first_number: 0,
+        next_number: 0,
+        complete: true,
+        transmit_period: false,
+        decoded_late: false,
+    });
 }

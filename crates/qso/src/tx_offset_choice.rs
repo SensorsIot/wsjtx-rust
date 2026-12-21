@@ -33,12 +33,13 @@ pub struct TxChoice {
 }
 
 /// WstxQSO::TxOffsetChoice, within free_slot_choice_limits. `operating_mode` gives the width of a
-/// signal and the highest candidate, also while there is no free slot status.
+/// signal and the highest candidate, also while there is no free slot status. `other_signals_hz`:
+/// the other station's signals, each of which the choice keeps clear of; none, no clearance.
 pub fn tx_offset_choice(
     free_slot_status: Option<&FreeSlotStatus>,
     operating_mode: OperatingMode,
     tx_offset_hz: f64,
-    other_signal_hz: Option<i64>,
+    other_signals_hz: &[i64],
     purpose: ChoicePurpose,
 ) -> Option<TxChoice> {
     let (width_hz, high_hz) = match operating_mode {
@@ -52,7 +53,7 @@ pub fn tx_offset_choice(
         ),
     };
     let clear_of_other = |offset_hz: f64| {
-        other_signal_hz.map_or(true, |other_hz| {
+        other_signals_hz.iter().all(|&other_hz| {
             let apart_hz = (offset_hz - other_hz as f64).abs();
             apart_hz >= (free_slot_choice_limits::CLEARANCE_HZ + width_hz) as f64
         })

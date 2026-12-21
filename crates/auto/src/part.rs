@@ -18,7 +18,7 @@ use crate::message::{completes, goes_to, is_standard_callsign, plain, sender};
 use crate::periods::{parity, Transmissions};
 use crate::port::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
 use crate::qso_work::{Heard, PskCase, QsoWork, Verdict};
-use crate::ranked::{contest_order, first_of_each_callsign, messages_of, newest_of};
+use crate::ranked::{contest_order, first_of_each_callsign, messages_of, signals_of};
 use crate::seams::{
     QsoSeam, ReceiveSeam, SettingsAttribute, SettingsSeam, StationAttribute, StationSeam,
     TransmitSeam,
@@ -75,7 +75,7 @@ pub struct Auto {
 
 /// WstxQSO::TxOffsetChoice.
 type Choice =
-    fn(Option<&FreeSlotStatus>, OperatingMode, f64, Option<i64>, ChoicePurpose) -> Option<TxChoice>;
+    fn(Option<&FreeSlotStatus>, OperatingMode, f64, &[i64], ChoicePurpose) -> Option<TxChoice>;
 
 /// Whose autoKeys Auto works by ('CL-039-22').
 #[derive(Debug, PartialEq, Eq)]
@@ -376,7 +376,7 @@ impl Auto {
     }
 
     fn start_cq(&mut self) {
-        self.choose_offset(ChoicePurpose::ForCq, None);
+        self.choose_offset(ChoicePurpose::ForCq, &[]);
         self.seams.qso.start_cq(StartCQ);
         if self.seams.qso.qso_active() {
             self.memory.cq_wait = 0;
@@ -425,8 +425,8 @@ impl Auto {
         purpose: ChoicePurpose,
     ) -> bool {
         let ranked = &list.ranked_messages[place];
-        let signal_hz = newest_of(list, &callsign).map(|message| message.frequency_hz);
-        self.choose_offset(purpose, signal_hz);
+        let signals_hz = signals_of(list, &callsign);
+        self.choose_offset(purpose, &signals_hz);
         self.seams.qso.call_station(ranked.decoded_message.clone());
         let other = self.seams.qso.other_callsign();
         if !self.seams.qso.qso_active()
@@ -435,7 +435,9 @@ impl Auto {
             return false;
         }
         let mut qso = QsoWork::called(callsign, ranked.clone());
-        qso.signal_hz = signal_hz;
+        if !signals_hz.is_empty() {
+            qso.signals_hz = signals_hz;
+        }
         self.memory.cq_wait = 0;
         self.memory.cq_due = false;
         self.memory.cq_pause_left = None;
@@ -485,7 +487,7 @@ impl Auto {
                 return;
             }
             if self.another_on_offset(list, None) {
-                self.choose_offset(ChoicePurpose::ForMove, None);
+                self.choose_offset(ChoicePurpose::ForMove, &[]);
             }
         }
         self.work = Some(Work::Cq { unanswered });
@@ -499,28 +501,32 @@ impl Auto {
         }
         let keys = self.keys();
         let heard = self.heard(&list, &qso);
-        let newest_hz = newest_of(&list, &qso.other).map(|message| message.frequency_hz);
-        qso.signal_hz = newest_hz.or(qso.signal_hz);
+        let newest_hz = signals_of(&list, &qso.other);
+        if !newest_hz.is_empty() {
+            qso.signals_hz = newest_hz.clone();
+        }
         let verdict = qso.take(&heard, &keys);
         if let Verdict::Leave(reason) = verdict {
             self.leave(list, qso.other, reason, &keys);
             return;
         }
         if verdict == Verdict::Move {
-            if self.choose_offset(ChoicePurpose::ForMove, qso.signal_hz) {
+            if self.choose_offset(ChoicePurpose::ForMove, &qso.signals_hz) {
                 qso.moved();
             }
         } else if heard.his_parity {
             // The clearance of the Tx offset choice ('CL-039-09'): lower edges less than
             // clearanceHz plus the signal's width apart.
             let clearance_hz = (CLEARANCE_HZ + self.signal_width_hz()) as f64;
-            let on_him =
-                newest_hz.is_some_and(|hz| (hz - self.tx_offset_hz()).abs() < clearance_hz);
+            let tx_offset_hz = self.tx_offset_hz();
+            let on_him = newest_hz
+                .iter()
+                .any(|hz| (hz - tx_offset_hz).abs() < clearance_hz);
             let on_another = !heard.progress
                 && !self.hears_clearly()
                 && self.another_on_offset(&list, Some(&qso.other));
             if on_him || on_another {
-                self.choose_offset(ChoicePurpose::ForMove, qso.signal_hz);
+                self.choose_offset(ChoicePurpose::ForMove, &qso.signals_hz);
             }
         }
         self.leave_count =
@@ -666,13 +672,14 @@ impl Auto {
 
     /// Makes the Tx offset choice and asks transmit for it ('CL-039-09'); says whether it changes
     /// the Tx offset.
-    fn choose_offset(&mut self, purpose: ChoicePurpose, signal_hz: Option<f64>) -> bool {
+    fn choose_offset(&mut self, purpose: ChoicePurpose, signals_hz: &[f64]) -> bool {
         let current_hz = self.tx_offset_hz();
+        let signals_hz: Vec<i64> = signals_hz.iter().map(|hz| hz.round() as i64).collect();
         let choice = (self.choice)(
             self.seams.receive.free_slot_status().as_ref(),
             self.seams.station.operating_mode(),
             current_hz,
-            signal_hz.map(|hz| hz.round() as i64),
+            &signals_hz,
             purpose,
         );
         let Some(choice) = choice else {

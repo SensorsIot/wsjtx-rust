@@ -462,6 +462,10 @@ impl band_picture::QsoSeam for Ends {
     fn decoded_message(&mut self, decoded_message: band_picture::DecodedMessage) {
         self.step(|station| station.at_qso(|qso| qso.decoded_message(decoded_message)));
     }
+
+    fn period_decoded(&mut self, period_decoded: band_picture::PeriodDecoded) {
+        self.step(move |station| station.at_qso(|qso| qso.period_decoded(period_decoded)));
+    }
 }
 
 impl band_picture::RankingSeam for Ends {
