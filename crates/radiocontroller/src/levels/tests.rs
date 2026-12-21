@@ -11,7 +11,6 @@ fn settings() -> RadioControllerSettings {
         station_records: Vec::new(),
         input_audio_endpoint: None,
         output_audio_endpoint: None,
-        remember_tx_level: false,
         remember_tune_level: false,
         kept_tx_levels: Vec::new(),
         kept_tune_levels: Vec::new(),
@@ -26,7 +25,6 @@ fn settings() -> RadioControllerSettings {
 
 fn remembering() -> Levels {
     let mut s = settings();
-    s.remember_tx_level = true;
     s.remember_tune_level = true;
     Levels::new(&s)
 }
@@ -277,15 +275,10 @@ fn a_level_set_during_a_tone_goes_where_the_memory_says() {
         band: "20m".to_owned(),
         drive_db,
     };
-    // (rememberTxLevel, rememberTuneLevel) with the counting level after the tone and the tune entry.
-    for (tx, tune, counting, tune_level) in [
-        (false, false, -5, None),
-        (true, false, -20, None),
-        (false, true, -20, Some(-5)),
-        (true, true, -20, Some(-5)),
-    ] {
+    // rememberTuneLevel with the counting level after the tone and the tune entry: the band's own
+    // level counts again after the tone either way.
+    for (tune, counting, tune_level) in [(false, -20, None), (true, -20, Some(-5))] {
         let mut s = settings();
-        s.remember_tx_level = tx;
         s.remember_tune_level = tune;
         let mut levels = Levels::new(&s);
         levels.band_became("20m");
@@ -294,11 +287,11 @@ fn a_level_set_during_a_tone_goes_where_the_memory_says() {
         levels.set_tx_level(&set(-5));
         assert_eq!(levels.tone_db(), Some(-5));
         levels.tone_ended();
-        assert_eq!(levels.counting_db(Some("20m")), counting, "{tx} {tune}");
+        assert_eq!(levels.counting_db(Some("20m")), counting, "{tune}");
         assert_eq!(
             entry(&levels.tune_levels, "20m").map(|e| e.drive_db),
             tune_level,
-            "{tx} {tune}"
+            "{tune}"
         );
     }
 }
@@ -326,13 +319,26 @@ fn only_what_changed_and_is_remembered_is_kept() {
     let mut levels = Levels::new(&settings());
     levels.band_became("20m");
     power(&mut levels, "20m", 50);
-    assert!(levels.changes_to_keep().is_empty());
-    levels.remember(true, false);
-    assert_eq!(levels.changes_to_keep().len(), 2);
-    levels.band_became("20m");
     assert!(matches!(
         levels.changes_to_keep()[..],
-        [SettingChange::KeptTxLevels(_)]
+        [
+            SettingChange::KeptTxLevels(_),
+            SettingChange::KeptTxPowers(_)
+        ]
     ));
+    // A band with an entry adds none.
+    levels.band_became("20m");
+    assert!(levels.changes_to_keep().is_empty());
+    // The Tune levels while their memory is off are not kept; it coming on keeps them.
+    levels.take_meters(NO_ALC);
+    levels.tone_begins(false, Some("20m".to_owned()));
+    levels.tone_ended();
+    assert!(levels.changes_to_keep().is_empty());
+    levels.remember(true);
+    assert!(matches!(
+        levels.changes_to_keep()[..],
+        [SettingChange::KeptTuneLevels(_)]
+    ));
+    levels.remember(true);
     assert!(levels.changes_to_keep().is_empty());
 }

@@ -636,7 +636,6 @@ impl Shack {
             station_records: Vec::new(),
             input_audio_endpoint: Some("in".to_owned()),
             output_audio_endpoint: Some("out".to_owned()),
-            remember_tx_level: false,
             remember_tune_level: false,
             kept_tx_levels: Vec::new(),
             kept_tune_levels: Vec::new(),

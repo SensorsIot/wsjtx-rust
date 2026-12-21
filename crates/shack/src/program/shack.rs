@@ -919,7 +919,6 @@ fn settings_values(values: &SettingsValues) -> Vec<UiValue> {
         UiValue::DecodeDepth(values.decode_depth),
         UiValue::SuperFoxTolerance(values.super_fox_tolerance),
         UiValue::Split(values.split),
-        UiValue::RememberTxLevel(values.remember_tx_level),
         UiValue::RememberTuneLevel(values.remember_tune_level),
         UiValue::MostWantedListInUse(
             values
@@ -974,7 +973,6 @@ fn radio_values(radio: &RadioValues) -> Vec<UiValue> {
     let transmitter = radio.transmitter_twin.clone();
     vec![
         UiValue::TxLevels(transmitter.tx_levels),
-        UiValue::CommonTxLevel(transmitter.common_tx_level),
         UiValue::ToneLevel(transmitter.tone_level),
         UiValue::TuneLevels(transmitter.tune_levels),
         UiValue::TxPowers(transmitter.tx_powers),

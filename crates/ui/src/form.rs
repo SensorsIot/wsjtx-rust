@@ -67,7 +67,6 @@ impl ShackValue {
             ShackValue {
                 ShackClosing,
                 TxLevels,
-                CommonTxLevel,
                 ToneLevel,
                 TuneLevels,
                 TxPowers,
@@ -105,7 +104,6 @@ impl ShackValue {
                 DecodeDepth,
                 SuperFoxTolerance,
                 Split,
-                RememberTxLevel,
                 RememberTuneLevel,
                 MostWantedListInUse,
                 WantedList,

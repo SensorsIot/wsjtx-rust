@@ -555,7 +555,6 @@ fn setting_change(name: &str, json: Json) -> Read<SettingChange> {
         "decode_depth" => C::DecodeDepth(value(json)?),
         "super_fox_tolerance" => C::SuperFoxTolerance(value(json)?),
         "split" => C::Split(value(json)?),
-        "remember_tx_level" => C::RememberTxLevel(value(json)?),
         "remember_tune_level" => C::RememberTuneLevel(value(json)?),
         "kept_tx_levels" => C::KeptTxLevels(value(json)?),
         "kept_tune_levels" => C::KeptTuneLevels(value(json)?),

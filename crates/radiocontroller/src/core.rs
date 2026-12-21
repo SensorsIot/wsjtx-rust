@@ -710,10 +710,7 @@ impl Core {
         if self.settings.slice_count > before.slice_count {
             self.flex.opens_none = false;
         }
-        self.levels.remember(
-            self.settings.remember_tx_level,
-            self.settings.remember_tune_level,
-        );
+        self.levels.remember(self.settings.remember_tune_level);
 
         let after = &self.settings;
         let elsewhere = (

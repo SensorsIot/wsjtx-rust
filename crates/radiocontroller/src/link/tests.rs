@@ -1,4 +1,4 @@
-use wstx_settings::{SettingChange, SplitOperation, StationLetter};
+use wstx_settings::{BandLevel, SettingChange, SplitOperation, StationLetter};
 use wstx_transmit::{
     HaltAudio, ReleaseTransmitter, Tone, TransmitterNeed, TransmitterRefusal, TransmitterUse,
     Waveform,
@@ -699,7 +699,17 @@ fn a_finding_steps_up_until_the_alc_passes_its_limit() {
     let ended = Got::Refused(TransmitterRefusal::FindingEnded);
     assert_eq!(shack.got().last(), Some(&ended));
     let saved = shack.world.borrow().saved.last().map(|s| s.changes.clone());
-    assert_eq!(saved, Some(vec![SettingChange::KeptCommonTxLevel(-28)]));
+    let band = BandLevel {
+        band: "20m".to_owned(),
+        drive_db: -28,
+    };
+    assert_eq!(
+        saved,
+        Some(vec![
+            SettingChange::KeptTxLevels(vec![band]),
+            SettingChange::KeptCommonTxLevel(-28)
+        ])
+    );
 }
 
 #[test]
@@ -965,8 +975,16 @@ fn an_unnamed_flexradio_is_named_and_linked_without_a_second_search() {
     });
     shack.part.shack_in_service_changed(true);
     shack.run_until("the link", |s| s.part.attached_letters() == [A]);
-    let saved = shack.world.borrow().saved[0].changes.clone();
-    assert_eq!(saved, [SettingChange::Radio(Some(flex_radio()))]);
+    // The band taken up keeps its level too (KeptTxLevels); the radio is saved once.
+    let radio = SettingChange::Radio(Some(flex_radio()));
+    let saved: Vec<_> = shack
+        .world
+        .borrow()
+        .saved
+        .iter()
+        .map(|s| s.changes.clone())
+        .collect();
+    assert_eq!(saved.iter().filter(|c| c.contains(&radio)).count(), 1);
     let mut settings = shack.settings.clone();
     settings.radio = Some(flex_radio());
     shack

@@ -176,7 +176,6 @@ flows! {
     ShackValueName {
         shack_closing => ShackClosing(bool),
         tx_levels => TxLevels(Vec<BandLevel>),
-        common_tx_level => CommonTxLevel(i64),
         tone_level => ToneLevel(Option<i64>),
         tune_levels => TuneLevels(Vec<BandLevel>),
         tx_powers => TxPowers(Vec<BandPower>),
@@ -214,7 +213,6 @@ flows! {
         decode_depth => DecodeDepth(DecodeDepth),
         super_fox_tolerance => SuperFoxTolerance(i64),
         split => Split(SplitOperation),
-        remember_tx_level => RememberTxLevel(bool),
         remember_tune_level => RememberTuneLevel(bool),
         most_wanted_list_in_use => MostWantedListInUse(Option<MostWantedListDate>),
         wanted_list => WantedList(Vec<WantedEntry>),

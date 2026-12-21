@@ -12,9 +12,9 @@ use crate::values::{
 };
 
 pub(crate) struct Levels {
-    remember_tx_level: bool,
     remember_tune_level: bool,
     pub(crate) tx_levels: Vec<BandLevel>,
+    /// commonTxLevel: the last level set outside a tone, which a band without an entry starts from.
     pub(crate) common_tx_level: i64,
     pub(crate) tune_levels: Vec<BandLevel>,
     pub(crate) tx_powers: Vec<BandPower>,
@@ -87,18 +87,16 @@ fn below_target(po_pct: i64, band_power: Option<i64>) -> bool {
 
 impl Levels {
     pub(crate) fn new(settings: &RadioControllerSettings) -> Self {
-        let kept = |on: bool, levels: &Vec<BandLevel>| if on { levels.clone() } else { Vec::new() };
         Levels {
-            remember_tx_level: settings.remember_tx_level,
             remember_tune_level: settings.remember_tune_level,
-            tx_levels: kept(settings.remember_tx_level, &settings.kept_tx_levels),
+            tx_levels: settings.kept_tx_levels.clone(),
             common_tx_level: settings.kept_common_tx_level,
-            tune_levels: kept(settings.remember_tune_level, &settings.kept_tune_levels),
-            tx_powers: if settings.remember_tx_level {
-                settings.kept_tx_powers.clone()
+            tune_levels: if settings.remember_tune_level {
+                settings.kept_tune_levels.clone()
             } else {
                 Vec::new()
             },
+            tx_powers: settings.kept_tx_powers.clone(),
             alc_known: ALCKnown::Unknown,
             finding: false,
             result: None,
@@ -113,16 +111,12 @@ impl Levels {
         }
     }
 
-    /// The settings have changed. A setting that comes on has the entries kept as they are now.
-    pub(crate) fn remember(&mut self, tx_level: bool, tune_level: bool) {
-        if tx_level && !self.remember_tx_level {
-            self.to_keep.tx_levels = true;
-            self.to_keep.tx_powers = true;
-        }
+    /// The settings have changed. rememberTuneLevel that comes on has the entries kept as they are
+    /// now.
+    pub(crate) fn remember(&mut self, tune_level: bool) {
         if tune_level && !self.remember_tune_level {
             self.to_keep.tune_levels = true;
         }
-        self.remember_tx_level = tx_level;
         self.remember_tune_level = tune_level;
     }
 
@@ -130,13 +124,13 @@ impl Levels {
     pub(crate) fn changes_to_keep(&mut self) -> Vec<SettingChange> {
         let keep = std::mem::take(&mut self.to_keep);
         let mut changes = Vec::new();
-        if keep.tx_levels && self.remember_tx_level {
+        if keep.tx_levels {
             changes.push(SettingChange::KeptTxLevels(self.tx_levels.clone()));
         }
         if keep.tune_levels && self.remember_tune_level {
             changes.push(SettingChange::KeptTuneLevels(self.tune_levels.clone()));
         }
-        if keep.tx_powers && self.remember_tx_level {
+        if keep.tx_powers {
             changes.push(SettingChange::KeptTxPowers(self.tx_powers.clone()));
         }
         if keep.common {
@@ -183,8 +177,7 @@ impl Levels {
 
     /// The level that counts for a station on the band, outside a tone.
     pub(crate) fn counting_db(&self, band: Option<&str>) -> i64 {
-        band.filter(|_| self.remember_tx_level)
-            .and_then(|band| self.tx_entry(band))
+        band.and_then(|band| self.tx_entry(band))
             .map_or(self.common_tx_level, |e| e.drive_db)
     }
 
@@ -193,10 +186,10 @@ impl Levels {
         self.tone.as_ref().map(|t| t.level_db)
     }
 
-    /// A station's band has become this one: while rememberTxLevel is on and the band has no
-    /// entry, it takes commonTxLevel as its entry.
+    /// A station's band has become this one: a band without an entry takes commonTxLevel as its
+    /// entry.
     pub(crate) fn band_became(&mut self, band: &str) {
-        if self.remember_tx_level && self.tx_entry(band).is_none() {
+        if self.tx_entry(band).is_none() {
             put(&mut self.tx_levels, band, self.common_tx_level);
             self.to_keep.tx_levels = true;
         }
@@ -207,7 +200,7 @@ impl Levels {
             self.common_tx_level = drive_db;
             self.to_keep.common = true;
         }
-        if let Some(band) = band.filter(|_| self.remember_tx_level) {
+        if let Some(band) = band {
             if self.tx_entry(band).map(|e| e.drive_db) != Some(drive_db) {
                 put(&mut self.tx_levels, band, drive_db);
                 self.to_keep.tx_levels = true;
@@ -242,8 +235,6 @@ impl Levels {
         if self.remember_tune_level {
             put(&mut self.tune_levels, &set.band, set.drive_db);
             self.to_keep.tune_levels = true;
-        } else if !self.remember_tx_level {
-            self.set_level(None, set.drive_db);
         }
     }
 

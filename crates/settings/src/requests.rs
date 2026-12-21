@@ -243,7 +243,6 @@ pub(crate) fn change_name(change: &SettingChange) -> String {
         C::DecodeDepth(_) => "decodeDepth",
         C::SuperFoxTolerance(_) => "superFoxTolerance",
         C::Split(_) => "split",
-        C::RememberTxLevel(_) => "rememberTxLevel",
         C::RememberTuneLevel(_) => "rememberTuneLevel",
         C::KeptTxLevels(_) => "keptTxLevels",
         C::KeptTuneLevels(_) => "keptTuneLevels",
@@ -333,7 +332,6 @@ fn change_order(change: &SettingChange) -> (u8, u8) {
         C::DecodeDepth(_) => 27,
         C::SuperFoxTolerance(_) => 28,
         C::Split(_) => 29,
-        C::RememberTxLevel(_) => 30,
         C::RememberTuneLevel(_) => 31,
         C::KeptTxLevels(_) => 32,
         C::KeptTuneLevels(_) => 33,
@@ -536,7 +534,6 @@ fn change_rule(ctx: &Context<'_>, operator: bool, change: &SettingChange) -> Che
         | C::EnableAp(_)
         | C::DecodeDepth(_)
         | C::Split(_)
-        | C::RememberTxLevel(_)
         | C::RememberTuneLevel(_) => Ok(()),
     }
 }
@@ -593,7 +590,6 @@ fn apply_change(store: &mut Store, change: &SettingChange) {
         C::DecodeDepth(x) => v.decode_depth = x,
         C::SuperFoxTolerance(x) => v.super_fox_tolerance = x,
         C::Split(x) => v.split = x,
-        C::RememberTxLevel(x) => v.remember_tx_level = x,
         C::RememberTuneLevel(x) => v.remember_tune_level = x,
         C::KeptTxLevels(x) => v.kept_tx_levels = x,
         C::KeptTuneLevels(x) => v.kept_tune_levels = x,

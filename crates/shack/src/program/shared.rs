@@ -270,7 +270,6 @@ impl Settings {
             station_records: values.station_records.clone(),
             input_audio_endpoint: values.input_audio_endpoint.clone(),
             output_audio_endpoint: values.output_audio_endpoint.clone(),
-            remember_tx_level: values.remember_tx_level,
             remember_tune_level: values.remember_tune_level,
             kept_tx_levels: values.kept_tx_levels.clone(),
             kept_tune_levels: values.kept_tune_levels.clone(),

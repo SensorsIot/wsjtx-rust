@@ -745,12 +745,9 @@ export function buildShackUI(place, act) {
         const mode = value("level_mode");
         return `Levels set ${mode ? words("level_mode", mode) : NOT_KNOWN}`;
       }),
-      textOf("common_tx_level", () => {
-        const common = value("common_tx_level");
+      textOf("tone_level", () => {
         const tone = value("tone_level");
-        const parts = [`Common drive ${Number.isFinite(common) ? `${common} dB` : NOT_KNOWN}`];
-        if (Number.isFinite(tone)) parts.push(`Tune tone ${tone} dB`);
-        return parts.join(" · ");
+        return Number.isFinite(tone) ? `Tune tone ${tone} dB` : "";
       }),
       textOf("result", () => {
         const parts = [];
@@ -762,7 +759,6 @@ export function buildShackUI(place, act) {
         return parts.join(" · ");
       }),
       levelRows,
-      setting("remember_tx_level", "Remember the Tx levels", "check"),
       setting("remember_tune_level", "Remember the Tune levels", "check"),
       el("h4", { text: "Working frequencies" }),
       frequencyRows,
