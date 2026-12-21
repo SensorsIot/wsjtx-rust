@@ -248,8 +248,11 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
     assert_ne!(minimum_db, builtin_operating_strategies::MINIMUM_SNR_DB);
     let minimum = format!(r#""{MINIMUM_SNR_DB_MEMBER}":{minimum_db},"#);
     let minimum_value = Some(minimum_db);
+    // Present under every operating strategy; the shipped one and the other.
+    let skip_worked = i % 2 == 1;
+    let skip = format!(r#""{SKIP_WORKED_MEMBER}":{skip_worked},"#);
     let text = format!(
-        r#"{{"name":{name},"ranking_keys":{{{bands}"worked_before_thing":{things},
+        r#"{{"name":{name},"ranking_keys":{{{bands}{skip}"worked_before_thing":{things},
         "worked_before_scope":"{scope}","worked_before_basis":"{basis}","region":"{region}",
         "region_continents":{continents},{minimum}"worked_since":{since},"treat73_as_cq":false,
         "dxcc_entities":{{"included":[{{"kind":"prefix","value":"HB","bands":{{"bands":["20m"]}}}}],
@@ -270,6 +273,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         name: name.into(),
         ranking_keys: RankingKeys {
             bands: bands_value,
+            skip_worked: Some(skip_worked),
             worked_before_thing: values(&THINGS),
             worked_before_scope: Some(scope_value),
             worked_before_basis: Some(basis_value),
@@ -340,6 +344,7 @@ fn contest_keys() -> (String, ContestKeys) {
             bands: Some(OperatingStrategyBands {
                 bands: texts(&["40m"]),
             }),
+            skip_worked: None,
             worked_before_thing: Vec::new(),
             worked_before_scope: None,
             worked_before_basis: None,
@@ -1032,6 +1037,7 @@ fn station_record_without_its_strategy_has_default_and_stays_otherwise() {
 
 const LEAVE_FOR_CALLING_STATIONS: &str = "leave_for_calling_stations";
 const MINIMUM_SNR_DB_MEMBER: &str = "minimum_snr_db";
+const SKIP_WORKED_MEMBER: &str = "skip_worked";
 
 /// Removes this member from every object in this value; how many it removed.
 fn remove_from_every_object(json: &mut Json, member: &str) -> usize {
@@ -1185,6 +1191,86 @@ fn ranking_keys_kept_without_minimum_snr_db_have_the_shipped_one_and_a_contest_n
     let keys = kept[0].at(&["keys", "ranking_keys"]).members();
     assert!(
         matches!(keys.get(MINIMUM_SNR_DB_MEMBER), None | Some(Json::Null)),
+        "contestKeys: {keys:?}"
+    );
+}
+
+// Factor: rankingKeysKept=withoutSkipWorked
+// Proves: TC-022-003-E
+#[test]
+fn ranking_keys_kept_without_skip_worked_have_the_shipped_one_and_a_contest_none() {
+    let shipped = builtin_operating_strategies::SKIP_WORKED;
+    let folder = TestFolder::new();
+    write_files(folder.path(), 0);
+    let mut removed = Vec::new();
+    for file in [SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE] {
+        let mut json = read_json(folder.path(), file);
+        removed.push((
+            file,
+            remove_from_every_object(&mut json, SKIP_WORKED_MEMBER),
+        ));
+        fs::write(folder.join(file), json.write()).unwrap();
+    }
+    let (_, shack) = shack_settings(0);
+    let (_, saved) = strategies();
+    let (_, contests) = contests();
+    // Two StationRecords' selectedStrategy; every strategy; a contest has none to remove.
+    assert_eq!(
+        removed,
+        [
+            (SHACK_SETTINGS, shack.station_records.len()),
+            (OPERATING_STRATEGIES, saved.len()),
+            (CONTEST_FILE, 0)
+        ],
+        "inconclusive: the files carried the member"
+    );
+    assert!(
+        saved
+            .iter()
+            .chain(shack.station_records.iter().map(|r| &r.selected_strategy))
+            .any(|s| s.ranking_keys.skip_worked != Some(shipped)),
+        "inconclusive: every kept strategy had the shipped skipWorked already"
+    );
+    assert!(
+        contests
+            .iter()
+            .all(|c| c.ranking_keys.skip_worked.is_none())
+            && !shack.contest_keys.is_empty()
+            && shack
+                .contest_keys
+                .iter()
+                .all(|k| k.keys.ranking_keys.skip_worked.is_none()),
+        "inconclusive: a contest of the files had skipWorked, or no contestKeys was kept"
+    );
+
+    let mut bench = start(folder.path());
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![], "each part is used");
+    let mut expected = builtin_operating_strategies();
+    expected[4] = saved[0].clone();
+    expected.extend_from_slice(&saved[1..]);
+    for strategy in &mut expected {
+        strategy.ranking_keys.skip_worked = Some(shipped);
+    }
+    assert_eq!(v.operating_strategies, expected, "an operating strategy");
+    let mut records = shack.station_records.clone();
+    for record in &mut records {
+        record.selected_strategy.ranking_keys.skip_worked = Some(shipped);
+    }
+    assert_eq!(
+        v.station_records, records,
+        "a StationRecord's selectedStrategy"
+    );
+    assert_eq!(v.contests, contests, "the ContestFile: without skipWorked");
+    // contestKeys is no value of settingsPort: the part, written whole as it was taken, has none.
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
+    let mut written = read_json(folder.path(), SHACK_SETTINGS);
+    let Json::Array(kept) = written.at(&["contest_keys"]) else {
+        panic!("an array")
+    };
+    let keys = kept[0].at(&["keys", "ranking_keys"]).members();
+    assert!(
+        matches!(keys.get(SKIP_WORKED_MEMBER), None | Some(Json::Null)),
         "contestKeys: {keys:?}"
     );
 }

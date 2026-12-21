@@ -1237,6 +1237,14 @@ pub fn shipped_minimum_snr_db() -> i64 {
         .unwrap_or_else(|_| panic!("minimumSnrDb: {value}"))
 }
 
+/// The skipWorked Settings.sysml ships in BuiltinOperatingStrategies::base.
+pub fn shipped_skip_worked() -> bool {
+    let value = shipped_ranking_key(BUILTIN_BASE, "skipWorked");
+    value
+        .parse()
+        .unwrap_or_else(|_| panic!("skipWorked: {value}"))
+}
+
 /// The FlexRadio models of ShackSettings::radioList with the slices each offers, in the order
 /// the SysmlModel lists them.
 pub fn flex_models() -> Vec<(String, i64)> {

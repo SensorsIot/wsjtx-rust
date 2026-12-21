@@ -7,7 +7,8 @@
 //! WorkedBeforeThingNames), takes every region and only the US state CT; the state comes from
 //! the worked set (a record of 2020 that names CT, outside the strategy's window of 2026);
 //! neither the callsign nor the DXCCEntity is worked in the window; no Most Wanted list. The
-//! strategy's minimumSnrDb equals the SNR of every decoded message of the fixtures.
+//! strategy's minimumSnrDb equals the SNR of every decoded message of the fixtures; its
+//! skipWorked is on.
 
 mod common;
 
@@ -311,9 +312,50 @@ fn callsign_worked_only_on_another_band_stays_a_candidate() {
 #[test]
 fn callsign_worked_on_this_band_in_this_operating_mode_is_worked() {
     let mut setup = base();
+    assert_eq!(setup.keys.skip_worked, Some(true), "workedSkip=skipped");
     setup.records.push(in_window("K1ABC", "20m"));
     let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
     assert_halted(&r, WhyText::WORKED);
+}
+
+// Factor: workedSkip=notSkipped, workedStanding=workedThisBandAndOperatingMode
+// Proves: TC-039-030-P
+#[test]
+fn with_skip_worked_off_a_station_worked_on_this_band_in_this_operating_mode_has_a_rank() {
+    // The record is not confirmed: by the basis notConfirmed the callsign and the DXCCEntity
+    // stay new, so only the worked line could halt it.
+    let mut setup = base();
+    setup.keys.skip_worked = Some(false);
+    setup.records.push(in_window("K1ABC", "20m"));
+    let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
+    assert_candidate(&r);
+    let expected = format!("{}{ON_TEXT}20m", new_things(&BASE_THINGS));
+    assert_eq!(why(&r), expected, "{r:#?}");
+}
+
+// Factor: workedSkip=notSkipped, workedStanding=workedThisBandAndOperatingMode, rankedMessage=a callsign the guard refuses
+// Proves: TC-039-030-N
+#[test]
+fn with_skip_worked_off_a_worked_station_is_still_halted_by_the_next_line() {
+    // The worked line comes before the callsign guard; with skipWorked off it halts nobody and
+    // the guard decides.
+    let mut setup = base();
+    setup.keys.skip_worked = Some(false);
+    setup.records.push(in_window("K1ABC/R", "20m"));
+    let r = rank_alone(setup, cq("K1ABC/R", None));
+    assert_halted(&r, WhyText::CALLSIGN_GUARD);
+}
+
+// Factor: workedSkip=notSkipped, workedStanding=worked and confirmed on this band in this OperatingMode
+// Proves: TC-039-030-N
+#[test]
+fn with_skip_worked_off_a_station_worked_before_for_every_thing_is_not_new() {
+    // skipWorked leaves out the worked line only, not the WorkedBefore line.
+    let mut setup = base();
+    setup.keys.skip_worked = Some(false);
+    setup.records.push(in_window("K1ABC", "20m").confirmed());
+    let r = rank_alone(setup, cq("K1ABC", Some("FN42")));
+    assert_halted(&r, WhyText::NOT_NEW);
 }
 
 // Factor: rankedMessage=the shack's own callsign

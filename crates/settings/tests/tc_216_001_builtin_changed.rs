@@ -240,21 +240,29 @@ fn after_the_factory_reset_every_builtin_and_contest_has_the_shipped_leave_keys(
 // Factor: shippedRankingKeys=rankingKeysShipped, builtinChange=factoryReset
 // Proves: TC-216-001-P
 #[test]
-fn after_the_factory_reset_every_builtin_has_the_shipped_minimum_and_default_its_order() {
+fn after_the_factory_reset_every_builtin_has_the_shipped_minimum_and_skip_worked_and_default_its_order(
+) {
     let minimum = shipped_minimum_snr_db();
     assert_eq!(
         builtin_operating_strategies::MINIMUM_SNR_DB,
         minimum,
         "the code's constant is the SysmlModel's"
     );
+    let skip_worked = shipped_skip_worked();
+    assert_eq!(
+        builtin_operating_strategies::SKIP_WORKED,
+        skip_worked,
+        "the code's constant is the SysmlModel's"
+    );
     let default_order = shipped_order(BUILTIN_DEFAULT);
     let default = builtin_operating_strategies::DEFAULT_NAME;
     let mut bench = Bench::new();
-    // Every built-in changed away from the shipped minimum, Default also from its order, then
-    // set back.
+    // Every built-in changed away from the shipped minimum and skipWorked, Default also from its
+    // order, then set back.
     for name in builtin_names() {
         let mut mine = changed(builtin(&name));
         mine.ranking_keys.minimum_snr_db = Some(minimum + 1);
+        mine.ranking_keys.skip_worked = Some(!skip_worked);
         if name == default {
             mine.ranking_keys.order = vec![QSOValueCriterion::Snr];
         }
@@ -274,6 +282,7 @@ fn after_the_factory_reset_every_builtin_has_the_shipped_minimum_and_default_its
         assert_eq!(names(&v), builtin_names());
         for s in &v.operating_strategies {
             assert_eq!(s.ranking_keys.minimum_snr_db, Some(minimum), "{}", s.name);
+            assert_eq!(s.ranking_keys.skip_worked, Some(skip_worked), "{}", s.name);
         }
         assert_eq!(v.operating_strategies[0].name, default);
         assert_eq!(
@@ -283,6 +292,7 @@ fn after_the_factory_reset_every_builtin_has_the_shipped_minimum_and_default_its
         assert_eq!(v.contests.len(), contest_table().len());
         for c in &v.contests {
             assert_eq!(c.ranking_keys.minimum_snr_db, None, "{}", c.id);
+            assert_eq!(c.ranking_keys.skip_worked, None, "{}", c.id);
         }
     }
 }
@@ -290,15 +300,19 @@ fn after_the_factory_reset_every_builtin_has_the_shipped_minimum_and_default_its
 // Proves: TC-216-001-N
 #[test]
 fn contest_keys_outside_the_rule_of_contest_are_refused() {
-    let mut bench = Bench::new();
-    let contest = contest_table()[0].clone();
-    let mut keys = changed_keys(&contest);
-    keys.ranking_keys.minimum_snr_db = Some(-10);
-    let answer = bench.update_contest_keys(&contest.id, keys);
-    assert_eq!(
-        refusal(&answer),
-        invalid("rankingKeys.minimumSnrDb"),
-        "absent under a contest"
-    );
-    assert_eq!(bench.values().contests, contest_table());
+    type Set = fn(&mut RankingKeys);
+    // Each absent under a contest (contestRankingKeys), given alone.
+    let rows: [(&str, Set); 2] = [
+        ("rankingKeys.minimumSnrDb", |k| k.minimum_snr_db = Some(-10)),
+        ("rankingKeys.skipWorked", |k| k.skip_worked = Some(true)),
+    ];
+    for (field, set) in rows {
+        let mut bench = Bench::new();
+        let contest = contest_table()[0].clone();
+        let mut keys = changed_keys(&contest);
+        set(&mut keys.ranking_keys);
+        let answer = bench.update_contest_keys(&contest.id, keys);
+        assert_eq!(refusal(&answer), invalid(field), "absent under a contest");
+        assert_eq!(bench.values().contests, contest_table(), "{field}");
+    }
 }
