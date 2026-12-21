@@ -1064,12 +1064,15 @@ package WstxSettings {
                a StationRecord without its selectedStrategy has Default; an AutoKeys object
                without leave_for_calling_stations has leaveForCallingStations true, in every file
                (an operating strategy, a StationRecord's selectedStrategy, contestKeys, the
-               ContestFile), so that what was kept before reads as the shipped value; without
-               shackId or revision the file is not of its form. selectedContest and
-               contestSelectedAt are the exception: they stand in the file both or neither, and
-               with one of them
-               alone it holds a value outside the rule of its definition (contestMoment), so the
-               part shackSettings cannot be used ('CL-005-01').
+               ContestFile), so that what was kept before reads as the shipped value; the
+               RankingKeys object of an operating strategy or of a StationRecord's
+               selectedStrategy without minimum_snr_db has the minimumSnrDb
+               BuiltinOperatingStrategies::base ships, and
+               that of a contest (contestKeys, the ContestFile) has none; without shackId or
+               revision the file is not of its form. selectedContest and contestSelectedAt are
+               the exception: they stand in the file both or neither, and with one of them alone
+               it holds a value outside the rule of its definition (contestMoment), so the part
+               shackSettings cannot be used ('CL-005-01').
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames and
                a part kept aside do not count.
@@ -1428,8 +1431,8 @@ package WstxSettings {
 
     attribute def RankingKeys {
         doc /* The keys ranking ranks by under an operating strategy or a contest. Under an
-               operating strategy workedBeforeScope, workedBeforeBasis, region, workedSince and
-               treat73AsCQ are present. */
+               operating strategy workedBeforeScope, workedBeforeBasis, region, minimumSnrDb,
+               workedSince and treat73AsCQ are present. */
         attribute bands : OperatingStrategyBands[0..1] {
             doc /* Absent: every band. */
         }
@@ -1444,7 +1447,8 @@ package WstxSettings {
                    one, empty. */
         }
         attribute minimumSnrDb : Integer[0..1] {
-            doc /* -50 to 49; absent: no minimum. */
+            doc /* -50 to 49; present under every operating strategy. A contest has none
+                   ('CL-097-02'). */
         }
         attribute workedSince : WorkedSince[0..1];
         attribute treat73AsCQ : Boolean[0..1];
@@ -1579,6 +1583,7 @@ package WstxSettings {
         enum snr;
         enum distance;
         enum hearsUs;
+        enum cq;
     }
 
     attribute def AutoKeys {
@@ -1665,7 +1670,7 @@ package WstxSettings {
                 :>> bands default ();
                 :>> region default RegionKind::'all';
                 :>> regionContinents default ();
-                :>> minimumSnrDb default ();
+                :>> minimumSnrDb default -15;
                 :>> workedSince {
                     :>> kind default WindowKind::'all';
                     :>> firstDate default ();
@@ -1700,7 +1705,8 @@ package WstxSettings {
                 :>> workedBeforeThing = ();
                 :>> workedBeforeScope = WorkedBeforeScope::bandOperatingMode;
                 :>> workedBeforeBasis = WorkedBeforeBasis::notConfirmed;
-                :>> order = ();
+                :>> order = (QSOValueCriterion::cq, QSOValueCriterion::distance,
+                    QSOValueCriterion::snr);
             }
         }
         attribute dxccAll :> base {
