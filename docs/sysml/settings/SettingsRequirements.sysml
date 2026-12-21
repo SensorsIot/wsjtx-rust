@@ -35,7 +35,7 @@ package WstxSettingsRequirements {
              ('CL-063-10') selected; ranking and Auto read the new values over settingsPort at
              once.
              A strategy the operator created has no shipped values and no Factory reset. */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-216-001'> 'A built-in changed, and set back by its Factory reset' {
@@ -63,9 +63,10 @@ package WstxSettingsRequirements {
         enum def ShippedRankingKeys {
             enum notLooked;
             enum rankingKeysShipped {
-                doc /* After the Factory reset every built-in has minimumSnrDb -15, Default the
-                       order cq, distance, snr, and every contest without kept keys no
-                       minimumSnrDb; its run: builtinChange factoryReset. */
+                doc /* After the Factory reset every built-in has minimumSnrDb -15 and skipWorked
+                       true, Default the order cq, distance, snr, and every contest without kept
+                       keys neither minimumSnrDb nor skipWorked; its run: builtinChange
+                       factoryReset. */
             }
         }
         in shippedRankingKeys : ShippedRankingKeys default ShippedRankingKeys::notLooked {
@@ -371,6 +372,12 @@ package WstxSettingsRequirements {
                        RankingKeys lack the member minimum_snr_db: each part is used, with
                        minimumSnrDb -15; kept contestKeys and a kept ContestFile without it are
                        used without a minimum. */
+            }
+            enum withoutSkipWorked {
+                doc /* A kept operating strategy and a StationRecord's selectedStrategy whose
+                       RankingKeys lack the member skip_worked: each part is used, with
+                       skipWorked true; kept contestKeys and a kept ContestFile without it are
+                       used without one. */
             }
         }
         in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
@@ -749,7 +756,7 @@ package WstxSettingsRequirements {
             reference = "WSJT-X at the behaviour baseline: the default working frequencies of "
                 + "Configuration.cpp (Reset of the Frequencies tab)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-001'> 'A member of a collection created, changed and deleted' {
@@ -794,6 +801,15 @@ package WstxSettingsRequirements {
             }
         }
         in strategyMinimum : StrategyMinimum default StrategyMinimum::minimumGiven {
+            ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
+        enum def StrategySkipWorked {
+            enum skipWorkedGiven;
+            enum skipWorkedAbsent {
+                doc /* An operating strategy created without skipWorked: refused with
+                       invalidSettings, field rankingKeys.skipWorked. */
+            }
+        }
+        in strategySkipWorked : StrategySkipWorked default StrategySkipWorked::skipWorkedGiven {
             ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
         objective { verify 'CL-039-01'; }
     }
