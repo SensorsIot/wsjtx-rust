@@ -745,6 +745,17 @@ pub fn free_slots(low: i64, high: i64, quieter: &[(i64, i32)]) -> rx::FreeSlotSt
     }
 }
 
+/// The free slot status of FT8 without a counted period: every grid offset without a level and
+/// without a decoded station.
+pub fn uncounted_slots() -> rx::FreeSlotStatus {
+    let range = rx::free_slot_range::FT8_LOW_HZ..=rx::free_slot_range::FT8_HIGH_HZ;
+    let mut free = free_slots(*range.start(), *range.end(), &[]);
+    for offset in &mut free.grid_offsets {
+        offset.level_db = None;
+    }
+    free
+}
+
 /// The level of every offset of `free_slots` that the test does not name.
 pub const LOUD_DB: i32 = 20;
 
