@@ -429,9 +429,10 @@ package WstxSettingsRequirements {
              invalidSettings by its value is, first, another name the SaveShack may not name, with
              that name as the field: a value of ShackSettings that no SettingChange names
              (displaySettings as a whole, shackId, webBind and webOrigin among them, a derived or
-             bound value, a collection with its own requests, mostWantedAttribution) or an
-             unknown name; then the first name the change names twice, in the order of changes,
-             with that name as the field; then the first value
+             bound value, a collection with its own requests, mostWantedAttribution), catPlace in
+             a SaveShack of the operator or an agent, or an unknown name; then the first name the
+             change names twice, in the order of changes, with that name as the field; then the
+             first value
              outside the rule its definition gives or this requirement states, of the values the
              change names, in the order of the values of ShackSettings, those of displaySettings
              at its place in the order of DisplaySettings. A value the change does not name is
@@ -444,6 +445,9 @@ package WstxSettingsRequirements {
              the radio controller connects anew by itself ('CL-008-04'). One named with the value
              it has connects nothing anew once it is taken. A part's own request passes
              'CL-119-09' ('CL-005-07').
+             A change taken that gives radio another value than before also makes catPlace
+             absent, kept in the same step; radio named with the value it has leaves it. catPlace
+             is no radio setting: its change connects nothing anew.
              A change that none refuses and that cannot be kept fails with storageUnavailable
              and changes nothing.
              A change that is not refused is kept whole, durably and in one step, and only then
@@ -552,6 +556,24 @@ package WstxSettingsRequirements {
         in shippedRigs : ShippedRigs default ShippedRigs::serialAndOther {
             ref :> settings.hamlibRigs; ref :> settings.radioList;
             ref :> settings.settingsPort.radioList; }
+        enum def KeptCatPlace {
+            enum notLooked;
+            enum otherRadioNamed {
+                doc /* catPlace is present and the operator names another radio: the change is
+                       taken and catPlace is absent, also after the next start. */
+            }
+            enum sameRadioNamed {
+                doc /* catPlace is present and the operator names the radio it names: catPlace
+                       stays. */
+            }
+            enum namedByOperator {
+                doc /* The operator's SaveShack over shackSettingsUI names catPlace: refused with
+                       invalidSettings, field catPlace. */
+            }
+        }
+        in keptCatPlace : KeptCatPlace default KeptCatPlace::notLooked {
+            ref :> settings.catPlace; ref :> settings.radio;
+            ref :> settings.settingsPort.saveShack; }
         objective { verify 'CL-005-02'; }
     }
 
@@ -562,8 +584,9 @@ package WstxSettingsRequirements {
              change taken counts for every station of the shack at once, and no part keeps a
              copy (revision).
              revision counts the changes taken: 0 while the settings were never kept, one higher
-             with each change, kept with them; a view change, a SelectContest and a station's
-             update of its StationRecord leave it as it is (below).
+             with each change, kept with them; a view change, a SelectContest, a station's update
+             of its StationRecord and the radio controller's SaveShack of catPlace leave it as it
+             is (below).
              The connection a request comes over decides who sends it. The operator's and an
              agent's requests are exactly those over settingsUI and shackSettingsUI: an agent
              works through the ShackUI and the StationUIs (AgentLink), so no other connection
@@ -571,15 +594,17 @@ package WstxSettingsRequirements {
              Every other connection to settingsPort is a part's own connection, and a request over
              it is a part's own request, only of its connection's list, each naming only these
              values: over radioControllerSettings a SaveShack of radio (the radio found while none
-             is named, 'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'),
-             and of keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the
-             transmitter twin's); over stationSettings a station's UpdateEntry of stationRecords,
+             is named, 'CL-044-15'), of catPlace (where the radio through CAT answered,
+             'CL-044-15'), of sliceCount (lowered at the operator's no, 'CL-008-04'), and of
+             keptTxLevels, keptTuneLevels, keptTxPowers and keptCommonTxLevel (the transmitter
+             twin's); over stationSettings a station's UpdateEntry of stationRecords,
              its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
              qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
              shackLogSettings none, since they flow one way. A part's own request carries no
-             revision, passes 'CL-119-09', and counts as one change of the settings, but for two:
-             a station's update of its StationRecord counts as none, so that no change the
-             operator or an agent asks for is refused for a StationRecord updated meanwhile;
+             revision, passes 'CL-119-09', and counts as one change of the settings, but for
+             three: a station's update of its StationRecord and the radio controller's SaveShack
+             of catPlace count as none, so that no change the operator or an agent asks for is
+             refused for a StationRecord updated or a radio found meanwhile;
              ranking's WantedWorked counts as one change of the wanted list.
              A request its connection does not carry is refused before every other check, with
              invalidSettings ('CL-005-02', 'CL-039-01'): a request over a part's own connection
@@ -621,10 +646,17 @@ package WstxSettingsRequirements {
     verification <'TC-022-011'> 'The shack\'s settings read and changed by its stations' {
         subject settings : WstxSettings::ShackSettings;
         @CaseLevel { level = 1; }
-        enum def SettingsChange { enum askedChange; enum recordUpdatedMeanwhile; }
+        enum def SettingsChange {
+            enum askedChange; enum recordUpdatedMeanwhile;
+            enum catPlaceKeptMeanwhile {
+                doc /* The radio controller's SaveShack of catPlace over radioControllerSettings is
+                       taken and revision stays; a change of the settings form made from the
+                       revision before it is taken. */
+            }
+        }
         in change : SettingsChange default SettingsChange::askedChange {
             ref :> settings.settingsPort.saveShack; ref :> settings.revision;
-            ref :> settings.stationRecords; }
+            ref :> settings.stationRecords; ref :> settings.catPlace; }
         enum def ViewChange {
             enum noViewChange;
             enum taken {

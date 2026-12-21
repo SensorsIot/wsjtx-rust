@@ -436,6 +436,12 @@ package WstxSettings {
                    AudioEndpoints marks the radio's ('CL-044-07'); absent while it is not known. The
                    radio controller owns it ('CL-044-24'); the shack binds the settings to it. */
         }
+        attribute catPlace : CatPlace[0..1] {
+            doc /* Where the radio through CAT that radio names last answered a search, its serial
+                   port and serial rate, which the next search asks first ('CL-044-15'); absent at
+                   first. Only the radio controller names it, and a change that gives radio another
+                   value makes it absent ('CL-005-02'). Kept, not shown; no radio setting. */
+        }
         attribute audioEndpointNaming : AudioEndpointNaming;
         attribute flexRadioAddress : String[0..1] {
             doc /* The address of the shack's FlexRadio; absent at first, and then the radio is
@@ -547,6 +553,7 @@ package WstxSettings {
         bind settingsPort.outputAudioEndpoint = outputAudioEndpoint;
         bind settingsPort.audioEndpoints = audioEndpoints;
         bind settingsPort.audioEndpointFailure = audioEndpointFailure;
+        bind settingsPort.catPlace = catPlace;
         bind settingsPort.flexRadioAddress = flexRadioAddress;
         bind settingsPort.flexDiscoveryAddress = flexDiscoveryAddress;
         bind settingsPort.flexRegisterPort = flexRegisterPort;
@@ -637,6 +644,7 @@ package WstxSettings {
         out attribute outputAudioEndpoint : String[0..1];
         out attribute audioEndpoints : AudioEndpointEntry[0..*] ordered;
         out attribute audioEndpointFailure : AudioEndpointFailure[0..1];
+        out attribute catPlace : CatPlace[0..1];
         out attribute flexRadioAddress : String[0..1];
         out attribute flexDiscoveryAddress : String[0..1];
         out attribute flexRegisterPort : Integer[0..1];
@@ -803,6 +811,7 @@ package WstxSettings {
     attribute def OutputAudioEndpointChange :> SettingChange {
         attribute outputAudioEndpoint : String[0..1];
     }
+    attribute def CatPlaceChange :> SettingChange { attribute catPlace : CatPlace[0..1]; }
     attribute def FlexRadioAddressChange :> SettingChange {
         attribute flexRadioAddress : String[0..1];
     }
@@ -1257,6 +1266,22 @@ package WstxSettings {
                    out of the comparison. */
         }
         attribute model : String[0..1];
+    }
+
+    attribute def CatPlace {
+        doc /* The serial port and the serial rate at which the radio through CAT answered a
+               search ('CL-044-15'). The port is told by its container and its USB parent, as
+               RadioPlace defines them, so that it is found again under another COMn name, and by
+               its name, which tells two ports of one device apart and finds a port that has
+               neither. */
+        attribute container : String[0..1];
+        attribute usbParent : String[0..1];
+        attribute serialPort : String {
+            doc /* The port's name COMn, n from 1 to 256 ('CL-044-22'). */
+        }
+        attribute serialRate : Integer {
+            doc /* One of the serial rates of 'CL-044-15'. */
+        }
     }
 
     attribute def AudioEndpointNaming {
