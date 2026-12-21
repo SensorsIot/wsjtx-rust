@@ -7,7 +7,7 @@ use wstx_radiocontroller::{split_rule, SplitOperation};
 use wstx_transmit::tune_tone;
 
 use crate::bench::{Bench, ON_THE_CABLE};
-use crate::ear::{keep_recording, level_db, share_at, sound, strongest_hz, RATE_HZ};
+use crate::ear::{first_chunk_off, keep_recording, sound, LEAST_SHARE, RATE_HZ};
 use crate::real::skips_on_the_real_radio;
 use crate::world::{Event, A};
 
@@ -48,32 +48,35 @@ fn tune(split: SplitOperation, tx_offset_hz: Option<f64>, shift_hz: i64, played_
     );
     let length_ms = ((last - first) * 1000 / RATE_HZ) as i64;
     assert!((TONE_MS - 500..=TONE_MS + 500).contains(&length_ms));
-    // Every tenth of a second of it, without its two ends, is that one tone.
-    let tenth = RATE_HZ / 10;
-    let tone = &samples[first..last];
-    let parts: Vec<&[f32]> = samples[first + tenth..last - tenth]
-        .chunks_exact(tenth)
-        .collect();
-    let shares: Vec<f64> = parts.iter().map(|p| share_at(p, played_hz)).collect();
-    let below = shares.iter().filter(|s| !(**s > 0.98)).count();
-    if let Some(index) = shares.iter().position(|s| !(*s > 0.98)) {
-        let (share, part) = (shares[index], parts[index]);
-        let (strongest, its_share) = strongest_hz(part);
-        let at_ms = (index + 1) * 100;
+    // Every tenth of a second of it, without its two ends, is that one tone at its level. A phase
+    // jump, where the virtual cable skips a few samples between its two ends, is no fault of the
+    // product and does not count.
+    if let Some(off) = first_chunk_off(samples, (first, last), played_hz, &b.ear.breaks) {
         let test = std::thread::current()
             .name()
             .unwrap_or("tune")
             .replace("::", "-");
         let stamp = std::time::UNIX_EPOCH.elapsed().map_or(0, |d| d.as_millis());
         let recording = keep_recording(&format!("tc_111_022-{test}-{stamp}"), samples);
+        let (strongest, its_share) = off.strongest_hz;
+        // A chunk the capture reports broken shows the bench, not the product.
+        let verdict = if off.capture_broke {
+            "inconclusive: the capture reports a break in the chunk; "
+        } else {
+            ""
+        };
         panic!(
-            "{share} of the power at {played_hz} Hz in chunk {index} of {} (from {at_ms} ms after \
+            "{verdict}{} of a steady tone at {played_hz} Hz in chunk {} of {} (from {} ms after \
              the start of the tone, sample {} of the recording); its strongest frequency {strongest} \
-             Hz ({its_share} of its power), its level {:.1} dB against the tone's; {below} chunks \
-             below 0.98; the recording: {recording}",
-            parts.len(),
-            first + tenth + index * tenth,
-            level_db(part, tone),
+             Hz ({its_share} of its power), its level {:.1} dB against the tone's; {} chunks \
+             below {LEAST_SHARE}; the recording: {recording}",
+            off.share,
+            off.index,
+            off.chunks,
+            (off.start - first) * 1000 / RATE_HZ,
+            off.start,
+            off.level_db,
+            off.below,
         );
     }
     b.assert_course(split, shift_hz as f64);

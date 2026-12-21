@@ -7,7 +7,8 @@ use wstx_radiocontroller::{NativeFormat, SampleEncoding};
 use crate::common::audio::{samples_of, vector};
 use crate::common::Ft8;
 use crate::ear::{
-    first_channel, first_whole_symbol, share_at, sound, symbols_heard, MISS_UNSURE, RATE_HZ, SYMBOL,
+    first_channel, first_chunk_off, first_whole_symbol, share_at, sound, symbols_heard, ChunkOff,
+    CHUNK, LEAST_SHARE, MISS_UNSURE, RATE_HZ, SYMBOL,
 };
 
 const TEXT: &str = "CQ HB9BLA JN47";
@@ -75,6 +76,104 @@ fn a_tone_alone_has_all_the_power_and_silence_is_no_sound() {
     assert!(share_at(&samples, 1620.0) < 0.1);
     assert_eq!(sound(&[0.0; 100]), None);
     assert_eq!(sound(&[0.0, 0.5, 0.0, 0.5, 0.0]), Some((1, 3)));
+}
+
+/// The start of the tone on the cable of the tests below, and its length.
+const LEAD: usize = 10_007;
+const TONE: usize = 2 * RATE_HZ;
+
+/// A recording of a 2 s tone at 1600 Hz after LEAD samples of silence, whose `n`th sample of the
+/// tone is `at(n)`: the sample of the tone that plays there, if one does, with its frequency and
+/// amplitude.
+fn recording(at: impl Fn(usize) -> Option<(usize, f64, f64)>) -> (Vec<f32>, (usize, usize)) {
+    let mut samples = vec![0.0; LEAD];
+    samples.extend((0..TONE).map(|n| match at(n) {
+        Some((m, hz, amplitude)) => {
+            (amplitude * (m as f64 * hz / RATE_HZ as f64 * TAU).sin()) as f32
+        }
+        None => 0.0,
+    }));
+    samples.extend([0.0; 5000]);
+    let ends = sound(&samples).expect("a tone");
+    (samples, ends)
+}
+
+/// A sample of the tone inside its chunk 8, which begins at its sample 1 + 9 CHUNK.
+const MID: usize = 1 + 9 * CHUNK + CHUNK / 4;
+
+fn steady(n: usize) -> Option<(usize, f64, f64)> {
+    Some((n, 1600.0, 0.3))
+}
+
+/// The tone that skips `skip` samples at sample `at` of it.
+fn spliced(at: usize, skip: usize) -> impl Fn(usize) -> Option<(usize, f64, f64)> {
+    move |n| steady(if n < at { n } else { n + skip })
+}
+
+fn judged(at: impl Fn(usize) -> Option<(usize, f64, f64)>, breaks: &[usize]) -> Option<ChunkOff> {
+    let (samples, ends) = recording(at);
+    first_chunk_off(&samples, ends, 1600.0, breaks)
+}
+
+#[test]
+fn a_steady_tone_holds_every_chunk_also_where_the_cable_skips_samples() {
+    assert!(judged(steady, &[]).is_none());
+    // The splice of the recording of #447: 12 samples, 588.6 ms after the tone began.
+    let at = RATE_HZ * 5886 / 10_000;
+    assert!(judged(spliced(at, 12), &[]).is_none());
+    // Every phase jump: a skip of 15 samples turns a 1600 Hz tone by half a period.
+    assert!(judged(spliced(at, 15), &[]).is_none());
+    // The tone is heard from its sample 1, and its chunk 6 begins at sample 1 + 7 CHUNK: a jump
+    // after its first sample, in its middle and before its last sample.
+    let chunk_6 = 1 + 7 * CHUNK;
+    for at in [chunk_6 + 1, chunk_6 + CHUNK / 2, chunk_6 + CHUNK - 1] {
+        assert!(judged(spliced(at, 12), &[]).is_none(), "{at}");
+    }
+}
+
+#[test]
+fn a_gap_of_silence_another_frequency_or_a_lower_level_fails_its_chunk() {
+    let mid = MID;
+    let ms = RATE_HZ / 1000;
+    let gap =
+        |len: usize| move |n: usize| (!(mid..mid + len).contains(&n)).then_some((n, 1600.0, 0.3));
+    let in_chunk = |off: &ChunkOff| (off.start..off.start + CHUNK).contains(&(LEAD + mid));
+    // A gap of more than 2 % of a chunk, 2 ms, fails it.
+    for len in [3 * ms, 20 * ms, CHUNK] {
+        let off = judged(gap(len), &[]).expect("the gap");
+        assert!(in_chunk(&off), "{len}: {off:?}");
+        assert!(off.share < LEAST_SHARE, "{len}: {off:?}");
+        assert!(off.level_db < -0.1, "{len}: {off:?}");
+        assert!(!off.capture_broke);
+    }
+    for hz in [2100.0, 1610.0, 1590.0] {
+        let off = judged(|n| Some((n, hz, 0.3)), &[]).expect("another frequency");
+        assert_eq!((off.index, off.below), (0, off.chunks), "{hz}");
+        assert!((off.strongest_hz.0 - hz).abs() <= 10.0, "{hz}: {off:?}");
+    }
+    // 0.6 dB lower for a tenth of a second, three quarters of it in chunk 8.
+    let amplitude = |n: usize| {
+        if (mid..mid + CHUNK).contains(&n) {
+            0.28
+        } else {
+            0.3
+        }
+    };
+    let off = judged(|n| Some((n, 1600.0, amplitude(n))), &[]).expect("the lower level");
+    assert!(in_chunk(&off) && off.level_db < -0.3, "{off:?}");
+}
+
+#[test]
+fn a_chunk_off_where_the_capture_reports_a_break_is_marked() {
+    let mid = MID;
+    let gap = |n: usize| (!(mid..mid + 960).contains(&n)).then_some((n, 1600.0, 0.3));
+    let start = judged(gap, &[]).expect("the gap").start;
+    let broke = |at: &[usize]| judged(gap, at).expect("the gap").capture_broke;
+    assert!(broke(&[LEAD + mid]));
+    assert!(broke(&[start]));
+    assert!(broke(&[start + CHUNK]));
+    assert!(!broke(&[start - 1, start + CHUNK + 1]));
+    assert!(!broke(&[]));
 }
 
 #[test]
