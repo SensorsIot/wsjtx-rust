@@ -476,13 +476,14 @@ fn a_rig_split_sets_the_second_vfo_with_its_mode() {
 // The values kept.
 
 #[test]
-fn a_dial_changed_at_the_radio_is_followed_and_another_value_set_back() {
+fn a_value_changed_at_the_radio_is_set_back() {
     let mut shack = Shack::linked(cat_radio(), |_| ());
     shack.world.borrow_mut().dial_hz = 14_080_000.0;
     shack.run_ms(700);
-    assert_eq!(shack.commands(), []);
+    let set = HamlibExchange::SetFrequency(14_074_000.0);
+    assert_eq!(shack.commands(), [set]);
     let twin = shack.part.slice_twin(A).expect("a twin");
-    assert_eq!(twin.desired_dial_frequency_hz, Some(14_080_000.0));
+    assert_eq!(twin.desired_dial_frequency_hz, Some(14_074_000.0));
     assert_eq!(twin.band.as_deref(), Some("20m"));
     shack.forget();
     shack.world.borrow_mut().vox = true;

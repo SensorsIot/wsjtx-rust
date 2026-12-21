@@ -339,7 +339,6 @@ impl Link {
             );
             (found, desired)
         });
-        self.with(|core| core.setting_in_work = true);
         let end = match kept {
             Kept::Dial | Kept::RadioMode if !self.on_cat() => self.tune_slice(letter, by).await,
             Kept::Dial | Kept::RadioMode => self.set_slice(letter, by).await,
@@ -348,7 +347,6 @@ impl Link {
                 None => Ok(()),
             },
         };
-        self.with(|core| core.setting_in_work = false);
         let (found, desired) = match kept {
             Kept::Dial => (format!("{found:?}"), format!("{desired:?}")),
             _ => (format!("{:?}", found.0), format!("{:?}", desired.0)),

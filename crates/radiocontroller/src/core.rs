@@ -71,9 +71,6 @@ pub(crate) struct Station {
     pub(crate) band: Option<String>,
     pub(crate) desired_dial_hz: Option<f64>,
     band_refusal: Option<BandRefusal>,
-    /// A band was taken up, chosen or followed from the radio's dial: none is taken up again, also
-    /// while a dial outside every band leaves the station without one ('CL-008-11').
-    band_held: bool,
 }
 
 /// The slice with one letter, and its station where there is one.
@@ -239,9 +236,6 @@ pub(crate) struct Core {
     /// The first poll of the link is done, and what it found is set back.
     pub(crate) first_poll_done: bool,
     pub(crate) next_poll_ms: i64,
-    /// A setting of a kept value is in work: what the radio reports meanwhile is no change made at
-    /// the radio ('CL-008-11').
-    pub(crate) setting_in_work: bool,
 
     pub(crate) slices: [Slice; 6],
     pub(crate) slices_lost: Vec<StationLetter>,
@@ -286,7 +280,6 @@ impl Core {
             attempt_now: false,
             first_poll_done: false,
             next_poll_ms: 0,
-            setting_in_work: false,
             slices: std::array::from_fn(|_| Slice::new()),
             slices_lost: Vec::new(),
             slice_count_asked: None,
@@ -425,7 +418,6 @@ impl Core {
         self.life = Life::Linked;
         self.failures = 0;
         self.first_poll_done = false;
-        self.setting_in_work = false;
         self.next_poll_ms = self.now();
         let before = |since: Option<u32>| since.is_some_and(|since| since < self.changes);
         for slice in &mut self.slices {
@@ -549,7 +541,6 @@ impl Core {
                     band: None,
                     desired_dial_hz: None,
                     band_refusal: None,
-                    band_held: false,
                 });
                 self.transmitter.halted[index(letter)] = false;
                 self.take_up_band(letter);
@@ -576,14 +567,13 @@ impl Core {
         let Some(station) = &mut self.slices[index(letter)].station else {
             return;
         };
-        if station.band_held {
+        if station.band.is_some() {
             return;
         }
         let frequencies = &self.settings.working_frequencies;
         let mode = station.values.operating_mode;
         if let Some((band, dial)) = bands::taken_up(frequencies, mode, kept) {
             station.desired_dial_hz = Some(dial as f64);
-            station.band_held = true;
             self.levels.band_became(&band);
             station.band = Some(band);
         }
@@ -634,62 +624,9 @@ impl Core {
             return;
         };
         station.desired_dial_hz = Some(dial as f64);
-        station.band_held = true;
         if station.band.as_ref() != Some(&band) {
             self.levels.band_became(&band);
             station.band = Some(band);
-        }
-    }
-
-    /// The radio reports the dial of a slice. One that differs from the dial it reported before
-    /// and from the desired one is a dial changed at the radio, which the slice twin follows with
-    /// its band, but where the link's first poll or a setting in work reads it ('CL-008-11'). A
-    /// dial shifted for a split operation is not reported here. Nothing is read while the radio
-    /// may be keyed: a dial a FlexRadio reports then is read in the first poll after the release.
-    pub(crate) fn dial_reported(&mut self, letter: StationLetter, hz: f64) {
-        if self.transmitter.may_be_keyed {
-            return;
-        }
-        let same = |a: f64| (a - hz).abs() < 0.5;
-        let judged = self.first_poll_done && !self.setting_in_work;
-        let slice = self.slice(letter);
-        let before = slice.actual_dial_hz.replace(hz);
-        let desired = slice.desired_dial_hz();
-        let changed = before.is_some_and(|b| !same(b)) && !desired.is_some_and(same);
-        // DebugAid: a new reading that is not the desired dial.
-        if desired.is_some_and(|d| !same(d)) && !before.is_some_and(same) {
-            let band = slice.band().map(str::to_owned);
-            wstx_eventlog::as_station(letter_char(letter), || {
-                wstx_eventlog::event!(
-                    "dial reading {hz} Hz differs from the desired {desired:?} Hz of band \
-                     {band:?}; followed as changed at the radio: {}",
-                    judged && changed
-                );
-            });
-        }
-        if judged && changed {
-            self.follow_dial(letter, hz);
-        }
-    }
-
-    /// A dial changed at the radio becomes the desired one, and its band, by the limits of ADIF,
-    /// the station's band; outside every band the station has none.
-    fn follow_dial(&mut self, letter: StationLetter, hz: f64) {
-        let Some(station) = &mut self.slices[index(letter)].station else {
-            return;
-        };
-        station.desired_dial_hz = Some(hz);
-        station.band_held = true;
-        let band = wstx_settings::adif_band_of(hz.round() as i64).map(str::to_owned);
-        if station.band != band {
-            // DebugAid: the band read from the radio's dial differs from the slice twin's.
-            wstx_eventlog::as_station(letter_char(letter), || {
-                wstx_eventlog::event!("band {:?} followed to {band:?} of the dial", station.band);
-            });
-            if let Some(band) = &band {
-                self.levels.band_became(band);
-            }
-            station.band = band;
         }
     }
 

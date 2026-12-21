@@ -94,7 +94,7 @@ impl Core {
                 if let Some(letter) = self.attached_by(letter) {
                     let shifted = self.transmitter.shifted.map(|(l, _)| l) == Some(letter);
                     if !shifted {
-                        self.dial_reported(letter, dial_frequency_hz);
+                        self.slice(letter).actual_dial_hz = Some(dial_frequency_hz);
                     }
                 }
             }
