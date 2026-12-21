@@ -422,7 +422,7 @@
   "contracts": {
     "WstxAuto::AutoStatusPort": {"items": {}},
     "WstxBandPicture::BandPicturePort": {"items": {"decodedMessage": ["out", "WstxBandPicture::DecodedMessage"], "newSource": ["out", "WstxReceive::NewSource"], "periodDecoded": ["out", "WstxReceive::PeriodDecoded"]}},
-    "WstxBandPicture::DecodedMessagePort": {"items": {"decodedMessage": ["out", "WstxBandPicture::DecodedMessage"]}},
+    "WstxBandPicture::DecodedMessagePort": {"items": {"decodedMessage": ["out", "WstxBandPicture::DecodedMessage"], "periodDecoded": ["out", "WstxReceive::PeriodDecoded"]}},
     "WstxBandPicture::PSKSpotsPort": {"items": {"pskSpot": ["out", "WstxBandPicture::PSKSpot"]}},
     "WstxBandPicture::ReceptionReportPort": {"items": {"receptionReport": ["out", "WstxBandPicture::ReceptionReport"]}},
     "WstxBandPicture::RxFrequencyPort": {"items": {"decodedMessage": ["out", "WstxBandPicture::DecodedMessage"], "newSource": ["out", "WstxReceive::NewSource"]}},

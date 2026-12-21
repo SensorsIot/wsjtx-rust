@@ -158,7 +158,7 @@ package WstxQSORequirements {
              (stationCalledWithRogerReport), Tx5 for his RRR, RR73 or 73
              (stationCalledWithRogers).
              A CallStation that starts the QSO asks receive to move the Rx offset, and every start
-             with a station takes the Tx offset clear of his signal (CL-010-11). The received
+             with a station takes the Tx offset clear of his signals (CL-010-11). The received
              message itself is never counted again; one to the shack's callsign is the first
              entry of the dialogue, which else starts empty, and gives its signal report or its
              QSO exchange as qsoExchangeRcvd.
@@ -242,9 +242,16 @@ package WstxQSORequirements {
              or signoff to the state whose message answers it: his grid locator to signalReport,
              his signal report to rogerSignalReport, his R and signal report to rogers, his RRR
              or RR73 to signoff; in rogerSignalReport his 73 to signoff, and in rogers his 73
-             completes the QSO. So an earlier message he repeats late in the QSO steps it back.
-             Every other pair of state and message changes nothing. Under the Hound CL-024-04
-             says which counted messages move it.
+             completes the QSO once a Tx4 of the QSO has gone on the air (its TransmissionStarted
+             came, tx4Sent), else takes it to signoff. Every other pair of state and message
+             changes nothing. Under the Hound CL-024-04 says which counted messages move it.
+             The counted messages of one period of his are taken together: each moves the QSO
+             from the state it had before that period's first counted message, and the QSO takes
+             the furthest of the states they give - calling, replying, signalReport,
+             rogerSignalReport, rogers, signoff, completed in this order; a message that gives no
+             new state gives the state before. So no message of a period takes back what another
+             of the same period gave, and an earlier message he repeats in a later period steps
+             the QSO back.
              The step the QSO gives receive (aPrioriContext) is WSJT-X's QSOProgress of its
              state: 0 in calling, 1 in replying, 2 in signalReport, 3 in rogerSignalReport, 4 in
              rogers, 5 in signoff and in logged, else 0.
@@ -252,9 +259,10 @@ package WstxQSORequirements {
              into signalReportRange (a decoded message carries one of up to 231), or its contest
              QSO exchange becomes qsoExchangeRcvd.
              The QSO completes at the TransmissionStarted of its Tx5 in signoff or of its Tx4 RR73
-             in rogers, at his 73 in rogers, or under the Hound at the Fox's RR73 (CL-024-04): it
-             sends CompletedQSO, is logged (CL-085-02) and messageToSend is absent. When a
-             completion and a new state come at one event, the QSO completes.
+             in rogers, at his 73 in rogers after its Tx4 went on the air, or under the Hound at
+             the Fox's RR73 (CL-024-04): it sends CompletedQSO, is logged (CL-085-02) and
+             messageToSend is absent. When a completion and a new state come at one event, the
+             QSO completes.
              The decoded messages are those receive gives for each period ('CL-007-01'); transmit
              sends messageToSend in its periods ('CL-009-03'). */
         require 'CL-085-02' { in :>> qso = qso; }
@@ -280,6 +288,12 @@ package WstxQSORequirements {
                 + "again until its Tx watchdog halts it (DecodedMessageReaction.cpp, "
                 + "planProcessMessage); the station answers it with one 73 and completes, by "
                 + "the reply rule of 'CL-010-02' (in rogerSignalReport his 73 gives Tx5).";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X logs at his 73 in its RRR state also when its own RRR was never sent "
+                + "(DecodedMessageReaction.cpp, planProcessMessage); the station completes at "
+                + "his 73 in rogers only after its Tx4 went on the air, else sends its 73 and "
+                + "completes then ('CL-010-02').";
         }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp, the start "
@@ -317,6 +331,17 @@ package WstxQSORequirements {
                        run: qsoState inReplying, messageKind report. */
             }
         }
+        enum def SamePeriod {
+            enum one;
+            enum rogersThenReport {
+                doc /* His RRR, then his signal report, both counted in one period: the QSO goes
+                       to signoff; its run: qsoState inRogerSignalReport. */
+            }
+            enum reportThenRogers {
+                doc /* His signal report, then his RRR, both counted in one period: the QSO goes
+                       to signoff; its run: qsoState inRogerSignalReport. */
+            }
+        }
         in trigger : GoOnTrigger default GoOnTrigger::otherStationMessage {
             ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.messageToSendPort.transmissionStarted; }
@@ -332,6 +357,10 @@ package WstxQSORequirements {
             ref :> qso.decodedMessagePort.decodedMessage; }
         in activity : ClassingActivity default ClassingActivity::withoutActivity {
             ref :> qso.activityInForce; }
+        in tx4Sent : Boolean default true {
+            ref :> qso.tx4Sent; ref :> qso.messageToSendPort.transmissionStarted; }
+        in samePeriod : SamePeriod default SamePeriod::one {
+            ref :> qso.decodedMessagePort.decodedMessage; }
         objective { verify 'CL-010-02'; }
     }
 
@@ -416,23 +445,41 @@ package WstxQSORequirements {
              that carries a grid locator, a signal report, an R and signal report or a contest QSO
              exchange. He stays busy, however long he is not decoded and also with a further
              station, until his RR73, RRR or 73 to another callsign, his CQ, QRZ or DE, his free
-             text, or any message of his to the shack's callsign. A free text counts as his when
-             it is decoded in a period of his parity within busyOtherStationLimits::freeTextHz of
-             his last decoded message. The other callsign is given as decoded, at most 13
-             characters, "<...>" for an unresolved hash. Under the Hound busyWith stays absent.
+             text, or any message of his to the shack's callsign.
+             His messages of one period (by periodStartMs) decide busyWith together, at the
+             PeriodDecoded of that period (decodedMessagePort.periodDecoded): with a message of
+             his to the shack's callsign among them he is not busy, whatever else they say; else
+             the last of them that begins or ends a busy decides it. A period without a message
+             of his, and one whose PeriodDecoded does not come, leaves busyWith as it is.
+             A free text counts as his when it is decoded in a period of his parity within
+             busyOtherStationLimits::freeTextHz of his last decoded message. The other callsign is
+             given as decoded, at most 13 characters, "<...>" for an unresolved hash. Under the
+             Hound busyWith stays absent.
              The QSO goes on while he is busy. The decoded messages are those receive gives for
-             each period ('CL-007-01'). */
+             each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
+             ('CL-008-03'). */
         @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-010-014'> 'The OtherStation\'s other QSO' {
         subject qso : WstxQSO::QSO;
         @CaseLevel { level = 1; }
-        enum def Ender { enum stillBusy; enum ended; }
+        enum def Ender {
+            enum stillBusy; enum ended;
+            enum toShackThenOther {
+                doc /* In one period his message to the shack's callsign, then one of his to
+                       another callsign: at that period's PeriodDecoded he is not busy. */
+            }
+            enum otherThenToShack {
+                doc /* In one period his message to another callsign, then one of his to the
+                       shack's callsign: at that period's PeriodDecoded he is not busy. */
+            }
+        }
         enum def OtherCallsign { enum plainCallsign; enum unresolvedHash; }
         enum def OtherStationActivity { enum notHound; enum hound; }
         in ender : Ender default Ender::stillBusy {
-            ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.startPort.callStation; }
+            ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.startPort.callStation;
+            ref :> qso.decodedMessagePort.periodDecoded; }
         in otherCallsign : OtherCallsign default OtherCallsign::plainCallsign {
             ref :> qso.decodedMessagePort.decodedMessage; }
         in activity : OtherStationActivity default OtherStationActivity::notHound {
@@ -682,15 +729,16 @@ package WstxQSORequirements {
     requirement <'CL-010-11'> 'The Rx and Tx offsets, Hold Tx and Call 1st' {
         subject qso : WstxQSO::QSO;
         doc /* At a start with a station the QSO MUST ask receive to move the Rx offset onto the
-             station a CallStation calls, take the Tx offset clear of his signal unless Auto chose
-             it, and transmit in the parity opposite the other station's.
+             station a CallStation calls, take the Tx offset clear of his signals unless Auto
+             chose it, and transmit in the parity opposite the other station's.
              A CallStation that starts the QSO asks receive (SetRxOffset) for the frequency of
              its received message, rounded; what receive takes, 'CL-006-10' says. Call 1st moves
              no Rx offset.
              A start with a station, by a CallStation that starts the QSO or by Call 1st, while
              autoOn is false and activityInForce is not hound, asks transmit (SetTxOffset), before
              its first transmission, for the offset TxOffsetChoice takes ('CL-039-09') clear of
-             his signal, the frequency of the received message, from the free slots receive gives
+             his signals - the frequencies of his messages decoded by then in the period of the
+             received message, the received message among them - from the free slots receive gives
              it (qsoReceivePort.freeSlotStatus) and the current txOffset: for a call (forCall),
              the quietest candidate clear of him, while holdTx is off and the received message is
              not to the shack's callsign; for a call from a CQ (forCallFromCQ), the current Tx
@@ -705,11 +753,13 @@ package WstxQSORequirements {
              The busy move: when the other station becomes busy with a callsign, or busy with
              another callsign (busyWith, CL-010-28), the QSO asks transmit, before its next
              transmission, for the offset TxOffsetChoice takes for a move ('CL-039-09'), from the
-             free slots receive gives it (qsoReceivePort.freeSlotStatus): clear of the other
-             station's signal by his newest decoded message, none overlapping the current
-             txOffset. With no such offset it asks nothing. It moves so with holdTx on or off,
-             by Auto and by the manual selector alike; the Rx offset stays, and the QSO goes on. The
-             Tx offset stays where the move put it until it is moved again.
+             free slots receive gives it (qsoReceivePort.freeSlotStatus): clear of the signals of
+             his newest period, none overlapping the current txOffset. With no such offset it
+             asks nothing. The move follows the PeriodDecoded of the period that made him busy
+             or busy with another callsign, so a period with a message of his to the shack's
+             callsign moves nothing. It moves so with holdTx on or off, by Auto and by the manual
+             selector alike; the Rx offset stays, and the QSO goes on. The Tx offset stays where
+             the move put it until it is moved again.
              The own parity (ownParity) is the parity of the periods the QSO transmits in, which
              it gives transmit. The station keeps it from one QSO to the next; it is odd at the
              shack's start. A start with a station sets it opposite the parity of the received
@@ -728,7 +778,7 @@ package WstxQSORequirements {
         @DiffersFromSource {
             what = "WSJT-X moves its Tx frequency onto the station called unless Hold Tx is on or "
                 + "his message is to the operator's callsign, and keeps it also on his signal; a "
-                + "start with a station takes the Tx offset clear of his signal ('CL-010-11').";
+                + "start with a station takes the Tx offset clear of his signals ('CL-010-11').";
         }
         @BuildStatus { build = BuildProgress::built; }
     }
@@ -747,6 +797,10 @@ package WstxQSORequirements {
                        offsetMessage toShack, hisSignal withinClearanceOfTx. */
             }
             enum busyMove; enum busyMoveNoneFree;
+            enum busyAndToShack {
+                doc /* A period of his with a message to another callsign and one to the shack's
+                       callsign: no offset moves. */
+            }
         }
         enum def OffsetMessage {
             enum notToShack;
@@ -762,12 +816,18 @@ package WstxQSORequirements {
                 doc /* His signal is within the clearance of the current Tx offset: Hold Tx moves
                        it to the nearest candidate clear of him; its run: holdTxOn true. */
             }
+            enum twoSignals {
+                doc /* Two signals of his in his newest period, one clear of the current Tx
+                       offset and one within its clearance: the Tx offset moves clear of both; its
+                       runs: holdTxOn true, and trigger busyMove. */
+            }
         }
         in trigger : OffsetTrigger default OffsetTrigger::selection {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
             ref :> qso.decodedMessagePort.decodedMessage;
             ref :> qso.qsoReceivePort.setRxOffset; ref :> qso.messageToSendPort.setTxOffset;
-            ref :> qso.ownParity; ref :> qso.qsoReceivePort.freeSlotStatus; }
+            ref :> qso.ownParity; ref :> qso.qsoReceivePort.freeSlotStatus;
+            ref :> qso.decodedMessagePort.periodDecoded; }
         in holdTxOn : Boolean default false { ref :> qso.settingsPort.holdTx; }
         in underAuto : Boolean default false { ref :> qso.autoOn; }
         in offsetMessage : OffsetMessage default OffsetMessage::notToShack {

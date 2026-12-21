@@ -526,8 +526,8 @@ QSO:
     Auto only choose whom to call."
   limits: "One per station at a time; a CQ alone is no QSO and is never logged. It ends completed
     and logged at once, or unlogged by Halt QSO or the emergency halt; its slice gone and
-    the shack's end halt it as Halt QSO does. Nothing else ends it. It completes as
-    in WSJT-X: its own RR73 or 73 sent, the other's 73 received after its RRR, or as a Hound the
+    the shack's end halt it as Halt QSO does. Nothing else ends it. It completes by its own
+    RR73 or 73 sent, the other's 73 received after its RRR went on the air, or as a Hound the
     Fox's RR73; reports exchanged alone complete nothing."
   has: [messageToSend, reply rule]
   not: [transmission, CompletedQSO]
@@ -1316,9 +1316,9 @@ activityInForce:
 
 holdTx:
   group: value
-  is: "A setting: a start with a station keeps the Tx offset while it is clear of his signal."
+  is: "A setting: a start with a station keeps the Tx offset while it is clear of his signals."
   for: "The operator keeps his Tx offset where he put it, never on the station he calls."
-  limits: "One for the shack, off at first. A start moves the Tx offset off his signal, and the
+  limits: "One for the shack, off at first. A start moves the Tx offset off his signals, and the
     busy move moves it, all the same. Under Auto a start moves it in no case: Auto chooses it,
     whatever holdTx is."
   also: Hold Tx
@@ -1635,9 +1635,10 @@ reply rule:
     to the state whose message answers it."
   for: "A QSO runs to its end by itself, the same by hand and under Auto, as WSJT-X with Auto Seq
     on."
-  limits: "No setting switches it off, and no one chooses the next message by hand. An earlier
-    message he repeats steps the QSO back; his early signoff is answered once. Messages of other
-    stations or of the own parity change nothing."
+  limits: "No setting switches it off, and no one chooses the next message by hand. Of one period
+    of his the furthest step counts; an earlier message he repeats in a later period steps the
+    QSO back; his early signoff is answered once. Messages of other stations or of the own parity
+    change nothing."
   source: "WSJT-X (Auto Seq); ours is always on"
 
 HaltQSO:
@@ -1728,8 +1729,9 @@ busy move:
     station answers another callsign."
   for: "The station keeps its QSO without transmitting onto the other station's new QSO, which
     it cannot hear."
-  limits: "By hand and under Auto alike, Hold Tx on or off; the Rx offset stays and the QSO goes
-    on. Without a free offset it asks nothing. The Tx offset stays there until moved again."
+  limits: "Only after a period of his without a message to the shack's callsign. By hand and
+    under Auto alike, Hold Tx on or off; the Rx offset stays and the QSO goes on. Without a free
+    offset it asks nothing. The Tx offset stays there until moved again."
   source: "ours: WSJT-X halts the transmission"
 
 Hound:

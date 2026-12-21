@@ -138,9 +138,10 @@ package WstxBandPicture {
     part def OtherStation;
 
     port def DecodedMessagePort {
-        doc /* Written from the band picture's side: each decoded message it takes goes out. Its
-               readers use the conjugate. */
+        doc /* Written from the band picture's side: each decoded message it takes and the end of
+               each period's decoding go out. Its readers use the conjugate. */
         out item decodedMessage : DecodedMessage;
+        out item periodDecoded : PeriodDecoded;
     }
 
     port def StationReportsPort {
