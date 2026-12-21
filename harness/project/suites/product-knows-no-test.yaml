@@ -4,11 +4,37 @@
   run: python harness/general/core/skills/sysml-authoring/scripts/sysml.py test-hooks
   # No filter form: the run is one check of the checkout with no tests to select.
   paths:
-  - docs/sysml/
   - harness/general
-  - harness/project/product-knows-no-test.txt
+  - docs/sysml/
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   select:
-  - docs/sysml/
   - harness/general
-  - harness/project/product-knows-no-test.txt
+  - docs/sysml/
+  - tools/sysml/architecture-oracle.json
+  - docs/WSTX Rust FSD.md
+  - crates/
+  - server/
+  - client/
+  - tests/
+  - fixtures/
+  - harness/project/
+  - docs/harness/
+  - .harness/
+  - .github/workflows/
+  - README.md
+  - Cargo.toml
+  - rust-toolchain.toml
   needs: Python 3.12 and git. Windows PC; reads the tracked product files and the model files of the checkout, runs no Java, no build, no radio and no network.
