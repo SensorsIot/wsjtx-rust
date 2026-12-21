@@ -2,7 +2,7 @@
 // so that node runs them alone.
 
 import { make, setMark, setRows, setText } from "./dom.mjs";
-import { isOpeningRow, messageKey } from "./link.mjs";
+import { messageKey } from "./link.mjs";
 import { utc, words } from "./words.mjs";
 
 const PERIOD_MS = Object.freeze({ ft8: 15000, ft4: 7500 });
@@ -73,12 +73,12 @@ const isAlike = (one, other, length) =>
   (Math.floor(one / length) - Math.floor(other / length)) % 2 === 0;
 
 /** The periods Band Activity shows, the latest first and the latest of the other parity second
- * ('CL-057-03').
+ * ('CL-057-03'); a period only from its RankedList on, in its order ('CL-055-04').
  * @param {import("./link.mjs").Shown} shown
  * @param {"ft8"|"ft4"|undefined} mode
  * @param {{start: number, source: number}|null} hidden the latest period that was erased; it and
  *   those before it do not show again
- * @returns {{start: number, source: number, transmit: boolean, list: object|null,
+ * @returns {{start: number, source: number, transmit: boolean, list: object,
  *   messages: {message: object, ranked: object}[]}[]} */
 export function periodsOf(shown, mode, hidden) {
   const isHidden = (start, source) => hidden && start <= hidden.start && source <= hidden.source;
@@ -104,8 +104,6 @@ export function periodsOf(shown, mode, hidden) {
     });
   }
   found.sort((one, other) => other.start - one.start || other.source - one.source);
-  const waiting = waitingPeriod(shown, found[0], isHidden);
-  if (waiting) found.unshift(waiting);
   const [top] = found;
   if (!top) return [];
   const length = PERIOD_MS[modeOf(mode)];
@@ -115,25 +113,15 @@ export function periodsOf(shown, mode, hidden) {
   return other ? [top, other] : [top];
 }
 
-/** The period whose RankedList has not come yet, its messages in the order they came. */
-function waitingPeriod(shown, listed, isHidden) {
-  let waiting = null;
-  for (const message of shown.messages.values()) {
-    const { period_start_ms: start, source, ranked_messages: ranked } = message;
-    const isLater = !listed || start > listed.start || (start === listed.start && source > listed.source);
-    if (ranked.length === 0 || !isLater || isHidden(start, source) || isOpeningRow(message)) continue;
-    const isNext = !waiting || start > waiting.start || (start === waiting.start && source > waiting.source);
-    if (isNext) waiting = { start, source, transmit: false, list: null, messages: [] };
-    if (waiting.start === start && waiting.source === source) {
-      waiting.messages.push({ message, ranked: ranked[0] });
-    }
-  }
-  return waiting;
-}
-
-/** The latest period there is, by which Erase and another band hide it. */
-export function latestPeriod(shown) {
-  let latest = null;
+/** The latest period hidden, by which Erase and another band or OperatingMode hide those up to it
+ * ('CL-057-03'). A period comes at its RankedList: Erase hides those whose RankedList has come;
+ * another band or OperatingMode also those whose RankedMessages have come.
+ * @param {import("./link.mjs").Shown} shown
+ * @param {{start: number, source: number}|null} hidden the latest period hidden so far
+ * @param {boolean} isSourceChange whether the band or the OperatingMode changed
+ * @returns {{start: number, source: number}|null} */
+export function hiddenUpTo(shown, hidden, isSourceChange) {
+  let latest = hidden;
   const take = (start, source) => {
     latest = {
       start: Math.max(start, latest?.start ?? start),
@@ -141,7 +129,9 @@ export function latestPeriod(shown) {
     };
   };
   for (const list of shown.ranked_lists) take(list.period_decoded.period_start_ms, list.source);
-  for (const message of shown.messages.values()) take(message.period_start_ms, message.source);
+  if (isSourceChange) {
+    for (const message of shown.messages.values()) take(message.period_start_ms, message.source);
+  }
   return latest;
 }
 
@@ -300,7 +290,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerIgnore }) {
         build: () => receivedRow(document, met, mode, { isRx: false, parity }),
       });
     }
-    if (period.list && period.messages.length === 0) {
+    if (period.messages.length === 0) {
       const isWhole = period.list.period_decoded.complete !== false;
       const text = isWhole ? "No stations decoded" : "No stations decoded in partial attempt";
       built.push(emptyLine(text, `empty/${period.start}`));
@@ -380,7 +370,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerIgnore }) {
       const nextBand = values.get("band");
       const nextMode = values.get("operating_mode");
       const isOther = (last, next) => last !== undefined && next !== undefined && last !== next;
-      if (isOther(band, nextBand) || isOther(mode, nextMode)) hidden = latestPeriod(shown) ?? hidden;
+      if (isOther(band, nextBand) || isOther(mode, nextMode)) hidden = hiddenUpTo(shown, hidden, true);
       band = nextBand ?? (nextBand === null ? null : band);
       mode = nextMode ?? mode;
       isHeld = values.get("auto_on") === true;
@@ -389,7 +379,7 @@ export function buildBandActivity(place, { giveDxCall, call, offerIgnore }) {
     },
     erase() {
       if (!shown) return;
-      hidden = latestPeriod(shown) ?? hidden;
+      hidden = hiddenUpTo(shown, hidden, false);
       redraw();
     },
   };

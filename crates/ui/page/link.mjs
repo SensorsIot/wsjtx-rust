@@ -49,15 +49,6 @@ export function messageKey(source, number) {
   return `${source}/${number}`;
 }
 
-/** The decoded messages the opening brought as rows of Rx Frequency, and not with a period. */
-const openingRows = new WeakSet();
-
-/** Whether a message came at the socket's opening as a row of Rx Frequency alone: its period is none
- * that Band Activity waits for. */
-export function isOpeningRow(message) {
-  return openingRows.has(message);
-}
-
 /** Opens the socket and keeps it open ('CL-003-04').
  * @param {object} with_
  * @param {() => WebSocket} with_.openSocket
@@ -116,13 +107,7 @@ export function openLink({ openSocket, after, changed, connected, status }) {
       }
       case "item": {
         if (station === null || message.item === null || typeof message.item !== "object") break;
-        {
-          const ui = uiOf(into, station);
-          const known = ui.messages.size;
-          takeItem(ui, message.name, message.item);
-          const isRow = message.name === "decoded_message" && ui.messages.size > known;
-          if (opening && isRow) openingRows.add(ui.rx_frequency.at(-1));
-        }
+        takeItem(uiOf(into, station), message.name, message.item);
         if (!opening) changed({ station, names: [message.name], item: message.item });
         break;
       }
