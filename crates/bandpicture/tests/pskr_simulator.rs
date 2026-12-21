@@ -9,7 +9,11 @@
 //!    14075500 Hz, -12 dB, mode FT8, band 20m, again and again until the test goes on;
 //! 3. `pskr_stop`.
 //!
-//! Without the simulator they fail: the VerificationCase is inconclusive then.
+//! A witness, a plain MQTT subscriber of the tests at the simulator itself, tells whether the
+//! simulator did a step: a spot it published, or its stop, which ends the witness's session.
+//! A step the simulator did not do within TESTER_HANGS makes the run INCONCLUSIVE (exit 77); a
+//! step it did that the product does not follow fails. Without the simulator the suite does not
+//! start its tests: the VerificationCase is inconclusive then.
 
 mod common;
 
@@ -17,21 +21,38 @@ use std::net::SocketAddr;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use std::{thread, time::Duration};
 
-use common::broker::{tls_front_of, TestRoots};
+use common::broker::{
+    inconclusive, tls_front_of, topic_and_payload, TestRoots, Witness, TESTER_HANGS,
+};
 use common::*;
 use wstx_bandpicture::feed_session::BROKER_HOST;
 use wstx_bandpicture::*;
 
 const SIMULATOR: &str = "127.0.0.1:1883";
-/// The longest the tester takes for one step: a protection against hanging.
-const TESTER_HANGS: Duration = Duration::from_secs(180);
+/// The topics of the spot the tester is asked to publish.
+const ASKED_SPOT: &str = "pskr/filter/v2/20m/FT8/HB9BLA/K1ABC/#";
 
-/// Runs, both clocks going with the PC's, until `done`.
-fn until_live(b: &mut Bench, what: &str, done: impl Fn(&Bench) -> bool) {
+/// Runs, both clocks going with the PC's, until `done`. `did` tells whether the simulator did
+/// the step `done` follows: not within TESTER_HANGS, the run is inconclusive; done, the product
+/// has TESTER_HANGS more, a protection against hanging, and fails after it.
+fn until_live(b: &mut Bench, what: &str, did: impl Fn() -> bool, done: impl Fn(&Bench) -> bool) {
     let begun = Instant::now();
+    let mut since: Option<Instant> = None;
     let mut gone_ms = 0;
     while !done(b) {
-        assert!(begun.elapsed() < TESTER_HANGS, "never came: {what}");
+        if since.is_none() && did() {
+            since = Some(Instant::now());
+        }
+        match since {
+            Some(at) => assert!(
+                at.elapsed() < TESTER_HANGS,
+                "never came: {what}, though the simulator did its step"
+            ),
+            None if begun.elapsed() >= TESTER_HANGS => inconclusive(&format!(
+                "the simulator did not do its step for {what} within {TESTER_HANGS:?}"
+            )),
+            None => {}
+        }
         thread::sleep(Duration::from_millis(10));
         let now_ms = begun.elapsed().as_millis() as i64;
         b.advance(now_ms - gone_ms);
@@ -40,11 +61,25 @@ fn until_live(b: &mut Bench, what: &str, done: impl Fn(&Bench) -> bool) {
     println!("{what}: after {:?}", begun.elapsed());
 }
 
+/// The SNRs of the spots the witness holds.
+fn reports(witness: &Witness) -> Vec<Option<i32>> {
+    witness
+        .published()
+        .iter()
+        .map(|(_, body)| {
+            let (_, payload) = topic_and_payload(body);
+            let spot: serde_json::Value = serde_json::from_slice(&payload).expect("a JSON spot");
+            spot["rp"].as_i64().map(|rp| rp as i32)
+        })
+        .collect()
+}
+
 // Proves: TC-039-052-P
 #[test]
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
     let simulator: SocketAddr = SIMULATOR.parse().expect("an address");
+    let witness = Witness::subscribe(simulator, "wstx-session-witness", ASKED_SPOT);
     let front = tls_front_of(simulator);
     let now = SystemTime::now().duration_since(UNIX_EPOCH).expect("now");
     let setup = Setup {
@@ -55,17 +90,32 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
         names.set(BROKER_HOST, Resolved::To(vec![front.address]));
         seams.psk_spots = Box::new(PSKSpotLink::new(names.clone(), Box::new(TestRoots)));
     });
-    until_live(&mut b, "the session", |b| {
-        b.bp.feed_condition() == FeedCondition::Connected
-    });
+    // The simulator answered before the run: the session is the product's alone.
+    until_live(
+        &mut b,
+        "the session",
+        || true,
+        |b| b.bp.feed_condition() == FeedCondition::Connected,
+    );
     println!("now pskr_spot, until the spot comes");
-    until_live(&mut b, "the spot", |b| b.heard_by() == names(&[OTHER]));
+    let published = || !witness.published().is_empty();
+    until_live(&mut b, "the spot", published, |b| {
+        b.heard_by() == names(&[OTHER])
+    });
     let hearing = b.bp.other_station_hearing().expect("an other station");
     assert_eq!(hearing.condition, HearingCondition::Heard);
-    assert_eq!(hearing.snr_db, Some(-12));
+    let reports = reports(&witness);
+    assert!(
+        reports.contains(&hearing.snr_db),
+        "{:?} of the spots {reports:?}",
+        hearing.snr_db
+    );
     println!("now pskr_stop");
-    until_live(&mut b, "the end of the session", |b| {
-        b.bp.feed_condition() != FeedCondition::Connected
-    });
+    until_live(
+        &mut b,
+        "the end of the session",
+        || witness.ended(),
+        |b| b.bp.feed_condition() != FeedCondition::Connected,
+    );
     assert_eq!(b.heard_by(), names(&[OTHER]), "the spots stay");
 }

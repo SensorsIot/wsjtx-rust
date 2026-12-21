@@ -6,7 +6,7 @@ mod common;
 
 use std::collections::BTreeSet;
 use std::io::{ErrorKind, Read, Write};
-use std::net::{SocketAddr, TcpStream, UdpSocket};
+use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -55,15 +55,29 @@ impl Client {
 
     /// The next packet; None at the connection's end.
     fn next(&mut self) -> Option<(u8, Vec<u8>)> {
+        self.next_within(HANGS)
+            .unwrap_or_else(|| panic!("no packet within {HANGS:?}"))
+    }
+
+    /// The next packet, None at the connection's end, within `wait`; None when none came.
+    #[allow(clippy::option_option)]
+    fn next_within(&mut self, wait: Duration) -> Option<Option<(u8, Vec<u8>)>> {
+        self.tls
+            .sock
+            .set_read_timeout(Some(wait))
+            .expect("a timeout");
         let mut buffer = [0u8; 4096];
         loop {
             if let Some(packet) = next_packet(&mut self.unread) {
-                return Some(packet);
+                return Some(Some(packet));
             }
             match self.tls.read(&mut buffer) {
-                Ok(0) => return None,
+                Ok(0) => return Some(None),
                 Ok(n) => self.unread.extend_from_slice(&buffer[..n]),
-                Err(e) if e.kind() == ErrorKind::UnexpectedEof => return None,
+                Err(e) if e.kind() == ErrorKind::UnexpectedEof => return Some(None),
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                    return None
+                }
                 Err(e) => panic!("{e}"),
             }
         }
@@ -231,26 +245,125 @@ fn reader_gives_the_hand_made_report_and_refuses_anything_else() {
 }
 
 /// The front in front of the PSK Reporter simulator; see `pskr_simulator.rs` for how it is
-/// started and what the tester publishes.
+/// started and what the tester publishes. No spot published within the tester's time: the run
+/// is INCONCLUSIVE; one published that the front does not carry, unchanged: it fails.
 #[test]
 #[ignore = "works with the PSK Reporter simulator; runs in the suite bandpicture-simulator"]
 fn tls_front_carries_a_session_and_a_spot_of_the_simulator() {
-    let front = tls_front_of("127.0.0.1:1883".parse().expect("an address"));
+    let simulator: SocketAddr = "127.0.0.1:1883".parse().expect("an address");
+    let filter = "pskr/filter/v2/+/+/HB9BLA/+/#";
+    let witness = Witness::subscribe(simulator, "wstx-front-witness", filter);
+    let front = tls_front_of(simulator);
     let mut client = Client::open(front.address, BROKER_HOST).expect("accepted");
     client.send(&connect("wstx-front-test"));
     assert_eq!(client.next(), Some((0x20, vec![0, 0])));
-    client.send(&subscribe("pskr/filter/v2/+/+/HB9BLA/+/#"));
+    client.send(&subscribe(filter));
     assert_eq!(client.next(), Some((0x90, vec![0, 7, 0])));
     client.send(&[0xC0, 0]);
     assert_eq!(client.next(), Some((0xD0, vec![])));
     println!("now pskr_spot");
-    let wait = Some(Duration::from_secs(180));
-    client.tls.sock.set_read_timeout(wait).expect("a timeout");
-    let (first, body) = client.next().expect("a PUBLISH");
-    assert_eq!(first & 0xF0, 0x30);
-    let body = String::from_utf8_lossy(&body);
-    println!("{body}");
-    assert!(body.contains("pskr/filter/v2/20m/FT8/HB9BLA/K1ABC/"));
+    let begun = Instant::now();
+    let mut published: Option<Instant> = None;
+    let mut pinged = Instant::now();
+    let carried = loop {
+        // Within the keep-alive of 60 s of `connect`, the broker would end the session.
+        if pinged.elapsed() >= HANGS {
+            client.send(&[0xC0, 0]);
+            pinged = Instant::now();
+        }
+        match client.next_within(Duration::from_millis(100)) {
+            Some(Some((0xD0, _))) => {}
+            Some(got) => break got.expect("the front ended the session before a spot"),
+            None => {}
+        }
+        if published.is_none() && !witness.published().is_empty() {
+            published = Some(Instant::now());
+        }
+        match published {
+            Some(at) => assert!(
+                at.elapsed() < HANGS,
+                "the simulator published {}, the front carried none",
+                readable(&witness.published())
+            ),
+            None if begun.elapsed() >= TESTER_HANGS => inconclusive(&format!(
+                "the simulator published no spot to {filter} within {TESTER_HANGS:?}: no pskr_spot"
+            )),
+            None => {}
+        }
+    };
+    println!("{}", String::from_utf8_lossy(&carried.1));
+    wait("the witness's spot", || !witness.published().is_empty());
+    assert!(
+        witness.published().contains(&carried),
+        "the front carried {}, the simulator published {}",
+        readable(std::slice::from_ref(&carried)),
+        readable(&witness.published())
+    );
+}
+
+/// PUBLISH packets as text, each its first byte and its body.
+fn readable(packets: &[Published]) -> String {
+    let each: Vec<String> = packets
+        .iter()
+        .map(|(first, body)| format!("{first:#04x} {}", String::from_utf8_lossy(body)))
+        .collect();
+    format!("[{}]", each.join(", "))
+}
+
+/// The witness against a plain MQTT broker of this test: its CONNECT and SUBSCRIBE, the
+/// PUBLISHes it keeps, and the end of its session.
+#[test]
+fn witness_keeps_what_the_broker_publishes_and_sees_its_end() {
+    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+    let address = listener.local_addr().expect("its address");
+    let broker = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("the witness");
+        stream.set_read_timeout(Some(HANGS)).expect("a timeout");
+        let mut unread = Vec::new();
+        let mut got = Vec::new();
+        while got.len() < 2 {
+            let mut buffer = [0u8; 256];
+            let n = stream.read(&mut buffer).expect("its packets");
+            assert!(n > 0, "the witness ended");
+            unread.extend_from_slice(&buffer[..n]);
+            while let Some(packet) = next_packet(&mut unread) {
+                got.push(packet);
+            }
+        }
+        stream
+            .write_all(&[0x20, 2, 0, 0, 0x90, 3, 0, 1, 0])
+            .expect("answered");
+        let one = publish(b"{\"rp\":-12}");
+        // The second comes in two pieces: the witness keeps it whole.
+        let two = packet(0x31, b"\x00\x01ab");
+        stream.write_all(&one).expect("published");
+        stream.write_all(&two[..3]).expect("published");
+        thread::sleep(Duration::from_millis(100));
+        stream.write_all(&two[3..]).expect("published");
+        stream.write_all(&[0xD0, 0]).expect("a PINGRESP");
+        got
+    });
+    let witness = Witness::subscribe(address, "me", "a/#");
+    wait("two PUBLISHes", || witness.published().len() == 2);
+    let got = broker.join().expect("the broker");
+    assert_eq!(
+        got,
+        [
+            (
+                0x10,
+                [&text("MQTT")[..], &[4, 2, 0, 0], &text("me")].concat()
+            ),
+            (0x82, [&[0, 1][..], &text("a/#"), &[0]].concat()),
+        ]
+    );
+    let published = witness.published();
+    assert_eq!(published[0], (0x30, publish(b"{\"rp\":-12}")[2..].to_vec()));
+    assert_eq!(published[1], (0x31, b"\x00\x01ab".to_vec()));
+    assert_eq!(
+        topic_and_payload(&published[0].1),
+        (SPOT_TOPIC.to_string(), b"{\"rp\":-12}".to_vec())
+    );
+    wait("the end of the session", || witness.ended());
 }
 
 #[test]
