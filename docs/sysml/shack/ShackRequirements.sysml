@@ -12,10 +12,10 @@ package WstxShackRequirements {
              by itself (life, HaltCause).
              There is one emergency halt, the shack's. It holds for the whole radio and for
              every station; no station has a halt of its own.
-             Whatever a twin finds at the radio that differs from what it keeps (the
-             dial frequency, the RadioMode, any other value), it first sets back at the radio,
-             whoever changed it: the operator at the radio, or another program that uses the
-             same radio.
+             Whatever a twin finds at the radio that differs from what it keeps (the RadioMode,
+             any other value), it first sets back at the radio, whoever changed it: the operator
+             at the radio, or another program that uses the same radio; a dial changed at the
+             radio the slice twin follows ('CL-008-11').
              A difference the twin sets back is no cause.
              The causes a twin sees: a difference it cannot set back (radioDiffers); an error
              of the radio link that trying again cannot cure: the radio or an audio refuses the
@@ -66,9 +66,9 @@ package WstxShackRequirements {
                 + "('CL-008-20').";
         }
         @DiffersFromSource {
-            what = "WSJT-X follows a dial changed at the radio; a twin of the shack sets the "
-                + "radio back to what it keeps, and a difference it cannot set back is a cause "
-                + "of an emergency halt ('CL-008-20').";
+            what = "WSJT-X follows what the rig reports; a twin of the shack sets the radio back "
+                + "to what it keeps, a dial changed at the radio excepted, and a difference it "
+                + "cannot set back is a cause of an emergency halt ('CL-008-20').";
         }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
@@ -397,7 +397,8 @@ package WstxShackRequirements {
              edit of the values of an operating strategy, a selected one among them, or of a
              contest's keys ('CL-216-01'), each applied at once: they hurt nothing that runs, and
              the next period uses them; a change of the working frequencies, which moves no dial
-             ('CL-008-11'); and a part's own request, which is
+             ('CL-008-11'); a dial changed at the radio, which no part can refuse and the slice
+             twin follows with its band ('CL-008-11'); and a part's own request, which is
              no request of the operator: Auto's starts and its requests for a Tx offset, the
              transmitter twin keeping a level it found, a station's update of its StationRecord. */
         @DiffersFromSource {

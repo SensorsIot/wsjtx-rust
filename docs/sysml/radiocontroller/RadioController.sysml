@@ -189,10 +189,11 @@ package WstxRadioController {
                    ('CL-008-11'). */
         }
         attribute band : String[0..1] {
-            doc /* The station's band, as ADIF writes it in lower case: the band the operator last
-                   chose and the slice twin took; from the shack's start until his first choice the
-                   band taken up ('CL-008-11'); absent while no band is offered. The slice twin owns
-                   it; the station reads it and keeps it in its StationRecord. */
+            doc /* The station's band, as ADIF writes it in lower case: the band taken up at the
+                   shack's start, then the band the operator last chose and the slice twin took or
+                   that of a dial changed at the radio ('CL-008-11'); absent while no band is
+                   offered or that dial lies outside every band. The slice twin owns it; the station
+                   reads it and keeps it in its StationRecord. */
         }
         attribute bandRefusal : BandRefusal[0..1] {
             doc /* Why the last ChooseBand was not taken; absent when it was taken. The slice twin
@@ -214,7 +215,8 @@ package WstxRadioController {
         }
         attribute desiredDialFrequency : FrequencyValue[0..1] {
             doc /* The dial frequency the slice twin keeps its slice at, and opens it on
-                   ('CL-005-15'); absent while the station has no band. The slice twin owns it. */
+                   ('CL-005-15'); absent while the station has no band, but where a dial changed at
+                   the radio outside every band is taken ('CL-008-11'). The slice twin owns it. */
         }
         attribute actualDialFrequency : FrequencyValue[0..1] {
             doc /* The dial frequency the radio last reported for the slice; absent until then. The
