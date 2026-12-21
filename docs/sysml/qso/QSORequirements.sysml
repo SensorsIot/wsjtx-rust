@@ -452,8 +452,9 @@ package WstxQSORequirements {
              the last of them that begins or ends a busy decides it. A period without a message
              of his, and one whose PeriodDecoded does not come, leaves busyWith as it is.
              A free text counts as his when it is decoded in a period of his parity within
-             busyOtherStationLimits::freeTextHz of his last decoded message. The other callsign is given as decoded, at most 13
-             characters, "<...>" for an unresolved hash. Under the Hound busyWith stays absent.
+             busyOtherStationLimits::freeTextHz of his last decoded message. The other callsign is
+             given as decoded, at most 13 characters, "<...>" for an unresolved hash. Under the
+             Hound busyWith stays absent.
              The QSO goes on while he is busy. The decoded messages are those receive gives for
              each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
              ('CL-008-03'). */
