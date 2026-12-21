@@ -1,7 +1,7 @@
 //! The broker's end of the pskSpots connection: a TestFake of PSK Reporter's broker that speaks
 //! MQTT 3.1.1 over TLS on a free port of 127.0.0.1, does what a test scripts, and records what
-//! it gets; and the TLS front that puts the same TLS before the PSK Reporter simulator, which
-//! has none.
+//! it gets; the TLS front that puts the same TLS before the PSK Reporter simulator, which
+//! has none; and the witness that tells what that simulator published.
 //!
 //! As MQTT 3.1.1 asks of a broker it ends the older of two sessions with one client identifier
 //! (3.1.4). Every certificate is made at the test's run.
@@ -22,6 +22,8 @@ use rcgen::{
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use wstx_bandpicture::{feed_session, AcceptedRootsSeam, RootCertificate};
+
+use super::HANGS;
 
 /// The hosts the accepted certificate is for, beside PSK Reporter's own.
 pub const NAMED_HOST: &str = "broker.example";
@@ -839,6 +841,124 @@ pub fn tls_front_of(simulator: SocketAddr) -> Front {
         address,
         _threads: threads,
     }
+}
+
+/// The longest the tester takes for one step of the PSK Reporter simulator: a protection
+/// against hanging, after which the run is INCONCLUSIVE.
+pub const TESTER_HANGS: Duration = Duration::from_secs(180);
+
+/// The exit code the gate reads as INCONCLUSIVE.
+pub const INCONCLUSIVE: i32 = 77;
+
+/// Ends the test binary as INCONCLUSIVE: the simulator did not do what the tester was asked to
+/// make it do, so the run proves nothing of the product, neither a pass nor a fail.
+pub fn inconclusive(why: &str) -> ! {
+    // Past libtest's capture, which an exit drops.
+    let _ = writeln!(std::io::stderr(), "INCONCLUSIVE: {why}");
+    std::process::exit(INCONCLUSIVE)
+}
+
+/// A PUBLISH packet: its first byte and its body.
+pub type Published = (u8, Vec<u8>);
+
+/// The witness of the PSK Reporter simulator: a plain MQTT 3.1.1 subscriber of the tests at the
+/// simulator itself, beside the TLS front and the product. What it holds the simulator published;
+/// its connection's end is the simulator's stop (`pskr_stop` disconnects every client). Dropped,
+/// it stops and joins its thread.
+pub struct Witness {
+    got: Arc<Mutex<Vec<Published>>>,
+    ended: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Witness {
+    /// Connects as `client_id` without keep-alive, subscribes to `filter` at QoS 0 and returns
+    /// once the simulator has granted it.
+    pub fn subscribe(simulator: SocketAddr, client_id: &str, filter: &str) -> Self {
+        let mut stream = TcpStream::connect(simulator).expect("the simulator answers");
+        stream.set_read_timeout(Some(HANGS)).expect("a timeout");
+        let mut connect = string("MQTT");
+        connect.extend_from_slice(&[4, 2, 0, 0]);
+        connect.extend(string(client_id));
+        stream.write_all(&packet(0x10, &connect)).expect("sent");
+        let mut subscribe = vec![0, 1];
+        subscribe.extend(string(filter));
+        subscribe.push(0);
+        stream.write_all(&packet(0x82, &subscribe)).expect("sent");
+        let mut unread = Vec::new();
+        let mut answer = |unread: &mut Vec<u8>| loop {
+            if let Some(packet) = next_packet(unread) {
+                return packet;
+            }
+            let mut buffer = [0u8; 4096];
+            match stream.read(&mut buffer) {
+                Ok(0) | Err(_) => panic!("the simulator ended the witness's session"),
+                Ok(n) => unread.extend_from_slice(&buffer[..n]),
+            }
+        };
+        assert_eq!(answer(&mut unread), (0x20, vec![0, 0]), "a CONNACK");
+        assert_eq!(answer(&mut unread), (0x90, vec![0, 1, 0]), "a SUBACK");
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let ended = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
+        stream
+            .set_read_timeout(Some(Duration::from_millis(50)))
+            .expect("a timeout");
+        let thread = {
+            let (got, ended, stop) = (got.clone(), ended.clone(), stop.clone());
+            thread::spawn(move || {
+                let mut buffer = [0u8; 4096];
+                while !stop.load(Ordering::SeqCst) {
+                    match stream.read(&mut buffer) {
+                        Ok(0) => break,
+                        Ok(n) => unread.extend_from_slice(&buffer[..n]),
+                        Err(e)
+                            if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+                        Err(_) => break,
+                    }
+                    while let Some((first, body)) = next_packet(&mut unread) {
+                        if first & 0xF0 == 0x30 {
+                            got.lock().expect("the witness").push((first, body));
+                        }
+                    }
+                }
+                ended.store(true, Ordering::SeqCst);
+            })
+        };
+        Witness {
+            got,
+            ended,
+            stop,
+            thread: Some(thread),
+        }
+    }
+
+    /// The PUBLISH packets the simulator sent it, in order: (first byte, body).
+    pub fn published(&self) -> Vec<Published> {
+        self.got.lock().expect("the witness").clone()
+    }
+
+    /// The simulator ended its session.
+    pub fn ended(&self) -> bool {
+        self.ended.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for Witness {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The topic and the payload of the body of a PUBLISH at QoS 0.
+pub fn topic_and_payload(body: &[u8]) -> (String, Vec<u8>) {
+    let mut b = Body(body);
+    let topic = b.string().expect("a topic");
+    (topic, b.0.to_vec())
 }
 
 fn carry(stream: TcpStream, simulator: SocketAddr, stop: &AtomicBool) {
