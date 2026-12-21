@@ -76,10 +76,14 @@ fn levels_after(w: &mut World, readings: &[(f64, f64)]) -> Vec<i64> {
     readings.iter().map(after).collect()
 }
 
-/// The readings of the levels the operator set do not matter here: ALC 5 %, power 90 %.
-const WITHIN: (f64, f64) = (0.05, 0.9);
-const ALC_ABOVE: (f64, f64) = (0.2, 0.9);
-const ALC_ZERO_PO_LOW: (f64, f64) = (0.0, 0.5);
+/// The ALC limit and the power target of a band without a power, on Hamlib's scale.
+const ALC_LIMIT: f64 = level_monitor::ALC_LIMIT_PCT as f64 / 100.0;
+const TARGET: f64 = level_monitor::TARGET_PCT as f64 / 100.0;
+/// Below the ALC limit and at the power target of a band at 100 % or without a power: no move.
+const WITHIN: (f64, f64) = (ALC_LIMIT - 0.01, TARGET);
+const ALC_ABOVE: (f64, f64) = (0.2, TARGET);
+/// An ALC above 0 and below the limit, and an output power below the target.
+const PO_BELOW_TARGET: (f64, f64) = (ALC_LIMIT - 0.01, 0.5);
 
 // Proves: TC-044-013-P
 #[test]
@@ -191,16 +195,19 @@ fn the_next_transmission_takes_the_level_found() {
     transmission_plays_at(&mut w, found);
 }
 
-/// A finding whose ALC rises some steps above its start, and the level it found.
+/// A finding whose output power reaches the target some steps above its start, and the level it
+/// found.
 #[track_caller]
 fn find(w: &mut World) -> i64 {
-    w.radio.set(|r| r.alc = Some(0.0));
+    w.radio
+        .set(|r| (r.alc, r.po) = (Some(0.0), Some(PO_BELOW_TARGET.1)));
     w.tone_for(A, ForLevelFinding);
     let start = w.twin().tone_level.expect("a tone");
     w.until("some steps", 5000, |w| {
         w.twin().tone_level == Some(start + 3 * STEP_DB)
     });
-    w.radio.set(|r| r.alc = Some(WITHIN.0));
+    w.radio
+        .set(|r| (r.alc, r.po) = (Some(WITHIN.0), Some(WITHIN.1)));
     w.until("the end of the finding", 2000, |w| !w.twin().finding);
     w.until_released();
     common_level(w)
@@ -271,35 +278,38 @@ fn an_alc_above_its_limit_lowers_the_level_one_step() {
 #[test]
 fn the_level_falls_from_the_first_percent_above_a_limit() {
     let mut w = linked();
-    let limit = level_monitor::ALC_LIMIT_PCT as f64 / 100.0;
     let lower = KEPT_DB - STEP_DB;
-    let alc = [(limit, 0.5), (limit + 0.01, 0.5)];
+    let alc = [(ALC_LIMIT, TARGET), (ALC_LIMIT + 0.01, TARGET)];
     assert_eq!(levels_after(&mut w, &alc), [KEPT_DB, lower]);
     w.set_power("20m", 50);
-    let power = [(0.05, 0.5), (0.05, 0.51)];
+    let power = [(WITHIN.0, 0.5), (WITHIN.0, 0.51)];
     assert_eq!(levels_after(&mut w, &power), [lower, lower - STEP_DB]);
 }
 
-// Factor: driveReading=alcZeroPoLow
+// Factor: driveReading=poBelowTarget
 // Proves: TC-044-013-P
 #[test]
-fn no_alc_and_a_low_power_raise_the_level_one_step() {
+fn a_power_below_the_target_at_a_low_alc_raises_the_level_one_step() {
     let mut w = linked();
     w.set_power("20m", 100);
     let higher = KEPT_DB + STEP_DB;
-    let readings = [ALC_ZERO_PO_LOW, WITHIN];
+    let readings = [PO_BELOW_TARGET, WITHIN];
     assert_eq!(levels_after(&mut w, &readings), [higher; 2]);
 }
 
-// Factor: driveReading=alcZeroPoLow
+// Factor: driveReading=poBelowTarget
 // Proves: TC-044-013-E
 #[test]
-fn the_level_rises_only_below_its_part_of_the_bands_power_and_without_alc() {
+fn the_level_rises_only_below_the_target_of_the_bands_power_and_below_the_alc_limit() {
     let mut w = linked();
     let band_pct = 50;
     w.set_power("20m", band_pct);
-    let below = (band_pct * level_monitor::STEP_UP_BELOW_PCT) as f64 / 10_000.0;
-    let readings = [(0.0, below), (0.01, below - 0.01), (0.0, below - 0.01)];
+    let target = (band_pct * level_monitor::TARGET_PCT) as f64 / 10_000.0;
+    let readings = [
+        (0.0, target),
+        (ALC_LIMIT, target - 0.01),
+        (ALC_LIMIT - 0.01, target - 0.01),
+    ];
     let levels = [KEPT_DB, KEPT_DB, KEPT_DB + STEP_DB];
     assert_eq!(levels_after(&mut w, &readings), levels);
 }
@@ -307,7 +317,7 @@ fn the_level_rises_only_below_its_part_of_the_bands_power_and_without_alc() {
 // Proves: TC-044-013-E
 #[test]
 fn a_correction_stops_at_the_ends_of_the_range() {
-    for (kept, reading) in [(MIN_DB, ALC_ABOVE), (MAX_DB, ALC_ZERO_PO_LOW)] {
+    for (kept, reading) in [(MIN_DB, ALC_ABOVE), (MAX_DB, PO_BELOW_TARGET)] {
         let mut w = linked_with(|s| s.kept_common_tx_level = kept);
         w.set_power("20m", 100);
         assert_eq!(levels_after(&mut w, &[reading]), [kept]);
@@ -320,7 +330,7 @@ fn with_a_ceiling() -> World {
     let mut w = linked();
     w.set_power("20m", 100);
     let raised = KEPT_DB + STEP_DB;
-    let readings = [ALC_ZERO_PO_LOW, ALC_ABOVE];
+    let readings = [PO_BELOW_TARGET, ALC_ABOVE];
     assert_eq!(levels_after(&mut w, &readings), [raised, KEPT_DB]);
     w
 }
@@ -330,7 +340,7 @@ fn with_a_ceiling() -> World {
 #[test]
 fn a_level_does_not_go_up_again_to_one_the_next_reading_lowered() {
     let mut w = with_a_ceiling();
-    let readings = [ALC_ZERO_PO_LOW, WITHIN, ALC_ZERO_PO_LOW];
+    let readings = [PO_BELOW_TARGET, WITHIN, PO_BELOW_TARGET];
     assert_eq!(levels_after(&mut w, &readings), [KEPT_DB; 3]);
 }
 
@@ -340,8 +350,9 @@ fn a_level_does_not_go_up_again_to_one_the_next_reading_lowered() {
 fn another_power_of_the_band_ends_its_ceiling() {
     let mut w = with_a_ceiling();
     w.set_power("20m", 99);
+    assert_eq!(common_level(&w), KEPT_DB, "the band keeps its level");
     let raised = KEPT_DB + STEP_DB;
-    assert_eq!(levels_after(&mut w, &[ALC_ZERO_PO_LOW]), [raised]);
+    assert_eq!(levels_after(&mut w, &[PO_BELOW_TARGET]), [raised]);
 }
 
 // Factor: driveReading=raiseThenAboveLimit ceilingEnd=levelFound
@@ -351,7 +362,7 @@ fn a_level_found_ends_the_ceiling() {
     let mut w = with_a_ceiling();
     let found = find(&mut w);
     let steps = KEPT_DB + STEP_DB - found;
-    let raising = vec![ALC_ZERO_PO_LOW; steps as usize];
+    let raising = vec![PO_BELOW_TARGET; steps as usize];
     let levels = levels_after(&mut w, &raising);
     assert_eq!(levels.last(), Some(&(KEPT_DB + STEP_DB)));
 }
@@ -365,7 +376,7 @@ fn a_ceiling_caps_no_other_band() {
     w.choose_band(A, "40m");
     w.run_ms(1000);
     let raised = KEPT_DB + STEP_DB;
-    assert_eq!(levels_after(&mut w, &[ALC_ZERO_PO_LOW]), [raised]);
+    assert_eq!(levels_after(&mut w, &[PO_BELOW_TARGET]), [raised]);
 }
 
 // Factor: driveReading=alcAbsent
@@ -400,12 +411,17 @@ fn a_reading_of_a_transmission_corrects_nothing_while_a_level_is_found() {
     assert_eq!(common_level(&w), KEPT_DB);
 }
 
-// Factor: driveReading=alcZeroPoLow powerEntry=noEntry
+// Factor: driveReading=poBelowTarget powerEntry=noEntry
 // Proves: TC-044-013-P
 #[test]
-fn without_a_power_of_the_band_the_level_does_not_rise() {
+fn without_a_power_of_the_band_the_level_rises_below_the_target_of_the_radios_maximum() {
     let mut w = linked();
-    assert_eq!(levels_after(&mut w, &[ALC_ZERO_PO_LOW]), [KEPT_DB]);
+    assert_eq!(w.twin().tx_powers, []);
+    let readings = [(WITHIN.0, TARGET), (WITHIN.0, TARGET - 0.01)];
+    assert_eq!(
+        levels_after(&mut w, &readings),
+        [KEPT_DB, KEPT_DB + STEP_DB]
+    );
 }
 
 // Factor: txLevelRemembered=true
