@@ -52,8 +52,14 @@ pub enum HamlibExchange {
     SetFrequency(f64),
     /// `rig_get_mode`.
     ReadRadioMode,
-    /// `rig_set_mode`, with the radio's own passband.
-    SetRadioMode(RadioMode),
+    /// `rig_set_mode`, with the passband width `passband_hz` (passbandSet), or without one
+    /// (RIG_PASSBAND_NOCHANGE): the radio keeps the width it has.
+    SetRadioMode {
+        /// The RadioMode.
+        mode: RadioMode,
+        /// The passband width in Hz; none for no width.
+        passband_hz: Option<i64>,
+    },
     /// `rig_get_split_vfo`.
     ReadSplit,
     /// `rig_set_split_vfo`, to send on the second VFO or not.
@@ -62,8 +68,13 @@ pub enum HamlibExchange {
     ReadSecondVfo,
     /// `rig_set_split_freq`.
     SetSecondVfo(f64),
-    /// `rig_set_split_mode`, with the radio's own passband.
-    SetSecondVfoRadioMode(RadioMode),
+    /// `rig_set_split_mode`, with a passband width or without one, as SetRadioMode.
+    SetSecondVfoRadioMode {
+        /// The RadioMode.
+        mode: RadioMode,
+        /// The passband width in Hz; none for no width.
+        passband_hz: Option<i64>,
+    },
     /// `rig_get_ptt`. An answer that is none of Hamlib's PTT constants fails with Protocol.
     ReadTransmitting,
     /// `rig_set_ptt`, on.

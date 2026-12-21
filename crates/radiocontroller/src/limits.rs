@@ -72,6 +72,12 @@ pub mod keying_limits {
     pub const CLOSING_RELEASE_MAX_MS: i64 = 250;
 }
 
+/// WstxRadioController::RadioModeLimits.
+pub mod radio_mode_limits {
+    /// radioPassbandHz.
+    pub const RADIO_PASSBAND_HZ: i64 = 3000;
+}
+
 /// WstxRadioController::ReopenWait.
 pub mod reopen_wait {
     /// firstRetryMs.
