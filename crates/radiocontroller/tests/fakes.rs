@@ -21,6 +21,23 @@ const TIMES: ExchangeTimes = ExchangeTimes {
     exchange_max_ms: 5000,
 };
 
+#[test]
+fn the_settings_forget_the_cat_place_only_when_another_radio_is_named() {
+    let place = wstx_settings::CatPlace {
+        container: None,
+        usb_parent: None,
+        serial_port: COM4.into(),
+        serial_rate: 9600,
+    };
+    let mut settings = common::cat_settings();
+    settings.cat_place = Some(place.clone());
+    common::name_in(&mut settings, Some(common::cat_choice("IC-7300")));
+    assert_eq!(settings.cat_place, Some(place), "the same radio");
+    common::name_in(&mut settings, Some(common::cat_choice("IC-705")));
+    assert_eq!(settings.cat_place, None, "another radio");
+    assert_eq!(settings.radio, Some(common::cat_choice("IC-705")));
+}
+
 fn radio() -> (FakeRadio, Clock) {
     let clock = Clock::new();
     let events = Events::new(clock.clone());

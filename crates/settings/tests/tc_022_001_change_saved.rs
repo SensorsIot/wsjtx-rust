@@ -1503,3 +1503,146 @@ fn cabrillo_header_values_are_absent_or_one_line_that_is_not_empty() {
     assert_eq!(bench.values().cabrillo_header, full, "nothing changed");
     assert_row(&save(&mut bench, &absent), None, "every value absent");
 }
+
+// ---------------------------------------------------------------------------------------------
+// catPlace: where the radio through CAT last answered, kept and forgotten.
+
+/// The settings with the IC-7300 named and catPlace kept for it, over files of their own, with
+/// Hamlib registering the IC-7300 and the IC-705.
+fn with_cat_place(place: &CatPlace) -> Bench {
+    let place = place.clone();
+    let storage = storage_with_shack(|k| {
+        k.radio = Some(cat("Icom IC-7300"));
+        k.cat_place = Some(place);
+    });
+    let setup = Setup {
+        shack: ShackState {
+            hamlib_rigs: vec![rig("Icom", "IC-7300", true), rig("Icom", "IC-705", true)],
+            ..ShackState::default()
+        },
+        ..Setup::default()
+    };
+    Bench::start(setup, storage)
+}
+
+// Factor: keptCatPlace=otherRadioNamed
+// Proves: TC-022-001-P
+#[test]
+fn another_radio_named_forgets_the_cat_place_also_for_the_next_start() {
+    let place = cat_place("COM4", 9600);
+    for other in [Some(cat("Icom IC-705")), None] {
+        let mut bench = with_cat_place(&place);
+        assert_eq!(
+            bench.values().cat_place,
+            Some(place.clone()),
+            "kept at first"
+        );
+        let before = bench.values();
+        let request = save(
+            Some(before.revision),
+            vec![SettingChange::Radio(other.clone())],
+        );
+        bench.send(op(), request.clone());
+        assert_eq!(bench.pending_keepings(), 1, "{other:?}: kept in one step");
+        bench.finish_keepings();
+        assert_taken(&bench.answer_since(0, op(), &request));
+        let after = bench.values();
+        assert_eq!(after.radio, other);
+        assert_eq!(
+            after.cat_place, None,
+            "{other:?}: forgotten with the change"
+        );
+        let next = bench.restart().values();
+        assert_eq!(
+            (next.radio, next.cat_place),
+            (other.clone(), None),
+            "{other:?}: also after the next start"
+        );
+    }
+}
+
+// Factor: keptCatPlace=sameRadioNamed
+// Proves: TC-022-001-E
+#[test]
+fn the_same_radio_named_again_keeps_the_cat_place() {
+    let place = cat_place("COM4", 9600);
+    let mut bench = with_cat_place(&place);
+    let answer = bench.save(vec![SettingChange::Radio(Some(cat("Icom IC-7300")))]);
+    assert_taken(&answer);
+    assert_eq!(bench.values().cat_place, Some(place.clone()));
+    assert_eq!(bench.restart().values().cat_place, Some(place));
+}
+
+// Factor: keptCatPlace=namedByOperator
+// Proves: TC-022-001-N
+#[test]
+fn cat_place_named_by_the_operator_is_refused_by_its_name() {
+    let place = cat_place("COM4", 9600);
+    let mut bench = with_cat_place(&place);
+    let before = bench.values();
+    let other = cat_place("COM5", 115_200);
+    let rows = [
+        vec![SettingChange::CatPlace(Some(other.clone()))],
+        vec![SettingChange::CatPlace(None)],
+        // Another name the SaveShack may not name comes before an invalid value, wherever it
+        // stands in the change.
+        vec![
+            SettingChange::Callsign(s("x")),
+            SettingChange::CatPlace(Some(other.clone())),
+        ],
+        // ... and before a name twice.
+        vec![
+            SettingChange::Callsign(s("HB9BLA")),
+            SettingChange::Callsign(s("DL1ABC")),
+            SettingChange::CatPlace(Some(other)),
+        ],
+    ];
+    for changes in rows {
+        let answer = bench.save(changes.clone());
+        assert_eq!(refusal(&answer), invalid("catPlace"), "{changes:?}");
+        assert_eq!(bench.values(), before, "{changes:?} changed nothing");
+    }
+}
+
+// Proves: TC-022-001-E
+#[test]
+fn radio_controllers_cat_place_takes_its_rule_at_each_edge() {
+    let mut bench = Bench::new();
+    let mut rows: Vec<(Option<CatPlace>, Option<&str>)> = vec![
+        (None, None),
+        (Some(cat_place("COM1", 9600)), None),
+        (Some(cat_place("COM256", 9600)), None),
+        (Some(cat_place("COM0", 9600)), Some("catPlace.serialPort")),
+        (Some(cat_place("COM257", 9600)), Some("catPlace.serialPort")),
+        (Some(cat_place("COM", 9600)), Some("catPlace.serialPort")),
+        (Some(cat_place("LPT1", 9600)), Some("catPlace.serialPort")),
+        (Some(cat_place("", 9600)), Some("catPlace.serialPort")),
+    ];
+    for rate in SERIAL_RATES {
+        rows.push((Some(cat_place("COM4", rate)), None));
+    }
+    let highest = SERIAL_RATES.iter().max().copied().expect("a rate");
+    let lowest = SERIAL_RATES.iter().min().copied().expect("a rate");
+    for rate in [0, lowest - 1, highest + 1, highest * 2, 14_400] {
+        assert!(!SERIAL_RATES.contains(&rate), "{rate} is no serial rate");
+        rows.push((Some(cat_place("COM4", rate)), Some("catPlace.serialRate")));
+    }
+    // A place known by its name alone.
+    let mut by_name = cat_place("COM4", 9600);
+    by_name.container = None;
+    by_name.usb_parent = None;
+    rows.push((Some(by_name), None));
+    for (place, field) in rows {
+        let before = bench.values();
+        let answer = bench.ask(
+            SettingsConnection::RadioControllerSettings,
+            save(None, vec![SettingChange::CatPlace(place.clone())]),
+        );
+        assert_row(&answer, field, &format!("{place:?}"));
+        if field.is_some() {
+            assert_eq!(bench.values(), before, "{place:?} changed nothing");
+        } else {
+            assert_eq!(bench.values().cat_place, place);
+        }
+    }
+}

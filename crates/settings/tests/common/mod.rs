@@ -1053,6 +1053,16 @@ pub fn cat(model: &str) -> RadioChoice {
     }
 }
 
+/// A CatPlace on this port at this rate, with a container and a USB parent of its own.
+pub fn cat_place(serial_port: &str, serial_rate: i64) -> CatPlace {
+    CatPlace {
+        container: Some(format!("{{container of {serial_port}}}")),
+        usb_parent: Some(format!("USB\\VID_10C4&PID_EA60\\{serial_port}")),
+        serial_port: serial_port.into(),
+        serial_rate,
+    }
+}
+
 pub fn udp(address: &str, port: i64) -> UDPTarget {
     UDPTarget {
         address: address.into(),
@@ -1387,6 +1397,7 @@ pub fn kept_from(v: &SettingsValues) -> KeptShackSettings {
         kept_common_tx_level: v.kept_common_tx_level,
         input_audio_endpoint: v.input_audio_endpoint.clone(),
         output_audio_endpoint: v.output_audio_endpoint.clone(),
+        cat_place: v.cat_place.clone(),
         flex_radio_address: v.flex_radio_address.clone(),
         flex_discovery_address: v.flex_discovery_address.clone(),
         flex_register_port: v.flex_register_port,

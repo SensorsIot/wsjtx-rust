@@ -7,9 +7,10 @@ mod common;
 mod settings;
 
 use common::flex::flex_choice;
+use common::radio::COM4;
 use common::{cat_choice, level, power, Event, Setup, World, A};
 use settings::{assert_taken, Bench, ShackState};
-use wstx_radiocontroller::RadioControllerSettings;
+use wstx_radiocontroller::{HamlibExchange, RadioControllerSettings};
 use wstx_settings::{SettingChange, SettingsConnection, SettingsRequest};
 
 /// The settings before anything was kept, with the rigs the radio controller gives them.
@@ -30,6 +31,7 @@ fn read(bench: &Bench, audio: &RadioControllerSettings) -> RadioControllerSettin
     let v = bench.values();
     RadioControllerSettings {
         radio: v.radio,
+        cat_place: v.cat_place,
         slice_count: v.slice_count,
         split: v.split,
         working_frequencies: v.working_frequencies,
@@ -46,8 +48,15 @@ fn read(bench: &Bench, audio: &RadioControllerSettings) -> RadioControllerSettin
 /// A shack over these settings, linked; every request of the radio controller is given to them.
 #[track_caller]
 fn linked_over(bench: &mut Bench, setup: Setup) -> World {
+    linked_over_as(bench, setup, |_| ())
+}
+
+/// As `linked_over`, with the OutsideThings prepared before the shack comes into service.
+#[track_caller]
+fn linked_over_as(bench: &mut Bench, setup: Setup, prepare: impl FnOnce(&World)) -> World {
     let setup = setup.with(|s| *s = read(bench, s));
     let mut w = World::new(setup);
+    prepare(&w);
     w.settings_take = false;
     let mark = w.mark();
     w.in_service();
@@ -90,6 +99,52 @@ fn the_settings_take_the_radio_found() {
     assert_eq!(bench.values().radio, Some(flex_choice()));
     assert!(!w.rc.no_radio() && !w.rc.radio_differs());
     assert_eq!(w.rc.attached_letters(), [A]);
+}
+
+/// The serial port and the rate of each Open since the start.
+fn opens(w: &World) -> Vec<(String, i64)> {
+    let exchanges = w.exchanges(0).into_iter();
+    exchanges
+        .filter_map(|e| match e {
+            HamlibExchange::Open {
+                serial_port,
+                serial_rate,
+                ..
+            } => Some((serial_port, serial_rate)),
+            _ => None,
+        })
+        .collect()
+}
+
+// Factor: keptPlace=answersAtKeptPlace radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn the_settings_keep_where_the_radio_answered_and_the_next_run_asks_there_only() {
+    let mut bench = first_settings();
+    let radio = Some(cat_choice("IC-7300"));
+    assert_taken(&bench.save(vec![SettingChange::Radio(radio)]));
+    let at_9600 = |w: &World| w.radio.set(|r| r.answers_at = Some((COM4.into(), 9600)));
+    let rev = bench.values().revision;
+
+    let w = linked_over_as(&mut bench, Setup::cat(), at_9600);
+    let place = bench.values().cat_place.expect("the place kept");
+    assert_eq!(
+        (place.serial_port.as_str(), place.serial_rate),
+        (COM4, 9600)
+    );
+    assert_eq!(bench.values().revision, rev, "it counts as no change");
+    assert!(opens(&w).len() > 2, "the first run searched");
+    drop(w);
+
+    let mut bench = bench.restart();
+    assert_eq!(bench.values().cat_place, Some(place));
+    let w = linked_over_as(&mut bench, Setup::cat(), at_9600);
+    let asked = opens(&w);
+    assert!(!asked.is_empty());
+    assert!(
+        asked.iter().all(|at| *at == (COM4.to_owned(), 9600)),
+        "{asked:?}"
+    );
 }
 
 // Factor: nextRun=true

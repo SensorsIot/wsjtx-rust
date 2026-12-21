@@ -1394,6 +1394,7 @@ pub fn first_settings(web_bind: String) -> KeptShackSettings {
         kept_common_tx_level: ShackSettings::KEPT_COMMON_TX_LEVEL,
         input_audio_endpoint: Some(INPUT.into()),
         output_audio_endpoint: Some(OUTPUT.into()),
+        cat_place: None,
         flex_radio_address: None,
         flex_discovery_address: None,
         flex_register_port: None,

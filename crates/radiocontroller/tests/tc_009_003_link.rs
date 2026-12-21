@@ -5,12 +5,13 @@ mod common;
 
 use common::flex::flex_choice;
 use common::radio::{capabilities, range, rig, Does, COM4, X};
+use common::sound::port;
 use common::{cat_choice, Event, Setup, World, A, B, C, STEP_MS};
 use wstx_radiocontroller::{
     keying_limits, link_times, ExchangeFailure, FlexCommand, HaltCause, HamlibExchange,
-    RadioAbility, RadioNotReady, SessionEnd, SliceLostAnswer,
+    PcSerialPort, RadioAbility, RadioNotReady, SessionEnd, SliceLostAnswer,
 };
-use wstx_settings::{SettingChange, StationLetter};
+use wstx_settings::{CatPlace, SettingChange, StationLetter, SERIAL_RATES};
 
 const FIRST_WAIT_MS: i64 = link_times::FIRST_RETRY_SECONDS * 1000;
 const LONGEST_WAIT_MS: i64 = link_times::MAX_RETRY_SECONDS * 1000;
@@ -80,6 +81,84 @@ fn until_live(w: &mut World) {
 fn answer(w: &mut World, letter: StationLetter, open_new: bool) {
     w.rc.slice_lost_answer(SliceLostAnswer { letter, open_new });
     w.pump();
+}
+
+/// The CatPlace of a port as the PC gives it, at this rate.
+fn place_of(port: &PcSerialPort, serial_rate: i64) -> CatPlace {
+    CatPlace {
+        container: port.container.clone(),
+        usb_parent: port.usb_parent.clone(),
+        serial_port: port.name.clone(),
+        serial_rate,
+    }
+}
+
+/// The CatPlace of a port of common::sound, as the PC gives it at first.
+fn kept_at(name: &str, serial_rate: i64) -> CatPlace {
+    place_of(&port(name), serial_rate)
+}
+
+/// A port of this name at this place.
+fn port_at(name: &str, container: Option<&str>, usb_parent: Option<&str>) -> PcSerialPort {
+    PcSerialPort {
+        container: container.map(str::to_owned),
+        usb_parent: usb_parent.map(str::to_owned),
+        ..port(name)
+    }
+}
+
+/// The serial ports the PC gives from now on.
+fn ports_are(w: &World, ports: Vec<PcSerialPort>) {
+    *w.ports.list.borrow_mut() = Ok(ports);
+}
+
+/// The radio can be opened on these ports, and answers at this port and rate.
+fn radio_at(w: &World, opens_on: &[&str], answers_at: Option<(&str, i64)>) {
+    w.radio.set(|r| {
+        r.ports_that_open = opens_on.iter().map(|p| p.to_string()).collect();
+        r.answers_at = answers_at.map(|(p, rate)| (p.to_owned(), rate));
+    });
+}
+
+/// The serial rates of CL-044-15 within the range Hamlib gives the IC-7300 of the setup, from
+/// the highest down.
+fn model_rates(setup: &Setup) -> Vec<i64> {
+    let rig = &setup.rigs[0];
+    let within = rig.lowest_serial_rate..=rig.highest_serial_rate;
+    let mut rates: Vec<i64> = SERIAL_RATES
+        .iter()
+        .copied()
+        .filter(|r| within.contains(r))
+        .collect();
+    rates.sort_unstable_by(|a, b| b.cmp(a));
+    assert!(rates.len() > 2, "a search of several rates: {rates:?}");
+    rates
+}
+
+/// Each rate of the model on this port, from the highest down, but the one left out.
+fn port_rates(setup: &Setup, port: &str, left_out: Option<i64>) -> Vec<(String, i64)> {
+    let rates = model_rates(setup).into_iter();
+    rates
+        .filter(|r| Some(*r) != left_out)
+        .map(|r| (port.to_owned(), r))
+        .collect()
+}
+
+fn ports_read(w: &World, mark: usize) -> usize {
+    w.happened(mark, &Event::PortsRead)
+}
+
+/// The places the radio controller asked the settings to keep since the mark (SaveShack of
+/// catPlace).
+#[track_caller]
+fn kept_places(w: &World, mark: usize) -> Vec<Option<CatPlace>> {
+    let saved = w.saved(mark).into_iter();
+    saved
+        .filter_map(|c| match c {
+            SettingChange::CatPlace(place) => Some(place),
+            _ => None,
+        })
+        .collect()
 }
 
 // Proves: TC-009-003-P
@@ -614,6 +693,12 @@ fn a_radio_that_answers_later_is_found_by_a_later_attempt() {
     w.until_ready();
     assert_eq!(w.rc.radio_found(), Some(&cat_choice("IC-7300")));
     assert_eq!(w.radio.open_at(), Some((COM4.into(), 57_600)));
+    let kept = Some(kept_at(COM4, 57_600));
+    assert_eq!(
+        kept_places(&w, 0),
+        [kept],
+        "kept where it answered in an attempt"
+    );
 }
 
 // Factor: searchOutcome=namedOnOtherPort radioKind=cat linkEvent=linkMissing
@@ -635,6 +720,8 @@ fn a_radio_that_moved_is_asked_where_it_was_and_then_found_on_its_new_port() {
     });
     assert_eq!(opens(&w, mark)[0], (COM4.into(), 115_200));
     assert_eq!(w.halt_causes(mark), []);
+    let kept = Some(kept_at("COM5", 115_200));
+    assert_eq!(kept_places(&w, mark), [kept], "kept with its new port");
 }
 
 // Factor: searchOutcome=namedWithoutReceiveRange radioKind=cat
@@ -836,4 +923,331 @@ fn a_dial_that_is_not_read_leaves_the_radio_not_found() {
     });
     assert_eq!(w.rc.radio_found(), None);
     assert_eq!(w.rc.attached_letters(), []);
+}
+
+// ---------------------------------------------------------------------------------------------
+// keptPlace: the place where the radio through CAT last answered (catPlace).
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_through_cat_found_is_kept_where_it_answered() {
+    let mut w = World::new(Setup::cat());
+    w.radio.set(|r| r.answers_at = Some((COM4.into(), 9600)));
+    w.link();
+    let kept = kept_at(COM4, 9600);
+    assert_eq!(kept_places(&w, 0), [Some(kept.clone())]);
+    assert_eq!(w.settings.cat_place, Some(kept));
+}
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-N
+#[test]
+fn a_change_of_the_cat_place_connects_nothing_anew() {
+    let mut w = World::linked(Setup::cat());
+    let mark = w.mark();
+    w.change(|s| s.cat_place = Some(kept_at("COM5", 9600)));
+    w.run_ms(10_000);
+    assert_eq!(w.kinds_of(mark, &[X::Open, X::Close]), []);
+    assert_eq!(ports_read(&w, mark), 0, "no search");
+    assert!(w.not_ready().is_empty());
+    assert_eq!(w.rc.attached_letters(), [A]);
+}
+
+// Factor: keptPlace=answersAtKeptPlace radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_that_answers_at_the_kept_place_is_asked_there_only() {
+    let setup = Setup::cat();
+    let kept_rate = model_rates(&setup)[2];
+    let mut w = World::new(setup.with(|s| s.cat_place = Some(kept_at("COM5", kept_rate))));
+    ports_are(&w, vec![port(COM4), port("COM5")]);
+    radio_at(&w, &[COM4, "COM5"], Some(("COM5", kept_rate)));
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    w.run_ms(1000);
+    let asked = opens(&w, mark);
+    assert!(!asked.is_empty());
+    assert!(
+        asked.iter().all(|at| *at == ("COM5".to_owned(), kept_rate)),
+        "{asked:?}"
+    );
+    assert_eq!(kept_places(&w, mark), [], "the place is kept as it is");
+}
+
+// Factor: keptPlace=keptPortRenamed radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_kept_port_with_a_new_name_is_found_at_its_container_and_kept_with_its_name() {
+    let (container, parent) = (
+        Some("{radio's container}"),
+        Some("USB\\VID_0C26&PID_0036\\1"),
+    );
+    let kept = CatPlace {
+        serial_port: COM4.into(),
+        ..place_of(&port_at("COM9", container, parent), 115_200)
+    };
+    let mut w = World::new(Setup::cat().with(|s| s.cat_place = Some(kept)));
+    let renamed = port_at("COM9", container, parent);
+    // COM4 is now a port of another device.
+    ports_are(&w, vec![port(COM4), renamed.clone()]);
+    radio_at(&w, &[COM4, "COM9"], Some(("COM9", 115_200)));
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    assert_eq!(opens(&w, mark)[0], ("COM9".to_owned(), 115_200));
+    let new = place_of(&renamed, 115_200);
+    assert_eq!(kept_places(&w, mark), [Some(new.clone())]);
+    assert_eq!(w.settings.cat_place, Some(new));
+}
+
+// Factor: keptPlace=keptPortRenamed radioKind=cat
+// Proves: TC-009-003-E
+#[test]
+fn a_kept_usb_parent_is_compared_without_regard_to_case() {
+    let read = port_at(
+        "COM8",
+        Some("{another container}"),
+        Some("USB\\VID_10C4&PID_EA60\\R1"),
+    );
+    let kept = CatPlace {
+        container: None,
+        usb_parent: Some("usb\\vid_10c4&pid_ea60\\r1".into()),
+        serial_port: COM4.into(),
+        serial_rate: 115_200,
+    };
+    let mut w = World::new(Setup::cat().with(|s| s.cat_place = Some(kept)));
+    ports_are(&w, vec![port(COM4), read.clone()]);
+    radio_at(&w, &[COM4, "COM8"], Some(("COM8", 115_200)));
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    assert_eq!(opens(&w, mark)[0], ("COM8".to_owned(), 115_200));
+    let new = place_of(&read, 115_200);
+    assert_eq!(
+        kept_places(&w, mark),
+        [Some(new)],
+        "kept with the value read"
+    );
+}
+
+// Factor: keptPlace=keptPortRenamed radioKind=cat
+// Proves: TC-009-003-E
+#[test]
+fn a_kept_usb_parent_that_names_a_root_hub_finds_no_port_and_the_name_decides() {
+    let hub = "USB\\ROOT_HUB30\\4&2B7F2A9C&0&0";
+    let kept = CatPlace {
+        container: None,
+        usb_parent: Some(hub.into()),
+        serial_port: "COM6".into(),
+        serial_rate: 115_200,
+    };
+    let mut w = World::new(Setup::cat().with(|s| s.cat_place = Some(kept)));
+    let at_hub = port_at(
+        COM4,
+        Some("{container of COM4}"),
+        Some(hub.to_lowercase().as_str()),
+    );
+    ports_are(&w, vec![at_hub, port("COM6")]);
+    radio_at(&w, &[COM4, "COM6"], Some(("COM6", 115_200)));
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    assert_eq!(opens(&w, mark)[0], ("COM6".to_owned(), 115_200));
+}
+
+// Factor: keptPlace=twoPortsAtPlace radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn of_two_ports_at_the_kept_place_the_one_of_its_name_is_asked_first() {
+    let (container, parent) = (
+        Some("{radio's container}"),
+        Some("USB\\VID_10C4&PID_EA70\\2"),
+    );
+    let (first, second) = (
+        port_at("COM5", container, parent),
+        port_at("COM6", container, parent),
+    );
+    let kept = place_of(&second, 115_200);
+    let mut w = World::new(Setup::cat().with(|s| s.cat_place = Some(kept)));
+    ports_are(&w, vec![port(COM4), first, second]);
+    radio_at(&w, &[COM4, "COM5", "COM6"], Some(("COM6", 115_200)));
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    assert_eq!(opens(&w, mark)[0], ("COM6".to_owned(), 115_200));
+    assert_eq!(kept_places(&w, mark), [], "the place is kept as it is");
+}
+
+// Factor: keptPlace=keptByNameOnly radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_place_kept_by_its_name_alone_asks_the_port_of_that_name_first() {
+    let kept = CatPlace {
+        container: None,
+        usb_parent: None,
+        serial_port: "COM6".into(),
+        serial_rate: 115_200,
+    };
+    let mut w = World::new(Setup::cat().with(|s| s.cat_place = Some(kept)));
+    ports_are(&w, vec![port(COM4), port("COM5"), port("COM6")]);
+    radio_at(&w, &[COM4, "COM5", "COM6"], Some(("COM6", 115_200)));
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    assert_eq!(opens(&w, mark)[0], ("COM6".to_owned(), 115_200));
+    let read = Some(kept_at("COM6", 115_200));
+    assert_eq!(kept_places(&w, mark), [read], "kept with the place read");
+}
+
+// Factor: keptPlace=noAnswerAtKeptPlace radioKind=cat
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_not_at_the_kept_place_is_searched_without_asking_there_again() {
+    let setup = Setup::cat();
+    let kept_rate = model_rates(&setup)[2];
+    let mut expected = vec![(COM4.to_owned(), kept_rate)];
+    expected.extend(port_rates(&setup, COM4, Some(kept_rate)));
+    expected.push(("COM5".to_owned(), 115_200));
+    let mut w = World::new(setup.with(|s| s.cat_place = Some(kept_at(COM4, kept_rate))));
+    ports_are(&w, vec![port(COM4), port("COM5")]);
+    radio_at(&w, &[COM4, "COM5"], Some(("COM5", 115_200)));
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    let asked = opens(&w, mark);
+    assert_eq!(asked[..expected.len()], expected[..], "the search");
+    let after = &asked[expected.len()..];
+    assert!(
+        after.iter().all(|at| *at == ("COM5".to_owned(), 115_200)),
+        "the attempt asks where the search found it: {after:?}"
+    );
+    let new = kept_at("COM5", 115_200);
+    assert_eq!(kept_places(&w, mark), [Some(new.clone())]);
+    assert_eq!(w.settings.cat_place, Some(new));
+}
+
+// Factor: radioKind=cat
+// Proves: TC-009-003-E
+#[test]
+fn a_kept_place_without_a_port_leaves_the_search_in_its_order() {
+    let setup = Setup::cat();
+    let expected = port_rates(&setup, COM4, None);
+    let mut w = World::new(setup.with(|s| s.cat_place = Some(kept_at("COM7", 115_200))));
+    let mark = w.mark();
+    w.in_service();
+    w.until_ready();
+    let asked = opens(&w, mark);
+    assert_eq!(asked[0], expected[0], "{asked:?}");
+    let found = Some(kept_at(COM4, expected[0].1));
+    assert_eq!(kept_places(&w, mark), [found], "kept where it answered");
+}
+
+// Factor: keptPlace=afterSearchFoundNone radioKind=cat searchOutcome=namedNotFound
+// Proves: TC-009-003-P
+#[test]
+fn a_radio_switched_on_after_a_search_that_found_none_is_linked_at_the_kept_place() {
+    let setup = Setup::cat();
+    let search = port_rates(&setup, COM4, None);
+    let mut w = World::new(setup.with(|s| s.cat_place = Some(kept_at(COM4, 115_200))));
+    w.radio.set(|r| r.answers_at = None);
+    let mark = w.mark();
+    w.in_service();
+    w.until("the search's last open", 30_000, |w| {
+        opens(w, mark).len() == search.len()
+    });
+    assert_eq!(
+        opens(&w, mark),
+        search,
+        "the kept place first, then the others"
+    );
+    let searched = w.mark();
+    // Switched on while the search asks its last rate.
+    w.radio.set(|r| r.answers_at = Some((COM4.into(), 115_200)));
+    w.until("the link", 30_000, |w| {
+        assert_eq!(w.rc.retry_after_ms(), None, "the attempt does not fail");
+        w.rc.attached_letters() == [A]
+    });
+    assert_eq!(
+        opens(&w, searched),
+        [(COM4.to_owned(), 115_200)],
+        "no search"
+    );
+    assert_eq!(ports_read(&w, searched), 1, "the attempt reads the ports");
+}
+
+// Factor: keptPlace=afterSearchFoundNone radioKind=cat searchOutcome=namedNotFound
+// Proves: TC-009-003-E
+#[test]
+fn after_a_search_that_found_none_a_kept_place_without_a_port_fails_at_once() {
+    let setup = Setup::cat();
+    let search = port_rates(&setup, COM4, None);
+    let mut w = World::new(setup.with(|s| s.cat_place = Some(kept_at("COM7", 115_200))));
+    w.radio.set(|r| r.answers_at = None);
+    let mark = w.mark();
+    w.in_service();
+    w.until("the first failure", 30_000, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    assert_eq!(opens(&w, mark), search, "the search alone asks");
+    assert_eq!(w.rc.retry_after_ms(), Some(FIRST_WAIT_MS));
+}
+
+// Factor: keptPlace=noneKeptAfterSearchFoundNone radioKind=cat searchOutcome=namedNotFound
+// Proves: TC-009-003-P
+#[test]
+fn without_a_kept_place_the_attempt_after_a_search_that_found_none_fails_at_once() {
+    let setup = Setup::cat();
+    let search = port_rates(&setup, COM4, None);
+    let mut w = World::new(setup);
+    w.radio.set(|r| r.answers_at = None);
+    let mark = w.mark();
+    w.in_service();
+    w.until("the first failure", 30_000, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    let failed_at = w.clock.passed_ms();
+    assert_eq!(opens(&w, mark), search, "the attempt asks nowhere");
+    assert_eq!(w.rc.retry_after_ms(), Some(FIRST_WAIT_MS));
+    let last_close = *w
+        .times_of(mark, X::Close)
+        .last()
+        .expect("the search's close");
+    assert!(
+        failed_at - last_close <= SOON_MS,
+        "at once: {} ms after the search",
+        failed_at - last_close
+    );
+    w.until("the next attempt", FIRST_WAIT_MS + 1000, |w| {
+        opens(w, mark).len() > search.len()
+    });
+    let next = w.times_of(mark, X::Open)[search.len()];
+    let wait = next - failed_at;
+    assert!(
+        (FIRST_WAIT_MS - STEP_MS..=FIRST_WAIT_MS + SOON_MS).contains(&wait),
+        "{wait} ms of {FIRST_WAIT_MS}"
+    );
+    assert_eq!(kept_places(&w, mark), []);
+}
+
+// Factor: keptPlace=attemptAtKeptPlace radioKind=cat linkEvent=linkMissing
+// Proves: TC-009-003-P
+#[test]
+fn a_link_that_goes_missing_is_made_again_at_the_kept_place_without_a_search() {
+    let mut w = World::new(Setup::cat());
+    ports_are(&w, vec![port(COM4), port("COM5")]);
+    radio_at(&w, &[COM4, "COM5"], Some(("COM5", 115_200)));
+    w.link();
+    assert_eq!(w.settings.cat_place, Some(kept_at("COM5", 115_200)));
+    let mark = w.mark();
+    w.radio.once(X::ReadFrequency, Does::NoAnswer);
+    w.until("the link missing", 3000, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    w.until_ready();
+    assert_eq!(opens(&w, mark), [("COM5".to_owned(), 115_200)]);
+    assert_eq!(ports_read(&w, mark), 1, "the attempt reads the ports");
+    assert_eq!(kept_places(&w, mark), [], "the place is kept as it is");
+    assert_eq!(w.halt_causes(mark), []);
 }
