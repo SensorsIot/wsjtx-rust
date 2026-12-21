@@ -3,12 +3,16 @@
 
 mod common;
 
-use common::radio::{Does, LSB, X};
+use common::radio::{
+    set_radio_mode, set_second_vfo_radio_mode, width_of, Does, LSB, OWN_WIDTH_HZ, USB_DATA, X,
+};
 use common::{power, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8};
+use wstx_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
 use wstx_radiocontroller::{
     keying_limits, ExchangeFailure, HaltCause, HamlibAnswer, HamlibExchange, RadioNotReady,
-    SetTxPower,
+    SetTxPower, SplitOperation,
 };
+use wstx_transmit::TransmitterUse;
 
 const REJECTED: Does = Does::Fails(ExchangeFailure::Rejected);
 const POWER: [X; 2] = [X::ReadOutputPower, X::SetOutputPower];
@@ -247,6 +251,241 @@ fn while_the_radio_transmits_nothing_is_set_before_the_confirmed_release() {
         .find(|at| *at > release);
     assert!(confirmed.expect("the reading of the release") < set);
     until_power(&mut w, 40);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The RadioMode and its passband width (changedValue radioMode, secondVFORadioMode; widthEnd).
+
+/// The RadioMode at the radio is changed, and the next poll begins its setting back.
+fn radio_mode_changed_at_the_radio(w: &mut World) {
+    w.radio.set(|r| r.radio_mode = LSB);
+}
+
+#[track_caller]
+fn until_radio_mode_set_back(w: &mut World) {
+    w.until("the RadioMode read back", 5000, |w| {
+        w.radio.state.borrow().radio_mode == USB_DATA
+            && w.slice(A).actual_radio_mode == Some(USB_DATA)
+    });
+}
+
+/// The width of each RadioMode set of the slice.
+fn slice_widths(w: &World, mark: usize) -> Vec<Option<i64>> {
+    let mut sets = w.exchanges(mark);
+    sets.retain(|e| matches!(e, HamlibExchange::SetRadioMode { .. }));
+    sets.iter().filter_map(width_of).collect()
+}
+
+/// The width of each RadioMode set of the second VFO.
+fn second_vfo_widths(w: &World, mark: usize) -> Vec<Option<i64>> {
+    let mut sets = w.exchanges(mark);
+    sets.retain(|e| matches!(e, HamlibExchange::SetSecondVfoRadioMode { .. }));
+    sets.iter().filter_map(width_of).collect()
+}
+
+fn width_hz(w: &World) -> i64 {
+    w.radio.state.borrow().width_hz
+}
+
+/// The width the radio did not take is no fault: the RadioMode is confirmed and nothing halts.
+#[track_caller]
+fn width_not_taken_is_no_fault(failure: ExchangeFailure) {
+    let mut w = World::linked(Setup::cat());
+    w.radio.once(X::SetRadioModeWithWidth, Does::Fails(failure));
+    let mark = w.mark();
+    radio_mode_changed_at_the_radio(&mut w);
+    until_radio_mode_set_back(&mut w);
+    w.run_ms(50);
+    let with = set_radio_mode(USB_DATA, Some(RADIO_PASSBAND_HZ));
+    let without = set_radio_mode(USB_DATA, None);
+    let exchanges = w.exchanges(mark);
+    let at = exchanges
+        .iter()
+        .position(|e| *e == with)
+        .expect("the set with the width");
+    assert_eq!(
+        exchanges[at + 1],
+        without,
+        "{failure:?}: the same setting, without a width"
+    );
+    assert_eq!(
+        exchanges[at + 2],
+        HamlibExchange::ReadRadioMode,
+        "{failure:?}: its readback"
+    );
+    assert_eq!(
+        slice_widths(&w, mark),
+        [Some(RADIO_PASSBAND_HZ), None],
+        "{failure:?}"
+    );
+    assert_eq!(
+        width_hz(&w),
+        OWN_WIDTH_HZ,
+        "{failure:?}: the radio keeps its width"
+    );
+    assert!(!w.slice(A).value_not_set_back, "{failure:?}");
+    assert_eq!(w.halt_causes(mark), [], "{failure:?}");
+    assert_eq!(w.not_ready(), [], "{failure:?}");
+    // Nothing is kept of it: the next setting tries with the width again, and the radio takes it.
+    let next = w.mark();
+    radio_mode_changed_at_the_radio(&mut w);
+    until_radio_mode_set_back(&mut w);
+    assert_eq!(
+        slice_widths(&w, next),
+        [Some(RADIO_PASSBAND_HZ)],
+        "{failure:?}"
+    );
+    assert_eq!(width_hz(&w), RADIO_PASSBAND_HZ, "{failure:?}");
+}
+
+fn split_rig() -> World {
+    let setup = Setup::cat()
+        .with(|s| s.split = SplitOperation::Rig)
+        .direct();
+    World::linked(setup)
+}
+
+/// A Tx offset away from the dial's centre, so that the split shifts the second VFO.
+fn ask_for_the_transmitter(w: &mut World) {
+    w.request_at(A, TransmitterUse::ForMessage, 2400.0);
+}
+
+// Factor: changedValue=radioMode
+// Proves: TC-044-012-P
+#[test]
+fn a_radio_mode_set_goes_with_the_passband_width_in_one_exchange() {
+    let mut w = World::linked(Setup::cat());
+    assert_eq!(width_hz(&w), OWN_WIDTH_HZ);
+    let mark = w.mark();
+    radio_mode_changed_at_the_radio(&mut w);
+    until_radio_mode_set_back(&mut w);
+    w.run_ms(50);
+    let exchanges = w.exchanges(mark);
+    let set = set_radio_mode(USB_DATA, Some(RADIO_PASSBAND_HZ));
+    let at = exchanges.iter().position(|e| *e == set).expect("the set");
+    assert!(exchanges[..at].contains(&HamlibExchange::ReadRadioMode));
+    assert_eq!(exchanges[at + 1], HamlibExchange::ReadRadioMode);
+    assert_eq!(slice_widths(&w, mark), [Some(RADIO_PASSBAND_HZ)]);
+    assert_eq!(width_hz(&w), RADIO_PASSBAND_HZ);
+    assert!(!w.slice(A).value_not_set_back);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: changedValue=secondVFORadioMode
+// Proves: TC-044-012-P
+#[test]
+fn the_second_vfo_radio_mode_goes_with_the_passband_width_in_one_exchange() {
+    let mut w = split_rig();
+    let mark = w.mark();
+    ask_for_the_transmitter(&mut w);
+    w.until_keyed();
+    let set = set_second_vfo_radio_mode(USB_DATA, Some(RADIO_PASSBAND_HZ));
+    let kinds = w.kinds(mark);
+    let at = w.exchanges(mark).iter().position(|e| *e == set);
+    let key = kinds.iter().position(|x| *x == X::Key);
+    assert!(at.expect("the set") < key.expect("the key"), "{kinds:?}");
+    assert_eq!(second_vfo_widths(&w, mark), [Some(RADIO_PASSBAND_HZ)]);
+    let radio = w.radio.state.borrow();
+    assert_eq!(radio.second_radio_mode, Some(USB_DATA));
+    assert_eq!(radio.second_width_hz, Some(RADIO_PASSBAND_HZ));
+}
+
+// Factor: changedValue=radioMode, widthEnd=refused
+// Proves: TC-044-012-P
+#[test]
+fn a_width_the_radio_refuses_is_set_again_without_it_and_is_no_fault() {
+    width_not_taken_is_no_fault(ExchangeFailure::Rejected);
+}
+
+// Factor: changedValue=radioMode, widthEnd=unavailable
+// Proves: TC-044-012-P
+#[test]
+fn a_width_hamlib_cannot_set_is_set_again_without_it_and_is_no_fault() {
+    width_not_taken_is_no_fault(ExchangeFailure::Unavailable);
+}
+
+// Factor: changedValue=radioMode, widthEnd=bothRefused
+// Proves: TC-044-012-N
+#[test]
+fn a_radio_mode_refused_also_without_the_width_ends_the_setting_rejected() {
+    let mut w = World::linked(Setup::cat());
+    w.radio.times(X::SetRadioMode, REJECTED, 2);
+    let mark = w.mark();
+    radio_mode_changed_at_the_radio(&mut w);
+    w.until("the fault", 5000, |w| w.slice(A).value_not_set_back);
+    w.run_ms(3000);
+    assert_eq!(slice_widths(&w, mark), [Some(RADIO_PASSBAND_HZ), None]);
+    assert_eq!(w.radio.state.borrow().radio_mode, LSB);
+    assert!(w.not_ready().contains(&RadioNotReady::ValueNotSetBack));
+    not_set_back(&w, mark);
+}
+
+// Factor: changedValue=radioMode
+// Proves: TC-044-012-N
+#[test]
+fn a_width_exchange_not_answered_ends_the_link_and_is_not_made_again_without_a_width() {
+    let mut w = World::linked(Setup::cat());
+    w.radio.once(X::SetRadioModeWithWidth, Does::NoAnswer);
+    let mark = w.mark();
+    radio_mode_changed_at_the_radio(&mut w);
+    w.until("the link missing", 5000, |w| {
+        w.rc.retry_after_ms().is_some()
+    });
+    assert_eq!(slice_widths(&w, mark), [Some(RADIO_PASSBAND_HZ)]);
+    assert!(!w.slice(A).value_not_set_back);
+    assert_eq!(w.halt_causes(mark), []);
+}
+
+// Factor: changedValue=secondVFORadioMode, widthEnd=refusedOnSecondVFO
+// Proves: TC-044-012-P
+#[test]
+fn a_width_the_second_vfo_refuses_is_set_again_without_it_and_the_key_goes_out() {
+    let mut w = split_rig();
+    w.radio.once(X::SetSecondVfoRadioModeWithWidth, REJECTED);
+    let mark = w.mark();
+    ask_for_the_transmitter(&mut w);
+    w.until_keyed();
+    assert_eq!(second_vfo_widths(&w, mark), [Some(RADIO_PASSBAND_HZ), None]);
+    assert_eq!(w.count(mark, X::Key), 1);
+    assert_eq!(w.approvals(mark, A).len(), 1);
+    let radio = w.radio.state.borrow();
+    assert_eq!(radio.second_radio_mode, Some(USB_DATA));
+    assert_eq!(radio.second_width_hz, None, "the radio keeps its width");
+    drop(radio);
+    assert_eq!(w.halt_causes(mark), []);
+    assert_eq!(w.not_ready(), []);
+}
+
+// Factor: changedValue=secondVFORadioMode, widthEnd=bothRefusedOnSecondVFO
+// Proves: TC-044-012-N
+#[test]
+fn a_second_vfo_radio_mode_refused_also_without_the_width_keys_nothing() {
+    let mut w = split_rig();
+    w.radio.times(X::SetSecondVfoRadioMode, REJECTED, 2);
+    let mark = w.mark();
+    ask_for_the_transmitter(&mut w);
+    w.run_ms(3000);
+    assert_eq!(second_vfo_widths(&w, mark), [Some(RADIO_PASSBAND_HZ), None]);
+    assert_eq!(w.count(mark, X::Key), 0);
+    assert_eq!(w.not_ready(), [RadioNotReady::KeyNotConfirmed]);
+}
+
+// Factor: changedValue=radioMode, differs=false, widthEnd=modeIsDesired
+// Proves: TC-044-012-P
+#[test]
+fn a_radio_mode_that_is_the_desired_one_is_not_set_and_the_width_stays() {
+    let mut w = World::new(Setup::cat());
+    let mark = w.mark();
+    w.link();
+    w.choose_band(A, "40m");
+    until_dial(&mut w, DIAL_40M_FT8);
+    w.run_ms(1000);
+    assert!(w.count(mark, X::ReadRadioMode) > 0);
+    assert_eq!(w.count(mark, X::SetRadioMode), 0);
+    assert_eq!(slice_widths(&w, mark), []);
+    assert_eq!(width_hz(&w), OWN_WIDTH_HZ);
+    assert_eq!(w.slice(A).actual_radio_mode, Some(USB_DATA));
+    assert_eq!(w.halt_causes(mark), []);
 }
 
 // Proves: TC-044-012-E

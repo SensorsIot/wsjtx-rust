@@ -321,7 +321,7 @@ impl CatRadio {
     fn effect(cat: &mut Cat, exchange: &HamlibExchange) {
         match exchange {
             HamlibExchange::SetFrequency(hz) => cat.dial_hz = *hz,
-            HamlibExchange::SetRadioMode(mode) => cat.radio_mode = *mode,
+            HamlibExchange::SetRadioMode { mode, .. } => cat.radio_mode = *mode,
             HamlibExchange::SetSplit(split) => cat.split = *split,
             HamlibExchange::Key { .. } => cat.transmitting = true,
             HamlibExchange::Release => cat.transmitting = false,

@@ -21,6 +21,9 @@ pub const LSB: RadioMode = RadioMode {
     sideband: Some(Sideband::Lsb),
     data: false,
 };
+/// The passband width the radio has at first, of the test alone: another than the one a twin
+/// gives, so that a test sees whether a width came.
+pub const OWN_WIDTH_HZ: i64 = 2400;
 
 /// An exchange by its kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,12 +33,18 @@ pub enum X {
     ReadFrequency,
     SetFrequency,
     ReadRadioMode,
+    /// Every RadioMode set of the slice, with a width or without one.
     SetRadioMode,
+    /// In a script only: a RadioMode set of the slice with a width.
+    SetRadioModeWithWidth,
     ReadSplit,
     SetSplit,
     ReadSecondVfo,
     SetSecondVfo,
+    /// Every RadioMode set of the second VFO, with a width or without one.
     SetSecondVfoRadioMode,
+    /// In a script only: a RadioMode set of the second VFO with a width.
+    SetSecondVfoRadioModeWithWidth,
     ReadTransmitting,
     Key,
     Release,
@@ -53,12 +62,12 @@ pub fn kind(exchange: &HamlibExchange) -> X {
         HamlibExchange::ReadFrequency => X::ReadFrequency,
         HamlibExchange::SetFrequency(_) => X::SetFrequency,
         HamlibExchange::ReadRadioMode => X::ReadRadioMode,
-        HamlibExchange::SetRadioMode(_) => X::SetRadioMode,
+        HamlibExchange::SetRadioMode { .. } => X::SetRadioMode,
         HamlibExchange::ReadSplit => X::ReadSplit,
         HamlibExchange::SetSplit(_) => X::SetSplit,
         HamlibExchange::ReadSecondVfo => X::ReadSecondVfo,
         HamlibExchange::SetSecondVfo(_) => X::SetSecondVfo,
-        HamlibExchange::SetSecondVfoRadioMode(_) => X::SetSecondVfoRadioMode,
+        HamlibExchange::SetSecondVfoRadioMode { .. } => X::SetSecondVfoRadioMode,
         HamlibExchange::ReadTransmitting => X::ReadTransmitting,
         HamlibExchange::Key { .. } => X::Key,
         HamlibExchange::Release => X::Release,
@@ -68,6 +77,41 @@ pub fn kind(exchange: &HamlibExchange) -> X {
         HamlibExchange::SetOutputPower(_) => X::SetOutputPower,
         HamlibExchange::ReadMeter(_) => X::ReadMeter,
     }
+}
+
+/// Whether a script on `on` applies to the exchange: a script on a kind applies to each exchange
+/// of it, one on a kind with a width only to a RadioMode set with a width.
+pub fn applies(on: X, exchange: &HamlibExchange) -> bool {
+    match (on, exchange) {
+        (X::SetRadioModeWithWidth, HamlibExchange::SetRadioMode { passband_hz, .. }) => {
+            passband_hz.is_some()
+        }
+        (
+            X::SetSecondVfoRadioModeWithWidth,
+            HamlibExchange::SetSecondVfoRadioMode { passband_hz, .. },
+        ) => passband_hz.is_some(),
+        _ => on == kind(exchange),
+    }
+}
+
+/// The width of a RadioMode set, of the slice or of the second VFO: none for an exchange that is no
+/// RadioMode set, Some(None) for one without a width.
+pub fn width_of(exchange: &HamlibExchange) -> Option<Option<i64>> {
+    match exchange {
+        HamlibExchange::SetRadioMode { passband_hz, .. }
+        | HamlibExchange::SetSecondVfoRadioMode { passband_hz, .. } => Some(*passband_hz),
+        _ => None,
+    }
+}
+
+/// A RadioMode set of the slice.
+pub fn set_radio_mode(mode: RadioMode, passband_hz: Option<i64>) -> HamlibExchange {
+    HamlibExchange::SetRadioMode { mode, passband_hz }
+}
+
+/// A RadioMode set of the second VFO.
+pub fn set_second_vfo_radio_mode(mode: RadioMode, passband_hz: Option<i64>) -> HamlibExchange {
+    HamlibExchange::SetSecondVfoRadioMode { mode, passband_hz }
 }
 
 /// What the radio does with an exchange in place of answering it at once.
@@ -116,9 +160,13 @@ pub struct Radio {
     pub capabilities: RigCapabilities,
     pub dial_hz: f64,
     pub radio_mode: RadioMode,
+    /// The passband width of the slice, which a RadioMode set with a width changes.
+    pub width_hz: i64,
     pub split: bool,
     pub second_vfo_hz: f64,
     pub second_radio_mode: Option<RadioMode>,
+    /// The passband width of the second VFO; none before one is set.
+    pub second_width_hz: Option<i64>,
     pub vox: bool,
     pub output_power: f64,
     pub transmitting: bool,
@@ -198,9 +246,11 @@ impl FakeRadio {
             capabilities: capabilities(),
             dial_hz: super::DIAL_20M_FT8,
             radio_mode: USB_DATA,
+            width_hz: OWN_WIDTH_HZ,
             split: false,
             second_vfo_hz: 7_000_000.0,
             second_radio_mode: None,
+            second_width_hz: None,
             vox: false,
             output_power: 1.0,
             transmitting: false,
@@ -285,8 +335,7 @@ impl Radio {
     }
 
     fn script_of(&mut self, exchange: &HamlibExchange) -> Option<Does> {
-        let kind = kind(exchange);
-        let at = self.scripts.iter().position(|s| s.on == kind)?;
+        let at = self.scripts.iter().position(|s| applies(s.on, exchange))?;
         let does = self.scripts[at].does.clone();
         if let Some(times) = &mut self.scripts[at].times {
             *times -= 1;
@@ -317,10 +366,20 @@ impl Radio {
     fn take(&mut self, exchange: &HamlibExchange) {
         match exchange {
             HamlibExchange::SetFrequency(hz) => self.dial_hz = *hz,
-            HamlibExchange::SetRadioMode(mode) => self.radio_mode = *mode,
+            HamlibExchange::SetRadioMode { mode, passband_hz } => {
+                self.radio_mode = *mode;
+                if let Some(width) = passband_hz {
+                    self.width_hz = *width;
+                }
+            }
             HamlibExchange::SetSplit(split) => self.split = *split,
             HamlibExchange::SetSecondVfo(hz) => self.second_vfo_hz = *hz,
-            HamlibExchange::SetSecondVfoRadioMode(mode) => self.second_radio_mode = Some(*mode),
+            HamlibExchange::SetSecondVfoRadioMode { mode, passband_hz } => {
+                self.second_radio_mode = Some(*mode);
+                if passband_hz.is_some() {
+                    self.second_width_hz = *passband_hz;
+                }
+            }
             HamlibExchange::Key { .. } => self.transmitting = true,
             HamlibExchange::Release => self.transmitting = false,
             HamlibExchange::SetVox(vox) => self.vox = *vox,

@@ -2,11 +2,11 @@
 
 mod common;
 
-use common::radio::{Does, LSB, USB_DATA, X};
+use common::radio::{set_radio_mode, width_of, Does, LSB, USB_DATA, X};
 use common::{power, Setup, World, A, DIAL_20M_FT8, DIAL_40M_FT8, DIAL_80M_FT8, FT8_PERIOD_MS};
+use wstx_radiocontroller::radio_mode_limits::RADIO_PASSBAND_HZ;
 use wstx_radiocontroller::{
-    link_times, ExchangeFailure, HaltCause, HamlibExchange, RadioAbility, RadioNotReady,
-    SplitOperation,
+    link_times, ExchangeFailure, HaltCause, RadioAbility, RadioNotReady, SplitOperation,
 };
 use wstx_settings::OperatingMode;
 use wstx_transmit::TransmitterRefusal;
@@ -261,7 +261,10 @@ fn a_split_off_or_a_radio_mode_that_cannot_be_set_is_no_fault() {
     w.run_ms(2 * FT8_PERIOD_MS);
     assert!(!w.slice(A).value_not_set_back);
     assert_eq!(w.count(mark, X::SetSplit), 1);
-    assert_eq!(w.count(mark, X::SetRadioMode), 1);
+    // One setting on this link: the RadioMode with the width, then once more without one
+    // ('CL-044-09'), and no setting after it.
+    let widths: Vec<_> = w.exchanges(mark).iter().filter_map(width_of).collect();
+    assert_eq!(widths, [Some(RADIO_PASSBAND_HZ), None]);
     assert_eq!(w.halt_causes(mark), []);
     assert_eq!(w.not_ready(), []);
 }
@@ -304,6 +307,6 @@ fn a_difference_that_arose_while_keyed_is_set_back_after_the_release() {
     });
     let course = w.kinds_of(mark, &[X::Release, X::SetRadioMode]);
     assert_eq!(course, [X::Release, X::SetRadioMode]);
-    let set = HamlibExchange::SetRadioMode(USB_DATA);
+    let set = set_radio_mode(USB_DATA, Some(RADIO_PASSBAND_HZ));
     assert!(w.exchanges(mark).contains(&set));
 }

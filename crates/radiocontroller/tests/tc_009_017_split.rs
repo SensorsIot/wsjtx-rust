@@ -256,16 +256,19 @@ fn a_radio_that_cannot_set_the_data_mode_gets_the_frequency_alone() {
 // Proves: TC-009-017-N
 #[test]
 fn a_second_vfo_not_set_as_asked_keys_nothing() {
-    for (on, does) in [
-        (X::SetSecondVfoRadioMode, REFUSED),
-        (X::SetSecondVfo, Does::TakesOnly),
+    // A RadioMode of the second VFO refused with its width is set once more without one
+    // ('CL-044-09'); only a refusal of that one too is a shift not confirmed.
+    for (on, does, times) in [
+        (X::SetSecondVfoRadioMode, REFUSED, 2),
+        (X::SetSecondVfo, Does::TakesOnly, 1),
     ] {
         let mut w = linked(SplitOperation::Rig);
-        w.radio.once(on, does);
+        w.radio.times(on, does, times);
         let mark = w.mark();
         ask(&mut w);
         w.run_ms(3000);
         assert_eq!(w.count(mark, X::Key), 0, "{on:?}");
+        assert_eq!(w.count(mark, on), times, "{on:?}");
         let fault = [RadioNotReady::KeyNotConfirmed];
         assert_eq!(w.not_ready(), fault, "{on:?}");
     }

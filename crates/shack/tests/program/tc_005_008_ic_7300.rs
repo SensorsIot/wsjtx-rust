@@ -202,7 +202,11 @@ impl OwnLink {
             let _ = self.ask(HamlibExchange::SetSplit(split));
         }
         if was.radio_mode != now.radio_mode {
-            let _ = self.ask(HamlibExchange::SetRadioMode(was.radio_mode));
+            // Without a width: the radio keeps the one it has.
+            let _ = self.ask(HamlibExchange::SetRadioMode {
+                mode: was.radio_mode,
+                passband_hz: None,
+            });
         }
         let _ = self.ask(HamlibExchange::SetFrequency(was.dial_hz));
         if let (Some(vox), true) = (was.vox, was.vox != now.vox) {

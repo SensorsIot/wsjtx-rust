@@ -197,7 +197,7 @@ fn difference_kept(program: &TestProgram, at: &str) {
     program.cat.set(|c| match at {
         "radioMode" => {
             c.takes_only
-                .push(|x| matches!(x, HamlibExchange::SetRadioMode(_)));
+                .push(|x| matches!(x, HamlibExchange::SetRadioMode { .. }));
             c.radio_mode = LSB;
         }
         _ => {
@@ -271,7 +271,7 @@ fn a_radio_mode_another_program_holds_halts_every_station() {
     // Hamlib the twin's setting has no effect, and the other value stays.
     program.cat.set(|c| {
         c.takes_only
-            .push(|x| matches!(x, HamlibExchange::SetRadioMode(_)));
+            .push(|x| matches!(x, HamlibExchange::SetRadioMode { .. }));
         c.radio_mode = RadioMode {
             sideband: Some(Sideband::Usb),
             data: false,
