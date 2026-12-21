@@ -14,7 +14,7 @@ Resolve the canonical skill's own references from its source directory, not this
 If the source is missing, stop and report it; do not substitute another checkout.
 
 <!-- canonical-source-sha256=cecda90efaff4acd8b2e2dcfee6e6269965dc133ef51753d71c3987ed52f36fd -->
-<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=d4d652fd19dd8c5fc7dd2383e3bd6a8c1e6a9ae43b6703aad2af43290164e002 -->
+<!-- source harness/project/docs/Skills.md#outside-thing-testing sha256=bf92e609c2fd50c4b4669ffb9f587c0f8f5cac69d61f87dfbd691cd1ac3e7e69 -->
 
 ## This project
 
@@ -22,7 +22,7 @@ The simulators of this project:
 
 | OutsideThing | Simulator | Where it is | How it is started | The principal's word in general |
 |---|---|---|---|---|
-| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | the band simulator by the tester, as his own server | asked for: "simulator for all tests where a real interface is used" |
+| the radio on CAT | the IC-7300 simulator with the FT-8 Band Simulator | the projects `IC-7300 simulator` and `FT-8-Simulator`, outside this repository | by the TestSuite around its tests, through `ic7300_simulator.py` and `band_simulator.py` | asked for: "simulator for all tests where a real interface is used" |
 | PSK Reporter | the PSK Reporter mock of the FT-8 Band Simulator | the project `FT-8-Simulator`, outside this repository | by the tester, through the band simulator's MCP (`pskr_start`) | asked for: "simulator for all tests where a real interface is used" |
 
 - The product has no test bench: no equipment VerificationCase runs until the product's software
@@ -41,6 +41,15 @@ The simulators of this project:
   filter form alike, with `python harness/project/tools/simulator_ready.py NAME &&`; `NAME` stands
   in `simulator_answers:` of `harness/project/config.yaml`. A simulator that does not answer makes
   the run INCONCLUSIVE, not a FAIL.
+- A TestSuite whose tests need the IC-7300 simulator runs them, in `run:` and in its filter form
+  alike, inside `python harness/project/tools/ic7300_simulator.py --`: it serves COM5 of the
+  com0com pair, does the tests' lines `TESTER:` and stops the simulator at the end. Tests that
+  also need the FT-8 Band Simulator run inside it with `python harness/project/tools/band_simulator.py
+  band --`, which plays the band in each test's mode (FT4 for a test whose name holds `ft4`, else
+  FT8) and stops it after; those that need its steady tone on CABLE Input with `tone --`. The
+  tools' paths, devices and the AudioEndpoint ids the tests get stand in `simulator_runs:` of
+  `harness/project/config.yaml`. The tests open COM4 alone: no variable of the real IC-7300
+  reaches them. A simulator a tool cannot prepare makes the run INCONCLUSIVE.
 - The simulators share one reservation, `simulator`. A TestWriter and the tester hold it only while
   they run VerificationCases; a run of a simulator outside a TestSuite stands under it
   (`reserve.py run simulator --by <role> -- <command>`).
@@ -68,4 +77,4 @@ The simulators of this project:
   `off`, by `gate.py --suite <name> --device live-service`; it only downloads, read-only. A
   ProductChangeRequest whose diff selects such a suite asks the principal for that run.
 
-<!-- harness-forwarder-v1 sha256=c92f512dfaa90501b433a11e4cfaa3a8748ddd9e772e44936a90ed28328aed57 -->
+<!-- harness-forwarder-v1 sha256=ce61701c781c7fea5ea6d115101f90c5640ef0f7d5037caf6a73d55f495cd40a -->

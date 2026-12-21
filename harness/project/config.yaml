@@ -23,6 +23,29 @@ simulator_answers:
   # The PSK Reporter simulator of the band simulator (started over its MCP, pskr_start), MQTT
   # without TLS: an MQTT 3.1.1 CONNECT (client "ready") is answered by a CONNACK.
   pskreporter: {tcp: 127.0.0.1:1883, send: "101100044d5154540402003c00057265616479", expect: "2002"}
+# The simulators a suite starts around its tests (harness/project/tools/ic7300_simulator.py and
+# band_simulator.py), and the environment each gives the tests: the ids of this PC's AudioEndpoints.
+simulator_runs:
+  ic7300:
+    folder: D:/Github/IC-7300 simulator
+    python: D:/Github/IC-7300 simulator/.venv/Scripts/python.exe
+    # The simulator's end of the com0com pair COM4/COM5; the product's tests open COM4.
+    port: COM5
+    baud: 115200
+    environment:
+      WSTX_TEST_CABLE_PLAY: "{0.0.0.00000000}.{4d5fb186-5a33-4695-bfb4-517612a763e4}"     # Hi-Fi Cable Input
+      WSTX_TEST_CABLE_RECORD: "{0.0.1.00000000}.{32b4573e-3297-4e5a-941f-8834e7d0c729}"   # Hi-Fi Cable Output
+  band:
+    mcp: harness/project/mcp/station.json
+    server: ft8-band-simulator
+    hears: CABLE Output (VB-Audio Virtual Cable)
+    plays: Hi-Fi Cable Input (VB-Audio Hi-Fi Cable)
+    tone: CABLE Input (VB-Audio Virtual Cable)
+    prepare: {seed: 1, population: 6, dut_call: K1ABC, dut_continent: NA, caller_count: 1, background: true,
+              noise_enabled: true}
+    environment:
+      WSTX_TEST_BAND_RECORD: "{0.0.1.00000000}.{32b4573e-3297-4e5a-941f-8834e7d0c729}"    # Hi-Fi Cable Output
+      WSTX_TEST_BAND_PLAY: "{0.0.0.00000000}.{a1f4b91b-2229-4544-8766-2143cdfefb8a}"      # CABLE Input
 # The parts of the product and of its SysmlModel: what two ProductChangeRequests must not touch together.
 parts:
   shack: [docs/sysml/shack/, crates/shack/]
