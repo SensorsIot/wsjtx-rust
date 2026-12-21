@@ -30,8 +30,8 @@ use wstx_ui::{
 use super::log::LogFillers;
 use super::radio::RadioFillers;
 use super::shared::{
-    take_waiting, EndsAllAtPanic, LogValues, RadioValues, Settings, Shared, StationPlace, Told,
-    PAUSE,
+    take_waiting, EndsAllAtPanic, LogValues, RadioValues, Seen, Settings, Shared, StationPlace,
+    Told, PAUSE,
 };
 use super::station::{settings_answer_item, StationStart};
 use super::uis::{ShackUiEnds, UiEnds, Uis};
@@ -546,6 +546,10 @@ struct ShackThreadParts {
     settings_values_told: Told<UiValue>,
     radio_values_told: Told<UiValue>,
     log_values_told: Told<UiValue>,
+    /// What was last published of the settings, the radio controller and the shack log, as shown.
+    settings_seen: Seen<Settings>,
+    radio_seen: Seen<Option<RadioValues>>,
+    log_seen: Seen<LogValues>,
 }
 
 impl ShackThreadParts {
@@ -568,6 +572,9 @@ impl ShackThreadParts {
             settings_values_told: Told::default(),
             radio_values_told: Told::default(),
             log_values_told: Told::default(),
+            settings_seen: Seen::default(),
+            radio_seen: Seen::default(),
+            log_seen: Seen::default(),
         }
     }
 
@@ -833,15 +840,24 @@ impl ShackThreadParts {
     fn show(&mut self) {
         let shared = Arc::clone(&self.ctx.shared);
         let mut changes = self.shack_values_told.changes(self.shack_values());
+        // What was published once is made into the values of the ShackUI once.
         let settings = shared.settings();
-        changes.extend(
-            self.settings_values_told
-                .changes(settings_values(&settings.values)),
-        );
-        if let Some(radio) = shared.radio.read().as_ref() {
-            changes.extend(self.radio_values_told.changes(radio_values(radio)));
+        if self.settings_seen.is_new(&settings) {
+            changes.extend(
+                self.settings_values_told
+                    .changes(settings_values(&settings.values)),
+            );
         }
-        changes.extend(self.log_values_told.changes(log_values(&shared.log.read())));
+        let radio = shared.radio.read();
+        if self.radio_seen.is_new(&radio) {
+            if let Some(radio) = radio.as_ref() {
+                changes.extend(self.radio_values_told.changes(radio_values(radio)));
+            }
+        }
+        let log = shared.log.read();
+        if self.log_seen.is_new(&log) {
+            changes.extend(self.log_values_told.changes(log_values(&log)));
+        }
         for value in changes {
             self.ui.value(value);
         }

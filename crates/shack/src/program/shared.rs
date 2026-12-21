@@ -330,6 +330,28 @@ impl Default for LogValues {
     }
 }
 
+/// The published value a reader last looked at. Each publishing makes a new one, so the same one
+/// holds the same values and the reader need not make them again.
+pub(super) struct Seen<T>(Option<Arc<T>>);
+
+impl<T> Default for Seen<T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<T> Seen<T> {
+    /// Whether `now` is another than the one looked at before, at first true; it is kept as the one
+    /// looked at.
+    pub fn is_new(&mut self, now: &Arc<T>) -> bool {
+        let new = !matches!(&self.0, Some(before) if Arc::ptr_eq(before, now));
+        if new {
+            self.0 = Some(Arc::clone(now));
+        }
+        new
+    }
+}
+
 /// The values a reader was last told, in an order of their own that never changes.
 pub(super) struct Told<V>(Vec<V>);
 

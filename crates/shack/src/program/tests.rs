@@ -4,11 +4,13 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use wstx_shacktime::{OperatingSystemPcTime, ShackTime, ShackTimeSeams};
 
 use super::shared::{
-    letter_named, take_waiting, Clock, EndsAllAtPanic, Queues, Shared, StationPlace, Told, PAUSE,
+    letter_named, take_waiting, Clock, EndsAllAtPanic, Queues, Seen, Shared, StationPlace, Told,
+    PAUSE,
 };
 use super::{product, program_directory, NeverHolds, ProgramSeams, ShackProgram};
 use crate::operating_system::OperatingSystemPassedTime;
@@ -17,7 +19,7 @@ use crate::shack::{
     ShackStartRefusal, STATION_LETTERS,
 };
 use crate::station::letter_name;
-use crate::threads::{ShackEvent, StationEvent, TransmitValues};
+use crate::threads::{Published, ShackEvent, StationEvent, TransmitValues};
 
 /// A `Shared` of which no thread runs, with the events of the shack's.
 pub(super) fn shared() -> (Arc<Shared>, Receiver<ShackEvent>) {
@@ -160,6 +162,26 @@ fn every_event_that_waits_is_taken_at_once_and_in_order() {
     assert_eq!(take_waiting(&events, PAUSE), [0, 1, 2]);
     drop(to_test);
     assert_eq!(take_waiting(&events, PAUSE), Vec::<i32>::new());
+}
+
+#[test]
+fn a_thread_without_events_waits_the_pause_before_its_next_round() {
+    let (_to_test, events) = channel::<i32>();
+    let begun = Instant::now();
+    assert_eq!(take_waiting(&events, PAUSE), Vec::<i32>::new());
+    assert!(begun.elapsed() >= PAUSE);
+}
+
+#[test]
+fn a_value_published_once_is_new_once() {
+    let published = Published::new(1);
+    let mut seen = Seen::default();
+    assert!(seen.is_new(&published.read()));
+    assert!(!seen.is_new(&published.read()));
+    // Also the same value, published again, is looked at again.
+    published.publish(1);
+    assert!(seen.is_new(&published.read()));
+    assert!(!seen.is_new(&published.read()));
 }
 
 #[test]
