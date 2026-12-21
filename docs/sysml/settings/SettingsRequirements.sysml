@@ -60,6 +60,17 @@ package WstxSettingsRequirements {
         in shippedLeaveKeys : ShippedLeaveKeys default ShippedLeaveKeys::notLooked {
             ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
             ref :> settings.operatingStrategies; ref :> settings.contests; }
+        enum def ShippedRankingKeys {
+            enum notLooked;
+            enum rankingKeysShipped {
+                doc /* After the Factory reset every built-in has minimumSnrDb -15, Default the
+                       order cq, distance, snr, and every contest without kept keys no
+                       minimumSnrDb; its run: builtinChange factoryReset. */
+            }
+        }
+        in shippedRankingKeys : ShippedRankingKeys default ShippedRankingKeys::notLooked {
+            ref :> settings.builtinOperatingStrategies; ref :> settings.contestTable;
+            ref :> settings.operatingStrategies; ref :> settings.contests; }
         objective { verify 'CL-216-01'; }
     }
 
@@ -351,6 +362,18 @@ package WstxSettingsRequirements {
             }
         }
         in autoKeysKept : AutoKeysKept default AutoKeysKept::withLeaveForCallingStations {
+            ref :> settings.operatingStrategies; ref :> settings.stationRecords;
+            ref :> settings.contestKeys; ref :> settings.contests; }
+        enum def RankingKeysKept {
+            enum withMinimumSnrDb;
+            enum withoutMinimumSnrDb {
+                doc /* A kept operating strategy and a StationRecord's selectedStrategy whose
+                       RankingKeys lack the member minimum_snr_db: each part is used, with
+                       minimumSnrDb -15; kept contestKeys and a kept ContestFile without it are
+                       used without a minimum. */
+            }
+        }
+        in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
             ref :> settings.operatingStrategies; ref :> settings.stationRecords;
             ref :> settings.contestKeys; ref :> settings.contests; }
         assert constraint unusableSmallFileNamesNone {
@@ -727,6 +750,19 @@ package WstxSettingsRequirements {
             request != EntryRequest::takenOffAsWorked
                 or collection == EntryCollection::wantedList
         }
+        enum def StrategyMinimum {
+            enum minimumGiven;
+            enum minimumAbsent {
+                doc /* An operating strategy created without minimumSnrDb: refused with
+                       invalidSettings, field rankingKeys.minimumSnrDb. */
+            }
+            enum minimumOutOfRange {
+                doc /* An operating strategy created with minimumSnrDb -51: refused with
+                       invalidSettings, field rankingKeys.minimumSnrDb. */
+            }
+        }
+        in strategyMinimum : StrategyMinimum default StrategyMinimum::minimumGiven {
+            ref :> settings.settingsPort.createEntry; ref :> settings.operatingStrategies; }
         objective { verify 'CL-039-01'; }
     }
 

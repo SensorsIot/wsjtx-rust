@@ -145,9 +145,9 @@ package WstxRankingRequirements {
         subject ranking : WstxRanking::Ranking;
         doc /* When ranking evaluates a decoded message under a selected operating strategy, it
              MUST give it a rank only on the strategy's bands, and there only when it can be
-             called as a wanted one, or when its other station is not worked on the band in the
-             OperatingMode by the shack log and it passes every line of the strategy's filter, and
-             else name in its RankedMessage the line that fails. These tests are made in this
+             called as a wanted one, or when it passes every line asked of it, its other station
+             not worked on the band in the OperatingMode by the shack log among them, and else
+             name in its RankedMessage the line that fails. These tests are made in this
              order, and the first that applies decides; the order counts. A decoded message that
              none halts has a rank.
              The other station is ignored (CL-042-09): no rank.
@@ -169,15 +169,16 @@ package WstxRankingRequirements {
              the shack's callsign and is no RR73 and no 73. A station that calls the station is
              halted at the first line that fails for it, and its why is callsOwnCallsignText,
              joiner and that one line; the ignore list, the grey CQ, the own message and the two
-             band lines are written without that prefix. The callsign guard, the CQ
-             line and the CQ directive list are not asked of a station that calls the station.
+             band lines are written without that prefix. The worked line, the callsign guard, the
+             CQ line, the minimum SNR, the WorkedBefore line and the CQ directive list are not
+             asked of a station that calls the station: it is answered also when worked.
              The other station's callsign has fewer than three characters, no digit or no letter,
              or ends in /R: callsignGuard. The decoded message is no CQ and, with treat73AsCQ, no
              RR73 or 73 to another callsign than the shack's: notCQ.
              The region fails by RegionKind: for dx unless the station's continent (CL-039-33) and
              the other station's are both known and differ; for selected unless the other
              station's continent is known and listed: regionText.
-             With minimumSnrDb, an SNR below it: belowMinSnr.
+             An SNR below the strategy's minimumSnrDb: belowMinSnr.
              WorkedBefore is true for every WorkedBeforeThing of the strategy (CL-042-01, with its
              workedBeforeScope, workedBeforeBasis and workedSince): notNew. With an empty
              workedBeforeThing no decoded message fails it.
@@ -242,6 +243,38 @@ package WstxRankingRequirements {
         enum def MessageUnderStrategy { enum aCQ; enum callsOwnCallsign; }
         enum def SignoffAsCQ { enum asCQ; enum notAsCQ; }
         enum def USStateSource { enum fromWorkedSet; enum fromQSOExchange; }
+        enum def MinimumSnr {
+            enum atMinimum {
+                doc /* The SNR equals minimumSnrDb: the line passes. */
+            }
+            enum belowMinimum {
+                doc /* The SNR is one below minimumSnrDb: no rank, why belowMinSnr. */
+            }
+            enum callerBelowMinimum {
+                doc /* A station that calls the station with an SNR below minimumSnrDb: the line is
+                       not asked, and it has a rank; its run: rankedMessage callsOwnCallsign. */
+            }
+        }
+        enum def WorkedCaller {
+            enum noCaller;
+            enum callerWorkedHere {
+                doc /* A station that calls the station, worked on the station's band in the
+                       OperatingMode: the worked line is not asked, and it has a rank; its run:
+                       rankedMessage callsOwnCallsign, workedStanding
+                       workedThisBandAndOperatingMode. */
+            }
+            enum callerNotNew {
+                doc /* A station that calls the station for which WorkedBefore is true for every
+                       WorkedBeforeThing of the strategy: the line is not asked, and it has a rank;
+                       its run: rankedMessage callsOwnCallsign. */
+            }
+        }
+        in workedCaller : WorkedCaller default WorkedCaller::noCaller {
+            ref :> ranking.workedBeforePort.records;
+            ref :> ranking.settingsPort.operatingStrategies; }
+        in minimumSnr : MinimumSnr default MinimumSnr::atMinimum {
+            ref :> ranking.settingsPort.operatingStrategies;
+            ref :> ranking.bandPicturePort.decodedMessage; }
         in rankedMessage : MessageUnderStrategy default MessageUnderStrategy::aCQ {
             ref :> ranking.bandPicturePort.decodedMessage; }
         in signoffAsCQ : SignoffAsCQ default SignoffAsCQ::asCQ {
@@ -271,18 +304,21 @@ package WstxRankingRequirements {
              The ranked results come first, by their rank from 0: those of the kind wanted
              (CL-124-02) first, then with callingStationsFirst the stations that call the station,
              then the candidates. The results without a rank follow, in one group.
-             Within a group these keys decide, in this order, each only where the keys before it
-             are equal: the criteria of RankingKeys::order, in their order; the SNR, the stronger
-             first; the frequency, the lower first; the other station's callsign, compared by the
-             ASCII codes of its characters one by one ("/" before the digits, the digits before
-             the letters), a callsign that is the beginning of a longer one first; the decoded
-             message's messageNumber, the lower first. The order of the keys counts: where two
-             neighbouring keys both differ, the first decides, and every two neighbouring keys can
-             both differ.
+             Within a group the criteria of RankingKeys::order decide, in their order, each only
+             where the ones before it are equal; then the order of decoding, the decoded
+             message's messageNumber, the lower first. No other key orders a group. The order of
+             the criteria counts: where two neighbouring ones both differ, the first decides, and
+             every two neighbouring ones can both differ. With an empty order the order of
+             decoding alone decides.
              In the group without a rank, a decoded message that names no other station comes
-             after every one that names one; among themselves these decide, in this order: the
-             SNR, the stronger first; the frequency, the lower first; the messageNumber, the lower
-             first.
+             after every one that names one; among themselves the messageNumber decides, the
+             lower first.
+             The order of callsigns, which orders no group and decides which pattern CL-124-02
+             names: callsigns compared by the ASCII codes of their characters one by one ("/"
+             before the digits, the digits before the letters), a callsign that is the beginning
+             of a longer one first.
+             cq: a CQ before every other decoded message, an RR73 or a 73 that treat73AsCQ lets
+             pass among them; equal among the CQs and among the others.
              mostWanted: a station whose DXCCEntity is on the MostWantedList (CL-039-10) before
              one that is not, the lower Most Wanted rank first.
              notWorkedBeforeDXCCEntity, notWorkedBeforeDXCCEntityBand,
@@ -335,7 +371,25 @@ package WstxRankingRequirements {
         subject ranking : WstxRanking::Ranking;
         @CaseLevel { level = 1; }
         enum def FirstCriterion {
-            enum mostWanted; enum noCriterion; enum snrBucket; enum snr; enum notWorkedBeforeThing;
+            enum mostWanted;
+            enum noCriterion {
+                doc /* An operator's strategy with an empty order: the order of decoding alone
+                       decides, whatever the SNR, the frequency and the callsign. */
+            }
+            enum defaultOrder {
+                doc /* Default's order: a CQ before an RR73 or a 73, then the farther station first,
+                       between two at one distance the stronger SNR, then the order of decoding. */
+            }
+            enum cq {
+                doc /* An RR73 to another station, decoded earlier, farther and with the stronger
+                       SNR than a CQ: the CQ comes first. */
+            }
+            enum tieAfterCriteria {
+                doc /* Two decoded messages equal in every criterion of the order, the later decoded
+                       with the stronger SNR, the lower frequency and the callsign first in the
+                       order of callsigns: the earlier decoded comes first. */
+            }
+            enum snrBucket; enum snr; enum notWorkedBeforeThing;
             enum distance; enum distanceFromDXCCEntity;
             enum distanceUnknown {
                 doc /* Its runs: a station whose distance is unknown, and a decoded message that
@@ -346,6 +400,7 @@ package WstxRankingRequirements {
         enum def CallersFirst { enum callersRanked; enum callersNotRanked; }
         in criterion : FirstCriterion default FirstCriterion::mostWanted {
             ref :> ranking.settingsPort.operatingStrategies;
+            ref :> ranking.bandPicturePort.decodedMessage;
             ref :> ranking.settingsPort.gridLocator;
             ref :> ranking.bandPicturePort.heardBy; ref :> ranking.bandPicturePort.pskSpotsInUse; }
         in callersFirst : CallersFirst default CallersFirst::callersRanked {
@@ -835,9 +890,10 @@ package WstxRankingRequirements {
              A decoded message of a wanted station can be called when the tests made before the
              wanted line pass it (CL-097-02 under an operating strategy, CL-063-04 under a
              contest), and its callsign passes the callsign guard of CL-097-02 and it is a CQ, an
-             RR73, an RRR or a 73 to another callsign than the shack's, or a message to the
-             shack's callsign. Under a contest the rankingKeys' bands, asked after the wanted
-             line, take that rank as CL-063-04 says. Every other test, treat73AsCQ,
+             RR73, an RRR or a 73 to another callsign than the shack's, under an operating
+             strategy with an SNR not below its minimumSnrDb, or a message to the shack's
+             callsign. Under a contest the rankingKeys' bands, asked after the wanted line, take
+             that rank as CL-063-04 says. Every other test, treat73AsCQ,
              callingStationsFirst, the other lines of the filter, the contest's tests after the
              wanted line and the contest's other rankingKeys lines, leaves it its rank. While it
              has that rank, its RankedMessage is of the kind wanted (RankingResultKind::wanted),
@@ -862,6 +918,14 @@ package WstxRankingRequirements {
             enum offRankingKeysBandsUnderContest {
                 doc /* On one of the contest's bands and on none of the contest's rankingKeys'
                        bands; its run: wantedUnderContest true, a duplicate QSO by the count. */
+            }
+            enum cqBelowMinimum {
+                doc /* A CQ with an SNR below the strategy's minimumSnrDb: not of the kind wanted;
+                       it is ranked as any other station's and has no rank, why belowMinSnr. */
+            }
+            enum callsOwnCallsignBelowMinimum {
+                doc /* A message to the shack's callsign with an SNR below minimumSnrDb: of the kind
+                       wanted. */
             }
         }
         enum def WantedLog { enum notLogged; enum loggedBeforeAdded; enum loggedAfterAdded; }
@@ -1171,11 +1235,11 @@ package WstxRankingRequirements {
              The ranked decoded messages: those of the kind wanted first, then with
              callingStationsFirst the stations that call the station, then the others; within
              each group, each only where the keys before it are equal, a new Multiplier before
-             none, whatever the points; the more points; the stronger SNR; the lower frequency;
-             the other station's callsign in the order of callsigns of CL-097-03; the decoded
-             message's messageNumber, the lower first. The order of the keys counts: where two
-             neighbouring keys both differ, the first decides, and every two neighbouring keys can
-             both differ. The results without a rank follow by the same keys, without the groups;
+             none, whatever the points; the more points; the stronger SNR; the order of decoding,
+             the decoded message's messageNumber, the lower first. The order of the keys counts:
+             where two neighbouring keys both differ, the first decides, and every two neighbouring
+             keys can both differ. The results without a rank follow by the same keys, without the
+             groups;
              a decoded message among them that names no other station stands where CL-097-03
              puts it. Unknown points count as 0, and a decoded message without a
              ContestRankingResult as no new Multiplier and 0 points. */
@@ -1204,6 +1268,11 @@ package WstxRankingRequirements {
         enum def ContestQSOValue {
             enum newMultiplier; enum noNewMultiplier; enum pointsUnknown; enum keyUnknown;
             enum newMultiplierFewerPoints; enum noMultiplierRule;
+            enum equalUpToSnr {
+                doc /* Two candidates with the same new Multiplier, points and SNR, the later
+                       decoded on the lower frequency and with the callsign first in the order
+                       of callsigns: the earlier decoded comes first. */
+            }
         }
         in contestMessage : ContestMessage default ContestMessage::aCQ {
             ref :> ranking.bandPicturePort.decodedMessage; ref :> ranking.settingsPort.contests; }

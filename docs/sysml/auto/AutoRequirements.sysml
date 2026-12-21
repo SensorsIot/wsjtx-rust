@@ -110,7 +110,8 @@ package WstxAutoRequirements {
              he is left out there. Of the ranking results of one callsign the first in the list
              counts. Auto keeps no list of the stations it worked: ranking gives a worked station
              no rank, by the worked line of 'CL-097-02' and the duplicate QSO of 'CL-063-04', but
-             a wanted one ('CL-124-02').
+             a wanted one ('CL-124-02') and, under an operating strategy, one that calls the
+             station.
              At a list it takes while waiting without a context reason, Auto calls the first
              RankedMessage that can be called: it sets the Tx offset by the Tx offset choice
              (CL-039-09) and gives CallStation with that result's decoded message (startPort).
