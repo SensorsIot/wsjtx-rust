@@ -256,7 +256,8 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
         "order":{order},"calling_stations_first":false}},
         "auto_keys":{{{leave},"move_every_heard":1,"move_every_not_heard":2,
         "move_every_no_reports":3,"cq_when_idle":true,"cq_wait_periods":4,"retry_minutes":5,
-        "cq_quiet_periods":6,"cq_calls":7}},"operator_alert_sound":"{sound}"}}"#,
+        "cq_quiet_periods":6,"cq_calls":7,"leave_for_calling_stations":false}},
+        "operator_alert_sound":"{sound}"}}"#,
         name = quoted(name),
         things = array(&THINGS),
         continents = array(continents),
@@ -313,6 +314,7 @@ fn strategy(name: &str, i: usize) -> (String, OperatingStrategy) {
             retry_minutes: 5,
             cq_quiet_periods: 6,
             cq_calls: 7,
+            leave_for_calling_stations: false,
         },
         operator_alert_sound: Some(sound_value),
     };
@@ -327,7 +329,8 @@ fn contest_keys() -> (String, ContestKeys) {
         "order":[],"calling_stations_first":false},
         "auto_keys":{"leave_mode":"contest","tx_changes":3,"move_every_heard":0,
         "move_every_not_heard":2,"move_every_no_reports":20,"cq_when_idle":true,
-        "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99}"#;
+        "cq_wait_periods":2,"retry_minutes":120,"cq_quiet_periods":0,"cq_calls":99,
+        "leave_for_calling_stations":false}"#;
     let none = texts(&[]);
     let keys = ContestKeys {
         ranking_keys: RankingKeys {
@@ -371,6 +374,7 @@ fn contest_keys() -> (String, ContestKeys) {
             retry_minutes: 120,
             cq_quiet_periods: 0,
             cq_calls: 99,
+            leave_for_calling_stations: false,
         },
         operator_alert_sound: None,
     };
@@ -1013,6 +1017,91 @@ fn station_record_without_its_strategy_has_default_and_stays_otherwise() {
     shack.station_records[0].selected_strategy =
         builtin(builtin_operating_strategies::DEFAULT_NAME);
     assert_eq!(v.station_records, shack.station_records);
+}
+
+const LEAVE_FOR_CALLING_STATIONS: &str = "leave_for_calling_stations";
+
+/// Removes this member from every object in this value; how many it removed.
+fn remove_from_every_object(json: &mut Json, member: &str) -> usize {
+    match json {
+        Json::Object(members) => {
+            let here = usize::from(members.remove(member).is_some());
+            here + members
+                .values_mut()
+                .map(|value| remove_from_every_object(value, member))
+                .sum::<usize>()
+        }
+        Json::Array(values) => values
+            .iter_mut()
+            .map(|value| remove_from_every_object(value, member))
+            .sum(),
+        _ => 0,
+    }
+}
+
+// Factor: autoKeysKept=withoutLeaveForCallingStations
+// Proves: TC-022-003-E
+#[test]
+fn auto_keys_kept_without_leave_for_calling_stations_have_it_true_in_every_file() {
+    let folder = TestFolder::new();
+    write_files(folder.path(), 0);
+    let mut removed = Vec::new();
+    for file in [SHACK_SETTINGS, OPERATING_STRATEGIES, CONTEST_FILE] {
+        let mut json = read_json(folder.path(), file);
+        removed.push((
+            file,
+            remove_from_every_object(&mut json, LEAVE_FOR_CALLING_STATIONS),
+        ));
+        fs::write(folder.join(file), json.write()).unwrap();
+    }
+    let (_, shack) = shack_settings(0);
+    let (_, saved) = strategies();
+    let (_, mut contests) = contests();
+    // Two StationRecords and one contestKeys; every strategy; every contest.
+    let in_shack = shack.station_records.len() + shack.contest_keys.len();
+    assert_eq!(
+        removed,
+        [
+            (SHACK_SETTINGS, in_shack),
+            (OPERATING_STRATEGIES, saved.len()),
+            (CONTEST_FILE, contests.len())
+        ],
+        "inconclusive: the files carried the member"
+    );
+
+    let mut bench = start(folder.path());
+    let v = bench.values();
+    assert_eq!(v.unusable_saved, vec![]);
+    let mut expected = builtin_operating_strategies();
+    expected[4] = saved[0].clone();
+    expected.extend_from_slice(&saved[1..]);
+    for strategy in &mut expected {
+        strategy.auto_keys.leave_for_calling_stations = true;
+    }
+    assert_eq!(v.operating_strategies, expected, "an operating strategy");
+    let mut records = shack.station_records.clone();
+    for record in &mut records {
+        record
+            .selected_strategy
+            .auto_keys
+            .leave_for_calling_stations = true;
+    }
+    assert_eq!(
+        v.station_records, records,
+        "a StationRecord's selectedStrategy"
+    );
+    for contest in &mut contests {
+        contest.auto_keys.leave_for_calling_stations = true;
+    }
+    assert_eq!(v.contests, contests, "the ContestFile");
+    // contestKeys is no value of settingsPort: the part, written whole as it was taken, has it.
+    assert_taken(&bench.save(vec![SettingChange::HoldTx(v.hold_tx)]));
+    let mut written = read_json(folder.path(), SHACK_SETTINGS);
+    let Json::Array(kept) = written.at(&["contest_keys"]) else {
+        panic!("an array")
+    };
+    let member = kept[0].at(&["keys", "auto_keys", LEAVE_FOR_CALLING_STATIONS]);
+    assert_eq!(*member, Json::Bool(true), "contestKeys");
 }
 
 /// How a file is made one that is not of its form.

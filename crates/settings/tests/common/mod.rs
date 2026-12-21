@@ -1097,6 +1097,39 @@ pub fn model_file(name: &str) -> String {
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
+/// The attribute of Settings.sysml that holds the AutoKeys every built-in operating strategy has
+/// unless it states its own.
+pub const BUILTIN_BASE: &str = "attribute base : OperatingStrategy";
+/// The attribute of Settings.sysml that holds the AutoKeys of every contest of the table.
+pub const CONTEST_AUTO_KEYS: &str = "attribute contestAutoKeys : AutoKeys";
+
+/// The value Settings.sysml gives this member of AutoKeys in the attribute `owner`, as the model
+/// writes it ("4", "true", "()").
+pub fn shipped_auto_key(owner: &str, member: &str) -> String {
+    let text = model_file("Settings.sysml");
+    let from = text
+        .find(owner)
+        .unwrap_or_else(|| panic!("{owner} in Settings.sysml"));
+    // Its own AutoKeys: the first of a typed one and a redefined one after it.
+    let rest = &text[from..];
+    let autokeys = from
+        + [rest.find("AutoKeys"), rest.find(":>> autoKeys")]
+            .into_iter()
+            .flatten()
+            .min()
+            .expect("its AutoKeys");
+    let name = format!(":>> {member} ");
+    let at = autokeys
+        + text[autokeys..]
+            .find(&name)
+            .unwrap_or_else(|| panic!("{member} in {owner}"))
+        + name.len();
+    let end = at + text[at..].find(';').expect("the end of its value");
+    let value = text[at..end].trim();
+    let value = value.strip_prefix("default").unwrap_or(value).trim();
+    value.strip_prefix('=').unwrap_or(value).trim().to_string()
+}
+
 /// The FlexRadio models of ShackSettings::radioList with the slices each offers, in the order
 /// the SysmlModel lists them.
 pub fn flex_models() -> Vec<(String, i64)> {

@@ -679,6 +679,7 @@ pub fn auto_keys() -> AutoKeys {
         retry_minutes: 0,
         cq_quiet_periods: 0,
         cq_calls: 0,
+        leave_for_calling_stations: true,
     }
 }
 

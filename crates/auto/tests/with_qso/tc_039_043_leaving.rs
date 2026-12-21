@@ -2,7 +2,7 @@
 //! does not hear it and does not answer, and leaves it after leaveCalls unanswered calls for the
 //! next one of the same list; the station left is in its retry pause.
 
-use wstx_auto::LeaveReason;
+use wstx_auto::{LeaveReason, WaitReason};
 use wstx_settings::{AutoKeys, LeaveMode, SettingChange};
 
 use crate::bench::*;
@@ -403,15 +403,263 @@ fn an_unknown_band_ends_no_qso() {
     assert_eq!(b.other().as_deref(), Some(HIS));
 }
 
-// Factor: ending=moreValuableOrCallsOwnStation
+// Factor: ending=moreValuable
 // Proves: TC-039-043-N
 #[test]
-fn neither_a_more_valuable_station_nor_one_that_calls_the_station_ends_the_qso() {
+fn a_more_valuable_station_does_not_end_the_qso() {
     let mut b = Bench::new(keys());
     called_him(&mut b);
-    let calls_us = heard(standard(OWN, OTHER, "FN42"));
-    nothing_for(&mut b, 2, &[calls_us, cq(THIRD), cq(HIS)]);
+    nothing_for(&mut b, 2, &[cq(THIRD), cq(OTHER), cq(HIS)]);
     assert_eq!(b.other().as_deref(), Some(HIS));
+}
+
+// ---------------------------------------------------------------------------------------------
+// A station that calls the station.
+
+/// A fourth station beside HIS, OTHER and THIRD.
+const FOURTH: &str = "DL1ABC";
+
+/// "<shack's callsign> <callsign> FN42": a station that calls the station, with a rank.
+fn caller(callsign: &str) -> Heard {
+    heard(standard(OWN, callsign, "FN42"))
+}
+
+/// A station that calls the station whose callsign is a hash not resolved: its CallStation starts
+/// nothing ('CL-010-01').
+fn caller_unknown() -> Heard {
+    heard(standard(OWN, "<...>", "FN42"))
+}
+
+/// The CallStation on this message.
+fn answered(message: &Heard) -> Asked {
+    Asked::Call(message.message.content.clone())
+}
+
+/// HIS is left for a station that calls the station at the list of `left_at`.
+#[track_caller]
+fn left_for_a_caller(b: &Bench, left_at: i64) {
+    assert_left(b, LeaveReason::CallingStation);
+    let [pause] = b.auto.retry_pauses() else {
+        panic!("one retry pause");
+    };
+    assert_eq!(pause.other_callsign, HIS);
+    assert_eq!(pause.end_ms, T0 + left_at + 10 * MINUTES);
+}
+
+/// Keys that leave by the LeaveMode alone.
+fn by_leave_mode() -> AutoKeys {
+    AutoKeys {
+        leave_for_calling_stations: false,
+        ..keys()
+    }
+}
+
+// Factor: caller=callerInList
+// Proves: TC-039-043-P
+#[test]
+fn a_station_that_calls_the_station_is_answered_and_the_silent_one_left_at_once() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    let left_at = b.round(vec![cq(HIS), caller(OTHER)]);
+    assert_eq!(b.asked(), [Asked::Halt, answered(&caller(OTHER))]);
+    left_for_a_caller(&b, left_at);
+    assert_eq!(b.other().as_deref(), Some(OTHER));
+}
+
+// Factor: caller=callerInList; at the first list after the call, before any unanswered call
+// Proves: TC-039-043-E
+#[test]
+fn a_caller_in_the_first_list_after_the_call_leaves_him_before_any_unanswered_call() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    let left_at = b.list(vec![caller(OTHER)]);
+    assert_eq!(b.asked(), [Asked::Halt, answered(&caller(OTHER))]);
+    left_for_a_caller(&b, left_at);
+}
+
+// Factor: caller=callerInList; a caller without a rank cannot be called (CL-039-05)
+// Proves: TC-039-043-N
+#[test]
+fn a_caller_without_a_rank_leaves_nobody() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    nothing_for(&mut b, 2, &[caller(OTHER).unranked()]);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    assert_eq!(b.auto.left(), None);
+}
+
+// Factor: caller=noCaller; a 73 and an RR73 to the shack's callsign do not call the station
+// Proves: TC-039-043-N
+#[test]
+fn a_73_or_rr73_to_the_station_is_no_caller() {
+    for tail in ["73", "RR73"] {
+        let mut b = Bench::new(keys());
+        called_him(&mut b);
+        nothing_for(&mut b, 2, &[heard(standard(OWN, OTHER, tail))]);
+        assert_eq!(b.other().as_deref(), Some(HIS), "{tail}");
+        assert_eq!(b.auto.left(), None, "{tail}");
+    }
+}
+
+// Factor: caller=callersInListOrder
+// Proves: TC-039-043-P
+#[test]
+fn of_two_callers_the_first_in_the_list_is_answered_before_a_wanted_station() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    b.round(vec![cq(THIRD), caller(OTHER), caller(FOURTH)]);
+    assert_eq!(b.asked(), [Asked::Halt, answered(&caller(OTHER))]);
+    assert_left(&b, LeaveReason::CallingStation);
+    assert_eq!(b.other().as_deref(), Some(OTHER));
+}
+
+// Factor: caller=firstCallerStartsNothing
+// Proves: TC-039-043-P
+#[test]
+fn when_the_first_callers_call_starts_nothing_the_next_caller_is_answered() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    b.round(vec![cq(THIRD), caller_unknown(), caller(OTHER)]);
+    assert_eq!(
+        b.asked(),
+        [
+            Asked::Halt,
+            answered(&caller_unknown()),
+            answered(&caller(OTHER))
+        ]
+    );
+    assert_left(&b, LeaveReason::CallingStation);
+    assert_eq!(b.other().as_deref(), Some(OTHER));
+}
+
+// Factor: caller=firstCallerStartsNothing; with no caller left the list is taken as CL-039-05 takes it
+// Proves: TC-039-043-P
+#[test]
+fn when_no_callers_call_starts_anything_the_list_is_taken_as_waiting() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    b.round(vec![cq(HIS), caller_unknown(), cq(THIRD)]);
+    assert_eq!(
+        b.asked(),
+        [Asked::Halt, answered(&caller_unknown()), called(THIRD)],
+        "HIS is in his pause, the caller left out"
+    );
+    assert_left(&b, LeaveReason::CallingStation);
+    assert_eq!(b.other().as_deref(), Some(THIRD));
+}
+
+// Factor: caller=callerAtLeaveModeLeaving
+// Proves: TC-039-043-P
+#[test]
+fn at_the_list_the_leave_mode_leaves_him_a_caller_makes_the_reason_calling_station() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    nothing_for(&mut b, 2, &[cq(OTHER)]);
+    assert_eq!(b.remaining(), 1);
+    let left_at = b.round(vec![cq(OTHER), caller(THIRD)]);
+    assert_eq!(b.asked(), [Asked::Halt, answered(&caller(THIRD))]);
+    left_for_a_caller(&b, left_at);
+}
+
+// Factor: caller=callerWhileBusy, leaveProgress=whileBusy
+// Proves: TC-039-043-P
+#[test]
+fn a_busy_station_is_left_for_a_caller_all_the_same() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    let busy = heard(standard(OTHER, HIS, "-10")).unranked();
+    nothing_for(&mut b, 1, &[busy.clone()]);
+    let left_at = b.round(vec![busy, caller(THIRD)]);
+    assert_eq!(b.asked(), [Asked::Halt, answered(&caller(THIRD))]);
+    left_for_a_caller(&b, left_at);
+}
+
+// Factor: caller=callerAfterProgress, leaveProgress=answerCame
+// Proves: TC-039-043-N
+#[test]
+fn after_his_answer_a_caller_does_not_end_the_qso() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    nothing_for(&mut b, 1, &[to_me("-12")]);
+    nothing_for(&mut b, 2, &[caller(OTHER)]);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    assert_eq!(b.auto.left(), None);
+}
+
+// Factor: caller=callerOnCalledMessage
+// Proves: TC-039-043-N
+#[test]
+fn a_qso_started_on_his_call_of_the_station_is_not_left_for_a_caller() {
+    let mut b = Bench::new(keys());
+    b.list(vec![to_me("FN42")]);
+    assert_eq!(b.asked(), [answered(&to_me("FN42"))]);
+    nothing_for(&mut b, 1, &[caller(OTHER)]);
+    nothing_for(&mut b, 1, &[to_me("FN42"), caller(OTHER)]);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    assert_eq!(b.auto.left(), None);
+}
+
+// Factor: caller=callerAtAutoStart, origin=inProgressAtAutoStart
+// Proves: TC-039-043-N
+#[test]
+fn a_qso_in_progress_at_autos_start_is_not_left_for_a_caller() {
+    let mut b = Bench::with(
+        keys(),
+        |_| {},
+        |_| {},
+        |q| {
+            q.call(cq(HIS).message);
+            q.transmit();
+        },
+    );
+    nothing_for(&mut b, 2, &[caller(OTHER)]);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    assert_eq!(b.auto.left(), None);
+}
+
+// Factor: caller=callerInList, origin=goesOnAtSelectionChange; from the requirement
+// Proves: TC-039-043-N
+#[test]
+fn a_qso_going_on_across_a_change_of_the_selection_is_not_left_for_a_caller() {
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    b.select_contest(Some(contest(CONTEST, keys())));
+    assert_eq!(b.asked(), []);
+    nothing_for(&mut b, 2, &[caller(OTHER)]);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    assert_eq!(b.auto.left(), None);
+}
+
+// Factor: caller=callerWhileContextReason
+// Proves: TC-039-043-N
+#[test]
+fn while_a_context_reason_applies_a_caller_does_not_end_the_qso() {
+    let off_band = How {
+        off_band: true,
+        ..AS_EVER
+    };
+    let mut b = Bench::new(keys());
+    called_him(&mut b);
+    b.round_as(vec![caller(OTHER)], off_band);
+    assert_eq!(b.asked(), []);
+    assert_eq!(b.auto.wait_reason(), Some(WaitReason::OffBand));
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    assert_eq!(b.auto.left(), None);
+}
+
+// Factor: forCallers=leaveByLeaveMode, caller=callerInList
+// Proves: TC-039-043-N
+#[test]
+fn leaving_by_the_leave_mode_alone_a_caller_waits_for_the_next_pick() {
+    let mut b = Bench::new(by_leave_mode());
+    called_him(&mut b);
+    let list = [caller(OTHER), cq(THIRD), cq(HIS)];
+    nothing_for(&mut b, 2, &list);
+    assert_eq!(b.other().as_deref(), Some(HIS));
+    assert_eq!(b.remaining(), 1);
+    b.round(list.to_vec());
+    assert_eq!(b.asked(), [Asked::Halt, answered(&caller(OTHER))]);
+    assert_left(&b, LeaveReason::Repetitions);
 }
 
 // Factor: leaveList=noneInIt
