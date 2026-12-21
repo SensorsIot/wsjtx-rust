@@ -468,6 +468,24 @@ fn member<'a>(json: &'a Json, name: &str) -> Option<&'a Json> {
     }
 }
 
+/// DebugAid: the name of a request at the endpoint - its method, and with tools/call the tool's.
+pub(crate) fn request_name(body: &[u8]) -> String {
+    match read_body(body) {
+        Ok(Body::Request(rpc)) => {
+            let tool = rpc
+                .params
+                .as_ref()
+                .and_then(|params| text_of(params, "name"));
+            match (rpc.method.as_str(), tool) {
+                ("tools/call", Some(tool)) => format!("tools/call {tool}"),
+                (method, _) => method.to_owned(),
+            }
+        }
+        Ok(Body::Notification) => "a notification".to_owned(),
+        Err(_) => "an unreadable body".to_owned(),
+    }
+}
+
 fn text_of<'a>(json: &'a Json, name: &str) -> Option<&'a str> {
     match member(json, name) {
         Some(Json::String(text)) => Some(text),

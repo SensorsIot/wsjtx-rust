@@ -23,6 +23,9 @@ use rig::OpenRig;
 
 type ExchangeEnd = Result<HamlibAnswer, ExchangeFailure>;
 
+/// DebugAid: the wall time over which an exchange is written.
+const LONG_EXCHANGE_MS: u64 = 200;
+
 /// The Hamlib the product links. Dropping it does not wait for a call of Hamlib that has not
 /// returned.
 pub struct LinkedHamlib {
@@ -69,7 +72,12 @@ impl LinkedHamlib {
 fn call_hamlib(exchanges: &Receiver<(HamlibExchange, ExchangeTimes)>, call: &Mutex<Call>) {
     let mut rig = None;
     while let Ok((exchange, times)) = exchanges.recv() {
+        // DebugAid: an exchange with the radio, where it takes long.
+        let timed = wstx_eventlog::Timed::start();
         let end = carry_out(&mut rig, &exchange, times.answer_max_ms);
+        wstx_eventlog::long_step(timed, LONG_EXCHANGE_MS, || {
+            format!("Hamlib exchange {exchange:?}: {end:?}")
+        });
         let mut call = locked(call);
         call.returned = Some((end, Instant::now()));
         call.running = false;

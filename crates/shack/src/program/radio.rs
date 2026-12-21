@@ -47,6 +47,8 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<RadioEvent>, fillers: R
     let mut radio = RadioThread::new(Arc::clone(&shared), fillers);
     radio.publish();
     while !shared.ended() {
+        // DebugAid: the gap between two rounds, for the CPU line of the period.
+        wstx_eventlog::radio_round();
         shared.thread_pace.before_events(ShackThread::Radio);
         for event in halts_first(events.try_iter().collect()) {
             radio.take(event);

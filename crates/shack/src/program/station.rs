@@ -498,7 +498,18 @@ impl StationThread {
                 self.tell_on_air();
             }
             StationEvent::ShutDownStation => self.at_own(OwnStation::shut_down_station),
-            StationEvent::Act(act, answered) => self.take_act(act, answered),
+            StationEvent::Act(act, answered) => {
+                // DebugAid: the act of a UI on this thread, where it takes long.
+                let timed = wstx_eventlog::Timed::start();
+                let name = timed.as_ref().map(|_| super::act_name(&act));
+                self.take_act(act, answered);
+                wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
+                    format!(
+                        "UI act {} on the station's thread",
+                        name.unwrap_or_default()
+                    )
+                });
+            }
             StationEvent::SettingsChanged => self.settings_changed(),
             StationEvent::SettingsAnswer(connection, answer) => {
                 self.settings_answer(connection, answer);

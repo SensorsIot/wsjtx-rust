@@ -1,7 +1,8 @@
-//! The CPU time of each thread of the program, once a minute.
+//! The CPU time of each thread of the program, at each period end.
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::Mutex;
 
 use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, FILETIME, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
@@ -13,10 +14,11 @@ use windows_sys::Win32::System::Threading::{
     THREAD_QUERY_LIMITED_INFORMATION,
 };
 
-/// The time between two lines.
-const EVERY: Duration = Duration::from_secs(60);
 /// The units of 100 ns in a ms.
 const PER_MS: u64 = 10_000;
+
+/// The way to the thread of the period lines: each period start on the shack time.
+static PERIODS: Mutex<Option<Sender<i64>>> = Mutex::new(None);
 
 /// Names the calling thread as the PC shows it.
 pub(crate) fn name_this_thread(name: &str) {
@@ -27,11 +29,40 @@ pub(crate) fn name_this_thread(name: &str) {
     }
 }
 
-/// Starts the thread that writes the line once a minute.
+/// Starts the thread that writes the line at each period end.
 pub(crate) fn start() {
-    let _ = std::thread::Builder::new()
+    let (periods, ended) = channel();
+    let started = std::thread::Builder::new()
         .name("eventlog-cpu".to_owned())
-        .spawn(run);
+        .spawn(move || run(&ended));
+    if let (Ok(_), Ok(mut kept)) = (started, PERIODS.lock()) {
+        *kept = Some(periods);
+    }
+}
+
+/// The period before the one that starts at `period_start_ms` has ended.
+pub(crate) fn period_ended(period_start_ms: i64) {
+    if let Ok(kept) = PERIODS.lock() {
+        if let Some(periods) = kept.as_ref() {
+            let _ = periods.send(period_start_ms);
+        }
+    }
+}
+
+/// The CPU time of the calling thread, in 100 ns.
+pub(crate) fn this_thread_time() -> Option<u64> {
+    let (mut created, mut exited, mut kernel, mut user) = (NO_TIME, NO_TIME, NO_TIME, NO_TIME);
+    // SAFETY: the pseudo handle of the calling thread and four FILETIMEs to fill.
+    let ok = unsafe {
+        GetThreadTimes(
+            GetCurrentThread(),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        )
+    };
+    (ok != 0).then(|| filetime(kernel) + filetime(user))
 }
 
 /// A thread's id, name and CPU time in 100 ns.
@@ -41,25 +72,27 @@ struct Used {
     time: u64,
 }
 
-fn run() {
+fn run(ended: &Receiver<i64>) {
     let mut threads_before: HashMap<u32, u64> = HashMap::new();
     let mut process_before = process_time();
-    loop {
-        std::thread::sleep(EVERY);
+    let mut line_before = super::utc_ms();
+    for period_start_ms in ended {
         let process = process_time();
         let threads = threads();
+        let now = super::utc_ms();
         let mut used: Vec<(u64, &Used)> = threads
             .iter()
             .map(|used| {
                 let before = threads_before.get(&used.id).copied().unwrap_or(0);
                 (used.time.saturating_sub(before) / PER_MS, used)
             })
-            .filter(|(ms, _)| *ms > 0)
             .collect();
         used.sort_by_key(|(ms, _)| std::cmp::Reverse(*ms));
+        let gap = super::take_round_gap_ms().map_or("-".to_owned(), |ms| ms.to_string());
         let mut line = format!(
-            "cpu since {} s: process {} ms",
-            EVERY.as_secs(),
+            "cpu of the period ending {period_start_ms} ({} ms since the line before): \
+             process {} ms, radio loop largest gap {gap} ms, threads",
+            now - line_before,
             process.saturating_sub(process_before) / PER_MS
         );
         for (ms, used) in used {
@@ -68,6 +101,7 @@ fn run() {
         super::event(format_args!("{line}"));
         threads_before = threads.iter().map(|used| (used.id, used.time)).collect();
         process_before = process;
+        line_before = now;
     }
 }
 

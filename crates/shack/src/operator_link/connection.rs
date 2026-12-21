@@ -159,6 +159,8 @@ pub(crate) fn serve(tcp: TcpStream, link: &Link) {
                 return;
             }
         };
+        // DebugAid: the answer to a request of a UI, where it takes long.
+        let timed = wstx_eventlog::Timed::start();
         let (response, body_read) = match outcome(&head, &mut http, link) {
             Outcome::Ends => return,
             Outcome::Opens(key) => match SocketPlace::take(&link.sockets) {
@@ -175,7 +177,19 @@ pub(crate) fn serve(tcp: TcpStream, link: &Link) {
         };
         // Where a body is left unread the next request cannot be found.
         let last = !body_read || head.lists("connection", "close");
+        let status = response.status;
         let answer = response.bytes(head.method == "HEAD", last);
+        // The agent link's requests are written where their name is read.
+        if head.path != mcp_endpoint::PATH {
+            wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
+                format!(
+                    "answer to the UI request {} {}: status {status}, {} bytes",
+                    head.method,
+                    head.path,
+                    answer.len()
+                )
+            });
+        }
         if link.has_ended() || http.wire.write(&answer).is_err() {
             return;
         }
@@ -309,6 +323,8 @@ fn act(head: &Head, http: &mut HttpWire, name: ActName, link: &Link) -> Outcome 
 
 /// A request at the endpoint of the agent link ('CL-003-17').
 fn agent(head: &Head, http: &mut HttpWire, link: &Link) -> Outcome {
+    // DebugAid: the answer to a request of the agent link, where it takes long.
+    let timed = wstx_eventlog::Timed::start();
     let body = match http.body(head, mcp_endpoint::BODY_BYTES_MAX) {
         Ok(body) => body,
         Err(NoBody::Ended) => return Outcome::Ends,
@@ -321,6 +337,9 @@ fn agent(head: &Head, http: &mut HttpWire, link: &Link) -> Outcome {
         headers: head.headers.clone(),
         body: body.bytes,
     };
+    let name = timed
+        .as_ref()
+        .map(|_| crate::agent_link::request_name(&request.body));
     let answer = answered(link, |answered| {
         link.seams.agent_link.request(request, answered);
     });
@@ -330,6 +349,13 @@ fn agent(head: &Head, http: &mut HttpWire, link: &Link) -> Outcome {
             headers,
             body: bytes,
         }) => {
+            wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
+                format!(
+                    "answer to the agent-link request {}: status {status}, {} bytes",
+                    name.unwrap_or_default(),
+                    bytes.len()
+                )
+            });
             let response = Response {
                 status,
                 headers,

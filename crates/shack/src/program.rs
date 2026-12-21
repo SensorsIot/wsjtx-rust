@@ -238,6 +238,13 @@ pub fn run() -> ExitCode {
     ShackProgram::start(product()).wait()
 }
 
+/// DebugAid: the name of an act of a UI, its kind without what it carries.
+fn act_name(act: &impl std::fmt::Debug) -> String {
+    let text = format!("{act:?}");
+    let end = text.find(['(', ' ', '{']).unwrap_or(text.len());
+    text[..end].to_owned()
+}
+
 /// Every filler of the product.
 fn product() -> ProgramSeams {
     let directory = program_directory();

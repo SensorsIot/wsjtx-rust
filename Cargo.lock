@@ -878,6 +878,7 @@ name = "wstx-hamlib"
 version = "0.1.0"
 dependencies = [
  "cc",
+ "wstx-eventlog",
  "wstx-qso",
  "wstx-radiocontroller",
  "wstx-receive",
@@ -930,12 +931,16 @@ dependencies = [
 [[package]]
 name = "wstx-ranking"
 version = "0.1.0"
+dependencies = [
+ "wstx-eventlog",
+]
 
 [[package]]
 name = "wstx-receive"
 version = "0.1.0"
 dependencies = [
  "wstx-bandpicture",
+ "wstx-eventlog",
  "wstx-ranking",
  "wstx-settings",
  "wstx-shacktime",
@@ -944,6 +949,9 @@ dependencies = [
 [[package]]
 name = "wstx-settings"
 version = "0.1.0"
+dependencies = [
+ "wstx-eventlog",
+]
 
 [[package]]
 name = "wstx-shack"
