@@ -244,12 +244,10 @@ twin:
     be and what it is."
   limits: "Only twins are connected to the thing and its units, each to what it stands for; the
     twins of a kind of unit are one part of the twin of the whole, as many as the units. Every
-    other part asks the twin. When the thing differs from its twin's desired state, whoever
-    changed it, the operator at the radio or another program, the twin first sets it back, but
-    where the owner of the desired state takes the change as its new one, as the slice twin a
-    dial changed at the radio; only a difference it cannot set back is a cause of an emergency
-    halt. A shared resource of the
-    thing is given out by its twin, which approves or refuses each request."
+    other part asks the twin. A difference from the desired state, whoever made it, the twin
+    sets back, unless the owner takes it as the new one (a dial changed at the radio); only one
+    it cannot set back causes an emergency halt. A shared resource of the thing is given out by
+    its twin, which approves or refuses each request."
   replaces: [adapter (to the radio)]
   source: "ours: WSJT-X follows what the radio reports"
 
