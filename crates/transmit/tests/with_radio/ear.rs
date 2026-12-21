@@ -18,6 +18,11 @@ pub struct Ear {
     format: Option<NativeFormat>,
     /// Channel 0 of every frame so far.
     pub samples: Vec<f32>,
+    /// The places in `samples` before which the capture reports a break: a buffer marked as a
+    /// discontinuity, or one whose first frame does not follow the frames before it.
+    pub breaks: Vec<usize>,
+    /// The frame the next buffer begins with when nothing is lost.
+    next_frame: Option<u64>,
 }
 
 impl Ear {
@@ -26,6 +31,8 @@ impl Ear {
             stream: WindowsAudio.open(audio_endpoint),
             format: None,
             samples: Vec::new(),
+            breaks: Vec::new(),
+            next_frame: None,
         }
     }
 
@@ -44,6 +51,11 @@ impl Ear {
                 }
                 AudioInputEvent::Buffer(buffer) => {
                     let format = self.format.expect("an open stream");
+                    let follows = self.next_frame.is_none_or(|n| n == buffer.first_frame);
+                    if buffer.discontinuity || !follows {
+                        self.breaks.push(self.samples.len());
+                    }
+                    self.next_frame = Some(buffer.first_frame + buffer.frames as u64);
                     if buffer.silent {
                         let silence = self.samples.len() + buffer.frames;
                         self.samples.resize(silence, 0.0);
@@ -104,6 +116,99 @@ pub fn level_db(samples: &[f32], reference: &[f32]) -> f64 {
         sum / s.len().max(1) as f64
     };
     10.0 * (power(samples) / power(reference)).log10()
+}
+
+/// How much of a steady tone at `hz` whose mean power is `tone_power` these samples hold: 1 for
+/// that tone. Their power at `hz` is taken in two parts, before and after the one sample that makes
+/// it largest, each part with its own phase, and no part counts for more than its own power. A tone
+/// whose phase jumps once, as where the cable skips a few samples, holds all of it; silence,
+/// another frequency or a lower level hold less.
+pub fn tone_share(samples: &[f32], hz: f64, tone_power: f64) -> f64 {
+    if samples.is_empty() || !(tone_power > 0.0) {
+        return 0.0;
+    }
+    let step = hz / RATE_HZ as f64 * TAU;
+    let mut sums = Vec::with_capacity(samples.len() + 1);
+    sums.push((0.0, 0.0, 0.0));
+    for (n, sample) in samples.iter().enumerate() {
+        let (s, x) = (f64::from(*sample), n as f64 * step);
+        let (cos, sin, power) = sums[n];
+        sums.push((cos + s * x.cos(), sin + s * x.sin(), power + s * s));
+    }
+    let part = |a: usize, b: usize| {
+        if a == b {
+            return 0.0;
+        }
+        let (cos, sin) = (sums[b].0 - sums[a].0, sums[b].1 - sums[a].1);
+        let power = sums[b].2 - sums[a].2;
+        (2.0 * (cos * cos + sin * sin) / (b - a) as f64).min(power)
+    };
+    let n = samples.len();
+    let held = (0..=n).map(|k| part(0, k) + part(k, n)).fold(0.0, f64::max);
+    held / (n as f64 * tone_power)
+}
+
+/// The mean power of these samples.
+pub fn mean_power(samples: &[f32]) -> f64 {
+    let sum: f64 = samples.iter().map(|x| f64::from(*x) * f64::from(*x)).sum();
+    sum / samples.len().max(1) as f64
+}
+
+/// The length of a chunk in which a tone is judged, a tenth of a second.
+pub const CHUNK: usize = RATE_HZ / 10;
+/// The tone_share a chunk of a steady tone holds at least.
+pub const LEAST_SHARE: f64 = 0.98;
+
+/// A chunk of a tone that does not hold LEAST_SHARE of it.
+#[derive(Debug)]
+pub struct ChunkOff {
+    /// Its place among the chunks, from 0.
+    pub index: usize,
+    /// How many chunks were judged.
+    pub chunks: usize,
+    /// Its first sample in the recording.
+    pub start: usize,
+    /// Its tone_share.
+    pub share: f64,
+    /// How many chunks are below LEAST_SHARE.
+    pub below: usize,
+    /// Its strongest frequency and the share of its power there.
+    pub strongest_hz: (f64, f64),
+    /// Its level in dB against the tone's.
+    pub level_db: f64,
+    /// The capture reports a break inside it or at one of its ends.
+    pub capture_broke: bool,
+}
+
+/// The first chunk of the tone in samples[first..last], without a chunk at either end, that does
+/// not hold LEAST_SHARE of a steady tone at `hz` of the mean power of those chunks; none when every
+/// chunk does. `breaks` are the places before which the capture reports a break.
+pub fn first_chunk_off(
+    samples: &[f32],
+    (first, last): (usize, usize),
+    hz: f64,
+    breaks: &[usize],
+) -> Option<ChunkOff> {
+    let judged = samples.get(first + CHUNK..last.saturating_sub(CHUNK))?;
+    let tone_power = mean_power(judged);
+    let chunks: Vec<&[f32]> = judged.chunks_exact(CHUNK).collect();
+    let shares: Vec<f64> = chunks
+        .iter()
+        .map(|c| tone_share(c, hz, tone_power))
+        .collect();
+    let off = |s: &&f64| !(**s > LEAST_SHARE);
+    let index = shares.iter().position(|s| off(&s))?;
+    let start = first + CHUNK + index * CHUNK;
+    Some(ChunkOff {
+        index,
+        chunks: chunks.len(),
+        start,
+        share: shares[index],
+        below: shares.iter().filter(off).count(),
+        strongest_hz: strongest_hz(chunks[index]),
+        level_db: level_db(chunks[index], &samples[first..last]),
+        capture_broke: breaks.iter().any(|b| (start..=start + CHUNK).contains(b)),
+    })
 }
 
 /// The folder a live run may write its recordings to, when the variable names one.
