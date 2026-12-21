@@ -3,7 +3,7 @@
 mod common;
 
 use std::io::{self, Cursor, Read, Write};
-use std::net::TcpListener;
+use std::net::{Ipv4Addr, TcpListener, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -54,6 +54,21 @@ fn scripted(says: &[u8]) -> (Connection, Arc<Mutex<Vec<u8>>>) {
     let sent = Arc::new(Mutex::new(Vec::new()));
     let script = Script(Cursor::new(says.to_vec()), sent.clone());
     (Connection::over(Box::new(script), "shack:1"), sent)
+}
+
+#[test]
+fn a_free_port_is_one_the_listener_takes_and_stays_kept_from_other_processes() {
+    let port = program::free_port();
+    let kept = UdpSocket::bind((Ipv4Addr::LOCALHOST, port));
+    assert!(kept.is_err(), "another process cannot keep it too");
+    assert_ne!(program::free_port(), port);
+    assert!(program::listener_takes(port));
+    for address in [Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED] {
+        let held = program::bound_tcp(address, port).unwrap();
+        assert!(!program::listener_takes(port), "held at {address}");
+        drop(held);
+        assert!(program::listener_takes(port), "no longer held at {address}");
+    }
 }
 
 #[test]

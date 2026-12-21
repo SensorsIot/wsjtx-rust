@@ -751,6 +751,7 @@ version = "0.1.0"
 dependencies = [
  "rcgen",
  "rustls",
+ "socket2",
  "windows-sys 0.61.2",
  "wstx-auto",
  "wstx-bandpicture",

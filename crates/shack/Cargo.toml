@@ -27,6 +27,8 @@ wstx-ui = { path = "../ui" }
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "crypto"] }
 # One provider in the whole build, the product's: with two, rustls has no process default.
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+# A bind that does not listen, which std does not have, to find a free port.
+socket2 = "0.6"
 
 # The UI's browser of the page tests starts in a Job Object (ui/tests/page/browser.rs).
 [target.'cfg(windows)'.dev-dependencies]

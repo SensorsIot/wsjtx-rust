@@ -624,8 +624,8 @@ fn a_qso_in_progress_at_autos_start_is_not_left_for_a_caller() {
 fn a_qso_going_on_across_a_change_of_the_selection_is_not_left_for_a_caller() {
     let mut b = Bench::new(keys());
     called_him(&mut b);
-    // Started (QSO::started): his CQ and an own transmission are in the dialogue.
-    b.transmit();
+    // Started (QSO::started): an own transmission and his answer are in the dialogue.
+    nothing_for(&mut b, 1, &[to_me("-12")]);
     b.select_contest(Some(contest(CONTEST, keys())));
     assert_eq!(b.asked(), [], "a started QSO goes on");
     nothing_for(&mut b, 2, &[caller(OTHER)]);

@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{self, Write};
-use std::net::{SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -27,6 +27,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use socket2::{Domain, Socket, Type};
 use wstx_bandpicture::NameResolutionSeam;
 use wstx_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
@@ -1295,20 +1296,43 @@ impl TqslProcess for TqslRun {
 /// hands none of them to another socket between the test's choice and the shack's bind.
 const TEST_PORTS: std::ops::Range<u32> = 20_000..49_000;
 
-/// A port of the loopback no other listens on now, from TEST_PORTS: each process begins at its
-/// own place by its process id, and each call of a process takes the next one.
+/// A port the listener takes ('CL-003-07'), from TEST_PORTS: each process begins at its own place
+/// by its process id, and each call of a process takes the next one. The process keeps the port
+/// from the other test processes until it ends, by a UDP socket of the loopback on the same
+/// number, which is in no TCP listener's way.
 pub fn free_port() -> u16 {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
+    static KEPT: Mutex<Vec<UdpSocket>> = Mutex::new(Vec::new());
     let count = TEST_PORTS.end - TEST_PORTS.start;
     let first = std::process::id().wrapping_mul(7919) % count;
     for _ in 0..count {
         let next = NEXT.fetch_add(1, Ordering::SeqCst) as u32;
         let port = (TEST_PORTS.start + first.wrapping_add(next) % count) as u16;
-        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+        // Kept first: a port another test process keeps is not even tried.
+        let Ok(kept) = UdpSocket::bind((Ipv4Addr::LOCALHOST, port)) else {
+            continue;
+        };
+        if listener_takes(port) {
+            lock(&KEPT).push(kept);
             return port;
         }
     }
     panic!("no free port in {TEST_PORTS:?}");
+}
+
+/// Whether no program has the port now, neither at 127.0.0.1 nor at every address of the PC:
+/// Windows lets one be bound beside the other, and the listener refuses both ('CL-003-07').
+pub fn listener_takes(port: u16) -> bool {
+    [Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED]
+        .into_iter()
+        .all(|address| bound_tcp(address, port).is_ok())
+}
+
+/// A TCP socket bound there. It never listens, so that no firewall asks for it.
+pub fn bound_tcp(address: Ipv4Addr, port: u16) -> io::Result<Socket> {
+    let socket = Socket::new(Domain::IPV4, Type::STREAM, None)?;
+    socket.bind(&SocketAddr::from((address, port)).into())?;
+    Ok(socket)
 }
 
 /// The settings a test begins with, where the program's directory holds none: those of the first

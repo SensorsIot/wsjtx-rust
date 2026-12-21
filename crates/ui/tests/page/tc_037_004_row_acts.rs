@@ -147,13 +147,15 @@ fn the_other_button_offers_the_one_choice_to_ignore_the_callsign() {
 #[test]
 fn the_second_click_chooses_the_row_the_first_met_though_it_moved() {
     let messages = three_cqs(T0, 1);
-    let opening = Opening::new(shack_base(), station_base(A)).items(
-        messages
-            .iter()
-            .map(|m| sourced(StationItem::RankedMessage(Box::new(m.clone()))))
-            .collect(),
-    );
-    let mut page = Page::open(opening);
+    // The period's first RankedList is of a partial attempt; its next one takes its place
+    // ('CL-055-04').
+    let mut items = period(T0, messages.clone());
+    for sourced in &mut items {
+        if let StationItem::RankedList(list) = &mut sourced.item {
+            list.period_decoded.complete = false;
+        }
+    }
+    let mut page = Page::open(Opening::new(shack_base(), station_base(A)).items(items));
     let at = page.first_click(&row(1));
     let before = place(&mut page, &row(1));
     let mut reordered = messages;
