@@ -10,7 +10,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/general/core/roles/sets.yaml sha256=e04708419b103a91e6f57edc87cc6c1f5a0fb74e1ead3589d61044ec127be88f -->
 <!-- source harness/general/core/tools/roles.py sha256=25a3ce9f41242a146415300a2b9d928328d27620941865428f55fd931807c2ec -->
 <!-- source harness/general/core/ontology.yaml sha256=8535575416f959c1f78dfdc9b1b142ac5c9ea22e06c0e1a198e0b78e90deb0b0 -->
-<!-- source harness/project/docs/Skills.md sha256=f500f4c770d90ffb9f1cd5764dae7afc0bed27f4b0271c7263ba99c9b3546cc9 -->
+<!-- source harness/project/docs/Skills.md sha256=7737c9f7eee32e2dd3e90aff43b2c0d18a162147d0f34289d083fa8e3cdcae8c -->
 <!-- source harness/general/core/docs/1-principal.md sha256=d41d9db91cb018fe41e5a27f16d30733aa1e60a823ad5a1b41395e6082e9cfa6 -->
 <!-- source harness/project/docs/1-principal.project.md sha256=a080a85b7dca874a6ab33e661167bf9d8e1c87e5d63d90926150ffb4a35dbd47 -->
 <!-- source harness/general/core/docs/2-factory.md sha256=468cfd07a16e876f45af211d877944feb2d91d1354b9d362ebf3f75f057573f9 -->
@@ -19,7 +19,7 @@ description: The agent the principal talks to, in charge of the factory. Serves 
 <!-- source harness/project/docs/4-coordinator.project.md sha256=280672ffe3e32a4c0ba24ce97803c9591baa8362f4791d75d939ceae502286c8 -->
 <!-- source harness/general/core/docs/6-toolbox.md sha256=5b9fd8787a689e945814e95b020fe350d5498cbe19617e9adb29ce1d42d7dcf7 -->
 <!-- source harness/general/core/docs/3-improvement.md sha256=87a5d4bd7de40e9582ef6317a2eb0038ab115079b9cf776d7a2ad277cdf68c03 -->
-<!-- source harness/project/config.yaml sha256=b876bfdc53551fd7d25d4a321c39602cc8591de58b56cc5fb1a041a9344e0eaf -->
+<!-- source harness/project/config.yaml sha256=f87fc61148317116b0f18d4beabaf7da7c040ae36e7047b8df485522b945473e -->
 
 # coordinator
 
@@ -920,4 +920,4 @@ factor  (modelling)
   is: One thing that a VerificationCase changes from run to run. It has a set of values, and one of them is the base value - the most common one in use.
   for: The runs of a VerificationCase follow from its factors and are not listed - one run with every base value, and one run for each other value of each factor.
 
-<!-- harness-forwarder-v1 sha256=a6e3080b8f570500801118c6a3cfed197e57b03e5d900fe8a492bac9cd6f452c -->
+<!-- harness-forwarder-v1 sha256=a607cf96ec27fae772833e50598be6d56ecf55e7fa9c7cfc4c4245b90c82d567 -->
