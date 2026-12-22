@@ -5,6 +5,10 @@
 //!
 //! The order at the radio is read from the record of the OutsideThings: the release of the
 //! transmitter before the close of the link, where the link can key the radio ('CL-008-09').
+//!
+//! A BrowserPage is the tests' own WebSocket client at the program's listener: of a page, a tab, a
+//! window or a browser that closes the shack sees only that the socket ends. A close request goes to
+//! the product's own session window.
 
 use std::fs;
 use std::path::PathBuf;
@@ -16,8 +20,8 @@ use wstx_radiocontroller::{HamlibExchange, SliceLostAnswer};
 use wstx_settings::StationLetter::{self, A, B, C, D};
 use wstx_settings::{OperatingMode, SettingChange};
 use wstx_shack::{
-    shack_end_limits, OperatingSystemOtherShack, OtherShackSeam, ShackLife, ShackStartRefusal,
-    ShackThread,
+    shack_end_limits, socket_protocol, OperatingSystemOtherShack, OtherShackSeam, ShackLife,
+    ShackStartRefusal, ShackThread,
 };
 use wstx_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
@@ -26,6 +30,7 @@ use crate::common::program::{
     taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
+use crate::common::web::{self, Socket};
 use crate::common::{wait_until, TestFolder, HANGS};
 
 fn active(folder: &TestFolder, radio: RadioSetup) -> TestProgram {
@@ -627,4 +632,219 @@ fn a_second_confirmed_closing_changes_nothing() {
         "the link closed once: {since:?}"
     );
     released_before_closed(&program, from);
+}
+
+// --- What is closed without a confirmed closing.
+
+/// A BrowserPage of the program, open: its socket has the whole opening.
+#[track_caller]
+fn page(program: &TestProgram) -> Socket {
+    let origin = program.program().origin().expect("the origin");
+    let address = origin.trim_start_matches("http://").to_owned();
+    let opening = web::opening(&origin, socket_protocol::PATH, socket_protocol::SUBPROTOCOL);
+    let socket = Socket::open(&address, &opening).expect("the page's socket");
+    socket.message_of("values.whole");
+    socket
+}
+
+/// The shack is in service and shows no closing.
+#[track_caller]
+fn in_service(program: &TestProgram) {
+    assert_eq!(program.life(), ShackLife::InService);
+    assert_eq!(
+        program.shack_value(ShackValueName::ShackClosing),
+        Some(ShackValue::ShackClosing(false))
+    );
+}
+
+// Proves: TC-005-004-P
+// Factor: closedUnconfirmed=everyBrowserPage
+#[test]
+fn every_page_closed_leaves_the_shack_in_service_until_the_confirmed_closing() {
+    let folder = TestFolder::new();
+    let mut program = active(&folder, RadioSetup::Flex(2));
+    let pages = [page(&program), page(&program)];
+    drop(pages);
+    program.run(2 * PERIOD_MS);
+    in_service(&program);
+    assert_eq!(program.stations(), [A, B]);
+    assert!(
+        program.slice_live(A) && program.slice_live(B),
+        "both active"
+    );
+    // A page opened now is served as ever, and it closes too.
+    drop(page(&program));
+    program.run(PERIOD_MS);
+    in_service(&program);
+    let from = program.record.len();
+    program.close();
+    closed_without_a_release(&program, from);
+}
+
+/// How long after the start of its period the transmission on the air ends, on the clock.
+#[track_caller]
+fn transmission_ends_after(program: &TestProgram) -> i64 {
+    let start = program.period_start();
+    program.run_until("the transmission ended", |p| !p.on_air(A) && !p.keyed());
+    program.clock.now() - start
+}
+
+// Proves: TC-005-004-P
+// Factor: closedUnconfirmed=everyBrowserPage
+#[test]
+fn a_transmission_goes_on_to_its_end_when_the_last_page_closes() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Cat);
+    let last = page(&program);
+    program.calls_cq_on_air(A);
+    let undisturbed = transmission_ends_after(&program);
+    program.run_until("the next CQ on the air", |p| p.on_air(A) && p.keyed());
+    drop(last);
+    let ended = transmission_ends_after(&program);
+    // The clock is read in steps: the same length may read a few steps apart.
+    assert!(
+        (ended - undisturbed).abs() <= 3 * STEP_MS,
+        "the transmission ends after {ended} ms, that with the page open after {undisturbed} ms"
+    );
+    in_service(&program);
+}
+
+// Proves: TC-005-004-P
+// Factor: closedUnconfirmed=everyBrowserPage
+#[test]
+fn a_qso_goes_on_to_its_end_and_is_logged_when_the_last_page_closes() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Cat);
+    let last = page(&program);
+    program.qso_started(A);
+    drop(last);
+    program.qso_goes_to_its_end(A);
+    program.run_until("the QSO logged", |p| p.logged(A));
+    in_service(&program);
+}
+
+// Proves: TC-005-004-P
+// Factor: closedUnconfirmed=everyBrowserPage
+#[test]
+fn auto_stays_on_and_answers_a_cq_after_the_last_page_closes() {
+    let folder = TestFolder::new();
+    let program = active(&folder, RadioSetup::Cat);
+    let last = page(&program);
+    assert!(taken(&program.set_auto(A, true)));
+    program.run_until("Auto on", |p| p.auto_on(A));
+    drop(last);
+    program.hears_cq(A);
+    let answer = format!("{OTHER} {CALLSIGN}");
+    program.run_until("Auto's answer sent", |p| {
+        p.sent(A).iter().any(|m| m.starts_with(&answer))
+    });
+    assert!(program.auto_on(A), "Auto stays on");
+    in_service(&program);
+}
+
+/// A start with the product's own session window.
+fn with_session_window(folder: &TestFolder) -> Start {
+    Start {
+        product_session: true,
+        ..Start::in_folder(folder, RadioSetup::Cat)
+    }
+}
+
+/// The PC's session ends by the window: the shack closes in order, and the PC's call returns once
+/// it has ended.
+#[track_caller]
+fn closes_at_the_pcs_end(program: &mut TestProgram) {
+    let from = program.record.len();
+    let returned = program.session_window().session_ends();
+    program.run_to_end();
+    returned.recv_timeout(HANGS).expect("the PC's call returns");
+    released_before_closed(program, from);
+    let released = program.record.first(|h| *h == Happened::PcReleased);
+    let closed = program.record.first_from(from, is_link_close);
+    assert!(
+        released > closed,
+        "the PC released once the shack has ended"
+    );
+}
+
+// Proves: TC-005-004-P
+// Factor: closedUnconfirmed=sessionWindow, closeAnswer=pcEnds
+#[test]
+fn a_close_request_to_the_session_window_changes_nothing_and_the_pcs_end_still_closes() {
+    let folder = TestFolder::new();
+    let mut program = TestProgram::start_active(&with_session_window(&folder));
+    program.calls_cq_on_air(A);
+    program.session_window().close_request();
+    program.run(STEP_MS);
+    assert!(program.on_air(A) && program.keyed(), "the CQ goes on");
+    let sent = program.sent_messages(A);
+    program.run_until("the next CQ", |p| p.sent_messages(A) > sent);
+    in_service(&program);
+    closes_at_the_pcs_end(&mut program);
+}
+
+// Proves: TC-005-004-E
+// Factor: closedUnconfirmed=sessionWindow, closeAnswer=pcEnds
+#[test]
+fn several_close_requests_in_a_row_change_nothing_and_the_pcs_end_still_closes() {
+    let folder = TestFolder::new();
+    let mut program = TestProgram::start_active(&with_session_window(&folder));
+    for _ in 0..3 {
+        program.session_window().close_request();
+    }
+    program.run(PERIOD_MS);
+    in_service(&program);
+    assert!(program.slice_live(A), "the station goes on");
+    closes_at_the_pcs_end(&mut program);
+}
+
+// Proves: TC-005-004-E
+// Factor: closedUnconfirmed=sessionWindow, closeAnswer=pcEnds
+#[test]
+fn a_close_request_in_startup_leaves_the_start_and_the_pcs_end_as_they_are() {
+    let folder = TestFolder::new();
+    let mut start = with_session_window(&folder);
+    start.hold_at_start = vec![ShackThread::Log];
+    let mut program = TestProgram::start(&start);
+    program.session_window().close_request();
+    program.run(PERIOD_MS);
+    assert_eq!(program.life(), ShackLife::Startup, "the start goes on");
+    program.pace.release(ShackThread::Log);
+    program.wait_in_service();
+    program.name_radio();
+    program.wait_stations_active();
+    in_service(&program);
+    closes_at_the_pcs_end(&mut program);
+}
+
+// Proves: TC-005-004-E
+// Factor: closedUnconfirmed=sessionWindow
+#[test]
+fn a_close_request_while_the_shack_ends_leaves_its_end_as_it_is() {
+    let folder = TestFolder::new();
+    let mut program = TestProgram::start_active(&with_session_window(&folder));
+    // The radio thread is held, so that the link cannot close: the shack waits for it.
+    program.pace.hold(ShackThread::Radio);
+    program.pace.wait_held(ShackThread::Radio);
+    let from = program.record.len();
+    let _closing = program.confirm_closing();
+    program.run_until("the wait for the link", |p| {
+        p.life() == ShackLife::Finishing
+    });
+    program.session_window().close_request();
+    program.run(STEP_MS);
+    assert_eq!(program.life(), ShackLife::Finishing, "it still waits");
+    assert_eq!(
+        program.shack_value(ShackValueName::ShackClosing),
+        Some(ShackValue::ShackClosing(true))
+    );
+    // The PC's session ends too: its call waits for the same end.
+    let returned = program.session_window().session_ends();
+    program.pace.release(ShackThread::Radio);
+    program.run_to_end();
+    returned.recv_timeout(HANGS).expect("the PC's call returns");
+    released_before_closed(&program, from);
+    let since = program.record.all().split_off(from);
+    let closes = since.iter().filter(|h| is_link_close(h)).count();
+    assert_eq!(closes, 1, "the link closed once: {since:?}");
 }

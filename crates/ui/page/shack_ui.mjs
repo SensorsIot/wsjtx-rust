@@ -153,8 +153,8 @@ export function buildShackUI(place, act) {
   const halt = haltButton(document, give);
   const closing = button(
     document,
-    "Close",
-    "Closes the program: every station shuts down. It asks first.",
+    "Stop server",
+    "Stops the server: every station shuts down. It asks first.",
     { "data-control": "close" },
     () => askClose(),
   );
@@ -353,7 +353,7 @@ export function buildShackUI(place, act) {
     const isClosing = value("shack_closing") === true;
     const isStarting = read === undefined || read === null;
     closing.hidden = isClosing || isStarting;
-    setText(barLine, isClosing ? "Closing" : isStarting ? "Starting" : "");
+    setText(barLine, isClosing ? "Stopping" : isStarting ? "Starting" : "");
     if (isClosing) closeQuestion?.close();
   }
 
@@ -404,11 +404,11 @@ export function buildShackUI(place, act) {
     if (value("shack_closing") === true || closeQuestion?.isOpen()) return;
     closeQuestion = openQuestion(ui, {
       name: "shack_close",
-      text: "Close the program? Every station shuts down.",
+      text: "Stop the server? Every station shuts down.",
       halt: haltButton(document, give),
       answers: [
-        { control: "yes", label: "Yes", help: "Closes the program.", press: () => give("shack_close_answer", {}) },
-        { control: "no", label: "No", help: "Keeps the program running." },
+        { control: "yes", label: "Yes", help: "Stops the server.", press: () => give("shack_close_answer", {}) },
+        { control: "no", label: "No", help: "Keeps the server running." },
       ],
     });
   }
@@ -1088,7 +1088,7 @@ export function buildShackUI(place, act) {
       for (const show of fields) show();
       for (const control of handle.element.querySelectorAll("button[data-act], input, select")) {
         if (control.matches("[data-act=emergency_halt_request]")) continue;
-        if (value("shack_closing") === true) setDisabled(control, "The shack is closing");
+        if (value("shack_closing") === true) setDisabled(control, "The server is stopping");
       }
     };
     handle.show();

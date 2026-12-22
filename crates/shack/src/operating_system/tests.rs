@@ -4,7 +4,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use windows_sys::Win32::UI::WindowsAndMessaging::SendMessageW;
+use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindow, SendMessageW};
 
 use super::*;
 
@@ -68,6 +68,20 @@ fn the_end_of_the_session_waits_for_the_shack() {
     pc_session.released();
     returns.recv().unwrap();
     sender.join().unwrap();
+}
+
+#[test]
+fn a_close_request_leaves_the_window_which_goes_only_with_its_session() {
+    let pc_session = OperatingSystemPcSession::new();
+    let window = pc_session.window.expect("the PC gives a window");
+    // SAFETY: IsWindow takes any handle.
+    let is_there = || unsafe { IsWindow(window as HWND) } != 0;
+    // SAFETY: the window lives until `pc_session` is dropped, and the message carries no pointer.
+    unsafe { SendMessageW(window as HWND, WM_CLOSE, 0, 0) };
+    assert!(is_there());
+    assert!(!pc_session.ends());
+    drop(pc_session);
+    assert!(!is_there());
 }
 
 #[test]
