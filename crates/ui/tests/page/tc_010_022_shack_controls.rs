@@ -1,15 +1,18 @@
 //! TC-010-022 'The shack's own controls and its problems' (CL-010-31, CL-010-07, CL-010-16). The
 //! texts of the entries are the page's own ERROR_ENTRIES filled in as the requirement says, a value
-//! in words the page's `words`.
+//! in words the page's `words`; the text of lotwUploadFailed is read from the SysmlModel.
 
 use crate::prelude::*;
 use wstx_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
 use wstx_settings::{
     RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart, SettingChange,
 };
-use wstx_shacklog::{LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogQSO};
+use wstx_shacklog::{
+    ImportRefusalReason, ImportRefused, LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogImport,
+    LogQSO,
+};
 use wstx_shacktime::ShackTimeCondition;
-use wstx_ui::ShackAct;
+use wstx_ui::{AnswerItem, ShackAct};
 
 /// An entry below the ShackUI's bar.
 fn shack_entry(name: &str) -> String {
@@ -66,7 +69,9 @@ fn the_bar_shows_the_shack_time_and_the_meters_and_no_problem() {
     assert_eq!(swr_state(&mut page), None);
     assert!(!page.visible(&slice_count()), "one slice: no slice count");
     assert_eq!(page.count(&shack_at("[data-entry]")), 0);
-    assert!(page.visible(&shack_at(&control("close"))));
+    let closing = shack_at(&control("close"));
+    assert!(page.visible(&closing));
+    assert_eq!(page.shown_text(&closing), "Stop server");
 }
 
 // Proves: TC-010-022-P
@@ -93,9 +98,13 @@ fn closing_question() -> (Page, String) {
     let question = shack_at(&overlay("shack_close"));
     let text = page.shown_text(&question);
     assert!(
-        text.contains("Close the program? Every station shuts down."),
+        text.contains("Stop the server? Every station shuts down."),
         "{text}"
     );
+    for (answer, label) in [("yes", "Yes"), ("no", "No")] {
+        let answer = format!("{question} {}", control(answer));
+        assert_eq!(page.shown_text(&answer), label);
+    }
     page.assert_no_post();
     (page, question)
 }
@@ -122,13 +131,78 @@ fn no_closes_the_question_and_gives_nothing() {
 // Proves: TC-010-022-P
 // Factor: barLine=closing
 #[test]
-fn while_the_shack_closes_the_bar_shows_closing_and_the_question_goes() {
+fn while_the_shack_closes_the_bar_shows_stopping_and_the_question_goes() {
     let (mut page, question) = closing_question();
     page.shack(vec![ShackValue::ShackClosing(true)]);
     page.settle();
     assert!(!page.exists(&question));
     assert!(!page.visible(&shack_at(&control("close"))));
-    assert!(page.shown_text(&shack_at("")).contains("Closing"));
+    let shown = page.shown_text(&shack_at(""));
+    assert!(shown.contains("Stopping"), "{shown}");
+    assert!(!shown.contains("Closing"), "{shown}");
+}
+
+/// No sentence of the text says that a program or the shack closes.
+#[track_caller]
+fn assert_no_program_closes(text: &str) {
+    for sentence in text.to_lowercase().split('.') {
+        let of_the_program = sentence.contains("program") || sentence.contains("shack");
+        assert!(!(of_the_program && sentence.contains("clos")), "{text}");
+    }
+}
+
+/// The text says that the server stops, in whatever words, and not that a program or the shack
+/// closes.
+#[track_caller]
+fn assert_says_the_server_stops(text: &str) {
+    let says = |sentence: &str| sentence.contains("server") && sentence.contains("stop");
+    assert!(
+        text.to_lowercase().split('.').any(says),
+        "the server stops: {text}"
+    );
+    assert_no_program_closes(text);
+}
+
+// Proves: TC-010-022-P
+// Factor: closing=confirmed
+#[test]
+fn the_help_of_the_button_and_of_the_answers_is_about_the_server() {
+    let (mut page, question) = closing_question();
+    let button = page.help(&shack_at(&control("close")));
+    assert_says_the_server_stops(&button.expect("the help of the button"));
+    let yes = page.help(&format!("{question} {}", control("yes")));
+    assert_says_the_server_stops(&yes.expect("the help of Yes"));
+    // No stops nothing: its help may say that the server goes on.
+    let no = page.help(&format!("{question} {}", control("no")));
+    let no = no.expect("the help of No");
+    assert!(no.to_lowercase().contains("server"), "the server: {no}");
+    assert_no_program_closes(&no);
+}
+
+// Proves: TC-010-022-P
+// Factor: barLine=closing
+#[test]
+fn a_setting_disabled_while_the_shack_closes_says_that_the_server_stops() {
+    let mut page = shack_page(Vec::new());
+    page.click(&shack_at(&control("settings")));
+    let drawer = shack_at(&overlay("settings"));
+    let callsign = format!("{drawer} [data-setting=\"callsign\"]");
+    assert_eq!(page.disabled(&callsign), Some(false), "before the closing");
+    page.shack(vec![ShackValue::ShackClosing(true)]);
+    page.settle();
+    assert_eq!(page.disabled(&callsign), Some(true));
+    assert_says_the_server_stops(&page.help(&callsign).expect("the reason"));
+}
+
+// Proves: TC-010-022-N
+// Factor: barLine=closing
+#[test]
+fn the_refusal_of_a_log_import_while_the_shack_closes_says_that_the_server_stops() {
+    let refused = AnswerItem::ImportRefused(ImportRefused {
+        log_import: LogImport { file: Vec::new() },
+        reason: ImportRefusalReason::ShackClosing,
+    });
+    assert_says_the_server_stops(refused.message().expect("the message of the refusal"));
 }
 
 // Proves: TC-010-022-P
@@ -285,6 +359,30 @@ fn each_qso_not_logged_shows_one_entry() {
     );
 }
 
+/// The severity and the text of an ErrorEntry, from its doc in the SysmlModel:
+/// `<source>; <severity>; '<text>'.`
+fn model_entry(name: &str) -> (String, String) {
+    let path = format!(
+        "{}/../../docs/sysml/ui/UIRequirements.sysml",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let model = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let after = |text: &str, head: &str| match text.split_once(head) {
+        Some((_, rest)) => rest.to_owned(),
+        None => panic!("{head} in {path}"),
+    };
+    let entry = after(
+        &after(&model, "enum def ErrorEntry {"),
+        &format!("enum {name} {{"),
+    );
+    let (doc, _) = entry.split_once("*/").expect("the end of its doc");
+    let doc = doc.split_whitespace().collect::<Vec<_>>().join(" ");
+    let (before, quoted) = doc.split_once("; '").expect("its text");
+    let (_, severity) = before.rsplit_once("; ").expect("its severity");
+    let (text, _) = quoted.rsplit_once('\'').expect("the end of its text");
+    (severity.to_owned(), text.to_owned())
+}
+
 // Proves: TC-010-022-P
 // Factor: problem=lotwUploadFailed
 #[test]
@@ -296,7 +394,10 @@ fn a_failed_upload_to_lotw_shows_what_was_not_sent_and_why() {
         },
     ))]);
     let cause = in_words(&mut page, "lotw_upload_failure", "tqsl_not_found");
-    assert_shack_entry(&mut page, "lotw_upload_failed", &["4", &cause]);
+    let (severity, template) = model_entry("lotwUploadFailed");
+    let entry = shack_entry("lotw_upload_failed");
+    assert_eq!(page.shown_text(&entry), filled(&template, &["4", &cause]));
+    assert_eq!(page.attr(&entry, "data-severity"), Some(severity));
 }
 
 fn directory_missing() -> ShackValue {
