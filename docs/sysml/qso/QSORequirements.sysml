@@ -719,8 +719,9 @@ package WstxQSORequirements {
     requirement <'CL-010-28'> 'The OtherStation\'s other QSO shown' {
         subject qso : WstxQSO::QSO;
         doc /* While the QSO is active with an other station, it MUST keep whether he is in
-             another QSO, and with whom (busyWith), as his decoded messages show it; busyWith is
-             absent at the start and ends with the QSO.
+             another QSO, and with whom (busyWith), as his decoded messages show it, and give the
+             controls busyWith and his callsign (haltQSOPort) as they change; busyWith is absent at
+             the start and ends with the QSO.
              He is busy from a decoded standard message from him to another callsign (a hashed
              callsign not filled with the shack's callsign is another; an unresolved hash too)
              that carries a grid locator, a signal report, an R and signal report or a contest QSO
@@ -739,7 +740,7 @@ package WstxQSORequirements {
              The QSO goes on while he is busy. The decoded messages are those receive gives for
              each period ('CL-007-01'), and the PeriodDecoded of a period comes after them
              ('CL-008-03'). */
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-014'> 'The OtherStation\'s other QSO' {
@@ -760,7 +761,8 @@ package WstxQSORequirements {
         enum def OtherStationActivity { enum notHound; enum hound; }
         in ender : Ender default Ender::stillBusy {
             ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.startPort.callStation;
-            ref :> qso.decodedMessagePort.periodDecoded; }
+            ref :> qso.decodedMessagePort.periodDecoded;
+            ref :> qso.haltQSOPort.busyWith; ref :> qso.haltQSOPort.otherCallsign; }
         in otherCallsign : OtherCallsign default OtherCallsign::plainCallsign {
             ref :> qso.decodedMessagePort.decodedMessage; }
         in activity : OtherStationActivity default OtherStationActivity::notHound {
@@ -966,9 +968,11 @@ package WstxQSORequirements {
     requirement <'CL-039-06'> 'The repetition limit' {
         subject qso : WstxQSO::QSO;
         doc /* While Auto is off, the QSO MUST halt sending before a message would be
-             transmitted more often than the repetition limit allows, without an emergency halt.
-             The limit is the shack's setting repetitionLimit; a limit lowered under the count
-             halts the sending at once.
+             transmitted more often than the repetition limit allows, without an emergency halt,
+             and give the controls how often the message has been transmitted and may be, and that
+             the limit has halted the sending.
+             The limit is the shack's setting repetitionLimit; a limit lowered to the count or
+             under it halts the sending at once.
              A new count (a different message, a new QSO, a start at which an earlier QSO goes on,
              CL-010-34) closes the newest own entry of the dialogue; the next transmission of the
              message opens a new entry, whose count starts at 1. The count of the message is the
@@ -987,14 +991,26 @@ package WstxQSORequirements {
              his grid locator, signal report, R and signal report, RRR, RR73 and 73.
              Every QSO has the limit while autoOn is false, also while it calls CQ. While autoOn
              is true no repetition limit halts the sending: Auto's keys end what goes unanswered
-             ('CL-097-04', 'CL-097-08'). */
+             ('CL-097-04', 'CL-097-08').
+             The QSO gives the controls repetitionCount and repetitionLimitReached (haltQSOPort)
+             as they change. repetitionCount is present exactly while messageToSend is present and
+             autoOn is false, also while the QSO calls CQ: transmissions is the count of the
+             message, 0 before its first TransmissionStarted, and limit the setting
+             repetitionLimit, each as it stands.
+             repetitionLimitReached becomes true when the repetition limit halts the sending: at
+             the TransmissionStarted whose count reaches the limit, or at once at a limit lowered
+             so or when autoOn becomes false with the count at or above the limit. It stays true
+             until messageToSend is present again or the QSO ends, so also when the limit is
+             raised and when the message is made anew while the sending stays halted (CL-010-03).
+             It is false at the start of a QSO, and a halt by a Hound's limit (CL-111-10) leaves
+             it false. */
         @DiffersFromSource {
             what = "WSJT-X halts transmitting after a set number of minutes without "
                 + "operator action (its Tx watchdog); the station halts after a set number of "
                 + "transmissions of one message, CQ or any other, by the repetition limit of "
                 + "'CL-039-06'.";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-008-001'> 'The repetition limit and its reset' {
@@ -1002,6 +1018,10 @@ package WstxQSORequirements {
         @CaseLevel { level = 1; }
         enum def LimitTrigger {
             enum limitReached; enum limitLoweredWhileWaiting; enum newCount; enum startFindingOff;
+            enum limitRaisedAfterHalt {
+                doc /* The limit is raised after it has halted the sending: the sending stays
+                       halted, and repetitionLimitReached stays true. */
+            }
         }
         enum def Whose { enum runningQSO; enum callingCQ; }
         enum def AfterLimit {
@@ -1029,7 +1049,9 @@ package WstxQSORequirements {
         in trigger : LimitTrigger default LimitTrigger::limitReached {
             ref :> qso.messageToSendPort.transmissionStarted;
             ref :> qso.decodedMessagePort.decodedMessage; ref :> qso.messageToSend;
-            ref :> qso.startPort.callStation; ref :> qso.settingsPort.repetitionLimit; }
+            ref :> qso.startPort.callStation; ref :> qso.settingsPort.repetitionLimit;
+            ref :> qso.haltQSOPort.repetitionCount;
+            ref :> qso.haltQSOPort.repetitionLimitReached; }
         in whose : Whose default Whose::runningQSO {
             ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ; }
         in underAuto : Boolean default false { ref :> qso.autoOn; }

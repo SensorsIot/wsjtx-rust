@@ -1348,6 +1348,26 @@ repetitionLimit:
     sending again, without the operator."
   source: "ours: WSJT-X halts after a time without the operator (its Tx watchdog)"
 
+repetitionCount:
+  group: value
+  is: "How many transmissions of the QSO's present message have started, and how many the
+    repetitionLimit allows."
+  for: "The operator sees how near the QSO is to halting the sending, before it does."
+  limits: "The QSO owns it and the controls show it. It is there only while there is a message to
+    send and Auto is off, also while the QSO calls CQ; it begins anew with a different message or a
+    new QSO, not with a change of the limit."
+  not: [repetitionLimit]
+  source: "ours"
+
+busyWith:
+  group: value
+  is: "The callsign the other station of a QSO works while he is in another QSO."
+  for: "The operator and Auto see that he does not answer because he works someone else."
+  limits: "The QSO owns it and judges it by his decoded messages alone. It is absent while he is in
+    no other QSO, and always under the Hound. The QSO goes on while it is there."
+  not: [OtherStation]
+  source: "ours"
+
 SplitOperation:
   group: value
   is: "How the radio transmits a shifted tone: not in split, in split on its second VFO, or by

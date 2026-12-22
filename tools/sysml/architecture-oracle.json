@@ -282,7 +282,11 @@
     ],
     "ShackEnvironment.shack.stations.qso": [
       ["completedQSOPort.stationLetter", "stationLetter"],
+      ["haltQSOPort.busyWith", "busyWith"],
       ["haltQSOPort.messageToSend", "messageToSend"],
+      ["haltQSOPort.otherCallsign", "aPrioriContext.otherCallsign"],
+      ["haltQSOPort.repetitionCount", "repetitionCount"],
+      ["haltQSOPort.repetitionLimitReached", "repetitionLimitReached"],
       ["messageToSendPort.messageToSend", "messageToSend"],
       ["messageToSendPort.otherCallsign", "aPrioriContext.otherCallsign"],
       ["messageToSendPort.ownParity", "ownParity"],

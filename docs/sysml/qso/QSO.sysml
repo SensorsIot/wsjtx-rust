@@ -66,8 +66,16 @@ package WstxQSO {
         attribute qsoExchangeRcvd : QSOExchange[0..1];
         attribute messageToSend : String[0..1];
         bind haltQSOPort.messageToSend = messageToSend;
+        bind haltQSOPort.otherCallsign = aPrioriContext.otherCallsign;
+        bind haltQSOPort.busyWith = busyWith;
+        bind haltQSOPort.repetitionCount = repetitionCount;
+        bind haltQSOPort.repetitionLimitReached = repetitionLimitReached;
         bind messageToSendPort.messageToSend = messageToSend;
         bind messageToSendPort.otherCallsign = aPrioriContext.otherCallsign;
+        attribute repetitionCount : RepetitionCount[0..1] {
+            doc /* How often the message to send has been transmitted and may be ('CL-039-06'). The
+                   QSO owns it. */
+        }
         attribute repetitionLimitReached : Boolean {
             doc /* The repetition limit has halted the sending ('CL-039-06'). The QSO owns it. */
         }
@@ -629,13 +637,33 @@ package WstxQSO {
     }
 
     port def HaltQSOPort {
-        doc /* Written from the controls' side: the halt goes out, the message to send comes in. The
-               QSO uses the conjugate. */
+        doc /* Written from the controls' side: the halt goes out; the message to send, how often it
+               has been transmitted and may be, whether the repetition limit has halted the sending,
+               the other station and whom he is busy with come in. The QSO uses the conjugate. */
         out item haltQSO : HaltQSO;
         in attribute messageToSend : String[0..1];
+        in attribute otherCallsign : String[0..1] {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        in attribute busyWith : String[0..1] {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        in attribute repetitionCount : RepetitionCount[0..1] {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
+        in attribute repetitionLimitReached : Boolean {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
     }
 
     item def HaltQSO;
+
+    attribute def RepetitionCount {
+        doc /* The transmissions of one message that have started, and the most the repetition limit
+               allows ('CL-039-06'). */
+        attribute transmissions : Integer;
+        attribute limit : Integer;
+    }
 
     attribute def QSOExchange {
         attribute exchangeKind : QSOExchangeKind;
