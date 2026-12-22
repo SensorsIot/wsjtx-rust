@@ -83,8 +83,8 @@ impl LinkedPage {
         }
     }
 
-    /// A mark kept on the window: gone once the page has loaded itself again, and no longer valid
-    /// from the moment it begins to.
+    /// A mark kept on the window. It is valid only while the page stays loaded: the start of a
+    /// navigation makes it invalid, and a page that has loaded itself again has none.
     pub fn mark(&mut self) {
         self.eval(
             "window.wstxTestMark = 1; window.wstxTestLeaves = false; \
