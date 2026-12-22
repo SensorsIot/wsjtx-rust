@@ -93,7 +93,7 @@ package WstxQSO {
         attribute busyWith : String[0..1];
         attribute keptCallsigns : String[0..*] {
             doc /* The callsigns of the other stations whose kept unlogged QSO would go on at a
-                   start now ('CL-010-34'). The QSO owns it; ranking is bound to it. */
+                   start now ('CL-010-34'). The QSO owns it; ranking and Auto are bound to it. */
         }
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
         attribute houndVerified : Boolean;

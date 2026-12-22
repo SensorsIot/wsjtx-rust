@@ -192,6 +192,14 @@ package WstxQSORequirements {
             reference = "WSJT-X at the behaviour baseline: Call 1st (the auto-respond period "
                 + "and the direct auto-respond candidate of widgets/mainwindow.cpp)";
         }
+        @DiffersFromSource {
+            what = "WSJT-X's Call 1st takes only a standard message to the shack's callsign "
+                + "whose exchange is none of R, R and signal report, RRR, RR73 and 73, whoever "
+                + "sends it (isDirectAutoRespondCandidate in AutoRespondPeriod.cpp); the QSO "
+                + "takes also these messages, and those with his callsign as a hash, of a "
+                + "station whose unlogged QSO it keeps, so that nothing of that QSO is lost, "
+                + "the rule of 'CL-010-01' with 'CL-010-34'.";
+        }
         @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
