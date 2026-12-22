@@ -353,7 +353,7 @@ export function buildShackUI(place, act) {
     const isClosing = value("shack_closing") === true;
     const isStarting = read === undefined || read === null;
     closing.hidden = isClosing || isStarting;
-    setText(barLine, isClosing ? "Stopping" :isStarting ? "Starting" : "");
+    setText(barLine, isClosing ? "Stopping" : isStarting ? "Starting" : "");
     if (isClosing) closeQuestion?.close();
   }
 
