@@ -7,6 +7,7 @@ package WstxUI {
     private import WstxMarks::*;
     private import WstxSettings::OperatingMode;
     private import WstxSettings::DisplaySettings;
+    private import WstxSettings::WantedEntry;
     private import WstxQSO::QSO::Activity;
     private import WstxQSO::QSO::FoxVerificationResult;
     private import WstxRanking::RankedMessagePort;
@@ -87,6 +88,8 @@ package WstxUI {
         attribute screenLayout : ScreenLayout;
         bind controls.activityInForce = bandActivity.activityInForce;
         bind bandActivity.displaySettings = controls.settingsPort.displaySettings;
+        bind bandActivity.wantedList = controls.settingsPort.wantedList;
+        bind bandActivity.wantedListRevision = controls.settingsPort.wantedListRevision;
         bind rxFrequency.displaySettings = controls.settingsPort.displaySettings;
         bind waterfall.displaySettings = controls.settingsPort.displaySettings;
     }
@@ -101,6 +104,8 @@ package WstxUI {
         attribute activityInForce : Activity;
         attribute autoOn : Boolean;
         attribute displaySettings : DisplaySettings;
+        attribute wantedList : WantedEntry[0..*] ordered;
+        attribute wantedListRevision : Integer;
         attribute foxVerificationResult : FoxVerificationResult[0..*] ordered;
     }
 

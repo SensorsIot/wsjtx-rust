@@ -341,11 +341,14 @@ package WstxShack {
             to [1..6] stations.ui.controls.settingsPort {
             doc /* The settings give each station's controls the settings its views need: the
                    display settings, the operating strategies, the contests of the file in use, in
-                   its order, and the one selected with its moment or why it ended. What goes back
-                   over it is exactly the choice of the shack's contest (SelectContest) and the
-                   waterfall's adjustments, Zero, Gain, Speed and its height, each a SaveShack of
-                   its one display value, a view change; neither carries a revision ('CL-005-07'),
-                   and the settings answer that they took, refused or failed it; the station's own
+                   its order, the one selected with its moment or why it ended, and the wantedList
+                   with its revision. What goes back over it is exactly the choice of the shack's
+                   contest (SelectContest), the waterfall's adjustments, Zero, Gain, Speed and its
+                   height, each a SaveShack of its one display value, a view change, and an entry
+                   of the wantedList put on or taken off (CreateEntry, DeleteEntry), as a row of
+                   Band Activity asks it ('CL-037-05'). Of these only the CreateEntry and the
+                   DeleteEntry carry a revision ('CL-005-07'), and the settings answer each that
+                   they took, refused or failed it; the station's own
                    Tx power and propagation mode, the only values its drawer changes, go to the
                    station (strategySelection). It flows both ways. */
         }

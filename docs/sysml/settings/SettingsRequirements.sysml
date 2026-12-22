@@ -631,12 +631,14 @@ package WstxSettingsRequirements {
              revision as it is; one that carries expectedRevision is refused with invalidSettings,
              field expectedRevision ('CL-005-02'); otherwise it is checked, kept and answered as
              every SaveShack.
-             settingsUI carries only the waterfall's adjustments and the choice of the contest
-             (SelectContest, 'CL-063-10'). A SaveShack over it carries no expectedRevision,
-             whatever it names, and names only displaySettings.zeroDb, displaySettings.gainDb,
-             displaySettings.speed and displaySettings.signalHeightPx, so it is a view change. A
-             SaveShack over it naming another value, and a request of another kind over it, are
-             requests its connection does not carry (above).
+             settingsUI carries only the waterfall's adjustments, the choice of the contest
+             (SelectContest, 'CL-063-10'), and a CreateEntry and a DeleteEntry of wantedList, each
+             as over shackSettingsUI ('CL-039-01'). A SaveShack over it carries no
+             expectedRevision, whatever it names, and names only displaySettings.zeroDb,
+             displaySettings.gainDb, displaySettings.speed and displaySettings.signalHeightPx, so
+             it is a view change. A SaveShack over it naming another value, a CreateEntry or a
+             DeleteEntry over it of another collection, every UpdateEntry over it, and a request
+             of another kind over it, are requests its connection does not carry (above).
              Every other SaveShack of the operator or an agent, and each CreateEntry,
              UpdateEntry, DeleteEntry and ResetFrequencies of theirs, carries the revision it was
              made from (expectedRevision) and counts as one change; when that revision differs
@@ -677,6 +679,21 @@ package WstxSettingsRequirements {
             ref :> settings.settingsPort.saveShack; ref :> settings.revision;
             ref :> settings.stationUIShown; ref :> settings.stationUIPlaces;
             ref :> settings.displaySettings; }
+        enum def WantedEntryAsked {
+            enum noEntry;
+            enum created {
+                doc /* A CreateEntry of wantedList over settingsUI, made from wantedListRevision:
+                       taken, wantedListRevision one higher, revision unchanged. */
+            }
+            enum deleted {
+                doc /* A DeleteEntry of wantedList over settingsUI, made from wantedListRevision:
+                       taken, wantedListRevision one higher, revision unchanged. */
+            }
+        }
+        in wantedEntry : WantedEntryAsked default WantedEntryAsked::noEntry {
+            ref :> settings.settingsPort.createEntry; ref :> settings.settingsPort.deleteEntry;
+            ref :> settings.wantedList; ref :> settings.wantedListRevision;
+            ref :> settings.revision; }
         objective { verify 'CL-005-07'; }
     }
 

@@ -596,8 +596,8 @@ package WstxShackRequirements {
              since no UI shows them;
              mostWantedListInUse goes with its date alone; radioList goes only as the answer
              named above. These are no acts: WantedWorked, which is ranking's; at the ShackUI
-             SelectContest; and at a StationUI every request to the settings but SaveShack and
-             SelectContest ('CL-005-07').
+             SelectContest; and at a StationUI every request to the settings but SaveShack,
+             SelectContest, CreateEntry and DeleteEntry ('CL-005-07').
              An act is a POST to /shack/<name> for the ShackUI and to /stations/<letter>/<name>
              for a StationUI. Its body is one JSON object: v, the constant 1, and the item's
              features, named and written as SettingsFiles writes them. A LogImport goes in parts,
@@ -653,7 +653,7 @@ package WstxShackRequirements {
                 + "as the BrowserPage and the operator link have the same and each value and "
                 + "each event stands under its name";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-003-001'> 'Every flow carried' {
