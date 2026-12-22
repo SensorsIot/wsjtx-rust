@@ -242,6 +242,7 @@ pub struct StationState {
     pub operating_mode: OperatingMode,
     pub auto_on: bool,
     pub other_callsign: Option<String>,
+    pub kept_callsigns: Vec<String>,
 }
 
 pub struct FakeStation(pub Rc<RefCell<StationState>>);
@@ -261,6 +262,9 @@ impl StationSeam for FakeStation {
     }
     fn other_callsign(&self) -> Option<String> {
         self.0.borrow().other_callsign.clone()
+    }
+    fn kept_callsigns(&self) -> Vec<String> {
+        self.0.borrow().kept_callsigns.clone()
     }
 }
 
@@ -336,6 +340,8 @@ pub struct Setup {
     pub mode: OperatingMode,
     pub auto_on: bool,
     pub other_callsign: Option<String>,
+    /// The stations whose unlogged QSO goes on at a start now ('CL-010-34').
+    pub kept_callsigns: Vec<String>,
 }
 
 impl Default for Setup {
@@ -362,6 +368,7 @@ impl Default for Setup {
             mode: OperatingMode::Ft8,
             auto_on: false,
             other_callsign: None,
+            kept_callsigns: Vec::new(),
         }
     }
 }
@@ -431,6 +438,7 @@ impl Bench {
             operating_mode: setup.mode,
             auto_on: setup.auto_on,
             other_callsign: setup.other_callsign.clone(),
+            kept_callsigns: setup.kept_callsigns.clone(),
         }));
         let out = Rc::new(RefCell::new(Outputs::default()));
         let ranking = Ranking::new(RankingSeams {
@@ -1308,6 +1316,8 @@ pub trait RecordExt {
     /// Logged under the test contest's Contest ID.
     fn in_contest(self) -> Self;
     fn contest_id(self, id: &str) -> Self;
+    /// The QSO ended at this date and time of UTC, as ADIF writes them.
+    fn ended(self, qso_date_off: &str, time_off: &str) -> Self;
 }
 
 impl RecordExt for ShackLogRecord {
@@ -1336,6 +1346,11 @@ impl RecordExt for ShackLogRecord {
     }
     fn contest_id(mut self, id: &str) -> Self {
         self.contest_id = Some(id.into());
+        self
+    }
+    fn ended(mut self, qso_date_off: &str, time_off: &str) -> Self {
+        self.qso_date_off = Some(qso_date_off.into());
+        self.time_off = Some(time_off.into());
         self
     }
 }

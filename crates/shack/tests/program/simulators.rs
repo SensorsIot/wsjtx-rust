@@ -17,14 +17,16 @@ use std::time::{Duration, Instant};
 use wstx_qso::StartCQ;
 use wstx_radiocontroller::{ChooseBand, HamlibAnswer, HamlibExchange};
 use wstx_settings::StationLetter::A;
-use wstx_settings::{OperatingMode, RadioKind, SaveShack, SettingChange};
+use wstx_settings::{OperatingMode, RadioKind, SettingChange};
 use wstx_shack::{ShackLife, ShackProgram, UiAct, UiChange, UisSeam};
 use wstx_ui::{
     ActAnswer, SetOperatingMode, ShackAct, ShackCloseAnswer, ShackValue, StationAct, StationItem,
     StationValue, StationValueName,
 };
 
-use crate::common::program::{first_settings, free_port, on_the_pc, put_settings, taken};
+use crate::common::program::{
+    first_settings, free_port, on_the_pc, put_settings, save_anew_on_the_pc, taken,
+};
 use crate::common::TestFolder;
 
 /// What the run needs, all of it on this PC, under the reservation `simulator`.
@@ -230,11 +232,11 @@ pub fn qso_on_the_simulators(set_mode: Option<OperatingMode>) -> RunOnSimulators
         ic_7300().is_some()
     });
     let choice = ic_7300();
-    let save = SaveShack {
-        expected_revision: shown.revision(),
-        changes: vec![SettingChange::Radio(choice), SettingChange::SliceCount(1)],
-    };
-    let answer = act(&uis, UiAct::Shack(ShackAct::SaveShack(save)));
+    let answer = save_anew_on_the_pc(
+        || shown.revision(),
+        |save| act(&uis, UiAct::Shack(ShackAct::SaveShack(save))),
+        vec![SettingChange::Radio(choice), SettingChange::SliceCount(1)],
+    );
     assert!(taken(&answer), "the radio named: {answer:?}");
     until("the link up and station A active", STEP_MAX, &|| {
         shown.last_station_value(StationValueName::SliceLive) == Some(StationValue::SliceLive(true))

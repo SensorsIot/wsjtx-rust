@@ -206,9 +206,17 @@ impl RealSettings {
 
     /// The operator selects a contest for the shack in a StationUI, which the settings take.
     pub fn select_contest(&self, id: &str) {
-        let request = st::SettingsRequest::SelectContest(st::SelectContest {
-            contest_id: Some(id.into()),
-        });
+        self.select(Some(id.into()));
+    }
+
+    /// The operator ends the selection of the contest, which the settings take.
+    #[allow(dead_code)]
+    pub fn end_contest(&self) {
+        self.select(None);
+    }
+
+    fn select(&self, contest_id: Option<String>) {
+        let request = st::SettingsRequest::SelectContest(st::SelectContest { contest_id });
         self.ask(
             st::SettingsConnection::SettingsUI(st::StationLetter::A),
             request,

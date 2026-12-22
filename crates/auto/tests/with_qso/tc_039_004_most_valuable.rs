@@ -2,6 +2,7 @@
 //! no QSO has ended, and the first station of a complete list can be called.
 
 use wstx_auto::{SettingsAttribute, WaitReason};
+use wstx_qso::unlogged_qso_limits::KEPT_MINUTES;
 use wstx_settings::{Activity, AutoKeys, Contest};
 
 use crate::bench::*;
@@ -32,9 +33,13 @@ fn a_station_in_its_retry_pause_is_passed_over() {
     assert_eq!(b.asked(), [called(OTHER)]);
 }
 
-/// HIS left by the LeaveMode, in his retry pause.
+/// HIS left by the LeaveMode, in his retry pause; his unlogged QSO is kept.
 fn his_pause() -> Bench {
-    let mut b = Bench::new(keys());
+    his_pause_of(keys())
+}
+
+fn his_pause_of(auto_keys: AutoKeys) -> Bench {
+    let mut b = Bench::new(auto_keys);
     b.list(vec![cq(HIS)]);
     for _ in 0..3 {
         b.round(vec![]);
@@ -55,14 +60,47 @@ fn a_station_in_its_retry_pause_that_calls_the_station_is_called() {
     assert_eq!(b.other().as_deref(), Some(HIS));
 }
 
-// Factor: pickList=firstInRetryPause; his 73 or RR73 to the station does not call it (CL-097-02)
+/// The callsigns whose unlogged QSO the real QSO keeps.
+fn kept(b: &Bench) -> Vec<String> {
+    b.shack.borrow().qso.kept_callsigns()
+}
+
+/// In his pause and in keptCallsigns he sends this to the shack's callsign: Auto calls him.
+fn signs_off_in_his_pause(tail: &str) {
+    let mut b = his_pause();
+    assert_eq!(kept(&b), [HIS], "inconclusive");
+    let signs_off = to_me(tail);
+    b.list(vec![signs_off.clone(), cq(OTHER)]);
+    assert_eq!(b.asked(), [Asked::Call(signs_off.message.content)]);
+    assert_eq!(b.other().as_deref(), Some(HIS), "{tail}");
+}
+
+// Factor: pickList=firstInRetryPauseSignsOff
+// Factor: pickList=firstInRetryPauseSignsOff; his 73 too (CL-097-02), from the requirement
+// Proves: TC-039-004-P
+#[test]
+fn a_station_in_its_retry_pause_whose_unlogged_qso_is_kept_is_called_on_its_rr73() {
+    for tail in ["RR73", "73"] {
+        signs_off_in_his_pause(tail);
+    }
+}
+
+// Factor: pickList=firstInRetryPause; the 73 or RR73 of a station not kept does not call (CL-097-02)
 // Proves: TC-039-004-N
 #[test]
-fn a_station_in_its_retry_pause_with_a_73_to_the_station_is_passed_over() {
+fn a_station_in_its_retry_pause_and_not_kept_is_passed_over_with_a_73_to_the_station() {
+    // His pause is longer than the time his unlogged QSO is kept.
+    let retry_minutes = KEPT_MINUTES + 10;
     for tail in ["73", "RR73"] {
-        let mut b = his_pause();
-        b.list(vec![to_me(tail), cq(OTHER)]);
+        let mut b = his_pause_of(AutoKeys {
+            retry_minutes,
+            ..keys()
+        });
+        let start = b.next_start() + (KEPT_MINUTES + 1) * MINUTES;
+        b.list_of(start, vec![to_me(tail), cq(OTHER)], AS_EVER);
         assert_eq!(b.asked(), [called(OTHER)], "{tail}");
+        assert_eq!(b.auto.retry_pauses().len(), 1, "inconclusive: his pause");
+        assert_eq!(kept(&b), [""; 0], "inconclusive: not kept");
     }
 }
 

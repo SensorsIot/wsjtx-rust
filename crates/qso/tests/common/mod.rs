@@ -166,6 +166,9 @@ impl SettingsSeam for Around {
     fn selected_contest(&self) -> Option<Contest> {
         self.settings.values(|v| v.selected_contest.clone())
     }
+    fn contest_selected_at(&self) -> Option<String> {
+        self.settings.values(|v| v.contest_selected_at.clone())
+    }
 }
 
 impl StationSeam for Around {
@@ -557,9 +560,10 @@ impl Bench {
         self.call_of(message, period);
     }
 
-    /// A CallStation with this message of the period that starts at `period`, at its end.
+    /// A CallStation with this message of the period that starts at `period`, at its end; now for
+    /// a period that has ended.
     pub fn call_of(&mut self, message: DecodedMessage, period: i64) {
-        self.to(period + self.period_ms());
+        self.to((period + self.period_ms()).max(self.now()));
         self.end_period(period);
         let received_message = self.of_period(message, period);
         self.tell(|q| q.call_station(CallStation { received_message }));

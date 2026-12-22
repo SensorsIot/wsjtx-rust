@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::{self, Write};
-use std::net::{SocketAddr, TcpListener};
+use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -27,6 +27,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use socket2::{Domain, Socket, Type};
 use wstx_bandpicture::NameResolutionSeam;
 use wstx_qso::{
     FoxVerificationAnswer, FoxVerificationQuery, FoxVerificationSeam, HaltQSO, StartCQ,
@@ -1295,20 +1296,43 @@ impl TqslProcess for TqslRun {
 /// hands none of them to another socket between the test's choice and the shack's bind.
 const TEST_PORTS: std::ops::Range<u32> = 20_000..49_000;
 
-/// A port of the loopback no other listens on now, from TEST_PORTS: each process begins at its
-/// own place by its process id, and each call of a process takes the next one.
+/// A port the listener takes ('CL-003-07'), from TEST_PORTS: each process begins at its own place
+/// by its process id, and each call of a process takes the next one. The process keeps the port
+/// from the other test processes until it ends, by a UDP socket of the loopback on the same
+/// number, which is in no TCP listener's way.
 pub fn free_port() -> u16 {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
+    static KEPT: Mutex<Vec<UdpSocket>> = Mutex::new(Vec::new());
     let count = TEST_PORTS.end - TEST_PORTS.start;
     let first = std::process::id().wrapping_mul(7919) % count;
     for _ in 0..count {
         let next = NEXT.fetch_add(1, Ordering::SeqCst) as u32;
         let port = (TEST_PORTS.start + first.wrapping_add(next) % count) as u16;
-        if TcpListener::bind(("127.0.0.1", port)).is_ok() {
+        // Kept first: a port another test process keeps is not even tried.
+        let Ok(kept) = UdpSocket::bind((Ipv4Addr::LOCALHOST, port)) else {
+            continue;
+        };
+        if listener_takes(port) {
+            lock(&KEPT).push(kept);
             return port;
         }
     }
     panic!("no free port in {TEST_PORTS:?}");
+}
+
+/// Whether no program has the port now, neither at 127.0.0.1 nor at every address of the PC:
+/// Windows lets one be bound beside the other, and the listener refuses both ('CL-003-07').
+pub fn listener_takes(port: u16) -> bool {
+    [Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED]
+        .into_iter()
+        .all(|address| bound_tcp(address, port).is_ok())
+}
+
+/// A TCP socket bound there. It never listens, so that no firewall asks for it.
+pub fn bound_tcp(address: Ipv4Addr, port: u16) -> io::Result<Socket> {
+    let socket = Socket::new(Domain::IPV4, Type::STREAM, None)?;
+    socket.bind(&SocketAddr::from((address, port)).into())?;
+    Ok(socket)
 }
 
 /// The settings a test begins with, where the program's directory holds none: those of the first
@@ -2209,10 +2233,15 @@ impl TestProgram {
         });
     }
 
-    /// The QSO goes on to its end: OTHER gives its report, our Tx4 goes out, OTHER gives its 73,
-    /// and the QSO is logged.
+    /// A QSO with OTHER from our CQ to its end.
     pub fn qso_completed(&self, letter: StationLetter) {
         self.qso_started(letter);
+        self.qso_goes_to_its_end(letter);
+    }
+
+    /// The QSO of `qso_started` goes on to its end: OTHER gives its report, our Tx4 goes out,
+    /// OTHER gives its 73, and the QSO is logged.
+    pub fn qso_goes_to_its_end(&self, letter: StationLetter) {
         let mode = self.operating_mode(letter).unwrap_or(OperatingMode::Ft8);
         self.run_until("our report on the air", |p| p.on_air(letter));
         let at = self.period_start() + PERIOD_MS;
@@ -2676,6 +2705,34 @@ pub fn on_the_pc_at(
         standard_output,
         standard_error,
         pc_session_ends,
+    }
+}
+
+/// `TestProgram::save_anew` in the PC's own time: the changes saved against the revision shown,
+/// read anew and given again after a revisionConflict. The radio controller saves its Radio choice
+/// ('CL-044-15') and the transmitter twin its txLevels ('CL-044-12') on their own, so the revision
+/// read right after the start may be gone by the save.
+#[track_caller]
+pub fn save_anew_on_the_pc(
+    revision: impl Fn() -> Option<i64>,
+    save: impl Fn(SaveShack) -> ActAnswer,
+    changes: Vec<SettingChange>,
+) -> ActAnswer {
+    let mut conflicts = 0;
+    loop {
+        let read = revision();
+        let answer = save(SaveShack {
+            expected_revision: read,
+            changes: changes.clone(),
+        });
+        let conflict = settings_refused(&answer)
+            .is_some_and(|r| r.reason == SettingsRefusal::RevisionConflict);
+        if !conflict {
+            return answer;
+        }
+        conflicts += 1;
+        assert!(conflicts < 5, "the revision keeps changing: {answer:?}");
+        wait_until("the revision anew", || revision() != read);
     }
 }
 

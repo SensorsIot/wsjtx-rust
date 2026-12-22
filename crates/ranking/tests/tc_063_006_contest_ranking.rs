@@ -171,6 +171,25 @@ fn field_day_exchange_to_the_station_is_a_caller_without_key_and_points() {
     assert_eq!(r.why.as_deref(), Some(WhyText::CALLS_OWN_CALLSIGN_TEXT));
 }
 
+// Factor: contestMessage=rr73OfKept, qsoValue=keyUnknown
+// Proves: TC-063-006-P
+#[test]
+fn rr73_of_a_station_whose_unlogged_qso_is_kept_is_a_caller() {
+    let setup = Setup {
+        kept_callsigns: vec!["JA1XYZ".into()],
+        ..base()
+    };
+    let m = std_msg(SHACK_CALL, "JA1XYZ", exch_roger("RR73")).snr(-20);
+    let content = m.content.clone();
+    let list = period(setup, vec![dk_cq(), m]);
+    assert_eq!(contents(&list), [content.as_str(), DK]);
+    let r = ranked(&list, &content);
+    assert_eq!(r.rank, Some(0));
+    assert_eq!(r.result_kind, Some(RankingResultKind::CallsOwnCallsign));
+    assert_eq!(r.contest_result, result(false, None));
+    assert_eq!(r.why.as_deref(), Some(WhyText::CALLS_OWN_CALLSIGN_TEXT));
+}
+
 // Factor: contestMessage=roverUnderBandGrid
 // Proves: TC-063-006-P
 #[test]
