@@ -92,10 +92,19 @@ fn two_slices_offered_show_the_slice_count_whose_choice_is_saved() {
 }
 
 /// The closing's question, opened.
-fn closing_question() -> (Page, String) {
+#[track_caller]
+fn question_opened() -> (Page, String) {
     let mut page = shack_page(Vec::new());
     page.click(&shack_at(&control("close")));
     let question = shack_at(&overlay("shack_close"));
+    assert!(page.visible(&question), "the question");
+    (page, question)
+}
+
+/// The same, with its text and its answers.
+#[track_caller]
+fn closing_question() -> (Page, String) {
+    let (mut page, question) = question_opened();
     let text = page.shown_text(&question);
     assert!(
         text.contains("Stop the server? Every station shuts down."),
@@ -132,7 +141,7 @@ fn no_closes_the_question_and_gives_nothing() {
 // Factor: barLine=closing
 #[test]
 fn while_the_shack_closes_the_bar_shows_stopping_and_the_question_goes() {
-    let (mut page, question) = closing_question();
+    let (mut page, question) = question_opened();
     page.shack(vec![ShackValue::ShackClosing(true)]);
     page.settle();
     assert!(!page.exists(&question));
@@ -167,7 +176,7 @@ fn assert_says_the_server_stops(text: &str) {
 // Factor: closing=confirmed
 #[test]
 fn the_help_of_the_button_and_of_the_answers_is_about_the_server() {
-    let (mut page, question) = closing_question();
+    let (mut page, question) = question_opened();
     let button = page.help(&shack_at(&control("close")));
     assert_says_the_server_stops(&button.expect("the help of the button"));
     let yes = page.help(&format!("{question} {}", control("yes")));
