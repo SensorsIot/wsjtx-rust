@@ -196,6 +196,13 @@ package WstxShackRequirements {
              Nothing the shack does keys the radio: not its start, a radio link that comes back
              or a slice attached again. A station transmits only by a QSO start or a Tune (life of
              OwnStation).
+             In service, only a confirmed closing ends the shack: the operator's, or the end of the
+             PC's session. Closing a BrowserPage, its tab, its window or the whole browser, also
+             the last one open, never ends it: the shack stays in service, and its stations go on
+             with what they do, a QSO, a transmission and Auto included. A request of the PC to
+             close the program's window (Windows' close request to the process, without force)
+             changes nothing, in every state of life: the shack goes on as it was, asks nothing,
+             and still follows the end of the PC's session after it, which closes it as ever.
              The ShackUI asks the operator to confirm the closing ('CL-010-31'); the shack takes
              only a confirmed one (ShackCloseAnswer). The shack then closes: it gives every
              station ShutDownStation, so that every transmission and Tune ends at once and every
@@ -231,7 +238,7 @@ package WstxShackRequirements {
             what = "by which means the PC shows the log file read error, as long as the operator "
                 + "sees it without opening a file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-005-004'> 'The start and the end of the shack' {
@@ -262,6 +269,19 @@ package WstxShackRequirements {
             enum confirmed; enum pcEnds;
             enum pcEndsInStartup { doc /* The end of the PC's session comes in startup. */ }
         }
+        enum def ClosedUnconfirmed {
+            doc /* What is closed, without a confirmed closing, while the shack is in service. */
+            enum nothing;
+            enum everyBrowserPage {
+                doc /* The shack stays in service and its stations go on; the confirmed closing then
+                       ends it. */
+            }
+            enum programWindow {
+                doc /* The PC's close request to the program, without force: nothing changes, and
+                       the end of the PC's session after it still closes the shack in order; its
+                       run: closeAnswer pcEnds. */
+            }
+        }
         enum def LinkAtEnd { enum closesInTime; enum notClosed; enum missing; }
         in shackStart : ShackStart default ShackStart::alone {
             ref :> shack.startRefusal; ref :> shack.shackLog.logFileRead; }
@@ -274,6 +294,9 @@ package WstxShackRequirements {
             ref :> shack.radioController.slicesOffered; }
         in closeAnswer : CloseAnswer default CloseAnswer::confirmed {
             ref :> shack.shackLifePort.shackCloseAnswer; }
+        in closedUnconfirmed : ClosedUnconfirmed default ClosedUnconfirmed::nothing {
+            ref :> shack.life; ref :> shack.shackInService; ref :> shack.shackClosing;
+            ref :> shack.shackUI; ref :> shack.stations; }
         in linkAtEnd : LinkAtEnd default LinkAtEnd::closesInTime {
             ref :> shack.radioController.linkClosed; ref :> shack.shackEndLimits; }
         in lotwUploading : Boolean default false { ref :> shack.shackLog.lotwUploadDone; }

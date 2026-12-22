@@ -186,8 +186,8 @@ package WstxShack {
                    answer about one of these. It flows both ways. */
         }
         connection shackLife connect [1] shackUI.shackLifePort to [1] shackLifePort {
-            doc /* The operator's confirmed closing of the program in the ShackUI asks the shack
-                   for it; the shack gives whether it closes. It flows both ways. */
+            doc /* The operator's confirmed closing in the ShackUI asks the shack to end; the shack
+                   gives whether it closes. It flows both ways. */
         }
         connection bandChoice connect [1] stations.ui.controls.bandChoicePort
             to [1] radioController.sliceTwins.bandChoicePort {
@@ -369,9 +369,10 @@ package WstxShack {
                    closing in inService; one that comes in startup is taken as soon as startup is
                    left. */
             @DiffersFromSource {
-                what = "WSJT-X closes at once when its window is closed "
-                    + "(MainWindow::closeEvent); the ShackUI asks the operator to confirm first "
-                    + "('CL-010-31'), since the closing shuts down every station (life).";
+                what = "WSJT-X ends at once when its main window is closed "
+                    + "(MainWindow::closeEvent); closing a BrowserPage ends nothing "
+                    + "('CL-005-09'), and the closing asks the operator to confirm first "
+                    + "('CL-010-31'), since it shuts down every station (life).";
             }
             entry; then startup;
             state startup {

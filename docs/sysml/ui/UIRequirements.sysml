@@ -738,7 +738,8 @@ package WstxUIRequirements {
         }
         enum lotwUploadFailed {
             doc /* logFilePort::lotwUploadFailure present; warn; 'Not uploaded to LoTW · <notSent>
-                 QSOs · <cause in words, with the exit code> · they go at the next closing'. */
+                 QSOs · <cause in words, with the exit code> · they go when the server next
+                 stops'. */
         }
         enum settingsDirectoryMissing {
             doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
@@ -1159,13 +1160,17 @@ package WstxUIRequirements {
         subject shackUI : WstxUI::ShackUI;
         doc /* The ShackUI MUST offer on its bar the slice count and the closing, show there the
              shack time and the transmitter's meters, and list the shack's problems below it.
-             The closing asks on that page alone, in one line: 'Close the program? Every station
-             shuts down.', with Yes and No; Yes gives the shack the ShackCloseAnswer, No closes
-             the question and gives nothing.
+             The closing's button reads 'Stop server'. It asks on that page alone, in one line:
+             'Stop the server? Every station shuts down.', with Yes and No; Yes gives the shack the
+             ShackCloseAnswer, No closes the question and gives nothing.
              While the shack log's read has not ended (logFilePort::logFileRead absent) the bar
-             shows 'Starting', and while the shack closes (shackLifePort::shackClosing) 'Closing',
+             shows 'Starting', and while the shack closes (shackLifePort::shackClosing) 'Stopping',
              and in both not the closing; while the shack closes no page shows the closing's
              question.
+             Every text the operator reads about the end of the shack says that the server stops,
+             never that a program or the shack closes: also the help of the button and of the
+             answers, why a control is disabled meanwhile, and the message of the refusal
+             shackClosing of a log import (ImportRefused).
              The slice count, shown only while the radio offers more than one slice
              (radioControllerPort::slicesOffered), offers 1 to slicesOffered and shows the setting
              sliceCount; a choice gives the settings a SaveShack of sliceCount.
@@ -1192,7 +1197,11 @@ package WstxUIRequirements {
             what = "WSJT-X shows its warning until the operator closes it; the ShackUI's entry "
                 + "stands for the rest of the run and has no close ('CL-010-31').";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @LeftOpen {
+            what = "the wording of the texts about the end of the shack that are not quoted, as "
+                + "long as each says that the server stops";
+        }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
