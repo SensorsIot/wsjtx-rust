@@ -145,11 +145,11 @@ package WstxStationRequirements {
              taken or refused leaves transmitAllowed and emergencyHaltCause as they are (life). A
              change counts at once for receive, transmit and the QSO, which are bound to
              operatingMode: receive begins a new source. The slice twin reads operatingMode
-             (slicePort) and keeps the slice at the working frequency of the new mode on the
-             station's band. The band the operator chooses, when the slice moves to it and the
-             dial frequency are the slice twin's, which refuses a band by 'CL-119-09' too and
-             gives the station its band ('CL-008-11'), which the station keeps in its StationRecord
-             ('CL-045-01').
+             (slicePort) and moves the slice to the dial frequency of the new mode on the
+             station's band ('CL-008-11'). The band the operator chooses, when the slice
+             moves to it and the dial frequency are the slice twin's, which refuses a band by
+             'CL-119-09' too and gives the station its band ('CL-008-11'), which the station keeps
+             in its StationRecord ('CL-045-01').
              A selection is no emergency halt: nothing changes in another station, and what runs
              at another station refuses none ('CL-008-20'). */
         @DiffersFromSource {

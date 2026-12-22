@@ -1833,12 +1833,13 @@ package WstxRadioControllerRequirements {
              bandRefusal, with the first of these that applies, in this order, and the order
              counts, the first three by 'CL-119-09': autoOn while Auto is on at the station
              (stationPort); qsoActive while the station's QSO is active (stationPort); onAir
-             while a transmission, a Tune or a level finding is on at the station: from the moment the transmitter twin takes a request of the station for the
-             transmitter (RequestTransmitter), its Tune check included, until the transmitter is
-             released or the request is refused or given back (transmitterRequested), and while
-             the radio may be keyed for the station (transmitterKeyed); noWorkingFrequency when
-             that band has no working frequency for the station's OperatingMode, or the
-             dialFrequency named is, to the Hz, none of that OperatingMode on that band;
+             while a transmission, a Tune or a level finding is on at the station: from the moment
+             the transmitter twin takes a request of the station for the transmitter
+             (RequestTransmitter), its Tune check included, until the transmitter is released or
+             the request is refused or given back (transmitterRequested), and while the radio may be
+             keyed for the station (transmitterKeyed); noWorkingFrequency when that band has no
+             working frequency for the station's OperatingMode, or the dialFrequency named is, to
+             the Hz, none of that OperatingMode on that band;
              outsideRadio when the frequency chosen lies outside the radio's dial range while there
              is one (dialRange) or, while the radio names transmit ranges (txRanges), outside all
              of them. Each of the first three can apply with any later one, and the first decides;
