@@ -6,10 +6,10 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
-use wstx_radiocontroller::HaltCause;
-use wstx_settings::StationLetter;
-use wstx_shacklog::LogFileRead;
-use wstx_ui::ShackCloseAnswer;
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_settings::StationLetter;
+use wsjt_rust_shacklog::LogFileRead;
+use wsjt_rust_ui::ShackCloseAnswer;
 
 use super::*;
 
@@ -79,7 +79,7 @@ impl ShackLogSeam for Fake {
         self.0.log_file_read.get()
     }
     fn log_file(&self) -> PathBuf {
-        PathBuf::from("wstx_log.adi")
+        PathBuf::from("wsjt-rust_log.adi")
     }
     fn lotw_upload_done(&self) -> bool {
         self.0.lotw_upload_done.get()
@@ -243,6 +243,6 @@ fn another_shack_ends_the_start_in_new_and_a_read_error_is_told_once() {
     );
     assert_eq!(
         *parts.told.borrow(),
-        ["read error wstx_log.adi", "released"]
+        ["read error wsjt-rust_log.adi", "released"]
     );
 }

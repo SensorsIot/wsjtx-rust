@@ -1,22 +1,22 @@
-//! WstxShack::OwnStation: its life, its operating strategy, its Auto switch, its activity in force
-//! and the state it keeps ('CL-063-03', 'CL-081-01', 'CL-024-06', 'CL-008-07', 'CL-045-01').
+//! WsjtRustShack::OwnStation: its life, its operating strategy, its Auto switch, its activity in
+//! force and the state it keeps ('CL-063-03', 'CL-081-01', 'CL-024-06', 'CL-008-07', 'CL-045-01').
 //!
 //! The parts of the station stand behind its CodeSeams. Which of Auto and the manual selector is
 //! there follows StationValue::AutoOn (autoOrManual): the entry point makes the one and drops the
 //! other.
 
-use wstx_radiocontroller::HaltCause;
-use wstx_receive::PeriodParity;
-use wstx_settings::{
+use wsjt_rust_radiocontroller::HaltCause;
+use wsjt_rust_receive::PeriodParity;
+use wsjt_rust_settings::{
     builtin_operating_strategies, Activity, Contest, OperatingMode, OperatingStrategy,
     StationLetter, StationRecord, WhatRuns,
 };
-use wstx_ui::{
+use wsjt_rust_ui::{
     OffReason, OperatingModeRefused, SetAuto, SetLogFields, SetOperatingMode, SetOperatingStrategy,
     SetSpecialActivity, StrategySelectionRefused, TransmitCondition,
 };
 
-/// The CodeSeams of WstxShack::OwnStation, filled by the entry point.
+/// The CodeSeams of WsjtRustShack::OwnStation, filled by the entry point.
 pub struct StationSeams {
     /// What the station reads of OwnStation::receive.
     pub receive: Box<dyn ReceiveSeam>,
@@ -30,7 +30,7 @@ pub struct StationSeams {
     pub readers: Box<dyn StationReadersSeam>,
 }
 
-/// WstxReceive::Receive, as its station reads it.
+/// WsjtRustReceive::Receive, as its station reads it.
 pub trait ReceiveSeam {
     /// Receive::sliceAudioPort.sliceLive.
     fn slice_live(&self) -> bool;
@@ -40,7 +40,7 @@ pub trait ReceiveSeam {
     fn rx_offset_hz(&self) -> i64;
 }
 
-/// WstxTransmit::Transmit, as its station reads it: the values the radio thread last published
+/// WsjtRustTransmit::Transmit, as its station reads it: the values the radio thread last published
 /// (TransmitValues).
 pub trait TransmitSeam {
     /// Transmit::onAir; false while the values are of before an emergency halt the station took.
@@ -52,8 +52,8 @@ pub trait TransmitSeam {
     fn tx_offset_hz(&self) -> f64;
 }
 
-/// WstxQSO::QSO, as its station uses it. It is there from the station's start on, also while no QSO
-/// is in progress.
+/// WsjtRustQSO::QSO, as its station uses it. It is there from the station's start on, also while no
+/// QSO is in progress.
 pub trait StationQsoSeam {
     /// QSO::aPrioriContext.qsoActive.
     fn qso_active(&self) -> bool;
@@ -63,7 +63,7 @@ pub trait StationQsoSeam {
     fn halt_qso(&mut self);
 }
 
-/// WstxSettings::SettingsPort over stationSettings.
+/// WsjtRustSettings::SettingsPort over stationSettings.
 pub trait StationSettingsSeam {
     /// SettingsPort::operatingStrategies, of the same published settings as Auto reads at this
     /// moment: the station's selected strategy takes its keys from them.
@@ -148,7 +148,7 @@ pub enum StationLife {
 /// The offset a station starts with when it has no record.
 pub(crate) const FIRST_OFFSET_HZ: i64 = 1500;
 
-/// WstxShack::OwnStation.
+/// WsjtRustShack::OwnStation.
 pub struct OwnStation {
     seams: StationSeams,
     letter: StationLetter,
@@ -207,7 +207,7 @@ struct Told {
 }
 
 impl OwnStation {
-    /// WstxShack::OwnStation at the shack's start: it takes up the record of its letter.
+    /// WsjtRustShack::OwnStation at the shack's start: it takes up the record of its letter.
     pub fn new(letter: StationLetter, seams: StationSeams) -> Self {
         let strategies = seams.settings.operating_strategies();
         let kept = seams

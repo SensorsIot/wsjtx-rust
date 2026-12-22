@@ -9,12 +9,12 @@
 
 use std::sync::mpsc::Receiver;
 
-use wstx_qso::StartCQ;
-use wstx_radiocontroller::{HaltCause, HamlibExchange, RadioMode, Sideband, SliceLostAnswer};
-use wstx_settings::StationLetter::{self, A, B, C};
-use wstx_shack::{ShackLife, ShackThread, UiAct};
-use wstx_transmit::{FindLevel, SetTune, TransmitterRefusal};
-use wstx_ui::{
+use wsjt_rust_qso::StartCQ;
+use wsjt_rust_radiocontroller::{HaltCause, HamlibExchange, RadioMode, Sideband, SliceLostAnswer};
+use wsjt_rust_settings::StationLetter::{self, A, B, C};
+use wsjt_rust_shack::{ShackLife, ShackThread, UiAct};
+use wsjt_rust_transmit::{FindLevel, SetTune, TransmitterRefusal};
+use wsjt_rust_ui::{
     ActAnswer, EmergencyHaltRequest, OffReason, SetAuto, ShackAct, StationAct, StationChosen,
     StationValue, StationValueName,
 };
@@ -334,7 +334,7 @@ fn a_difference_the_twin_sets_back_is_no_cause() {
 fn a_band_or_mode_the_operator_selects_is_no_cause() {
     let folder = TestFolder::new();
     let program = active(&folder, RadioSetup::Cat);
-    let answer = program.set_mode(A, wstx_settings::OperatingMode::Ft4);
+    let answer = program.set_mode(A, wsjt_rust_settings::OperatingMode::Ft4);
     assert!(taken(&answer), "{answer:?}");
     let answer = program.choose_band(A, "40m");
     assert!(taken(&answer), "{answer:?}");
@@ -460,7 +460,7 @@ fn act_waiting_at_halt(program: &TestProgram, act: StationAct) -> (ActAnswer, us
     program.pace.wait_held(ShackThread::Station(A));
     let answered: Receiver<ActAnswer> = program.act_later(UiAct::Station(A, act));
     let from = program.record.len();
-    let halt = program.act_later(UiAct::Shack(wstx_ui::ShackAct::EmergencyHaltRequest(
+    let halt = program.act_later(UiAct::Shack(wsjt_rust_ui::ShackAct::EmergencyHaltRequest(
         EmergencyHaltRequest,
     )));
     assert_eq!(wait_answer(program, &halt), ActAnswer::Given);
@@ -602,7 +602,7 @@ fn a_halt_while_the_shack_closes_halts_nothing_more() {
     let mut program = active(&folder, RadioSetup::Cat);
     let _closing = program.confirm_closing();
     program.run_until("the shack closing", |p| p.life() != ShackLife::InService);
-    let halt = program.act_later(UiAct::Shack(wstx_ui::ShackAct::EmergencyHaltRequest(
+    let halt = program.act_later(UiAct::Shack(wsjt_rust_ui::ShackAct::EmergencyHaltRequest(
         EmergencyHaltRequest,
     )));
     program.run(500);

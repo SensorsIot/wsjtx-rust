@@ -4,9 +4,9 @@
 mod common;
 
 use common::*;
-use wstx_qso::dialogue_limits::MAX_ENTRIES;
-use wstx_qso::DialogueEntry;
-use wstx_settings::SettingChange;
+use wsjt_rust_qso::dialogue_limits::MAX_ENTRIES;
+use wsjt_rust_qso::DialogueEntry;
+use wsjt_rust_settings::SettingChange;
 
 fn entry(transmitted: bool, text: &str, snr_db: Option<i32>, period: i64) -> DialogueEntry {
     DialogueEntry {

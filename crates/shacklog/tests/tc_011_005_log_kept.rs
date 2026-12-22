@@ -10,10 +10,10 @@ use std::fs;
 use support::adif::*;
 use support::folder::TestFolder;
 use support::*;
-use wstx_shacklog::*;
+use wsjt_rust_shacklog::*;
 
 /// The contest of the tests, its QSOs logged with its id ('CL-085-02').
-const TEST_CONTEST: &str = "WSTX-TEST";
+const TEST_CONTEST: &str = "WSJT-RUST-TEST";
 
 /// At the next start the shack has no contest selected, so that only what the shack log kept
 /// tells the contests' selections ('CL-010-21').

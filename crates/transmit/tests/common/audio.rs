@@ -1,12 +1,12 @@
 //! WSJT-X's own vectors and signals in fixtures/transmit/, and the comparison of a waveform with
-//! them (WstxTransmit::EncodeReference, WaveformMatch). fakes.rs tests the comparison.
+//! them (WsjtRustTransmit::EncodeReference, WaveformMatch). fakes.rs tests the comparison.
 
 use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::path::Path;
 
-use wstx_receive as rx;
-use wstx_settings::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive as rx;
+use wsjt_rust_settings::OperatingMode::{self, Ft4, Ft8};
 
 use super::{of_receive, waveform_ms};
 

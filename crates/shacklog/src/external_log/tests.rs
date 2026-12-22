@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::io;
 use std::rc::Rc;
 
-use wstx_bandpicture::{DecodedMessage, QSOExchange};
+use wsjt_rust_bandpicture::{DecodedMessage, QSOExchange};
 
 use super::*;
 

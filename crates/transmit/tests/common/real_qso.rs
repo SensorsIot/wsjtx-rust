@@ -5,10 +5,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use wstx_qso::*;
-use wstx_receive::{FreeSlotStatus, SetRxOffset};
-use wstx_settings::{Contest, OperatingMode};
-use wstx_transmit::Transmit;
+use wsjt_rust_qso::*;
+use wsjt_rust_receive::{FreeSlotStatus, SetRxOffset};
+use wsjt_rust_settings::{Contest, OperatingMode};
+use wsjt_rust_transmit::Transmit;
 
 use super::{Bench, OWN};
 

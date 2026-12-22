@@ -1,16 +1,16 @@
 //! What crosses the connections of the shack, from the type of the part that gives it to the same
 //! definition's type of the part that takes it: each crate has its own copy of the definition.
 
-use wstx_bandpicture as b;
-use wstx_receive as r;
-use wstx_settings as s;
+use wsjt_rust_bandpicture as b;
+use wsjt_rust_receive as r;
+use wsjt_rust_settings as s;
 
 /// The definitions of Ranking, which stand in its modules.
 mod k {
-    pub use wstx_ranking::band_picture::*;
-    pub use wstx_ranking::qso::*;
-    pub use wstx_ranking::receive::*;
-    pub use wstx_ranking::settings::*;
+    pub use wsjt_rust_ranking::band_picture::*;
+    pub use wsjt_rust_ranking::qso::*;
+    pub use wsjt_rust_ranking::receive::*;
+    pub use wsjt_rust_ranking::settings::*;
 }
 
 pub trait To<T> {

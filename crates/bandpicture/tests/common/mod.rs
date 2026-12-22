@@ -1,4 +1,5 @@
-//! TestFakes and fixtures of the tests of the VerificationCases of WstxBandPicture::BandPicture.
+//! TestFakes and fixtures of the tests of the VerificationCases of
+//! WsjtRustBandPicture::BandPicture.
 //!
 //! Each TestFake fills one CodeSeam of the ModuleAPI and is built from the SysmlModel's promises
 //! of that neighbour:
@@ -33,7 +34,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use receive::{schedule, DecoderRun};
-use wstx_bandpicture::*;
+use wsjt_rust_bandpicture::*;
 
 /// A noon in ms of UTC: a period start of FT8 and of FT4, months away from every moment of
 /// ECLIPSE_MOMENTS.

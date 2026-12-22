@@ -21,12 +21,12 @@ MODEL = {
     requirement <'FR-001'> 'Station time kept' {
         subject shack : Shack;
         @BuildStatus { build = ImplementationStatus::partial; }
-        require WstxClockPart::'CL-001-01' { in :>> clock = shack.clock; }
-        assume WstxClockPart::'CL-001-02' { in :>> clock = shack.clock; }
+        require WsjtRustClockPart::'CL-001-01' { in :>> clock = shack.clock; }
+        assume WsjtRustClockPart::'CL-001-02' { in :>> clock = shack.clock; }
     }
 }
 """,
-    CLOCK_KEY: """package WstxClockPart {
+    CLOCK_KEY: """package WsjtRustClockPart {
     private import WstxModelBindings::*;
     part def Clock {
         @ImplementedIn { module = "server/src/clock/clock.rs"; }

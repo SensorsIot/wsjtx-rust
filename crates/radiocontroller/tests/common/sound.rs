@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::mem;
 use std::rc::Rc;
 
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     output_limits, AudioInputEvent, AudioInputSeam, AudioInputStream, AudioOutputSeam,
     AudioOutputState, AudioOutputStream, NativeBuffer, NativeFormat, PcSerialPort, SampleEncoding,
     SerialPortsSeam, SerialPortsUnreadable,

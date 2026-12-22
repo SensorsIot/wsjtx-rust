@@ -5,11 +5,11 @@ mod common;
 
 use common::radio::{Does, Radio, X};
 use common::{Setup, World, A, STEP_MS, TRANSMISSION_MS};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     level_finding, level_monitor, output_limits, HaltCause, LevelWarning, MeterReadings,
 };
-use wstx_transmit::TransmitterRefusal::SwrFaultLasts;
-use wstx_transmit::TransmitterUse::{ForMessage, ForTune};
+use wsjt_rust_transmit::TransmitterRefusal::SwrFaultLasts;
+use wsjt_rust_transmit::TransmitterUse::{ForMessage, ForTune};
 
 const ROW: usize = level_monitor::CONSECUTIVE_READINGS as usize;
 const FAULT_SWR: f64 = level_finding::SWR_FAULT_X10 as f64 / 10.0;

@@ -6,18 +6,18 @@ use crate::neighbours::{SetLogFields, SetOperatingMode, SetOperatingStrategy, Se
 use crate::port::{
     EmergencyHaltRequest, RankedMessageRef, SetAuto, ShackCloseAnswer, StationChosen,
 };
-use wstx_qso::{HaltQSO, SetTxOffset, StartCQ};
-use wstx_radiocontroller::{ChooseBand, SetTxLevel, SetTxPower, SliceLostAnswer};
-use wstx_ranking::{ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand};
-use wstx_receive::SetRxOffset;
-use wstx_settings::{
+use wsjt_rust_qso::{HaltQSO, SetTxOffset, StartCQ};
+use wsjt_rust_radiocontroller::{ChooseBand, SetTxLevel, SetTxPower, SliceLostAnswer};
+use wsjt_rust_ranking::{ClearIgnoreList, ClearOperatorAlerts, DXpeditionAddressee, IgnoreCommand};
+use wsjt_rust_receive::SetRxOffset;
+use wsjt_rust_settings::{
     CreateEntry, DeleteEntry, DisplaySettingChange, FaultyField, FromJson, Json,
     ListAudioEndpoints, ReplaceContestFile, ResetFrequencies, SaveShack, SelectContest,
     SettingChange, SettingsCollection, StationLetter, ToJson, UpdateCountryFile, UpdateEntry,
     UpdateMostWanted, UseShippedContests,
 };
-use wstx_shacklog::{DXCallGiven, ExportCabrillo, ExportLog, LogAgain};
-use wstx_transmit::{FindLevel, SetTune};
+use wsjt_rust_shacklog::{DXCallGiven, ExportCabrillo, ExportLog, LogAgain};
+use wsjt_rust_transmit::{FindLevel, SetTune};
 
 type Read<T> = Result<T, FaultyField>;
 

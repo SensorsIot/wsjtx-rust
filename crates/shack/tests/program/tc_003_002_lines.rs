@@ -3,7 +3,7 @@
 
 use std::net::TcpListener;
 
-use wstx_shack::{ShackLife, ShackStartRefusal, ShackThread};
+use wsjt_rust_shack::{ShackLife, ShackStartRefusal, ShackThread};
 
 use super::tls;
 use crate::common::program::{RadioSetup, Start, TestProgram};
@@ -27,10 +27,10 @@ fn a_plain_listener_writes_its_address_and_its_origin() {
     let written = lines(&program.standard_output.text());
     let at_address = written
         .iter()
-        .position(|l| *l == format!("WSTX address http://{address}"));
+        .position(|l| *l == format!("wsjt-rust address http://{address}"));
     let at_listening = written
         .iter()
-        .position(|l| *l == format!("WSTX listening {origin}"));
+        .position(|l| *l == format!("wsjt-rust listening {origin}"));
     assert!(at_address.is_some(), "{written:?}");
     assert!(at_listening > at_address, "the address first: {written:?}");
     assert_eq!(program.standard_error.text(), "");
@@ -52,11 +52,11 @@ fn a_listener_over_tls_writes_its_https_address() {
     assert!(origin.starts_with("https://127.0.0.1:"), "{origin}");
     let written = lines(&program.standard_output.text());
     assert!(
-        written.contains(&format!("WSTX address {origin}")),
+        written.contains(&format!("wsjt-rust address {origin}")),
         "{written:?}"
     );
     assert!(
-        written.contains(&format!("WSTX listening {origin}")),
+        written.contains(&format!("wsjt-rust listening {origin}")),
         "{written:?}"
     );
 }
@@ -83,7 +83,10 @@ fn a_refused_listener_writes_its_code_to_the_standard_error() {
         "the code on a line of its own"
     );
     assert!(
-        !program.standard_output.text().contains("WSTX listening"),
+        !program
+            .standard_output
+            .text()
+            .contains("wsjt-rust listening"),
         "no listening line"
     );
 }

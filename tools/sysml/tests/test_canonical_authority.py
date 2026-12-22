@@ -48,7 +48,7 @@ class AuthorityTests(unittest.TestCase):
         """TV-037 (TR-01): a model file that names the FSD as a source is refused with its key."""
         for text in ("doc /* See WSTX Rust FSD. */", "doc /* Canonical FSD wins. */", "doc /* FSD chapter 4 */"):
             with self.subTest(text=text):
-                self.write("clock/Clock.sysml", "package WstxClockPart {\n    " + text + "\n}\n")
+                self.write("clock/Clock.sysml", "package WsjtRustClockPart {\n    " + text + "\n}\n")
                 with self.assertRaisesRegex(ValueError, "^Canonical model retains a retired FSD dependency: clock/Clock.sysml$"):
                     tool.canonical_catalog(self.models, self.root)
 
@@ -56,10 +56,10 @@ class AuthorityTests(unittest.TestCase):
         """TV-254 (TR-01): a Markdown link of a model file to a missing file is refused; one to an
         existing file or a web page stands."""
         self.write("modes/Protocol.md", "# Protocol\n")
-        self.write("modes/Modes.sysml", "package WstxModes {\n    doc /* [protocol](Protocol.md) "
+        self.write("modes/Modes.sysml", "package WsjtRustModes {\n    doc /* [protocol](Protocol.md) "
                                         "[web](https://example.org/a) */\n}\n")
         self.assertEqual(tool.canonical_catalog(self.models, self.root), {})
-        self.write("modes/Modes.sysml", "package WstxModes {\n    doc /* [protocol](Missing.md) */\n}\n")
+        self.write("modes/Modes.sysml", "package WsjtRustModes {\n    doc /* [protocol](Missing.md) */\n}\n")
         with self.assertRaisesRegex(ValueError, "^Dangling model documentation link: modes/Modes.sysml: Missing.md$"):
             tool.canonical_catalog(self.models, self.root)
 

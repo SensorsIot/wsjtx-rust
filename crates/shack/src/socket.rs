@@ -1,8 +1,8 @@
-//! The messages of WstxShack::SocketProtocol, each one JSON object with `v`, the constant 1, and
-//! `type`.
+//! The messages of WsjtRustShack::SocketProtocol, each one JSON object with `v`, the constant 1,
+//! and `type`.
 
-use wstx_settings::{Json, StationLetter};
-use wstx_ui::Features;
+use wsjt_rust_settings::{Json, StationLetter};
+use wsjt_rust_ui::Features;
 
 use crate::limits::link_limits::MAX_COUNT;
 use crate::operator_link::answers::{
@@ -58,7 +58,7 @@ pub enum ServerMessage {
     },
     /// `item`: `{"v":1,"type":"item","station":"A","name":"decoded_message",
     /// "item":{"source":3,…}}`, one item of a StationUI as it comes, and at the opening those of
-    /// wstx_ui::StationUI::shown.
+    /// wsjt_rust_ui::StationUI::shown.
     Item {
         /// The station.
         station: StationLetter,

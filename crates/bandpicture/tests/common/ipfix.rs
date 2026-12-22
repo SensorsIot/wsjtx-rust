@@ -2,7 +2,7 @@
 //! WSJT-X writes it (Network/PSKReporterIPFIX.cpp at 0f7d5928). It refuses every byte that form
 //! does not have, so that a datagram it reads sends nothing beyond a ReceptionReport.
 
-use wstx_bandpicture::reception_report_link::MAX_PAYLOAD_BYTES;
+use wsjt_rust_bandpicture::reception_report_link::MAX_PAYLOAD_BYTES;
 
 const TEMPLATES: &str = include_str!("../vectors/ipfix/templates.hex");
 pub const REPORT: &str = include_str!("../vectors/ipfix/report.hex");

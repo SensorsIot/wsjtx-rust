@@ -1,8 +1,8 @@
 //! TC-039-045 "The CQ when idle, its count and the calls from it". Base run: Auto has started, two
 //! lists bring nothing to call, Auto gives StartCQ, and the CQ goes on.
 
-use wstx_auto::WaitReason;
-use wstx_settings::SettingChange;
+use wsjt_rust_auto::WaitReason;
+use wsjt_rust_settings::SettingChange;
 
 use crate::bench::*;
 

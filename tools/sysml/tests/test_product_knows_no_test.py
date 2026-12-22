@@ -29,8 +29,8 @@ RUNNER = ("import importlib.util, sys\nfrom pathlib import Path\n"
 MODEL = "\n".join([
     "package Model {",
     "    doc /* The station keeps its profile below LOCALAPPDATA. */",
-    '    attribute variable = "WSTX_NAMED";',
-    '    attribute port = "WSTX_X_PORT";',
+    '    attribute variable = "WSJT_RUST_NAMED";',
+    '    attribute port = "WSJT_RUST_X_PORT";',
     "}",
     "",
 ])
@@ -48,12 +48,12 @@ PRODUCT = "\n".join([
 APP = "\n".join([
     "const state = {};",
     "function start() {}",
-    "window.wstxApp = Object.freeze({ start, snapshot: () => state });",
+    "window.wsjtRustApp = Object.freeze({ start, snapshot: () => state });",
     "",
 ])
 PAGE = "\n".join([
-    "window.wstxApp.start();",
-    "window.wstxApp?.snapshot();",
+    "window.wsjtRustApp.start();",
+    "window.wsjtRustApp?.snapshot();",
     "",
 ])
 BASE = {
@@ -70,7 +70,7 @@ RUST_FORMS = "\n".join([
     "#[cfg(debug_assertions)]",
     "#[doc(hidden)]",
     "pub fn hook() {",
-    '    let _ = std::env::var("WSTX_UNNAMED");',
+    '    let _ = std::env::var("WSJT_RUST_UNNAMED");',
     "    let _ = cfg!(test);",
     "}",
     "mod k_tests;",
@@ -80,7 +80,7 @@ JS_FORMS = "\n".join([
     "module.exports = {};",
     "exports.x = 1;",
     "const v = process.env.X;",
-    "window.wstxOnlyTests = Object.freeze({ load });",
+    "window.wsjtRustOnlyTests = Object.freeze({ load });",
     "",
 ])
 
@@ -155,7 +155,7 @@ class AcceptedTests(Fixture):
             "//! #[cfg(test)]",
             "//! let x = cfg!(test);",
             "//! #[doc(hidden)]",
-            '//! let y = std::env::var("WSTX_X");',
+            '//! let y = std::env::var("WSJT_RUST_X");',
             "//! ```",
             "mod a;",
             "mod b;",
@@ -169,15 +169,15 @@ class AcceptedTests(Fixture):
             "#[cfg(test)]",
             "mod f_test;",
             "",
-            '// #[cfg(test)] cfg!(test) #[doc(hidden)] env::var("WSTX_X")',
-            "/* #[cfg(test)] cfg!(test) #[doc(hidden)] env::var(\"WSTX_X\") */",
+            '// #[cfg(test)] cfg!(test) #[doc(hidden)] env::var("WSJT_RUST_X")',
+            "/* #[cfg(test)] cfg!(test) #[doc(hidden)] env::var(\"WSJT_RUST_X\") */",
             "fn main() {",
-            '    let s = "#[cfg(test)] cfg!(test) #[doc(hidden)] env::var(\\"WSTX_X\\")";',
-            '    let r = r#"#[cfg(test)] cfg!(test) #[doc(hidden)] env::var("WSTX_X")"#;',
-            '    let named = std::env::var("WSTX_NAMED");',
+            '    let s = "#[cfg(test)] cfg!(test) #[doc(hidden)] env::var(\\"WSJT_RUST_X\\")";',
+            '    let r = r#"#[cfg(test)] cfg!(test) #[doc(hidden)] env::var("WSJT_RUST_X")"#;',
+            '    let named = std::env::var("WSJT_RUST_NAMED");',
             '    let local = std::env::var_os("LOCALAPPDATA");',
             '    let version = env!("CARGO_PKG_VERSION");',
-            '    let servers = option_env!("WSTX_NAMED");',
+            '    let servers = option_env!("WSJT_RUST_NAMED");',
             "    debug_assert!(s.len() > 0);",
             "    let _ = (r, named, local, version, servers);",
             "}",
@@ -197,12 +197,12 @@ class AcceptedTests(Fixture):
             "server/src/e_tests.rs": RUST_FORMS,
             "server/src/f_test.rs": RUST_FORMS,
             "server/tests/g.rs": RUST_FORMS,
-            "tests/h.test.cjs": JS_FORMS + "window.wstxApp.load();\n",
-            "tools/i.py": "import os\nprint(os.environ.get('WSTX_UNNAMED'))\n",
+            "tests/h.test.cjs": JS_FORMS + "window.wsjtRustApp.load();\n",
+            "tools/i.py": "import os\nprint(os.environ.get('WSJT_RUST_UNNAMED'))\n",
             "fixtures/j.rs": RUST_FORMS,
-            "client/view.js": "globalThis.wstxView = { render };\nfunction render() {}\nif (window.x == y) {}\n"
+            "client/view.js": "globalThis.wsjtRustView = { render };\nfunction render() {}\nif (window.x == y) {}\n"
                               "const f = window.x => 1;\n",
-            "client/page.js": PAGE + "globalThis.wstxView.render();\n",
+            "client/page.js": PAGE + "globalThis.wsjtRustView.render();\n",
         }
         root = self.repository(files)
         self.assertEqual(self.run_tool(root, "test-hooks"), (0, [], ""))
@@ -271,26 +271,26 @@ class EnvironmentTests(Fixture):
     def test_tv249_environment_reads(self):
         """TV-249 (TR-24): each read of a variable the model does not name, each vars read, a
         name that is no literal and the use of an environment function is listed alone; the
-        reads of WSTX_UNNAMED pass once the model names it."""
+        reads of WSJT_RUST_UNNAMED pass once the model names it."""
         def read(statement: str) -> dict:
             return edit(BASE, "server/src/a.rs", "    let y", f"    {statement}\n    let y")
 
         unnamed = {
-            "var": read('let e = env::var("WSTX_UNNAMED");'),
-            "var_os": read('let e = std::env::var_os("WSTX_UNNAMED");'),
-            "option_env": read('let e = option_env!("WSTX_UNNAMED");'),
-            "leading colons": read('let e = ::std::env::var("WSTX_UNNAMED");'),
-            "std option_env": read('let e = std::option_env!("WSTX_UNNAMED");'),
-            "std env": read('let e = std::env!("WSTX_UNNAMED");'),
-            "core option_env": read('let e = core::option_env!("WSTX_UNNAMED");'),
+            "var": read('let e = env::var("WSJT_RUST_UNNAMED");'),
+            "var_os": read('let e = std::env::var_os("WSJT_RUST_UNNAMED");'),
+            "option_env": read('let e = option_env!("WSJT_RUST_UNNAMED");'),
+            "leading colons": read('let e = ::std::env::var("WSJT_RUST_UNNAMED");'),
+            "std option_env": read('let e = std::option_env!("WSJT_RUST_UNNAMED");'),
+            "std env": read('let e = std::env!("WSJT_RUST_UNNAMED");'),
+            "core option_env": read('let e = core::option_env!("WSJT_RUST_UNNAMED");'),
         }
         others = {
-            "whole word": read('let e = env::var("WSTX_X");'),
+            "whole word": read('let e = env::var("WSJT_RUST_X");'),
             "vars": read("let e = env::vars();"),
             "vars_os": read("let e = std::env::vars_os();"),
             "constant": {**read("let e = env::var(NAME);"),
                          "server/src/a.rs": read("let e = env::var(NAME);")["server/src/a.rs"]
-                         + 'const NAME: &str = "WSTX_X";\n'},
+                         + 'const NAME: &str = "WSJT_RUST_X";\n'},
             "manifest": read('let e = env!("CARGO_MANIFEST_DIR");'),
             "run time": read('let e = env::var("CARGO_PKG_VERSION");'),
             "use": edit(BASE, "server/src/a.rs", "pub struct", "use std::env::var;\n\npub struct"),
@@ -300,7 +300,7 @@ class EnvironmentTests(Fixture):
                 self.assert_listed_alone(files, "server/src/a.rs", "environment")
         for name, files in unnamed.items():
             with self.subTest(name + " named"):
-                named = {**files, "docs/sysml/Model.sysml": MODEL.replace("WSTX_NAMED", "WSTX_UNNAMED")}
+                named = {**files, "docs/sysml/Model.sysml": MODEL.replace("WSJT_RUST_NAMED", "WSJT_RUST_UNNAMED")}
                 self.assertEqual(self.found(named), [])
 
 
@@ -321,7 +321,7 @@ class ClientTests(Fixture):
             "exports": (extra("exports.x = 1;\n"), "CommonJS export"),
             "typeof": (extra("if (typeof module !== 'undefined') {}\n"), "CommonJS export"),
             "process.env": (extra("const v = process.env.X;\n"), "process.env"),
-            "window": (extra("window.wstxOnlyTests = 1;\n", test="window.wstxOnlyTests;\n"), "unread global"),
+            "window": (extra("window.wsjtRustOnlyTests = 1;\n", test="window.wsjtRustOnlyTests;\n"), "unread global"),
             "globalThis": (extra("const f = 1;\nglobalThis.y = f;\n", test="globalThis.y;\n"), "unread global"),
             "freeze": (extra("window.a = Object.freeze({load, snapshot: () => s});\n", "window.a?.snapshot();\n"),
                        "unread member"),
@@ -349,7 +349,7 @@ class OutputTests(Fixture):
             "pub fn two() {}",
             "",
             "pub fn three() {",
-            '    let _ = std::env::var("WSTX_UNNAMED");',
+            '    let _ = std::env::var("WSJT_RUST_UNNAMED");',
             "}",
             "",
         ]),
@@ -365,7 +365,7 @@ class OutputTests(Fixture):
             "client/app.js:4: process.env: process.env",
             "server/src/a.rs:1: cfg test: #[cfg(not(test))]",
             "server/src/a.rs:6: doc(hidden): #[doc(hidden)]",
-            'server/src/a.rs:10: environment: std::env::var("WSTX_UNNAMED")',
+            'server/src/a.rs:10: environment: std::env::var("WSJT_RUST_UNNAMED")',
         ], ""))
         self.assertEqual(self.run_tool(self.repository(BASE), "test-hooks"), (0, [], ""))
 

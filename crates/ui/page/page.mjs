@@ -9,14 +9,14 @@
 //   data-part="band_activity | rx_frequency | waterfall | controls"   a part of a StationUI
 //   data-value="<name>"                 the place that shows a value, by its name on the link
 //   data-stale                          on a UI, while the socket is lost
-//   data-layout="wide | stacked"        on the body (WstxUI::ScreenLayout)
+//   data-layout="wide | stacked"        on the body (WsjtRustUI::ScreenLayout)
 //   data-theme="dark | day | night"     on the body, also on that of a detached StationUI
 //   data-state="green | red | error"    the fixed colours of CL-010-16, on the period bar, Tune, the
 //                                       SWR and the activity's mark; absent while it has none of them
 //   data-text="<name>"                  a line of text made of several values: strategy, contest,
 //                                       late, header and divider (of a period) in Band Activity;
 //                                       heard in Rx Frequency; receive_level, not_ready (also
-//                                       data-value receive_ready) in the waterfall; tx_line (WstxUI::TxLine), auto, message_to_send,
+//                                       data-value receive_ready) in the waterfall; tx_line (WsjtRustUI::TxLine), auto, message_to_send,
 //                                       after_this_qso, logged in the controls; result, the result
 //                                       line of each UI
 // Rows
@@ -83,7 +83,7 @@ import { SCREEN_LAYOUT } from "./words.mjs";
 /** The key in the sessionStorage of the window under which the page keeps the build it has last
  * loaded itself again for, the one station.status gave ('CL-051-02'). For that build it never does it
  * again by itself. */
-export const RELOADED_BUILD_KEY = "wstx.reloaded_build";
+export const RELOADED_BUILD_KEY = "wsjt-rust.reloaded_build";
 
 /** How long the place of a detached window stays the same, in ms, until its move or resize has ended
  * ('CL-010-30'). The page reads screenX, screenY, innerWidth and innerHeight of the window by a
@@ -123,7 +123,7 @@ export function browserOf(document, window) {
     openWindow(letter, place) {
       const features = place ?? "popup,width=1366,height=800";
       try {
-        return window.open("", `wstx-station-${letter}`, features) ?? null;
+        return window.open("", `wsjt-rust-station-${letter}`, features) ?? null;
       } catch {
         return null;
       }
@@ -271,7 +271,7 @@ export function start(document, window, browser) {
       otherBuild = status.build !== ownBuild ? status.build : null;
       for (const station of stations.values()) tell(station.place, "status", status);
       tellUpdated();
-      shackUI.wstxStatus = status;
+      shackUI.wsjtRustStatus = status;
     },
   });
 
@@ -323,7 +323,7 @@ export function start(document, window, browser) {
       const ui = buildStationUI(place, letter, (name, features) => giveAct(fetch, letter, name, features));
       stations.set(letter, { letter, place, ui });
       if (!isConnected) ui.stale(true);
-      if (shackUI.wstxStatus) tell(place, "status", shackUI.wstxStatus);
+      if (shackUI.wsjtRustStatus) tell(place, "status", shackUI.wsjtRustStatus);
       if (otherBuild !== null) tell(place, "updated", { isUpdated: true });
       ui.show(link.shown(letter), shackShown, [...link.shown(letter).values.keys()]);
     }
@@ -424,7 +424,7 @@ export function start(document, window, browser) {
     const isAsking = docs.some((doc) => doc.querySelector("[data-question]") !== null);
     const isTyping = docs.some((doc) =>
       [...doc.querySelectorAll("[data-overlay] input[type=text], [data-overlay] input[type=number]")].some(
-        (input) => input.wstxShown !== undefined && input.value !== input.wstxShown,
+        (input) => input.wsjtRustShown !== undefined && input.value !== input.wsjtRustShown,
       ),
     );
     if (isBusy || isAsking || isTyping) return;

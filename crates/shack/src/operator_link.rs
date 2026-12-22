@@ -1,21 +1,21 @@
-//! WstxShack::OperatorLink: the listener, the BrowserPage's files, the requests, the upload and the
-//! sockets ('CL-003-07', 'CL-003-08', 'CL-003-02', 'CL-003-13', 'CL-003-16').
+//! WsjtRustShack::OperatorLink: the listener, the BrowserPage's files, the requests, the upload and
+//! the sockets ('CL-003-07', 'CL-003-08', 'CL-003-02', 'CL-003-13', 'CL-003-16').
 //!
 //! It speaks HTTP/1.1 alone, over TLS too, and TLS 1.3 or 1.2. Its routes:
-//! - `GET /` and `GET /<name>` of wstx_ui::INDEX and wstx_ui::PAGE_FILES;
+//! - `GET /` and `GET /<name>` of wsjt_rust_ui::INDEX and wsjt_rust_ui::PAGE_FILES;
 //! - `GET /ws`, the socket;
 //! - `GET /shack/radio_list`, answered by `v` and `radio_list`;
-//! - `POST /shack/<name>` for each wstx_ui::ShackActName, `POST /stations/<letter>/<name>` for each
-//!   wstx_ui::StationActName. The body of a `log_import` is a LogImportRequest: the file comes in
-//!   several of them;
+//! - `POST /shack/<name>` for each wsjt_rust_ui::ShackActName, `POST /stations/<letter>/<name>` for
+//!   each wsjt_rust_ui::StationActName. The body of a `log_import` is a LogImportRequest: the file
+//!   comes in several of them;
 //! - mcp_endpoint::PATH, the agent link's.
 //!
 //! Of the checks of 'CL-003-08' the link makes all but one itself. The letter in a body against the
-//! letter of its route and both values of a SetLogFields are wstx_ui::StationAct::read's
+//! letter of its route and both values of a SetLogFields are wsjt_rust_ui::StationAct::read's
 //! (`invalidRequest`, with the field); the letter of a station that is not there, in a route and in
 //! a ClientMessage of the socket, is UisSeam::has_station's (`notFound`). Whether the
 //! RankedMessage of a StationChosen is still there, the station says
-//! (wstx_ui::ActAnswer::NotFound, `notFound`).
+//! (wsjt_rust_ui::ActAnswer::NotFound, `notFound`).
 //!
 //! The link runs on threads of its own. None of them ever waits for a part of the shack: a value
 //! comes to the link, and an act goes to its owner with the way back for its answer.
@@ -27,9 +27,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize};
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
-use wstx_settings::{RadioChoice, StationLetter};
-use wstx_shacktime::CurrentTimeMs;
-use wstx_ui::{ActAnswer, ShackAct, ShackValue, SourcedItem, StationAct, StationValue};
+use wsjt_rust_settings::{RadioChoice, StationLetter};
+use wsjt_rust_shacktime::CurrentTimeMs;
+use wsjt_rust_ui::{ActAnswer, ShackAct, ShackValue, SourcedItem, StationAct, StationValue};
 
 use crate::agent_link::AgentLink;
 use crate::log_import::LogUpload;
@@ -66,11 +66,13 @@ pub struct OperatorLinkSeams {
     pub traffic_log: Box<dyn TrafficLogSeam>,
     /// The passed time of SocketProtocol and of UploadLimits.
     pub passed_time: Arc<dyn PassedTimeSeam>,
-    /// OperatorLink::sourceCommit; in the product source_commit of the build's WSTX_SOURCE_COMMIT.
+    /// OperatorLink::sourceCommit; in the product source_commit of the build's
+    /// WSJT_RUST_SOURCE_COMMIT.
     pub source_commit: String,
 }
 
-/// WstxShack::SourceCommit: `given` where it is 40 lower-case hexadecimal digits, else `unknown`.
+/// WsjtRustShack::SourceCommit: `given` where it is 40 lower-case hexadecimal digits, else
+/// `unknown`.
 pub fn source_commit(given: Option<&str>) -> String {
     given
         .filter(|given| {
@@ -108,7 +110,7 @@ pub enum UiChange {
     Station(StationLetter, bool),
 }
 
-/// The UIs of the shack, WstxUI::UIPort of each, as both links use them, from any thread.
+/// The UIs of the shack, WsjtRustUI::UIPort of each, as both links use them, from any thread.
 pub trait UisSeam: Send + Sync {
     /// Whether the station is one of the shack's.
     fn has_station(&self, station: StationLetter) -> bool;
@@ -116,9 +118,9 @@ pub trait UisSeam: Send + Sync {
     fn act(&self, act: UiAct, answered: Answered);
     /// SettingsPort::radioList, as the settings last published it.
     fn radio_list(&self) -> Vec<RadioChoice>;
-    /// What a BrowserPage is given at its socket's opening (wstx_ui::ShackUI::shown and
-    /// wstx_ui::StationUI::shown of each station), and from then on each change into `changes`,
-    /// with none missing and none twice between the two. A closed receiver ends it.
+    /// What a BrowserPage is given at its socket's opening (wsjt_rust_ui::ShackUI::shown and
+    /// wsjt_rust_ui::StationUI::shown of each station), and from then on each change into
+    /// `changes`, with none missing and none twice between the two. A closed receiver ends it.
     fn follow(&self, changes: Sender<Arc<UiChange>>) -> Vec<Arc<UiChange>>;
 }
 
@@ -147,7 +149,7 @@ impl TrafficLine {
     }
 }
 
-/// WstxShack::LinkTrafficLog.
+/// WsjtRustShack::LinkTrafficLog.
 pub trait TrafficLogSeam: Send {
     /// Takes a line and returns at once; a line that cannot be written is lost.
     fn line(&mut self, line: TrafficLine);
@@ -173,9 +175,9 @@ pub struct Listening {
     pub web_bind: String,
     /// SettingsPort::webOrigin.
     pub web_origin: Option<String>,
-    /// WSTX_TLS_CERT, as the environment gives it.
+    /// WSJT_RUST_TLS_CERT, as the environment gives it.
     pub tls_cert: Option<OsString>,
-    /// WSTX_TLS_KEY, as the environment gives it.
+    /// WSJT_RUST_TLS_KEY, as the environment gives it.
     pub tls_key: Option<OsString>,
     /// The program's directory, from which a relative path of a TLS file counts.
     pub program_directory: PathBuf,
@@ -201,7 +203,7 @@ pub struct ListenRefusal {
     pub detail: String,
 }
 
-/// WstxShack::OperatorLink, listening.
+/// WsjtRustShack::OperatorLink, listening.
 pub struct OperatorLink {
     address: String,
     origin: String,
@@ -248,12 +250,12 @@ impl OperatorLink {
         })
     }
 
-    /// The listener's scheme, `://`, its address and its port: the line 'WSTX address '.
+    /// The listener's scheme, `://`, its address and its port: the line 'wsjt-rust address '.
     pub fn address(&self) -> &str {
         &self.address
     }
 
-    /// The shack's origin: the line 'WSTX listening '.
+    /// The shack's origin: the line 'wsjt-rust listening '.
     pub fn origin(&self) -> &str {
         &self.origin
     }

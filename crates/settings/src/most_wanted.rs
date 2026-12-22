@@ -1,11 +1,11 @@
-//! WstxSettings: Club Log's MostWantedList and the items of mostWantedListPort.
+//! WsjtRustSettings: Club Log's MostWantedList and the items of mostWantedListPort.
 
 use std::collections::HashSet;
 
 use crate::country::AnswerBody;
 use crate::json::{self, Json};
 
-/// WstxSettings::MostWantedList.
+/// WsjtRustSettings::MostWantedList.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedList {
     /// date.
@@ -14,7 +14,7 @@ pub struct MostWantedList {
     pub rows: Vec<MostWantedRow>,
 }
 
-/// WstxSettings::MostWantedRow.
+/// WsjtRustSettings::MostWantedRow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MostWantedRow {
     /// mostWantedRank.
@@ -27,7 +27,7 @@ pub struct MostWantedRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MostWantedQueryId(pub u64);
 
-/// WstxSettings::MostWantedQuery.
+/// WsjtRustSettings::MostWantedQuery.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedQuery {
     /// The query's identity.
@@ -148,7 +148,7 @@ pub(crate) fn utc_moment(ms: i64) -> String {
 #[cfg(test)]
 mod tests;
 
-/// WstxSettings::MostWantedDownload.
+/// WsjtRustSettings::MostWantedDownload.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MostWantedDownload {
     /// query.

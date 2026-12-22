@@ -1,8 +1,8 @@
-//! WstxUI: the ShackUI, the StationUI of each station, and the BrowserPage that shows them.
+//! WsjtRustUI: the ShackUI, the StationUI of each station, and the BrowserPage that shows them.
 //!
 //! A UI here is what its owners gave it and what it asks of them. How that looks is the page's, in
-//! `page/`; how it gets there is the links', in `wstx-shack`. The one list of what crosses
-//! WstxUI::UIPort, with the name of each act, value and item, is `flows`.
+//! `page/`; how it gets there is the links', in `wsjt-rust-shack`. The one list of what crosses
+//! WsjtRustUI::UIPort, with the name of each act, value and item, is `flows`.
 
 #![forbid(unsafe_code)]
 mod flows;

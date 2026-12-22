@@ -11,13 +11,13 @@ use crate::message::DecodedMessage;
 use crate::neighbours::{Activity, NewSource, OperatingMode, PeriodDecoded, QSOExchange};
 use crate::port::{DecodesCleared, FeedCondition, PSKSpot, StationDecode};
 
-/// BandPicture::decodingPort (~WstxReceive::DecodingPort), its attribute.
+/// BandPicture::decodingPort (~WsjtRustReceive::DecodingPort), its attribute.
 pub trait ReceiveSeam {
     /// DecodingPort::receiveReady.
     fn receive_ready(&self) -> bool;
 }
 
-/// BandPicture::settingsPort (~WstxSettings::SettingsPort).
+/// BandPicture::settingsPort (~WsjtRustSettings::SettingsPort).
 pub trait SettingsSeam {
     /// SettingsPort::callsign; empty: the shack has none.
     fn callsign(&self) -> String;
@@ -51,7 +51,7 @@ pub enum SettingsAttribute {
     ReceptionReportsSent,
 }
 
-/// The attributes of BandPicture the station binds (WstxShack, the station's binds of
+/// The attributes of BandPicture the station binds (WsjtRustShack, the station's binds of
 /// bandPicture), but the one of ShackTimeSeam.
 pub trait StationSeam {
     /// BandPicture::sliceLive.
@@ -128,7 +128,7 @@ pub struct ShackTimeReading {
 }
 
 /// BandPicture::currentTimeMs, which the station binds to its receive's
-/// WstxShackTime::ReceiveShackTimePort, and the passed time of the PC. Every time, age and wait
+/// WsjtRustShackTime::ReceiveShackTimePort, and the passed time of the PC. Every time, age and wait
 /// of BandPicture and of its two connections is taken from these two.
 pub trait ShackTimeSeam {
     /// The two clocks, read now.

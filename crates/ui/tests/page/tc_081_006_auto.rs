@@ -2,10 +2,10 @@
 //! `words`.
 
 use crate::prelude::*;
-use wstx_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
-use wstx_qso::TxChoice;
-use wstx_settings::OperatingMode;
-use wstx_ui::OffReason;
+use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
+use wsjt_rust_qso::TxChoice;
+use wsjt_rust_settings::OperatingMode;
+use wsjt_rust_ui::OffReason;
 
 fn auto_line(page: &mut Page) -> String {
     page.text(&a(&line("auto"))).unwrap_or_default()

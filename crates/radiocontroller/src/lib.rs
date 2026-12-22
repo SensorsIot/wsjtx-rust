@@ -1,4 +1,4 @@
-//! WstxRadioController::RadioController.
+//! WsjtRustRadioController::RadioController.
 //!
 //! It runs on the radio thread, which it shares with the Transmit of every station and with
 //! nothing else, so that a key and its release wait for no decoding and no ranking. It is made on
@@ -75,8 +75,8 @@ pub use values::{
     RadioMode, RadioNotReady, Sideband, SliceTwinValues, StationValues, TransmitterTwinValues,
 };
 
-// The types of the built crates that stand for definitions of WstxRadioController.
-pub use wstx_receive::AudioBlock;
-pub use wstx_settings::{BandLevel, BandPower, HamlibRig, SplitOperation};
+// The types of the built crates that stand for definitions of WsjtRustRadioController.
+pub use wsjt_rust_receive::AudioBlock;
+pub use wsjt_rust_settings::{BandLevel, BandPower, HamlibRig, SplitOperation};
 // The passed time and its filler are transmit's.
-pub use wstx_transmit::{OperatingSystemPassedTime, PassedTimeMs, PassedTimeSeam};
+pub use wsjt_rust_transmit::{OperatingSystemPassedTime, PassedTimeMs, PassedTimeSeam};

@@ -15,10 +15,10 @@ use std::time::Duration;
 
 use common::signal::*;
 use common::*;
-use wstx_receive::decoder_run_schedule as schedule;
-use wstx_receive::DecoderPoint::{Begun, MessageGiven};
-use wstx_receive::FT8DecoderRun::{self, Final, First, Second};
-use wstx_receive::OperatingMode::{self, Ft4, Ft8};
+use wsjt_rust_receive::decoder_run_schedule as schedule;
+use wsjt_rust_receive::DecoderPoint::{Begun, MessageGiven};
+use wsjt_rust_receive::FT8DecoderRun::{self, Final, First, Second};
+use wsjt_rust_receive::OperatingMode::{self, Ft4, Ft8};
 
 const FT8_MS: i64 = 15_000;
 const LATENCY: i64 = LATENCY_MS as i64;

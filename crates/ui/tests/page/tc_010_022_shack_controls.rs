@@ -3,16 +3,16 @@
 //! in words the page's `words`; the text of lotwUploadFailed is read from the SysmlModel.
 
 use crate::prelude::*;
-use wstx_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
-use wstx_settings::{
+use wsjt_rust_radiocontroller::{LevelWarning, MeterReadings, RadioNotReady};
+use wsjt_rust_settings::{
     RadioChoice, RadioKind, RenamedStrategy, RunDirectory, SavedPart, SettingChange,
 };
-use wstx_shacklog::{
+use wsjt_rust_shacklog::{
     ImportRefusalReason, ImportRefused, LoTWUploadCause, LoTWUploadFailure, LogFileRead, LogImport,
     LogQSO,
 };
-use wstx_shacktime::ShackTimeCondition;
-use wstx_ui::{AnswerItem, ShackAct};
+use wsjt_rust_shacktime::ShackTimeCondition;
+use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// An entry below the ShackUI's bar.
 fn shack_entry(name: &str) -> String {
@@ -36,7 +36,7 @@ fn meters(swr_times_ten: i64) -> ShackValue {
 /// The fixed state of the SWR's colour, on the meters or inside them.
 fn swr_state(page: &mut Page) -> Option<String> {
     match page.eval(&format!(
-        "(() => {{ const m = __wstx.one({}); if (!m) return null; \
+        "(() => {{ const m = __wsjtRust.one({}); if (!m) return null; \
          const e = m.hasAttribute('data-state') ? m : m.querySelector('[data-state]'); \
          return e ? e.getAttribute('data-state') : null; }})()",
         quoted(&shack_at(&value("meters")))
@@ -84,7 +84,7 @@ fn two_slices_offered_show_the_slice_count_whose_choice_is_saved() {
     pick(&mut page, &slice_count(), "2");
     assert_eq!(
         page.one_post().shack_act(),
-        ShackAct::SaveShack(wstx_settings::SaveShack {
+        ShackAct::SaveShack(wsjt_rust_settings::SaveShack {
             expected_revision: None,
             changes: vec![SettingChange::SliceCount(2)],
         })
@@ -435,7 +435,7 @@ fn a_failed_upload_to_lotw_shows_what_was_not_sent_and_why() {
 
 fn directory_missing() -> ShackValue {
     ShackValue::RunDirectory(RunDirectory {
-        path: Some("D:/WstxSettings".into()),
+        path: Some("D:/WsjtRustSettings".into()),
         missing: true,
     })
 }
@@ -448,7 +448,7 @@ fn a_missing_settings_directory_shows_its_path() {
     assert_shack_entry(
         &mut page,
         "settings_directory_missing",
-        &["D:/WstxSettings"],
+        &["D:/WsjtRustSettings"],
     );
 }
 
@@ -489,7 +489,7 @@ fn assert_opens_at(values: Vec<ShackValue>, name: &str, section: &str) {
     assert!(page.visible(&drawer), "Settings opens");
     let at = format!("{drawer} [data-section=\"{section}\"]");
     let in_view = page.eval(&format!(
-        "(() => {{ const b = __wstx.one({}).getBoundingClientRect(); \
+        "(() => {{ const b = __wsjtRust.one({}).getBoundingClientRect(); \
          return b.top >= 0 && b.top < innerHeight; }})()",
         quoted(&at)
     ));

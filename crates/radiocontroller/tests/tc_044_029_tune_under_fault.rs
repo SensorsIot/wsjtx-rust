@@ -4,11 +4,11 @@ mod common;
 
 use common::radio::{Does, X};
 use common::{Event, Setup, World, A};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     level_finding, tx_level, ALCKnown, HaltCause, LevelMode, LevelWarning, RadioControllerSettings,
 };
-use wstx_transmit::TransmitterRefusal::SwrFaultLasts;
-use wstx_transmit::TransmitterUse::{ForLevelFinding, ForMessage, ForTune};
+use wsjt_rust_transmit::TransmitterRefusal::SwrFaultLasts;
+use wsjt_rust_transmit::TransmitterUse::{ForLevelFinding, ForMessage, ForTune};
 
 const KEPT_DB: i64 = -10;
 const START_DB: i64 = level_finding::START_DB;

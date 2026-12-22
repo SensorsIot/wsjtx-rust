@@ -11,7 +11,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 const MODEL: &str = "IC-7300";
 

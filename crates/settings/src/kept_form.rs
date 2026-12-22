@@ -1,5 +1,6 @@
-//! WstxSettings::SettingsFiles: each kept part as the text of its file, and back; and the form of
-//! each value in these files, for whoever else gives or takes the values of the settings as JSON.
+//! WsjtRustSettings::SettingsFiles: each kept part as the text of its file, and back; and the form
+//! of each value in these files, for whoever else gives or takes the values of the settings as
+//! JSON.
 
 use crate::audio::{AudioDirection, NamedAudioEndpoint};
 use crate::contest::{
@@ -140,8 +141,9 @@ impl FaultyField {
     }
 }
 
-/// A value read from the JSON the files of the settings keep it in (WstxSettings::SettingsFiles).
-/// Only the form is checked; the rules of the values are those of a request to the settings.
+/// A value read from the JSON the files of the settings keep it in
+/// (WsjtRustSettings::SettingsFiles). Only the form is checked; the rules of the values are those
+/// of a request to the settings.
 pub trait FromJson: Sized {
     /// The value; where the JSON is not of its form or an object in it has one name twice, the
     /// first such field. A member the form does not name is passed over. A value of
@@ -164,7 +166,8 @@ pub trait FromJson: Sized {
     }
 }
 
-/// A value written as the JSON the files of the settings keep it in (WstxSettings::SettingsFiles).
+/// A value written as the JSON the files of the settings keep it in
+/// (WsjtRustSettings::SettingsFiles).
 pub trait ToJson {
     /// The value as the member of an object; `None` for an absent value, which has no member.
     fn member(&self) -> Option<Json> {

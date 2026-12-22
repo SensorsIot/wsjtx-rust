@@ -6,7 +6,7 @@ use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use wstx_shacktime::{OperatingSystemPcTime, ShackTime, ShackTimeSeams};
+use wsjt_rust_shacktime::{OperatingSystemPcTime, ShackTime, ShackTimeSeams};
 
 use super::shared::{
     letter_named, take_waiting, Clock, EndsAllAtPanic, Queues, Seen, Shared, StationPlace, Told,
@@ -216,11 +216,11 @@ fn every_part_reads_the_one_passed_time() {
         pc_time: Box::new(OperatingSystemPcTime),
     });
     let clock = Clock::new(shack_time, Arc::new(Stands(4711)));
-    let transmit: &dyn wstx_transmit::PassedTimeSeam = &clock;
-    let log: &dyn wstx_shacklog::PassedTimeSeam = &clock;
-    let band_picture: &dyn wstx_bandpicture::ShackTimeSeam = &clock;
+    let transmit: &dyn wsjt_rust_transmit::PassedTimeSeam = &clock;
+    let log: &dyn wsjt_rust_shacklog::PassedTimeSeam = &clock;
+    let band_picture: &dyn wsjt_rust_bandpicture::ShackTimeSeam = &clock;
     assert_eq!(transmit.read().0, 4711);
-    assert_eq!(wstx_receive::PassedTimeSeam::read(&clock).0, 4711);
+    assert_eq!(wsjt_rust_receive::PassedTimeSeam::read(&clock).0, 4711);
     assert_eq!(log.read().0, 4711);
     assert_eq!(band_picture.read().monotonic.0, 4711);
 }

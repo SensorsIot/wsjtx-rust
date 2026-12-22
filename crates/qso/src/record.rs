@@ -1,8 +1,8 @@
 //! The record of a completed QSO ('CL-085-02').
 
-use wstx_bandpicture::{QSOExchange, QSOExchangeKind};
-use wstx_settings::{Activity, Contest, OperatingMode};
-use wstx_shacklog::CompletedQSO;
+use wsjt_rust_bandpicture::{QSOExchange, QSOExchangeKind};
+use wsjt_rust_settings::{Activity, Contest, OperatingMode};
+use wsjt_rust_shacklog::CompletedQSO;
 
 use crate::messages::{exchanges_grids, report_text};
 use crate::utc;
@@ -70,7 +70,7 @@ pub fn completed_qso(completion: Completion) -> CompletedQSO {
         None => None,
     };
     CompletedQSO {
-        app_wstxrust_contact_id: uuid(completion.random),
+        app_wsjtrust_contact_id: uuid(completion.random),
         call: completion.other_callsign,
         gridsquare: completion.other_grid,
         mode: mode.to_string(),

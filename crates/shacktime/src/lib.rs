@@ -1,4 +1,4 @@
-//! WstxShackTime::ShackTime.
+//! WsjtRustShackTime::ShackTime.
 
 #![forbid(unsafe_code)]
 

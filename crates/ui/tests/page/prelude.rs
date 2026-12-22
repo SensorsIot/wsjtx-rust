@@ -4,8 +4,8 @@
 pub use crate::browser::{member, object, string};
 pub use crate::give::*;
 pub use crate::page::*;
-pub use wstx_settings::{Json, StationLetter};
-pub use wstx_ui::{ShackValue, SourcedItem, StationItem, StationValue};
+pub use wsjt_rust_settings::{Json, StationLetter};
+pub use wsjt_rust_ui::{ShackValue, SourcedItem, StationItem, StationValue};
 
 /// Station A, the one of the base shack.
 pub const A: StationLetter = StationLetter::A;
@@ -88,7 +88,7 @@ pub fn result_a() -> String {
 /// The value of a form control: an input's or a select's.
 pub fn control_value(page: &mut Page, selector: &str) -> Option<String> {
     match page.eval(&format!(
-        "(() => {{ const e = __wstx.one({}); return e ? String(e.value) : null; }})()",
+        "(() => {{ const e = __wsjtRust.one({}); return e ? String(e.value) : null; }})()",
         quoted(selector)
     )) {
         Json::String(value) => Some(value),
@@ -99,7 +99,7 @@ pub fn control_value(page: &mut Page, selector: &str) -> Option<String> {
 /// The box of an element: left, top, right, bottom, in CSS pixels.
 pub fn place(page: &mut Page, selector: &str) -> [f64; 4] {
     let found = page.eval(&format!(
-        "(() => {{ const e = __wstx.one({}); if (!e) return null; const b = e.getBoundingClientRect(); \
+        "(() => {{ const e = __wsjtRust.one({}); if (!e) return null; const b = e.getBoundingClientRect(); \
          return [b.left, b.top, b.right, b.bottom]; }})()",
         quoted(selector)
     ));
@@ -116,7 +116,7 @@ pub fn place(page: &mut Page, selector: &str) -> [f64; 4] {
     out
 }
 
-/// WstxShack::StatusRule: the status of a refusal by its code.
+/// WsjtRustShack::StatusRule: the status of a refusal by its code.
 pub fn status_of(code: &str) -> u16 {
     match code {
         "invalidRequest" | "unsupportedVersion" | "outOfRange" => 400,
@@ -132,7 +132,7 @@ pub fn status_of(code: &str) -> u16 {
 
 /// The body and the status with which the operator link answers an act with this item: v and the
 /// item's features, with its code and message where it is a refusal or a failure ('CL-003-08').
-pub fn answer_body(item: &wstx_ui::AnswerItem) -> (u16, Json) {
+pub fn answer_body(item: &wsjt_rust_ui::AnswerItem) -> (u16, Json) {
     let mut members = vec![("v".to_owned(), Json::Number("1".into()))];
     members.extend(item.json());
     let status = match item.code() {
@@ -149,13 +149,13 @@ pub fn answer_body(item: &wstx_ui::AnswerItem) -> (u16, Json) {
 }
 
 /// The next act of this name is answered with this item.
-pub fn answer_with(page: &mut Page, name: &str, item: &wstx_ui::AnswerItem) {
+pub fn answer_with(page: &mut Page, name: &str, item: &wsjt_rust_ui::AnswerItem) {
     let (status, body) = answer_body(item);
     page.answer(name, status, body);
 }
 
 /// The next act of this name is answered with this item only when `release` is called.
-pub fn hold_with(page: &mut Page, name: &str, item: &wstx_ui::AnswerItem) {
+pub fn hold_with(page: &mut Page, name: &str, item: &wsjt_rust_ui::AnswerItem) {
     let (status, body) = answer_body(item);
     let then = object(vec![
         ("status", Json::Number(status.to_string())),
@@ -163,7 +163,7 @@ pub fn hold_with(page: &mut Page, name: &str, item: &wstx_ui::AnswerItem) {
     ]);
     let answer = object(vec![("hold", Json::Bool(true)), ("then", then)]);
     page.eval(&format!(
-        "__wstx.answer({}, {})",
+        "__wsjtRust.answer({}, {})",
         quoted(name),
         answer.text()
     ));
@@ -171,7 +171,7 @@ pub fn hold_with(page: &mut Page, name: &str, item: &wstx_ui::AnswerItem) {
 
 /// The held answers come.
 pub fn release(page: &mut Page) {
-    page.eval("__wstx.release()");
+    page.eval("__wsjtRust.release()");
     page.settle();
 }
 
@@ -251,7 +251,7 @@ pub fn filled(template: &str, parts: &[&str]) -> String {
 /// The texts of the options of a select, in their order.
 pub fn option_texts(page: &mut Page, select: &str) -> Vec<String> {
     match page.eval(&format!(
-        "[...__wstx.one({}).options].map(o => o.text.trim())",
+        "[...__wsjtRust.one({}).options].map(o => o.text.trim())",
         quoted(select)
     )) {
         Json::Array(texts) => texts
@@ -268,7 +268,7 @@ pub fn option_texts(page: &mut Page, select: &str) -> Vec<String> {
 /// The text of the option a select shows as chosen.
 pub fn chosen_text(page: &mut Page, select: &str) -> String {
     match page.eval(&format!(
-        "(() => {{ const s = __wstx.one({}); return s.options[s.selectedIndex].text.trim(); }})()",
+        "(() => {{ const s = __wsjtRust.one({}); return s.options[s.selectedIndex].text.trim(); }})()",
         quoted(select)
     )) {
         Json::String(text) => text,
@@ -280,7 +280,7 @@ pub fn chosen_text(page: &mut Page, select: &str) -> String {
 #[track_caller]
 pub fn pick(page: &mut Page, select: &str, text: &str) {
     let chosen = page.eval(&format!(
-        "(() => {{ const s = __wstx.one({}); const o = [...s.options].find(o => o.text.trim() === {}); \
+        "(() => {{ const s = __wsjtRust.one({}); const o = [...s.options].find(o => o.text.trim() === {}); \
          if (!o) return false; s.value = o.value; \
          s.dispatchEvent(new Event('input', {{ bubbles: true }})); \
          s.dispatchEvent(new Event('change', {{ bubbles: true }})); return true; }})()",

@@ -303,7 +303,7 @@ fn within_file_limits(name: &str, value: &str) -> bool {
         "band" => record::is_band(value),
         "prop_mode" => one_of(value, &PROPAGATION_MODES),
         "freq" | "freq_rx" | "tx_pwr" => record::is_positive_decimal(value),
-        "app_wstxrust_contact_id" => is_uuid(value),
+        "app_wsjtrust_contact_id" => is_uuid(value),
         "lotw_qsl_sent" => one_of(value, &QSL_SENT),
         "lotw_qsl_rcvd" | "qsl_rcvd" | "eqsl_qsl_rcvd" => one_of(value, &QSL_RCVD),
         "qsl_rcvd_via" => one_of(value, &QSL_VIA),

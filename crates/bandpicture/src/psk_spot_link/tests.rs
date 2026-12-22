@@ -158,7 +158,7 @@ fn a_session_carries_spots_split_over_reads_and_ends_with_disconnect() {
     assert_eq!(link.feed_condition(), FeedCondition::Off);
 
     let (connect, subscribe, disconnect, after) = broker.join().unwrap();
-    assert_eq!(connect, mqtt::connect("wstxHB9ABCP0123abcA", 60));
+    assert_eq!(connect, mqtt::connect("wsjtrustHB9ABCP0123abcA", 60));
     assert_eq!(
         subscribe,
         mqtt::subscribe(1, "pskr/filter/v2/+/+/HB9ABC.P/+/#")

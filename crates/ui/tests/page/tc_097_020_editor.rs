@@ -1,12 +1,13 @@
 //! TC-097-020 'An operating strategy copied, edited or deleted' (CL-097-12), in the editor of the
-//! shack's Settings. An act is read back as the operator link reads it (wstx_ui::ShackAct::read).
+//! shack's Settings. An act is read back as the operator link reads it
+//! (wsjt_rust_ui::ShackAct::read).
 
 use crate::prelude::*;
-use wstx_settings::{
+use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, OperatingStrategy, SettingsCollection,
     SettingsRefusal, SettingsRefused, SettingsRequest, WhatRuns,
 };
-use wstx_ui::{AnswerItem, ShackAct};
+use wsjt_rust_ui::{AnswerItem, ShackAct};
 
 /// The operator's own strategy beside the built-ins.
 const OWN: &str = "My DX";
@@ -41,7 +42,7 @@ fn opened() -> Page {
 /// The entry of the editor whose text is this name is chosen.
 fn choose_entry(page: &mut Page, name: &str) {
     let found = page.eval(&format!(
-        "(() => {{ const e = [...__wstx.one({}).querySelectorAll('*')].find(x => \
+        "(() => {{ const e = [...__wsjtRust.one({}).querySelectorAll('*')].find(x => \
          x.children.length === 0 && x.textContent.trim() === {}); \
          if (!e) return false; e.setAttribute('data-test-entry', {}); return true; }})()",
         quoted(&editor()),
@@ -163,7 +164,7 @@ fn delete_of_an_own_strategy_gives_its_delete_entry() {
 fn the_refusal_to_delete_a_selected_strategy_shows() {
     let mut page = opened();
     let refused = AnswerItem::SettingsRefused(SettingsRefused {
-        request: SettingsRequest::DeleteEntry(wstx_settings::DeleteEntry {
+        request: SettingsRequest::DeleteEntry(wsjt_rust_settings::DeleteEntry {
             collection: SettingsCollection::OperatingStrategies,
             expected_revision: None,
             key: OWN.into(),
@@ -209,7 +210,7 @@ fn a_built_in_keeps_its_name_and_has_no_delete() {
     choose_entry(&mut page, "Default");
     let name = format!("{} [data-setting=\"name\"]", editor());
     let fixed = page.eval(&format!(
-        "(() => {{ const e = __wstx.one({}); return !e || e.disabled || e.readOnly; }})()",
+        "(() => {{ const e = __wsjtRust.one({}); return !e || e.disabled || e.readOnly; }})()",
         quoted(&name)
     ));
     assert_eq!(fixed, Json::Bool(true), "its name is not edited");
@@ -253,7 +254,7 @@ fn factory_reset_asks_first_then_gives_the_delete_entry_of_the_built_in() {
 fn a_refused_value_shows_at_its_control_with_its_reason() {
     let mut page = opened();
     let refused = AnswerItem::SettingsRefused(SettingsRefused {
-        request: SettingsRequest::UpdateEntry(Box::new(wstx_settings::UpdateEntry {
+        request: SettingsRequest::UpdateEntry(Box::new(wsjt_rust_settings::UpdateEntry {
             collection: SettingsCollection::OperatingStrategies,
             expected_revision: None,
             key: OWN.into(),
@@ -295,7 +296,7 @@ fn a_contests_keys_edited_give_an_update_entry_of_contest_keys() {
     );
     assert!(!page.visible(&editor_control("copy")), "and is not copied");
     let switched = page.eval(&format!(
-        "(() => {{ const e = __wstx.one({}); if (!e) return false; e.click(); return true; }})()",
+        "(() => {{ const e = __wsjtRust.one({}); if (!e) return false; e.click(); return true; }})()",
         quoted(&format!(
             "{0} input[type=\"checkbox\"][data-setting], {0} [data-setting] input[type=\"checkbox\"]",
             editor()

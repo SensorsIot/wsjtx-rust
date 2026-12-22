@@ -7,8 +7,8 @@ use std::rc::Rc;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use wstx_settings::{RadioChoice, StationLetter};
-use wstx_ui::{ActAnswer, ActId, LinksSeam, ShackAct, ShackValue, SourcedItem, StationAct};
+use wsjt_rust_settings::{RadioChoice, StationLetter};
+use wsjt_rust_ui::{ActAnswer, ActId, LinksSeam, ShackAct, ShackValue, SourcedItem, StationAct};
 
 use super::shared::{index_of, Shared, StationPlace};
 use crate::operator_link::{Answered, UiAct, UiChange, UisSeam};
@@ -229,7 +229,7 @@ impl<A, C> UiEnds<A, C> {
 /// The ends of the ShackUI.
 pub(super) struct ShackUiEnds(pub Rc<UiEnds<ShackAct, ShackValue>>);
 
-impl wstx_ui::ShackOwnersSeam for ShackUiEnds {
+impl wsjt_rust_ui::ShackOwnersSeam for ShackUiEnds {
     fn request(&mut self, id: ActId, act: ShackAct) {
         self.0.asked.borrow_mut().push_back((id, act));
     }
@@ -248,14 +248,14 @@ impl LinksSeam<ShackValue> for ShackUiEnds {
 /// The ends of the StationUI of the station.
 pub(super) struct StationUiEnds(pub StationLetter, pub Rc<UiEnds<StationAct, UiChange>>);
 
-impl wstx_ui::StationOwnersSeam for StationUiEnds {
+impl wsjt_rust_ui::StationOwnersSeam for StationUiEnds {
     fn request(&mut self, id: ActId, act: StationAct) {
         self.1.asked.borrow_mut().push_back((id, act));
     }
 }
 
-impl LinksSeam<wstx_ui::StationValue> for StationUiEnds {
-    fn shown_value(&mut self, value: &wstx_ui::StationValue) {
+impl LinksSeam<wsjt_rust_ui::StationValue> for StationUiEnds {
+    fn shown_value(&mut self, value: &wsjt_rust_ui::StationValue) {
         let change = UiChange::StationValue(self.0, value.clone());
         self.1.shown.borrow_mut().push(change);
     }
@@ -265,7 +265,7 @@ impl LinksSeam<wstx_ui::StationValue> for StationUiEnds {
     }
 }
 
-impl wstx_ui::StationLinksSeam for StationUiEnds {
+impl wsjt_rust_ui::StationLinksSeam for StationUiEnds {
     fn shown_item(&mut self, item: &SourcedItem) {
         let change = UiChange::StationItem(self.0, item.clone());
         self.1.shown.borrow_mut().push(change);

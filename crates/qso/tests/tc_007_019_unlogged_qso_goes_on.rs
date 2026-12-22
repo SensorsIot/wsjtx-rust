@@ -8,11 +8,11 @@
 mod common;
 
 use common::*;
-use wstx_bandpicture::DecodedMessage;
-use wstx_qso::unlogged_qso_limits::KEPT_MINUTES;
-use wstx_qso::DialogueEntry;
-use wstx_settings::SettingChange;
-use wstx_shacklog::CompletedQSO;
+use wsjt_rust_bandpicture::DecodedMessage;
+use wsjt_rust_qso::unlogged_qso_limits::KEPT_MINUTES;
+use wsjt_rust_qso::DialogueEntry;
+use wsjt_rust_settings::SettingChange;
+use wsjt_rust_shacklog::CompletedQSO;
 
 const KEPT_MS: i64 = KEPT_MINUTES * MINUTE_MS;
 /// The end of the earlier QSO: KEPT_MS later one of his periods ends.
@@ -362,7 +362,7 @@ fn after_a_logged_qso_his_report_begins_a_new_one() {
     let record = complete(&mut b);
     assert_eq!(record.time_on, NEW_START);
     assert_ne!(
-        record.app_wstxrust_contact_id, logged.app_wstxrust_contact_id,
+        record.app_wsjtrust_contact_id, logged.app_wsjtrust_contact_id,
         "an identity of its own"
     );
 }

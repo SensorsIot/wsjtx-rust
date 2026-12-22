@@ -6,9 +6,9 @@ use crate::limits::rx_frequency_rows::AT_OPENING;
 use crate::part::SourcedItem;
 use crate::port::RankedMessageRef;
 use std::collections::{HashMap, HashSet, VecDeque};
-use wstx_bandpicture::kept_messages::MAXIMUM_KEPT;
-use wstx_ranking::{RankedList, RankedMessage};
-use wstx_settings::OperatingMode;
+use wsjt_rust_bandpicture::kept_messages::MAXIMUM_KEPT;
+use wsjt_rust_ranking::{RankedList, RankedMessage};
+use wsjt_rust_settings::OperatingMode;
 
 /// The RankedMessages held before those that nobody can name or show are dropped: more than the two
 /// a decoded message can have of every one the band picture keeps.
@@ -207,7 +207,7 @@ impl ShownItems {
 
     /// The RankedMessages of a row that came by themselves.
     fn ranked_of(&self, row: &SourcedItem) -> Vec<RankedMessageRef> {
-        use wstx_ranking::DXpeditionAddressee::{FirstCallsign, SecondCallsign};
+        use wsjt_rust_ranking::DXpeditionAddressee::{FirstCallsign, SecondCallsign};
         let (Some(source), StationItem::DecodedMessage(message)) = (row.source, &row.item) else {
             return Vec::new();
         };

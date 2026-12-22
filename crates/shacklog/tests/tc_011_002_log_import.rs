@@ -8,8 +8,8 @@ mod support;
 
 use support::adif::*;
 use support::*;
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_shacklog::*;
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_shacklog::*;
 
 const CONSOLIDATION_MS: i64 = log_limits::CONSOLIDATION_SECONDS * 1000;
 const FIELD_MAX: usize = log_limits::FIELD_CHARACTERS_MAX;
@@ -173,11 +173,11 @@ fn new_records_are_added_at_the_end_in_file_order_each_with_a_new_id() {
     assert_eq!(records.len(), 3);
     assert_eq!(records[0], record_of(&kept));
     let (id_one, id_two) = (
-        records[1].app_wstxrust_contact_id.clone(),
-        records[2].app_wstxrust_contact_id.clone(),
+        records[1].app_wsjtrust_contact_id.clone(),
+        records[2].app_wsjtrust_contact_id.clone(),
     );
     assert!(is_lower_case_uuid(&id_one) && is_lower_case_uuid(&id_two));
-    assert!(id_one != id_two && id_one != kept.app_wstxrust_contact_id);
+    assert!(id_one != id_two && id_one != kept.app_wsjtrust_contact_id);
     assert_eq!(
         records[1],
         added_record(&one, &id_one),
@@ -207,7 +207,7 @@ fn record_present_by_one_added_before_it_from_the_file_is_not_added_again() {
     assert_eq!(records.len(), 2);
     assert_eq!(
         records[1],
-        added_record(&new, &records[1].app_wstxrust_contact_id)
+        added_record(&new, &records[1].app_wsjtrust_contact_id)
     );
 }
 
@@ -217,7 +217,7 @@ fn record_present_by_one_added_before_it_from_the_file_is_not_added_again() {
 fn of_several_present_the_first_in_the_shack_log_takes_the_confirmation() {
     let first = qso(1);
     let second = CompletedQSO {
-        app_wstxrust_contact_id: uuid(101),
+        app_wsjtrust_contact_id: uuid(101),
         time_on: adif_date_time(T0 + MINUTE_MS + 60_000).1,
         ..qso(1)
     };
@@ -242,13 +242,13 @@ fn of_several_present_the_first_in_the_shack_log_takes_the_confirmation() {
 fn of_several_present_the_one_with_its_id_takes_the_confirmation() {
     let first = qso(1);
     let second = CompletedQSO {
-        app_wstxrust_contact_id: uuid(101),
+        app_wsjtrust_contact_id: uuid(101),
         time_on: adif_date_time(T0 + MINUTE_MS + 60_000).1,
         ..qso(1)
     };
     let mut b = Bench::keeping(&[first.clone(), second.clone()]);
     let f = file(&[with(
-        with(fields(&first), "app_wstxrust_contact_id", &uuid(101)),
+        with(fields(&first), "app_wsjtrust_contact_id", &uuid(101)),
         "lotw_qsl_rcvd",
         "Y",
     )]);
@@ -272,7 +272,7 @@ fn id_in_upper_case_finds_its_record() {
             with(
                 with(
                     fields(&qso(7)),
-                    "app_wstxrust_contact_id",
+                    "app_wsjtrust_contact_id",
                     &uuid(1).to_uppercase(),
                 ),
                 "lotw_qsl_rcvd",
@@ -295,7 +295,7 @@ fn id_in_upper_case_finds_its_record() {
 fn new_record_with_an_id_in_upper_case_is_added_with_it_in_lower_case() {
     let mut b = Bench::keeping(&[qso(1)]);
     let id = "ABCDEF01-2345-4678-89AB-CDEF01234567";
-    let new = with(fields(&qso(5)), "app_wstxrust_contact_id", id);
+    let new = with(fields(&qso(5)), "app_wsjtrust_contact_id", id);
     let answer = b.import(&file(std::slice::from_ref(&new)));
 
     assert_eq!(counts(&answer), (1, 0, 0));
@@ -422,7 +422,7 @@ fn completed_qso_taken_while_the_import_waits_for_the_file_is_kept_after_it() {
     assert_eq!(records.len(), 3);
     assert_eq!(
         records[1],
-        added_record(&new, &records[1].app_wstxrust_contact_id)
+        added_record(&new, &records[1].app_wsjtrust_contact_id)
     );
     assert_eq!(records[2], record_of(&q), "kept after the import");
     assert_eq!(b.kept(), [log_qso("B", &q)]);
@@ -838,7 +838,7 @@ fn text_after_a_field_the_record_does_not_name_is_left_out_with_it() {
         assert_eq!(records.len(), 2, "{what}");
         assert_eq!(
             records[1],
-            added_record(&g, &records[1].app_wstxrust_contact_id),
+            added_record(&g, &records[1].app_wsjtrust_contact_id),
             "{what}"
         );
     }
@@ -954,7 +954,7 @@ fn values_outside_the_limits_for_a_file_are_invalid() {
         ("band", "21m"),
         ("freq", "0"),
         ("tx_pwr", "-5"),
-        ("app_wstxrust_contact_id", "not-a-uuid"),
+        ("app_wsjtrust_contact_id", "not-a-uuid"),
         ("prop_mode", "XYZ"),
     ];
     for (name, value) in rows {
@@ -1077,7 +1077,7 @@ fn file_is_read_in_its_forms() {
         assert_eq!(records.len(), 2, "{what}");
         assert_eq!(
             records[1],
-            added_record(&g, &records[1].app_wstxrust_contact_id),
+            added_record(&g, &records[1].app_wsjtrust_contact_id),
             "{what}"
         );
     }

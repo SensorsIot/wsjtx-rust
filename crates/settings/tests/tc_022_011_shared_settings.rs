@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 use SettingsConnection as C;
 use StationLetter::A;

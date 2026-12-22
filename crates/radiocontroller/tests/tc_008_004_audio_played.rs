@@ -5,13 +5,13 @@ mod common;
 use common::radio::{Does, X};
 use common::sound::{FakeOutput, Opens, FLOAT_STEREO};
 use common::{waveform_of, Clock, Event, Events, Setup, World, A, OUT, TRANSMISSION_MS};
-use wstx_radiocontroller::{
+use wsjt_rust_radiocontroller::{
     keying_limits, output_limits, tx_level, AudioOutputSeam, AudioOutputState, HamlibAnswer,
     HamlibExchange, NativeFormat,
 };
-use wstx_transmit::TransmitterRefusal::RadioNotReady as NotReady;
-use wstx_transmit::TransmitterUse::{ForMessage, ForTune};
-use wstx_transmit::Waveform;
+use wsjt_rust_transmit::TransmitterRefusal::RadioNotReady as NotReady;
+use wsjt_rust_transmit::TransmitterUse::{ForMessage, ForTune};
+use wsjt_rust_transmit::Waveform;
 
 const KEPT_DB: i64 = -10;
 const MONO: NativeFormat = NativeFormat {

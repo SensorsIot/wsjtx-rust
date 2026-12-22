@@ -23,11 +23,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use wstx_bandpicture as bp;
-use wstx_ranking as rk;
-use wstx_receive as rx;
-use wstx_settings as st;
-use wstx_shacktime as sh;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_ranking as rk;
+use wsjt_rust_receive as rx;
+use wsjt_rust_settings as st;
+use wsjt_rust_shacktime as sh;
 
 use crate::common::{Bench, Event, World, SHACK, T0};
 use convert::To;

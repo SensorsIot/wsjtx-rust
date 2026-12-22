@@ -1,6 +1,6 @@
-//! WstxReceive: the definitions that cross Ranking::bandPicturePort.
+//! WsjtRustReceive: the definitions that cross Ranking::bandPicturePort.
 
-/// WstxReceive::PeriodDecoded.
+/// WsjtRustReceive::PeriodDecoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PeriodDecoded {
     /// periodStartMs.
@@ -17,6 +17,6 @@ pub struct PeriodDecoded {
     pub decoded_late: bool,
 }
 
-/// WstxReceive::NewSource.
+/// WsjtRustReceive::NewSource.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NewSource;

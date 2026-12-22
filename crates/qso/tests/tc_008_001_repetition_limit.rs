@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use wstx_settings::SettingChange;
+use wsjt_rust_settings::SettingChange;
 
 const LIMIT: i64 = 3;
 

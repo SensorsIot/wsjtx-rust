@@ -13,14 +13,14 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-use wstx_ranking::band_picture::{
+use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DXpeditionFields, DecodedMessage, FieldDayFields,
     FreeTextFields, MessageFamily, NonstandardFields, PayloadFields, RTTYRoundupFields,
     StandardFields, TelemetryFields,
 };
-use wstx_ranking::qso::{Activity, QSOExchange, QSOExchangeKind};
-use wstx_ranking::receive::{NewSource, PeriodDecoded};
-use wstx_ranking::settings::{
+use wsjt_rust_ranking::qso::{Activity, QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::receive::{NewSource, PeriodDecoded};
+use wsjt_rust_ranking::settings::{
     AutoKeys, CQDirectiveList, Contest, Continent, CountedModes, CountryFile, CountryFileEntry,
     DXCCEntity, DXCCEntityList, DisplaySettings, DuplicateQSORule, LeaveMode, MostWantedList,
     MostWantedRow, MultiplierRule, OperatingMode, OperatingStrategy, OperatorAlertSound,
@@ -28,8 +28,8 @@ use wstx_ranking::settings::{
     WaterfallRows, WindowKind, WorkedBeforeBasis, WorkedBeforeScope, WorkedBeforeThing,
     WorkedSince,
 };
-use wstx_ranking::shack_log::ShackLogRecord;
-use wstx_ranking::{
+use wsjt_rust_ranking::shack_log::ShackLogRecord;
+use wsjt_rust_ranking::{
     AutoSeam, BandActivitySeam, BandPictureAttribute, BandPictureSeam, QSOValueOrder, RankedList,
     RankedMessage, Ranking, RankingSeams, RxFrequencySeam, SettingsAttribute, SettingsSeam,
     StationAttribute, StationSeam, WorkedBeforeSeam,
@@ -984,7 +984,7 @@ pub fn country_file_without(name: &str) -> CountryFile {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Decoded messages, as the band picture gives them (WstxBandPicture::DecodedMessage).
+// Decoded messages, as the band picture gives them (WsjtRustBandPicture::DecodedMessage).
 
 pub fn call(c: &str) -> CallsignField {
     CallsignField {
@@ -1255,7 +1255,7 @@ impl MessageExt for DecodedMessage {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Records of the shack log (WstxShackLog::ShackLogRecord).
+// Records of the shack log (WsjtRustShackLog::ShackLogRecord).
 
 static CONTACT_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -1301,7 +1301,7 @@ pub fn rec(callsign: &str, band: Option<&str>, qso_date: &str, time_on: &str) ->
         qsl_rcvd_via: None,
         eqsl_qsl_rcvd: None,
         eqsl_qslrdate: None,
-        app_wstxrust_contact_id: format!("test-{}", CONTACT_ID.fetch_add(1, Ordering::Relaxed)),
+        app_wsjtrust_contact_id: format!("test-{}", CONTACT_ID.fetch_add(1, Ordering::Relaxed)),
     }
 }
 

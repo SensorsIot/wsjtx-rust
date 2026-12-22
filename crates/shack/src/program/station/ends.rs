@@ -3,17 +3,17 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use wstx_bandpicture as band_picture;
-use wstx_qso::{HaltQSO, QSOEnded, QSOExchange, SetTxOffset, StartCQ};
-use wstx_receive as receive;
-use wstx_receive::{FreeSlotStatus, PeriodParity};
-use wstx_settings::{
+use wsjt_rust_bandpicture as band_picture;
+use wsjt_rust_qso::{HaltQSO, QSOEnded, QSOExchange, SetTxOffset, StartCQ};
+use wsjt_rust_receive as receive;
+use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
+use wsjt_rust_settings::{
     Activity, Contest, OperatingMode, OperatingStrategy, SettingsCollection, SettingsConnection,
     SettingsRequest, StationLetter, StationRecord, UpdateEntry,
 };
-use wstx_shacklog::{CompletedQSO, ContestSerialSent};
-use wstx_transmit::transmit::LATEST_START_PCT;
-use wstx_ui::StationItem;
+use wsjt_rust_shacklog::{CompletedQSO, ContestSerialSent};
+use wsjt_rust_transmit::transmit::LATEST_START_PCT;
+use wsjt_rust_ui::StationItem;
 
 use super::{BandPicture, CallStation, Context, NotForStation, SetByQso, StationThread, QSO};
 use crate::convert::Convert;
@@ -22,10 +22,10 @@ use crate::threads::{LogEvent, ShackEvent, TransmitEvent};
 
 /// ranking as it writes its neighbours' definitions.
 mod ranking {
-    pub use wstx_ranking::band_picture::DecodedMessage;
-    pub use wstx_ranking::settings::*;
-    pub use wstx_ranking::shack_log::ShackLogRecord;
-    pub use wstx_ranking::{RankedList, RankedMessage};
+    pub use wsjt_rust_ranking::band_picture::DecodedMessage;
+    pub use wsjt_rust_ranking::settings::*;
+    pub use wsjt_rust_ranking::shack_log::ShackLogRecord;
+    pub use wsjt_rust_ranking::{RankedList, RankedMessage};
 }
 
 /// Every CodeSeam of every part of the station.
@@ -522,7 +522,7 @@ impl band_picture::ShackLogSeam for Ends {
 
 // Ranking.
 
-impl wstx_ranking::SettingsSeam for Ends {
+impl wsjt_rust_ranking::SettingsSeam for Ends {
     fn callsign(&self) -> String {
         self.0.settings(|settings| settings.values.callsign.clone())
     }
@@ -596,7 +596,7 @@ impl wstx_ranking::SettingsSeam for Ends {
     }
 }
 
-impl wstx_ranking::BandPictureSeam for Ends {
+impl wsjt_rust_ranking::BandPictureSeam for Ends {
     fn receive_ready(&self) -> bool {
         self.0.receive_ready.get()
     }
@@ -614,13 +614,13 @@ impl wstx_ranking::BandPictureSeam for Ends {
     }
 }
 
-impl wstx_ranking::WorkedBeforeSeam for Ends {
+impl wsjt_rust_ranking::WorkedBeforeSeam for Ends {
     fn records(&self) -> Arc<Vec<ranking::ShackLogRecord>> {
         Arc::clone(&self.0.shared.log.read().records)
     }
 }
 
-impl wstx_ranking::StationSeam for Ends {
+impl wsjt_rust_ranking::StationSeam for Ends {
     fn selected_strategy(&self) -> ranking::OperatingStrategy {
         self.0.own(|own| own.selected_strategy.clone()).convert()
     }
@@ -646,13 +646,13 @@ impl wstx_ranking::StationSeam for Ends {
     }
 }
 
-impl wstx_ranking::AutoSeam for Ends {
+impl wsjt_rust_ranking::AutoSeam for Ends {
     fn ranked_list(&mut self, ranked_list: ranking::RankedList) {
         self.step(|station| station.at_auto(|auto| auto.ranked_list(ranked_list)));
     }
 }
 
-impl wstx_ranking::BandActivitySeam for Ends {
+impl wsjt_rust_ranking::BandActivitySeam for Ends {
     fn ranked_list(&mut self, ranked_list: ranking::RankedList) {
         self.step(|station| {
             let list = Box::new(ranked_list);
@@ -670,7 +670,7 @@ impl wstx_ranking::BandActivitySeam for Ends {
     }
 }
 
-impl wstx_ranking::RxFrequencySeam for Ends {
+impl wsjt_rust_ranking::RxFrequencySeam for Ends {
     /// The StationUI has it already: ranking gives it to Band Activity first, and both lists show the
     /// one item.
     fn ranked_message(&mut self, _ranked_message: ranking::RankedMessage) {}
@@ -678,7 +678,7 @@ impl wstx_ranking::RxFrequencySeam for Ends {
 
 // The QSO.
 
-impl wstx_qso::SettingsSeam for Ends {
+impl wsjt_rust_qso::SettingsSeam for Ends {
     fn callsign(&self) -> String {
         self.0.settings(|settings| settings.values.callsign.clone())
     }
@@ -726,7 +726,7 @@ impl wstx_qso::SettingsSeam for Ends {
     }
 }
 
-impl wstx_qso::StationSeam for Ends {
+impl wsjt_rust_qso::StationSeam for Ends {
     fn operating_mode(&self) -> OperatingMode {
         self.0.own(|own| own.operating_mode)
     }
@@ -807,13 +807,13 @@ impl Ends {
     }
 }
 
-impl wstx_qso::SelectorSeam for Ends {
+impl wsjt_rust_qso::SelectorSeam for Ends {
     fn qso_ended(&mut self, qso_ended: QSOEnded) {
         self.step(move |station| station.qso_ended(qso_ended));
     }
 }
 
-impl wstx_qso::TransmitSeam for Ends {
+impl wsjt_rust_qso::TransmitSeam for Ends {
     fn message_to_send_changed(
         &mut self,
         message_to_send: Option<String>,
@@ -839,7 +839,7 @@ impl wstx_qso::TransmitSeam for Ends {
     }
 }
 
-impl wstx_qso::ReceiveSeam for Ends {
+impl wsjt_rust_qso::ReceiveSeam for Ends {
     fn slice_live(&self) -> bool {
         self.0.slice_audio.get().slice_live
     }
@@ -863,7 +863,7 @@ impl wstx_qso::ReceiveSeam for Ends {
     }
 }
 
-impl wstx_qso::ShackLogSeam for Ends {
+impl wsjt_rust_qso::ShackLogSeam for Ends {
     fn next_contest_serial(&self) -> i64 {
         self.0.shared.log.read().next_contest_serial
     }
@@ -883,7 +883,7 @@ impl wstx_qso::ShackLogSeam for Ends {
 
 // Auto and the manual selector.
 
-impl wstx_auto::QsoSeam for Ends {
+impl wsjt_rust_auto::QsoSeam for Ends {
     fn call_station(&mut self, received_message: ranking::DecodedMessage) {
         Ends::call_station(self, received_message);
     }
@@ -921,7 +921,7 @@ impl wstx_auto::QsoSeam for Ends {
     }
 }
 
-impl wstx_auto::SettingsSeam for Ends {
+impl wsjt_rust_auto::SettingsSeam for Ends {
     fn operating_strategies(&self) -> Vec<OperatingStrategy> {
         self.0
             .settings(|settings| settings.values.operating_strategies.clone())
@@ -946,7 +946,7 @@ impl wstx_auto::SettingsSeam for Ends {
     }
 }
 
-impl wstx_auto::ReceiveSeam for Ends {
+impl wsjt_rust_auto::ReceiveSeam for Ends {
     fn receive_ready(&self) -> bool {
         self.0.receive_ready.get()
     }
@@ -956,7 +956,7 @@ impl wstx_auto::ReceiveSeam for Ends {
     }
 }
 
-impl wstx_auto::TransmitSeam for Ends {
+impl wsjt_rust_auto::TransmitSeam for Ends {
     fn tx_offset_hz(&self) -> f64 {
         self.0.transmit().tx_offset_hz
     }
@@ -967,7 +967,7 @@ impl wstx_auto::TransmitSeam for Ends {
     }
 }
 
-impl wstx_auto::StationSeam for Ends {
+impl wsjt_rust_auto::StationSeam for Ends {
     fn selected_strategy(&self) -> OperatingStrategy {
         self.0.own(|own| own.selected_strategy.clone())
     }
@@ -1013,7 +1013,7 @@ impl wstx_auto::StationSeam for Ends {
     }
 }
 
-impl wstx_manualselector::QsoSeam for Ends {
+impl wsjt_rust_manualselector::QsoSeam for Ends {
     fn call_station(&mut self, received_message: ranking::DecodedMessage) {
         Ends::call_station(self, received_message);
     }
@@ -1031,7 +1031,7 @@ impl wstx_manualselector::QsoSeam for Ends {
     }
 }
 
-impl wstx_manualselector::ManualChoiceSeam for Ends {
+impl wsjt_rust_manualselector::ManualChoiceSeam for Ends {
     fn not_for_station(&mut self, not_for_station: NotForStation) {
         self.0.not_for_station.replace(Some(not_for_station));
     }

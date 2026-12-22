@@ -12,11 +12,11 @@ mod common;
 
 use common::signal::*;
 use common::*;
-use wstx_receive::decoder_run_schedule as schedule;
-use wstx_receive::DecoderPoint::{BeforeEnd, EndGiven};
-use wstx_receive::FT8DecoderRun::{self, Final, First, Second};
-use wstx_receive::OperatingMode::Ft8;
-use wstx_receive::{AudioBlock, PeriodDecoded};
+use wsjt_rust_receive::decoder_run_schedule as schedule;
+use wsjt_rust_receive::DecoderPoint::{BeforeEnd, EndGiven};
+use wsjt_rust_receive::FT8DecoderRun::{self, Final, First, Second};
+use wsjt_rust_receive::OperatingMode::Ft8;
+use wsjt_rust_receive::{AudioBlock, PeriodDecoded};
 
 const P: i64 = 15_000;
 /// How long Receive does not run after the end is given.

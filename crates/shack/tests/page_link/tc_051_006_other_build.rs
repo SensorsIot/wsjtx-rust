@@ -6,9 +6,9 @@
 
 use std::time::Instant;
 
-use wstx_settings::Json;
-use wstx_settings::StationLetter::A;
-use wstx_ui::StationValue;
+use wsjt_rust_settings::Json;
+use wsjt_rust_settings::StationLetter::A;
+use wsjt_rust_ui::StationValue;
 
 use crate::common::HANGS;
 use crate::{shows, swr_text, LinkedPage, FIRST_SWR, SHACK_TIME_SHOWN};
@@ -64,7 +64,7 @@ fn stays(page: &mut LinkedPage) {
 /// Waits for the reload as the shack's time goes on.
 fn reloads(page: &mut LinkedPage, what: &str) {
     let start = Instant::now();
-    while page.eval("window.wstxTestMark === undefined") != Json::Bool(true) {
+    while page.eval("window.wsjtRustTestMark === undefined") != Json::Bool(true) {
         assert!(start.elapsed() < HANGS, "{what}");
         time_goes_on(page);
     }
@@ -76,9 +76,9 @@ fn a_reload_begun_takes_the_mark() {
     let mut page = LinkedPage::open();
     page.mark();
     assert!(page.marked());
-    let begun = page.eval("window.location.reload(); window.wstxTestLeaves === true");
+    let begun = page.eval("window.location.reload(); window.wsjtRustTestLeaves === true");
     assert_eq!(begun, Json::Bool(true));
-    page.wait("reloaded", "window.wstxTestMark === undefined");
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
 }
 
 fn connected(page: &mut LinkedPage) {
@@ -111,10 +111,10 @@ fn another_build_reloads_once_and_then_shows_the_entry() {
     let mut page = LinkedPage::open();
     page.mark();
     other_build_seen(&mut page);
-    page.wait("reloaded", "window.wstxTestMark === undefined");
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
     connected(&mut page);
     let (_, other) = builds(&page);
-    let kept = page.eval("sessionStorage.getItem('wstx.reloaded_build')");
+    let kept = page.eval("sessionStorage.getItem('wsjt-rust.reloaded_build')");
     assert_eq!(kept, Json::String(other));
     page.mark();
     page.relay.cut_all();
@@ -131,7 +131,7 @@ fn a_build_already_reloaded_for_shows_the_entry_alone() {
     let mut page = LinkedPage::open();
     let (_, other) = builds(&page);
     page.eval(&format!(
-        "sessionStorage.setItem('wstx.reloaded_build', '{other}')"
+        "sessionStorage.setItem('wsjt-rust.reloaded_build', '{other}')"
     ));
     page.mark();
     other_build_seen(&mut page);
@@ -247,5 +247,5 @@ fn a_click_on_the_entry_reloads_at_once() {
     connected(&mut page);
     page.wait("the entry shackUpdated", UPDATED);
     page.eval("document.querySelector('[data-entry=\"shack_updated\"]').click()");
-    page.wait("reloaded", "window.wstxTestMark === undefined");
+    page.wait("reloaded", "window.wsjtRustTestMark === undefined");
 }

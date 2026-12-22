@@ -7,7 +7,7 @@
 use std::sync::atomic::{AtomicI64, Ordering::SeqCst};
 use std::sync::Arc;
 
-use wstx_shacktime::*;
+use wsjt_rust_shacktime::*;
 
 pub const HOUR_MS: i64 = 3_600_000;
 

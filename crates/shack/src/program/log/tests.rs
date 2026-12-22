@@ -3,12 +3,12 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wstx_settings::StationLetter::{A, B};
-use wstx_shacklog::{
+use wsjt_rust_settings::StationLetter::{A, B};
+use wsjt_rust_shacklog::{
     ADIFFile, ControlsSeam, ExportLog, ImportRefusalReason, ImportRefused, LogAgain,
     LogAgainAnswer, LogImport, ShackUISeam,
 };
-use wstx_ui::{ActId, AnswerItem};
+use wsjt_rust_ui::{ActId, AnswerItem};
 
 use super::{Given, LogEnds};
 use crate::program::tests::shared;

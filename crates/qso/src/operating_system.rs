@@ -1,4 +1,4 @@
-//! WstxCarriers::OperatingSystem as the QSO uses it.
+//! WsjtRustCarriers::OperatingSystem as the QSO uses it.
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};

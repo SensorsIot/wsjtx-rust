@@ -1,9 +1,9 @@
 //! The code and the text of each refusal and each failure an owner answers with ('CL-003-12').
 
 use crate::flows::AnswerItem;
-use wstx_ranking::RankingRefusalReason;
-use wstx_settings::{SettingsFailure, SettingsRefusal, WhatRuns};
-use wstx_shacklog::{ADIFaultKind, ImportRefusalReason};
+use wsjt_rust_ranking::RankingRefusalReason;
+use wsjt_rust_settings::{SettingsFailure, SettingsRefusal, WhatRuns};
+use wsjt_rust_shacklog::{ADIFaultKind, ImportRefusalReason};
 
 /// The code and the text of a refusal or a failure; none for an item that is neither. A
 /// NotForStation asks the operator instead of refusing him, and its code lets the page tell it from

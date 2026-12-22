@@ -1,5 +1,5 @@
 //! What the tests over real files share: the names of the settings' files as
-//! WstxSettings::SettingsFiles gives them, starts over a folder, the changes of each part, and
+//! WsjtRustSettings::SettingsFiles gives them, starts over a folder, the changes of each part, and
 //! another program that holds a file or a directory.
 
 use std::fs::{self, File, OpenOptions};

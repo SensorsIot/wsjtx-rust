@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use common::json::Json;
 use common::*;
-use wstx_settings::*;
+use wsjt_rust_settings::*;
 
 #[test]
 fn storage_applies_a_kept_step_and_keeps_aside_what_it_names() {

@@ -2,8 +2,8 @@
 
 use std::cmp::{Ordering, Reverse};
 
-use wstx_ranking::band_picture::DecodedMessage;
-use wstx_ranking::{RankedList, RankedMessage, RankingResultKind};
+use wsjt_rust_ranking::band_picture::DecodedMessage;
+use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
 
 use crate::message::sender;
 

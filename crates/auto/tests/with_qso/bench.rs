@@ -11,12 +11,12 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use wstx_auto::*;
-use wstx_bandpicture as bp;
-use wstx_qso::{CallStation, HaltQSO, QSOEnded, QSOExchange, SetTxOffset, StartCQ};
-use wstx_ranking as rk;
-use wstx_receive::{FreeSlotStatus, PeriodParity};
-use wstx_settings::{
+use wsjt_rust_auto::*;
+use wsjt_rust_bandpicture as bp;
+use wsjt_rust_qso::{CallStation, HaltQSO, QSOEnded, QSOExchange, SetTxOffset, StartCQ};
+use wsjt_rust_ranking as rk;
+use wsjt_rust_receive::{FreeSlotStatus, PeriodParity};
+use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Activity, AutoKeys, Contest, LeaveMode,
     OperatingMode, OperatingStrategy,
 };
@@ -27,8 +27,8 @@ pub mod shack;
 use crate::of_ranking::of_ranking;
 
 pub use shack::{fox, free_slots, standard, HIS, HZ, LOUD_DB, MINUTE_MS, OTHER, OWN, T0};
-pub use wstx_receive::PeriodParity::{Even, Odd};
-pub use wstx_settings::OperatingMode::{Ft4, Ft8};
+pub use wsjt_rust_receive::PeriodParity::{Even, Odd};
+pub use wsjt_rust_settings::OperatingMode::{Ft4, Ft8};
 
 /// A station beside HIS and OTHER.
 pub const THIRD: &str = "G4ABC";
@@ -189,7 +189,7 @@ impl Around {
     fn ask(&self, asked: Asked) {
         self.asked.borrow_mut().push(asked);
     }
-    fn of_qso<T>(&self, of: impl FnOnce(&wstx_qso::QSO) -> T) -> T {
+    fn of_qso<T>(&self, of: impl FnOnce(&wsjt_rust_qso::QSO) -> T) -> T {
         of(&self.shack.borrow().qso)
     }
     fn of_shack<T>(&self, of: impl FnOnce(&shack::Values) -> T) -> T {

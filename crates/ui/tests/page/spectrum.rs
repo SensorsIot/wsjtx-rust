@@ -2,15 +2,15 @@
 //! its frequency scale lies, and the subscriptions the page sends the shack.
 
 use crate::prelude::*;
-use wstx_receive::{DetailedSpectrumRow, FreeSlot, FreeSlotStatus, SpectrumRow};
+use wsjt_rust_receive::{DetailedSpectrumRow, FreeSlot, FreeSlotStatus, SpectrumRow};
 
 /// The slice audio's samples in a second.
 pub const SAMPLES_PER_SECOND: u64 = 12_000;
 
-/// The slice audio of a detailed row, in ms (WstxReceive::DetailedSpectrumRow: 0.2 s).
+/// The slice audio of a detailed row, in ms (WsjtRustReceive::DetailedSpectrumRow: 0.2 s).
 pub const DETAILED_MS: u64 = 200;
 
-/// The slice audio of a spectrum row, in ms (WstxReceive::SpectrumRow: one second).
+/// The slice audio of a spectrum row, in ms (WsjtRustReceive::SpectrumRow: one second).
 pub const THIN_MS: u64 = 1000;
 
 /// The first sample of the rows of a test: 5 s into the base period, so that no period's start
@@ -174,7 +174,7 @@ pub fn expected_index(
 /// context does not matter.
 pub fn column(page: &mut Page, share: f64) -> Vec<Rgb> {
     let found = page.eval(&format!(
-        "(() => {{ const c = __wstx.one({}); if (!c) return null; \
+        "(() => {{ const c = __wsjtRust.one({}); if (!c) return null; \
          const box = c.getBoundingClientRect(); \
          const o = document.createElement('canvas'); o.width = c.width; o.height = c.height; \
          const g = o.getContext('2d'); g.drawImage(c, 0, 0); \
@@ -218,14 +218,14 @@ pub fn bands(column: &[Rgb]) -> Vec<Rgb> {
 /// The SaveShack an act gives, by the ShackUI's route or a StationUI's: the waterfall gives it
 /// over the controls' settingsPort ('CL-006-08'), and the route is not the promise.
 #[track_caller]
-pub fn save_shack_of(post: &Post) -> wstx_settings::SaveShack {
+pub fn save_shack_of(post: &Post) -> wsjt_rust_settings::SaveShack {
     match post.station {
         None => match post.shack_act() {
-            wstx_ui::ShackAct::SaveShack(save) => save,
+            wsjt_rust_ui::ShackAct::SaveShack(save) => save,
             other => panic!("a SaveShack: {other:?}"),
         },
         Some(_) => match post.station_act() {
-            wstx_ui::StationAct::SaveShack(save) => save,
+            wsjt_rust_ui::StationAct::SaveShack(save) => save,
             other => panic!("a SaveShack: {other:?}"),
         },
     }
@@ -233,14 +233,14 @@ pub fn save_shack_of(post: &Post) -> wstx_settings::SaveShack {
 
 /// The one change of a SaveShack of the display settings, given without a revision.
 #[track_caller]
-pub fn display_change(post: &Post) -> wstx_settings::DisplaySettingChange {
+pub fn display_change(post: &Post) -> wsjt_rust_settings::DisplaySettingChange {
     let save = save_shack_of(post);
     assert_eq!(
         save.expected_revision, None,
         "a view change without a revision"
     );
     match save.changes.as_slice() {
-        [wstx_settings::SettingChange::DisplaySetting(change)] => *change,
+        [wsjt_rust_settings::SettingChange::DisplaySetting(change)] => *change,
         other => panic!("one display setting: {other:?}"),
     }
 }
@@ -261,7 +261,7 @@ pub fn hover(page: &mut Page, x: f64, y: f64) {
 /// The last subscription of the spectrum rows the page sent the shack for a station: its type.
 pub fn last_subscription(page: &mut Page, station: &str) -> Option<String> {
     match page.eval(&format!(
-        "(() => {{ const all = __wstx.records.sent.map(s => {{ try {{ return JSON.parse(s.text); }} \
+        "(() => {{ const all = __wsjtRust.records.sent.map(s => {{ try {{ return JSON.parse(s.text); }} \
          catch (e) {{ return null; }} }}).filter(m => m && String(m.type).startsWith('spectrum.') \
          && m.station === {}); return all.length ? all[all.length - 1].type : null; }})()",
         quoted(station)

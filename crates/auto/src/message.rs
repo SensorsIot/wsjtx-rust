@@ -1,8 +1,8 @@
 //! What Auto reads of a decoded message: the station that sends it, whether it goes to the shack,
 //! and whether it ends a QSO.
 
-use wstx_qso::Activity;
-use wstx_ranking::band_picture::{
+use wsjt_rust_qso::Activity;
+use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, NonstandardFields, PayloadFields,
 };
 

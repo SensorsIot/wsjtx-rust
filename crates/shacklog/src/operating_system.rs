@@ -13,8 +13,8 @@ use std::thread;
 use std::time::Instant;
 
 use socket2::{Domain, Protocol, SockAddr, Socket, Type};
-use wstx_settings::OperatingSystemRandom;
-use wstx_shacktime::{CurrentTimeMs, ShackTime};
+use wsjt_rust_settings::OperatingSystemRandom;
+use wsjt_rust_shacktime::{CurrentTimeMs, ShackTime};
 
 use crate::seams::{
     FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
@@ -29,9 +29,9 @@ pub struct LogFolder {
 
 impl LogFolder {
     /// The name of the log file in its folder.
-    const LOG_FILE: &'static str = "wstx-shacklog.adi";
+    const LOG_FILE: &'static str = "wsjt-rust-shacklog.adi";
     /// The new content, beside the log file until it takes its place.
-    const NEW_FILE: &'static str = "wstx-shacklog.adi.new";
+    const NEW_FILE: &'static str = "wsjt-rust-shacklog.adi.new";
 
     /// The folder `folder`: the path of SettingsPort::runDirectory, or the program's directory
     /// where it has none, as the entry point takes it at the shack's start.
@@ -155,7 +155,7 @@ impl UdpSeam for OperatingSystemUdp {
         let (sender, receiver) = mpsc::channel();
         let (address, port) = (opening.address.clone(), opening.port);
         let resolved = match thread::Builder::new()
-            .name("wstx-shacklog-resolve".into())
+            .name("wsjt-rust-shacklog-resolve".into())
             .spawn(move || {
                 // The answer to an opening that was dropped is not taken.
                 let _ = sender.send(resolve(&address, port));
@@ -359,7 +359,7 @@ impl UploadFileSeam for UploadFolder {
         let (path, mut file) = loop {
             self.written = self.written.wrapping_add(1);
             let path = self.folder.join(format!(
-                "wstx-lotw-upload-{}-{}.adi",
+                "wsjt-rust-lotw-upload-{}-{}.adi",
                 std::process::id(),
                 self.written
             ));
@@ -421,7 +421,7 @@ impl ShackTimeSeam for Rc<RefCell<ShackTime>> {
 
 impl RandomSeam for OperatingSystemRandom {
     fn random_u32(&mut self) -> u32 {
-        wstx_settings::RandomSeam::random_u32(self)
+        wsjt_rust_settings::RandomSeam::random_u32(self)
     }
 }
 

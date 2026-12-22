@@ -3,25 +3,25 @@
 use super::Features;
 use crate::neighbours::{OperatingModeRefused, StrategySelectionRefused};
 use crate::port::{MostWantedListDate, OffReason, TransmitCondition};
-use wstx_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
-use wstx_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
-use wstx_manualselector::{NotForStation, WaitingStart};
-use wstx_qso::{FoxCheckResult, FoxVerificationResult, Message, TxChoice};
-use wstx_radiocontroller::{
+use wsjt_rust_auto::{LeaveCount, LeaveReason, Leaving, RetryPause, WaitReason};
+use wsjt_rust_bandpicture::{FeedCondition, HearingCondition, OtherStationHearing};
+use wsjt_rust_manualselector::{NotForStation, WaitingStart};
+use wsjt_rust_qso::{FoxCheckResult, FoxVerificationResult, Message, TxChoice};
+use wsjt_rust_radiocontroller::{
     AudioCondition, BandOffer, BandRefusal, HaltCause, LevelMode, LevelResult, LevelWarning,
     MeterReadings, RadioAbility, RadioNotReady,
 };
-use wstx_ranking::{
+use wsjt_rust_ranking::{
     band_picture as ranked, ContestRankingResult, ContestTally, DXpeditionAddressee,
     DisplayedDXCCEntity, GridDistance, Highlight, NotWorkedBeforeFlag, OperatorAlertEntry,
     RankedList, RankedMessage, RankingRefusalReason, RankingRefused, RankingResultKind,
     WorkedBeforeResult,
 };
-use wstx_receive::{
+use wsjt_rust_receive::{
     DetailedSpectrumRow, FreeSlot, FreeSlotGridOffset, FreeSlotStatus, LevelMark, ReceiveNotReady,
     SpectrumRow,
 };
-use wstx_settings::{
+use wsjt_rust_settings::{
     Activity, AudioDirection, AudioEndpointEntry, AudioEndpointFailure, BandLevel, BandPower,
     CabrilloHeader, CatPlace, Contest, Continent, CountryFileSource, CountryFileStatus,
     DecodeDepth, DisplaySettings, Json, OperatingMode, OperatingStrategy, RadioChoice,
@@ -29,15 +29,15 @@ use wstx_settings::{
     SettingsRefusal, SettingsRefused, SettingsTaken, SplitOperation, StationLetter, StationUIPlace,
     ToJson, UDPTarget, WantedEntry, WhatRuns, WorkingFrequency,
 };
-use wstx_shacklog::{
+use wsjt_rust_shacklog::{
     ADIFFile, ADIFault, ADIFaultKind, CabrilloFile, CabrilloRefused, ImportRefusalReason,
     ImportRefused, ImportResult, LoTWUploadCause, LoTWUploadFailure, LogAgainAnswer, LogFileRead,
     LogQSO, QSOKept, UDPCondition, UDPTargetCondition,
 };
-use wstx_shacktime::{CurrentTimeMs, ShackTimeCondition};
-use wstx_transmit::{TransmissionRefusal, TransmitterRefusal};
+use wsjt_rust_shacktime::{CurrentTimeMs, ShackTimeCondition};
+use wsjt_rust_transmit::{TransmissionRefusal, TransmitterRefusal};
 
-/// What crosses a link, as JSON. wstx_settings::ToJson is the same for the values the settings keep;
+/// What crosses a link, as JSON. wsjt_rust_settings::ToJson is the same for the values the settings keep;
 /// the types of the other crates cannot have it here.
 pub(super) trait OnLink {
     /// The value as the member of an object; none for an absent one.
@@ -595,9 +595,11 @@ macro_rules! decoded_message {
         });
     };
 }
-use wstx_bandpicture as decoded;
-use wstx_bandpicture::{QSOExchange, QSOExchangeKind};
-use wstx_ranking::qso::{QSOExchange as RankedExchange, QSOExchangeKind as RankedExchangeKind};
+use wsjt_rust_bandpicture as decoded;
+use wsjt_rust_bandpicture::{QSOExchange, QSOExchangeKind};
+use wsjt_rust_ranking::qso::{
+    QSOExchange as RankedExchange, QSOExchangeKind as RankedExchangeKind,
+};
 decoded_message!(decoded, QSOExchange, QSOExchangeKind);
 decoded_message!(ranked, RankedExchange, RankedExchangeKind);
 
@@ -678,7 +680,7 @@ choice!(WorkedBeforeResult {
     WorkedOtherBandOrOperatingMode,
     WorkedThisBandAndOperatingMode,
 });
-choice!(wstx_ranking::settings::Continent {
+choice!(wsjt_rust_ranking::settings::Continent {
     Af,
     An,
     As,
@@ -687,14 +689,14 @@ choice!(wstx_ranking::settings::Continent {
     Oc,
     Sa
 });
-choice!(wstx_ranking::settings::OperatingMode { Ft8, Ft4 });
-choice!(wstx_ranking::settings::OperatorAlertSound {
+choice!(wsjt_rust_ranking::settings::OperatingMode { Ft8, Ft4 });
+choice!(wsjt_rust_ranking::settings::OperatorAlertSound {
     OldPhone,
     Bell,
     Chime,
     Beep
 });
-item!(wstx_ranking::receive::PeriodDecoded {
+item!(wsjt_rust_ranking::receive::PeriodDecoded {
     period_start_ms,
     first_number,
     next_number,

@@ -9,7 +9,7 @@ use std::fs;
 
 use support::adif::*;
 use support::*;
-use wstx_shacklog::*;
+use wsjt_rust_shacklog::*;
 
 // Proves: TC-011-001-P
 #[test]
@@ -44,7 +44,7 @@ fn completed_qso_whose_id_the_shack_log_holds_adds_nothing_and_is_reported_nowhe
     b.restart();
 
     let mut again = qso(2);
-    again.app_wstxrust_contact_id = q.app_wstxrust_contact_id.clone();
+    again.app_wsjtrust_contact_id = q.app_wsjtrust_contact_id.clone();
     b.complete("B", again);
 
     assert_eq!(b.records(), [record_of(&q)]);

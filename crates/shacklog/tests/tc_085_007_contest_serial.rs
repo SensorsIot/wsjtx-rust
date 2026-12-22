@@ -9,11 +9,11 @@ use std::fs;
 
 use support::adif::*;
 use support::*;
-use wstx_shacklog::*;
+use wsjt_rust_shacklog::*;
 
 const LOGGED_ID: &str = "ARRL-DIGI";
 
-fn digi() -> wstx_settings::Contest {
+fn digi() -> wsjt_rust_settings::Contest {
     contest("ARRLDIGI", Some(LOGGED_ID))
 }
 

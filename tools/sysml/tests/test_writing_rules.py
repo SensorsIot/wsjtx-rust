@@ -15,7 +15,7 @@ tool = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tool)
 
 KEY = "clock/Clock.sysml"
-ACCEPTED = """package WstxClockPart {
+ACCEPTED = """package WsjtRustClockPart {
     doc /* The clock of a station, which a date such as 2000-01-01 may name. */
     comment Offset /* The difference of the station time from the time heard. */
     part def Clock {

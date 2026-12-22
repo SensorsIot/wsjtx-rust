@@ -1,9 +1,9 @@
-//! The values of WstxRadioController.
+//! The values of WsjtRustRadioController.
 
-/// WstxRadioController::TxLevel.
+/// WsjtRustRadioController::TxLevel.
 pub mod tx_level {
     /// levelMinDb and levelMaxDb, the range the settings keep commonTxLevel in too.
-    pub use wstx_settings::tx_level::{LEVEL_MAX_DB, LEVEL_MIN_DB};
+    pub use wsjt_rust_settings::tx_level::{LEVEL_MAX_DB, LEVEL_MIN_DB};
     /// stepDb.
     pub const STEP_DB: i64 = 1;
     /// playbackScale.
@@ -14,7 +14,7 @@ pub mod tx_level {
     pub const METER_READ_MAX_MS: i64 = 400;
 }
 
-/// WstxRadioController::LevelFinding.
+/// WsjtRustRadioController::LevelFinding.
 pub mod level_finding {
     /// startDb.
     pub const START_DB: i64 = -30;
@@ -24,7 +24,7 @@ pub mod level_finding {
     pub const SWR_FAULT_X10: i64 = 30;
 }
 
-/// WstxRadioController::LevelMonitor.
+/// WsjtRustRadioController::LevelMonitor.
 pub mod level_monitor {
     /// meterMinRemainingMs.
     pub const METER_MIN_REMAINING_MS: i64 = 2000;
@@ -42,7 +42,7 @@ pub mod level_monitor {
     pub const CONSECUTIVE_READINGS: i64 = 3;
 }
 
-/// WstxRadioController::SplitRule.
+/// WsjtRustRadioController::SplitRule.
 pub mod split_rule {
     /// shiftStepHz.
     pub const SHIFT_STEP_HZ: i64 = 500;
@@ -50,7 +50,7 @@ pub mod split_rule {
     pub const TONE_LOW_HZ: i64 = 1500;
 }
 
-/// WstxRadioController::LinkTimes.
+/// WsjtRustRadioController::LinkTimes.
 pub mod link_times {
     /// pollMs.
     pub const POLL_MS: i64 = 500;
@@ -62,7 +62,7 @@ pub mod link_times {
     pub const MAX_RETRY_SECONDS: i64 = 8;
 }
 
-/// WstxRadioController::KeyingLimits.
+/// WsjtRustRadioController::KeyingLimits.
 pub mod keying_limits {
     /// switchMaxMs.
     pub const SWITCH_MAX_MS: i64 = 1000;
@@ -72,13 +72,13 @@ pub mod keying_limits {
     pub const CLOSING_RELEASE_MAX_MS: i64 = 250;
 }
 
-/// WstxRadioController::RadioModeLimits.
+/// WsjtRustRadioController::RadioModeLimits.
 pub mod radio_mode_limits {
     /// radioPassbandHz.
     pub const RADIO_PASSBAND_HZ: i64 = 3000;
 }
 
-/// WstxRadioController::ReopenWait.
+/// WsjtRustRadioController::ReopenWait.
 pub mod reopen_wait {
     /// firstRetryMs.
     pub const FIRST_RETRY_MS: i64 = 1000;
@@ -86,7 +86,7 @@ pub mod reopen_wait {
     pub const MAX_RETRY_MS: i64 = 8000;
 }
 
-/// WstxRadioController::OutputLimits.
+/// WsjtRustRadioController::OutputLimits.
 pub mod output_limits {
     /// sampleRateHz.
     pub const SAMPLE_RATE_HZ: u32 = 48_000;
@@ -98,7 +98,7 @@ pub mod output_limits {
     pub const SILENCE_PREFILL_MS: i64 = 20;
 }
 
-/// WstxRadioController::StreamIntake.
+/// WsjtRustRadioController::StreamIntake.
 pub mod stream_intake {
     /// rateHz.
     pub const RATE_HZ: u32 = 48_000;
@@ -110,7 +110,7 @@ pub mod stream_intake {
     pub const UNKNOWN_GAP_MS: i64 = 200;
 }
 
-/// WstxRadioController::SessionLife.
+/// WsjtRustRadioController::SessionLife.
 pub mod session_life {
     /// stepSeconds.
     pub const STEP_SECONDS: i64 = 5;
@@ -122,13 +122,13 @@ pub mod session_life {
     pub const ADMITTED_VERSION: &str = "1.4.0.0";
 }
 
-/// WstxRadioController::SliceMode.
+/// WsjtRustRadioController::SliceMode.
 pub mod slice_mode {
     /// sliceMode.
     pub const SLICE_MODE: &str = "DIGU";
 }
 
-/// WstxRadioController::CaptureStream.
+/// WsjtRustRadioController::CaptureStream.
 pub mod capture_stream {
     /// rateHz.
     pub const RATE_HZ: u32 = 12_000;
@@ -148,7 +148,7 @@ pub mod capture_stream {
     pub const BLOCK_SAMPLES_MAX: usize = 240;
 }
 
-/// WstxRadioController::CaptureClock.
+/// WsjtRustRadioController::CaptureClock.
 pub mod capture_clock {
     /// reanchorMs.
     pub const REANCHOR_MS: i64 = 50;

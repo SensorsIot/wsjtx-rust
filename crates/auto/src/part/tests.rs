@@ -4,18 +4,18 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use wstx_qso::{
+use wsjt_rust_qso::{
     Activity, ChoicePurpose, HaltQSO, PeriodParity, QSOEnded, QSOExchange, SetTxOffset, StartCQ,
     TxChoice,
 };
-use wstx_ranking::band_picture::{
+use wsjt_rust_ranking::band_picture::{
     CallsignField, CallsignFieldKind, DecodedMessage, PayloadFields, StandardFields,
 };
-use wstx_ranking::qso::QSOExchangeKind;
-use wstx_ranking::receive::PeriodDecoded;
-use wstx_ranking::{RankedList, RankedMessage, RankingResultKind};
-use wstx_receive::FreeSlotStatus;
-use wstx_settings::{
+use wsjt_rust_ranking::qso::QSOExchangeKind;
+use wsjt_rust_ranking::receive::PeriodDecoded;
+use wsjt_rust_ranking::{RankedList, RankedMessage, RankingResultKind};
+use wsjt_rust_receive::FreeSlotStatus;
+use wsjt_rust_settings::{
     builtin_operating_strategies, contest_table, Contest, LeaveMode, OperatingMode,
     OperatingStrategy,
 };
@@ -313,7 +313,7 @@ fn standard(to: &str, from: &str, tail: &str, period: i64, frequency_hz: f64) ->
             to_callsign: field(to_kind, to),
             from_callsign: field(CallsignFieldKind::IsCallsign, from),
             ack: false,
-            exchange: wstx_ranking::qso::QSOExchange {
+            exchange: wsjt_rust_ranking::qso::QSOExchange {
                 exchange_kind: QSOExchangeKind::Blank,
                 text_value: None,
                 numeric_value: None,

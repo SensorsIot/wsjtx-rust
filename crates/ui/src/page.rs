@@ -33,8 +33,8 @@ macro_rules! page_file {
 /// The BrowserPage itself, which the link serves at `/` with the program's build in BUILD_PLACE.
 pub const INDEX: PageFile = page_file!("index.html", HTML);
 
-/// The text of INDEX that stands for the program's build (WstxShack::ClientBuild) in data-build of
-/// its body. The build is made of the files before it is filled in.
+/// The text of INDEX that stands for the program's build (WsjtRustShack::ClientBuild) in data-build
+/// of its body. The build is made of the files before it is filled in.
 pub const BUILD_PLACE: &str = "{{client_build}}";
 
 /// Every other file of the BrowserPage.

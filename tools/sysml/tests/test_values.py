@@ -35,7 +35,7 @@ WARNING_RULE = """pub mod warning_rule {
 }
 """
 FILES = {
-    "docs/sysml/clock/Clock.sysml": """package WstxClockPart {
+    "docs/sysml/clock/Clock.sysml": """package WsjtRustClockPart {
     part def ClockService {
         @ImplementedIn {
             module = "server/src/clock/air.rs; server/src/clock/check.rs; client/src/clock/clock.js";
@@ -43,9 +43,9 @@ FILES = {
     }
 }
 """,
-    CLOCK: """package WstxStationClock {
+    CLOCK: """package WsjtRustStationClock {
     private import ScalarValues::*;
-    private import WstxClockPart::ClockService;
+    private import WsjtRustClockPart::ClockService;
 
     requirement <'CL-043-01'> 'Station time' {
         subject clock : ClockService;
@@ -81,7 +81,7 @@ FILES = {
     }
 
     attribute def TimeServerCheck {
-        doc /* The environment variable WSTX_SNTP_SERVERS gives another list of servers. */
+        doc /* The environment variable WSJT_RUST_SNTP_SERVERS gives another list of servers. */
         attribute maxOffsetMs : Integer = 500;
     }
 
@@ -110,9 +110,9 @@ FILES = {
     }
 }
 """,
-    "docs/sysml/web/StationTime.sysml": """package WstxStationTime {
+    "docs/sysml/web/StationTime.sysml": """package WsjtRustStationTime {
     requirement <'CL-044-01'> 'Drift bounded' {
-        doc /* The station time stays within WstxStationClock::Drift. */
+        doc /* The station time stays within WsjtRustStationClock::Drift. */
         @BuildStatus { build = ImplementationStatus::target; }
     }
 }
@@ -164,7 +164,7 @@ pub mod time_server_check {
     CHECK: """pub const START_CORRECTION_MS: i64 = 0;
 
 pub fn servers() -> String {
-    std::env::var("WSTX_SNTP_SERVERS").unwrap_or_default()
+    std::env::var("WSJT_RUST_SNTP_SERVERS").unwrap_or_default()
 }
 
 pub fn beacon(now: u64) -> serde_json::Value {
@@ -228,12 +228,12 @@ class ValuesTest(unittest.TestCase):
         """TV-145 (TR-16): a constant unequal to its model value is refused."""
         self.check({
             "unequal": ([(AIR, "2 * 60;", "2 * 60 + 1;")],
-                        [f"Model and code differ: WstxStationClock::AirClock::windowSeconds: model 120, code 2 * 60 + 1: {KEY}:27"]),
+                        [f"Model and code differ: WsjtRustStationClock::AirClock::windowSeconds: model 120, code 2 * 60 + 1: {KEY}:27"]),
             "swapped between A::F and B::F": (
                 [(AIR, "MAX_AGE_SECONDS: u64 = 60;\n    pub const WINDOW", "MAX_AGE_SECONDS: u64 = 90;\n    pub const WINDOW"),
                  (AIR, "MAX_AGE_SECONDS: u64 = 90;\n    pub const SLEW", "MAX_AGE_SECONDS: u64 = 60;\n    pub const SLEW")],
-                [f"Model and code differ: WstxStationClock::AirClock::maxAgeSeconds: model 60, code 90: {KEY}:26",
-                 f"Model and code differ: WstxStationClock::Correction::maxAgeSeconds: model 90, code 60: {KEY}:31"]),
+                [f"Model and code differ: WsjtRustStationClock::AirClock::maxAgeSeconds: model 60, code 90: {KEY}:26",
+                 f"Model and code differ: WsjtRustStationClock::Correction::maxAgeSeconds: model 90, code 60: {KEY}:31"]),
         })
 
     def test_element_its_code_does_not_hold_is_not_compared(self):
@@ -243,7 +243,7 @@ class ValuesTest(unittest.TestCase):
             "constant removed": ([(CHECK, "pub const START_CORRECTION_MS: i64 = 0;\n", "")], []),
             "literal": ([(CHECK, '"heartbeat"', '"pulse"')], []),
             "wire name": ([(CHECK, '"sent_at"', '"sent"')], []),
-            "variable": ([(CHECK, '"WSTX_SNTP_SERVERS"', '"WSTX_TIME_SERVERS"')], []),
+            "variable": ([(CHECK, '"WSJT_RUST_SNTP_SERVERS"', '"WSJT_RUST_TIME_SERVERS"')], []),
         })
 
     def test_wire_name_in_the_snake_form(self):
@@ -292,7 +292,7 @@ class ValuesTest(unittest.TestCase):
         """TV-265 (TR-16): an unequal value whose element states `@BuildStatus` implemented, or
         whose sibling element alone states partial, is refused."""
         unequal = (AIR, "2 * 60;", "2 * 60 + 1;")
-        line = f"Model and code differ: WstxStationClock::AirClock::windowSeconds: model 120, code 2 * 60 + 1: {KEY}:27"
+        line = f"Model and code differ: WsjtRustStationClock::AirClock::windowSeconds: model 120, code 2 * 60 + 1: {KEY}:27"
         self.check({
             "element implemented": ([unequal, (CLOCK, "attribute windowSeconds : Integer = 120;",
                                                "attribute windowSeconds : Integer = 120 { "
@@ -310,7 +310,7 @@ class ValuesTest(unittest.TestCase):
         moved = [("docs/sysml/clock/Clock.sysml", "server/src/clock/air.rs", crate), (AIR, FILES[AIR], "")]
         self.assertEqual(self.faults(moved, added={crate: FILES[AIR]}), [])
         self.assertEqual(self.faults(moved, added={crate: FILES[AIR].replace("2 * 60;", "2 * 60 + 1;")}),
-                         [f"Model and code differ: WstxStationClock::AirClock::windowSeconds: model 120, code 2 * 60 + 1: {KEY}:27"])
+                         [f"Model and code differ: WsjtRustStationClock::AirClock::windowSeconds: model 120, code 2 * 60 + 1: {KEY}:27"])
 
     def test_tv299_constant_on_a_unit_struct(self):
         """TV-299 (TR-16): `D::F` on a unit struct `D` is compared: equal is accepted, unequal
@@ -319,7 +319,7 @@ class ValuesTest(unittest.TestCase):
         self.check({
             "equal": ([unit], []),
             "unequal": ([unit, (AIR, "MAX_AGE_SECONDS: u64 = 60;", "MAX_AGE_SECONDS: u64 = 61;")],
-                        [f"Model and code differ: WstxStationClock::AirClock::maxAgeSeconds: model 60, code 61: {KEY}:26"]),
+                        [f"Model and code differ: WsjtRustStationClock::AirClock::maxAgeSeconds: model 60, code 61: {KEY}:26"]),
         })
 
     def test_constant_outside_its_code_is_not_compared(self):

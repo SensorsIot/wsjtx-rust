@@ -11,8 +11,8 @@ use std::net::Ipv4Addr;
 use support::adif::*;
 use support::wire::{self, Message};
 use support::*;
-use wstx_settings::{UDPMessage, UDPTarget};
-use wstx_shacklog::*;
+use wsjt_rust_settings::{UDPMessage, UDPTarget};
+use wsjt_rust_shacklog::*;
 
 const RUN_MS: i64 = ShackLog::RUN_INTERVAL_MS as i64;
 const PULSE_MS: i64 = protocol_values::PULSE_SECONDS * 1000;

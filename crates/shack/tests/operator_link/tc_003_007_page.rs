@@ -1,8 +1,8 @@
 //! TC-003-007: the BrowserPage, its files and its manifest served, with the program's build and
 //! its commit ('CL-003-16').
 
-use wstx_shack::{client_build, source_commit};
-use wstx_ui::{BUILD_PLACE, INDEX, PAGE_FILES};
+use wsjt_rust_shack::{client_build, source_commit};
+use wsjt_rust_ui::{BUILD_PLACE, INDEX, PAGE_FILES};
 
 use crate::common::json::Json;
 use crate::common::link::{assert_answer_headers, Setup, TestLink, COMMIT};
@@ -25,7 +25,7 @@ fn the_page_carries_the_build_the_socket_names_and_the_commit() {
     assert_eq!(answer.status, 200);
     assert_answer_headers(&answer);
     assert_eq!(answer.one("Content-Type"), INDEX.content_type);
-    assert_eq!(answer.one("x-wstx-source-commit"), COMMIT);
+    assert_eq!(answer.one("x-wsjt-rust-source-commit"), COMMIT);
     let page = answer.text();
     let build = data_build(page);
     assert_eq!(build.len(), client_build::HEX_DIGITS, "{build}");
@@ -53,11 +53,11 @@ fn the_page_is_the_same_whatever_the_stations_show() {
     let link = TestLink::start();
     let before = link.get("/").body;
     link.uis.value(
-        wstx_settings::StationLetter::A,
-        wstx_ui::StationValue::Band(Some("20m".into())),
+        wsjt_rust_settings::StationLetter::A,
+        wsjt_rust_ui::StationValue::Band(Some("20m".into())),
     );
     assert_eq!(link.get("/").body, before);
-    assert_eq!(link.get("/").all("x-wstx-source-commit").len(), 1);
+    assert_eq!(link.get("/").all("x-wsjt-rust-source-commit").len(), 1);
 }
 
 // Proves: TC-003-007-P
@@ -127,7 +127,7 @@ fn a_build_without_a_commit_says_unknown() {
     let mut setup = Setup::plain(&folder);
     setup.source_commit = source_commit(None);
     let link = setup.listen(&TestClock::at(T0)).expect("the link listens");
-    assert_eq!(link.get("/").one("x-wstx-source-commit"), "unknown");
+    assert_eq!(link.get("/").one("x-wsjt-rust-source-commit"), "unknown");
 }
 
 /// SourceCommit: 40 lower-case hexadecimal digits as they are, every other form unknown.
