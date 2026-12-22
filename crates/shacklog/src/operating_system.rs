@@ -16,6 +16,7 @@ use socket2::{Domain, Protocol, SockAddr, Socket, Type};
 use wsjt_rust_settings::OperatingSystemRandom;
 use wsjt_rust_shacktime::{CurrentTimeMs, ShackTime};
 
+use crate::limits::log_file::FILE_NAME;
 use crate::seams::{
     FileNotWritten, LinkOpening, MulticastInterface, MulticastOptions, PassedTimeMs,
     PassedTimeSeam, RandomSeam, ShackTimeSeam, StoreError, StoreSeam, TqslCommand, TqslProcess,
@@ -28,8 +29,6 @@ pub struct LogFolder {
 }
 
 impl LogFolder {
-    /// The name of the log file in its folder.
-    const LOG_FILE: &'static str = "wsjt-rust-shacklog.adi";
     /// The new content, beside the log file until it takes its place.
     const NEW_FILE: &'static str = "wsjt-rust-shacklog.adi.new";
 
@@ -42,7 +41,7 @@ impl LogFolder {
     /// The path of the log file, whether or not it stands there; the program names it to the
     /// operator at LogFileRead::ReadError ('CL-005-09').
     pub fn log_file(&self) -> PathBuf {
-        self.folder.join(Self::LOG_FILE)
+        self.folder.join(FILE_NAME)
     }
 
     /// Puts a file of `content` in the place of the log file, in one step.

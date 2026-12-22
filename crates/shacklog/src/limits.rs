@@ -12,6 +12,12 @@ pub mod log_limits {
     pub const LOTW_UPLOAD_MAX_SECONDS: i64 = 45;
 }
 
+/// WsjtRustShackLog::LogFile.
+pub mod log_file {
+    /// fileName.
+    pub const FILE_NAME: &str = "wsjt-rust-shacklog.adi";
+}
+
 /// WsjtRustShackLog::ProtocolValues.
 pub mod protocol_values {
     /// firstSchema.
