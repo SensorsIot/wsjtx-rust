@@ -658,7 +658,7 @@
     "ShackEnvironment.shack.stations.ui.rxFrequency.sentMessagePort": "~WstxTransmit::SentMessagePort",
     "ShackEnvironment.shack.stations.ui.uiPort": "WstxUI::UIPort",
     "ShackEnvironment.shack.stations.ui.waterfall.freeSlotMovePort": "WstxQSO::FreeSlotMovePort",
-    "ShackEnvironment.shack.stations.ui.waterfall.receiveWaterfallPort":"~WstxReceive::ReceiveWaterfallPort",
+    "ShackEnvironment.shack.stations.ui.waterfall.receiveWaterfallPort": "~WstxReceive::ReceiveWaterfallPort",
     "ShackEnvironment.shack.stations.ui.waterfall.txOffsetPort": "~WstxTransmit::TxOffsetPort"
   },
   "references": {

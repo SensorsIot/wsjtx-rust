@@ -1538,9 +1538,9 @@ package WstxUIRequirements {
              +, Free beside it, Tx=Rx (a SetTxOffset of the Rx offset), Rx=Tx (a SetRxOffset of the
              Tx offset).
              A press of Free gives the QSO one MoveToFreeSlot (freeSlotMovePort, 'CL-010-35') and
-             transmit nothing. At a NoFreeSlot the result line says 'No other free slot: Tx stays.
-             Press Free again later or set Tx by hand.'; a move taken shows only in the Tx offset
-             as transmit gives it ('CL-073-01').
+             transmit nothing. At a NoFreeSlot the result line says 'No free slot to move to: Tx
+             stays. Press Free again later or set Tx by hand.'; a move taken shows only in the Tx
+             offset as transmit gives it ('CL-073-01').
              An offset is typed in whole Hz, or stepped by rxTxStrip::stepHz with the buttons, the
              wheel or the arrow keys, by rxTxStrip::shiftStepHz with Shift; each change gives one
              request; the fields show the offsets only as their owners give them. A typed offset
