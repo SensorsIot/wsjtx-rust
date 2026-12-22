@@ -22,8 +22,8 @@ use wstx_shack::{
 use wstx_ui::{SetLogFields, ShackAct, ShackValue, ShackValueName, StationAct};
 
 use crate::common::program::{
-    is_key, is_link_close, is_release, kept_record, kept_settings, log_file, taken, Happened,
-    RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
+    is_key, is_link_close, is_release, kept_record, kept_settings, log_file, revision_conflict,
+    taken, Happened, RadioSetup, Start, TestProgram, CALLSIGN, LETTERS, OTHER, PERIOD_MS, STEP_MS,
 };
 use crate::common::signal::signal;
 use crate::common::{wait_until, TestFolder, HANGS};
@@ -486,19 +486,18 @@ fn the_end_waits_until_the_settings_have_kept() {
     let mut program = active(&folder, RadioSetup::Cat);
     program.storage_hold.store(true, Ordering::SeqCst);
     let held = program.storage_ends_held.load(Ordering::SeqCst);
-    let saved = program.act_later(wstx_shack::UiAct::Shack(ShackAct::SaveShack(
-        wstx_settings::SaveShack {
-            // Not a view change: it carries the revision shown ('CL-005-07').
-            expected_revision: program.revision(),
-            changes: vec![SettingChange::CallFirst(false)],
-        },
-    )));
+    let save = || program.save_later(vec![SettingChange::CallFirst(false)]);
+    let mut saved = save();
     // The closing is asked once the change is being kept, not at a time on the clock: a save
-    // still on its way at the closing is not this run. A refused save is never kept: it fails
-    // here with its answer.
+    // still on its way at the closing is not this run. A save against a revision that is gone is
+    // given again, as `TestProgram::save` does; any other refused save fails here with its answer.
     let mut answer = None;
     program.run_until("the change being kept", |p| {
         if let Ok(given) = saved.try_recv() {
+            if revision_conflict(&given) {
+                saved = save();
+                return false;
+            }
             assert!(taken(&given), "the save: {given:?}");
             answer = Some(given);
         }

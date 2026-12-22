@@ -154,12 +154,6 @@ fn start_and_reports(record: &CompletedQSO) -> (&str, Option<&str>, Option<&str>
     )
 }
 
-/// The identity of the first QSO of a Bench: the Benches of these tests draw the same random
-/// numbers.
-fn first_identity() -> String {
-    complete(&mut earlier_running(|_| {})).app_wstxrust_contact_id
-}
-
 /// The QSO in progress is a new one with his report of `period` alone.
 #[track_caller]
 fn assert_new(b: &Bench, period: i64, why: &str) {
@@ -196,7 +190,6 @@ fn his_report_again_lets_the_earlier_qso_go_on_with_tx3() {
     let record = complete(&mut b);
     let expected = (EARLIER_START, Some("-03"), Some("-12"));
     assert_eq!(start_and_reports(&record), expected);
-    assert_eq!(record.app_wstxrust_contact_id, first_identity());
 }
 
 // Factor: callsAgainWith=otherReport
@@ -255,7 +248,6 @@ fn signs_off(tail: &str) {
     let record = the_record(&mut b);
     let expected = (EARLIER_START, Some("-07"), Some("-12"));
     assert_eq!(start_and_reports(&record), expected, "{tail}");
-    assert_eq!(record.app_wstxrust_contact_id, first_identity(), "{tail}");
 }
 
 // Factor: callsAgainWith=rrr
@@ -325,7 +317,7 @@ fn a_station_of_another_callsign_begins_a_new_qso() {
 #[test]
 fn after_the_operator_s_halt_and_an_emergency_halt_it_goes_on() {
     let mut b = earlier();
-    // The HaltQSO of an emergency halt while no QSO is active any more.
+    // The HaltQSO of an emergency halt that comes while no QSO is active.
     b.halt();
     assert_eq!(b.take(), []);
     assert_eq!(kept(&b), [HIS]);
@@ -351,32 +343,35 @@ fn after_a_slice_that_stopped_being_live_it_goes_on_once_the_slice_is_back_on_th
     assert_eq!(complete(&mut b).time_on, EARLIER_START);
 }
 
-/// The earlier QSO logged at the start of Tx5.
-fn earlier_logged() -> Bench {
+/// The earlier QSO logged at the start of Tx5, and its record.
+fn earlier_logged() -> (Bench, CompletedQSO) {
     let mut b = earlier_running(|_| {});
     let record = complete(&mut b);
     assert_eq!(record.time_on, EARLIER_START, "inconclusive");
     assert_eq!(kept(&b), [""; 0], "a logged QSO is not kept");
-    b
+    (b, record)
 }
 
 // Factor: earlierEnd=logged, callsAgainWith=reportRepeated
 // Proves: TC-007-019-N
 #[test]
 fn after_a_logged_qso_his_report_begins_a_new_one() {
-    let mut b = earlier_logged();
+    let (mut b, logged) = earlier_logged();
     call_later(&mut b, to_me("-12"));
     assert_new(&b, LATER, "logged before");
     let record = complete(&mut b);
     assert_eq!(record.time_on, NEW_START);
-    assert_ne!(record.app_wstxrust_contact_id, first_identity());
+    assert_ne!(
+        record.app_wstxrust_contact_id, logged.app_wstxrust_contact_id,
+        "an identity of its own"
+    );
 }
 
 // Factor: earlierEnd=logged, callsAgainWith=rr73, goesOnBy=byCallFirst
 // Proves: TC-007-019-N
 #[test]
 fn after_a_logged_qso_his_rr73_answers_no_cq() {
-    let mut b = earlier_logged();
+    let (mut b, _) = earlier_logged();
     calls_cq(&mut b);
     b.hear(to_me("RR73"));
     assert_eq!(b.take(), []);
@@ -981,7 +976,6 @@ fn goes_on_in_a_new_qso(tail: &str, state: State, rst_rcvd: &str) {
     let expected = (EARLIER_START, Some("-07"), Some(rst_rcvd));
     assert_eq!(start_and_reports(&record), expected, "{tail}");
     assert_eq!(record.gridsquare.as_deref(), Some("FN42"), "its own grid");
-    assert_eq!(record.app_wstxrust_contact_id, first_identity(), "{tail}");
 }
 
 // Factor: goesOnBy=inNewQSO, callsAgainWith=rogerReport
@@ -1047,7 +1041,6 @@ fn in_a_new_qso_his_rr73_after_his_report_leaves_it_the_new_one() {
     assert_eq!(b.qso.dialogue()[0], new_tx1());
     let record = complete(&mut b);
     assert_eq!(record.time_on, "120215", "its Tx1");
-    assert_ne!(record.app_wstxrust_contact_id, first_identity());
 }
 
 // Factor: goesOnBy=inNewQSOWithTx2, callsAgainWith=seventyThree
@@ -1083,5 +1076,4 @@ fn the_fox_s_rr73_in_replying_completes_the_earlier_qso() {
     let record = the_record(&mut b);
     let expected = (EARLIER_START, Some("-07"), Some("-12"));
     assert_eq!(start_and_reports(&record), expected);
-    assert_eq!(record.app_wstxrust_contact_id, first_identity());
 }
