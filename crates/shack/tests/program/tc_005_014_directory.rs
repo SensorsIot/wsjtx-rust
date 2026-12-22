@@ -54,8 +54,8 @@ fn the_shack_in_another_working_directory() {
     program.wait_tx_levels_kept();
     let answer = program.save(vec![SettingChange::CallFirst(false)]);
     assert!(taken(&answer), "{answer:?}");
-    let kept = kept_settings(&program_folder).expect("the settings in the program's directory");
-    assert!(!kept.call_first);
+    assert_eq!(program.program_directory, program_folder);
+    assert!(!program.settings_kept().call_first);
     program.close();
 
     // The byte log, over a socket of a start without TLS.

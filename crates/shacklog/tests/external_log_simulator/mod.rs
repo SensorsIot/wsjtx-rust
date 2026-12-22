@@ -249,13 +249,13 @@ mod ancillary {
     use windows_sys::core::GUID;
     use windows_sys::Win32::NetworkManagement::IpHelper::if_nametoindex;
     use windows_sys::Win32::Networking::WinSock::{
-        setsockopt, WSAGetLastError, WSAIoctl, AF_INET, AF_INET6, IPPROTO_IP, IPPROTO_IPV6,
-        IPV6_HOPLIMIT, IPV6_PKTINFO, IP_PKTINFO, IP_RECVTTL, IP_TTL, LPFN_WSARECVMSG,
-        SIO_GET_EXTENSION_FUNCTION_POINTER, SOCKET, SOCKET_ERROR, WSABUF, WSAETIMEDOUT,
-        WSAID_WSARECVMSG, WSAMSG,
+        setsockopt, WSAGetLastError, WSAIoctl, WSAPoll, AF_INET, AF_INET6, IPPROTO_IP,
+        IPPROTO_IPV6, IPV6_HOPLIMIT, IPV6_PKTINFO, IP_PKTINFO, IP_RECVTTL, IP_TTL, LPFN_WSARECVMSG,
+        POLLRDNORM, SIO_GET_EXTENSION_FUNCTION_POINTER, SOCKET, SOCKET_ERROR, WSABUF, WSAETIMEDOUT,
+        WSAID_WSARECVMSG, WSAMSG, WSAPOLLFD,
     };
 
-    use super::{ReceivedDatagram, LARGEST_DATAGRAM};
+    use super::{ReceivedDatagram, LARGEST_DATAGRAM, POLL};
 
     /// The name Windows gives its loopback interface.
     const LOOPBACK_NAME: &[u8] = b"loopback_0\0";
@@ -318,9 +318,22 @@ mod ancillary {
             })
         }
 
-        /// The next datagram; none when the socket's read timeout passes first.
+        /// The next datagram; none when `POLL` passes first. It receives only what is already
+        /// there: a receive that Windows ends at the socket's read timeout can lose the datagram
+        /// that arrives at that moment, without an error.
         pub fn receive(&self) -> io::Result<Option<ReceivedDatagram>> {
             let raw = self.socket.as_raw_socket() as SOCKET;
+            let mut waiting = WSAPOLLFD {
+                fd: raw,
+                events: POLLRDNORM,
+                revents: 0,
+            };
+            // SAFETY: the array has the one entry given and outlives the call.
+            match unsafe { WSAPoll(&mut waiting, 1, POLL.as_millis() as i32) } {
+                0 => return Ok(None),
+                SOCKET_ERROR => return Err(last_error()),
+                _ => {}
+            }
             let mut bytes = vec![0u8; LARGEST_DATAGRAM];
             let mut name = [0u64; 16];
             let mut control = [0u64; CONTROL_WORDS];

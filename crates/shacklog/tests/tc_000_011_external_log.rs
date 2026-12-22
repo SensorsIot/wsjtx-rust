@@ -167,12 +167,18 @@ fn station_status_of_the_band_picture_arrives_as_status() {
     let mut s = Shack::start(false);
     s.b.feed(&common::signal::period(Ft8, &common::cqs(1), 1));
     let mut b = shack_log(target_at(sim.port()));
-    let before = of_kind(&arrived(&mut b, &sim, |r| !r.is_empty()), "Status").len();
+    // The opening sends the Heartbeat and then station A's one Status, still of the old band. It is
+    // waited for by its kind, so that it is not taken for the answer to the change.
+    let opening = arrived(&mut b, &sim, |r| !of_kind(r, "Status").is_empty());
+    let before = of_kind(&opening, "Status").len();
+    assert_eq!(before, 1, "the opening's Status: {opening:?}");
     s.change_band("40m", 7_074_000.0);
     let status = tell_status(&s, &mut b);
     let read = arrived(&mut b, &sim, |r| of_kind(r, "Status").len() > before);
 
-    let last = *of_kind(&read, "Status").last().expect("a Status");
+    let statuses = of_kind(&read, "Status");
+    assert!(statuses.len() > before, "a Status of the change: {read:?}");
+    let last = *statuses.last().expect("a Status");
     match &last.message {
         Message::Status(st) => {
             let dial = status.dial_frequency_hz.map_or(0, |hz| hz as u64);

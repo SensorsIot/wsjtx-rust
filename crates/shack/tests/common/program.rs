@@ -2162,6 +2162,18 @@ impl TestProgram {
         });
     }
 
+    /// What the settings files hold of shackSettings, while the program runs. The program's own
+    /// saves (the CatPlace, the txLevels) may be being kept at the read: their file is then away
+    /// for a moment and `kept_settings` finds none. The first read that finds them counts.
+    pub fn settings_kept(&self) -> KeptShackSettings {
+        let mut found = None;
+        self.run_until("the settings files readable", |p| {
+            found = kept_settings(&p.program_directory);
+            found.is_some()
+        });
+        found.expect("the settings read")
+    }
+
     /// Waits until the stations are the first `offered` letters, at most six, and the first
     /// `live` of them are active and the others in startup.
     pub fn wait_stations_live(&self, offered: i64, live: i64) {

@@ -910,7 +910,10 @@ impl Witness {
             thread::spawn(move || {
                 let mut buffer = [0u8; 4096];
                 while !stop.load(Ordering::SeqCst) {
-                    match stream.read(&mut buffer) {
+                    // The wait only looks: Windows can lose what comes just as a read that takes
+                    // it runs out of time.
+                    let come = stream.peek(&mut [0]);
+                    match come.and_then(|_| stream.read(&mut buffer)) {
                         Ok(0) => break,
                         Ok(n) => unread.extend_from_slice(&buffer[..n]),
                         Err(e)

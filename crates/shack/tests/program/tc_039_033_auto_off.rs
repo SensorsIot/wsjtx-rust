@@ -26,6 +26,10 @@ fn auto_on(program: &TestProgram) {
 #[track_caller]
 fn switched_off_by(program: &TestProgram, reason: OffReason) {
     program.run_until("Auto off", |p| !p.auto_on(A));
+    // The station shows autoOn and then offReason, each a change of its own, and an emergency halt
+    // is answered before the station takes it: a read may come between the two. The reason was
+    // absent while Auto was on, so the first one shown is that of this off.
+    program.run_until("the reason of the off", |p| off_reason(p).is_some());
     assert_eq!(off_reason(program), Some(reason));
 }
 

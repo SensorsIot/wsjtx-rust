@@ -94,6 +94,13 @@ fn opening_heartbeat(received: &[ReceivedDatagram]) -> ReceivedDatagram {
         .clone()
 }
 
+/// The Heartbeats that have arrived so far, in their order.
+fn heartbeats(sim: &ExternalLogSimulator) -> Vec<ReceivedDatagram> {
+    let mut received = sim.received();
+    received.retain(|d| wire::read(&d.bytes).is_ok_and(|w| w.kind() == "Heartbeat"));
+    received
+}
+
 #[track_caller]
 fn assert_heartbeat(d: &ReceivedDatagram, schema: u32) {
     let w = wire::read_sent(&d.bytes);
@@ -219,9 +226,24 @@ fn higher_schema_from_the_external_log_raises_the_header_schema() {
         b.run();
         std::thread::sleep(Duration::from_millis(10));
     }
-    let before = sim.received().len();
+    // Counted by their kind: the Status of the opening may arrive at any time after its Heartbeat.
+    let before = heartbeats(&sim).len();
+    assert_eq!(before, 1, "the opening's Heartbeat: {:?}", sim.received());
     b.wait(PULSE_MS + RUN_MS);
-    let after = run_until(&mut b, &sim, before + 1);
-    let pulse = opening_heartbeat(&after[before..]);
-    assert_heartbeat(&pulse, MAX);
+    let until = Instant::now() + WITHIN;
+    while heartbeats(&sim).len() == before && Instant::now() < until {
+        b.run();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let after = heartbeats(&sim);
+    let conditions = b.log().udp_conditions().to_vec();
+    let pulse = after.get(before).unwrap_or_else(|| {
+        panic!(
+            "the pulse's Heartbeat arrived; the link's conditions {conditions:?}, the simulator's \
+             errors {:?}, arrived {:?}",
+            sim.receive_errors(),
+            sim.received()
+        )
+    });
+    assert_heartbeat(pulse, MAX);
 }

@@ -104,6 +104,11 @@ fn spot_of_the_simulator_says_heard_and_its_end_ends_the_session() {
     });
     let hearing = b.bp.other_station_hearing().expect("an other station");
     assert_eq!(hearing.condition, HearingCondition::Heard);
+    // The witness is a subscriber of its own: the spot may reach it after the product.
+    let heard = Instant::now();
+    while !reports(&witness).contains(&hearing.snr_db) && heard.elapsed() < HANGS {
+        thread::sleep(Duration::from_millis(10));
+    }
     let reports = reports(&witness);
     assert!(
         reports.contains(&hearing.snr_db),

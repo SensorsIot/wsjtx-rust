@@ -328,8 +328,12 @@ fn another_radio_starts_and_ends_stations_and_their_records_stay() {
     }
     program.name_radio_as(RadioSetup::Cat);
     stations_are(&program, &[A]);
+    let kept = program.settings_kept();
     for letter in ["B", "C", "D"] {
-        let record = kept_record(&directory, letter).expect("the record stays");
+        let mut records = kept.station_records.iter();
+        let record = records
+            .find(|r| r.station_letter == letter)
+            .expect("the record stays");
         assert_eq!(record.operating_mode, OperatingMode::Ft4);
     }
     assert_eq!(program.record.first(is_key), None);
