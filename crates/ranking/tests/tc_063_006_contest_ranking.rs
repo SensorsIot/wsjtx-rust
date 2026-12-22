@@ -104,7 +104,7 @@ fn new_multiplier_comes_before_none_with_its_points() {
 // Factor: a decoded message that names no other station among the results without a rank
 // Proves: TC-063-006-E
 #[test]
-fn message_that_names_no_station_comes_after_every_unranked_station() {
+fn message_that_names_no_station_comes_after_an_unranked_station_of_0_points() {
     // Both without a rank, no new Multiplier and 0 points: the stronger free text, given first,
     // still comes after the station's message (CL-097-03).
     let list = period(
@@ -407,7 +407,7 @@ fn contests_ranking_keys_take_the_rank_and_leave_the_contest_result() {
 // Factor: two neighbouring tests both apply
 // Proves: TC-063-006-E
 #[test]
-fn of_two_neighbouring_tests_that_both_apply_the_first_decides() {
+fn of_two_neighbouring_contest_tests_that_both_apply_the_first_decides() {
     type Row = (&'static str, fn(&mut Setup), DecodedMessage, &'static str);
     let rows: Vec<Row> = vec![
         (

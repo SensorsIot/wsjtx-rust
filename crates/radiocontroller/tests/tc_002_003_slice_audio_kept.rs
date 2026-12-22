@@ -134,7 +134,7 @@ fn no_input_named_closes_the_running_one() {
 // Factor: change=otherWhileOpening
 // Proves: TC-002-003-P
 #[test]
-fn the_answer_of_an_opening_before_the_change_counts_for_nothing() {
+fn the_answer_of_an_input_opening_before_the_change_counts_for_nothing() {
     for answer in [
         AudioInputEvent::Opened(FLOAT_STEREO),
         AudioInputEvent::Refused,

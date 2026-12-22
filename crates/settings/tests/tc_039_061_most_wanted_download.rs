@@ -212,7 +212,7 @@ fn download_before_the_limit_is_taken_and_its_late_timer_changes_nothing() {
 
 // Proves: TC-039-061-N
 #[test]
-fn no_answer_before_the_limit_fails_and_a_late_download_is_not_taken() {
+fn no_answer_before_the_limit_fails_and_a_late_most_wanted_download_is_not_taken() {
     let mut bench = Bench::new();
     let query = ask(&mut bench);
     let (timer, _) = bench.last_timer();
@@ -231,7 +231,7 @@ fn no_answer_before_the_limit_fails_and_a_late_download_is_not_taken() {
 
 // Proves: TC-039-061-N
 #[test]
-fn download_naming_another_query_is_not_taken() {
+fn most_wanted_download_naming_another_query_is_not_taken() {
     let mut bench = Bench::new();
     let query = ask(&mut bench);
     let other = MostWantedQueryId(query.query.0.wrapping_add(1));

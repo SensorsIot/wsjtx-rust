@@ -105,7 +105,7 @@ fn no_output_named_closes_the_open_one() {
 // Factor: change=otherWhileOpening
 // Proves: TC-008-007-P
 #[test]
-fn the_answer_of_an_opening_before_the_change_counts_for_nothing() {
+fn the_answer_of_an_output_opening_before_the_change_counts_for_nothing() {
     for answer in [AudioOutputState::Refused, AudioOutputState::Missing] {
         let mut w = in_service(Opens::Waits);
         w.output.opens(OTHER, Opens::With(FLOAT_STEREO));

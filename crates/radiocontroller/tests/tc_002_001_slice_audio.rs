@@ -161,7 +161,7 @@ fn a_marked_packet_is_a_loss_beyond_the_tolerance_of_its_time() {
 // Factor: disturbance=unknownLoss
 // Proves: TC-002-001-P
 #[test]
-fn each_loss_of_unknown_length_is_a_new_start() {
+fn audio_after_each_loss_of_unknown_length_begins_with_a_new_start() {
     let mut lost = feed();
     lost.run_ms(500);
     lost.w.input.gives(AudioInputEvent::BuffersLost);

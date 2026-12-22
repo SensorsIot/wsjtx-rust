@@ -255,7 +255,7 @@ fn unknown_distance_comes_last() {
 // Factor: criterion=distanceUnknown, a decoded message that names no other station
 // Proves: TC-097-008-P
 #[test]
-fn message_that_names_no_station_comes_after_every_unranked_station() {
+fn message_that_names_no_station_comes_after_an_unranked_station_of_unknown_distance() {
     // ZZ1ABC is worked, so without a rank, and its distance is unknown (no grid locator, no
     // DXCCEntity); the free text is stronger and given first.
     let mut setup = Setup::default();

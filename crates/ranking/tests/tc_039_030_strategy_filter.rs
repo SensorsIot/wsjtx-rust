@@ -665,7 +665,7 @@ fn guard_and_cq_lines_are_not_asked_of_a_caller() {
 // Factor: two neighbouring tests both apply
 // Proves: TC-039-030-E
 #[test]
-fn of_two_neighbouring_tests_that_both_apply_the_first_decides() {
+fn of_two_neighbouring_strategy_tests_that_both_apply_the_first_decides() {
     type Row = (
         &'static str,
         fn(&mut Setup),

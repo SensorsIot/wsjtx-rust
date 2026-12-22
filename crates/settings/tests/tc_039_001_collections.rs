@@ -215,7 +215,7 @@ fn deleting_contest_keys_never_kept_changes_only_revision() {
 
 // Proves: TC-039-001-N
 #[test]
-fn request_that_cannot_be_kept_fails_and_changes_nothing() {
+fn new_strategy_that_cannot_be_kept_fails_and_changes_nothing() {
     let mut bench = Bench::new();
     let before = bench.values();
     bench.fail_keepings();

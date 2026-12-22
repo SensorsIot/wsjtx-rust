@@ -399,7 +399,7 @@ fn id_that_no_contest_of_the_file_in_use_has_is_refused() {
 // Factor: answer=notKept
 // Proves: TC-063-014-N
 #[test]
-fn request_that_cannot_be_kept_fails_and_changes_nothing() {
+fn contest_selection_that_cannot_be_kept_fails_and_changes_nothing() {
     let mut bench = Bench::new();
     let first = shipped(0).id;
     let other = shipped(1).id;

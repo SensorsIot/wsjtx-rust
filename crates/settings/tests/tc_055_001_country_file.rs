@@ -499,7 +499,7 @@ fn deciding_entry_gives_its_own_zones_continent_and_position() {
 
 // Proves: TC-055-001-E
 #[test]
-fn kg4_of_neither_three_nor_five_characters_is_the_first_entity_of_prefix_k() {
+fn kg4_of_four_or_six_characters_is_the_first_entity_of_prefix_k() {
     assert_eq!(of("KG4").as_deref(), Some("Guantanamo Bay"));
     assert_eq!(of("KG4AB").as_deref(), Some("Guantanamo Bay"));
     let four = dxcc_entity_of("KG4A", &lookup_file()).unwrap();

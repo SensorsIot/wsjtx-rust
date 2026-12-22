@@ -121,7 +121,7 @@ fn download_before_the_limit_is_taken_and_none_after_it() {
 
 // Proves: TC-055-010-N
 #[test]
-fn no_answer_before_the_limit_fails_and_a_late_download_is_not_taken() {
+fn no_answer_before_the_limit_fails_and_a_late_country_file_download_is_not_taken() {
     let mut bench = Bench::new();
     let before = bench.values();
     let query = ask(&mut bench);
@@ -138,7 +138,7 @@ fn no_answer_before_the_limit_fails_and_a_late_download_is_not_taken() {
 
 // Proves: TC-055-010-N
 #[test]
-fn download_naming_another_query_is_not_taken() {
+fn country_file_download_naming_another_query_is_not_taken() {
     let mut bench = Bench::new();
     let query = ask(&mut bench);
     let other = CountryFileQueryId(query.query.0.wrapping_add(1));
