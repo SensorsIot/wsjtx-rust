@@ -940,7 +940,7 @@ package WsjtRustShackRequirements {
             what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
                 + "while it is open";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
@@ -1137,7 +1137,7 @@ package WsjtRustShackRequirements {
                 + "protocol, versioning, Streamable HTTP transport, server/discover and "
                 + "initialize, and its authorization, which it makes optional; JSON-RPC 2.0";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-020-005'> 'The MCP endpoint, its versions and its refusals' {
@@ -1237,7 +1237,7 @@ package WsjtRustShackRequirements {
                 + "(tools/list, tools/call, inputSchema, outputSchema, structuredContent, "
                 + "isError, annotations); RFC 4648 section 4";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-020-001'> 'The operator\'s acts through the tools' {

@@ -261,7 +261,7 @@ package WsjtRustShackLogRequirements {
                 + "(logbook/WorkedBefore.cpp), the write of a logged QSO";
         }
         @CoderChoice { what = "a QSO handed again while its first waits to be written"; }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-011-001'> 'A completed QSO kept once' {
@@ -642,7 +642,7 @@ package WsjtRustShackLogRequirements {
             module = "crates/shacklog/src/external_log.rs; crates/shacklog/src/protocol.rs; "
                 + "crates/shacklog/src/limits.rs; crates/shacklog/src/operating_system.rs";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-012-001'> 'The UDPTargets\' links carried over UDP' {

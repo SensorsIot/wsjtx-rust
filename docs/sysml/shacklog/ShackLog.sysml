@@ -109,6 +109,7 @@ package WsjtRustShackLog {
     attribute def LogFile {
         doc /* The names of the shack log's file in the runDirectory and the text of its first line,
                without the end of the line ('CL-010-23'). */
+        @BuildStatus { build = BuildProgress::planned; }
         attribute fileName : String = "wsjt-rust-shacklog.adi" {
             doc /* The log file. */
         }
@@ -117,7 +118,6 @@ package WsjtRustShackLog {
         }
         attribute firstLine : String = "wsjt-rust shack log" {
             doc /* The first line written. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute formerFirstLine : String = "WSTX-Rust shack log" {
             doc /* The first line the program wrote under its former name, only read. */

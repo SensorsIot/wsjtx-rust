@@ -296,6 +296,7 @@ package WsjtRustBandPicture {
         attribute receiverGrid : String[0..1];
         attribute decodingSoftware : String {
             doc /* "wsjt-rust", a space and the program's version. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute antennaInformation : String = "" {
             doc /* Empty, as WSJT-X's without a description of the station. */

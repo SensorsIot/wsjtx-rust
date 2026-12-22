@@ -560,7 +560,7 @@ package WsjtRustBandPictureRequirements {
                 + "currentDecodeOperatingContext, publishDecodeRequest, "
                 + "decodeOperatingContextMatchesCurrent)";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-039-060'> 'The other stations decoded, in reception reports to PSK Reporter' {
