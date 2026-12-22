@@ -6,8 +6,10 @@ package WstxShackLog {
     private import WstxQSO::CompletedQSOPort;
     private import WstxQSO::CompletedQSO;
     private import WstxSettings::SettingsPort;
+    private import WstxSettings::LoTWPasswordPort;
     private import WstxShackTime::ShackTimePort;
     private import WstxCarriers::UDP;
+    private import WstxCarriers::HTTP;
     private import WstxCarriers::TQSL;
     private import WstxBandPicture::StationReportsPort;
     private import WstxBandPicture::StationDecode;
@@ -35,6 +37,8 @@ package WstxShackLog {
         port stationReportsPort : ~StationReportsPort;
         port shackTimePort : ~ShackTimePort;
         port lotwUploadPort : LoTWUploadPort;
+        port lotwQueryPort : LoTWQueryPort;
+        port lotwPasswordPort : ~LoTWPasswordPort;
         attribute logFileRead : LogFileRead[0..1] {
             doc /* How the read of the log file at the shack's start ended ('CL-010-23'); absent
                    until then, the same for the rest of the run. The shack log owns it; the shack
@@ -75,17 +79,35 @@ package WstxShackLog {
                    station's controls show it. */
         }
         attribute lotwUploadDone : Boolean {
-            doc /* The upload to LoTW at the shack's end and the change that follows it have ended,
-                   or, where there is no upload, the upload would have begun ('CL-010-33'); false
-                   until then. The shack log owns it; the shack waits for it at its end. */
+            doc /* The query of LoTW, the upload to it and the change that follows them at the
+                   shack's end have ended, or none of them was due ('CL-010-33'); false until then.
+                   The shack log owns it; the shack waits for it at its end. */
         }
         attribute lotwUploadFailure : LoTWUploadFailure[0..1] {
-            doc /* Why the last upload to LoTW failed, as the log file keeps it; absent while none
-                   failed since the last one taken ('CL-010-33'). The shack log owns it and keeps
-                   it from one run to the next with its records; the ShackUI shows it. */
+            doc /* Why the last upload to LoTW that failed did so, as the log file keeps it; absent
+                   once no record is left not yet sent ('CL-010-33'). The shack log owns it and
+                   keeps it from one run to the next with its records; the ShackUI shows it. */
+        }
+        attribute lotwQueryFailure : LoTWQueryFailure[0..1] {
+            doc /* Why the last query of LoTW failed, as the log file keeps it; absent while none
+                   failed since the last one that succeeded ('CL-010-36'). The shack log owns it
+                   and keeps it from one run to the next with its records; the ShackUI shows it. */
+        }
+        attribute lotwHeld : String[0..*] {
+            doc /* The 'app_wstxrust_contact_id' of each record not yet sent that was in the file
+                   of an upload TQSL ended with exit code 8 or 9, since the last query of LoTW that
+                   succeeded ('CL-010-33'). The shack log owns it and keeps it from one run to the
+                   next with its records. */
+        }
+        attribute lotwNotSent : LoTWNotSentQSO[0..*] ordered {
+            doc /* The first LogLimits::lotwNotSentShownMax records not yet sent to LoTW, in the
+                   order of the shack log; empty while lotwUploadFailure is absent ('CL-010-33').
+                   The shack log owns it; the ShackUI shows it. */
         }
         attribute logLimits : LogLimits;
         bind logFilePort.lotwUploadFailure = lotwUploadFailure;
+        bind logFilePort.lotwQueryFailure = lotwQueryFailure;
+        bind logFilePort.lotwNotSent = lotwNotSent;
         bind logFilePort.logFileRead = logFileRead;
         bind logFilePort.notLoggedQSOs = notLoggedQSOs;
         bind workedBeforePort.records = records;
@@ -160,11 +182,12 @@ package WstxShackLog {
         attribute 'state' : String[0..1];
         attribute 'lotw_qsl_sent' : String {
             doc /* A value of the ADIF enumeration QSL Sent, in either case: Y once the record is
-                   uploaded to LoTW, N while it is not yet sent, which the shack log writes into
-                   each record it keeps of a CompletedQSO ('CL-010-33'). */
+                   uploaded to LoTW ('CL-010-33') or found there ('CL-010-36'), N while it is not
+                   yet sent, which the shack log writes into each record it keeps of a
+                   CompletedQSO. */
         }
         attribute 'lotw_qslsdate' : String[0..1] {
-            doc /* The day the record was uploaded to LoTW, YYYYMMDD. */
+            doc /* The day the record was uploaded to LoTW or found there, YYYYMMDD. */
         }
         attribute 'lotw_qsl_rcvd' : String[0..1] {
             doc /* This, 'qsl_rcvd' and 'eqsl_qsl_rcvd': a value of the ADIF enumeration QSL
@@ -194,34 +217,85 @@ package WstxShackLog {
         }
         attribute consolidationSeconds : Integer = 120 {
             doc /* The longest time between the starts of two records that count as one QSO in a
-                   log import. */
+                   log import, and of a record and a QSO of a LoTWReport that count as one
+                   ('CL-010-36'). */
         }
         attribute lotwUploadMaxSeconds : Integer = 45 {
             doc /* How long TQSL's process of an upload to LoTW may run from its start. */
         }
+        attribute lotwQueryMaxSeconds : Integer = 60 {
+            doc /* How long a query of LoTW may last from its start to the whole answer. */
+        }
+        attribute lotwNotSentShownMax : Integer = 50 {
+            doc /* The most records lotwNotSent names. */
+        }
     }
 
     attribute def LoTWUploadFailure {
-        doc /* Why an upload to LoTW failed, and how many records it left not yet sent. */
+        doc /* Why an upload to LoTW failed, and how many records are not yet sent. */
         attribute cause : LoTWUploadCause;
         attribute exitCode : Integer[0..1] {
-            doc /* TQSL's exit code; present only for tqslFailed. */
+            doc /* TQSL's exit code; present only for tqslSkipped and tqslFailed. */
         }
         attribute notSent : Integer;
         assert constraint codeWithFailure {
-            (cause == LoTWUploadCause::tqslFailed) == (size(exitCode) == 1)
+            (cause == LoTWUploadCause::tqslSkipped or cause == LoTWUploadCause::tqslFailed)
+                == (size(exitCode) == 1)
         }
     }
 
     enum def LoTWUploadCause {
         doc /* fileNotWritten: the ADIF file for TQSL could not be written. tqslNotFound: TQSL
-               could not be started. tqslFailed: TQSL ended with an exit code other than 0, 8 and
-               9, also for a missing callsign certificate. timeLimit: TQSL had not ended within
-               LogLimits::lotwUploadMaxSeconds. */
+               could not be started. tqslSkipped: TQSL ended with exit code 8, no QSO of the file
+               processed, or 9, some processed; the others were duplicates or outside the dates
+               of the callsign certificate, and TQSL does not say which. tqslFailed: TQSL ended
+               with an exit code other than 0, 8 and 9, also for a missing callsign certificate.
+               timeLimit: TQSL had not ended within LogLimits::lotwUploadMaxSeconds. */
         enum fileNotWritten;
         enum tqslNotFound;
+        enum tqslSkipped {
+            @BuildStatus { build = BuildProgress::planned; }
+        }
         enum tqslFailed;
         enum timeLimit;
+    }
+
+    enum def LoTWQueryFailure {
+        doc /* Why a query of LoTW failed ('CL-010-36'). */
+        @BuildStatus { build = BuildProgress::planned; }
+        enum noAnswer {
+            doc /* No connection, a certificate refused, or an answer broken off before its
+                   status. */
+        }
+        enum timeLimit {
+            doc /* The whole answer had not come within LogLimits::lotwQueryMaxSeconds. */
+        }
+        enum noReport {
+            doc /* The answer is no report of QSOs: a status other than 200, or a whole body
+                   without an end of header. A refused login is among them, and nothing tells it
+                   from another refusal. */
+        }
+        enum incomplete {
+            doc /* Every other answer that is not complete. */
+        }
+    }
+
+    attribute def LoTWNotSentQSO {
+        doc /* A record not yet sent to LoTW as the ShackUI names it. */
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute call : String;
+        attribute qsoDate : String {
+            doc /* Its 'qso_date'. */
+        }
+        attribute timeOn : String {
+            doc /* Its 'time_on'. */
+        }
+        attribute band : String[0..1] {
+            doc /* Its effective band ('CL-010-04'); absent while that is unknown. */
+        }
+        attribute mode : String {
+            doc /* Its ADIF mode ('CL-010-04'). */
+        }
     }
 
     attribute def LogQSO {
@@ -360,6 +434,57 @@ package WstxShackLog {
         }
     }
 
+    connection def LoTWQueryLink :> HTTP {
+        doc /* The shack log's query of LoTW and the LoTWReport that answers it, carried by HTTP
+               as one GET of the query's address. */
+        @BuildStatus { build = BuildProgress::planned; }
+        end shackLog : LoTWQueryPort :>> shackSide;
+        end lotw : ~LoTWQueryPort :>> farSide;
+    }
+
+    port def LoTWQueryPort {
+        doc /* Written from the shack log's side: the query goes out, LoTW's answer comes in. LoTW
+               uses the conjugate. One query goes out in a run of the shack. It is open until its
+               report comes or LogLimits::lotwQueryMaxSeconds pass, whichever is first; a report
+               that comes when they have passed, or later, is not taken. */
+        @BuildStatus { build = BuildProgress::planned; }
+        out item lotwQuery : LoTWQuery;
+        in item lotwReport : LoTWReport;
+    }
+
+    item def LoTWQuery {
+        doc /* A query for the QSOs LoTW has received, confirmed or not ('CL-010-36'): sourceUrl
+               with these parameters and no other, each value percent-encoded as UTF-8: login
+               userName, password password, qso_query 1, qso_qsl no, qso_withown yes and
+               qso_qsorxsince receivedSince. */
+        @FollowsSource {
+            reference = "ARRL, the query for QSOs and QSLs "
+                + "(lotw.arrl.org/lotw-help/developer-query-qsos-qsls): its address and parameters";
+        }
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute sourceUrl : String = "https://lotw.arrl.org/lotwuser/lotwreport.adi";
+        attribute userName : String;
+        attribute password : String;
+        attribute receivedSince : String {
+            doc /* The day before the oldest 'qso_date' of the records not yet sent, written
+                   YYYY-MM-DD. */
+        }
+    }
+
+    item def LoTWReport {
+        doc /* LoTW's answer to a query: its status and its body. Without status: no answer came,
+               the connection failed, a certificate was refused, or the answer broke off before its
+               status; it has no body then. With a status, without a body: the answer broke off
+               before its body came whole, or its body is longer than the shack log takes. */
+        @LeftOpen { what = "the longest body taken, at least 16 MiB: a limit that guards memory"; }
+        @BuildStatus { build = BuildProgress::planned; }
+        ref item query : LoTWQuery {
+            doc /* The query it answers. */
+        }
+        attribute status : Integer[0..1];
+        attribute body : FileBytes[0..1];
+    }
+
     connection def LoTWUploadLink :> TQSL {
         doc /* The shack log's records not yet sent to LoTW, as one ADIF file, carried by TQSL:
                the shack log runs it as
@@ -373,14 +498,14 @@ package WstxShackLog {
     }
 
     port def LoTWUploadPort {
-        doc /* Written from the shack log's side: the records not yet sent go out as one ADIF
+        doc /* Written from the shack log's side: the records that go to TQSL go out as one ADIF
                file. LoTW uses the conjugate. */
         out item lotwUploadFile : LoTWUploadFile;
     }
 
     item def LoTWUploadFile {
-        doc /* The records not yet sent to LoTW, in the order of the shack log, as one ADIF file
-               as an export writes them ('CL-010-33'). */
+        doc /* The records that go to TQSL, in the order of the shack log, as one ADIF file as an
+               export writes them ('CL-010-33'). */
         attribute text : String;
     }
 
@@ -399,10 +524,13 @@ package WstxShackLog {
     port def LogFilePort {
         doc /* Written from the shack log's side: a request for a Cabrillo file or an ADIF file,
                and a log import, come in; the file, the result or a refusal goes out, and so do how
-               the read of the log file at the shack's start ended, the QSOs not logged and why the
-               last upload to LoTW failed. Each answer names, by its ref item, the request it
-               answers. The ShackUI uses the conjugate. */
+               the read of the log file at the shack's start ended, the QSOs not logged, why the
+               last upload to LoTW and the last query of it failed and the records not yet sent.
+               Each answer names, by its ref item, the request it answers. The ShackUI uses the
+               conjugate. */
         out attribute lotwUploadFailure : LoTWUploadFailure[0..1];
+        out attribute lotwQueryFailure : LoTWQueryFailure[0..1];
+        out attribute lotwNotSent : LoTWNotSentQSO[0..*] ordered;
         out attribute logFileRead : LogFileRead[0..1];
         out attribute notLoggedQSOs : LogQSO[0..*] ordered;
         in item exportCabrillo : ExportCabrillo;
@@ -442,7 +570,8 @@ package WstxShackLog {
     }
 
     attribute def FileBytes {
-        doc /* The bytes of a file, any values, with no text encoding. */
+        doc /* The bytes of a file or of the body of an answer, any values, with no text
+               encoding. */
     }
 
     item def LogImport {

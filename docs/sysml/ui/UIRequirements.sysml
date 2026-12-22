@@ -739,7 +739,15 @@ package WstxUIRequirements {
         enum lotwUploadFailed {
             doc /* logFilePort::lotwUploadFailure present; warn; 'Not uploaded to LoTW · <notSent>
                  QSOs · <cause in words, with the exit code> · they go when the server next
-                 stops'. */
+                 stops'; for the cause tqslSkipped its end is 'LoTW is asked for them when the
+                 server next stops, if its user name and password are set' in place of 'they go
+                 when the server next stops'. */
+        }
+        enum lotwQueryFailed {
+            doc /* logFilePort::lotwQueryFailure present; warn; 'LoTW not asked which QSOs it has ·
+                 <cause in words>'; the words of noReport name the user name and the password as
+                 what to check. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         enum settingsDirectoryMissing {
             doc /* settingsPort::runDirectory with missing true; error; 'Settings directory missing
@@ -952,7 +960,7 @@ package WstxUIRequirements {
             what = "the name of the file an export gives the browser: wstx_log.adi for the ADIF "
                 + "file, wstx_cabrillo.log for the Cabrillo file";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     enum def ShackSettingsSection {
@@ -993,7 +1001,12 @@ package WstxUIRequirements {
                  webBind and webOrigin, shown and not changed, since no SaveShack changes them;
                  the settings directory, with 'Takes effect at the next start of the program';
                  the upload to LoTW: the TQSL path and the station location, with 'Without a
-                 station location nothing is uploaded'. */
+                 station location nothing is uploaded'; the user name of the LoTWAccount; its
+                 password, as a field that shows only whether one is set (lotwPasswordSet), hides
+                 what is typed, is empty again once the password is given and can take the password
+                 away; the help of both says that without both LoTW is not asked; and, while
+                 lotwUploadFailure is present, the records not yet sent (lotwNotSent), each with its
+                 call, date, time, band and mode, and notSent where there are more than it names. */
         }
         enum pskReporter {
             doc /* Listen to PSK Reporter spots, Use PSK Reporter and Enable PSK Reporter
@@ -1024,6 +1037,10 @@ package WstxUIRequirements {
             enum deleteMember { doc /* its run: section wantedAndContests */ }
             enum refused; enum refusedWhileUsed;
             enum settingsDirectory { doc /* its run: section files */ }
+            enum passwordGiven {
+                doc /* The password typed and given: the field is empty again and shows that one is
+                       set; its run: section files */
+            }
             enum typedNotGiven;
             enum notAFrequency { doc /* its run: section radio */ }
         }
@@ -1038,7 +1055,8 @@ package WstxUIRequirements {
         in section : SectionTried default SectionTried::shack {
             ref :> shackUI.settingsPort; }
         in change : ChangeKind default ChangeKind::saveShack {
-            ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused; }
+            ref :> shackUI.settingsPort.saveShack; ref :> shackUI.settingsPort.settingsRefused;
+            ref :> shackUI.settingsPort.lotwPasswordSet; }
         in levelMode : LevelModeShown default LevelModeShown::automatic {
             ref :> shackUI.transmitterStatusPort.levelMode; }
         in logFile : LogFileUse default LogFileUse::'none' { ref :> shackUI.logFilePort; }
@@ -1180,14 +1198,14 @@ package WstxUIRequirements {
              and the output power.
              Below the bar the ShackUI lists its problems as the controls list theirs (CL-037-02):
              radioNotReady, shackTimeOff, otherRadioFound, alcHigh, poLow, powerNotReached,
-             swrHigh, swrFault, noLogFile, logWriteError, lotwUploadFailed,
+             swrHigh, swrFault, noLogFile, logWriteError, lotwUploadFailed, lotwQueryFailed,
              settingsDirectoryMissing, savedNotUsable, strategyRenamed and the operator link's
              entries, whether or not a station is active.
-             A click on lotwUploadFailed or settingsDirectoryMissing opens Settings at files, one
-             on strategyRenamed at strategies, one on radioNotReady, otherRadioFound, alcHigh,
-             poLow, powerNotReached, swrHigh or swrFault at radio; the operator link's entries
-             take the clicks of
-             CL-037-02; a click on noLogFile, logWriteError or savedNotUsable does nothing. */
+             A click on lotwUploadFailed, lotwQueryFailed or settingsDirectoryMissing opens
+             Settings at files, one on strategyRenamed at strategies, one on radioNotReady,
+             otherRadioFound, alcHigh, poLow, powerNotReached, swrHigh or swrFault at radio; the
+             operator link's entries take the clicks of CL-037-02; a click on noLogFile,
+             logWriteError or savedNotUsable does nothing. */
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: widgets/mainwindow.cpp "
                 + "MainWindow::acceptQSO, the warning Log file error for each QSO it cannot "
@@ -1201,7 +1219,7 @@ package WstxUIRequirements {
             what = "the wording of the texts about the end of the shack that are not quoted, as "
                 + "long as each says that the server stops, and the help of No that it goes on";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-010-022'> 'The shack\'s own controls and its problems' {
@@ -1213,7 +1231,7 @@ package WstxUIRequirements {
             enum alcHigh; enum poLow; enum powerNotReached;
             enum swrHigh { doc /* its run: swr high */ }
             enum swrFault { doc /* its run: swr fault */ }
-            enum noLogFile; enum logWriteError; enum lotwUploadFailed;
+            enum noLogFile; enum logWriteError; enum lotwUploadFailed; enum lotwQueryFailed;
             enum settingsDirectoryMissing; enum savedNotUsable; enum strategyRenamed;
         }
         enum def SwrShown { enum normal; enum high; enum fault; enum notGiven; }
@@ -1241,6 +1259,7 @@ package WstxUIRequirements {
             ref :> shackUI.timeConditionPort.timeCondition;
             ref :> shackUI.radioControllerPort.radioDiffers;
             ref :> shackUI.logFilePort.lotwUploadFailure;
+            ref :> shackUI.logFilePort.lotwQueryFailure;
             ref :> shackUI.logFilePort.logFileRead; ref :> shackUI.logFilePort.notLoggedQSOs;
             ref :> shackUI.settingsPort.runDirectory; ref :> shackUI.settingsPort.unusableSaved;
             ref :> shackUI.settingsPort.renamedStrategies; }

@@ -465,8 +465,8 @@ ShackLog:
   limits: "It alone creates, changes and deletes its records. It takes each completed QSO once, at
     its completion, unconfirmed by the operator. A QSO whose write fails is not logged, and the
     ShackUI shows it. It passes each QSO logged to the external log at once, with the
-    stations' status and decoded messages, uploads it to LoTW at the shack's end, and writes a
-    contest's CabrilloFile when asked. It keeps the contest serial and where each contest's file
+    stations' status and decoded messages, uploads at the shack's end what LoTW lacks, and writes
+    a CabrilloFile when asked. It keeps the contest serial and where each contest's file
     starts, anew at each selection. A foreign log comes in only by log import."
   not: [ExternalLog]
   replaces: [logbook (as the shack's own)]
@@ -636,10 +636,34 @@ LoTW:
   group: thing
   is: "ARRL's Logbook of The World, which takes the shack log's QSOs and confirms them."
   for: "A QSO is confirmed by the other station without paper."
-  limits: "Only the shack log uploads to it, at the shack's end, each record until LoTW has taken
-    it, through TQSL with the operator's station location; without one nothing is uploaded. Its
-    confirmations come back only by a log import."
+  limits: "Only the shack log speaks to it, at the shack's end: with a LoTWAccount it asks which
+    QSOs LoTW holds, then it uploads the others through TQSL with the operator's station location;
+    without a location neither happens. It may show an upload only hours later. Its confirmations
+    come back only by a log import."
+  has: [LoTWAccount, LoTWReport]
   source: "amateur radio usage"
+
+LoTWAccount:
+  group: value
+  is: "The user name and the password with which the operator signs in at LoTW's website, as the
+    settings keep them."
+  for: "The shack log can ask LoTW which QSOs it holds, so none is sent twice and none is taken for
+    sent that LoTW lacks."
+  limits: "Given only when both are; without it LoTW is not asked and the upload goes all the same.
+    The password goes to LoTW alone and is shown, logged and given out nowhere; the PC keeps it
+    protected for its Windows user. It signs nothing: that is the callsign certificate's."
+  not: [TQSL]
+  source: "LoTW (its login)"
+
+LoTWReport:
+  group: thing
+  is: "LoTW's answer to the shack log's query: the QSOs LoTW has received of the operator, confirmed
+    or not, as an ADIF file."
+  for: "A record LoTW holds is marked sent, whichever program uploaded it."
+  limits: "Taken only when it is complete. It marks a record sent and adds no confirmation. A QSO it
+    lacks may still be on its way at LoTW."
+  not: [log import, confirmation]
+  source: "LoTW (its report of QSOs)"
 
 FoxVerifier:
   group: thing
@@ -722,7 +746,8 @@ UDP:
 HTTP:
   group: thing
   is: "The internet's carrier of requests and answers, with TLS for an https address: the
-    operator link, MCP, Club Log, country-files.com and the Fox verifier go over it."
+    operator link, MCP, Club Log, country-files.com, the Fox verifier and the query of LoTW go
+    over it."
   for: "The operator reaches the shack from any browser, and the shack reaches the services on
     the internet the way they offer."
   limits: "What each connection asks and answers over it stands on that connection. A service
@@ -751,8 +776,8 @@ TQSL:
   for: "The shack's QSOs reach LoTW signed as LoTW asks, without the shack holding a certificate
     or speaking LoTW's protocol."
   limits: "The operator installs it and the callsign certificate; the shack only runs it in batch
-    mode at the shack's end and reads its exit code, waiting a bounded time. Without it nothing is
-    uploaded, and the shack says so."
+    mode at the shack's end and reads its exit code, waiting a bounded time. The code never says
+    which QSOs of the file it skipped. Without it nothing is uploaded, and the shack says so."
   not: [LoTW]
   source: "ARRL (TrustedQSL); WSJT-X leaves it to the operator"
 
@@ -860,7 +885,7 @@ ShackLogRecord:
     with its confirmations."
   for: "Ranking, the exports and Log again read one record of each QSO, whatever brought it."
   limits: "The shack log alone adds it and never changes or removes it, but for a confirmation a
-    log import adds and the mark that LoTW has taken it. One for each QSO identity. Its fields
+    log import adds and the mark that LoTW has it. One for each QSO identity. Its fields
     are named as ADIF names them."
   not: [CompletedQSO]
   source: "ADIF (a QSO record)"

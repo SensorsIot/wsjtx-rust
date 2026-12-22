@@ -246,9 +246,10 @@ package WstxSettingsRequirements {
              The part shackSettings cannot be used when it cannot be read, is not of its form, or
              holds a value outside the rule of its definition or of 'CL-005-02', but for the two
              rules that hold for a change only: sliceCount at most slicesOffered and a radio of
-             radioList. The StationRecords, the kept levels and output powers and the kept contest
-             keys are values of shackSettings. A shackSettings that cannot be used gives every
-             setting of it its value at the first start, and shackId is drawn anew.
+             radioList; a kept lotwPassword that cannot be unprotected is no such case
+             (SettingsFiles). The StationRecords, the kept levels and output powers and the kept
+             contest keys are values of shackSettings. A shackSettings that cannot be used gives
+             every setting of it its value at the first start, and shackId is drawn anew.
              The saved operating strategies are read so: one with exactly a built-in's name is
              that built-in changed ('CL-216-01'); one whose name is a built-in's in another
              letter case is read under that name, a blank and "copy", else "copy 2", "copy 3" and
@@ -383,6 +384,21 @@ package WstxSettingsRequirements {
         in rankingKeysKept : RankingKeysKept default RankingKeysKept::withMinimumSnrDb {
             ref :> settings.operatingStrategies; ref :> settings.stationRecords;
             ref :> settings.contestKeys; ref :> settings.contests; }
+        enum def PasswordKept {
+            enum noneKept;
+            enum cannotBeUnprotected {
+                doc /* The settings were kept on another PC or for another Windows user:
+                       lotwPassword is absent, every other setting is as kept, and unusableSaved is
+                       empty. */
+            }
+        }
+        in passwordKept : PasswordKept default PasswordKept::noneKept {
+            ref :> settings.lotwPassword; ref :> settings.lotwPasswordSet;
+            ref :> settings.unusableSaved; }
+        assert constraint passwordKeptInUsableFile {
+            passwordKept == PasswordKept::noneKept
+                or (kept and unusablePart != UnusablePart::shackSettings
+                    and directoryNamed != DirectoryNamed::namedAndMissing) }
         assert constraint unusableSmallFileNamesNone {
             unusablePart != UnusablePart::settingsDirectory
                 or directoryNamed == DirectoryNamed::noneNamed }
@@ -476,6 +492,11 @@ package WstxSettingsRequirements {
              Where the new directory holds settings, nothing is written there, and the next start
              takes those; the other values of this change then stay in the old directory only.
              Until the next start the settings stay where they are kept.
+             lotwPassword is given to the shack log alone (lotwPasswordPort). It stands in no
+             other value the settings give, in no answer, refusal, message or log, also not in
+             part, and in no file as readable text (SettingsFiles); an answer to a SaveShack that
+             names it tells of it only the field lotwPassword. lotwPasswordSet says whether it is
+             present.
              In a run with a missing directory 'CL-005-01' says which change is taken and what it
              writes.
              The rules of the values that concern the radio and the stations: a change of
@@ -511,9 +532,16 @@ package WstxSettingsRequirements {
             enum directoryAndShackValue {
                 doc /* A SaveShack naming settingsDirectory and another value. */
             }
+            enum lotwPassword {
+                doc /* lotwPasswordSet is true, the password stands in no value of settingsPort and
+                       not readable in the file, and lotwPasswordPort gives it, also after the next
+                       start. */
+            }
         }
         in changedValue : ChangedValue default ChangedValue::shackValue {
-            ref :> settings.settingsPort.saveShack; ref :> settings.settingsDirectory; }
+            ref :> settings.settingsPort.saveShack; ref :> settings.settingsDirectory;
+            ref :> settings.settingsPort.lotwPasswordSet;
+            ref :> settings.lotwPasswordPort.lotwPassword; }
         enum def NewDirectory {
             enum withoutSettings;
             enum holdingSettings {
@@ -607,11 +635,12 @@ package WstxSettingsRequirements {
              twin's); over stationSettings a station's UpdateEntry of stationRecords,
              its key checked by 'CL-039-01'; over rankingSettings a WantedWorked; over
              qsoSettings, autoSettings, receiveSettings, bandPictureSettings and
-             shackLogSettings none, since they flow one way. A part's own request carries no
-             revision, passes 'CL-119-09', and counts as one change of the settings, but for
-             three: a station's update of its StationRecord and the radio controller's SaveShack
-             of catPlace count as none, so that no change the operator or an agent asks for is
-             refused for a StationRecord updated or a radio found meanwhile;
+             shackLogSettings none, since they flow one way. The connection shackLogLoTWPassword
+             (lotwPasswordPort) flows one way too and carries no request. A part's own request
+             carries no revision, passes 'CL-119-09', and counts as one change of the settings,
+             but for three: a station's update of its StationRecord and the radio controller's
+             SaveShack of catPlace count as none, so that no change the operator or an agent asks
+             for is refused for a StationRecord updated or a radio found meanwhile;
              ranking's WantedWorked counts as one change of the wanted list.
              A request its connection does not carry is refused before every other check, with
              invalidSettings ('CL-005-02', 'CL-039-01'): a request over a part's own connection

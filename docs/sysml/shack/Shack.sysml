@@ -67,6 +67,7 @@ package WstxShack {
     private import WstxRadioController::TransmitterAudioLink;
     private import WstxShackLog::ExternalLogLink;
     private import WstxShackLog::LoTWUploadLink;
+    private import WstxShackLog::LoTWQueryLink;
     private import WstxBandPicture::ReceptionReportLink;
     private import WstxBandPicture::PSKSpotLink;
     private import WstxQSO::FoxVerificationLink;
@@ -273,15 +274,23 @@ package WstxShack {
         connection shackLogSettings connect [1] settings.settingsPort to [1] shackLog.settingsPort {
             doc /* The settings give the shack log the run's directory (runDirectory), the shack's
                    callsign, the contest selected with the moment of its selection, the Cabrillo
-                   header, the UDPTargets, the TQSL path and the LoTW station location. */
+                   header, the UDPTargets, the TQSL path, the LoTW station location and the user
+                   name of the LoTWAccount. */
+        }
+        connection shackLogLoTWPassword connect [1] settings.lotwPasswordPort
+            to [1] shackLog.lotwPasswordPort {
+            doc /* The settings give the shack log, and no other part, the password of the
+                   LoTWAccount. It flows one way. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
         connection logFiles connect [1] shackUI.logFilePort to [1] shackLog.logFilePort {
             doc /* The operator's Export Cabrillo in the ShackUI asks the shack log for the
                    Cabrillo file of a contest since its latest selection, his ADIF export for an
                    ADIF file of every record, and his log import gives it another log program's
                    ADIF file; the shack log gives the file, the result or its refusal, how its read
-                   at the shack's start ended (logFileRead), the QSOs not logged (notLoggedQSOs) and
-                   why its last upload to LoTW failed. It flows both ways. */
+                   at the shack's start ended (logFileRead), the QSOs not logged (notLoggedQSOs),
+                   why its last upload to LoTW and its last query of it failed, and the records not
+                   yet sent. It flows both ways. */
         }
         connection settingsShackTime connect [1] shackTime.shackTimePort
             to [1] settings.shackTimePort {
@@ -360,7 +369,7 @@ package WstxShack {
         connection shackLogShackTime connect [1] shackTime.shackTimePort
             to [1] shackLog.shackTimePort {
             doc /* The shack time gives the shack log the shack time, by which it dates an export
-                   and the records an upload to LoTW marks sent. */
+                   and the records it marks sent to LoTW. */
         }
 
         exhibit state life {
@@ -401,8 +410,8 @@ package WstxShack {
                 doc /* Every station is in shutdown, and the shack log has its ShackEnds. The shack
                        waits for the radio link closed, at most shackEndLimits::closeWaitMs, for
                        the settings to have kept all that was handed to them (saving), and for the
-                       shack log to carry out all that was handed to it and end its upload to LoTW
-                       (lotwUploadDone). */
+                       shack log to carry out all that was handed to it and end its query of LoTW
+                       and its upload to it (lotwUploadDone). */
             }
             state ended;
 
@@ -468,8 +477,8 @@ package WstxShack {
     item def ShackEnds {
         doc /* The shack's order to a part of it to end: the radio controller, at the confirmed
                closing, releases the transmitter, closes the shack's slices and the radio link; the
-               shack log, once every station is in shutdown, carries out all that was handed to it
-               and then uploads its records not yet sent to LoTW. */
+               shack log, once every station is in shutdown, carries out all that was handed to it,
+               then asks LoTW which QSOs it holds and uploads the others not yet sent. */
     }
 
     attribute def ShackEndLimits {
@@ -613,8 +622,14 @@ package WstxShack {
         connection lotwUpload : LoTWUploadLink connect [1] shack.shackLog.lotwUploadPort
             to [1] lotw.lotwUploadPort {
             doc /* At the shack's end the shack log uploads its records not yet sent to LoTW as
-                   one ADIF file, carried by TQSL on the shack's PC, whose exit code says whether
-                   LoTW took them. */
+                   one ADIF file, carried by TQSL on the shack's PC, whose exit code says how the
+                   upload went. */
+        }
+        connection lotwQuery : LoTWQueryLink connect [1] shack.shackLog.lotwQueryPort
+            to [1] lotw.lotwQueryPort {
+            doc /* At the shack's end, before the upload, the shack log asks LoTW which QSOs it has
+                   received, and LoTW answers, carried by HTTP. It flows both ways. */
+            @BuildStatus { build = BuildProgress::planned; }
         }
     }
 

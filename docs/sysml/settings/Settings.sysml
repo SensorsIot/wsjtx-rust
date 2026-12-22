@@ -477,6 +477,20 @@ package WstxSettings {
                    upload to LoTW; absent at first, and then the shack log uploads nothing
                    ('CL-010-33'). Else not empty; none is given by an empty name. */
         }
+        attribute lotwUserName : String[0..1] {
+            doc /* The user name of the LoTWAccount, with which the shack log asks LoTW which QSOs
+                   it holds ('CL-010-36'); absent at first. Else 1 to 64 printable ASCII characters,
+                   without a space at either end. */
+        }
+        attribute lotwPassword : String[0..1] {
+            doc /* The password of the LoTWAccount; absent at first. Else 1 to 128 characters, none
+                   a control character. Only the shack log is given it (lotwPasswordPort,
+                   'CL-005-02'). */
+        }
+        attribute lotwPasswordSet : Boolean = size(lotwPassword) == 1 {
+            doc /* Whether lotwPassword is present: all that a UI, a BrowserPage or an agent is
+                   told of it. */
+        }
         attribute webBind : String default "127.0.0.1:8080" {
             doc /* The address and port the shack's operator link listens on ('CL-003-07'): an IPv4
                    address, or an IPv6 address in brackets, then ":" and a port from 1 to 65535.
@@ -495,6 +509,7 @@ package WstxSettings {
         port mostWantedListPort : MostWantedListPort;
         port countryFilePort : CountryFilePort;
         port pcAudioPort : PCAudioPort;
+        port lotwPasswordPort : LoTWPasswordPort;
         bind settingsPort.operatorCallsign = operatorCallsign;
         bind settingsPort.qsoComment = qsoComment;
         bind settingsPort.retainQSOComment = retainQSOComment;
@@ -560,6 +575,9 @@ package WstxSettings {
         bind settingsPort.udpTargets = udpTargets;
         bind settingsPort.tqslPath = tqslPath;
         bind settingsPort.lotwStationLocation = lotwStationLocation;
+        bind settingsPort.lotwUserName = lotwUserName;
+        bind settingsPort.lotwPasswordSet = lotwPasswordSet;
+        bind lotwPasswordPort.lotwPassword = lotwPassword;
         bind settingsPort.webBind = webBind;
         bind settingsPort.webOrigin = webOrigin;
     }
@@ -651,6 +669,8 @@ package WstxSettings {
         out attribute udpTargets : UDPTarget[0..*] ordered;
         out attribute tqslPath : String[0..1];
         out attribute lotwStationLocation : String[0..1];
+        out attribute lotwUserName : String[0..1];
+        out attribute lotwPasswordSet : Boolean;
         out attribute webBind : String;
         out attribute webOrigin : String[0..1];
         in item listAudioEndpoints : ListAudioEndpoints {
@@ -674,6 +694,13 @@ package WstxSettings {
         out item settingsTaken : SettingsTaken;
         out item settingsRefused : SettingsRefused;
         out item settingsFailed : SettingsFailed;
+    }
+
+    port def LoTWPasswordPort {
+        doc /* Written from the settings' side: the password of the LoTWAccount goes out, and
+               nothing comes in. The shack log, its only reader, uses the conjugate. */
+        @BuildStatus { build = BuildProgress::planned; }
+        out attribute lotwPassword : String[0..1];
     }
 
     abstract item def SettingsRequest {
@@ -827,6 +854,14 @@ package WstxSettings {
     attribute def TQSLPathChange :> SettingChange { attribute tqslPath : String[0..1]; }
     attribute def LoTWStationLocationChange :> SettingChange {
         attribute lotwStationLocation : String[0..1];
+    }
+    attribute def LoTWUserNameChange :> SettingChange {
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute lotwUserName : String[0..1];
+    }
+    attribute def LoTWPasswordChange :> SettingChange {
+        @BuildStatus { build = BuildProgress::planned; }
+        attribute lotwPassword : String[0..1];
     }
 
     enum def SettingsCollection {
@@ -1082,6 +1117,14 @@ package WstxSettings {
                the exception: they stand in the file both or neither, and with one of them alone
                it holds a value outside the rule of its definition (contestMoment), so the part
                shackSettings cannot be used ('CL-005-01').
+               In the file of shackSettings, whatever directory it is written to, the member of
+               lotwPassword is a text that holds the password as the PC's operating system protects
+               it for the Windows user who runs the shack, never as readable text; a SaveShack
+               carries it as it was typed. A password that cannot be so protected cannot be kept
+               ('CL-005-02'). A kept one that cannot be unprotected, on
+               another PC or for another Windows user, counts as absent by itself: every other
+               setting stays as kept, unusableSaved does not name shackSettings for it, and the
+               operator gives it again.
                A directory holds settings ('CL-005-02') when the file of one SavedPart at least is
                in it, also one that cannot be used; the small file, the file of audioLastNames and
                a part kept aside do not count.
@@ -1097,6 +1140,10 @@ package WstxSettings {
         @CoderChoice { what = "when a directory holds settings"; }
         @CoderChoice { what = "a change of settingsDirectory to absent takes the small file away"; }
         @CoderChoice { what = "the name of a part kept aside"; }
+        @LeftOpen {
+            what = "how the protected password is written as text, as long as only the Windows "
+                + "user who runs the shack can turn it back into the password";
+        }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: its settings read by key through "
                 + "QSettings, a key it does not know left unread";
