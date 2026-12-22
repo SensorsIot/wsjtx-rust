@@ -74,7 +74,7 @@ export const ERROR_ENTRIES = Object.freeze({
     severity: "warn",
     text:
       "Not uploaded to LoTW · <notSent> QSOs · <cause in words, with the exit code> · " +
-      "they go at the next closing",
+      "they go when the server next stops",
   },
   settings_directory_missing: {
     severity: "error",
