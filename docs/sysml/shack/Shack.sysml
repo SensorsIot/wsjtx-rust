@@ -676,7 +676,6 @@ package WsjtRustShack {
         attribute bodyBytesMax : Integer = 65536;
         attribute serverName : String = "wsjt-rust" {
             doc /* The program name. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute ttlMs : Integer = 0;
         attribute cacheScope : String = "private";
@@ -723,15 +722,9 @@ package WsjtRustShack {
 
     attribute def ToolCatalog {
         doc /* The names of the agent link's tools and of their arguments ('CL-012-02'). */
-        attribute readTool : String = "wsjt_rust_read" {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
-        attribute shackTool : String = "wsjt_rust_shack" {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
-        attribute stationTool : String = "wsjt_rust_station" {
-            @BuildStatus { build = BuildProgress::planned; }
-        }
+        attribute readTool : String = "wsjt_rust_read";
+        attribute shackTool : String = "wsjt_rust_shack";
+        attribute stationTool : String = "wsjt_rust_station";
         attribute viewArgument : String = "view";
         attribute stationArgument : String = "station";
         attribute requestArgument : String = "request";

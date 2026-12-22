@@ -843,7 +843,7 @@ package WsjtRustQSORequirements {
                 + "(widgets/logqso.cpp); the QSO takes them from the settings and the station, "
                 + "and the name from nothing ('CL-085-02').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-085-008'> 'A completed QSO handed over' {
@@ -1367,7 +1367,7 @@ package WsjtRustQSORequirements {
         }
         @CoderChoice { what = "a code decoded again in the same period with the same text"; }
         @CoderChoice { what = "an answer that comes after the Hound has ended"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-024-016'> 'A Fox\'s code checked by the service' {

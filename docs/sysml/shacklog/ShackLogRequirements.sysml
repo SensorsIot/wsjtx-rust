@@ -237,7 +237,7 @@ package WsjtRustShackLogRequirements {
                 + "(logbook/WorkedBefore.cpp), the write of a logged QSO";
         }
         @CoderChoice { what = "a QSO handed again while its first waits to be written"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-001'> 'A completed QSO kept once' {
@@ -348,7 +348,7 @@ package WsjtRustShackLogRequirements {
         @CoderChoice {
             what = "the fault of a last record without <eor> that also lacks a required field";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-011-002'> 'An ADIF file taken into the shack log' {
@@ -538,7 +538,7 @@ package WsjtRustShackLogRequirements {
             what = "WSJT-X sends a QSO to its UDP server also when the write to its log failed; "
                 + "the shack gives the external log only a QSO it has logged ('CL-112-05').";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     requirement <'CL-040-01'> 'The links to the external logs' {
@@ -609,7 +609,7 @@ package WsjtRustShackLogRequirements {
             module = "crates/shacklog/src/external_log.rs; crates/shacklog/src/protocol.rs; "
                 + "crates/shacklog/src/limits.rs; crates/shacklog/src/operating_system.rs";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-012-001'> 'The UDPTargets\' links carried over UDP' {

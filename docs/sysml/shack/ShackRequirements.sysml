@@ -547,7 +547,7 @@ package WsjtRustShackRequirements {
             what = "the largest request target and header section the listener takes, as the "
                 + "HTTP library gives them";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-002'> 'The listener and its refusals' {
@@ -753,7 +753,7 @@ package WsjtRustShackRequirements {
                 + "crates/ui/page/manifest.webmanifest; crates/ui/page/icon_192.png; "
                 + "crates/ui/page/icon_512.png";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-003-007'> 'The BrowserPage, its files and their build' {
@@ -806,7 +806,7 @@ package WsjtRustShackRequirements {
              A socket that does not take a message within outputMs is closed; one closed for
              its silence or its output ends without a close message. No socket ends for its age.
              A slow socket delays no other. */
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-007-005'> 'The sockets, their values and events, and their bounds' {
@@ -953,7 +953,7 @@ package WsjtRustShackRequirements {
             what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
                 + "while it is open";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
@@ -1025,7 +1025,7 @@ package WsjtRustShackRequirements {
                 + "crates/ui/page/icon_512.png";
         }
         @FollowsSource { reference = "W3C Web Application Manifest (display standalone)"; }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-103-001'> 'The app windows on the shack\'s PC and on another device' {
@@ -1150,7 +1150,7 @@ package WsjtRustShackRequirements {
                 + "protocol, versioning, Streamable HTTP transport, server/discover and "
                 + "initialize, and its authorization, which it makes optional; JSON-RPC 2.0";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-020-005'> 'The MCP endpoint, its versions and its refusals' {
@@ -1250,7 +1250,7 @@ package WsjtRustShackRequirements {
                 + "(tools/list, tools/call, inputSchema, outputSchema, structuredContent, "
                 + "isError, annotations); RFC 4648 section 4";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-020-001'> 'The operator\'s acts through the tools' {

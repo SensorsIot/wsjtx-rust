@@ -108,7 +108,6 @@ package WsjtRustShackLog {
 
     attribute def LogFile {
         doc /* The shack log's file in the settings' runDirectory ('CL-010-23'). */
-        @BuildStatus { build = BuildProgress::planned; }
         attribute fileName : String = "wsjt-rust-shacklog.adi";
     }
 
@@ -340,7 +339,6 @@ package WsjtRustShackLog {
         attribute pulseSeconds : Integer = 15;
         attribute instanceName : String = "wsjt-rust" {
             doc /* The program name. */
-            @BuildStatus { build = BuildProgress::planned; }
         }
         attribute udpTargetsMax : Integer = 16;
         attribute decodeHoldShare : Real = 0.6 {

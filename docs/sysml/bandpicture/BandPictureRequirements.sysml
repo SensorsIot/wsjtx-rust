@@ -307,7 +307,7 @@ package WsjtRustBandPictureRequirements {
                 + "(mqtt.pskreporter.info), its topics pskr/filter/v2 and its page, by which a / "
                 + "in a callsign is written as . in the topic; ISRG Root X1 and X2";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     state def FeedLife {
@@ -560,7 +560,7 @@ package WsjtRustBandPictureRequirements {
                 + "currentDecodeOperatingContext, publishDecodeRequest, "
                 + "decodeOperatingContextMatchesCurrent)";
         }
-        @BuildStatus { build = BuildProgress::partlyBuilt; }
+        @BuildStatus { build = BuildProgress::built; }
     }
 
     verification <'TC-039-060'> 'The other stations decoded, in reception reports to PSK Reporter' {
