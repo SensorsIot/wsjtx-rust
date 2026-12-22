@@ -636,26 +636,9 @@ impl ShackThreadParts {
                 self.ctx.follow_halt();
                 self.shack.halt_cause_seen(halt_cause);
             }
-            ShackEvent::Act(act, answered) => {
-                // DebugAid: the act of a UI on this thread, where it takes long.
-                let timed = wstx_eventlog::Timed::start();
-                let name = timed.as_ref().map(|_| super::act_name(&act));
-                self.take_act(act, answered);
-                wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
-                    format!("UI act {} on the shack's thread", name.unwrap_or_default())
-                });
-            }
+            ShackEvent::Act(act, answered) => self.take_act(act, answered),
             ShackEvent::SettingsRequest(connection, request) => {
-                // DebugAid: a request of the settings, a save among them, where it takes long.
-                let timed = wstx_eventlog::Timed::start();
-                let name = timed.as_ref().map(|_| super::act_name(&request));
                 self.at_settings(|settings| settings.request(connection, request));
-                wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
-                    format!(
-                        "settings request {} on the shack's thread",
-                        name.unwrap_or_default()
-                    )
-                });
             }
             ShackEvent::LogAnswer(id, item) => self.answer(id, item),
             ShackEvent::RadioChanged => self.radio_changed(),

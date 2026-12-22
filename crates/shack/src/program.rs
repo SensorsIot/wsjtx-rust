@@ -233,16 +233,7 @@ pub fn program_directory() -> PathBuf {
 /// WSTX_TLS_CERT and WSTX_TLS_KEY, and the standard output and error of the process. Its list of
 /// serial ports names every one of the PC, so no test calls it or starts the program.
 pub fn run() -> ExitCode {
-    // DebugAid: the event log beside the settings.
-    wstx_eventlog::open(&program_directory());
     ShackProgram::start(product()).wait()
-}
-
-/// DebugAid: the name of an act of a UI, its kind without what it carries.
-fn act_name(act: &impl std::fmt::Debug) -> String {
-    let text = format!("{act:?}");
-    let end = text.find(['(', ' ', '{']).unwrap_or(text.len());
-    text[..end].to_owned()
 }
 
 /// Every filler of the product.

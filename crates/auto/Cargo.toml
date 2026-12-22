@@ -12,8 +12,6 @@ wstx-qso = { path = "../qso" }
 wstx-ranking = { path = "../ranking" }
 wstx-receive = { path = "../receive" }
 wstx-settings = { path = "../settings" }
-# DebugAid: the event log.
-wstx-eventlog = { path = "../eventlog" }
 
 # The neighbours of the real QSO, over which the tests run Auto.
 [dev-dependencies]

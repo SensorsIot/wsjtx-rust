@@ -6,8 +6,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-# DebugAid: the event log.
-wstx-eventlog = { path = "../eventlog" }
 
 [dev-dependencies]
 # The real neighbours (tests/shack/).

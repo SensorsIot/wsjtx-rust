@@ -101,16 +101,6 @@ impl Ranking {
 
     /// Ranking::bandPicturePort.decodedMessage.
     pub fn decoded_message(&mut self, decoded_message: DecodedMessage) {
-        // DebugAid: the ranking of one decoded message, where it takes long.
-        let timed = wstx_eventlog::Timed::start();
-        let content = timed.as_ref().map(|_| decoded_message.content.clone());
-        self.rank_decoded(decoded_message);
-        wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
-            format!("ranking of the decoded message {content:?}")
-        });
-    }
-
-    fn rank_decoded(&mut self, decoded_message: DecodedMessage) {
         let inputs = self.inputs();
         self.renew_sets(&inputs, decoded_message.period_start_ms);
         let evaluated =
@@ -391,8 +381,6 @@ impl Ranking {
         let Some((period, _)) = self.latest_period else {
             return;
         };
-        // DebugAid: the ranking of the list, and its handing on, where they take long.
-        let timed = wstx_eventlog::Timed::start();
         let messages: Vec<DecodedMessage> = self.span().map(|k| k.message.clone()).collect();
         let inputs = self.inputs();
         self.renew_sets(&inputs, period.period_start_ms);
@@ -403,23 +391,8 @@ impl Ranking {
             off_band: evaluated.off_band,
             tally: evaluated.tally,
         };
-        let ranked = list.ranked_messages.len();
-        wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
-            format!(
-                "ranking of the list of period {}: {} messages, {ranked} ranked",
-                period.period_start_ms,
-                messages.len()
-            )
-        });
-        let timed = wstx_eventlog::Timed::start();
         self.seams.auto.ranked_list(list.clone());
         self.seams.band_activity.ranked_list(list);
-        wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
-            format!(
-                "ranked list of period {} taken by Auto and the band activity: {ranked} ranked",
-                period.period_start_ms
-            )
-        });
     }
 
     /// The RankedMessages of every decoded message of the latest PeriodDecoded, again.

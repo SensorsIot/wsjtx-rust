@@ -73,8 +73,6 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<StationEvent>, mut star
         let _ = before.join();
     }
     let letter = start.letter;
-    // DebugAid: what this thread logs is this station's.
-    wstx_eventlog::set_letter(letter_name(letter).chars().next().unwrap_or('-'));
     let place = Arc::clone(&start.place);
     let mut station = StationThread::new(Arc::clone(&shared), start);
     station.begin();
@@ -498,18 +496,7 @@ impl StationThread {
                 self.tell_on_air();
             }
             StationEvent::ShutDownStation => self.at_own(OwnStation::shut_down_station),
-            StationEvent::Act(act, answered) => {
-                // DebugAid: the act of a UI on this thread, where it takes long.
-                let timed = wstx_eventlog::Timed::start();
-                let name = timed.as_ref().map(|_| super::act_name(&act));
-                self.take_act(act, answered);
-                wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
-                    format!(
-                        "UI act {} on the station's thread",
-                        name.unwrap_or_default()
-                    )
-                });
-            }
+            StationEvent::Act(act, answered) => self.take_act(act, answered),
             StationEvent::SettingsChanged => self.settings_changed(),
             StationEvent::SettingsAnswer(connection, answer) => {
                 self.settings_answer(connection, answer);
@@ -981,7 +968,6 @@ impl StationThread {
                 None
             }
             StationAct::SetTxOffset(set_tx_offset) => {
-                wstx_eventlog::event!("SetTxOffset {} by the operator", set_tx_offset.frequency_hz);
                 self.ctx
                     .to_transmit(TransmitEvent::SetTxOffsetByWaterfall(set_tx_offset));
                 None

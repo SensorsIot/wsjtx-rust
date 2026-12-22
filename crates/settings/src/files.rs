@@ -46,19 +46,10 @@ impl FileStorage {
             .name("settings-files".to_owned())
             .spawn(move || {
                 for (keeping, step) in begun {
-                    // DebugAid: the settings save, where it takes long.
-                    let timed = wstx_eventlog::Timed::start();
-                    let what = match &step {
-                        KeepStep::Parts { parts, .. } => format!("of {} parts", parts.len()),
-                        _ => "with a change of the settings directory".to_owned(),
-                    };
                     let outcome = match lock(&kept_files).keep(step) {
                         Ok(()) => KeepOutcome::Kept,
                         Err(_) => KeepOutcome::Failed,
                     };
-                    wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
-                        format!("settings save {what}: {outcome:?}")
-                    });
                     // The receiver is gone when the shack has ended; the end is then for nobody.
                     let _ = ends.send((keeping, outcome));
                 }

@@ -153,21 +153,6 @@ impl Auto {
         if !period.complete || self.last_taken == Some(period) {
             return;
         }
-        self.take_list(ranked_list);
-        // DebugAid: the leave count at each list taken.
-        match self.leave_count {
-            Some(count) => wstx_eventlog::event!(
-                "Auto list {}: leave count remaining {}, staying {}",
-                period.period_start_ms,
-                count.remaining,
-                count.staying
-            ),
-            None => wstx_eventlog::event!("Auto list {}: no leave count", period.period_start_ms),
-        }
-    }
-
-    fn take_list(&mut self, ranked_list: RankedList) {
-        let period = ranked_list.period_decoded;
         self.last_taken = Some(period);
         self.asked_offset = None;
         self.off_band = ranked_list.off_band;
@@ -405,7 +390,6 @@ impl Auto {
         self.choose_offset(ChoicePurpose::ForCq, &[]);
         self.seams.qso.start_cq(StartCQ);
         if self.seams.qso.qso_active() {
-            wstx_eventlog::event!("Auto picks CQ");
             self.memory.cq_wait = 0;
             self.memory.cq_due = false;
             self.work = Some(Work::Cq { unanswered: 0 });
@@ -502,14 +486,6 @@ impl Auto {
         }) else {
             return false;
         };
-        // DebugAid: the pick and why: its rank, whether he calls the station, whether he calls CQ.
-        wstx_eventlog::event!(
-            "Auto picks {callsign} for {purpose:?}: rank {:?}, calls the station {}, CQ {}, {:?}",
-            ranked.rank,
-            self.calls_the_station(ranked),
-            ranked.decoded_message.content.starts_with("CQ "),
-            ranked.decoded_message.content,
-        );
         let on_to_shack = goes_to(&ranked.decoded_message, &self.seams.settings.callsign());
         let mut qso = QsoWork::called(callsign, ranked.clone(), on_to_shack);
         if !signals_hz.is_empty() {
@@ -700,13 +676,6 @@ impl Auto {
                 || known.band != pause.band
                 || known.operating_mode != pause.operating_mode
         });
-        // DebugAid: the leaving with its reason, and the retry pause it starts.
-        wstx_eventlog::event!(
-            "Auto leaves {other}: {reason:?}; retry pause on {:?} {:?} until {} ms",
-            pause.band,
-            pause.operating_mode,
-            pause.end_ms
-        );
         self.memory.retry_pauses.push(pause);
         self.memory.left = Some(Leaving {
             other_callsign: other,

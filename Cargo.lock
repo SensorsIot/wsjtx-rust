@@ -846,7 +846,6 @@ name = "wstx-auto"
 version = "0.1.0"
 dependencies = [
  "wstx-bandpicture",
- "wstx-eventlog",
  "wstx-qso",
  "wstx-ranking",
  "wstx-receive",
@@ -867,18 +866,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "wstx-eventlog"
-version = "0.1.0"
-dependencies = [
- "windows-sys 0.61.2",
-]
-
-[[package]]
 name = "wstx-hamlib"
 version = "0.1.0"
 dependencies = [
  "cc",
- "wstx-eventlog",
  "wstx-qso",
  "wstx-radiocontroller",
  "wstx-receive",
@@ -908,7 +899,6 @@ dependencies = [
  "rcgen",
  "rustls",
  "wstx-bandpicture",
- "wstx-eventlog",
  "wstx-receive",
  "wstx-settings",
  "wstx-shacklog",
@@ -920,7 +910,6 @@ name = "wstx-radiocontroller"
 version = "0.1.0"
 dependencies = [
  "wasapi",
- "wstx-eventlog",
  "wstx-qso",
  "wstx-receive",
  "wstx-settings",
@@ -931,16 +920,12 @@ dependencies = [
 [[package]]
 name = "wstx-ranking"
 version = "0.1.0"
-dependencies = [
- "wstx-eventlog",
-]
 
 [[package]]
 name = "wstx-receive"
 version = "0.1.0"
 dependencies = [
  "wstx-bandpicture",
- "wstx-eventlog",
  "wstx-ranking",
  "wstx-settings",
  "wstx-shacktime",
@@ -949,9 +934,6 @@ dependencies = [
 [[package]]
 name = "wstx-settings"
 version = "0.1.0"
-dependencies = [
- "wstx-eventlog",
-]
 
 [[package]]
 name = "wstx-shack"
@@ -966,7 +948,6 @@ dependencies = [
  "windows-sys 0.61.2",
  "wstx-auto",
  "wstx-bandpicture",
- "wstx-eventlog",
  "wstx-hamlib",
  "wstx-manualselector",
  "wstx-qso",
@@ -1001,7 +982,6 @@ version = "0.1.0"
 name = "wstx-transmit"
 version = "0.1.0"
 dependencies = [
- "wstx-eventlog",
  "wstx-qso",
  "wstx-receive",
  "wstx-settings",

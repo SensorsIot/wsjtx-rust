@@ -557,8 +557,6 @@ impl Receive {
             }
         }
         let in_progress_ms = period_start_ms(now.now_ms(), self.mode);
-        // DebugAid: the period before has ended; the CPU line of that period is written.
-        wstx_eventlog::period_began(in_progress_ms);
         if self.ready && self.built_period_ms != Some(in_progress_ms) {
             self.built_period_ms = Some(in_progress_ms);
             self.build_free_slots(now);
@@ -703,19 +701,8 @@ impl Receive {
         } else {
             self.level.take(samples, now.passed);
         }
-        // DebugAid: the spectrum rows, where they take long.
-        let timed = wstx_eventlog::Timed::start();
         let finished = self.rows.take(samples, first);
-        let rows = (finished.rows.len(), finished.detailed.len());
         self.give_rows(finished, on_air);
-        wstx_eventlog::long_step(timed, wstx_eventlog::LONG_MS, || {
-            format!(
-                "spectrum rows: {} rows, {} detailed, of {} samples",
-                rows.0,
-                rows.1,
-                samples.len()
-            )
-        });
     }
 
     fn current(&self) -> &Period {
@@ -817,12 +804,6 @@ impl Receive {
         }
         self.seams.band_picture.decoder_run_in_work_changed(true);
         self.decoder.make(run);
-        // DebugAid: the end of the period on the PC's clock, against which the run's end is read.
-        if wstx_eventlog::is_open() {
-            let to_end_ms = start_ms + period_ms(mode) - now.now_ms();
-            self.decoder
-                .deadline_is(wstx_eventlog::utc_ms() + to_end_ms);
-        }
     }
 
     /// The a-priori knowledge of a decoder run made now ('CL-010-26').

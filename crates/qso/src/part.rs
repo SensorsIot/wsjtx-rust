@@ -83,8 +83,6 @@ pub struct QSO {
     /// The newest decoded messages, also while no QSO is active: period start, callsign of the
     /// sender and frequency. A start takes the signals of its station from them ('CL-010-11').
     recent: VecDeque<(i64, String, i64)>,
-    /// DebugAid: the state last logged.
-    logged_state: String,
 }
 
 /// The decoded messages `recent` keeps: more than one period brings.
@@ -107,7 +105,6 @@ impl QSO {
             given_to_receive: context_of(None),
             last_message: None,
             recent: VecDeque::new(),
-            logged_state: "starting".to_owned(),
         }
     }
 
@@ -407,7 +404,7 @@ impl QSO {
             frequency_hz: offset_hz,
         });
         if answers_fox {
-            self.ask_tx_offset(offset_hz, "start answering a Fox");
+            self.ask_tx_offset(offset_hz);
         } else if !is_hound {
             self.take_tx_offset_clear_of(&his_signals_hz, said.is_some());
         }
@@ -462,7 +459,7 @@ impl QSO {
             purpose,
         );
         if let Some(choice) = choice.filter(|c| c.tx_offset_hz != tx_offset_hz.round() as i64) {
-            self.ask_tx_offset(choice.tx_offset_hz as f64, "start clear of his signals");
+            self.ask_tx_offset(choice.tx_offset_hz as f64);
         }
     }
 
@@ -643,7 +640,7 @@ impl QSO {
             active.furthest_of_period(period_start_ms, |from| from.after(class, tx4_sent))
         } else if class == Class::Report {
             let offset_hz = active.take_fox_report(message);
-            self.ask_tx_offset(offset_hz as f64, "Fox report");
+            self.ask_tx_offset(offset_hz as f64);
             return;
         } else if is_rr73 {
             Next::Complete
@@ -696,7 +693,7 @@ impl QSO {
             ChoicePurpose::ForMove,
         );
         if let Some(choice) = choice {
-            self.ask_tx_offset(choice.tx_offset_hz as f64, "busy move");
+            self.ask_tx_offset(choice.tx_offset_hz as f64);
         }
     }
 
@@ -858,7 +855,6 @@ impl QSO {
     fn publish(&mut self) {
         self.follow_dial();
         self.move_hound_up();
-        self.log_state();
         let message = self
             .active
             .as_ref()
@@ -876,9 +872,6 @@ impl QSO {
             self.a_priori_context().other_callsign,
         );
         if for_transmit != self.given_to_transmit {
-            if for_transmit.0 != self.given_to_transmit.0 {
-                wstx_eventlog::event!("messageToSend {:?}", for_transmit.0);
-            }
             self.given_to_transmit = for_transmit.clone();
             self.seams
                 .transmit
@@ -888,24 +881,6 @@ impl QSO {
         if context != self.given_to_receive {
             self.given_to_receive = context;
             self.seams.receive.a_priori_context_changed();
-        }
-    }
-
-    /// DebugAid: logs each change of the QSO's state.
-    fn log_state(&mut self) {
-        let state = match &self.active {
-            None => "starting".to_owned(),
-            Some(active) => format!(
-                "{:?} with {} halted {} busy with {}",
-                active.step,
-                active.other.as_ref().map_or("-", |o| o.callsign.as_str()),
-                active.halted,
-                active.busy_with.as_deref().unwrap_or("-"),
-            ),
-        };
-        if state != self.logged_state {
-            wstx_eventlog::event!("QSO state {state}");
-            self.logged_state = state;
         }
     }
 
@@ -924,13 +899,11 @@ impl QSO {
             // Transmit shows the offset asked for only once it has taken it.
             active.hound_offset_asked = true;
             let drawn = self.seams.random.random_u64() % HOUND_DRAWN_OFFSETS;
-            self.ask_tx_offset((HOUND_DRAWN_FROM_HZ + drawn) as f64, "Hound move up");
+            self.ask_tx_offset((HOUND_DRAWN_FROM_HZ + drawn) as f64);
         }
     }
 
-    /// `asker`: DebugAid, who asks for it.
-    fn ask_tx_offset(&mut self, frequency_hz: f64, asker: &str) {
-        wstx_eventlog::event!("SetTxOffset {frequency_hz} by the QSO's {asker}");
+    fn ask_tx_offset(&mut self, frequency_hz: f64) {
         self.seams
             .transmit
             .set_tx_offset(SetTxOffset { frequency_hz });

@@ -12,9 +12,6 @@ wstx-radiocontroller = { path = "../radiocontroller" }
 # The types of the rig and of the settings that cross the seam.
 wstx-settings = { path = "../settings" }
 
-# DebugAid: the event log.
-wstx-eventlog = { path = "../eventlog" }
-
 [build-dependencies]
 # Compiles the C shim that reads Hamlib's struct rig_caps, for which Hamlib has no functions.
 cc = "1"

@@ -47,8 +47,6 @@ pub(super) fn run(shared: Arc<Shared>, events: &Receiver<RadioEvent>, fillers: R
     let mut radio = RadioThread::new(Arc::clone(&shared), fillers);
     radio.publish();
     while !shared.ended() {
-        // DebugAid: the gap between two rounds, for the CPU line of the period.
-        wstx_eventlog::radio_round();
         shared.thread_pace.before_events(ShackThread::Radio);
         for event in halts_first(events.try_iter().collect()) {
             radio.take(event);
@@ -109,8 +107,6 @@ struct StationTransmit {
     transmit: Transmit,
     /// The values of the station's slice twin, and the radio's abilities, as the station knows them.
     slice_told: Option<(SliceTwinValues, Vec<RadioAbility>)>,
-    /// DebugAid: the text of the transmission on air, until its end is logged.
-    sending: Option<String>,
 }
 
 struct RadioThread {
@@ -221,9 +217,7 @@ impl RadioThread {
 
     fn at_transmit(&mut self, letter: StationLetter, call: impl FnOnce(&mut Transmit)) {
         if let Some(station) = &mut self.transmits[index_of(letter)] {
-            // DebugAid: what the Transmit logs is its station's.
-            let name = letter_name(letter).chars().next().unwrap_or('-');
-            wstx_eventlog::as_station(name, || call(&mut station.transmit));
+            call(&mut station.transmit);
         }
     }
 
@@ -259,7 +253,6 @@ impl RadioThread {
                 tx_offset_hz,
             ),
             slice_told: None,
-            sending: None,
         });
         // The letter's slice may have been live before this station was there.
         if let Some(twin) = self.controller.slice_twin(letter) {
@@ -281,17 +274,11 @@ impl RadioThread {
         if changed {
             self.shared.radio.publish(Some(values.clone()));
         }
-        let stations = self.transmits.iter_mut().zip(&values.slice_twins);
-        for ((station, twin), letter) in stations.zip(STATION_LETTERS) {
+        for (station, twin) in self.transmits.iter_mut().zip(&values.slice_twins) {
             let Some(station) = station else {
                 continue;
             };
             let transmit = transmit_values(&station.transmit, self.halts);
-            if !transmit.on_air {
-                if let Some(text) = station.sending.take() {
-                    log_transmission_end(&self.controller, letter, &text);
-                }
-            }
             if *station.place.transmit.read() != transmit {
                 station.place.transmit.publish(transmit);
                 let _ = station.place.events.send(StationEvent::TransmitChanged);
@@ -366,50 +353,6 @@ fn give(transmit: &mut Transmit, event: TransmitEvent) {
         TransmitEvent::SetTune { set_tune, .. } => transmit.set_tune(set_tune),
         TransmitEvent::FindLevel { find_level, .. } => transmit.find_level(find_level),
     }
-}
-
-/// DebugAid: a transmission starts, with the dial, the band and the power set for it.
-fn log_transmission_start(controller: &RadioController, letter: StationLetter, message: &Message) {
-    let twin = controller.slice_twin(letter);
-    let dial_hz = twin.as_ref().and_then(|twin| twin.actual_dial_frequency_hz);
-    let band = twin.and_then(|twin| twin.band);
-    let transmitter = controller.transmitter_twin();
-    let power_pct = band.as_ref().and_then(|band| {
-        let powers = transmitter.tx_powers.iter();
-        powers
-            .filter(|power| power.band == *band)
-            .map(|power| power.power_pct)
-            .next()
-    });
-    as_station(letter, || {
-        wstx_eventlog::event!(
-            "transmission starts {:?}: Tx offset {} Hz, dial {dial_hz:?} Hz, band {band:?}, \
-             power set {power_pct:?} %, radio's power {:?} %",
-            message.content,
-            message.frequency_hz,
-            transmitter.actual_power_pct,
-        );
-    });
-}
-
-/// DebugAid: a transmission ends, with the last meter reading.
-fn log_transmission_end(controller: &RadioController, letter: StationLetter, text: &str) {
-    let transmitter = controller.transmitter_twin();
-    let meters = transmitter.meters;
-    as_station(letter, || {
-        wstx_eventlog::event!(
-            "transmission ends {text:?}: ALC {:?}, Po {:?} %, SWR x10 {:?}, meter read failed {}",
-            meters.and_then(|m| m.alc),
-            meters.and_then(|m| m.po_pct),
-            meters.and_then(|m| m.swr_times_ten),
-            transmitter.meter_read_failed,
-        );
-    });
-}
-
-/// DebugAid: logs what `call` logs for the station.
-fn as_station(letter: StationLetter, call: impl FnOnce()) {
-    wstx_eventlog::as_station(letter_name(letter).chars().next().unwrap_or('-'), call);
 }
 
 fn transmit_values(transmit: &Transmit, halts: u64) -> TransmitValues {
@@ -492,14 +435,6 @@ impl TransmitEnds {
 
 impl wstx_transmit::QsoSeam for TransmitEnds {
     fn transmission_started(&mut self, transmission_started: TransmissionStarted) {
-        // DebugAid: the start of the transmission, with what the radio is set to.
-        let (letter, message) = (self.0, transmission_started.sent_message.clone());
-        self.1.step(move |radio| {
-            log_transmission_start(&radio.controller, letter, &message);
-            if let Some(station) = &mut radio.transmits[index_of(letter)] {
-                station.sending = Some(message.content);
-            }
-        });
         self.1.to_station(
             self.0,
             StationEvent::TransmissionStarted(transmission_started),
