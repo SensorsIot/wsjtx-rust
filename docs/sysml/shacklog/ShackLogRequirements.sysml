@@ -105,15 +105,13 @@ package WstxShackLogRequirements {
              The shack log has one record for each 'app_wstxrust_contact_id'. A record is added
              at its end and keeps its place. A record kept is never changed and never removed;
              only a log import adds a confirmation to it ('CL-010-18'), and an upload to LoTW
-             ('CL-010-33') or a query of LoTW ('CL-010-36') marks it sent.
+             marks it sent ('CL-010-33').
              Every change, a record or a confirmation added, records marked sent,
-             lotwUploadFailure, lotwHeld ('CL-010-33') or lotwQueryFailure ('CL-010-36') changed,
-             contestSelections ('CL-010-21') or nextContestSerial ('CL-085-03') changed, is
-             written at once, in the order the changes come, in one step: the file is as before the
-             change or holds the records, contestSelections, nextContestSerial, lotwUploadFailure,
-             lotwHeld and lotwQueryFailure as the change leaves them, never half written. A file
-             that names no lotwHeld or no lotwQueryFailure is as the shack log keeps it, and has
-             none.
+             lotwUploadFailure set or removed ('CL-010-33'), contestSelections ('CL-010-21') or
+             nextContestSerial ('CL-085-03') changed, is written at once, in the order the changes
+             come, in one step: the file is as before the change or holds the records,
+             contestSelections, nextContestSerial and lotwUploadFailure as the change leaves
+             them, never half written.
              While another program has the file locked, a read or a write waits until it is free,
              at most LogLimits::fileWaitSeconds of the time that has passed. A lock that lasts
              longer, and every other failure, at once, is a read error or a write error. Nothing is
@@ -123,12 +121,11 @@ package WstxShackLogRequirements {
              be replaced; the new file that takes its place in a write counts alike. A lock of its
              content that still lets others read it is not noticed and counts as none.
              A write error leaves the file as it was and ends only the change it meets: a record is
-             not logged ('CL-010-04'), a log import is refused ('CL-010-18'), the change after the
-             query of LoTW and the upload to it is not made ('CL-010-33'); a changed
-             contestSelections or nextContestSerial holds for the run and is kept with the next
-             write that succeeds. Its write error is shown nowhere, and when no later write of the
-             run succeeds, the next start has both as the file holds them. The shack goes on, and
-             the next change is written as ever.
+             not logged ('CL-010-04'), a log import is refused ('CL-010-18'), an upload's marking
+             is not made ('CL-010-33'); a changed contestSelections or nextContestSerial holds for
+             the run and is kept with the next write that succeeds. Its write error is shown
+             nowhere, and when no later write of the run succeeds, the next start has both as the
+             file holds them. The shack goes on, and the next change is written as ever.
              The shack log creates no directory: a write into one that does not exist is a write
              error. After noLogFile the first write that succeeds creates the file, in a directory
              that stands there by then. Until then the shack log looks for a log file just before
@@ -371,55 +368,43 @@ package WstxShackLogRequirements {
 
     requirement <'CL-010-33'> 'The QSOs uploaded to LoTW at the shack\'s end' {
         subject shackLog : WstxShackLog::ShackLog;
-        doc /* At the shack's end the shack log MUST upload its records not yet sent to LoTW
-             (lotwUpload), but for those that wait for a query of LoTW (lotwHeld), mark the records
-             of each upload TQSL takes whole as sent, keep every other not yet sent for the next
-             end of the shack, and say why an upload failed and which records are not yet sent
-             (lotwUploadFailure, lotwNotSent, lotwUploadDone).
+        doc /* At the shack's end the shack log MUST upload every record not yet sent to LoTW
+             (lotwUpload), mark the records of each upload TQSL takes as sent, keep every other
+             not yet sent for the next end of the shack, and say why an upload failed
+             (lotwUploadFailure, lotwUploadDone).
              A record is not yet sent while its 'lotw_qsl_sent' is other than Y in either case.
-             Their turn comes at ShackEnds, once everything handed to the shack log before
-             ShackEnds has been carried out, its writes included: first the query of 'CL-010-36',
-             where it is due, and after its end the upload. The upload takes the settings'
-             lotwStationLocation and tqslPath (settingsPort) as they are when that turn comes. With
-             no lotwStationLocation, or no record not yet sent, there is no upload, and
-             lotwUploadFailure stays as it is.
-             The records that go to TQSL: after a query that succeeded, every record not yet sent
-             that it did not mark; after a query that failed, every record not yet sent that is not
-             in lotwHeld; without a LoTWAccount, every record not yet sent. With no such record
-             TQSL is not run. Otherwise the shack log writes them, in the order of the shack log,
-             into one ADIF file as an export writes them ('CL-010-23'), and runs TQSL with it as
-             LoTWUploadLink says: the program tqslPath names, or while it names none tqsl as the
-             PC finds it by its search path.
-             TQSL's exit code 0 takes the upload: the records of the file are marked sent, with
-             'lotw_qsl_sent' Y and 'lotw_qslsdate' the UTC day of the shack time (shackTimePort).
+             The upload begins at ShackEnds, once everything handed to the shack log before
+             ShackEnds has been carried out, its writes included. It takes the settings'
+             lotwStationLocation and tqslPath (settingsPort) as they are then. With no
+             lotwStationLocation, or no record not yet sent, there is no upload, and
+             lotwUploadFailure stays as it is. Otherwise the shack log writes the records not yet
+             sent, in the order of the shack log, into one ADIF file as an export writes them
+             ('CL-010-23'), and runs TQSL with it as LoTWUploadLink says: the program tqslPath
+             names, or while it names none tqsl as the PC finds it by its search path.
+             Only TQSL's exit code 0 takes the upload: the records of the file get 'lotw_qsl_sent' Y
+             and 'lotw_qslsdate' the UTC day of the shack time (shackTimePort) in one change
+             ('CL-010-23'), and lotwUploadFailure goes.
              Every other end fails the upload, with its LoTWUploadCause: the ADIF file could not
-             be written, fileNotWritten, and TQSL is not run; TQSL not started, tqslNotFound; exit
-             code 8 or 9, tqslSkipped with the code; another exit code, a missing callsign
+             be written, fileNotWritten, and TQSL is not run; TQSL not started, tqslNotFound;
+             exit code 8 or 9, by which TQSL says that it skipped some or all QSOs but not which
+             or why, tqslSkippedQSOs with the code; another exit code, a missing callsign
              certificate among them, tqslFailed with the code; TQSL not ended within
              LogLimits::lotwUploadMaxSeconds from its start, of the time that has passed,
-             timeLimit, and the shack log ends TQSL's process. A failed upload marks none of its
-             records: they stay not yet sent.
-             lotwHeld: the records of an upload that fails with tqslSkipped join it, with a
-             LoTWAccount and without; a query that succeeds empties it; a record marked sent leaves
-             it.
-             lotwUploadFailure goes when no record is left not yet sent. While one is left, a
-             failed upload sets it with its cause and exit code, and it stays with its cause when
-             an upload is taken and when TQSL is not run; its notSent counts the records not yet
-             sent anew each time.
-             The marks of the query and of the upload, lotwHeld, lotwUploadFailure and
-             lotwQueryFailure are one change of 'CL-010-23', made once the upload has ended, where
-             TQSL is not run once the query has, and with neither when their turn comes. When it
-             meets a write error, all of them stay as they are kept, so the records go with the
-             next end of the shack. Where nothing is to change, nothing is written.
+             timeLimit, and the shack log ends TQSL's process. A failed upload marks nothing: its
+             records stay not yet sent and go with the next end of the shack; lotwUploadFailure
+             names the cause and the records not yet sent.
+             The change that follows TQSL's end or the file not written, the marking with
+             lotwUploadFailure gone or lotwUploadFailure set, is a change of 'CL-010-23'. When it
+             meets a write error, what is kept stays as it was, so the records go with the next end
+             of the shack, and lotwUploadFailure stays as it is kept.
              lotwUploadDone is false from the shack's start and true once that change is written or
-             has met its write error, or, where nothing is to change, once it would be written; the
-             shack ends only then ('CL-005-09').
-             lotwNotSent is taken when the log file is read at the shack's start and after that
-             change, and is not renewed between; it is not kept.
-             The ShackUI shows lotwUploadFailure and lotwNotSent (logFilePort, 'CL-010-31',
-             'CL-227-01'). TQSL and the callsign certificate of the station location are the
-             operator's, installed on the shack's PC. The confirmations of LoTW come back by a log
-             import of LoTW's ADIF file ('CL-010-18'). */
+             has met its write error, or, without an upload, when the upload would begin; the shack
+             ends only then ('CL-005-09').
+             lotwUploadFailure stands from the end of a failed upload, and from each start until
+             an upload is taken; the ShackUI shows it (logFilePort, 'CL-010-31'). TQSL and the
+             callsign certificate of the station location are the operator's, installed on the
+             shack's PC. The confirmations
+             of LoTW come back by a log import of LoTW's ADIF file ('CL-010-18'). */
         @DiffersFromSource {
             what = "WSJT-X does not upload to LoTW: the operator runs TQSL himself; the shack log "
                 + "uploads its records at the shack's end through TQSL ('CL-010-33').";
@@ -438,19 +423,13 @@ package WstxShackLogRequirements {
         subject shackLog : WstxShackLog::ShackLog;
         @CaseLevel { level = 1; }
         enum def UploadEnd {
-            enum exitCode0;
-            enum exitCode8or9 {
-                doc /* No record is marked, each of the file is held, and lotwUploadFailure says
-                       tqslSkipped with the exit code. */
-            }
-            enum otherExitCode; enum noTQSL; enum timeLimit; enum noStationLocation;
+            enum exitCode0; enum exitCode8or9; enum otherExitCode; enum noTQSL; enum timeLimit;
+            enum noStationLocation;
         }
         in uploadEnd : UploadEnd default UploadEnd::exitCode0 {
             ref :> shackLog.settingsPort.lotwStationLocation;
             ref :> shackLog.settingsPort.tqslPath; ref :> shackLog.logLimits;
-            ref :> shackLog.lotwUploadPort; ref :> shackLog.lotwHeld;
-            ref :> shackLog.logFilePort.lotwUploadFailure;
-            ref :> shackLog.logFilePort.lotwNotSent; }
+            ref :> shackLog.lotwUploadPort; }
         objective { verify 'CL-010-33'; }
     }
 
@@ -465,123 +444,6 @@ package WstxShackLogRequirements {
         assert constraint endNeedsStart {
             tqslFound != TQSLFound::notFound or tqslEnd == TQSLEnd::exitZero }
         objective { verify 'CL-010-33'; }
-    }
-
-    requirement <'CL-010-36'> 'The QSOs LoTW holds already marked sent' {
-        subject shackLog : WstxShackLog::ShackLog;
-        doc /* At the shack's end, before the upload, the shack log MUST ask LoTW which QSOs it has
-             received (lotwQuery), mark as sent each record not yet sent that LoTW holds, and say
-             why a query failed (lotwQueryFailure).
-             A LoTWAccount is given while lotwUserName (settingsPort) and lotwPassword
-             (lotwPasswordPort) are both present. The query is due once at each end of the shack,
-             when the upload's turn comes ('CL-010-33'), and only with a LoTWAccount, a
-             lotwStationLocation and a record not yet sent; all are taken as they are then. It is
-             sent once and not repeated.
-             The query is LoTWQuery and nothing else is sent. The user name and the password go to
-             its address alone, over TLS with the certificate checked; a redirect is not followed
-             and counts as its status; the address with them stands in no log, no file and no
-             command line of another program.
-             A query succeeds with a complete report and fails with every other end. It fails with
-             the first of these that applies, and the order counts: noAnswer without a connection,
-             with a certificate refused and with an answer broken off before its status; timeLimit
-             when the whole answer has not come LogLimits::lotwQueryMaxSeconds after the query
-             began, of the time that has passed; noReport with a status other than 200, or with a
-             whole body without an end of header (<eoh> in either case); incomplete with every
-             other answer that is not a complete report. timeLimit and noReport can both apply; no
-             two other neighbours can.
-             A report is complete when its status is 200, its body came whole and reads as the ADIF
-             file of 'CL-010-18' does in its text, header, tags, lengths and record ends, and it
-             holds as many records as the field APP_LoTW_NUMREC of its header says; without that
-             field it is not. The tag <APP_LoTW_EOF>, with a length or without, is passed over where
-             it stands, and its absence is no fault. A field the match does not need is passed over,
-             whatever its value. A record that lacks a value the match needs, or has one that cannot
-             be read, is counted and matches nothing.
-             A record and a QSO of the report match when all of this holds: 'station_callsign' and
-             STATION_CALLSIGN are the same, and so are call and CALL, each without regard to letter
-             case; the effective band is the same and known ('CL-010-04'); the mode of the report's
-             QSO is the record's ADIF mode ('CL-010-04') or its submode, without regard to letter
-             case; and their starts are at most LogLimits::consolidationSeconds apart, a time
-             without seconds starting at second 0. The mode of the report's QSO is the ADIF mode its
-             MODE and SUBMODE give, or its APP_LoTW_MODE where it has no MODE. A record without
-             'station_callsign' matches nothing.
-             A record not yet sent is marked sent only when it matches exactly one QSO of the report
-             and that QSO matches no other record of the shack log, those sent among them. It gets
-             the marks of an upload taken ('CL-010-33'); every other field stays as it is, its
-             confirmation among them, whatever the report says of one.
-             Every other record not yet sent goes to TQSL ('CL-010-33'), since LoTW may show an
-             upload only hours later: a record the report lacks is not known to be missing at LoTW.
-             A failed query marks nothing.
-             lotwQueryFailure is set by a query that fails, and goes after one that succeeds and at
-             an end of the shack without a LoTWAccount; an end with a LoTWAccount at which no query
-             is due leaves it. It changes in the change of 'CL-010-33'. The ShackUI shows it
-             (logFilePort, 'CL-010-31'). */
-        @FollowsSource {
-            reference = "ARRL, the query for QSOs and QSLs "
-                + "(lotw.arrl.org/lotw-help/developer-query-qsos-qsls)";
-        }
-        @BuildStatus { build = BuildProgress::planned; }
-    }
-
-    verification <'TC-011-031'> 'The records LoTW holds marked, the others uploaded or held' {
-        subject shackLog : WstxShackLog::ShackLog;
-        @CaseLevel { level = 1; }
-        enum def QueryEnd {
-            enum complete; enum noAnswer; enum timeLimit; enum noReport; enum incomplete;
-            enum noAccount { doc /* No password is given: LoTW is not asked. */ }
-        }
-        enum def ReportHolds {
-            enum oneMatch;
-            enum confirmedMatch {
-                doc /* The QSO is confirmed in the report: the record is marked sent, and its
-                       confirmation stays as it was. */
-            }
-            enum 'none';
-            enum otherBand; enum otherTime;
-            enum severalInReport { doc /* Two QSOs of the report match one record. */ }
-            enum severalInLog {
-                doc /* One QSO of the report matches a record not yet sent and one sent. */
-            }
-        }
-        enum def HeldBefore {
-            enum noneHeld;
-            enum held {
-                doc /* Records of an upload that ended with exit code 8 or 9 stand beside one that
-                       never went. They go to TQSL except after a query that failed; its runs:
-                       queryEnd complete, and queryEnd noReport, and queryEnd noAccount. */
-            }
-            enum heldAlone {
-                doc /* Every record not yet sent is held: TQSL is not run, and both failures
-                       stand; its run: queryEnd noReport. */
-            }
-        }
-        in queryEnd : QueryEnd default QueryEnd::complete {
-            ref :> shackLog.lotwQueryPort; ref :> shackLog.lotwPasswordPort.lotwPassword;
-            ref :> shackLog.settingsPort.lotwUserName; ref :> shackLog.logLimits;
-            ref :> shackLog.logFilePort.lotwQueryFailure; }
-        in reportHolds : ReportHolds default ReportHolds::oneMatch {
-            ref :> shackLog.lotwQueryPort.lotwReport; ref :> shackLog.records;
-            ref :> shackLog.lotwUploadPort.lotwUploadFile; }
-        in heldBefore : HeldBefore default HeldBefore::noneHeld {
-            ref :> shackLog.lotwHeld; ref :> shackLog.lotwUploadPort.lotwUploadFile;
-            ref :> shackLog.logFilePort.lotwUploadFailure; }
-        assert constraint matchNeedsReport {
-            reportHolds == ReportHolds::oneMatch or queryEnd == QueryEnd::complete }
-        objective { verify 'CL-010-36'; }
-    }
-
-    verification <'TC-011-032'> 'The query of LoTW carried over HTTP' {
-        subject shackLog : WstxShackLog::ShackLog;
-        @CaseLevel { level = 3; }
-        enum def LoTWAnswer {
-            enum report; enum noReport;
-            enum cutReport { doc /* The connection ends before the body came whole. */ }
-            enum noEnd {
-                doc /* The answer does not end: the query ends at its time limit. */
-            }
-        }
-        in answer : LoTWAnswer default LoTWAnswer::report {
-            ref :> shackLog.lotwQueryPort; ref :> shackLog.logLimits; }
-        objective { verify 'CL-010-36'; }
     }
 
     requirement <'CL-085-03'> 'The contest serial' {

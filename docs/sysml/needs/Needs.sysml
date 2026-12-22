@@ -557,12 +557,10 @@ package WstxNeeds {
         subject environment : WstxShack::ShackEnvironment;
         doc /* The shack MUST upload each logged QSO to LoTW, through TQSL on the shack's PC, so
              that LoTW can confirm it.
-             At the shack's end the shack log asks LoTW which QSOs it holds, where the operator has
-             given his LoTWAccount, and marks those as sent ('CL-010-36'); it uploads the others
-             and marks those of an upload TQSL takes whole; a record left not yet sent waits for
-             the next end of the shack, and the ShackUI shows it and why ('CL-010-33'). */
-        require WstxShackLogRequirements::'CL-010-36' {
-            in :>> shackLog = environment.shack.shackLog; }
+             At the shack's end the shack log uploads every record not yet sent and marks the
+             records of an upload sent only when TQSL took the whole upload; a record an upload
+             leaves not yet sent goes with the next end of the shack, and the ShackUI shows why the
+             upload failed ('CL-010-33'). */
         require WstxShackLogRequirements::'CL-010-33' {
             in :>> shackLog = environment.shack.shackLog; }
         @BuildStatus { build = BuildProgress::planned; }
@@ -571,22 +569,20 @@ package WstxNeeds {
     verification <'TC-000-013'> 'The logged QSOs uploaded to LoTW at the shack\'s end' {
         subject environment : WstxShack::ShackEnvironment;
         @CaseLevel { level = 3; }
-        enum def UploadEnd { enum taken; enum failed; enum noStationLocation; }
+        enum def UploadEnd {
+            enum taken; enum failed;
+            enum skipped {
+                doc /* TQSL ends with exit code 9: no record is marked, and lotwUploadFailure
+                       stands. At the next end of the shack the same records and a new one go,
+                       TQSL ends with 0, and all are marked. */
+            }
+            enum noStationLocation;
+        }
         in uploadEnd : UploadEnd default UploadEnd::taken {
             ref :> environment.lotwUpload;
             ref :> environment.shack.shackLog.settingsPort.lotwStationLocation;
             ref :> environment.shack.shackLog.lotwUploadFailure; }
         in leftFromBefore : Boolean default false { ref :> environment.shack.shackLog.records; }
-        enum def LoTWAsked {
-            enum holdsSome {
-                doc /* LoTW holds some of the records not yet sent: only the others are uploaded. */
-            }
-            enum queryFails; enum noAccount;
-        }
-        in lotwAsked : LoTWAsked default LoTWAsked::holdsSome {
-            ref :> environment.lotwQuery; ref :> environment.shack.settings.lotwUserName;
-            ref :> environment.shack.settings.lotwPassword;
-            ref :> environment.shack.shackLog.lotwQueryFailure; }
         objective { verify 'FR-037'; }
     }
 
