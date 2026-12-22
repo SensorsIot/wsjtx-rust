@@ -136,7 +136,8 @@ pub trait ShackLogSeam {
     /// its QSO, and also where that QSO is halted later.
     fn contest_serial_sent(&mut self, contest_serial_sent: ContestSerialSent);
     /// CompletedQSOPort::completedQSO. Its `app_wstxrust_contact_id` is the QSO's identity, a
-    /// random UUID of version 4 in lower case, a new one for each QSO ('CL-085-02').
+    /// random UUID of version 4 in lower case, a new one for each QSO ('CL-085-02'); a QSO that
+    /// goes on after it ended unlogged gives one record ('CL-010-34').
     fn completed_qso(&mut self, completed_qso: CompletedQSO);
 }
 

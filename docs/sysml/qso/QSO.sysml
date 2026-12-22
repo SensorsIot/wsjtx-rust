@@ -28,7 +28,8 @@ package WstxQSO {
                 + "crates/qso/src/messages.rs; crates/qso/src/operating_system.rs; "
                 + "crates/qso/src/part.rs; crates/qso/src/port.rs; crates/qso/src/reading.rs; "
                 + "crates/qso/src/record.rs; crates/qso/src/seams.rs; "
-                + "crates/qso/src/tx_offset_choice.rs; crates/qso/src/utc.rs";
+                + "crates/qso/src/tx_offset_choice.rs; crates/qso/src/unlogged.rs; "
+                + "crates/qso/src/utc.rs";
         }
         port settingsPort : ~SettingsPort;
         port startPort : ~StartPort;
@@ -96,6 +97,7 @@ package WstxQSO {
         attribute dialogueLimits : DialogueLimits;
         attribute busyOtherStationLimits : BusyOtherStationLimits;
         attribute tuWindow : TUWindow;
+        attribute unloggedQSOLimits : UnloggedQSOLimits;
         attribute houndLimits : HoundLimits;
         attribute foxVerificationLimits : FoxVerificationLimits;
 
@@ -187,6 +189,11 @@ package WstxQSO {
             attribute lastRr73S : Integer = 3;
         }
 
+        attribute def UnloggedQSOLimits {
+            doc /* How long after its end a QSO that ended unlogged can go on ('CL-010-34'). */
+            attribute keptMinutes : Integer = 30;
+        }
+
         attribute def HoundLimits {
             doc /* The limits at which a Hound's sending halts. */
             @FollowsSource {
@@ -216,7 +223,8 @@ package WstxQSO {
                    taken together, as 'CL-010-02' says. */
             entry; then starting;
             state starting {
-                doc /* No QSO is active; the next start begins one ('CL-111-02'). */
+                doc /* No QSO is active; the next start begins one ('CL-111-02') or lets an earlier
+                       one go on ('CL-010-34'). */
             }
             state active {
                 state calling;

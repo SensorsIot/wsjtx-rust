@@ -28,12 +28,13 @@ mod reading;
 mod record;
 mod seams;
 mod tx_offset_choice;
+mod unlogged;
 mod utc;
 
 pub use fox_verification_link::FoxVerificationLink;
 pub use limits::{
     busy_other_station_limits, dialogue_limits, fox_verification_limits, free_slot_choice_limits,
-    hound_limits, signal_report_range, tu_window,
+    hound_limits, signal_report_range, tu_window, unlogged_qso_limits,
 };
 pub use messages::qso_exchange_sendable;
 pub use operating_system::OperatingSystemRandom;

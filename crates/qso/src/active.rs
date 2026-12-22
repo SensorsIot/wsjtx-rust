@@ -233,6 +233,8 @@ pub struct Active {
     pub off_fox: Option<bool>,
     /// The Hound has asked for an offset for its next Tx1.
     pub hound_offset_asked: bool,
+    /// The dial frequency receive gave last.
+    pub dial_hz: Option<f64>,
 }
 
 impl Active {
@@ -264,7 +266,28 @@ impl Active {
             reported_ms: None,
             off_fox: None,
             hound_offset_asked: false,
+            dial_hz: None,
         }
+    }
+
+    /// Goes on as an earlier QSO with its other station that ended unlogged ('CL-010-34'); the
+    /// received message of the start is taken after it.
+    pub fn go_on_as(&mut self, earlier: Self) {
+        if let (Some(other), Some(before)) = (&mut self.other, earlier.other) {
+            other.grid = other.grid.take().or(before.grid);
+        }
+        self.serial_sent = earlier.serial_sent;
+        self.counted = earlier.counted;
+        self.dialogue = earlier.dialogue;
+        self.tx4_sent = earlier.tx4_sent;
+        self.exchange_sent = earlier.exchange_sent;
+        self.exchange_rcvd = earlier.exchange_rcvd;
+        self.started_ms = earlier.started_ms;
+        self.first_sent_ms = earlier.first_sent_ms;
+        self.first_tx2_ms = earlier.first_tx2_ms;
+        self.first_tx3_ms = earlier.first_tx3_ms;
+        // A CQ that ran before the start is no message of it.
+        self.older_texts.clear();
     }
 
     /// The message of its state, also while its sending is halted.
@@ -327,15 +350,18 @@ impl Active {
         self.older_texts = std::mem::replace(&mut self.texts, texts);
     }
 
-    /// Takes a message of the other station to the shack's callsign into what the QSO has counted.
+    /// Takes a message of the other station to the shack's callsign into what the QSO has counted;
+    /// one an earlier QSO that goes on has counted enters nothing again.
     pub fn take(&mut self, message: &DecodedMessage, said: &Said, activity: Activity, now_ms: i64) {
-        if self.counted.len() == REMEMBERED_MESSAGES {
-            self.counted.pop_front();
+        if !self.has_counted(message) {
+            if self.counted.len() == REMEMBERED_MESSAGES {
+                self.counted.pop_front();
+            }
+            self.counted
+                .push_back((message.period_start_ms, message.content.clone()));
+            self.dialogue
+                .enter_received(&message.content, message.snr_db, message.period_start_ms);
         }
-        self.counted
-            .push_back((message.period_start_ms, message.content.clone()));
-        self.dialogue
-            .enter_received(&message.content, message.snr_db, message.period_start_ms);
         let class = said.class(activity);
         if class.is_some() {
             if let Some(exchange) = said.exchange(activity) {

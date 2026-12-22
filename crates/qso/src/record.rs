@@ -161,7 +161,7 @@ fn uuid([high, low]: [u64; 2]) -> String {
 }
 
 /// The band of ADIF's enumeration Band that holds a dial frequency.
-fn band(dial_hz: f64) -> Option<String> {
+pub fn band(dial_hz: f64) -> Option<String> {
     BANDS
         .iter()
         .find(|(_, low_hz, high_hz)| (*low_hz..=*high_hz).contains(&dial_hz))

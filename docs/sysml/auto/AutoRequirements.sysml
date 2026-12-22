@@ -240,6 +240,8 @@ package WstxAutoRequirements {
              far that QSO is from being left (leaveCount).
              The QSO is the one in progress (CL-039-05), whoever started it, and the other station
              is its otherCallsign; the QSO says whether it is started (startPort, QSO::started).
+             At the CallStation Auto gives for it the counts start at 0 and it has no progress,
+             also where an earlier QSO with him goes on ('CL-010-34').
              For a QSO in progress when Auto starts (CL-039-22) the counts start at 0, for
              untilLogged the period of the first list Auto takes stands for his newest decoded
              message until a list it takes carries one of his, and no message of his is left out
@@ -345,6 +347,10 @@ package WstxAutoRequirements {
         enum def QSOOrigin {
             enum calledByAuto; enum inProgressAtAutoStart; enum notSendingAtAutoStart;
             enum goesOnAtSelectionChange;
+            enum calledAgainAfterLeaving {
+                doc /* Auto left him, and calls him again on his message to the shack's callsign,
+                       the QSO started already: the counts start at 0. */
+            }
         }
         enum def QSOEnd {
             enum noHaltQSO; enum receiveNotReady; enum sendsNoMore; enum bandBecomesUnknown;

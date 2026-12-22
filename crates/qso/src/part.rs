@@ -16,12 +16,13 @@ use crate::port::{
     TransmissionStarted,
 };
 use crate::reading::{within_report_range, Class, Party, Reading, Said};
-use crate::record::{allows_callsign, completed_qso, Completion};
+use crate::record::{allows_callsign, band, completed_qso, Completion};
 use crate::seams::{
     FoxVerificationSeam, RandomSeam, ReceiveSeam, SelectorSeam, SettingsAttribute, SettingsSeam,
     ShackLogSeam, ShackTimeSeam, StationAttribute, StationSeam, TransmitSeam,
 };
 use crate::tx_offset_choice::{tx_offset_choice, ChoicePurpose};
+use crate::unlogged::{Alike, UnloggedQSOs};
 
 #[cfg(test)]
 mod tests;
@@ -62,13 +63,15 @@ const HOUND_DRAWN_OFFSETS: u64 = 1999;
 ///
 /// One object serves the station for its whole run, also while no QSO is active: from logged and
 /// from halted its life returns to starting by itself at once, with nothing of the QSO that ended
-/// but `fox_verification_result` ('CL-011-04').
+/// but `fox_verification_result` ('CL-011-04'). It keeps a QSO with a station that ended unlogged:
+/// a start on his next message to the shack's callsign lets that QSO go on ('CL-010-34').
 pub struct QSO {
     seams: QSOSeams,
     /// activityInForce as the QSO has last taken it.
     activity: Activity,
     /// None in starting.
     active: Option<Active>,
+    unlogged: UnloggedQSOs,
     fox: FoxChecks,
     /// messageToSend and otherCallsign as transmit has them.
     given_to_transmit: (Option<String>, Option<String>),
@@ -97,6 +100,7 @@ impl QSO {
             seams,
             activity,
             active: None,
+            unlogged: UnloggedQSOs::default(),
             fox: FoxChecks::default(),
             given_to_transmit: (None, None),
             given_to_receive: context_of(None),
@@ -351,15 +355,20 @@ impl QSO {
         }
         let said = reading.said_to(&own.callsign);
         let step = Step::of_start(self.activity, said);
-        let basis = self.basis_of_start(message.snr_db, true);
+        let now_ms = self.now_ms();
+        let alike = said.and_then(|_| self.alike_now(callsign, &own.callsign));
+        let mut basis = self.basis_of_start(message.snr_db, true);
+        self.keep_serial_sent(&mut basis, alike.as_ref(), now_ms);
         let texts = messages::with_station(&own, callsign, &basis)?;
 
-        let now_ms = self.now_ms();
         let mut active = Active::new(step, own, basis, texts, now_ms);
         let signals_hz = self.signals_of(callsign, message.period_start_ms);
         let other = OtherStation::of(callsign, message, &reading, &signals_hz);
         let his_signals_hz = other.signals_hz.clone();
         active.other = Some(other);
+        if let Some(earlier) = alike.and_then(|alike| self.unlogged.take(&alike, now_ms)) {
+            active.go_on_as(earlier);
+        }
         if let Some(said) = said {
             active.started_by(message.period_start_ms);
             active.take(message, said, self.activity, now_ms);
@@ -471,14 +480,19 @@ impl QSO {
         if callsign == active.own.callsign || !allows_callsign(&callsign) {
             return None;
         }
-        let basis = self.basis_of_start(message.snr_db, false);
+        let now_ms = self.now_ms();
+        let alike = self.alike_now(&callsign, &active.own.callsign);
+        let mut basis = self.basis_of_start(message.snr_db, false);
+        self.keep_serial_sent(&mut basis, alike.as_ref(), now_ms);
         let texts = messages::with_station(&active.own, &callsign, &basis)?;
         let signals_hz = self.signals_of(&callsign, message.period_start_ms);
         let other = OtherStation::of(&callsign, message, &reading, &signals_hz);
         let his_signals_hz = other.signals_hz.clone();
-        let now_ms = self.now_ms();
         let active = self.active.as_mut()?;
         active.answer(step, other, basis, texts);
+        if let Some(earlier) = alike.and_then(|alike| self.unlogged.take(&alike, now_ms)) {
+            active.go_on_as(earlier);
+        }
         active.started_by(message.period_start_ms);
         active.take(message, said, activity, now_ms);
         if activity != Activity::Hound {
@@ -486,6 +500,39 @@ impl QSO {
         }
         self.publish();
         Some(())
+    }
+
+    /// What a start with a station now has alike with a kept QSO ('CL-010-34'); None while the band
+    /// is unknown.
+    fn alike_now(&self, other_callsign: &str, own_callsign: &str) -> Option<Alike> {
+        self.alike(
+            other_callsign,
+            own_callsign,
+            self.seams.receive.actual_dial_frequency_hz(),
+        )
+    }
+
+    fn alike(
+        &self,
+        other_callsign: &str,
+        own_callsign: &str,
+        dial_hz: Option<f64>,
+    ) -> Option<Alike> {
+        Some(Alike {
+            other_callsign: other_callsign.to_string(),
+            band: band(dial_hz?)?,
+            operating_mode: self.seams.station.operating_mode(),
+            activity: self.activity,
+            own_callsign: own_callsign.to_string(),
+        })
+    }
+
+    /// The contest serial an earlier QSO that goes on has sent stays its serial.
+    fn keep_serial_sent(&self, basis: &mut Basis, alike: Option<&Alike>, now_ms: i64) {
+        let earlier = alike.and_then(|alike| self.unlogged.find(alike, now_ms));
+        if let Some(serial) = earlier.and_then(|earlier| earlier.serial_sent) {
+            basis.contest_serial = serial;
+        }
     }
 
     /// The shack's side of the messages; None without a callsign or a grid locator.
@@ -708,9 +755,38 @@ impl QSO {
 
     /// The QSO ends; it is in starting again when its selector is told.
     fn end(&mut self, was_logged: bool) {
-        self.active = None;
+        self.follow_dial();
+        if let Some(ended) = self.active.take() {
+            self.keep_unlogged(ended, was_logged);
+        }
         self.publish();
         self.seams.selector.qso_ended(QSOEnded { was_logged });
+    }
+
+    /// Keeps a QSO with a station that ends unlogged; one that is logged drops the one kept of him
+    /// ('CL-010-34').
+    fn keep_unlogged(&mut self, ended: Active, was_logged: bool) {
+        let Some(other) = &ended.other else {
+            return;
+        };
+        let Some(alike) = self.alike(&other.callsign, &ended.own.callsign, ended.dial_hz) else {
+            return;
+        };
+        let now_ms = self.now_ms();
+        if was_logged {
+            self.unlogged.take(&alike, now_ms);
+        } else {
+            self.unlogged.keep(alike, ended, now_ms);
+        }
+    }
+
+    /// Takes the dial frequency receive gives into the active QSO; while it gives none, the last
+    /// one stays.
+    fn follow_dial(&mut self) {
+        let dial_hz = self.seams.receive.actual_dial_frequency_hz();
+        if let Some(active) = &mut self.active {
+            active.dial_hz = dial_hz.or(active.dial_hz);
+        }
     }
 
     /// Asks the Fox verifier for the code in a message.
@@ -731,6 +807,7 @@ impl QSO {
 impl QSO {
     /// Gives transmit and receive what has changed for them at an event.
     fn publish(&mut self) {
+        self.follow_dial();
         self.move_hound_up();
         self.log_state();
         let message = self

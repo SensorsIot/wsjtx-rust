@@ -162,6 +162,8 @@ package WstxQSORequirements {
              message itself is never counted again; one to the shack's callsign is the first
              entry of the dialogue, which else starts empty, and gives its signal report or its
              QSO exchange as qsoExchangeRcvd.
+             Where a QSO with him ended unlogged before, a start on a message to the shack's
+             callsign lets that QSO go on, with its dialogue and what else CL-010-34 says.
              A station that cannot transmit starts QSOs as any other.
              Call 1st: while the shack's setting callFirst is on, autoOn is false and the QSO
              calls CQ with messageToSend present, the first decoded message, in the band picture's
@@ -180,6 +182,7 @@ package WstxQSORequirements {
         require 'CL-010-12' { in :>> qso = qso; }
         require 'CL-010-02' { in :>> qso = qso; }
         require 'CL-010-11' { in :>> qso = qso; }
+        require 'CL-010-34' { in :>> qso = qso; }
         @FollowsSource {
             reference = "WSJT-X at the behaviour baseline: Call 1st (the auto-respond period "
                 + "and the direct auto-respond candidate of widgets/mainwindow.cpp)";
@@ -213,6 +216,185 @@ package WstxQSORequirements {
         in decodedMessageGrid : DecodedMessageGrid default DecodedMessageGrid::valid {
             ref :> qso.startPort.callStation; }
         objective { verify 'CL-010-01'; }
+    }
+
+    requirement <'CL-010-34'> 'An unlogged QSO goes on when its station calls again' {
+        subject qso : WstxQSO::QSO;
+        doc /* When a start on a received message to the shack's callsign calls a station whose QSO
+             with the station ended unlogged, the QSO MUST go on as that earlier QSO instead of
+             beginning a new one, so that nothing of it is lost.
+             The QSO keeps each QSO with an other station that ends in halted, whichever HaltQSO
+             ended it, for unloggedQSOLimits::keptMinutes by the shack time from that end; at
+             exactly that time it still goes on, later no more. Several are kept at the same time,
+             none beyond the program's run. A CQ without an other station is not kept, and a
+             logged QSO never goes on.
+             A kept QSO goes on at a start by CallStation or by Call 1st (CL-010-01) when all of
+             these hold: the received message is to the shack's callsign and from the callsign of
+             the kept QSO's other station; operatingMode and activityInForce are those at its end;
+             the shack's callsign is the one in its messages; the band is its band. The band at the
+             start is that of the dial frequency receive gives then
+             (qsoReceivePort.actualDialFrequency), the band of the kept QSO that of the dial
+             frequency receive gave last while it was active; where either is missing, the kept QSO
+             does not go on. Every other start begins a new QSO, also one on his CQ. It leaves the
+             kept QSOs as they are, and so does a CallStation that starts nothing (CL-010-01).
+             The QSO that goes on has from the earlier one its identity and its transmissions as
+             they give its start (CL-085-02), his grid locator, qsoExchangeSent, qsoExchangeRcvd,
+             the contest serial it has sent, tx4Sent, the messages of his it has counted
+             (CL-010-02) and its dialogue. Every message that carries a contest serial carries the
+             one sent, with no second ContestSerialSent (CL-010-12). Of a CQ that ran before the
+             start it has nothing.
+             The grid locator, the signal report or the QSO exchange in the received message takes
+             the place of the one it has; what the message does not carry stays. The received
+             message enters the dialogue as a counted message does (CL-050-06), unless the earlier
+             QSO has counted it.
+             Everything else is as at every start: the first message and the signal report the QSO
+             sends, by the received message (CL-010-01), its messages made anew (CL-010-12), the
+             offsets and the own parity (CL-010-11), busyWith absent (CL-010-28), a new count of
+             the repetition limit (CL-039-06) and the Hound's limits (CL-111-10).
+             While a QSO that goes on is active it is not kept; when it ends unlogged again it is
+             kept anew, from that end.
+             Of the QSOs with the same other station, band, OperatingMode, activityInForce and
+             shack's callsign one is kept: the one that ended last, but an earlier one, with the
+             time from its own end, where its dialogue holds a message of his and that of the last
+             holds none. When a QSO is logged, the one kept with the same five is dropped. */
+        @FollowsSource {
+            reference = "WSJT-X at the behaviour baseline: DecodedMessageReaction.cpp, "
+                + "appendReactedTail (the grid cleared and the DX call set only where the base "
+                + "call differs); widgets/mainwindow.cpp, the report received, the report sent "
+                + "and the start of the QSO (m_rptRcvd, m_rptSent, m_dateTimeQSOOn), which stay "
+                + "while the DX call stays, the start only until Tx1 is selected";
+        }
+        @DiffersFromSource {
+            what = "WSJT-X keeps the reports and the start for the one station that is its DX "
+                + "call, without a limit in time; when it calls him on his CQ it keeps the "
+                + "reports, and the start only where it does not select Tx1 (on_txrb1_toggled in "
+                + "widgets/mainwindow.cpp); the QSO keeps those of several stations for "
+                + "unloggedQSOLimits::keptMinutes, each by its whole callsign, and begins a new "
+                + "QSO on his CQ, the rule of 'CL-010-34'.";
+        }
+        @CoderChoice { what = "a QSO is kept whichever HaltQSO ended it, a CQ alone never"; }
+        @CoderChoice { what = "the band by receive's dial frequency, a new QSO without one"; }
+        @CoderChoice { what = "a new QSO under another callsign of the shack"; }
+        @CoderChoice { what = "keptMinutes, and going on at exactly its end"; }
+        @CoderChoice { what = "going on at Call 1st, without what the CQ before it sent"; }
+        @CoderChoice { what = "which of two unlogged QSOs with the same station is kept"; }
+        @CoderChoice { what = "a kept QSO dropped when a QSO with the same station is logged"; }
+        @BuildStatus { build = BuildProgress::planned; }
+    }
+
+    verification <'TC-007-019'> 'An unlogged QSO goes on' {
+        subject qso : WstxQSO::QSO;
+        @CaseLevel { level = 1; }
+        enum def CallsAgainWith {
+            enum reportRepeated {
+                doc /* His signal report of the earlier QSO again, in a later period: the QSO is the
+                       earlier one, goes on with Tx3, and the entry of the dialogue counts up. */
+            }
+            enum otherReport {
+                doc /* A signal report with another value: it becomes qsoExchangeRcvd. */
+            }
+            enum gridLocator {
+                doc /* The QSO goes on with Tx2, and the qsoExchangeRcvd of the earlier QSO stays.
+                       */
+            }
+            enum rogerReport;
+            enum rr73 {
+                doc /* The QSO goes on with Tx5 and is logged at its TransmissionStarted, with the
+                       identity, the start and the signal reports of the earlier QSO. */
+            }
+            enum countedMessage {
+                doc /* The message the earlier QSO counted last, same period and text: it adds
+                       nothing to the dialogue. */
+            }
+            enum hisCQ { doc /* A new QSO begins. */ }
+        }
+        enum def EarlierEnd {
+            enum haltBySelector; enum haltByControls;
+            enum logged { doc /* A new QSO begins. */ }
+        }
+        enum def EarlierSent {
+            enum tx3;
+            enum onlyTx1 {
+                doc /* The start is one period before the first Tx3, which goes out after the QSO
+                       goes on. */
+            }
+            enum nothing;
+            enum tx4 {
+                doc /* tx4Sent is true: his 73 before the next Tx4 completes the QSO; its run:
+                       callsAgainWith rogerReport. */
+            }
+            enum contestSerial {
+                doc /* Under rtty Tx3 has carried a contest serial, and nextContestSerial is higher
+                       since: every message carries the serial sent, and no ContestSerialSent is
+                       given. */
+            }
+        }
+        enum def SinceEnd {
+            enum withinKept;
+            enum exactlyKept { doc /* The QSO still goes on. */ }
+            enum pastKept { doc /* A new QSO begins. */ }
+        }
+        enum def Otherwise {
+            doc /* What at the start is not as in the earlier QSO: each value but same begins a new
+                   QSO. */
+            enum same; enum otherBand; enum noDialAtStart; enum noDialInEarlier;
+            enum otherOperatingMode; enum otherActivity; enum otherShackCallsign;
+        }
+        enum def Between {
+            enum nothingBetween;
+            enum anotherLogged {
+                doc /* A QSO with another station is logged: his still goes on. */
+            }
+            enum anotherUnlogged {
+                doc /* A QSO with another station ends unlogged too: each of the two goes on when
+                       its station calls again. */
+            }
+            enum onCQWithoutAnswer {
+                doc /* A new QSO on his CQ ends unlogged without a message of his: the earlier one
+                       goes on, by the time from its own end. */
+            }
+            enum onCQWithAnswer {
+                doc /* A new QSO on his CQ ends unlogged with a message of his: that one goes on. */
+            }
+            enum onCQLogged { doc /* A new QSO on his CQ is logged: a new QSO begins. */ }
+            enum goneOnAndHalted {
+                doc /* The QSO has gone on once and ended unlogged again: it goes on again, by the
+                       time from that end. */
+            }
+            enum startedNothing {
+                doc /* A CallStation with a message of his to the shack's callsign comes while no
+                       message can be made: the QSO goes on at the next one that starts. */
+            }
+        }
+        enum def GoesOnBy {
+            enum byCallStation;
+            enum byCallStationDuringCQ {
+                doc /* The dialogue is the earlier QSO's, with no CQ in it. */
+            }
+            enum byCallFirst { doc /* The dialogue is the earlier QSO's, with no CQ in it. */ }
+        }
+        in callsAgainWith : CallsAgainWith default CallsAgainWith::reportRepeated {
+            ref :> qso.startPort.callStation; ref :> qso.dialogue; ref :> qso.started;
+            ref :> qso.qsoExchangeRcvd; ref :> qso.aPrioriContext;
+            ref :> qso.completedQSOPort.completedQSO; }
+        in earlierEnd : EarlierEnd default EarlierEnd::haltBySelector {
+            ref :> qso.startPort.haltQSO; ref :> qso.haltQSOPort.haltQSO; }
+        in earlierSent : EarlierSent default EarlierSent::tx3 {
+            ref :> qso.messageToSendPort.transmissionStarted; ref :> qso.tx4Sent;
+            ref :> qso.qsoExchangeSent; ref :> qso.completedQSOPort.contestSerialSent;
+            ref :> qso.completedQSOPort.nextContestSerial; }
+        in sinceEnd : SinceEnd default SinceEnd::withinKept {
+            ref :> qso.shackTimePort.currentTimeMs; ref :> qso.unloggedQSOLimits; }
+        in otherwise : Otherwise default Otherwise::same {
+            ref :> qso.qsoReceivePort.actualDialFrequency; ref :> qso.operatingMode;
+            ref :> qso.activityInForce; ref :> qso.settingsPort.callsign; }
+        in between : Between default Between::nothingBetween {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.haltQSO;
+            ref :> qso.decodedMessagePort.decodedMessage; }
+        in goesOnBy : GoesOnBy default GoesOnBy::byCallStation {
+            ref :> qso.startPort.callStation; ref :> qso.startPort.startCQ;
+            ref :> qso.settingsPort.callFirst; ref :> qso.decodedMessagePort.decodedMessage; }
+        objective { verify 'CL-010-34'; }
     }
 
     requirement <'CL-010-02'> 'The QSO goes on message by message' {
@@ -403,13 +585,15 @@ package WstxQSORequirements {
              while the QSO calls CQ ends no QSO: the QSO goes on with that station (CL-010-01).
              HaltQSO ends an active QSO in halted: it is not logged, and messageToSend is absent.
              It ends no transmission on the air, which runs to its
-             end unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO. HaltQSO in
+             end unless a halt ends it ('CL-009-16'); nothing more is sent for the QSO unless it
+             goes on when its station calls again (CL-010-34). HaltQSO in
              starting changes nothing. On entering logged or halted the QSO sends QSOEnded to
              the selector the station has then, Auto or the manual selector, with wasLogged true
              from logged and false from halted. From logged and from halted its life goes to
              starting at once, before its QSOEnded reaches the selector, so that the selector can
              give the next start; it has then nothing of the QSO that ended but its
-             foxVerificationResult ('CL-024-07') and what the station keeps:
+             foxVerificationResult ('CL-024-07'), the unlogged QSOs it keeps to go on (CL-010-34)
+             and what the station keeps:
              lastTransmissionStartMs and previousRr73Ms (CL-010-12), foxVerifiedMinuteMs
              ('CL-024-07') and ownParity (CL-010-11).
              The repetition limit (CL-039-06) ends nothing: an active QSO keeps its state, its
@@ -492,10 +676,12 @@ package WstxQSORequirements {
         doc /* The QSO MUST give the shack log each completed QSO once, as a CompletedQSO with a
              complete record.
              At its completion (CL-010-02) the QSO sends one CompletedQSO and is logged; a QSO
-             that only called CQ, and a QSO halted, is never given.
+             that only called CQ, and a QSO halted that does not go on (CL-010-34), is never
+             given.
              The record is the fields of CompletedQSO, named as ADIF names them ('CL-010-04'):
              'app_wstxrust_contact_id' the QSO's identity, a random UUID of version 4 in lower
-             case, a new one for each QSO; call the other station's callsign;
+             case, a new one for each QSO, which one that goes on (CL-010-34) keeps; call the other
+             station's callsign;
              gridsquare his grid locator; mode FT8, or MFSK with submode FT4, as operatingMode
              is; 'rst_sent' the signal report of the last transmitted Tx2 or Tx3 (RTTY Roundup:
              the 5n9 transmitted; EU VHF: the RS transmitted), 'rst_rcvd' likewise of the
@@ -685,12 +871,13 @@ package WstxQSORequirements {
              transmitted more often than the repetition limit allows, without an emergency halt.
              The limit is the shack's setting repetitionLimit; a limit lowered under the count
              halts the sending at once.
-             A new count (a different message, a new QSO) closes the newest own entry of the
-             dialogue; the next transmission of the message opens a new entry, whose count starts
-             at 1. The count of the message is the count of the newest own entry when it holds
-             that message and is not closed, else 0. A message of the other station begins a new
-             count only by changing the message or, after a halt of the Hound, by CL-111-10;
-             settings and the received message of the start begin none.
+             A new count (a different message, a new QSO, a start at which an earlier QSO goes on,
+             CL-010-34) closes the newest own entry of the dialogue; the next transmission of the
+             message opens a new entry, whose count starts at 1. The count of the message is the
+             count of the newest own entry when it holds that message and is not closed, else 0. A
+             message of the other station begins a new count only by changing the message or, after
+             a halt of the Hound, by CL-111-10; settings and the received message of the start
+             begin none.
              The transmission after the one that reaches the limit is never sent: messageToSend
              is absent from the TransmissionStarted whose count reaches the limit; that
              transmission finishes; the station's life stays as it is, and the QSO stays active,
@@ -927,9 +1114,10 @@ package WstxQSORequirements {
         subject qso : WstxQSO::QSO;
         doc /* The QSO MUST halt a Hound's sending at its limits (houndLimits).
              While the Hound calls with Tx1, in replying, messageToSend is absent once the calling
-             limit ends: it runs from the QSO's start, or from when hound became activityInForce
-             where that is later, houndLimits::callingMs long by the shack time. A new QSO, also
-             one a CallStation starts during the limits (CL-111-02), runs its own limits.
+             limit ends: it runs from the QSO's start, the latest one where an earlier QSO goes on
+             (CL-010-34), or from when hound became activityInForce where that is later,
+             houndLimits::callingMs long by the shack time. A new QSO, also one a CallStation
+             starts during the limits (CL-111-02), runs its own limits.
              After the Fox's signal report the QSO stays in rogerSignalReport, and messageToSend
              is absent once the reply limit ends without the Fox's RR73: it runs from the moment
              the Fox's signal report is counted, houndLimits::replyPeriods periods of

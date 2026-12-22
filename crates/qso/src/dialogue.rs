@@ -28,8 +28,12 @@ impl Dialogue {
 
     /// Whether it holds an entry of the other station and one of an own transmission.
     pub fn is_of_both(&self) -> bool {
-        self.entries.iter().any(|entry| entry.transmitted)
-            && self.entries.iter().any(|entry| !entry.transmitted)
+        self.entries.iter().any(|entry| entry.transmitted) && self.has_received()
+    }
+
+    /// Whether it holds an entry of the other station.
+    pub fn has_received(&self) -> bool {
+        self.entries.iter().any(|entry| !entry.transmitted)
     }
 
     /// Enters a message of the other station.

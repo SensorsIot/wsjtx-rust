@@ -461,6 +461,105 @@ fn the_contest_serial_stays_with_the_qso_once_it_is_sent() {
 }
 
 #[test]
+fn a_halted_qso_goes_on_at_his_rr73_and_is_logged_whole() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "CQ K1ABC FN42", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA JN47", 15_000);
+    qso.decoded_message(standard("HB9BLA K1ABC -12", 30_000));
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 45_000);
+    qso.halt_qso(HaltQSO);
+    assert!(!qso.started());
+    // Another station is worked between.
+    call(&mut qso, "CQ W1AW FN31", 60_000);
+    qso.halt_qso(HaltQSO);
+
+    world.set().now_ms = 600_000;
+    call(&mut qso, "HB9BLA K1ABC RR73", 600_000);
+    assert!(qso.started());
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA 73"));
+    world.taken();
+    transmit(&mut qso, &world, "K1ABC HB9BLA 73", 615_000);
+    let out = world.taken();
+    let records = completed(&out);
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].gridsquare.as_deref(), Some("FN42"));
+    assert_eq!(records[0].rst_sent.as_deref(), Some("-05"));
+    assert_eq!(records[0].rst_rcvd.as_deref(), Some("-12"));
+    assert_eq!(records[0].time_on, "000030");
+
+    // Logged, it goes on no more.
+    call(&mut qso, "HB9BLA K1ABC RR73", 630_000);
+    assert_eq!(qso.dialogue().len(), 1);
+    assert_eq!(qso.qso_exchange_rcvd(), None);
+}
+
+#[test]
+fn a_message_counted_before_the_halt_enters_nothing_again() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "HB9BLA K1ABC -12", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
+    qso.halt_qso(HaltQSO);
+    call(&mut qso, "HB9BLA K1ABC -12", 0);
+    let counts = |qso: &QSO| qso.dialogue().iter().map(|e| e.count).collect::<Vec<_>>();
+    assert_eq!(counts(&qso), [1, 1]);
+    // The start is a new count of the message sent before.
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 45_000);
+    assert_eq!(counts(&qso), [1, 1, 1]);
+}
+
+#[test]
+fn a_halted_qso_goes_on_at_call_first_without_the_cq() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "HB9BLA K1ABC -12", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
+    qso.halt_qso(HaltQSO);
+    qso.start_cq(StartCQ);
+    let cq = qso.message_to_send().unwrap().to_string();
+    transmit(&mut qso, &world, &cq, 45_000);
+    qso.decoded_message(standard("HB9BLA K1ABC -10", 60_000));
+    assert_eq!(qso.message_to_send(), Some("K1ABC HB9BLA R-05"));
+    let texts: Vec<_> = qso.dialogue().iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        ["HB9BLA K1ABC -12", "K1ABC HB9BLA R-05", "HB9BLA K1ABC -10"]
+    );
+}
+
+#[test]
+fn a_new_qso_begins_on_his_cq_and_the_halted_one_stays_kept() {
+    let (mut qso, world) = qso(Activity::None);
+    call(&mut qso, "HB9BLA K1ABC -12", 0);
+    transmit(&mut qso, &world, "K1ABC HB9BLA R-05", 15_000);
+    qso.halt_qso(HaltQSO);
+    call(&mut qso, "CQ K1ABC FN42", 60_000);
+    assert!(qso.dialogue().is_empty());
+    assert_eq!(qso.qso_exchange_rcvd(), None);
+    qso.halt_qso(HaltQSO);
+    call(&mut qso, "HB9BLA K1ABC RRR", 120_000);
+    assert_eq!(qso.dialogue().len(), 3);
+}
+
+#[test]
+fn a_halted_qso_goes_on_with_the_contest_serial_it_sent() {
+    let (mut qso, world) = qso(Activity::Rtty);
+    world.set().qso_exchange = Some("DX".to_string());
+    call(&mut qso, "CQ K1ABC FN42", 0);
+    let sent = qso.message_to_send().unwrap().to_string();
+    transmit(&mut qso, &world, &sent, 15_000);
+    world.set().contest_serial = 9;
+    qso.halt_qso(HaltQSO);
+    world.taken();
+    call(&mut qso, "HB9BLA K1ABC FN42", 60_000);
+    assert_eq!(qso.message_to_send(), Some(sent.as_str()));
+    qso.run();
+    transmit(&mut qso, &world, &sent, 75_000);
+    assert!(!world
+        .taken()
+        .iter()
+        .any(|out| matches!(out, Out::Serial(_))));
+}
+
+#[test]
 fn a_hound_is_moved_up_once_for_each_time_it_is_low() {
     let (mut qso, world) = qso(Activity::Hound);
     world.set().tx_offset_hz = 700.0;
