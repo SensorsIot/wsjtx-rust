@@ -271,7 +271,8 @@ class Command(unittest.TestCase):
 class RealRadio(Command):
     def test_a_setting_that_points_the_tests_at_the_real_radio_is_refused(self):
         marker = Path(self.dir.name) / "ran.txt"
-        for name in ("WSTX_TEST_RADIO_PORT", "WSTX_TEST_IC7300_PLAY", "wstx_test_radio_baud"):
+        for name in ("WSTX_TEST_RADIO_PORT", "WSTX_TEST_IC7300_PLAY", "wstx_test_radio_baud",
+                     "WSJT_RUST_TEST_RADIO_PORT", "WSJT_RUST_TEST_IC7300_PLAY", "wsjt_rust_test_radio_baud"):
             with self.subTest(name=name):
                 config = self.config(environment=((name, "COM3"),))
                 r = self.run_tool(config, "band", "--", sys.executable, "-c", f"open({str(marker)!r}, 'w')")
@@ -280,10 +281,11 @@ class RealRadio(Command):
                 self.assertFalse(marker.exists())
 
     def test_the_command_gets_no_variable_of_the_real_radio(self):
-        code = "import os; print(sorted(k for k in os.environ if k.upper().startswith(('WSTX_TEST_RADIO', 'WSTX_TEST_IC7300'))))"
+        code = "import os; print(sorted(k for k in os.environ if 'TEST_RADIO' in k.upper() or 'TEST_IC7300' in k.upper()))"
         r = subprocess.run([sys.executable, str(TOOL), "--config", str(self.config()), "band", "--", sys.executable, "-c", code],
                            capture_output=True, text=True, timeout=120,
-                           env={**os.environ, "WSTX_TEST_RADIO_PORT": "COM3", "WSTX_TEST_IC7300_PLAY": "{codec}"})
+                           env={**os.environ, "WSTX_TEST_RADIO_PORT": "COM3", "WSTX_TEST_IC7300_PLAY": "{codec}",
+                                "WSJT_RUST_TEST_RADIO_PORT": "COM3", "WSJT_RUST_TEST_IC7300_PLAY": "{codec}"})
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("[]", r.stdout)
 
