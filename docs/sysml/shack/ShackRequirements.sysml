@@ -911,6 +911,15 @@ package WstxShackRequirements {
              The BrowserPage opens its socket as SocketProtocol says and is connected from the
              station.status the shack sends at the opening on; it then asks again the detail of
              each StationUI it shows ('CL-006-08').
+             The socket is lost when it closes, or when the BrowserPage has got no message on it
+             for SocketProtocol::silentMs since the last one; every message counts, whatever its
+             type, the heartbeat too. An attempt at a socket, also the first at the load, that has
+             not given its station.status within silentMs of its beginning is given up; no other
+             message lengthens this time. The BrowserPage closes a socket lost by silence and an
+             attempt given up, nothing that still comes on it is shown or changes anything, and
+             all goes on as after a close. The BrowserPage's timers measure these times: where the
+             browser holds them back (a hidden page, a device asleep), the loss is noticed when
+             they run again.
              From a loss of the socket until it is connected again, every UI the BrowserPage
              shows keeps its last values and events, each marked stale, and every list of problems
              shows the entry linkLost alone (CL-037-02); the BrowserPage opens a new socket by
@@ -925,16 +934,32 @@ package WstxShackRequirements {
             what = "the wait between two attempts at a new socket; the BrowserPage keeps trying "
                 + "while it is open";
         }
-        @BuildStatus { build = BuildProgress::built; }
+        @BuildStatus { build = BuildProgress::partlyBuilt; }
     }
 
     verification <'TC-021-007'> 'A lost socket, its new socket and a new start' {
         subject link : WstxShack::OperatorLink;
         @CaseLevel { level = 3; }
         enum def ReturnAt { enum firstAttempt; enum afterThree; }
+        enum def SocketLoss {
+            enum closed { doc /* The connection is cut. */ }
+            enum silent {
+                doc /* Every byte is held back in both directions, and nothing closes. */
+            }
+            enum silentAtOpening {
+                doc /* The connection is cut, and the attempt that follows is taken by the network
+                       but gives no station.status: the BrowserPage gives it up after silentMs.
+                       The attempts of the factor back count from the next one. */
+            }
+        }
         in back : ReturnAt default ReturnAt::firstAttempt { ref :> link.socketProtocol; }
         in newStart : Boolean default false { ref :> link.ui; ref :> link.socketProtocol; }
         in detailAsked : Boolean default false { ref :> link.socketProtocol; }
+        in loss : SocketLoss default SocketLoss::closed { ref :> link.socketProtocol.silentMs; }
+        in quietShack : Boolean default false {
+            doc /* Before the loss nothing changes in the shack for longer than silentMs, so that
+                   only what the shack sends by itself comes: the socket is not lost by that. */
+            ref :> link.socketProtocol.heartbeatMs; }
         objective { verify 'CL-003-04'; }
     }
 
